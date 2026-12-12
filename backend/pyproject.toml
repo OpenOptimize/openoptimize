@@ -9,20 +9,31 @@ dependencies = [
     "trafilatura>=2.0",
     "spacy>=3.8,<4",
     "en-core-web-sm",
+    "django>=5.2",
+    "django-ninja>=1.8.0",
+    "psycopg[binary]>=3.2",
+    "gunicorn>=27.0.1",
+    "whitenoise>=6.12.0",
 ]
 
 [tool.uv.sources]
 en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = [
+    "pytest>=8",
+ "pytest-django>=4.14.0",
+ "ruff>=0.8",
+]
 
 [tool.ruff]
 line-length = 110
 target-version = "py313"
+extend-exclude = ["*/migrations/*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+DJANGO_SETTINGS_MODULE = "config.settings"

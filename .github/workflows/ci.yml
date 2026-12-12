@@ -52,6 +52,22 @@ jobs:
   python:
     name: Backend and brief builder
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: openoptimize
+          POSTGRES_PASSWORD: openoptimize
+          POSTGRES_DB: openoptimize
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openoptimize"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://openoptimize:openoptimize@localhost:5432/openoptimize
     defaults:
       run:
         working-directory: backend
@@ -66,4 +82,5 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - run: uv run python manage.py makemigrations --check --dry-run
       - run: uv run pytest -q
