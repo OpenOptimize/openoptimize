@@ -242,3 +242,44 @@ def test_choose_adds_two_page_phrases_as_a_long_tail_after_the_main_terms():
     assert "gutter cleaning" in main, main
     assert tail == ["terracotta tiles"], tail
     assert [c.long_tail for c in chosen] == sorted(c.long_tail for c in chosen)
+
+
+def test_build_searches_further_when_one_site_fills_the_results(monkeypatch):
+    from engine import serp
+
+    page = pages()
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: page[len(html) % len(page)])
+
+    def result(rank, domain):
+        return serp.SerpResult(rank, f"https://{domain}/p{rank}", domain, f"T{rank}", "")
+
+    first = [result(1, "a.example"), result(2, "b.example"), result(3, "c.example")]
+    first += [result(r, "a.example") for r in range(4, 20)]
+    further = first + [result(r, f"site{r}.example") for r in range(20, 30)]
+    depths = []
+
+    def search(keyword, country, language, device, depth):
+        depths.append(depth)
+        return serp.Serp(keyword, country, language, device, first if depth == 20 else further, [], [], True)
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    brief = build_mod.build("how to make sourdough starter")
+    assert depths == [20, 50]
+    read = [c for c in brief["competitors"] if c["score"] is not None]
+    assert len(read) == 10 and len({c["domain"] for c in read}) == 10
+    assert len(brief["competitors"]) == len(further)
+
+    # Enough readable pages in the first results: no second search.
+    depths.clear()
+    plenty = [result(r, f"site{r}.example") for r in range(1, 13)]
+    monkeypatch.setattr(
+        build_mod.serp,
+        "search",
+        lambda k, c, lang, d, depth: depths.append(depth) or serp.Serp(k, c, lang, d, plenty, [], [], True),
+    )
+    build_mod.build("how to make sourdough starter")
+    assert depths == [20]

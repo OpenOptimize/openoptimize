@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.3.0`.
+`backend/engine`, in Python. Builder version `0.3.1`.
 
 ### 1. Find the pages
 
@@ -43,6 +43,12 @@ skipped, with the reason kept and shown, when it is:
   article text);
 - a second result from a site already read;
 - unreadable, or has fewer than 200 words of main content.
+
+The search asks for the first 20 results. For some keywords those are mostly
+one site's pages, videos and social posts. When fewer than eight of them are
+readable, one more search asks for the first 50 and reading carries on down
+the list, up to 24 page fetches in all. A brief still needs at least three
+readable pages.
 
 Competitors are weighted equally. Position is not a weight: with ten pages,
 rank order is mostly authority and links, not wording.
