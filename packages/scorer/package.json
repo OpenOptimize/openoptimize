@@ -4,16 +4,19 @@
   "description": "The OpenOptimize score: one deterministic implementation, used in the browser and on the server",
   "license": "MIT",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "build": "esbuild src/cli.ts --bundle --platform=node --format=esm --outfile=dist/cli.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "esbuild": "^0.25.0",
     "typescript": "~5.9.0",
     "vitest": "^3.0.0"
+  },
+  "bin": {
+    "openoptimize-scorer": "./src/cli.ts"
   }
 }

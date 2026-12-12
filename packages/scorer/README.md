@@ -14,7 +14,8 @@ result.score // 0 to 100
 ```
 
 The method is documented in [`docs/methodology`](../../docs/methodology).
-`src/cli.ts` is the server entry point (JSON on stdin, JSON on stdout).
+`src/cli.ts` is the server entry point (JSON on stdin, JSON on stdout). Node 22.18 or
+newer runs it directly, so there is no build step: `node src/cli.ts`.
 
 Rules for changes:
 
