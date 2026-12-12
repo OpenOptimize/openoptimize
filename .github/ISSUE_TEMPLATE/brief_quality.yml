@@ -1,0 +1,29 @@
+name: Brief quality
+description: A brief has noisy terms, misses obvious ones, or reads the wrong pages
+labels: [brief-quality]
+body:
+  - type: input
+    id: keyword
+    attributes:
+      label: Keyword
+    validations:
+      required: true
+  - type: input
+    id: market
+    attributes:
+      label: Country and language
+      placeholder: Australia, English
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What looks wrong
+      description: Terms that should not be there, terms that are missing, or pages that should not have been read. Please do not paste term lists copied from other tools.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Brief builder version
+      description: Shown in the scoring explorer.

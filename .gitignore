@@ -1,0 +1,31 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Never committed: comparison notes against other tools, client material
+/private/
+
+# Fetch and SERP cache (reruns cost nothing; contents are third-party pages)
+/.cache/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+staticfiles/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
