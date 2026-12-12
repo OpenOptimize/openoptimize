@@ -1,0 +1,54 @@
+"""The only door to counting and scoring: the TypeScript scorer, run under Node."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+
+class ScorerError(RuntimeError):
+    pass
+
+
+def _cli() -> str:
+    override = os.environ.get("OPENOPTIMIZE_SCORER_CLI")
+    if override:
+        return override
+    return str(Path(__file__).resolve().parents[2] / "packages" / "scorer" / "src" / "cli.ts")
+
+
+def call(request: dict[str, Any]) -> Any:
+    try:
+        done = subprocess.run(
+            [os.environ.get("NODE_BINARY", "node"), _cli()],
+            input=json.dumps(request).encode("utf-8"),
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ScorerError(f"Could not run the scorer: {e}") from e
+    if done.returncode != 0:
+        raise ScorerError(done.stderr.decode("utf-8", "replace")[-500:] or "Scorer failed")
+    return json.loads(done.stdout)
+
+
+def version() -> dict[str, Any]:
+    return call({"op": "version"})
+
+
+def count(terms: list[dict], docs: list[list[dict]]) -> tuple[list[list[int]], list[int]]:
+    """Uses of each term in each document, and each document's word count."""
+    out = call({"op": "count", "terms": [{"variants": t["variants"]} for t in terms], "docs": docs})
+    return out["counts"], out["words"]
+
+
+def score_blocks(brief: dict, blocks: list[dict]) -> dict:
+    return call({"op": "score", "brief": brief, "blocks": blocks})
+
+
+def score_doc(brief: dict, doc: dict) -> dict:
+    return call({"op": "score", "brief": brief, "doc": doc})

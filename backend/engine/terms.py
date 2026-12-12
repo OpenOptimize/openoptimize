@@ -1,0 +1,392 @@
+"""Choose candidate terms from the ranking pages and weigh them.
+
+The method and its sources are in docs/methodology. In short: a term must be
+used by several of the pages (consensus), must be more particular to this
+topic than to English in general (specificity), and earns more for appearing
+in headings and for relating to the keyword. Nothing here is random.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import spacy
+
+from .extract import Page
+
+MAX_N = 3
+SIGNAL_WEIGHTS = {"prevalence": 0.45, "specificity": 0.25, "headings": 0.15, "relevance": 0.15}
+# A phrase needs at least one word this much more common on these pages than
+# in everyday English.
+MIN_SPECIFICITY = 0.4
+# Single words must clear a higher bar, and verbs and adjectives higher still:
+# "need", "add" and "ready" are everywhere in how-to writing without being topics.
+MIN_SINGLE_NOUN = 0.45
+MIN_SINGLE_OTHER = 0.65
+# A phrase usually followed by another noun is the front of a longer name
+# ("maintaining a sourdough ..."), not a term of its own.
+MAX_CONTINUED = 0.6
+# Per-page cap on counted uses, so one page that repeats a word cannot carry it.
+PAGE_CAP = 10
+NOTIONAL_PAGE_WORDS = 1500
+HEAD_POS = {"NOUN", "PROPN"}
+SINGLE_POS = {"NOUN", "PROPN", "VERB", "ADJ"}
+FIRST_POS = {"NOUN", "PROPN", "ADJ", "NUM"}
+MIDDLE_POS = {"NOUN", "PROPN", "ADJ", "ADP", "DET", "CCONJ", "PART", "NUM", "VERB"}
+# Words spaCy lists as stop words that are ordinary first words of a name.
+PLAIN_ADJECTIVES = {"whole", "full", "top", "bottom", "front", "back", "side", "empty"}
+FUNCTION_POS = {"ADP", "DET", "CCONJ", "PART"}
+_WORDLIKE = re.compile(r"^[a-z0-9][a-z0-9'’-]*$")
+
+
+@lru_cache(maxsize=1)
+def _nlp():
+    return spacy.load("en_core_web_sm", disable=["parser", "ner"])
+
+
+@lru_cache(maxsize=1)
+def _background() -> tuple[dict[str, float], float]:
+    """Word -> uses per million in general English, and the rate assumed for unlisted words."""
+    path = Path(__file__).parent / "data" / "en_1grams.tsv"
+    lines = path.read_text("utf-8").splitlines()
+    total = float(lines[0].split("\t")[1])
+    table: dict[str, float] = {}
+    for line in lines[1:]:
+        word, freq = line.split("\t")
+        table[word] = table.get(word, 0.0) + float(freq) * 1e6 / total
+    return table, min(table.values()) / 2
+
+
+@dataclass
+class Tok:
+    text: str
+    lemma: str
+    pos: str
+    stop: bool
+    joined: bool = False  # hyphenated to the previous token ("all-purpose")
+
+
+@dataclass
+class Candidate:
+    key: tuple[str, ...]
+    forms: Counter = field(default_factory=Counter)
+    pages: dict[int, int] = field(default_factory=dict)  # page index -> uses
+    heading_pages: set[int] = field(default_factory=set)
+    pos: Counter = field(default_factory=Counter)
+    uses: int = 0
+    continued: int = 0  # uses followed directly by another noun
+    linked: bool = False  # has a function word in the middle
+
+    @property
+    def df(self) -> int:
+        return len(self.pages)
+
+
+def _tokens(doc) -> list[Tok | None]:
+    """Tokens of one block, with None where a phrase must not continue."""
+    out: list[Tok | None] = []
+    hyphen = False
+    for t in doc:
+        if t.is_space:
+            continue
+        text = t.text.lower()
+        if t.is_punct or not _WORDLIKE.match(text):
+            # Hyphens and apostrophes join words; any other punctuation ends a phrase.
+            if text in ("-", "'", "’"):
+                hyphen = text == "-" and bool(out) and out[-1] is not None
+                continue
+            out.append(None)
+            hyphen = False
+            continue
+        lemma = t.lemma_.lower() if t.pos_ in ("NOUN", "VERB", "ADJ") else text
+        out.append(Tok(text, lemma, t.pos_, t.is_stop, joined=hyphen))
+        hyphen = False
+    return out
+
+
+def _spans(toks: list[Tok | None]):
+    """Every 1 to 3 token span that has the shape of a term."""
+    n_toks = len(toks)
+    for i in range(n_toks):
+        first = toks[i]
+        # A span never starts or ends inside a hyphenated compound.
+        if first is None or first.joined:
+            continue
+        for n in range(1, MAX_N + 1):
+            if i + n > n_toks:
+                break
+            span = toks[i : i + n]
+            if any(t is None for t in span):
+                break
+            after = toks[i + n] if i + n < n_toks else None
+            if after is not None and after.joined:
+                continue
+            if any(len(t.text) < 2 and not t.text.isdigit() for t in span):
+                continue
+            last = span[-1]
+            if n == 1:
+                if (
+                    first.pos in SINGLE_POS
+                    and not first.stop
+                    and len(first.text) >= 3
+                    and not first.text.isdigit()
+                ):
+                    yield span, after
+                continue
+            compound = span[1].joined  # "all-purpose flour": the stop word is part of the name
+            if last.stop or len(last.text) < 3 or last.pos not in HEAD_POS:
+                continue
+            verb_phrase = n == 3 and first.pos == "VERB" and span[1].pos == "ADP"  # "double in size"
+            if not verb_phrase and (
+                (first.stop and not compound and first.text not in PLAIN_ADJECTIVES)
+                or first.pos not in FIRST_POS | ({"DET", "ADV", "PRON"} if compound else set())
+            ):
+                continue
+            if n == 3 and span[1].pos not in MIDDLE_POS:
+                continue
+            yield span, after
+
+
+def keyword_tokens(keyword: str) -> list[str]:
+    """Content words of the keyword, as written. Falls back to every word."""
+    doc = _nlp()(keyword)
+    words = [t.text.lower() for t in doc if not t.is_punct and not t.is_space]
+    content = [t.text.lower() for t in doc if not t.is_punct and not t.is_space and not t.is_stop]
+    return content or words
+
+
+def _keyword_lemmas(keyword: str) -> set[str]:
+    return {t.lemma_.lower() for t in _nlp()(keyword) if not t.is_punct and not t.is_stop} | set(
+        keyword_tokens(keyword)
+    )
+
+
+def collect(pages: list[Page]) -> tuple[dict[tuple[str, ...], Candidate], list[Counter]]:
+    """All candidate terms across the pages, and each page's word (lemma) counts."""
+    nlp = _nlp()
+    # Pass one: tag everything. The tagger makes mistakes on short text such
+    # as headings ("starter" read as an adjective), so each word then takes
+    # the part of speech and lemma it has most often across all the pages.
+    tagged: list[list[tuple[dict, list[Tok | None]]]] = []
+    votes: dict[str, Counter] = defaultdict(Counter)
+    for page in pages:
+        docs = nlp.pipe([b["text"] for b in page.blocks], batch_size=64)
+        rows = []
+        for block, doc in zip(page.blocks, docs, strict=True):
+            toks = _tokens(doc)
+            for t in toks:
+                if t is not None:
+                    votes[t.text][(t.pos, t.lemma)] += 1
+            rows.append((block, toks))
+        tagged.append(rows)
+    majority = {text: min(v.items(), key=lambda kv: (-kv[1], kv[0]))[0] for text, v in votes.items()}
+
+    cands: dict[tuple[str, ...], Candidate] = {}
+    word_counts: list[Counter] = []
+    for p_i, rows in enumerate(tagged):
+        words: Counter = Counter()
+        for block, toks in rows:
+            for t in toks:
+                if t is not None:
+                    t.pos, t.lemma = majority[t.text]
+                    words[t.lemma] += 1
+            heading = block["type"] in ("h1", "h2", "h3")
+            for span, after in _spans(toks):
+                key = tuple(t.lemma for t in span)
+                c = cands.get(key)
+                if c is None:
+                    c = cands[key] = Candidate(key)
+                c.forms[" ".join(t.text for t in span)] += 1
+                c.pages[p_i] = c.pages.get(p_i, 0) + 1
+                c.pos[span[-1].pos] += 1
+                c.uses += 1
+                c.linked = (
+                    len(span) == 3
+                    and span[1].pos in FUNCTION_POS
+                    and not span[1].joined
+                    and not span[2].joined
+                )
+                if after is not None and after.pos in HEAD_POS and not after.stop:
+                    c.continued += 1
+                if heading:
+                    c.heading_pages.add(p_i)
+        word_counts.append(words)
+    return cands, word_counts
+
+
+def _merge_inflections(cands: dict[tuple[str, ...], Candidate]) -> None:
+    """Fold "feeding" into "feed" when both are candidates, so they are one term."""
+    for key in sorted(cands):
+        if len(key) != 1 or key not in cands:
+            continue
+        word = key[0]
+        for suffix in ("ing", "ed"):
+            if not word.endswith(suffix) or len(word) - len(suffix) < 3:
+                continue
+            stem = word[: -len(suffix)]
+            for base in (stem, stem + "e", stem[:-1] if len(stem) > 3 and stem[-1] == stem[-2] else stem):
+                target = cands.get((base,))
+                if target is not None and target is not cands[key]:
+                    source = cands.pop(key)
+                    target.forms.update(source.forms)
+                    for p, n in source.pages.items():
+                        target.pages[p] = target.pages.get(p, 0) + n
+                    target.heading_pages |= source.heading_pages
+                    target.pos.update(source.pos)
+                    target.uses += source.uses
+                    target.continued += source.continued
+                    break
+            if key not in cands:
+                break
+
+
+def specificity(word: str, fg_per_million: float) -> float:
+    """0 to 1: how much more common a word is on these pages than in general
+    English. A smoothed ratio of rates (Kilgarriff's "simple maths"), on a log
+    scale, clipped. A ratio of 64 or more is fully specific."""
+    table, floor = _background()
+    bg = table.get(word, floor)
+    ratio = (fg_per_million + 100.0) / (bg + 100.0)
+    return max(0.0, min(1.0, math.log2(ratio) / 6.0))
+
+
+def _contains(longer: tuple[str, ...], shorter: tuple[str, ...]) -> bool:
+    n, m = len(longer), len(shorter)
+    return n > m and any(longer[i : i + m] == shorter for i in range(n - m + 1))
+
+
+def _brand_labels(urls: list[str]) -> list[str]:
+    labels = []
+    for url in urls:
+        host = (urlsplit(url).hostname or "").removeprefix("www.")
+        label = host.split(".")[0]
+        if len(label) >= 5:
+            labels.append(re.sub(r"[^a-z0-9]", "", label.lower()))
+    return labels
+
+
+@dataclass
+class Chosen:
+    key: tuple[str, ...]
+    term: str
+    variants: list[str]
+    raw: float
+    signals: dict[str, float]
+
+
+def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 50) -> list[Chosen]:
+    """The brief's terms, best first."""
+    n_pages = len(pages)
+    min_df = 3 if n_pages >= 6 else 2
+    cands, word_counts = collect(pages)
+    _merge_inflections(cands)
+
+    # Short pages count as at least this long when working out how often a
+    # word is used, so a single mention on a 300-word page does not look dense.
+    total_words = sum(max(sum(w.values()), NOTIONAL_PAGE_WORDS) for w in word_counts) or 1
+    capped: Counter = Counter()
+    for words in word_counts:
+        for word, n in words.items():
+            capped[word] += min(n, PAGE_CAP)
+    kw_lemmas = _keyword_lemmas(keyword)
+    brands = _brand_labels(urls)
+
+    def word_spec(word: str) -> float:
+        return specificity(word, capped[word] * 1e6 / total_words)
+
+    kept: dict[tuple[str, ...], Candidate] = {k: c for k, c in cands.items() if c.df >= min_df}
+
+    # A competitor's own name is not a topic. Drop a term that spells out part
+    # of a domain unless most pages use it (then it is the topic, not a brand).
+    for key in list(kept):
+        joined = "".join(key)
+        if (
+            len(joined) >= 5
+            and kept[key].df <= n_pages / 2
+            and any(joined in b or b in joined for b in brands)
+        ):
+            del kept[key]
+
+    scored: list[Chosen] = []
+    for key, c in kept.items():
+        content = [w for w in key if w not in _STOPISH]
+        specs = [word_spec(w) for w in content] or [0.0]
+        # A phrase is as specific as its most specific word, plus a little
+        # for being a phrase. Phrases made only of everyday words get nothing.
+        spec = min(1.0, max(specs) + 0.1 * (len(key) - 1)) if max(specs) >= MIN_SPECIFICITY else 0.0
+        overlap = sum(1 for w in content if w in kw_lemmas) / max(1, len(content))
+        if overlap < 1:
+            if len(key) == 1:
+                noun = c.pos.most_common(1)[0][0] in HEAD_POS
+                if spec < (MIN_SINGLE_NOUN if noun else MIN_SINGLE_OTHER):
+                    continue
+            elif spec < MIN_SPECIFICITY or c.continued > MAX_CONTINUED * c.uses:
+                continue
+            elif c.linked and c.df < n_pages / 2:
+                # "cup of flour" is two terms joined by a function word unless
+                # most pages write it as a set phrase ("cost of living").
+                continue
+        signals = {
+            "prevalence": c.df / n_pages,
+            "specificity": spec,
+            "headings": len(c.heading_pages) / n_pages,
+            "relevance": overlap,
+        }
+        raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
+        forms = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0]))]
+        scored.append(Chosen(key, forms[0], forms[:8], raw, signals))
+
+    # Nested terms (C-value's idea): a shorter term survives only if enough
+    # pages use it outside the longer terms that contain it.
+    by_key = {s.key: s for s in scored}
+    longer_of: dict[tuple[str, ...], list[tuple[str, ...]]] = defaultdict(list)
+    for a in by_key:
+        for b in by_key:
+            if _contains(b, a):
+                longer_of[a].append(b)
+    for a, longers in longer_of.items():
+        maximal = [b for b in longers if not any(_contains(x, b) for x in longers)]
+        residual = sum(
+            1 for p, n in kept[a].pages.items() if n > sum(kept[b].pages.get(p, 0) for b in maximal)
+        )
+        if residual < min_df:
+            by_key.pop(a, None)
+    # And the other way: a longer phrase that only adds a filler word to a
+    # stronger shorter term is that term again, not a new one.
+    for b in list(by_key):
+        for a in by_key:
+            if _contains(b, a) and by_key[a].raw >= by_key[b].raw:
+                extra = [w for w in b if w not in a and w not in _STOPISH]
+                if all(word_spec(w) < MIN_SPECIFICITY and w not in kw_lemmas for w in extra):
+                    by_key.pop(b, None)
+                    break
+
+    ranked = sorted(by_key.values(), key=lambda s: (-s.raw, s.key))
+    return ranked[:limit]
+
+
+_STOPISH = {
+    "a",
+    "an",
+    "the",
+    "of",
+    "in",
+    "on",
+    "for",
+    "to",
+    "and",
+    "or",
+    "with",
+    "at",
+    "by",
+    "from",
+    "your",
+    "my",
+    "per",
+}
