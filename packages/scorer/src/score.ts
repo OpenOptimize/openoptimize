@@ -1,0 +1,142 @@
+import { compile, countTokens, hasAllTokens, tokenizeBlocks, type Matcher } from './match.ts'
+import { BREAK, tokenize } from './tokenize.ts'
+import type { Action, Block, Brief, CheckResult, Result, Status, TermResult } from './types.ts'
+
+export const SCORER_VERSION = '0.1.0'
+
+/** How quickly credit saturates. See docs/methodology/scoring.md. */
+export const K = 2
+
+/**
+ * Coverage credit for using a term `count` times when the target range starts
+ * at `min`. A saturating curve of the BM25 family, rescaled so that reaching
+ * the bottom of the range earns full credit: the first uses count most.
+ * Only + - * / are used, so every JavaScript engine returns the same bits.
+ */
+export function credit(count: number, min: number): number {
+  if (count <= 0) return 0
+  const floor = Math.max(1, min)
+  if (count >= floor) return 1
+  return (count / (count + K)) / (floor / (floor + K))
+}
+
+export function status(count: number, min: number, max: number): Status {
+  if (count <= 0) return 'missing'
+  if (count < min) return 'low'
+  if (count > max) return 'over'
+  return 'ok'
+}
+
+const plural = (n: number, one: string, many = one + 's') => (n === 1 ? one : many)
+
+const matchers = new WeakMap<Brief, Matcher>()
+function matcherFor(brief: Brief): Matcher {
+  let m = matchers.get(brief)
+  if (!m) matchers.set(brief, (m = compile(brief.terms)))
+  return m
+}
+
+/** Count every brief term in a document. The brief builder uses this too. */
+export function countTerms(brief: Pick<Brief, 'terms'> & object, blocks: Block[]): number[] {
+  const m = 'keyword' in brief ? matcherFor(brief as Brief) : compile(brief.terms)
+  return countTokens(m, tokenizeBlocks(blocks))
+}
+
+export function score(brief: Brief, blocks: Block[]): Result {
+  const tokens = tokenizeBlocks(blocks)
+  const counts = countTokens(matcherFor(brief), tokens)
+  const w = brief.weights
+  const totalWeight = brief.terms.reduce((s, t) => s + t.weight, 0) || 1
+
+  let cov = 0
+  let use = 0
+  const terms: TermResult[] = brief.terms.map((t, i) => {
+    const count = counts[i]!
+    const st = status(count, t.min, t.max)
+    const c = credit(count, t.min)
+    const inRange = st === 'ok' ? 1 : st === 'missing' ? 0 : 0.5
+    cov += t.weight * c
+    use += t.weight * inRange
+    const gain = (100 * t.weight * (w.coverage * (1 - c) + w.usage * (1 - inRange))) / totalWeight
+    return { id: t.id, count, status: st, credit: c, inRange, gain }
+  })
+
+  const title = blocks.find((b) => b.type === 'h1')?.text ?? ''
+  const intro = firstWords(blocks, 100)
+  const subheads = blocks.filter((b) => b.type === 'h2' || b.type === 'h3')
+  const termsInSubheads = subheads.length ? countTokens(matcherFor(brief), tokenizeBlocks(subheads)).filter((n) => n > 0).length : 0
+  const kw = brief.keyword
+  const perCheck = brief.checks.length ? (100 * w.structure) / brief.checks.length : 0
+
+  const checks: CheckResult[] = brief.checks.map((c) => {
+    switch (c.kind) {
+      case 'keyword_in_title':
+        return { id: c.id, label: 'Keyword in the title', fix: `Put "${kw}" in the title`, pass: hasAllTokens(title, brief.keywordTokens), gain: perCheck }
+      case 'keyword_in_intro':
+        return { id: c.id, label: 'Keyword in the first 100 words', fix: `Mention "${kw}" in your opening paragraph`, pass: hasAllTokens(intro, brief.keywordTokens), gain: perCheck }
+      case 'min_subheadings': {
+        const short = c.min - subheads.length
+        return { id: c.id, label: `At least ${c.min} ${plural(c.min, 'subheading')}`, fix: `Add ${short} more ${plural(short, 'subheading')}`, pass: short <= 0, gain: perCheck }
+      }
+      case 'terms_in_subheadings': {
+        const short = c.min - termsInSubheads
+        return { id: c.id, label: `Brief terms in subheadings (${c.min} or more)`, fix: `Work ${short} more brief ${plural(short, 'term')} into your subheadings`, pass: short <= 0, gain: perCheck }
+      }
+    }
+  })
+  for (const c of checks) if (c.pass) c.gain = 0
+
+  const coverage = cov / totalWeight
+  const usage = use / totalWeight
+  const structure = checks.length ? checks.filter((c) => c.pass).length / checks.length : 1
+  const total = w.coverage + w.usage + w.structure || 1
+  const value = Math.round((100 * (w.coverage * coverage + w.usage * usage + w.structure * structure)) / total)
+
+  const n = brief.competitors.filter((c) => !c.excluded).length
+  const actions: Action[] = []
+  brief.terms.forEach((t, i) => {
+    const r = terms[i]!
+    if (r.status === 'ok') return
+    const short = t.min - r.count
+    actions.push({
+      id: t.id,
+      termId: t.id,
+      gain: r.gain,
+      text: r.status === 'missing' ? `Cover "${t.term}"` : r.status === 'low' ? `Use "${t.term}" ${short} more ${plural(short, 'time')}` : `Ease off "${t.term}"`,
+      detail:
+        r.status === 'over'
+          ? `${r.count} uses. Ranking pages typically use it ${t.min === t.max ? t.min : `${t.min} to ${t.max}`} ${plural(t.max, 'time')}.`
+          : `${t.usedBy} of ${n} ranking pages use it${t.inHeadings > 1 ? `, ${t.inHeadings} in a heading` : ''}.`,
+    })
+  })
+  for (const c of checks) if (!c.pass) actions.push({ id: c.id, gain: c.gain, text: c.fix, detail: 'Structure check.' })
+  // Ties break on id so the order never depends on the engine's sort.
+  actions.sort((a, b) => b.gain - a.gain || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+
+  return {
+    scorer: SCORER_VERSION,
+    score: value,
+    coverage,
+    usage,
+    structure,
+    weights: w,
+    terms,
+    checks,
+    actions,
+    words: tokens.reduce((s, t) => s + (t === BREAK ? 0 : 1), 0),
+    subheadings: subheads.length,
+  }
+}
+
+/** The first `limit` words of body text, skipping headings. */
+function firstWords(blocks: Block[], limit: number): string {
+  const out: string[] = []
+  let n = 0
+  for (const b of blocks) {
+    if (b.type === 'h1' || b.type === 'h2' || b.type === 'h3') continue
+    out.push(b.text)
+    n += tokenize(b.text).filter((t) => t !== BREAK).length
+    if (n >= limit) break
+  }
+  return out.join('\n')
+}

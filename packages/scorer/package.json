@@ -1,0 +1,22 @@
+{
+  "name": "@openoptimize/scorer",
+  "version": "0.1.0",
+  "description": "The OpenOptimize score: one deterministic implementation, used in the browser and on the server",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "~5.9.0",
+    "vitest": "^3.0.0"
+  },
+  "bin": {
+    "openoptimize-scorer": "./src/cli.ts"
+  }
+}
