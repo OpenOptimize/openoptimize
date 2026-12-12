@@ -1,0 +1,100 @@
+// The contract between the brief builder (Python), the scorer and the app.
+// Change it only together with SCHEMA_VERSION and docs/methodology.
+
+export const SCHEMA_VERSION = 1
+
+export type Tier = 'essential' | 'important' | 'nice'
+
+export type Term = {
+  id: string
+  /** Display form, as most competitors write it. */
+  term: string
+  /** Every surface form that counts as this term, including the display form. */
+  variants: string[]
+  tier: Tier
+  /** Importance, 0.5 to 3.0. */
+  weight: number
+  /** Target range of uses, for a draft of typical competitor length. */
+  min: number
+  max: number
+  /** Uses per competitor, in the order of `Brief.competitors`. Evidence only. */
+  uses: number[]
+  /** How many competitors use it at all, and how many in a heading. Evidence only. */
+  usedBy: number
+  inHeadings: number
+  /** The parts of the weight, each 0 to 1. Evidence only. */
+  signals: { prevalence: number; headings: number; specificity: number; relevance: number }
+}
+
+export type Check =
+  | { id: string; kind: 'keyword_in_title' }
+  | { id: string; kind: 'keyword_in_intro' }
+  | { id: string; kind: 'min_subheadings'; min: number }
+  | { id: string; kind: 'terms_in_subheadings'; min: number }
+
+export type Competitor = {
+  rank: number
+  url: string
+  domain: string
+  title: string
+  words: number
+  subheadings: number
+  /** Why the page was left out of the brief, if it was. */
+  excluded: string | null
+  /** Its own score against this brief, from this scorer. */
+  score: number | null
+}
+
+export type Weights = { coverage: number; usage: number; structure: number }
+
+export type Brief = {
+  schema: number
+  builder: string
+  keyword: string
+  /** Content words of the keyword. All must appear for a keyword check to pass. */
+  keywordTokens: string[]
+  locale: { country: string; language: string; device: string }
+  fetchedAt: string
+  weights: Weights
+  terms: Term[]
+  checks: Check[]
+  /** Guide only. Carries no weight. */
+  words: { min: number; max: number; median: number }
+  competitors: Competitor[]
+  questions: string[]
+}
+
+export type BlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'other'
+export type Block = { type: BlockType; text: string }
+
+export type Status = 'missing' | 'low' | 'ok' | 'over'
+
+export type TermResult = {
+  id: string
+  count: number
+  status: Status
+  /** Share of this term's coverage earned, 0 to 1. */
+  credit: number
+  /** Share of this term's usage earned: 1 in range, 0.5 below or above, 0 missing. */
+  inRange: number
+  /** Score points still available from this term. */
+  gain: number
+}
+
+export type CheckResult = { id: string; label: string; fix: string; pass: boolean; gain: number }
+
+export type Action = { id: string; text: string; detail: string; gain: number; termId?: string }
+
+export type Result = {
+  scorer: string
+  score: number
+  coverage: number
+  usage: number
+  structure: number
+  weights: Weights
+  terms: TermResult[]
+  checks: CheckResult[]
+  actions: Action[]
+  words: number
+  subheadings: number
+}
