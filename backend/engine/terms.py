@@ -44,6 +44,10 @@ MIN_SET_PHRASE = 0.5
 # A single word must be used on its own, outside the longer terms that
 # contain it, at least this share of the time.
 MIN_ALONE = 0.3
+# Long tail: phrases that only two pages use. Listed after the main terms, at
+# the lowest weight, so they prompt without steering the score.
+LONG_TAIL_PAGES = 2
+LONG_TAIL_LIMIT = 20
 # Per-page cap on counted uses, so one page that repeats a word cannot carry it.
 PAGE_CAP = 10
 NOTIONAL_PAGE_WORDS = 1500
@@ -359,6 +363,7 @@ class Chosen:
     variants: list[str]
     raw: float
     signals: dict[str, float]
+    long_tail: bool = False
 
 
 def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 60) -> list[Chosen]:
@@ -480,8 +485,45 @@ def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 60) ->
                     by_key.pop(b, None)
                     break
 
-    ranked = sorted(by_key.values(), key=lambda s: (-s.raw, s.key))
-    return ranked[:limit]
+    ranked = sorted(by_key.values(), key=lambda s: (-s.raw, s.key))[:limit]
+    if min_df <= LONG_TAIL_PAGES:
+        return ranked
+
+    # The long tail. A phrase on two pages is weak evidence, so the test is
+    # about the words instead: it must be a phrase, and name something that
+    # is not everyday English ("terracotta tiles", not "whole thing").
+    everyday = _background()[0]
+    main = [c.key for c in ranked]
+    tail: dict[tuple[str, ...], Chosen] = {}
+    for key, c in cands.items():
+        if c.df != LONG_TAIL_PAGES or len(key) < 2 or c.linked or _is_fragment(c):
+            continue
+        if c.pos.most_common(1)[0][0] not in HEAD_POS:
+            continue
+        content = [w for w in key if w not in _STOPISH]
+        if not any(everyday.get(w, 0.0) <= EVERYDAY_PER_MILLION and w not in kw_lemmas for w in content):
+            continue
+        joined = "".join(key)
+        if len(joined) >= 5 and any(joined in b or b in joined for b in brands):
+            continue
+        # Not a piece of a main term, and not a main term with a word added.
+        if any(_contains(m, key) or _contains(key, m) for m in main if len(m) > 1):
+            continue
+        signals = {
+            "prevalence": c.df / n_pages,
+            "specificity": min(1.0, max(word_spec(w) for w in content) + 0.1 * (len(key) - 1)),
+            "headings": len(c.heading_pages) / n_pages,
+            "relevance": sum(1 for w in content if w in kw_lemmas) / max(1, len(content)),
+        }
+        raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
+        forms = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0]))]
+        tail[key] = Chosen(key, forms[0], forms[:8], raw, signals, long_tail=True)
+    # Of two nested phrases used equally often, the longer one is the term.
+    for a in list(tail):
+        if any(_contains(b, a) and cands[b].uses >= cands[a].uses for b in tail if b != a):
+            del tail[a]
+    tail_ranked = sorted(tail.values(), key=lambda s: (-cands[s.key].uses, -s.raw, s.key))
+    return ranked + tail_ranked[:LONG_TAIL_LIMIT]
 
 
 _STOPISH = {

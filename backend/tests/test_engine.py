@@ -223,3 +223,22 @@ def test_choose_leaves_out_a_lone_verb_from_the_keyword():
     chosen = _chosen(bodies, "how to get rid of a wasp nest")
     assert "wasp nest" in chosen, chosen
     assert "rid" not in chosen and "get" not in chosen, chosen
+
+
+def test_choose_adds_two_page_phrases_as_a_long_tail_after_the_main_terms():
+    common = "Gutter cleaning keeps a gutter clear. Gutter cleaning is due before winter. "
+    bodies = [
+        common + "Terracotta tiles crack with age. Check the whole thing each year.",
+        common + "Homes with terracotta tiles need more visits. The whole thing can cost more.",
+        common + "A downpipe can block.",
+        common + "A downpipe may need flushing.",
+        common + "Check each downpipe.",
+        common + "Clear the downpipe too.",
+    ]
+    urls = [f"https://site{i}.example/page" for i in range(len(bodies))]
+    chosen = terms.choose(pages_from(bodies), urls, "gutter cleaning cost")
+    tail = [c.term for c in chosen if c.long_tail]
+    main = [c.term for c in chosen if not c.long_tail]
+    assert "gutter cleaning" in main, main
+    assert tail == ["terracotta tiles"], tail
+    assert [c.long_tail for c in chosen] == sorted(c.long_tail for c in chosen)
