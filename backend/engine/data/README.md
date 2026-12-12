@@ -11,3 +11,11 @@ derived from the Google Books Ngram Corpus (version 20200217). Both are
 licensed under [Creative Commons Attribution 3.0 Unported](https://creativecommons.org/licenses/by/3.0/).
 The file here is unchanged apart from lower-casing, dropping the cumulative
 share column and adding a first line with the estimated corpus total.
+
+# Place names
+
+`places.txt` lists countries, states and larger cities, one per line. A term
+that is only one of these names is left out of a brief. It was written by
+hand for this project and is MIT licensed like the rest of the core. Add a
+name when a brief shows a bare place as a term; leave out names that are
+also everyday words.

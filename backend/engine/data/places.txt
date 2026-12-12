@@ -1,0 +1,71 @@
+# Place names that are left out of a brief when they stand alone as a term.
+# One name per line, lower case. Written by hand for this project (MIT).
+# Countries, states and the larger cities of the English-speaking markets
+# the builder is used for. Words that are also everyday words ("orange",
+# "reading", "bath") are deliberately absent.
+australia
+new zealand
+united kingdom
+united states
+canada
+ireland
+england
+scotland
+wales
+nsw
+new south wales
+victoria
+vic
+queensland
+qld
+south australia
+western australia
+tasmania
+northern territory
+act
+sydney
+melbourne
+brisbane
+perth
+adelaide
+canberra
+hobart
+darwin
+gold coast
+sunshine coast
+newcastle
+wollongong
+geelong
+townsville
+cairns
+toowoomba
+ballarat
+bendigo
+launceston
+auckland
+wellington
+christchurch
+london
+manchester
+birmingham
+glasgow
+edinburgh
+liverpool
+leeds
+bristol
+dublin
+new york
+los angeles
+chicago
+houston
+dallas
+seattle
+boston
+san francisco
+toronto
+vancouver
+montreal
+california
+texas
+florida
+ontario

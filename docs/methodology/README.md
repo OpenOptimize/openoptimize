@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.3.1`.
+`backend/engine`, in Python. Builder version `0.3.2`.
 
 ### 1. Find the pages
 
@@ -106,6 +106,11 @@ Then noise is removed:
   of the keyword ("rid" in "how to get rid of a wasp nest"). A single word
   that is nearly always part of one phrase ("water" inside "hot water
   system", less than 30 per cent of its uses elsewhere) is left to the phrase.
+- **Place names on their own** are left out. Pages for local services each
+  name the area they serve, so "sydney" or "queensland" shows up on many
+  pages without being part of the topic. The list is
+  `backend/engine/data/places.txt`. A place inside a longer phrase ("pipe
+  relining sydney") is kept, and so is a place that is part of the keyword.
 - **Pieces of longer names.** A phrase that usually sits next to another noun
   is a piece of something longer when it is mostly the *same* neighbour:
   "water system" nearly always follows "hot", so it is dropped. "Pest

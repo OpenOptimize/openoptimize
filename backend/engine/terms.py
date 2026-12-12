@@ -68,6 +68,14 @@ def _nlp():
 
 
 @lru_cache(maxsize=1)
+def _places() -> frozenset[str]:
+    """Place names that say where a page's business is, not what the topic is."""
+    path = Path(__file__).parent / "data" / "places.txt"
+    lines = (line.strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return frozenset(line for line in lines if line and not line.startswith("#"))
+
+
+@lru_cache(maxsize=1)
 def _background() -> tuple[dict[str, float], float]:
     """Word -> uses per million in general English, and the rate assumed for unlisted words."""
     path = Path(__file__).parent / "data" / "en_1grams.tsv"
@@ -411,6 +419,10 @@ def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 60) ->
         spec = min(1.0, max(specs) + 0.1 * (len(key) - 1)) if max(specs) >= MIN_SPECIFICITY else 0.0
         overlap = sum(1 for w in content if w in kw_lemmas) / max(1, len(content))
         noun = c.pos.most_common(1)[0][0] in HEAD_POS
+        if overlap < 1 and " ".join(key) in _places():
+            # Local pages each name the area they serve. On its own that is
+            # not something to cover; inside a phrase it still counts.
+            continue
         if len(key) == 1 and not noun:
             # A lone verb or adjective is rarely something to "cover", even
             # when it is a word of the keyword ("rid", "hot").
@@ -497,6 +509,8 @@ def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 60) ->
     tail: dict[tuple[str, ...], Chosen] = {}
     for key, c in cands.items():
         if c.df != LONG_TAIL_PAGES or len(key) < 2 or c.linked or _is_fragment(c):
+            continue
+        if " ".join(key) in _places():
             continue
         if c.pos.most_common(1)[0][0] not in HEAD_POS:
             continue
