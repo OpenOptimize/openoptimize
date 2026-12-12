@@ -131,3 +131,47 @@ def test_build_needs_three_readable_pages(monkeypatch):
     )
     with pytest.raises(build_mod.BuildError, match="at least 3"):
         build_mod.build("anything", urls=URLS)
+
+
+def _task(urls):
+    items = [
+        {"type": "organic", "url": u, "title": f"T{i}", "domain": "google.com"} for i, u in enumerate(urls)
+    ]
+    items.insert(1, {"type": "people_also_ask", "items": [{"title": "Why discard?"}]})
+    return {"result": [{"items": items}]}
+
+
+def test_serp_parses_results_and_questions_from_cache():
+    from engine import serp
+
+    key = "sourdough starter|AU|en|desktop|20"
+    cache.put("serp", key, _task(["https://www.a.example/x?srsltid=abc&p=1", "https://b.example/y"]))
+    found = serp.search("Sourdough  Starter", "AU", depth=20)
+    assert found.cached and found.questions == ["Why discard?"]
+    assert [(r.rank, r.url, r.domain) for r in found.results] == [
+        (1, "https://www.a.example/x?p=1", "a.example"),
+        (2, "https://b.example/y", "b.example"),
+    ]
+
+
+def test_serp_uses_converted_links_and_flags_the_rest():
+    from engine import serp
+
+    key = "kw|AU|en|desktop|20"
+    wrapped = ["https://google.com/goto?url=AAA", "https://google.com/goto?url=BBB"]
+    cache.put("serp", key, _task(wrapped))
+    cache.put("serp-links", key, {wrapped[0]: "https://c.example/z?srsltid=1"})
+    found = serp.search("kw", "AU", depth=20)
+    assert (found.results[0].url, found.results[0].domain, found.results[0].unresolved) == (
+        "https://c.example/z",
+        "c.example",
+        False,
+    )
+    assert found.results[1].unresolved
+
+
+def test_serp_without_credentials_fails_clearly():
+    from engine import serp
+
+    with pytest.raises(serp.SerpError, match="not set"):
+        serp.search("never cached keyword", "AU")

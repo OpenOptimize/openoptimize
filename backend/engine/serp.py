@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
 from . import cache
 
 ENDPOINT = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
+CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
 
 # DataForSEO location codes for the markets offered in the first release.
 LOCATIONS = {
@@ -37,6 +38,7 @@ class SerpResult:
     domain: str
     title: str
     description: str
+    unresolved: bool = False
 
 
 @dataclass
@@ -63,7 +65,60 @@ def search(
     if raw is None:
         raw = _request(keyword, country, language, device, depth)
         cache.put("serp", key, raw)
-    return _parse(raw, keyword, country, language, device, cached)
+    found = _parse(raw, keyword, country, language, device, cached)
+    _resolve_links(found, key)
+    return found
+
+
+def _is_redirect(url: str) -> bool:
+    parts = urlsplit(url)
+    return (parts.hostname or "").removeprefix("www.") == "google.com" and parts.path == "/goto"
+
+
+def _clean_url(url: str) -> str:
+    """Drop Google's click-tracking parameter from a result address."""
+    parts = urlsplit(url)
+    query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != "srsltid"])
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
+
+
+def _resolve_links(found: Serp, key: str) -> None:
+    """Google wraps result links in a redirect (google.com/goto?url=...) that
+    cannot be decoded. The search request asks DataForSEO to resolve them;
+    any it leaves wrapped go to its converter, once, and the answer is cached.
+    We never ask Google ourselves: it throttles and challenges such requests."""
+    wrapped = [r for r in found.results if _is_redirect(r.url)]
+    if not wrapped:
+        return
+    known: dict[str, str] | None = cache.get("serp-links", key)
+    if known is None:
+        known = _convert([r.url for r in wrapped])
+        cache.put("serp-links", key, known)
+    for r in wrapped:
+        target = known.get(r.url)
+        if target:
+            r.url = _clean_url(target)
+            r.domain = (urlsplit(target).hostname or "").removeprefix("www.")
+        else:
+            r.unresolved = True
+
+
+def _convert(urls: list[str]) -> dict[str, str]:
+    login, password = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
+    if not login or not password:
+        return {}
+    try:
+        data = httpx.post(CONVERTER, json=[{"urls": urls}], auth=(login, password), timeout=300).json()
+    except (httpx.HTTPError, ValueError):
+        return {}
+    cache.record_spend("dataforseo", float(data.get("cost") or 0), f"resolve {len(urls)} result links")
+    out: dict[str, str] = {}
+    for task in data.get("tasks") or []:
+        for row in task.get("result") or []:
+            for item in row.get("items") or [row]:
+                if item.get("goto") and item.get("url"):
+                    out[item["goto"]] = item["url"]
+    return out
 
 
 def _request(keyword: str, country: str, language: str, device: str, depth: int) -> dict:
@@ -77,10 +132,12 @@ def _request(keyword: str, country: str, language: str, device: str, depth: int)
             "language_code": language,
             "device": device,
             "depth": depth,
+            # Resolving Google's redirect links adds a minute or so to the request.
+            "resolve_goto_urls": True,
         }
     ]
     try:
-        response = httpx.post(ENDPOINT, json=body, auth=(login, password), timeout=60)
+        response = httpx.post(ENDPOINT, json=body, auth=(login, password), timeout=320)
         data = response.json()
     except (httpx.HTTPError, ValueError) as e:
         raise SerpError(f"DataForSEO request failed: {type(e).__name__}") from e
@@ -104,8 +161,8 @@ def _parse(task: dict, keyword: str, country: str, language: str, device: str, c
             results.append(
                 SerpResult(
                     rank=len(results) + 1,
-                    url=item["url"],
-                    domain=(item.get("domain") or urlsplit(item["url"]).hostname or "").removeprefix("www."),
+                    url=item["url"] if _is_redirect(item["url"]) else _clean_url(item["url"]),
+                    domain=(urlsplit(item["url"]).hostname or item.get("domain") or "").removeprefix("www."),
                     title=item.get("title") or "",
                     description=item.get("description") or "",
                 )
