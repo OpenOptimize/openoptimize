@@ -1,0 +1,132 @@
+"""Background jobs kept in Postgres.
+
+A worker claims the oldest queued row with SELECT ... FOR UPDATE SKIP LOCKED, so
+any number of workers can run without handing out the same job twice
+(see docs/decisions/0005).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from datetime import timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from accounts.models import Workspace
+from engine import build as engine_build
+
+from .models import Brief, Job
+
+log = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 2
+# A brief takes a couple of minutes. A job still marked running after this was lost with its worker.
+STALE_AFTER = timedelta(minutes=15)
+
+
+def enqueue(workspace: Workspace, kind: str, payload: dict) -> Job:
+    return Job.objects.create(workspace=workspace, kind=kind, payload=payload)
+
+
+def claim() -> Job | None:
+    """Take the next job. The queue is shared by every workspace, so this is not workspace-scoped."""
+    with transaction.atomic():
+        job = (
+            Job.objects.select_for_update(skip_locked=True)
+            .filter(status=Job.Status.QUEUED, run_after__lte=timezone.now())
+            .order_by("created")
+            .first()
+        )
+        if job is None:
+            return None
+        job.status = Job.Status.RUNNING
+        job.locked = timezone.now()
+        job.attempts += 1
+        job.save(update_fields=["status", "locked", "attempts"])
+        return job
+
+
+def requeue_stale() -> int:
+    """Put back jobs whose worker died, or fail them once they are out of attempts."""
+    moved = 0
+    with transaction.atomic():
+        stale = Job.objects.select_for_update(skip_locked=True).filter(
+            status=Job.Status.RUNNING, locked__lt=timezone.now() - STALE_AFTER
+        )
+        for job in stale:
+            if job.attempts < MAX_ATTEMPTS:
+                job.status = Job.Status.QUEUED
+                job.save(update_fields=["status"])
+            else:
+                _fail(job, "The job stopped before it finished")
+            moved += 1
+    return moved
+
+
+def run(job: Job) -> None:
+    handler = HANDLERS.get(job.kind)
+    try:
+        if handler is None:
+            raise ValueError(f"No handler for job kind {job.kind!r}")
+        handler(job)
+    except Exception as e:
+        log.exception("Job %s (%s) failed", job.id, job.kind)
+        _fail(job, f"{type(e).__name__}")
+        return
+    job.status = Job.Status.DONE
+    job.finished = timezone.now()
+    job.save(update_fields=["status", "finished"])
+
+
+def run_next() -> bool:
+    job = claim()
+    if job is None:
+        return False
+    run(job)
+    return True
+
+
+def _fail(job: Job, message: str) -> None:
+    job.status = Job.Status.FAILED
+    job.error = message[:500]
+    job.finished = timezone.now()
+    job.save(update_fields=["status", "error", "finished"])
+    if job.kind == "build_brief":
+        Brief.objects.in_workspace(job.workspace).filter(
+            id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
+        ).update(status=Brief.Status.FAILED, error="Something went wrong building this brief. Try again.")
+
+
+def build_brief(job: Job) -> None:
+    brief = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"]).first()
+    if brief is None:
+        return  # deleted while it waited
+
+    def progress(message: str) -> None:
+        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(progress=message[:200])
+
+    Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
+        status=Brief.Status.BUILDING, progress="Starting", error=""
+    )
+    try:
+        data = engine_build.build(
+            brief.keyword, brief.country, brief.language, brief.device, progress=progress
+        )
+    except engine_build.BuildError as e:
+        # The builder's own messages are written for the person reading them.
+        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
+            status=Brief.Status.FAILED, error=str(e)[:500], progress=""
+        )
+        return
+    Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
+        status=Brief.Status.READY,
+        data=data,
+        builder=data.get("builder", ""),
+        progress="",
+        updated=timezone.now(),
+    )
+
+
+HANDLERS: dict[str, Callable[[Job], None]] = {"build_brief": build_brief}

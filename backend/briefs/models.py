@@ -1,0 +1,114 @@
+"""Briefs, drafts, share links and the job queue. Every row belongs to a workspace."""
+
+from __future__ import annotations
+
+import secrets
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+from accounts.models import Workspace
+
+
+def empty_doc() -> dict:
+    return {"type": "doc", "content": [{"type": "paragraph"}]}
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+class WorkspaceQuerySet(models.QuerySet):
+    def in_workspace(self, workspace: Workspace) -> WorkspaceQuerySet:
+        return self.filter(workspace=workspace)
+
+
+class WorkspaceOwned(models.Model):
+    """Base for tenant-owned rows. Read them through `.in_workspace()`, never around it."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="+")
+
+    objects = WorkspaceQuerySet.as_manager()
+
+    class Meta:
+        abstract = True
+
+
+class Brief(WorkspaceOwned):
+    class Status(models.TextChoices):
+        QUEUED = "queued"
+        BUILDING = "building"
+        READY = "ready"
+        FAILED = "failed"
+
+    keyword = models.CharField(max_length=120)
+    country = models.CharField(max_length=2)
+    language = models.CharField(max_length=8, default="en")
+    device = models.CharField(max_length=8, default="desktop")
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED)
+    progress = models.CharField(max_length=200, blank=True)
+    error = models.CharField(max_length=500, blank=True)
+    # The brief exactly as the builder produced it; the scorer reads this and nothing else.
+    data = models.JSONField(null=True, blank=True)
+    builder = models.CharField(max_length=16, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created"]
+        indexes = [models.Index(fields=["workspace", "-created"])]
+
+
+class Draft(WorkspaceOwned):
+    brief = models.OneToOneField(Brief, on_delete=models.CASCADE, related_name="draft")
+    doc = models.JSONField(default=empty_doc)
+    # Goes up by one on every save, so a stale tab cannot overwrite newer work.
+    revision = models.PositiveIntegerField(default=0)
+    # The server's own score of the stored draft, and the scorer version that made it.
+    score = models.PositiveSmallIntegerField(null=True, blank=True)
+    words = models.PositiveIntegerField(default=0)
+    scorer = models.CharField(max_length=16, blank=True)
+    updated = models.DateTimeField(auto_now=True)
+
+
+class ShareLink(WorkspaceOwned):
+    brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="links")
+    # Kept readable so the owner can copy a link again. It unlocks one brief and can be revoked.
+    token = models.CharField(max_length=64, unique=True, default=new_token)
+    label = models.CharField(max_length=120, blank=True)
+    can_edit = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+    revoked = models.DateTimeField(null=True, blank=True)
+    last_used = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created"]
+
+
+class Job(WorkspaceOwned):
+    class Status(models.TextChoices):
+        QUEUED = "queued"
+        RUNNING = "running"
+        DONE = "done"
+        FAILED = "failed"
+
+    kind = models.CharField(max_length=40)
+    payload = models.JSONField(default=dict)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    run_after = models.DateTimeField(auto_now_add=True)
+    locked = models.DateTimeField(null=True, blank=True)
+    error = models.CharField(max_length=500, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+    finished = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["status", "run_after"])]

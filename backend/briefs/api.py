@@ -1,0 +1,439 @@
+"""The HTTP API. Signed-in routes work inside the caller's workspace; shared routes
+work inside the one brief their link unlocks."""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from django.conf import settings
+from django.contrib.auth import authenticate, login, logout, password_validation
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import connection, transaction
+from django.http import HttpRequest
+from django.middleware.csrf import get_token
+from django.utils import timezone
+from ninja import NinjaAPI, Router, Schema, Status
+from ninja.errors import HttpError
+from ninja.security import django_auth
+from ninja.utils import check_csrf
+from pydantic import Field
+
+from accounts.models import Membership, Organisation, User, Workspace, workspace_for
+from engine import BUILDER_VERSION, scorer
+from engine.serp import LOCATIONS
+
+from . import jobs
+from .models import Brief, Draft, ShareLink
+
+api = NinjaAPI(title="OpenOptimize", version="0.1.0", docs_url=None, openapi_url=None)
+private = Router(auth=django_auth)
+shared = Router()
+
+DEVICES = {"desktop", "mobile"}
+LANGUAGES = {"en"}
+
+
+# --- shapes -----------------------------------------------------------------
+
+
+class UserOut(Schema):
+    id: UUID
+    email: str
+    name: str
+
+
+class WorkspaceOut(Schema):
+    id: UUID
+    name: str
+
+
+class SessionOut(Schema):
+    setup_needed: bool
+    user: UserOut | None = None
+    workspace: WorkspaceOut | None = None
+
+
+class SetupIn(Schema):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(max_length=254)
+    password: str = Field(min_length=1, max_length=200)
+    workspace: str = Field(default="My workspace", min_length=1, max_length=120)
+
+
+class LoginIn(Schema):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=200)
+
+
+class MarketOut(Schema):
+    code: str
+    name: str
+
+
+class MetaOut(Schema):
+    builder: str
+    scorer: str
+    markets: list[MarketOut]
+    search_ready: bool
+    fallback_fetch_ready: bool
+
+
+class BriefIn(Schema):
+    keyword: str = Field(min_length=1, max_length=120)
+    country: str = "AU"
+    language: str = "en"
+    device: str = "desktop"
+
+
+class BriefRow(Schema):
+    id: UUID
+    keyword: str
+    country: str
+    language: str
+    device: str
+    status: str
+    progress: str
+    error: str
+    score: int | None
+    words: int
+    created: datetime
+    updated: datetime
+
+
+class DraftOut(Schema):
+    doc: dict
+    revision: int
+    score: int | None
+    words: int
+    scorer: str
+    updated: datetime
+
+
+class BriefOut(BriefRow):
+    data: dict | None
+    draft: DraftOut
+
+
+class DraftIn(Schema):
+    doc: dict
+    revision: int
+
+
+class SavedOut(Schema):
+    revision: int
+    score: int | None
+    words: int
+    scorer: str
+    updated: datetime
+
+
+class LinkIn(Schema):
+    label: str = Field(default="", max_length=120)
+    can_edit: bool = True
+
+
+class LinkOut(Schema):
+    id: UUID
+    token: str
+    label: str
+    can_edit: bool
+    created: datetime
+    revoked: datetime | None
+    last_used: datetime | None
+
+
+class SharedOut(Schema):
+    keyword: str
+    country: str
+    status: str
+    can_edit: bool
+    label: str
+    data: dict | None
+    draft: DraftOut
+
+
+# --- helpers ----------------------------------------------------------------
+
+
+def _workspace(request: HttpRequest) -> Workspace:
+    workspace = workspace_for(request.user)
+    if workspace is None:
+        raise HttpError(403, "This account has no workspace")
+    return workspace
+
+
+def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
+    brief = (
+        Brief.objects.in_workspace(_workspace(request)).select_related("draft").filter(id=brief_id).first()
+    )
+    if brief is None:
+        raise HttpError(404, "Brief not found")
+    return brief
+
+
+def _row(brief: Brief) -> dict:
+    draft = brief.draft
+    return {
+        "id": brief.id,
+        "keyword": brief.keyword,
+        "country": brief.country,
+        "language": brief.language,
+        "device": brief.device,
+        "status": brief.status,
+        "progress": brief.progress,
+        "error": brief.error,
+        "score": draft.score,
+        "words": draft.words,
+        "created": brief.created,
+        "updated": max(brief.updated, draft.updated),
+    }
+
+
+def _full(brief: Brief) -> dict:
+    return {**_row(brief), "data": brief.data, "draft": brief.draft}
+
+
+def _require_csrf(request: HttpRequest) -> None:
+    """Routes that sign someone in have no session to hang the usual check on."""
+    if check_csrf(request, lambda: None):
+        raise HttpError(403, "The page is out of date. Reload and try again.")
+
+
+def _save_draft(brief: Brief, payload: DraftIn) -> Draft:
+    """Store the draft and score it here, with the same scorer the browser runs."""
+    if payload.doc.get("type") != "doc":
+        raise HttpError(400, "That is not a document")
+    if len(json.dumps(payload.doc, separators=(",", ":")).encode()) > settings.MAX_DRAFT_BYTES:
+        raise HttpError(413, "The draft is too long to save")
+    with transaction.atomic():
+        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().get(brief=brief)
+        if payload.revision != draft.revision:
+            raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
+        draft.doc = payload.doc
+        draft.revision += 1
+        if brief.status == Brief.Status.READY and brief.data:
+            try:
+                result = scorer.score_doc(brief.data, payload.doc)
+            except scorer.ScorerError:
+                # Keep the words. The score stays as it was and is refreshed on the next save.
+                pass
+            else:
+                draft.score = result["score"]
+                draft.words = result["words"]
+                draft.scorer = result["scorer"]
+        draft.save()
+    return draft
+
+
+# --- session ----------------------------------------------------------------
+
+
+@api.get("/session", response=SessionOut)
+def session(request: HttpRequest):
+    get_token(request)  # hands the page its CSRF cookie
+    if not request.user.is_authenticated:
+        return {"setup_needed": not User.objects.exists()}
+    return {"setup_needed": False, "user": request.user, "workspace": workspace_for(request.user)}
+
+
+@api.post("/setup", response=SessionOut)
+def setup(request: HttpRequest, payload: SetupIn):
+    """Create the first account, its organisation and workspace. Works once."""
+    _require_csrf(request)
+    email = payload.email.strip().lower()
+    try:
+        validate_email(email)
+        password_validation.validate_password(payload.password)
+    except ValidationError as e:
+        raise HttpError(400, " ".join(e.messages)) from e
+    with transaction.atomic():
+        # Two people racing through setup must not both become the owner.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [7_061_001])
+        if User.objects.exists():
+            raise HttpError(409, "OpenOptimize is already set up. Sign in instead.")
+        user = User.objects.create_user(email, payload.password, name=payload.name.strip())
+        organisation = Organisation.objects.create(name=payload.workspace.strip())
+        workspace = Workspace.objects.create(organisation=organisation, name=payload.workspace.strip())
+        Membership.objects.create(user=user, organisation=organisation, role=Membership.Role.OWNER)
+    login(request, user)
+    return {"setup_needed": False, "user": user, "workspace": workspace}
+
+
+@api.post("/login", response=SessionOut)
+def sign_in(request: HttpRequest, payload: LoginIn):
+    _require_csrf(request)
+    user = authenticate(request, username=payload.email.strip().lower(), password=payload.password)
+    if user is None:
+        raise HttpError(400, "That email and password do not match")
+    login(request, user)
+    return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}
+
+
+@private.post("/logout", response={204: None})
+def sign_out(request: HttpRequest):
+    logout(request)
+    return Status(204, None)
+
+
+@private.get("/meta", response=MetaOut)
+def meta(request: HttpRequest):
+    return {
+        "builder": BUILDER_VERSION,
+        "scorer": scorer.version()["scorer"],
+        "markets": [{"code": code, "name": name} for code, (_, name, _) in LOCATIONS.items()],
+        "search_ready": bool(os.environ.get("DATAFORSEO_LOGIN") and os.environ.get("DATAFORSEO_PASSWORD")),
+        "fallback_fetch_ready": bool(os.environ.get("FIRECRAWL_API_KEY")),
+    }
+
+
+# --- briefs -----------------------------------------------------------------
+
+
+@private.get("/briefs", response=list[BriefRow])
+def list_briefs(request: HttpRequest):
+    briefs = (
+        Brief.objects.in_workspace(_workspace(request)).select_related("draft").defer("data", "draft__doc")
+    )
+    return [_row(b) for b in briefs]
+
+
+@private.post("/briefs", response={201: BriefOut})
+def create_brief(request: HttpRequest, payload: BriefIn):
+    workspace = _workspace(request)
+    keyword = " ".join(payload.keyword.split())
+    if not keyword:
+        raise HttpError(400, "Enter a keyword")
+    if payload.country not in LOCATIONS:
+        raise HttpError(400, "That country is not available yet")
+    if payload.language not in LANGUAGES:
+        raise HttpError(400, "Only English is available in this release")
+    if payload.device not in DEVICES:
+        raise HttpError(400, "Choose desktop or mobile")
+    in_flight = (
+        Brief.objects.in_workspace(workspace)
+        .filter(status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING])
+        .count()
+    )
+    if in_flight >= settings.MAX_BRIEFS_IN_FLIGHT:
+        raise HttpError(429, "A few briefs are still being built. Wait for one to finish.")
+    with transaction.atomic():
+        brief = Brief.objects.create(
+            workspace=workspace,
+            keyword=keyword,
+            country=payload.country,
+            language=payload.language,
+            device=payload.device,
+            created_by=request.user,
+        )
+        Draft.objects.create(workspace=workspace, brief=brief)
+        jobs.enqueue(workspace, "build_brief", {"brief_id": str(brief.id)})
+    return Status(201, _full(brief))
+
+
+@private.get("/briefs/{brief_id}", response=BriefOut)
+def get_brief(request: HttpRequest, brief_id: UUID):
+    return _full(_brief(request, brief_id))
+
+
+@private.delete("/briefs/{brief_id}", response={204: None})
+def delete_brief(request: HttpRequest, brief_id: UUID):
+    _brief(request, brief_id).delete()
+    return Status(204, None)
+
+
+@private.post("/briefs/{brief_id}/retry", response=BriefOut)
+def retry_brief(request: HttpRequest, brief_id: UUID):
+    brief = _brief(request, brief_id)
+    if brief.status != Brief.Status.FAILED:
+        raise HttpError(409, "Only a brief that failed can be tried again")
+    with transaction.atomic():
+        brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
+        brief.save(update_fields=["status", "error", "progress", "updated"])
+        jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id)})
+    return _full(brief)
+
+
+@private.put("/briefs/{brief_id}/draft", response=SavedOut)
+def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
+    return _save_draft(_brief(request, brief_id), payload)
+
+
+# --- share links ------------------------------------------------------------
+
+
+@private.get("/briefs/{brief_id}/links", response=list[LinkOut])
+def list_links(request: HttpRequest, brief_id: UUID):
+    brief = _brief(request, brief_id)
+    return ShareLink.objects.in_workspace(brief.workspace).filter(brief=brief)
+
+
+@private.post("/briefs/{brief_id}/links", response={201: LinkOut})
+def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
+    brief = _brief(request, brief_id)
+    link = ShareLink.objects.create(
+        workspace=brief.workspace,
+        brief=brief,
+        label=payload.label.strip(),
+        can_edit=payload.can_edit,
+        created_by=request.user,
+    )
+    return Status(201, link)
+
+
+@private.delete("/links/{link_id}", response={204: None})
+def revoke_link(request: HttpRequest, link_id: UUID):
+    changed = (
+        ShareLink.objects.in_workspace(_workspace(request))
+        .filter(id=link_id, revoked__isnull=True)
+        .update(revoked=timezone.now())
+    )
+    if not changed:
+        raise HttpError(404, "Link not found")
+    return Status(204, None)
+
+
+def _link(token: str) -> ShareLink:
+    """A share link is its own proof of access, to one brief, until it is revoked."""
+    link = (
+        ShareLink.objects.select_related("brief", "brief__draft", "workspace")
+        .filter(token=token, revoked__isnull=True)
+        .first()
+    )
+    if link is None:
+        raise HttpError(404, "This link is no longer active")
+    now = timezone.now()
+    if link.last_used is None or now - link.last_used > timedelta(minutes=1):
+        ShareLink.objects.in_workspace(link.workspace).filter(id=link.id).update(last_used=now)
+    return link
+
+
+@shared.get("/{token}", response=SharedOut)
+def get_shared(request: HttpRequest, token: str):
+    link = _link(token)
+    brief = link.brief
+    return {
+        "keyword": brief.keyword,
+        "country": brief.country,
+        "status": brief.status,
+        "can_edit": link.can_edit,
+        "label": link.label,
+        "data": brief.data,
+        "draft": brief.draft,
+    }
+
+
+@shared.put("/{token}/draft", response=SavedOut)
+def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
+    link = _link(token)
+    if not link.can_edit:
+        raise HttpError(403, "This link is view only")
+    return _save_draft(link.brief, payload)
+
+
+api.add_router("", private)
+api.add_router("/shared", shared)
