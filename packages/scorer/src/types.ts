@@ -3,7 +3,7 @@
 
 export const SCHEMA_VERSION = 1
 
-export type Tier = 'essential' | 'important' | 'nice'
+export type Tier = 'essential' | 'important' | 'nice' | 'longtail'
 
 export type Term = {
   id: string

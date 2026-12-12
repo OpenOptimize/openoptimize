@@ -3,8 +3,8 @@ import type { Brief, Result, Term, TermResult } from '@openoptimize/scorer'
 import { pct, shortDate } from '@/lib/format'
 
 export type ScoredTerm = Term & TermResult
-export const tierLabel = { essential: 'Essential', important: 'Important', nice: 'Nice to have' } as const
-export const tiers = ['essential', 'important', 'nice'] as const
+export const tierLabel = { essential: 'Essential', important: 'Important', nice: 'Nice to have', longtail: 'Long tail' } as const
+export const tiers = ['essential', 'important', 'nice', 'longtail'] as const
 export const rangeText = (t: Pick<Term, 'min' | 'max'>) => (t.min === t.max ? `${t.min}` : `${t.min}–${t.max}`)
 
 const statusText = { missing: 'Not used yet', low: 'Below range', ok: 'In range', over: 'Above range' } as const
@@ -39,7 +39,9 @@ export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }
         ))}
       </ol>
       <p className="ev-note">
-        {statusText[term.status]}. The range runs from the lower quartile of the pages that use it to the second highest, adjusted for page length.
+        {statusText[term.status]}. {term.tier === 'longtail'
+          ? 'Only a couple of pages use this phrase, so it sits in the long tail at the lowest weight whatever its signals. The range runs up to the page that uses it most, adjusted for page length.'
+          : 'The range runs from the lower quartile of the pages that use it to the second highest, adjusted for page length.'}
         {term.inHeadings > 0 && ` ${term.inHeadings} put it in a heading.`} The first uses count most: you have {pct(term.credit)} of this term's coverage.
       </p>
       <div className="ev-parts">

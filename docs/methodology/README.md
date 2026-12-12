@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.2.0`.
+`backend/engine`, in Python. Builder version `0.3.0`.
 
 ### 1. Find the pages
 
@@ -131,6 +131,17 @@ Each kept term gets four signals between 0 and 1:
 The weight is `0.5 + 2.5 × (weighted sum)`, so between 0.5 and 3.0. The top
 terms by weight are kept (60 by default). The first quarter are **essential**,
 the next 40 per cent **important**, the rest **nice to have**.
+
+**The long tail.** When six or more pages were read, phrases that exactly
+two pages use are listed after the main terms as a fourth tier, up to 20 of
+them, most used first. Two pages is weak evidence, so the test is on the
+words: it must be a phrase of two to four words ending in a noun, with at
+least one word that is not everyday English and not a keyword word ("terracotta
+tiles" passes, "whole thing" does not), and must not be a piece of a main
+term or a main term with a word added. Long-tail terms always carry the
+lowest weight, 0.5, whatever their signals, so they prompt the writer without
+steering the score. Their range runs from one use to the page that uses the
+phrase most.
 
 These shares are a product default, not a fitted model. They are shown per
 term in the scoring explorer.

@@ -18,6 +18,7 @@ DEFAULT_WEIGHTS = {"coverage": 0.7, "usage": 0.2, "structure": 0.1}
 PAGES_WANTED = 10
 MAX_ATTEMPTS = 16
 MIN_WORDS = 200
+MIN_WEIGHT = 0.5
 # How strongly a page's length scales its term counts before ranges are set.
 # 0 ignores length, 1 is fully proportional. BM25's usual b.
 LENGTH_NORM = 0.75
@@ -168,26 +169,31 @@ def build(
 
     taken: set[str] = set()
     out_terms = []
-    n_terms = len(chosen)
+    n_terms = sum(1 for c in chosen if not c.long_tail)
     for t_i, c in enumerate(chosen):
         uses = [counts[d][t_i] for d in range(len(pages))]
         scaled = sorted(u * (typical / w) ** LENGTH_NORM for u, w in zip(uses, words, strict=True) if u > 0)
         # The scorer has the last word on what counts as a use. If it finds
         # the term on too few pages, the term is not kept.
-        if len(scaled) < min(3, len(pages)):
+        if len(scaled) < (terms.LONG_TAIL_PAGES if c.long_tail else min(3, len(pages))):
             continue
         low = max(1, round(quantile(scaled, 0.25)))
         # The top of the range is the second-highest page, so one heavy user
         # cannot set it and most ranking pages are not flagged as overusing.
         high = max(low, round(scaled[-2] if len(scaled) >= 3 else scaled[-1]))
-        rank_share = t_i / n_terms
+        rank_share = t_i / max(1, n_terms)
+        if c.long_tail:
+            tier = "longtail"
+        else:
+            tier = "essential" if rank_share < 0.25 else "important" if rank_share < 0.65 else "nice"
         out_terms.append(
             {
                 "id": _slug(c.term, taken),
                 "term": c.term,
                 "variants": c.variants,
-                "tier": "essential" if rank_share < 0.25 else "important" if rank_share < 0.65 else "nice",
-                "weight": round(0.5 + 2.5 * c.raw, 1),
+                "tier": tier,
+                # Long-tail terms sit at the lowest weight whatever their signals.
+                "weight": MIN_WEIGHT if c.long_tail else round(MIN_WEIGHT + 2.5 * c.raw, 1),
                 "min": low,
                 "max": high,
                 "uses": uses,
