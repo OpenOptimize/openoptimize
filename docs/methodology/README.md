@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.1.0`.
+`backend/engine`, in Python. Builder version `0.2.0`.
 
 ### 1. Find the pages
 
@@ -57,18 +57,22 @@ drops navigation, footers, sidebars and comments, and is kept as typed blocks
 ### 3. Collect candidate terms
 
 Each page is tagged with spaCy's small English model. A candidate is a run of
-one to three words that has the shape of a term:
+one to four words that has the shape of a term:
 
 - one word: a noun, verb or adjective that is not a stop word;
 - two or three words: ending in a noun, starting with a noun, adjective or
   number, such as "room temperature" or "whole wheat flour";
+- four words only as a plain name with no joining word inside, such as
+  "gas hot water system";
 - a verb phrase of the form "double in size".
 
 Phrases never cross punctuation. Hyphenated compounds stay whole
 ("all-purpose flour"). Inflections are grouped by lemma, so "feed", "feeding"
 and "fed" are one term with three variants. Because the tagger makes mistakes
 on short text such as headings, each word takes the part of speech it has most
-often across all the pages.
+often across all the pages. It also reads a capitalised plural in a heading
+("Repairs") as a name and leaves it plural, so a plural is folded into its
+singular when both are candidates.
 
 ### 4. Keep the terms pages agree on
 
@@ -86,14 +90,27 @@ Then noise is removed:
   Books, 2010 to 2019). The comparison is a smoothed ratio on a log scale,
   clipped to 0 to 1 and called *specificity*
   ([Kilgarriff's "simple maths"](literature.md#2-keyness-and-contrastive-statistics)).
-  Uses are capped per page so one page cannot carry a word. Single nouns need
-  0.45, single verbs and adjectives 0.65, and a phrase needs one word at 0.4.
-  This is what drops "need", "add" and "good idea".
-- **Fronts of longer names.** A phrase that is usually followed by another
-  noun ("maintaining a sourdough ...") is dropped.
+  Uses are capped per page so one page cannot carry a word. A phrase needs
+  one word at 0.4. This is what drops "need", "add" and "good idea".
+- **Single words** are held to a higher bar than phrases, because a lone word
+  is rarely something a writer can "cover". A single noun needs 0.45, or 0.65
+  if it is an everyday word (more than 22 uses per million in general
+  English: "type", "price", "property"). A single verb or adjective needs
+  0.65, must not be an everyday word, and is never kept just for being a word
+  of the keyword ("rid" in "how to get rid of a wasp nest"). A single word
+  that is nearly always part of one phrase ("water" inside "hot water
+  system", less than 30 per cent of its uses elsewhere) is left to the phrase.
+- **Pieces of longer names.** A phrase that usually sits next to another noun
+  is a piece of something longer when it is mostly the *same* neighbour:
+  "water system" nearly always follows "hot", so it is dropped. "Pest
+  control" is followed by company, service, expert and so on, which makes it
+  a term in its own right, so it stays.
 - **Parts of longer terms.** A shorter term survives only if enough pages use
   it outside the longer terms that contain it (the idea behind
   [C-value](literature.md#3-automatic-term-recognition-and-nested-n-grams)).
+- **Padded phrases.** A longer phrase that only adds an everyday word to a
+  stronger term ("good wasp spray") is that term again and is dropped, unless
+  the phrase is how the added word is mostly used ("paper wasps").
 - **Competitor names.** A term that spells out part of a competitor's domain
   is dropped unless most pages use it.
 
@@ -112,7 +129,7 @@ Each kept term gets four signals between 0 and 1:
 | Relevance | Share of the term's words that are in the keyword | 0.15 |
 
 The weight is `0.5 + 2.5 × (weighted sum)`, so between 0.5 and 3.0. The top
-terms by weight are kept (50 by default). The first quarter are **essential**,
+terms by weight are kept (60 by default). The first quarter are **essential**,
 the next 40 per cent **important**, the rest **nice to have**.
 
 These shares are a product default, not a fitted model. They are shown per

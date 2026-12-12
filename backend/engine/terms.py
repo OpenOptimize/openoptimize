@@ -20,7 +20,7 @@ import spacy
 
 from .extract import Page
 
-MAX_N = 3
+MAX_N = 4
 SIGNAL_WEIGHTS = {"prevalence": 0.45, "specificity": 0.25, "headings": 0.15, "relevance": 0.15}
 # A phrase needs at least one word this much more common on these pages than
 # in everyday English.
@@ -29,13 +29,26 @@ MIN_SPECIFICITY = 0.4
 # "need", "add" and "ready" are everywhere in how-to writing without being topics.
 MIN_SINGLE_NOUN = 0.45
 MIN_SINGLE_OTHER = 0.65
+# Everyday nouns ("type", "price", "property") are over-used on any page of a
+# given kind, so a single one needs a stronger case than a rarer word does.
+EVERYDAY_PER_MILLION = 22.0
+MIN_SINGLE_EVERYDAY = 0.65
 # A phrase usually followed by another noun is the front of a longer name
 # ("maintaining a sourdough ..."), not a term of its own.
 MAX_CONTINUED = 0.6
+MIN_SAME_NEIGHBOUR = 0.5
+# A phrase that adds an everyday word to a stronger term is kept when that
+# word is mostly used in this phrase ("paper wasp"), and dropped when the word
+# turns up everywhere ("large nest").
+MIN_SET_PHRASE = 0.5
+# A single word must be used on its own, outside the longer terms that
+# contain it, at least this share of the time.
+MIN_ALONE = 0.3
 # Per-page cap on counted uses, so one page that repeats a word cannot carry it.
 PAGE_CAP = 10
 NOTIONAL_PAGE_WORDS = 1500
 HEAD_POS = {"NOUN", "PROPN"}
+LEAD_POS = {"NOUN", "PROPN", "ADJ"}
 SINGLE_POS = {"NOUN", "PROPN", "VERB", "ADJ"}
 FIRST_POS = {"NOUN", "PROPN", "ADJ", "NUM"}
 MIDDLE_POS = {"NOUN", "PROPN", "ADJ", "ADP", "DET", "CCONJ", "PART", "NUM", "VERB"}
@@ -81,6 +94,9 @@ class Candidate:
     pos: Counter = field(default_factory=Counter)
     uses: int = 0
     continued: int = 0  # uses followed directly by another noun
+    following: Counter = field(default_factory=Counter)  # which nouns follow
+    preceded: int = 0  # uses that directly follow a noun or adjective
+    leading: Counter = field(default_factory=Counter)  # which ones
     linked: bool = False  # has a function word in the middle
 
     @property
@@ -105,13 +121,17 @@ def _tokens(doc) -> list[Tok | None]:
             hyphen = False
             continue
         lemma = t.lemma_.lower() if t.pos_ in ("NOUN", "VERB", "ADJ") else text
+        # The lemmatiser sometimes strips a real word to a stub ("pest" read as
+        # a superlative becomes "p"). A stub is never the dictionary form.
+        if len(lemma) < 3 <= len(text):
+            lemma = text
         out.append(Tok(text, lemma, t.pos_, t.is_stop, joined=hyphen))
         hyphen = False
     return out
 
 
 def _spans(toks: list[Tok | None]):
-    """Every 1 to 3 token span that has the shape of a term."""
+    """Every 1 to 4 token span that has the shape of a term, with its neighbours."""
     n_toks = len(toks)
     for i in range(n_toks):
         first = toks[i]
@@ -127,6 +147,7 @@ def _spans(toks: list[Tok | None]):
             after = toks[i + n] if i + n < n_toks else None
             if after is not None and after.joined:
                 continue
+            before = toks[i - 1] if i > 0 else None
             if any(len(t.text) < 2 and not t.text.isdigit() for t in span):
                 continue
             last = span[-1]
@@ -137,7 +158,7 @@ def _spans(toks: list[Tok | None]):
                     and len(first.text) >= 3
                     and not first.text.isdigit()
                 ):
-                    yield span, after
+                    yield span, before, after
                 continue
             compound = span[1].joined  # "all-purpose flour": the stop word is part of the name
             if last.stop or len(last.text) < 3 or last.pos not in HEAD_POS:
@@ -148,9 +169,13 @@ def _spans(toks: list[Tok | None]):
                 or first.pos not in FIRST_POS | ({"DET", "ADV", "PRON"} if compound else set())
             ):
                 continue
-            if n == 3 and span[1].pos not in MIDDLE_POS:
+            if any(t.pos not in MIDDLE_POS for t in span[1:-1]):
                 continue
-            yield span, after
+            # Four words only as a plain name ("gas hot water system"), never
+            # with a joining word inside.
+            if n == 4 and any(t.pos in FUNCTION_POS or t.pos == "VERB" for t in span[1:-1]):
+                continue
+            yield span, before, after
 
 
 def keyword_tokens(keyword: str) -> list[str]:
@@ -197,7 +222,7 @@ def collect(pages: list[Page]) -> tuple[dict[tuple[str, ...], Candidate], list[C
                     t.pos, t.lemma = majority[t.text]
                     words[t.lemma] += 1
             heading = block["type"] in ("h1", "h2", "h3")
-            for span, after in _spans(toks):
+            for span, before, after in _spans(toks):
                 key = tuple(t.lemma for t in span)
                 c = cands.get(key)
                 if c is None:
@@ -214,14 +239,58 @@ def collect(pages: list[Page]) -> tuple[dict[tuple[str, ...], Candidate], list[C
                 )
                 if after is not None and after.pos in HEAD_POS and not after.stop:
                     c.continued += 1
+                    c.following[after.lemma] += 1
+                if before is not None and before.pos in LEAD_POS and not before.stop:
+                    c.preceded += 1
+                    c.leading[before.lemma] += 1
                 if heading:
                     c.heading_pages.add(p_i)
         word_counts.append(words)
     return cands, word_counts
 
 
+def _fold(cands: dict[tuple[str, ...], Candidate], key: tuple[str, ...], into: tuple[str, ...]) -> None:
+    source, target = cands.pop(key), cands[into]
+    target.forms.update(source.forms)
+    for p, n in source.pages.items():
+        target.pages[p] = target.pages.get(p, 0) + n
+    target.heading_pages |= source.heading_pages
+    target.pos.update(source.pos)
+    target.uses += source.uses
+    target.continued += source.continued
+    target.following.update(source.following)
+    target.preceded += source.preceded
+    target.leading.update(source.leading)
+
+
+def _singulars(word: str) -> list[str]:
+    if len(word) < 4 or not word.endswith("s") or word.endswith("ss"):
+        return []
+    out = [word[:-1]]
+    if word.endswith("ies"):
+        out.append(word[:-3] + "y")
+    elif word.endswith("es"):
+        out.append(word[:-2])
+    return out
+
+
 def _merge_inflections(cands: dict[tuple[str, ...], Candidate]) -> None:
-    """Fold "feeding" into "feed" when both are candidates, so they are one term."""
+    """Fold "feeding" into "feed", and a plural the tagger left alone into its
+    singular, when both are candidates, so they are one term.
+
+    The tagger reads a capitalised heading word ("Repairs") as a name and
+    keeps its plural, which would otherwise give "computer repair" and
+    "computer repairs" as two terms.
+    """
+    for key in sorted(cands):
+        if key not in cands:
+            continue
+        for last in _singulars(key[-1]):
+            into = (*key[:-1], last)
+            target = cands.get(into)
+            if target is not None and target.pos.most_common(1)[0][0] in HEAD_POS:
+                _fold(cands, key, into)
+                break
     for key in sorted(cands):
         if len(key) != 1 or key not in cands:
             continue
@@ -231,16 +300,8 @@ def _merge_inflections(cands: dict[tuple[str, ...], Candidate]) -> None:
                 continue
             stem = word[: -len(suffix)]
             for base in (stem, stem + "e", stem[:-1] if len(stem) > 3 and stem[-1] == stem[-2] else stem):
-                target = cands.get((base,))
-                if target is not None and target is not cands[key]:
-                    source = cands.pop(key)
-                    target.forms.update(source.forms)
-                    for p, n in source.pages.items():
-                        target.pages[p] = target.pages.get(p, 0) + n
-                    target.heading_pages |= source.heading_pages
-                    target.pos.update(source.pos)
-                    target.uses += source.uses
-                    target.continued += source.continued
+                if (base,) in cands and (base,) != key:
+                    _fold(cands, key, (base,))
                     break
             if key not in cands:
                 break
@@ -254,6 +315,26 @@ def specificity(word: str, fg_per_million: float) -> float:
     bg = table.get(word, floor)
     ratio = (fg_per_million + 100.0) / (bg + 100.0)
     return max(0.0, min(1.0, math.log2(ratio) / 6.0))
+
+
+def _is_fragment(c: Candidate) -> bool:
+    """True for a piece of a longer name ("all purpose" from "all purpose flour").
+
+    A term that usually sits next to another noun is a piece of something
+    longer only when it is mostly the same neighbour. "Pest control" is
+    followed by company, service, expert and so on, which makes it a term in
+    its own right; "water system" nearly always follows "hot".
+    """
+    cut_end = (
+        c.continued > MAX_CONTINUED * c.uses
+        and max(c.following.values(), default=0) >= MIN_SAME_NEIGHBOUR * c.uses
+    )
+    cut_start = (
+        len(c.key) > 1
+        and c.preceded > MAX_CONTINUED * c.uses
+        and max(c.leading.values(), default=0) >= MIN_SAME_NEIGHBOUR * c.uses
+    )
+    return cut_end or cut_start
 
 
 def _contains(longer: tuple[str, ...], shorter: tuple[str, ...]) -> bool:
@@ -280,7 +361,7 @@ class Chosen:
     signals: dict[str, float]
 
 
-def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 50) -> list[Chosen]:
+def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 60) -> list[Chosen]:
     """The brief's terms, best first."""
     n_pages = len(pages)
     min_df = 3 if n_pages >= 6 else 2
@@ -294,6 +375,9 @@ def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 50) ->
     for words in word_counts:
         for word, n in words.items():
             capped[word] += min(n, PAGE_CAP)
+    word_totals: Counter = Counter()
+    for words in word_counts:
+        word_totals.update(words)
     kw_lemmas = _keyword_lemmas(keyword)
     brands = _brand_labels(urls)
 
@@ -321,12 +405,21 @@ def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 50) ->
         # for being a phrase. Phrases made only of everyday words get nothing.
         spec = min(1.0, max(specs) + 0.1 * (len(key) - 1)) if max(specs) >= MIN_SPECIFICITY else 0.0
         overlap = sum(1 for w in content if w in kw_lemmas) / max(1, len(content))
-        if overlap < 1:
+        noun = c.pos.most_common(1)[0][0] in HEAD_POS
+        if len(key) == 1 and not noun:
+            # A lone verb or adjective is rarely something to "cover", even
+            # when it is a word of the keyword ("rid", "hot").
+            everyday = _background()[0].get(key[0], 0.0) > EVERYDAY_PER_MILLION
+            if overlap == 1 or everyday or spec < MIN_SINGLE_OTHER:
+                continue
+        elif len(key) > 1 and _is_fragment(c):
+            continue
+        elif overlap < 1:
             if len(key) == 1:
-                noun = c.pos.most_common(1)[0][0] in HEAD_POS
-                if spec < (MIN_SINGLE_NOUN if noun else MIN_SINGLE_OTHER):
+                everyday = _background()[0].get(key[0], 0.0) > EVERYDAY_PER_MILLION
+                if spec < (MIN_SINGLE_EVERYDAY if everyday else MIN_SINGLE_NOUN):
                     continue
-            elif spec < MIN_SPECIFICITY or c.continued > MAX_CONTINUED * c.uses:
+            elif spec < MIN_SPECIFICITY:
                 continue
             elif c.linked and c.df < n_pages / 2:
                 # "cup of flour" is two terms joined by a function word unless
@@ -357,13 +450,33 @@ def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 50) ->
         )
         if residual < min_df:
             by_key.pop(a, None)
+    # A single word that nearly always appears inside one phrase is covered by
+    # it ("water" under "hot water"). One used widely on its own ("wasp") stays.
+    phrases_with: dict[str, list[tuple[str, ...]]] = defaultdict(list)
+    for k in kept:
+        if len(k) > 1:
+            for w in set(k):
+                phrases_with[w].append(k)
+    for a in [k for k in by_key if len(k) == 1]:
+        around = phrases_with.get(a[0])
+        if not around:
+            continue
+        alone = sum(
+            max(0, n - max(kept[b].pages.get(p, 0) for b in around)) for p, n in kept[a].pages.items()
+        )
+        if alone < MIN_ALONE * kept[a].uses:
+            by_key.pop(a)
     # And the other way: a longer phrase that only adds a filler word to a
     # stronger shorter term is that term again, not a new one.
     for b in list(by_key):
         for a in by_key:
             if _contains(b, a) and by_key[a].raw >= by_key[b].raw:
                 extra = [w for w in b if w not in a and w not in _STOPISH]
-                if all(word_spec(w) < MIN_SPECIFICITY and w not in kw_lemmas for w in extra):
+                filler = all(word_spec(w) < MIN_SPECIFICITY and w not in kw_lemmas for w in extra)
+                set_phrase = extra and all(
+                    kept[b].uses >= MIN_SET_PHRASE * max(1, word_totals[w]) for w in extra
+                )
+                if filler and not set_phrase:
                     by_key.pop(b, None)
                     break
 

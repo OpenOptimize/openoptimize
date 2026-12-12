@@ -117,7 +117,7 @@ def build(
     device: str = "desktop",
     urls: list[str] | None = None,
     weights: dict[str, float] | None = None,
-    term_limit: int = 50,
+    term_limit: int = 60,
     progress: Callable[[str], None] = lambda _: None,
 ) -> dict:
     """Build a brief. With `urls`, skip the search and read those pages."""

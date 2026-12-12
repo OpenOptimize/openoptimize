@@ -23,7 +23,7 @@ def main() -> int:
     ap.add_argument("--language", default="en")
     ap.add_argument("--device", default="desktop")
     ap.add_argument("--urls", type=Path, help="File of URLs to read instead of searching")
-    ap.add_argument("--limit", type=int, default=50, help="How many terms to keep")
+    ap.add_argument("--limit", type=int, default=60, help="How many terms to keep")
     ap.add_argument("-o", "--out", type=Path)
     ap.add_argument("--spend", action="store_true", help="Print the spend tally and exit")
     args = ap.parse_args()
