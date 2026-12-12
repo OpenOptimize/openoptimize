@@ -1,0 +1,266 @@
+# How OpenOptimize builds a brief and scores a draft
+
+This is the written method. The code is the authority, and the two are kept in
+step: a change to term selection or scoring updates this page and bumps a
+version (see [Versions](#versions)).
+
+- [What content scoring tools say about how they work](field-survey.md)
+- [Papers and patents behind the method](literature.md)
+
+## What the score is, and is not
+
+The score measures **how well a draft covers what the pages ranking for a
+keyword have in common**. It is feedback for a writer: here is what readers of
+those pages were told that your draft has not said yet.
+
+It is not a prediction of rankings. The best published correlation between
+any content score and position is about 0.3, every such study was run by a
+vendor, and none controlled for links or authority
+([field survey](field-survey.md#independent-evidence)). Matching the ranking
+pages gets a draft to parity with them. It says nothing about accuracy,
+originality or whether the page adds anything new.
+
+Two properties are fixed:
+
+- **Deterministic.** The same brief and the same draft always give the same
+  score, in every browser and on the server. No model calls, no randomness.
+- **Explainable.** Every term carries the evidence for why it is there: which
+  pages use it, how often, what makes up its weight, and how its range was set.
+
+## Building a brief
+
+`backend/engine`, in Python. Builder version `0.1.0`.
+
+### 1. Find the pages
+
+One search request to DataForSEO for the keyword, country, language and
+device. Since August 2026 Google wraps result links in a redirect that cannot
+be decoded, so the request asks DataForSEO to resolve them, which adds about a
+minute. OpenOptimize never asks Google to resolve them itself. Results are read in rank order until ten are readable. A result is
+skipped, with the reason kept and shown, when it is:
+
+- a video, social, forum or shop domain (it ranks for reasons other than its
+  article text);
+- a second result from a site already read;
+- unreadable, or has fewer than 200 words of main content.
+
+Competitors are weighted equally. Position is not a weight: with ten pages,
+rank order is mostly authority and links, not wording.
+
+### 2. Read each page
+
+A plain HTTP request first, with Firecrawl as a fallback only when that fails
+or returns too little text. Main content is extracted with trafilatura, which
+drops navigation, footers, sidebars and comments, and is kept as typed blocks
+(title, subheadings, paragraphs, list items). Every response is cached on disk.
+
+### 3. Collect candidate terms
+
+Each page is tagged with spaCy's small English model. A candidate is a run of
+one to three words that has the shape of a term:
+
+- one word: a noun, verb or adjective that is not a stop word;
+- two or three words: ending in a noun, starting with a noun, adjective or
+  number, such as "room temperature" or "whole wheat flour";
+- a verb phrase of the form "double in size".
+
+Phrases never cross punctuation. Hyphenated compounds stay whole
+("all-purpose flour"). Inflections are grouped by lemma, so "feed", "feeding"
+and "fed" are one term with three variants. Because the tagger makes mistakes
+on short text such as headings, each word takes the part of speech it has most
+often across all the pages.
+
+### 4. Keep the terms pages agree on
+
+A candidate must appear on at least **three pages** (two when fewer than six
+pages were readable). This is the strongest single filter. Importance by
+agreement across documents is the common pattern across commercial tools and
+has direct support in summarisation research, where a phrase's document
+frequency predicts whether human summarisers include it, with the same
+threshold of three ([Gillick and Favre 2009](literature.md#5-document-frequency-consensus-and-coverage)).
+
+Then noise is removed:
+
+- **Everyday words.** Each word's rate on these pages is compared with its rate
+  in general English (a list of the 10,000 most frequent words in Google
+  Books, 2010 to 2019). The comparison is a smoothed ratio on a log scale,
+  clipped to 0 to 1 and called *specificity*
+  ([Kilgarriff's "simple maths"](literature.md#2-keyness-and-contrastive-statistics)).
+  Uses are capped per page so one page cannot carry a word. Single nouns need
+  0.45, single verbs and adjectives 0.65, and a phrase needs one word at 0.4.
+  This is what drops "need", "add" and "good idea".
+- **Fronts of longer names.** A phrase that is usually followed by another
+  noun ("maintaining a sourdough ...") is dropped.
+- **Parts of longer terms.** A shorter term survives only if enough pages use
+  it outside the longer terms that contain it (the idea behind
+  [C-value](literature.md#3-automatic-term-recognition-and-nested-n-grams)).
+- **Competitor names.** A term that spells out part of a competitor's domain
+  is dropped unless most pages use it.
+
+Why not TF-IDF within the ten pages? Because it is backwards for this job: it
+gives the lowest weight to exactly the terms every page uses.
+
+### 5. Weigh them
+
+Each kept term gets four signals between 0 and 1:
+
+| Signal | What it is | Share |
+|---|---|---|
+| Prevalence | Share of pages that use the term | 0.45 |
+| Specificity | How particular the term is to this topic (above) | 0.25 |
+| Headings | Share of pages that use it in a title or subheading | 0.15 |
+| Relevance | Share of the term's words that are in the keyword | 0.15 |
+
+The weight is `0.5 + 2.5 × (weighted sum)`, so between 0.5 and 3.0. The top
+terms by weight are kept (50 by default). The first quarter are **essential**,
+the next 40 per cent **important**, the rest **nice to have**.
+
+These shares are a product default, not a fitted model. They are shown per
+term in the scoring explorer.
+
+### 6. Set target ranges
+
+All counting is done by the scorer (below), not by Python, so a range and a
+draft's count can never disagree about what a "use" is.
+
+For each term, each page's count is scaled to the typical page length (the
+median word count), with partial length normalisation: `count × (median /
+words)^0.75`. Among pages that use the term:
+
+- the **bottom of the range** is the first quartile;
+- the **top of the range** is the second-highest page.
+
+The top is deliberately generous. Using the third quartile would flag a
+quarter of the ranking pages themselves as overusing every term, and would
+push writers to delete necessary repetition. Using the single highest page
+lets one outlier set the limit.
+
+Ranges are for a draft of typical length. They do not change as the draft
+grows; a moving target is hard to write against.
+
+### 7. Structure checks
+
+Four checks, each derived from the pages:
+
+- the keyword's content words appear in the title;
+- and in the first 100 words;
+- at least as many subheadings as the first quartile of the pages;
+- at least as many brief terms in subheadings as the first quartile.
+
+Word count is reported as a range and a median. **It carries no weight.**
+Google says it has no preferred word count, and length targets reward padding.
+
+## Scoring a draft
+
+`packages/scorer`, in TypeScript. Scorer version `0.1.0`. This is the only
+implementation. The editor runs it in the browser; the server runs the same
+file under Node when a draft is saved; the brief builder calls it to count
+terms in competitor pages.
+
+### What counts as a use
+
+Text is lower-cased, accents and apostrophes are removed, and words are split
+on anything that is not a letter or digit. Plurals are folded ("starters"
+counts as "starter"); nothing else is stemmed, so two different words are
+never merged. Other forms count because the brief lists them as variants.
+A phrase cannot match across sentence punctuation or between blocks.
+
+Different terms may overlap: "sourdough starter" counts for "sourdough
+starter", "sourdough" and "starter". Variants of one term never double count.
+
+### The arithmetic
+
+For each term, with `count` uses and a range of `min` to `max`:
+
+```
+credit  = 0                                   if count = 0
+        = 1                                   if count >= min
+        = (count / (count + 2)) / (min / (min + 2))   otherwise
+
+inRange = 1    if min <= count <= max
+        = 0.5  if 0 < count < min, or count > max
+        = 0    if count = 0
+```
+
+`credit` is a saturating curve of the BM25 family, rescaled so that reaching
+the bottom of the range earns full credit. The first uses count most: with a
+range starting at 7, one use earns 43 per cent, three earn 77 per cent.
+
+```
+coverage  = Σ weight × credit  / Σ weight
+usage     = Σ weight × inRange / Σ weight
+structure = checks passed / checks
+score     = round(100 × (0.70 × coverage + 0.20 × usage + 0.10 × structure))
+```
+
+The 70/20/10 split is a default and is stored in each brief. Going over a
+range costs half of that term's usage share and nothing else: a warning, not
+a punishment.
+
+The curve uses only addition, multiplication and division. A logarithm would
+look much the same, but JavaScript engines are not required to agree on the
+last bit of `Math.log`, and "the same draft always gets the same score" has to
+hold between a writer's browser and the server.
+
+Each open item has a **gain**: the points it would add if fixed. Gains across
+all open items sum exactly to the points missing from 100. "Do next" is the
+list sorted by gain.
+
+## Where OpenOptimize follows the field, and where it differs
+
+| | The field | OpenOptimize |
+|---|---|---|
+| Corpus | The top 10 to 30 results | Same: the first ten readable results |
+| Term importance | Agreement across pages | Same, plus specificity against general English |
+| Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalised: robust to one outlier |
+| Score family | Either range-matching or capped coverage | Mostly capped coverage (70), some range-matching (20) |
+| Word count, images | Often scored | Shown, never scored |
+| Formula | Secret, with two exceptions | Published here and in the explorer |
+| Determinism | Not stated; some use model calls | Guaranteed |
+| Competitor selection | Often auto-picks the best-scoring pages | Reads in rank order; picking by score is circular |
+| Brand names | Mostly left to the user to mute | Filtered against competitor domains |
+| Topic-level judgement | Newer tools score topics with models | Not in the score. Planned as a separate, labelled layer |
+
+Known weaknesses we share with the field: a score built from terms can be
+raised by listing terms; the ranking pages may be wrong or thin; ten pages are
+one sample of a result page that changes.
+
+## Changes from the original design note
+
+The project began from a design note written before this research. Where the
+research or the first real briefs disagreed with it, the method changed:
+
+1. **Coverage states.** The note scored each topic as missing, mentioned or
+   substantively addressed, with a person or classifier confirming the last.
+   That cannot be deterministic and automatic at once. Coverage is now a
+   saturating function of use.
+2. **Usage overlapped coverage.** The note's usage was "present without a
+   repeat warning", which is nearly coverage again. Usage is now range
+   membership, so the two parts measure different things: did you say it, and
+   did you say it about as much as the pages do.
+3. **Ranges.** The note used the interquartile range. The top of the range is
+   now the second-highest page, for the reason given above, and counts are
+   length-normalised, which the note did not cover.
+4. **Term weighting.** The note warned that IDF on ten pages rewards junk and
+   that plain document frequency rewards boilerplate, and proposed combining
+   them. Confirmed: prevalence and specificity are separate signals, with
+   specificity measured against outside English, not within the ten pages.
+5. **Nested terms and brand names** were not covered; both are now handled.
+6. **Embeddings, MMR and BM25 diagnostics** were proposed as optional. They
+   are left out: a model whose output changes between versions conflicts with
+   determinism, and evaluations find simple statistics a strong baseline for
+   term extraction ([Hasan and Ng 2010](literature.md#4-keyphrase-extraction)).
+7. **Kept from the note:** equal weighting of competitors, zero weight for
+   word count, the 70/20/10 split, a pinned and versioned brief, one scorer
+   shared by browser and server, and the claim boundary: coverage, not rank.
+
+## Versions
+
+- `schema` in a brief: the shape of the brief. Changes when fields change.
+- `builder`: how terms are chosen. Changes when the same pages could produce a
+  different brief.
+- `scorer`: how a draft is scored. Changes when the same brief and draft could
+  produce a different score.
+
+Every brief records its builder version and every saved score its scorer
+version, so an old score can always be explained by the code that made it.
