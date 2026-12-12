@@ -1,5 +1,0 @@
-packages:
-  - packages/*
-  - frontend
-allowBuilds:
-  esbuild: true

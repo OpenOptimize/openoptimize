@@ -20,7 +20,7 @@ One repository:
 | `docs/` | Methodology, decision records, guides |
 | `ee/` | Reserved for commercially licensed code |
 
-Python is managed with uv, JavaScript with pnpm workspaces. Docker Compose at
+Python is managed with uv, JavaScript with npm workspaces (npm ships with Node, so there is nothing extra to install). Docker Compose at
 the root runs everything.
 
 ## Consequences

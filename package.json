@@ -1,13 +1,15 @@
 {
   "name": "openoptimize",
   "private": true,
-  "packageManager": "pnpm@11.15.0",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck",
-    "build": "pnpm -r --if-present build"
-  }
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }
