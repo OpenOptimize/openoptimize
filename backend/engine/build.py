@@ -84,6 +84,8 @@ def read_pages(sources: list[Source], progress: Callable[[str], None] = lambda _
     seen_domains: set[str] = set()
     usable = 0
     for attempts, src in enumerate(sources):
+        if src.excluded:
+            continue
         if usable >= PAGES_WANTED or attempts >= MAX_ATTEMPTS:
             src.excluded = "Not needed: enough pages were read"
             continue
@@ -131,7 +133,16 @@ def build(
             found = serp.search(keyword, country, language, device, depth=20)
         except serp.SerpError as e:
             raise BuildError(str(e)) from e
-        sources = [Source(r.rank, r.url, r.title, r.domain) for r in found.results]
+        sources = [
+            Source(
+                r.rank,
+                r.url,
+                r.title,
+                r.domain,
+                excluded="Address could not be worked out" if r.unresolved else None,
+            )
+            for r in found.results
+        ]
         questions = found.questions
 
     read_pages(sources, progress)
