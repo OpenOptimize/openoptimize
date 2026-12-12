@@ -1,0 +1,150 @@
+import { useEffect, useMemo, useState } from 'react'
+import { blocksFromDoc, credit, K, score, type PMNode } from '@openoptimize/scorer'
+import { Minus, Plus } from 'lucide-react'
+import { Head } from '@/components/Head'
+import { DOCS } from '@/components/Shell'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { api } from '@/lib/api'
+import { useSession } from '@/lib/session'
+import type { BriefFull, BriefRow } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
+
+const parts = [
+  { id: 'coverage', name: 'Coverage', shade: 1, text: 'How many of the brief\'s terms the draft uses, weighted by how much each term matters. The first uses of a term earn the most.' },
+  { id: 'usage', name: 'Usage', shade: 0.6, text: 'How many terms sit inside their target range. Below or above the range earns half.' },
+  { id: 'structure', name: 'Structure', shade: 0.32, text: 'Simple checks on the page: the keyword in the title and opening, enough subheadings, brief terms in subheadings.' },
+] as const
+type PartId = (typeof parts)[number]['id']
+const defaults: Record<PartId, number> = { coverage: 70, usage: 20, structure: 10 }
+
+const facts = [
+  ['Where terms come from', 'Words and phrases that the ranking pages share and that are specific to the topic, compared with everyday English. Brand names and page furniture are dropped.'],
+  ['Where weights come from', 'Each term\'s weight, 0.5 to 3.0, blends how many pages use it, how specific it is to the topic, whether pages put it in headings and how close it is to the keyword.'],
+  ['Where ranges come from', 'From the pages that use the term: the lower quartile to the second highest, adjusted for page length so one stuffed page cannot skew a range.'],
+  ['What is never used', 'No language model, no randomness and no clock. The same brief and the same draft always give the same score, in the browser and on the server.'],
+] as const
+
+function Stepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <span className="flex flex-none items-center gap-1">
+      <button aria-label="Less" className="grid size-7 place-items-center rounded-lg border hover:bg-accent" onClick={() => onChange(Math.max(0, value - 5))}><Minus className="size-3.5" /></button>
+      <span className="w-11 text-center font-semibold tabular-nums">{value}%</span>
+      <button aria-label="More" className="grid size-7 place-items-center rounded-lg border hover:bg-accent" onClick={() => onChange(Math.min(100, value + 5))}><Plus className="size-3.5" /></button>
+    </span>
+  )
+}
+
+export function Scoring() {
+  const { meta } = useSession()
+  const [w, setW] = useState(defaults)
+  const [pick, setPick] = useState<string | null>(null)
+  const { data: briefs } = useLoad(() => api.get<BriefRow[]>('/briefs'), [])
+  const ready = useMemo(() => (briefs ?? []).filter((b) => b.status === 'ready'), [briefs])
+  const { data: example } = useLoad(() => (pick ? api.get<BriefFull>(`/briefs/${pick}`) : Promise.resolve(null)), [pick])
+
+  useEffect(() => {
+    if (!pick && ready[0]) setPick(ready[0].id)
+  }, [pick, ready])
+
+  const total = w.coverage + w.usage + w.structure
+  const changed = parts.some((p) => w[p.id] !== defaults[p.id])
+  const result = useMemo(() => {
+    if (!example?.data || total === 0) return null
+    const weights = { coverage: w.coverage / 100, usage: w.usage / 100, structure: w.structure / 100 }
+    return score({ ...example.data, weights }, blocksFromDoc(example.draft.doc as PMNode))
+  }, [example, w, total])
+  const lines = parts.map((p) => ({ ...p, share: result?.[p.id] ?? 0, points: ((result?.[p.id] ?? 0) * w[p.id] * 100) / (total || 1) }))
+  const sample = 4
+
+  return (
+    <div className="card flex h-full flex-col overflow-hidden">
+      <Head title="Scoring" sub="Every score in OpenOptimize is worked out the same way. This is the whole recipe.">
+        <a className="btn" href={DOCS} target="_blank" rel="noreferrer">Read the full method</a>
+      </Head>
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] gap-8 overflow-y-auto px-6 pb-10">
+        <div className="min-w-0 max-w-[720px]">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-semibold">What makes up a score</h2>
+            <span className="tag h-[22px]! px-2! text-[11.5px]!" data-status={total === 100 ? 'ok' : 'over'}>{total === 100 ? 'Adds up to 100' : `Adds up to ${total}, needs 100`}</span>
+          </div>
+          <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
+            {parts.map((p) => <span key={p.id} className="bg-foreground transition-[flex-grow] duration-200" style={{ flexGrow: w[p.id], opacity: p.shade }} />)}
+          </div>
+          <div className="box mt-4 divide-y">
+            {parts.map((p) => (
+              <div key={p.id} className="flex items-center gap-4 px-4 py-3.5">
+                <i className="size-2.5 flex-none rounded-full bg-foreground" style={{ opacity: p.shade }} />
+                <div className="min-w-0 flex-1"><div className="font-medium">{p.name}</div><p className="text-muted-foreground">{p.text}</p></div>
+                <Stepper value={w[p.id]} onChange={(v) => setW((x) => ({ ...x, [p.id]: v }))} />
+              </div>
+            ))}
+          </div>
+          <p className="mt-2.5 flex items-center gap-3 text-[12.5px] text-muted-foreground">
+            Changing a weight here recalculates the worked example only. Saved scores use 70, 20 and 10.
+            {changed && <button className="btn ml-auto h-7!" onClick={() => setW(defaults)}>Reset</button>}
+          </p>
+
+          <h2 className="mt-8 font-semibold">How one term earns coverage</h2>
+          <div className="box mt-3 px-4 py-3.5">
+            <p className="text-muted-foreground">Credit rises quickly with the first uses and is full once the draft reaches the bottom of the term's range. For a term whose range starts at {sample}:</p>
+            <table className="mt-3 w-full tabular-nums">
+              <thead><tr className="text-left text-[12.5px] text-muted-foreground"><th className="font-normal">Uses in the draft</th>{Array.from({ length: sample + 1 }, (_, n) => <th key={n} className="w-14 text-right font-normal">{n}</th>)}</tr></thead>
+              <tbody><tr className="h-8"><td>Credit</td>{Array.from({ length: sample + 1 }, (_, n) => <td key={n} className="text-right font-semibold">{Math.round(credit(n, sample) * 100)}%</td>)}</tr></tbody>
+            </table>
+            <p className="mt-2 font-mono text-[12px] text-muted-foreground">credit = (uses ÷ (uses + {K})) ÷ (min ÷ (min + {K})), capped at 1</p>
+          </div>
+
+          <h2 className="mt-8 font-semibold">The rest of the recipe</h2>
+          <div className="box mt-3 divide-y">
+            {facts.map(([name, text]) => (
+              <div key={name} className="px-4 py-3.5"><div className="font-medium">{name}</div><p className="text-muted-foreground">{text}</p></div>
+            ))}
+            <div className="flex items-center gap-4 px-4 py-3.5">
+              <div className="min-w-0 flex-1"><div className="font-medium">Versions</div><p className="text-muted-foreground">A change to term selection or scoring always changes one of these, so an old score can be traced to the rules that made it.</p></div>
+              <span className="tag">Builder <b>{meta?.builder ?? '…'}</b></span>
+              <span className="tag">Scorer <b>{meta?.scorer ?? '…'}</b></span>
+            </div>
+          </div>
+        </div>
+
+        <aside className="min-w-0">
+          <div className="sticky top-0 rounded-xl bg-muted p-5">
+            <h2 className="font-semibold">Worked example</h2>
+            {ready.length === 0 ? <p className="mt-1 text-muted-foreground">Build a brief and its draft is worked through here.</p> : (
+              <>
+                <div className="mt-2">
+                  <Select value={pick} onValueChange={(v) => setPick(v)} items={ready.map((b) => ({ value: b.id, label: b.keyword }))}>
+                    <SelectTrigger aria-label="Brief" className="h-8 w-full bg-(--panel) text-[13.5px] font-medium"><SelectValue /></SelectTrigger>
+                    <SelectContent>{ready.map((b) => <SelectItem key={b.id} value={b.id}>{b.keyword}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <p className="mt-2 text-muted-foreground">As the draft stands now.</p>
+                <table className="mt-3 w-full tabular-nums">
+                  <tbody>
+                    {lines.map((l) => (
+                      <tr key={l.id} className="h-9">
+                        <td>{l.name}</td>
+                        <td className="text-right text-muted-foreground">{Math.round(l.share * 100)}% of {w[l.id]}</td>
+                        <td className="w-16 text-right font-semibold">{l.points.toFixed(1)}</td>
+                      </tr>
+                    ))}
+                    <tr className="h-12 border-t">
+                      <td className="font-semibold">Score</td>
+                      <td className="text-right text-muted-foreground">target {example?.target ?? 80}</td>
+                      <td className="text-right text-[22px] font-bold tracking-[-0.03em]">{result ? result.score : '–'}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div className="relative mt-2 h-2 rounded-full bg-track">
+                  <div className="h-full rounded-full bg-foreground transition-[width] duration-200" style={{ width: `${result?.score ?? 0}%` }} />
+                  <div className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${example?.target ?? 80}% - 1.5px)` }} />
+                </div>
+                <p className="mt-4 text-[12.5px] text-muted-foreground">Writers see the same working when they click a score in the editor.</p>
+              </>
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}

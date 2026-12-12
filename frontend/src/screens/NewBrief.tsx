@@ -1,0 +1,95 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { ArrowLeft, Search } from 'lucide-react'
+import { Notice } from '@/components/Head'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { api, ApiError } from '@/lib/api'
+import { useSession } from '@/lib/session'
+import type { BriefFull } from '@/lib/types'
+
+const devices = [{ code: 'desktop', name: 'Desktop' }, { code: 'mobile', name: 'Mobile' }]
+const LAST_MARKET = 'openoptimize.market'
+
+function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { code: string; name: string }[] }) {
+  return (
+    <Select value={value} onValueChange={(v) => v && onChange(v)} items={options.map((o) => ({ value: o.code, label: o.name }))}>
+      <SelectTrigger aria-label={label} className="h-8 gap-2 rounded-lg px-3 font-medium text-[13.5px]"><SelectValue /></SelectTrigger>
+      <SelectContent>{options.map((o) => <SelectItem key={o.code} value={o.code}>{o.name}</SelectItem>)}</SelectContent>
+    </Select>
+  )
+}
+
+export function NewBrief() {
+  const navigate = useNavigate()
+  const { meta } = useSession()
+  const [keyword, setKeyword] = useState('')
+  const [country, setCountry] = useState(() => localStorage.getItem(LAST_MARKET) ?? 'AU')
+  const [device, setDevice] = useState('desktop')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const markets = meta?.markets ?? [{ code: 'AU', name: 'Australia' }]
+
+  useEffect(() => {
+    if (meta && !meta.markets.some((m) => m.code === country)) setCountry(meta.markets[0]?.code ?? 'AU')
+  }, [meta, country])
+
+  const build = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (!keyword.trim() || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const brief = await api.post<BriefFull>('/briefs', { keyword, country, language: 'en', device })
+      localStorage.setItem(LAST_MARKET, country)
+      navigate(`/briefs/${brief.id}`)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card h-full overflow-y-auto">
+      <div className="mx-auto max-w-[780px] px-8 pb-16 pt-10">
+        <Link to="/briefs" className="-ml-2 inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-accent hover:text-foreground"><ArrowLeft className="size-4" />Briefs</Link>
+        <h1 className="mt-4 text-[20px] font-bold tracking-[-0.02em]">New brief</h1>
+        <p className="mt-1 text-muted-foreground">Enter the keyword you want the page to rank for. The brief is built from the pages that already do.</p>
+
+        {meta && !meta.search_ready && (
+          <div className="mt-5"><Notice>No search key is set, so a brief cannot be built yet. Add DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD to your .env file and restart.</Notice></div>
+        )}
+
+        <form onSubmit={build} onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void build() }}>
+          <div className="mt-6 flex h-14 items-center gap-3 rounded-[14px] border bg-muted px-4 focus-within:border-(--brand)">
+            <Search className="size-5 flex-none text-muted-foreground" />
+            <input aria-label="Keyword" autoFocus value={keyword} maxLength={120} onChange={(e) => setKeyword(e.target.value)} placeholder="Type a keyword" className="min-w-0 flex-1 bg-transparent text-[17px] font-semibold tracking-tight outline-none placeholder:font-normal placeholder:text-muted-foreground" />
+            <button type="submit" disabled={!keyword.trim() || busy} className="flex h-9 flex-none items-center gap-2 rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-40">{busy ? 'Starting…' : 'Build brief'}<kbd className="bg-transparent! text-primary-foreground! opacity-60 shadow-none!">⌘↵</kbd></button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Pick label="Country" value={country} onChange={setCountry} options={markets} />
+            <Pick label="Device" value={device} onChange={setDevice} options={devices} />
+            <span className="flex h-8 items-center rounded-lg border px-3 font-medium text-muted-foreground">English</span>
+            <span className="ml-auto text-[12.5px] text-muted-foreground">About two minutes. One search from your DataForSEO key.</span>
+          </div>
+        </form>
+        {error && <div className="mt-4"><Notice tone="over">{error}</Notice></div>}
+
+        <h2 className="mt-9 font-semibold">What happens next</h2>
+        <ol className="box mt-2.5 divide-y">
+          {[
+            ['Search', 'The top results for the keyword in the country you chose.'],
+            ['Read', 'The first ten readable articles. Videos, forums, shops and thin pages are left out, and you can see which.'],
+            ['Choose terms', 'Words and phrases those pages share that are specific to the topic, each with a weight and a target range.'],
+            ['Score', 'Your draft is scored out of 100 as you type. Click the score or any term to see the working.'],
+          ].map(([name, text], i) => (
+            <li key={name} className="flex items-baseline gap-4 px-4 py-3">
+              <span className="w-4 text-[12px] tabular-nums text-muted-foreground">{i + 1}</span>
+              <span className="w-28 flex-none font-medium">{name}</span>
+              <span className="text-muted-foreground">{text}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  )
+}

@@ -53,6 +53,8 @@ class Brief(WorkspaceOwned):
     # The brief exactly as the builder produced it; the scorer reads this and nothing else.
     data = models.JSONField(null=True, blank=True)
     builder = models.CharField(max_length=16, blank=True)
+    # The score a draft should reach before it is published. A goal for people, not part of the score.
+    target = models.PositiveSmallIntegerField(default=80)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )

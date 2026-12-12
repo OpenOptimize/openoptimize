@@ -1,0 +1,40 @@
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
+import { SessionGate } from './lib/session'
+import { Shell } from './components/Shell'
+import { Setup, SignIn } from './screens/Auth'
+import { Briefs } from './screens/Briefs'
+import { NewBrief } from './screens/NewBrief'
+import { BriefEditor } from './screens/BriefEditor'
+import { Shared } from './screens/Shared'
+import { SharedLinks } from './screens/SharedLinks'
+import { Scoring } from './screens/Scoring'
+
+function Signed() {
+  return (
+    <SessionGate setup={(done) => <Setup done={done} />} signIn={(done) => <SignIn done={done} />}>
+      <Shell />
+    </SessionGate>
+  )
+}
+
+const router = createBrowserRouter([
+  // A shared link stands alone: no sign-in, no menu, nothing else from the workspace.
+  { path: '/s/:token', element: <Shared /> },
+  {
+    path: '/',
+    element: <Signed />,
+    children: [
+      { index: true, element: <Navigate to="/briefs" replace /> },
+      { path: 'briefs', element: <Briefs /> },
+      { path: 'briefs/new', element: <NewBrief /> },
+      { path: 'briefs/:id', element: <BriefEditor /> },
+      { path: 'links', element: <SharedLinks /> },
+      { path: 'scoring', element: <Scoring /> },
+      { path: '*', element: <Navigate to="/briefs" replace /> },
+    ],
+  },
+])
+
+export default function App() {
+  return <RouterProvider router={router} />
+}

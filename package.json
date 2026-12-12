@@ -10,6 +10,7 @@
     "build": "npm run build --workspaces --if-present"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "frontend"
   ]
 }

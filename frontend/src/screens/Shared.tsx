@@ -1,0 +1,36 @@
+import { useCallback, useState } from 'react'
+import { useParams } from 'react-router'
+import type { JSONContent } from '@tiptap/react'
+import { Logo } from '@/components/Shell'
+import { BuildState, Workbench } from '@/components/Workbench'
+import { api } from '@/lib/api'
+import { Centered } from '@/lib/session'
+import type { Saved, SharedBrief } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
+
+/** What a writer sees from a shared link: one brief and its draft, nothing else. */
+export function Shared() {
+  const { token = '' } = useParams()
+  const [waiting, setWaiting] = useState(true)
+  const { data, error } = useLoad(async () => {
+    const shared = await api.get<SharedBrief>(`/shared/${token}`)
+    setWaiting(shared.status === 'queued' || shared.status === 'building')
+    return shared
+  }, [token], waiting ? 2000 : null)
+  const save = useCallback((doc: JSONContent, revision: number) => api.put<Saved>(`/shared/${token}/draft`, { doc, revision }), [token])
+
+  return (
+    <div className="flex h-full flex-col text-[13.5px]">
+      <header className="flex h-[52px] flex-none items-center gap-3 px-5">
+        <Logo />
+        <span className="rounded-full border px-2.5 text-[12px] leading-[22px] text-muted-foreground">Shared brief</span>
+      </header>
+      <main className="min-h-0 flex-1 px-2 pb-2">
+        {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message}</Centered></div>
+          : !data ? <div className="card h-full"><Centered>Loading…</Centered></div>
+          : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress="" error="This brief is not ready. Ask the person who sent it to check it." />
+          : <Workbench brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} />}
+      </main>
+    </div>
+  )
+}

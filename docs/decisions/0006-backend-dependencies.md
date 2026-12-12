@@ -22,6 +22,13 @@
   exception to "MIT-compatible only" and it stays an exception: no other
   LGPL, GPL or AGPL dependency without a new decision record.
 
+- **certifi** and **tqdm** arrive with other libraries (httpx, spaCy) and are
+  **MPL-2.0**, a file-level licence. They are used unmodified, the same way,
+  and are covered by the same rule: we never copy or change their files here.
+
+A licence check of every installed backend package on 2026-12-12 found only
+MIT, BSD, Apache-2.0, ISC, PSF and the three named above.
+
 ## Consequences
 
 - A container image we publish includes psycopg under its own licence, with

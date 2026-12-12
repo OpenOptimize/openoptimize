@@ -1,0 +1,77 @@
+import { useCallback, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { Ellipsis, Minus, Plus } from 'lucide-react'
+import { ShareDialog } from '@/components/ShareDialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { BuildState, Workbench } from '@/components/Workbench'
+import { api } from '@/lib/api'
+import { Centered } from '@/lib/session'
+import type { BriefFull, Saved } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
+import type { JSONContent } from '@tiptap/react'
+
+function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (target: number) => void; onDelete: () => void }) {
+  const [confirm, setConfirm] = useState(false)
+  const step = (by: number) => onTarget(Math.max(1, Math.min(100, brief.target + by)))
+  return (
+    <Popover onOpenChange={(open) => { if (!open) setConfirm(false) }}>
+      <PopoverTrigger render={<button aria-label="More" title="More" className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground" />}><Ellipsis className="size-[18px]" /></PopoverTrigger>
+      <PopoverContent align="end" className="w-64 gap-3 p-3 text-[13.5px]">
+        <div className="flex items-center justify-between">
+          <span>Target score</span>
+          <span className="flex items-center gap-1">
+            <button aria-label="Lower target" className="grid size-7 place-items-center rounded-lg border hover:bg-accent" onClick={() => step(-5)}><Minus className="size-3.5" /></button>
+            <span className="w-8 text-center font-semibold tabular-nums">{brief.target}</span>
+            <button aria-label="Raise target" className="grid size-7 place-items-center rounded-lg border hover:bg-accent" onClick={() => step(5)}><Plus className="size-3.5" /></button>
+          </span>
+        </div>
+        {confirm
+          ? <button className="btn justify-center bg-(--over-bg) text-(--over-fg)" onClick={onDelete}>Delete brief and draft for good</button>
+          : <button className="btn justify-center" onClick={() => setConfirm(true)}>Delete brief…</button>}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+export function BriefEditor() {
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const [waiting, setWaiting] = useState(true)
+  const { data: brief, error, set } = useLoad(async () => {
+    const b = await api.get<BriefFull>(`/briefs/${id}`)
+    setWaiting(b.status === 'queued' || b.status === 'building')
+    return b
+  }, [id], waiting ? 2000 : null)
+
+  const save = useCallback((doc: JSONContent, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { doc, revision }), [id])
+  const remove = async () => { await api.delete(`/briefs/${id}`); navigate('/briefs') }
+
+  if (error && !brief) return <div className="card h-full"><Centered>{error.status === 404 ? 'That brief does not exist.' : error.message}</Centered></div>
+  if (!brief) return <div className="card h-full"><Centered>Loading…</Centered></div>
+
+  if (brief.status !== 'ready' || !brief.data) {
+    return (
+      <BuildState keyword={brief.keyword} status={brief.status} progress={brief.progress} error={brief.error}>
+        <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setWaiting(true) }}>Try again</button>
+        <button className="btn" onClick={() => void remove()}>Delete</button>
+      </BuildState>
+    )
+  }
+
+  return (
+    <Workbench
+      key={brief.id}
+      brief={brief.data}
+      keyword={brief.keyword}
+      target={brief.target}
+      draft={brief.draft}
+      canEdit
+      save={save}
+      crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}
+      actions={<>
+        <More brief={brief} onTarget={async (target) => set({ ...brief, target: (await api.patch<BriefFull>(`/briefs/${id}`, { target })).target })} onDelete={() => void remove()} />
+        <ShareDialog briefId={brief.id} keyword={brief.keyword} />
+      </>}
+    />
+  )
+}

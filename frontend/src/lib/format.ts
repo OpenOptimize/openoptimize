@@ -1,0 +1,26 @@
+const rtf = new Intl.RelativeTimeFormat('en-AU', { numeric: 'auto' })
+const day = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short' })
+const dayYear = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** "5 minutes ago", "yesterday", then a date once it is more than a week old. */
+export function ago(iso: string | null, now: number = Date.now()): string {
+  if (!iso) return 'Never'
+  const then = new Date(iso).getTime()
+  const seconds = Math.round((then - now) / 1000)
+  const abs = Math.abs(seconds)
+  if (abs < 45) return 'Just now'
+  if (abs < 3600) return rtf.format(Math.round(seconds / 60), 'minute')
+  if (abs < 86400) return rtf.format(Math.round(seconds / 3600), 'hour')
+  if (abs < 7 * 86400) return rtf.format(Math.round(seconds / 86400), 'day')
+  return shortDate(iso, now)
+}
+
+export function shortDate(iso: string, now: number = Date.now()): string {
+  const date = new Date(iso)
+  return date.getFullYear() === new Date(now).getFullYear() ? day.format(date) : dayYear.format(date)
+}
+
+export const pct = (n: number) => `${Math.round(n * 100)}%`
+export const pts = (n: number) => (n >= 0.95 ? `+${Math.round(n)}` : `+${n.toFixed(1)}`)
+export const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('') || '?'

@@ -218,6 +218,11 @@ def test_share_link_lets_a_writer_in_without_an_account(owner, offline_builder):
     assert read_only.status_code == 403
     assert writer.get("/api/briefs").status_code == 401
 
+    listed = owner.get("/api/briefs").json()[0]
+    assert listed["shared_with"] == "Shared" and listed["target"] == 80
+    everywhere = owner.get("/api/links").json()
+    assert {row["keyword"] for row in everywhere} == {"sourdough starter"} and len(everywhere) == 2
+
     assert send(owner, "delete", f"/api/links/{link['id']}").status_code == 204
     assert writer.get(f"/api/shared/{link['token']}").status_code == 404
     assert [row["revoked"] is None for row in owner.get(f"/api/briefs/{brief_id}/links").json()] == [
@@ -254,6 +259,12 @@ def test_draft_must_be_a_document_of_sane_size(owner, settings):
     # Not built yet: the words are kept, the score waits.
     kept = send(owner, "put", path, {"doc": DOC, "revision": 0}).json()
     assert kept["revision"] == 1 and kept["score"] is None
+
+
+def test_target_can_be_changed_within_bounds(owner):
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
+    assert send(owner, "patch", f"/api/briefs/{made['id']}", {"target": 70}).json()["target"] == 70
+    assert send(owner, "patch", f"/api/briefs/{made['id']}", {"target": 0}).status_code == 422
 
 
 def test_meta_reports_versions_and_missing_keys(owner):

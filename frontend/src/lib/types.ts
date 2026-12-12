@@ -1,0 +1,55 @@
+import type { Brief } from '@openoptimize/scorer'
+import type { JSONContent } from '@tiptap/react'
+
+export type User = { id: string; email: string; name: string }
+export type Workspace = { id: string; name: string }
+export type Session = { setup_needed: boolean; user: User | null; workspace: Workspace | null }
+
+export type Market = { code: string; name: string }
+export type Meta = { builder: string; scorer: string; markets: Market[]; search_ready: boolean; fallback_fetch_ready: boolean }
+
+export type BriefStatus = 'queued' | 'building' | 'ready' | 'failed'
+
+export type BriefRow = {
+  id: string
+  keyword: string
+  country: string
+  language: string
+  device: string
+  status: BriefStatus
+  progress: string
+  error: string
+  target: number
+  score: number | null
+  words: number
+  shared_with: string | null
+  created: string
+  updated: string
+}
+
+export type DraftState = { doc: JSONContent; revision: number; score: number | null; words: number; scorer: string; updated: string }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState }
+export type Saved = Omit<DraftState, 'doc'>
+
+export type ShareLink = {
+  id: string
+  token: string
+  label: string
+  can_edit: boolean
+  created: string
+  revoked: string | null
+  last_used: string | null
+  brief_id: string
+  keyword: string
+}
+
+export type SharedBrief = {
+  keyword: string
+  country: string
+  status: BriefStatus
+  target: number
+  can_edit: boolean
+  label: string
+  data: Brief | null
+  draft: DraftState
+}

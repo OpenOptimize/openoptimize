@@ -29,3 +29,6 @@ dist/
 .idea/
 .vscode/
 .claude/settings.local.json
+
+# Local tool settings
+/.claude/
