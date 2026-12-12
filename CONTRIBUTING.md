@@ -50,7 +50,42 @@ licences). No GPL, AGPL or share-alike dependencies.
 
 ## Getting set up
 
-See the [README](README.md#development) for running the stack and the tests.
+To try the app, `docker compose up` is enough (see the
+[README](README.md#quick-start)). To work on it you run three things
+yourself. You need Python 3.13 with [uv](https://docs.astral.sh/uv/),
+Node 22.18 or later, and a Postgres 17 database.
+
+```bash
+# once
+npm install
+(cd backend && uv sync)
+docker run -d --name openoptimize-dev-pg -p 127.0.0.1:54329:5432 \
+  -e POSTGRES_USER=openoptimize -e POSTGRES_PASSWORD=openoptimize \
+  -e POSTGRES_DB=openoptimize postgres:17-alpine
+export DATABASE_URL=postgres://openoptimize:openoptimize@127.0.0.1:54329/openoptimize
+export DJANGO_DEBUG=1
+(cd backend && uv run python manage.py migrate)
+```
+
+Then, each in its own terminal with the same two variables set:
+
+```bash
+(cd backend && uv run python manage.py runserver 8000)   # the API
+(cd backend && uv run python manage.py runworker)        # builds briefs
+npm run dev --workspace @openoptimize/frontend           # the app, on :5173
+```
+
+Open <http://localhost:5173>. Keys go in `.env` at the top of the repository.
+
+Before you push:
+
+```bash
+npm run typecheck && npm test && npm run build
+(cd backend && uv run ruff check . && uv run ruff format --check . && uv run pytest)
+```
+
+Search results and fetched pages are cached under `.cache/`, so building the
+same brief twice costs nothing the second time.
 
 ## Scoring changes
 

@@ -84,3 +84,18 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run python manage.py makemigrations --check --dry-run
       - run: uv run pytest -q
+
+  compose:
+    name: Docker Compose starts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the stack
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: The app answers
+        run: |
+          curl -fsS http://localhost:8000/api/session | grep -q '"setup_needed": true'
+          curl -fsS http://localhost:8000/ | grep -q '<div id="root">'
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200

@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+.cache
+.claude
+private
+docs
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+frontend/dist
