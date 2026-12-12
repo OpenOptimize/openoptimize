@@ -16,7 +16,14 @@ from .fetch import fetch
 SCHEMA_VERSION = 1
 DEFAULT_WEIGHTS = {"coverage": 0.7, "usage": 0.2, "structure": 0.1}
 PAGES_WANTED = 10
-MAX_ATTEMPTS = 16
+# Fetches per brief, so a run of unreadable pages cannot go on for ever.
+MAX_FETCHES = 24
+# The first search asks for this many results. When they give fewer than
+# DEEPER_BELOW readable pages (one site filling the results, videos, social),
+# one more search asks for DEEPER_DEPTH and reading carries on from there.
+FIRST_DEPTH = 20
+DEEPER_DEPTH = 50
+DEEPER_BELOW = 8
 MIN_WORDS = 200
 MIN_WEIGHT = 0.5
 # How strongly a page's length scales its term counts before ranges are set.
@@ -55,6 +62,7 @@ class Source:
     domain: str
     page: Page | None = None
     excluded: str | None = None
+    fetched: bool = False
 
 
 def quantile(values: list[float], q: float) -> float:
@@ -80,14 +88,19 @@ def _slug(text: str, taken: set[str]) -> str:
     return slug
 
 
-def read_pages(sources: list[Source], progress: Callable[[str], None] = lambda _: None) -> None:
-    """Fetch and extract sources in rank order until enough are readable."""
-    seen_domains: set[str] = set()
-    usable = 0
-    for attempts, src in enumerate(sources):
-        if src.excluded:
+def read_pages(sources: list[Source], progress: Callable[[str], None] = lambda _: None) -> int:
+    """Fetch and extract sources in rank order until enough are readable.
+
+    Returns how many are readable. Safe to call again after adding sources:
+    it carries on from what has already been read.
+    """
+    seen_domains = {s.domain for s in sources if s.page is not None}
+    usable = len(seen_domains)
+    fetches = sum(1 for s in sources if s.fetched)
+    for src in sources:
+        if src.excluded or src.page is not None:
             continue
-        if usable >= PAGES_WANTED or attempts >= MAX_ATTEMPTS:
+        if usable >= PAGES_WANTED or fetches >= MAX_FETCHES:
             src.excluded = "Not needed: enough pages were read"
             continue
         if src.domain in NOT_ARTICLES or any(src.domain.endswith("." + d) for d in NOT_ARTICLES):
@@ -97,6 +110,8 @@ def read_pages(sources: list[Source], progress: Callable[[str], None] = lambda _
             src.excluded = "Second result from the same site"
             continue
         progress(f"Reading {src.domain}")
+        src.fetched = True
+        fetches += 1
         got = fetch(src.url, usable=lambda html, u=src.url: extract(html, u).words >= MIN_WORDS)
         if got.html is None:
             src.excluded = f"Could not be read ({got.error or 'unknown error'})"
@@ -109,6 +124,21 @@ def read_pages(sources: list[Source], progress: Callable[[str], None] = lambda _
             src.title = src.page.title
         seen_domains.add(src.domain)
         usable += 1
+    return usable
+
+
+def _sources(found: serp.Serp, known: set[str]) -> list[Source]:
+    return [
+        Source(
+            r.rank,
+            r.url,
+            r.title,
+            r.domain,
+            excluded="Address could not be worked out" if r.unresolved else None,
+        )
+        for r in found.results
+        if r.url not in known
+    ]
 
 
 def build(
@@ -131,22 +161,22 @@ def build(
     else:
         progress("Searching")
         try:
-            found = serp.search(keyword, country, language, device, depth=20)
+            found = serp.search(keyword, country, language, device, depth=FIRST_DEPTH)
         except serp.SerpError as e:
             raise BuildError(str(e)) from e
-        sources = [
-            Source(
-                r.rank,
-                r.url,
-                r.title,
-                r.domain,
-                excluded="Address could not be worked out" if r.unresolved else None,
-            )
-            for r in found.results
-        ]
+        sources = _sources(found, set())
         questions = found.questions
 
-    read_pages(sources, progress)
+    readable = read_pages(sources, progress)
+    if not urls and readable < DEEPER_BELOW:
+        progress("Searching further down the results")
+        try:
+            deeper = serp.search(keyword, country, language, device, depth=DEEPER_DEPTH)
+        except serp.SerpError:
+            deeper = None  # Build from what was read; too few pages still fails below.
+        if deeper is not None:
+            sources += _sources(deeper, {s.url for s in sources})
+            read_pages(sources, progress)
     used = [s for s in sources if s.page is not None]
     if len(used) < 3:
         raise BuildError(f"Only {len(used)} of the ranking pages could be read. A brief needs at least 3.")

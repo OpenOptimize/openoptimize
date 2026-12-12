@@ -69,7 +69,7 @@ export function NewBrief() {
             <Pick label="Country" value={country} onChange={setCountry} options={markets} />
             <Pick label="Device" value={device} onChange={setDevice} options={devices} />
             <span className="flex h-8 items-center rounded-lg border px-3 font-medium text-muted-foreground">English</span>
-            <span className="ml-auto text-[12.5px] text-muted-foreground">About two minutes. One search from your DataForSEO key.</span>
+            <span className="ml-auto text-[12.5px] text-muted-foreground">About two minutes. One search from your DataForSEO key, two when the results are thin.</span>
           </div>
         </form>
         {error && <div className="mt-4"><Notice tone="over">{error}</Notice></div>}
