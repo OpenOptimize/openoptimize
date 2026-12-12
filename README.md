@@ -20,6 +20,34 @@ always gets the same score.
 - **Scoring explorer**: every number and term explained, with its evidence.
 - **Export**: take the draft out as Markdown or HTML.
 
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-docker/) and a
+[DataForSEO](https://dataforseo.com) account for search results.
+
+```bash
+git clone https://github.com/OpenOptimize/openoptimize.git
+cd openoptimize
+cp .env.example .env    # then add your DataForSEO API login and password
+docker compose up
+```
+
+Open <http://localhost:8000>. The first visit asks you to create the account
+that owns the install. Then choose **New brief**, enter a keyword and wait a
+couple of minutes while the ranking pages are read.
+
+The first `docker compose up` builds the image, which takes a few minutes.
+Your briefs live in a Docker volume and survive restarts. To use another
+port, set `OPENOPTIMIZE_PORT` in `.env`.
+
+Running it on a server, behind https, needs three more settings. They are
+described in `.env.example`.
+
+### Working on the code
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers running the backend, the worker and
+the frontend without Docker.
+
 ## How the score works
 
 The method is written down in [`docs/methodology`](docs/methodology), with

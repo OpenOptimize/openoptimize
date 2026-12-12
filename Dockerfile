@@ -1,0 +1,46 @@
+# One image runs both the web app and the worker. See compose.yaml.
+
+# --- build the frontend -------------------------------------------------------
+FROM node:22-slim AS frontend
+WORKDIR /src
+COPY package.json package-lock.json ./
+COPY packages/scorer/package.json packages/scorer/package.json
+COPY frontend/package.json frontend/package.json
+RUN npm ci
+COPY packages/scorer packages/scorer
+COPY frontend frontend
+RUN npm run build --workspace @openoptimize/frontend
+
+# --- the app ------------------------------------------------------------------
+FROM python:3.13-slim
+# Node runs the scorer on the server; it is the same TypeScript the browser runs.
+COPY --from=frontend /usr/local/bin/node /usr/local/bin/node
+COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
+
+ENV PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    OPENOPTIMIZE_DATA_DIR=/data \
+    OPENOPTIMIZE_CACHE_DIR=/data/cache
+
+WORKDIR /app/backend
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+
+COPY backend /app/backend
+COPY packages/scorer/src /app/packages/scorer/src
+COPY --from=frontend /src/frontend/dist /app/frontend/dist
+COPY docker/entrypoint.sh /usr/local/bin/openoptimize
+COPY LICENSE /app/LICENSE
+
+RUN useradd --system --create-home --uid 10001 openoptimize \
+    && mkdir -p /data && chown openoptimize /data \
+    && chmod +x /usr/local/bin/openoptimize
+USER openoptimize
+VOLUME /data
+EXPOSE 8000
+
+ENTRYPOINT ["openoptimize"]
+CMD ["web"]

@@ -1,0 +1,65 @@
+# docker compose up, then open http://localhost:8000
+#
+# Put your DataForSEO key in a .env file first (see .env.example); without it
+# the app runs but cannot build a brief.
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: openoptimize
+      POSTGRES_PASSWORD: openoptimize
+      POSTGRES_DB: openoptimize
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openoptimize"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    build: .
+    image: ghcr.io/openoptimize/openoptimize:dev
+    command: web
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://openoptimize:openoptimize@db:5432/openoptimize
+    ports:
+      - "${OPENOPTIMIZE_PORT:-8000}:8000"
+    volumes:
+      - data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/session')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  # Builds briefs. Starts once the web service has run the database migrations.
+  worker:
+    image: ghcr.io/openoptimize/openoptimize:dev
+    command: worker
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://openoptimize:openoptimize@db:5432/openoptimize
+    volumes:
+      - data:/data
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db:
+  # Page and search caches, and the generated secret key.
+  data:
