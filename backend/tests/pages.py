@@ -52,3 +52,14 @@ def pages() -> list[Page]:
 
 
 URLS = [f"https://site{i}.example/starter" for i in range(4)]
+
+
+def pages_from(bodies: list[str], headings: list[str] | None = None) -> list[Page]:
+    """One invented page per body, padded with the same everyday filler."""
+    out = []
+    for i, body in enumerate(bodies):
+        blocks = [{"type": "h2", "text": headings[i]}] if headings else []
+        blocks.append({"type": "p", "text": body})
+        blocks += [{"type": "p", "text": t} for t in _FILLER]
+        out.append(Page(title="A page", blocks=blocks))
+    return out

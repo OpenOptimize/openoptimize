@@ -7,7 +7,7 @@ from engine import cache, fetch, scorer, terms
 from engine.build import quantile
 from engine.extract import extract
 
-from .pages import URLS, pages
+from .pages import URLS, pages, pages_from
 
 HTML = """<html><head><title>Sourdough guide | Site</title></head><body>
 <nav><a href="/">Home</a><a href="/shop">Shop</a></nav>
@@ -175,3 +175,51 @@ def test_serp_without_credentials_fails_clearly():
 
     with pytest.raises(serp.SerpError, match="not set"):
         serp.search("never cached keyword", "AU")
+
+
+def _chosen(bodies, keyword, headings=None):
+    urls = [f"https://site{i}.example/page" for i in range(len(bodies))]
+    return [c.term for c in terms.choose(pages_from(bodies, headings), urls, keyword)]
+
+
+def test_choose_drops_the_piece_of_a_longer_name_but_keeps_a_term_with_many_neighbours():
+    bodies = [
+        "A hot water system needs a licensed plumber. Call a pest control company before the hot water "
+        "system is fitted. A gas hot water system costs more. Pest control keeps the hot water system clear.",
+        "Your hot water system has a tank. A pest control service can check it. Pick a gas hot water system "
+        "for a big home. The hot water system lasts ten years with pest control each spring.",
+        "Replace the hot water system when the tank leaks. A pest control expert looks at the roof space. "
+        "A gas hot water system heats fast. Every hot water system needs a valve. Book pest control early.",
+        "The hot water system sits outside. Pest control treatment protects the wiring. A gas hot water "
+        "system needs a gas line. Service the hot water system each year, and ask about pest control.",
+    ]
+    chosen = _chosen(bodies, "hot water system cost")
+    assert "hot water system" in chosen, chosen
+    assert "gas hot water system" in chosen, chosen
+    assert "water system" not in chosen, chosen
+    assert "pest control" in chosen, chosen
+    assert "pest" not in chosen and "water" not in chosen, chosen
+
+
+def test_choose_folds_a_plural_read_as_a_name_into_its_singular():
+    bodies = [
+        "Laptop repair takes a day. We quote every laptop repair up front.",
+        "Ask for laptop repair near you. A laptop repair can save the drive.",
+        "Most laptop repair is done on site. Laptop repair starts with a check.",
+        "Laptop repair is cheaper than a new machine. Book a laptop repair today.",
+    ]
+    chosen = _chosen(bodies, "fixing a screen", headings=["Laptop Repairs And Prices"] * 4)
+    assert "laptop repair" in chosen, chosen
+    assert "laptop repairs" not in chosen, chosen
+
+
+def test_choose_leaves_out_a_lone_verb_from_the_keyword():
+    bodies = [
+        "To get rid of a wasp nest, wear a veil. Get rid of wasps at dusk. The wasp nest is quiet then.",
+        "You can get rid of a wasp nest with a spray. Get rid of the queen and the wasp nest dies.",
+        "Get rid of wasps early in spring. A small wasp nest is easy to get rid of with a spray.",
+        "Never get rid of a wasp nest alone. Get rid of it with help, and seal the wasp nest hole.",
+    ]
+    chosen = _chosen(bodies, "how to get rid of a wasp nest")
+    assert "wasp nest" in chosen, chosen
+    assert "rid" not in chosen and "get" not in chosen, chosen
