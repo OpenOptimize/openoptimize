@@ -83,6 +83,22 @@ describe('score', () => {
     expect(r.score).toBe(Math.round(100 * (0.7 * cov + 0.2 * use + 0.1 * 0.25)))
   })
 
+  it('counts a weighted check for its share of the structure part', () => {
+    const weighted = structuredClone(brief)
+    weighted.checks[0]!.weight = 3
+    const titled = score(weighted, [{ type: 'h1', text: 'Sourdough starter' }])
+    expect(titled.checks.map((c) => c.pass)).toEqual([true, false, false, false])
+    expect(titled.structure).toBe(3 / 6)
+    const untitled = score(weighted, [p('flour')])
+    expect(untitled.checks.find((c) => c.id === 'title')!.gain).toBe((100 * 0.1 * 3) / 6)
+    const open = untitled.actions.reduce((s, x) => s + x.gain, 0)
+    expect(open + 100 * (0.7 * untitled.coverage + 0.2 * untitled.usage + 0.1 * untitled.structure)).toBeCloseTo(100, 9)
+  })
+
+  it('scores a brief without check weights as before', () => {
+    expect(score(brief, [{ type: 'h1', text: 'Sourdough starter' }]).structure).toBe(0.25)
+  })
+
   it('gain for every open action sums to the points missing', () => {
     const r = score(brief, [p('flour')])
     const open = r.actions.reduce((s, a) => s + a.gain, 0)

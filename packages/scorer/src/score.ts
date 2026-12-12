@@ -2,7 +2,7 @@ import { compile, countTokens, hasAllTokens, tokenizeBlocks, type Matcher } from
 import { BREAK, tokenize } from './tokenize.ts'
 import type { Action, Block, Brief, CheckResult, Result, Status, TermResult } from './types.ts'
 
-export const SCORER_VERSION = '0.1.0'
+export const SCORER_VERSION = '0.2.0'
 
 /** How quickly credit saturates. See docs/methodology/scoring.md. */
 export const K = 2
@@ -66,21 +66,24 @@ export function score(brief: Brief, blocks: Block[]): Result {
   const subheads = blocks.filter((b) => b.type === 'h2' || b.type === 'h3')
   const termsInSubheads = subheads.length ? countTokens(matcherFor(brief), tokenizeBlocks(subheads)).filter((n) => n > 0).length : 0
   const kw = brief.keyword
-  const perCheck = brief.checks.length ? (100 * w.structure) / brief.checks.length : 0
+  // Briefs built before checks carried weights have none: each counts 1.
+  const checkWeight = (c: { weight?: number }) => c.weight ?? 1
+  const checkTotal = brief.checks.reduce((s, c) => s + checkWeight(c), 0)
+  const pointsFor = (c: { weight?: number }) => (checkTotal ? (100 * w.structure * checkWeight(c)) / checkTotal : 0)
 
   const checks: CheckResult[] = brief.checks.map((c) => {
     switch (c.kind) {
       case 'keyword_in_title':
-        return { id: c.id, label: 'Keyword in the title', fix: `Put "${kw}" in the title`, pass: hasAllTokens(title, brief.keywordTokens), gain: perCheck }
+        return { id: c.id, label: 'Keyword in the title', fix: `Put "${kw}" in the title`, pass: hasAllTokens(title, brief.keywordTokens), gain: pointsFor(c) }
       case 'keyword_in_intro':
-        return { id: c.id, label: 'Keyword in the first 100 words', fix: `Mention "${kw}" in your opening paragraph`, pass: hasAllTokens(intro, brief.keywordTokens), gain: perCheck }
+        return { id: c.id, label: 'Keyword in the first 100 words', fix: `Mention "${kw}" in your opening paragraph`, pass: hasAllTokens(intro, brief.keywordTokens), gain: pointsFor(c) }
       case 'min_subheadings': {
         const short = c.min - subheads.length
-        return { id: c.id, label: `At least ${c.min} ${plural(c.min, 'subheading')}`, fix: `Add ${short} more ${plural(short, 'subheading')}`, pass: short <= 0, gain: perCheck }
+        return { id: c.id, label: `At least ${c.min} ${plural(c.min, 'subheading')}`, fix: `Add ${short} more ${plural(short, 'subheading')}`, pass: short <= 0, gain: pointsFor(c) }
       }
       case 'terms_in_subheadings': {
         const short = c.min - termsInSubheads
-        return { id: c.id, label: `Brief terms in subheadings (${c.min} or more)`, fix: `Work ${short} more brief ${plural(short, 'term')} into your subheadings`, pass: short <= 0, gain: perCheck }
+        return { id: c.id, label: `Brief terms in subheadings (${c.min} or more)`, fix: `Work ${short} more brief ${plural(short, 'term')} into your subheadings`, pass: short <= 0, gain: pointsFor(c) }
       }
     }
   })
@@ -88,7 +91,8 @@ export function score(brief: Brief, blocks: Block[]): Result {
 
   const coverage = cov / totalWeight
   const usage = use / totalWeight
-  const structure = checks.length ? checks.filter((c) => c.pass).length / checks.length : 1
+  const passed = brief.checks.reduce((s, c, i) => s + (checks[i]!.pass ? checkWeight(c) : 0), 0)
+  const structure = checkTotal ? passed / checkTotal : 1
   const total = w.coverage + w.usage + w.structure || 1
   const value = Math.round((100 * (w.coverage * coverage + w.usage * usage + w.structure * structure)) / total)
 

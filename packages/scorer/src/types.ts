@@ -26,11 +26,16 @@ export type Term = {
   signals: { prevalence: number; headings: number; specificity: number; relevance: number }
 }
 
-export type Check =
-  | { id: string; kind: 'keyword_in_title' }
-  | { id: string; kind: 'keyword_in_intro' }
-  | { id: string; kind: 'min_subheadings'; min: number }
-  | { id: string; kind: 'terms_in_subheadings'; min: number }
+/** How much a check counts within the structure part. Absent means 1. */
+type CheckWeight = { weight?: number }
+
+export type Check = CheckWeight &
+  (
+    | { id: string; kind: 'keyword_in_title' }
+    | { id: string; kind: 'keyword_in_intro' }
+    | { id: string; kind: 'min_subheadings'; min: number }
+    | { id: string; kind: 'terms_in_subheadings'; min: number }
+  )
 
 export type Competitor = {
   rank: number

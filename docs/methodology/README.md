@@ -176,7 +176,8 @@ grows; a moving target is hard to write against.
 
 Four checks, each derived from the pages:
 
-- the keyword's content words appear in the title;
+- the keyword's content words appear in the title (this one counts three
+  times as much as each of the others, so it is half of the structure part);
 - and in the first 100 words;
 - at least as many subheadings as the first quartile of the pages;
 - at least as many brief terms in subheadings as the first quartile.
@@ -186,7 +187,7 @@ Google says it has no preferred word count, and length targets reward padding.
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.1.0`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.2.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -223,7 +224,7 @@ range starting at 7, one use earns 43 per cent, three earn 77 per cent.
 ```
 coverage  = Σ weight × credit  / Σ weight
 usage     = Σ weight × inRange / Σ weight
-structure = checks passed / checks
+structure = Σ check weight for passed checks / Σ check weight
 score     = round(100 × (0.70 × coverage + 0.20 × usage + 0.10 × structure))
 ```
 

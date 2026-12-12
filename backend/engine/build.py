@@ -17,6 +17,7 @@ SCHEMA_VERSION = 1
 DEFAULT_WEIGHTS = {"coverage": 0.7, "usage": 0.2, "structure": 0.1}
 PAGES_WANTED = 10
 # Fetches per brief, so a run of unreadable pages cannot go on for ever.
+TITLE_CHECK_WEIGHT = 3
 MAX_FETCHES = 24
 # The first search asks for this many results. When they give fewer than
 # DEEPER_BELOW readable pages (one site filling the results, videos, social),
@@ -247,7 +248,9 @@ def build(
         "weights": weights or DEFAULT_WEIGHTS,
         "terms": out_terms,
         "checks": [
-            {"id": "title", "kind": "keyword_in_title"},
+            # The title is the strongest placement, so it counts for half of
+            # the structure part. See docs/decisions/0009.
+            {"id": "title", "kind": "keyword_in_title", "weight": TITLE_CHECK_WEIGHT},
             {"id": "intro", "kind": "keyword_in_intro"},
             {
                 "id": "subheadings",
