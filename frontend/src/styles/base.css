@@ -1,0 +1,61 @@
+/* Structure for the draft, the evidence panels and the range marks. Colour, type, radius and spacing come from inset.css. */
+
+.draft { font-family: var(--font-prose); color: var(--prose-ink, var(--foreground)); }
+.prose-draft { outline: none; font-size: var(--prose-size, 17px); line-height: var(--prose-leading, 1.65); max-width: var(--prose-width, 42rem); margin-inline: auto; padding-bottom: 40vh; }
+.prose-draft > * + * { margin-top: var(--prose-gap, 1em); }
+.prose-draft h1 { font-family: var(--font-display, var(--font-prose)); font-size: var(--h1-size, 2.25em); line-height: 1.12; font-weight: var(--h1-weight, 700); letter-spacing: var(--h1-tracking, -0.02em); text-wrap: balance; }
+.prose-draft h2 { font-family: var(--font-display, var(--font-prose)); font-size: var(--h2-size, 1.35em); line-height: 1.25; font-weight: var(--h2-weight, 650); letter-spacing: var(--h2-tracking, -0.01em); margin-top: var(--h2-gap, 1.9em); }
+.prose-draft h3 { font-weight: 600; margin-top: 1.5em; }
+.prose-draft ul { list-style: var(--list-style, disc); padding-left: 1.3em; }
+.prose-draft ol { list-style: decimal; padding-left: 1.3em; }
+.prose-draft li + li { margin-top: 0.3em; }
+.prose-draft li::marker { color: var(--muted-foreground); }
+.prose-draft blockquote { border-left: 2px solid var(--border); padding-left: 1em; color: var(--muted-foreground); }
+.prose-draft p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted-foreground); float: left; height: 0; pointer-events: none; }
+.prose-draft ::selection { background: var(--selection, color-mix(in oklab, var(--primary) 22%, transparent)); }
+
+.tool { display: grid; place-items: center; cursor: pointer; }
+
+/* Evidence blocks */
+.ev { font-family: var(--font-ui); font-size: 13px; color: var(--foreground); }
+.ev-title { font-family: var(--ev-title-font, var(--font-ui)); font-size: var(--ev-title-size, 16px); font-weight: var(--ev-title-weight, 600); letter-spacing: -0.01em; }
+.ev-sub { color: var(--muted-foreground); margin-top: 2px; }
+.ev-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ev-gap, 12px); margin-top: 14px; padding-block: 12px; border-block: var(--ev-rule, 1px solid var(--border)); }
+.ev-stats dt { color: var(--muted-foreground); font-size: 11.5px; }
+.ev-stats dd { font-family: var(--num-font, var(--font-code)); font-size: 15px; font-weight: 500; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.ev-stats dd[data-status='missing'], .ev-stats dd[data-status='low'] { color: var(--warn); }
+.ev-stats dd[data-status='ok'] { color: var(--good); }
+.ev-stats dd[data-status='over'] { color: var(--over); }
+.ev-list { margin-top: 12px; display: grid; gap: var(--ev-row-gap, 5px); }
+.ev-list li { display: grid; grid-template-columns: 1.4em minmax(0, 9.5em) 1fr 2em; align-items: center; gap: 8px; }
+.ev-list li[data-zero='true'] { color: var(--muted-foreground); }
+.ev-rank { font-family: var(--num-font, var(--font-code)); font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.ev-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-n { font-family: var(--num-font, var(--font-code)); text-align: right; font-variant-numeric: tabular-nums; }
+.ev-bar { display: block; height: var(--ev-bar-h, 4px); background: var(--track, var(--muted)); border-radius: var(--ev-bar-r, 99px); overflow: hidden; }
+.ev-bar i { display: block; height: 100%; background: var(--ev-bar, var(--foreground)); border-radius: inherit; transition: width 300ms ease; }
+.ev-note { margin-top: 14px; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.5; text-wrap: pretty; }
+.ev-parts { display: grid; gap: 14px; margin-top: 14px; padding-block: 14px; border-block: var(--ev-rule, 1px solid var(--border)); }
+.ev-part-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-weight: 500; }
+.ev-calc { font-family: var(--num-font, var(--font-code)); font-weight: 400; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.ev-part-note { color: var(--muted-foreground); font-size: 12px; margin-top: 5px; }
+.ev-checks { margin-top: 12px; display: grid; gap: 6px; }
+.ev-checks li { display: flex; align-items: center; gap: 8px; }
+.ev-checks li[data-pass='false'] { color: var(--muted-foreground); }
+.ev-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--good); flex: none; }
+.ev-checks li[data-pass='false'] .ev-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
+
+@media (prefers-reduced-motion: reduce) { * { transition-duration: 0ms !important; animation-duration: 0ms !important; } }
+
+.range { position: relative; display: block; height: var(--range-h, 4px); background: var(--track, var(--muted)); border-radius: var(--range-r, 99px); }
+.range-band { position: absolute; inset-block: 0; background: var(--range-band, color-mix(in oklab, var(--foreground) 22%, transparent)); border-radius: inherit; }
+.range-mark { position: absolute; top: 50%; width: var(--range-mark-w, 2px); height: var(--range-mark-h, 10px); translate: -50% -50%; border-radius: 2px; background: var(--foreground); transition: left 300ms ease; }
+.range[data-status='missing'] .range-mark { background: var(--warn); }
+.range[data-status='low'] .range-mark { background: var(--warn); }
+.range[data-status='ok'] .range-mark { background: var(--good); }
+.range[data-status='over'] .range-mark { background: var(--over); }
+
+.page { background: var(--page-bg, var(--background)); color: var(--foreground); }
+.prose-draft h1.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted-foreground); float: left; height: 0; pointer-events: none; }
+@keyframes slide { 0% { translate: -100% 0; } 100% { translate: 300% 0; } }
+.prose-draft:focus-visible { outline: none; }

@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { Brief } from '@openoptimize/scorer'
+import type { JSONContent } from '@tiptap/react'
+import { Download, FileText, PanelRight } from 'lucide-react'
+import { ApiError } from '@/lib/api'
+import { download, fileName, toMarkdown } from '@/lib/export'
+import { shortDate } from '@/lib/format'
+import type { DraftState, Saved } from '@/lib/types'
+import { useScore } from '@/score/useScore'
+import { BriefPanel } from './BriefPanel'
+import { Draft, Toolbar, useDraft } from './Editor'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+
+type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict'
+const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
+const SAVE_AFTER = 1200
+const RETRY_AFTER = 5000
+
+/** Saves a little after typing stops. A stale tab is told to reload instead of overwriting newer work. */
+function useAutosave(initialRevision: number, save: (doc: JSONContent, revision: number) => Promise<Saved>) {
+  const [state, setState] = useState<SaveState>('saved')
+  const revision = useRef(initialRevision)
+  const latest = useRef<JSONContent | null>(null)
+  const dirty = useRef(false)
+  const running = useRef(false)
+  const timer = useRef<number | undefined>(undefined)
+  const saveRef = useRef(save)
+  saveRef.current = save
+
+  const flush = useCallback(async () => {
+    if (running.current || !dirty.current || !latest.current) return
+    running.current = true
+    dirty.current = false
+    setState('saving')
+    try {
+      const saved = await saveRef.current(latest.current, revision.current)
+      revision.current = saved.revision
+      running.current = false
+      if (dirty.current) void flush()
+      else setState('saved')
+    } catch (e) {
+      running.current = false
+      if (e instanceof ApiError && e.status === 409) {
+        setState('conflict')
+        return
+      }
+      dirty.current = true
+      setState('failed')
+      timer.current = window.setTimeout(() => void flush(), RETRY_AFTER)
+    }
+  }, [])
+
+  const changed = useCallback((doc: JSONContent) => {
+    latest.current = doc
+    dirty.current = true
+    setState((s) => (s === 'conflict' ? s : 'unsaved'))
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => void flush(), SAVE_AFTER)
+  }, [flush])
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (dirty.current || running.current) e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      window.clearTimeout(timer.current)
+      // Leaving the screen: send what is unsaved now rather than lose it.
+      void flush()
+    }
+  }, [flush])
+
+  return { state, changed }
+}
+
+export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb, actions, footer }: {
+  brief: Brief
+  keyword: string
+  target: number
+  draft: DraftState
+  canEdit: boolean
+  save: (doc: JSONContent, revision: number) => Promise<Saved>
+  crumb?: ReactNode
+  actions?: ReactNode
+  footer?: ReactNode
+}) {
+  const [doc, setDoc] = useState<JSONContent>(draft.doc)
+  const [panel, setPanel] = useState(true)
+  const autosave = useAutosave(draft.revision, save)
+  const onChange = useCallback((next: JSONContent) => { setDoc(next); autosave.changed(next) }, [autosave])
+  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange })
+  const result = useScore(brief, doc)
+  const conflict = autosave.state === 'conflict'
+
+  useEffect(() => {
+    if (conflict) editor?.setEditable(false)
+  }, [conflict, editor])
+
+  return (
+    <div className="flex h-full gap-2">
+      <div className="card page flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex h-12 flex-none items-center gap-2 border-b px-4">
+          <FileText className="size-4 flex-none text-muted-foreground" />
+          {crumb}
+          <span className="truncate font-medium">{keyword}</span>
+          <Toolbar editor={editor} className="mx-auto gap-0.5" />
+          <span className={`ml-auto flex-none text-[12.5px] ${autosave.state === 'failed' || conflict ? 'text-over' : 'text-muted-foreground'}`} role="status">
+            {canEdit ? `${saveText[autosave.state]} · ` : 'View only · '}
+            {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words
+          </span>
+          <Popover>
+            <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
+            <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
+              <button className="nav-item" onClick={() => download(fileName(keyword, 'md'), toMarkdown(editor?.getJSON() ?? doc), 'text/markdown')}>Download Markdown</button>
+              <button className="nav-item" onClick={() => download(fileName(keyword, 'html'), `${editor?.getHTML() ?? ''}\n`, 'text/html')}>Download HTML</button>
+            </PopoverContent>
+          </Popover>
+          {!panel && <button aria-label="Show brief" title="Show brief" className="tool flex-none" onClick={() => setPanel(true)}><PanelRight className="size-4" /></button>}
+        </div>
+        {conflict && (
+          <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
+            This draft was changed somewhere else, so this copy is now read only.
+            <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => window.location.reload()}>Reload the latest</button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12"><Draft editor={editor} /></div>
+      </div>
+
+      {panel && (
+        <aside className="flex w-[368px] flex-none flex-col gap-2">
+          <div className="flex h-12 flex-none items-center gap-1 px-1">
+            <span className="font-semibold">Brief</span>
+            <span className="ml-2 rounded-full border px-2 text-[11.5px] leading-5 text-muted-foreground" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>
+            <button aria-label="Hide brief" title="Hide brief" onClick={() => setPanel(false)} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
+            {actions}
+          </div>
+          <BriefPanel brief={brief} result={result} target={target} footer={footer} />
+        </aside>
+      )}
+    </div>
+  )
+}
+
+/** What the editor's place shows while a brief is still being built, or could not be. */
+export function BuildState({ keyword, status, progress, error, children }: { keyword: string; status: string; progress: string; error: string; children?: ReactNode }) {
+  const failed = status === 'failed'
+  return (
+    <div className="card grid h-full place-items-center overflow-y-auto p-8">
+      <div className="w-full max-w-[460px] text-center">
+        <h1 className="text-[20px] font-bold tracking-[-0.02em]">{keyword}</h1>
+        {failed ? (
+          <>
+            <p className="mt-3 rounded-[10px] bg-(--over-bg) px-3.5 py-2.5 text-(--over-fg)">{error || 'Something went wrong building this brief.'}</p>
+            <div className="mt-5 flex justify-center gap-2">{children}</div>
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-muted-foreground">Building the brief from the pages that rank. This takes about two minutes, and you can leave this screen.</p>
+            <div className="mx-auto mt-6 h-1.5 w-56 overflow-hidden rounded-full bg-track"><div className="h-full w-1/3 animate-[slide_1.4s_ease-in-out_infinite] rounded-full bg-(--brand)" /></div>
+            <p className="mt-4 font-medium" role="status">{progress || 'Waiting to start'}…</p>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

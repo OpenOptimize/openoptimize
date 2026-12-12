@@ -1,0 +1,78 @@
+// Turn the editor's document into Markdown. HTML comes straight from the editor.
+import type { JSONContent } from '@tiptap/react'
+
+const escapeText = (text: string) => text.replace(/([\\`*_[\]])/g, '\\$1')
+// A line that starts like a heading, quote, list or rule would turn into one; escape the first character.
+const escapeLineStart = (line: string) =>
+  line
+    .replace(/^(\s*)(\d+)([.)]\s)/, '$1$2\\$3')
+    .replace(/^(\s*)(#{1,6}\s|>|[-+]\s|-{3,}\s*$)/, '$1\\$2')
+
+function inline(nodes: JSONContent[] | undefined): string {
+  return (nodes ?? [])
+    .map((node) => {
+      if (node.type === 'hardBreak') return '  \n'
+      let text = node.type === 'text' ? node.text ?? '' : inline(node.content)
+      const marks = node.marks ?? []
+      if (marks.some((m) => m.type === 'code')) return `\`${text.replace(/`/g, '\\`')}\``
+      text = escapeText(text)
+      if (!text.trim()) return text
+      // Markers must hug the words, so move any outer spaces outside them.
+      const [, lead, core, trail] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!
+      let out = core!
+      for (const mark of marks) {
+        if (mark.type === 'bold') out = `**${out}**`
+        else if (mark.type === 'italic') out = `*${out}*`
+        else if (mark.type === 'strike') out = `~~${out}~~`
+        else if (mark.type === 'link' && typeof mark.attrs?.href === 'string') out = `[${out}](${mark.attrs.href})`
+      }
+      return `${lead}${out}${trail}`
+    })
+    .join('')
+}
+
+const indent = (text: string, pad: string) => text.split('\n').map((line, i) => (i === 0 || !line ? line : pad + line)).join('\n')
+
+function block(node: JSONContent): string {
+  switch (node.type) {
+    case 'heading':
+      return `${'#'.repeat(Number(node.attrs?.level ?? 2))} ${inline(node.content)}`
+    case 'paragraph':
+      return escapeLineStart(inline(node.content))
+    case 'bulletList':
+      return (node.content ?? []).map((item) => `- ${indent(blocks(item.content, '\n'), '  ')}`).join('\n')
+    case 'orderedList': {
+      const start = Number(node.attrs?.start ?? 1)
+      return (node.content ?? []).map((item, i) => {
+        const mark = `${start + i}. `
+        return `${mark}${indent(blocks(item.content, '\n'), ' '.repeat(mark.length))}`
+      }).join('\n')
+    }
+    case 'blockquote':
+      return blocks(node.content).split('\n').map((line) => (line ? `> ${line}` : '>')).join('\n')
+    case 'codeBlock':
+      return `\`\`\`${typeof node.attrs?.language === 'string' ? node.attrs.language : ''}\n${(node.content ?? []).map((n) => n.text ?? '').join('')}\n\`\`\``
+    case 'horizontalRule':
+      return '---'
+    default:
+      return node.content ? blocks(node.content) : ''
+  }
+}
+
+const blocks = (nodes: JSONContent[] | undefined, gap = '\n\n') => (nodes ?? []).map(block).filter((text) => text !== '').join(gap)
+
+export function toMarkdown(doc: JSONContent): string {
+  return `${blocks(doc.content)}\n`
+}
+
+export const fileName = (keyword: string, ext: string) =>
+  `${keyword.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'draft'}.${ext}`
+
+export function download(name: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}

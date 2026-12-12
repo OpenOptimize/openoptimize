@@ -98,8 +98,10 @@ class BriefRow(Schema):
     status: str
     progress: str
     error: str
+    target: int
     score: int | None
     words: int
+    shared_with: str | None
     created: datetime
     updated: datetime
 
@@ -116,6 +118,10 @@ class DraftOut(Schema):
 class BriefOut(BriefRow):
     data: dict | None
     draft: DraftOut
+
+
+class BriefPatch(Schema):
+    target: int = Field(ge=1, le=100)
 
 
 class DraftIn(Schema):
@@ -144,12 +150,15 @@ class LinkOut(Schema):
     created: datetime
     revoked: datetime | None
     last_used: datetime | None
+    brief_id: UUID
+    keyword: str
 
 
 class SharedOut(Schema):
     keyword: str
     country: str
     status: str
+    target: int
     can_edit: bool
     label: str
     data: dict | None
@@ -175,6 +184,28 @@ def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
     return brief
 
 
+def _shared_with(brief: Brief) -> str | None:
+    """Who the brief is with: the label of its newest active link, if it has one."""
+    active = [link for link in brief.links.all() if link.revoked is None]
+    if not active:
+        return None
+    return max(active, key=lambda link: link.created).label or "Shared"
+
+
+def _link_out(link: ShareLink) -> dict:
+    return {
+        "id": link.id,
+        "token": link.token,
+        "label": link.label,
+        "can_edit": link.can_edit,
+        "created": link.created,
+        "revoked": link.revoked,
+        "last_used": link.last_used,
+        "brief_id": link.brief_id,
+        "keyword": link.brief.keyword,
+    }
+
+
 def _row(brief: Brief) -> dict:
     draft = brief.draft
     return {
@@ -186,8 +217,10 @@ def _row(brief: Brief) -> dict:
         "status": brief.status,
         "progress": brief.progress,
         "error": brief.error,
+        "target": brief.target,
         "score": draft.score,
         "words": draft.words,
+        "shared_with": _shared_with(brief),
         "created": brief.created,
         "updated": max(brief.updated, draft.updated),
     }
@@ -340,6 +373,14 @@ def get_brief(request: HttpRequest, brief_id: UUID):
     return _full(_brief(request, brief_id))
 
 
+@private.patch("/briefs/{brief_id}", response=BriefOut)
+def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
+    brief = _brief(request, brief_id)
+    brief.target = payload.target
+    brief.save(update_fields=["target", "updated"])
+    return _full(brief)
+
+
 @private.delete("/briefs/{brief_id}", response={204: None})
 def delete_brief(request: HttpRequest, brief_id: UUID):
     _brief(request, brief_id).delete()
@@ -369,7 +410,8 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
 @private.get("/briefs/{brief_id}/links", response=list[LinkOut])
 def list_links(request: HttpRequest, brief_id: UUID):
     brief = _brief(request, brief_id)
-    return ShareLink.objects.in_workspace(brief.workspace).filter(brief=brief)
+    links = ShareLink.objects.in_workspace(brief.workspace).filter(brief=brief).select_related("brief")
+    return [_link_out(link) for link in links]
 
 
 @private.post("/briefs/{brief_id}/links", response={201: LinkOut})
@@ -382,7 +424,13 @@ def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
         can_edit=payload.can_edit,
         created_by=request.user,
     )
-    return Status(201, link)
+    return Status(201, _link_out(link))
+
+
+@private.get("/links", response=list[LinkOut])
+def list_all_links(request: HttpRequest):
+    links = ShareLink.objects.in_workspace(_workspace(request)).select_related("brief").defer("brief__data")
+    return [_link_out(link) for link in links]
 
 
 @private.delete("/links/{link_id}", response={204: None})
@@ -420,6 +468,7 @@ def get_shared(request: HttpRequest, token: str):
         "keyword": brief.keyword,
         "country": brief.country,
         "status": brief.status,
+        "target": brief.target,
         "can_edit": link.can_edit,
         "label": link.label,
         "data": brief.data,

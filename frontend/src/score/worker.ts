@@ -1,0 +1,19 @@
+/// <reference lib="webworker" />
+// Scoring runs here, off the typing thread, with the same package the server runs.
+import { blocksFromDoc, score, type Brief, type PMNode, type Result } from '@openoptimize/scorer'
+
+export type ToWorker = { type: 'brief'; brief: Brief } | { type: 'doc'; id: number; doc: PMNode }
+export type FromWorker = { id: number; result: Result }
+
+let brief: Brief | null = null
+
+self.onmessage = (event: MessageEvent<ToWorker>) => {
+  const message = event.data
+  if (message.type === 'brief') {
+    brief = message.brief
+    return
+  }
+  if (!brief) return
+  const reply: FromWorker = { id: message.id, result: score(brief, blocksFromDoc(message.doc)) }
+  self.postMessage(reply)
+}

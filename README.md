@@ -14,7 +14,7 @@ always gets the same score.
 
 ## What the first release covers
 
-- **Briefs**: keyword in, brief out in about a minute.
+- **Briefs**: keyword in, brief out in a couple of minutes.
 - **Editor**: write against a live score, with next actions and term targets.
 - **Shared writer links**: send a writer a link that needs no account.
 - **Scoring explorer**: every number and term explained, with its evidence.

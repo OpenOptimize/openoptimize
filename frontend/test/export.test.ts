@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { fileName, toMarkdown } from '../src/lib/export'
+
+const text = (t: string, ...marks: string[]) => ({ type: 'text', text: t, marks: marks.map((type) => ({ type })) })
+
+describe('toMarkdown', () => {
+  it('writes headings, paragraphs and marks', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [text('Sourdough starter')] },
+        { type: 'paragraph', content: [text('Feed it '), text('daily ', 'bold'), text('with flour', 'italic'), text('.')] },
+        { type: 'heading', attrs: { level: 2 }, content: [text('What you need')] },
+      ],
+    }
+    expect(toMarkdown(doc)).toBe('# Sourdough starter\n\nFeed it **daily** *with flour*.\n\n## What you need\n')
+  })
+
+  it('writes nested lists, numbered lists and quotes', () => {
+    const item = (...content: object[]) => ({ type: 'listItem', content })
+    const p = (t: string) => ({ type: 'paragraph', content: [text(t)] })
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'bulletList', content: [item(p('Flour'), { type: 'bulletList', content: [item(p('Wholemeal'))] }), item(p('Water'))] },
+        { type: 'orderedList', attrs: { start: 1 }, content: [item(p('Mix')), item(p('Wait'))] },
+        { type: 'blockquote', content: [p('Patience.')] },
+      ],
+    }
+    expect(toMarkdown(doc)).toBe('- Flour\n  - Wholemeal\n- Water\n\n1. Mix\n2. Wait\n\n> Patience.\n')
+  })
+
+  it('escapes text that would turn into formatting', () => {
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [text('# not a heading, 2 * 3 = 6')] }, { type: 'paragraph', content: [text('1. not a list')] }] }
+    expect(toMarkdown(doc)).toBe('\\# not a heading, 2 \\* 3 = 6\n\n1\\. not a list\n')
+  })
+
+  it('links and inline code', () => {
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'the guide', marks: [{ type: 'link', attrs: { href: 'https://example.com/a' } }] }, text(' and '), text('a*b', 'code'),
+    ] }] }
+    expect(toMarkdown(doc)).toBe('[the guide](https://example.com/a) and `a*b`\n')
+  })
+})
+
+describe('fileName', () => {
+  it('makes a safe name from the keyword', () => {
+    expect(fileName('How to make: Sourdough Starter?', 'md')).toBe('how-to-make-sourdough-starter.md')
+    expect(fileName('???', 'html')).toBe('draft.html')
+  })
+})
