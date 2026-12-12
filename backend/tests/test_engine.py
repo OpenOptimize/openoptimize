@@ -283,3 +283,25 @@ def test_build_searches_further_when_one_site_fills_the_results(monkeypatch):
     )
     build_mod.build("how to make sourdough starter")
     assert depths == [20]
+
+
+def test_choose_leaves_out_a_place_name_on_its_own_but_keeps_it_in_a_phrase():
+    common = "Pipe relining fixes a cracked pipe. Pipe relining Sydney plumbers quote first. "
+    bodies = [
+        common + f"We work across Sydney. Sydney homes have old pipes. Call our Sydney team {i}."
+        for i in range(6)
+    ]
+    urls = [f"https://site{i}.example/page" for i in range(len(bodies))]
+    chosen = [c.term for c in terms.choose(pages_from(bodies), urls, "pipe relining cost")]
+    assert "sydney" not in chosen, chosen
+    assert any("sydney" in t and " " in t for t in chosen), chosen
+
+
+def test_choose_keeps_a_place_that_is_part_of_the_keyword():
+    bodies = [
+        f"A plumber fixes pipes. Across Sydney a plumber costs more. Rates in Sydney vary. Sydney is big {i}."
+        for i in range(6)
+    ]
+    urls = [f"https://site{i}.example/page" for i in range(len(bodies))]
+    chosen = [c.term for c in terms.choose(pages_from(bodies), urls, "plumber sydney")]
+    assert "sydney" in chosen, chosen
