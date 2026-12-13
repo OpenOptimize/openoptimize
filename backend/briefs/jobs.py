@@ -24,6 +24,8 @@ log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 2
 # A brief takes a couple of minutes. A job still marked running after this was lost with its worker.
 STALE_AFTER = timedelta(minutes=15)
+# The fewest pages a brief can be built from.
+MIN_PAGES = 3
 
 
 def enqueue(workspace: Workspace, kind: str, payload: dict) -> Job:
@@ -93,10 +95,37 @@ def _fail(job: Job, message: str) -> None:
     job.error = message[:500]
     job.finished = timezone.now()
     job.save(update_fields=["status", "error", "finished"])
-    if job.kind == "build_brief":
+    if job.kind in ("build_brief", "find_pages"):
         Brief.objects.in_workspace(job.workspace).filter(
             id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
         ).update(status=Brief.Status.FAILED, error="Something went wrong building this brief. Try again.")
+
+
+def kind_for(brief: Brief) -> str:
+    """The job a brief needs next: the search on its own while pages are still to be picked."""
+    return "find_pages" if brief.choose_pages and not brief.pages else "build_brief"
+
+
+def find_pages(job: Job) -> None:
+    """Run the search and stop, so the person can pick which results the brief reads."""
+    mine = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
+    brief = mine.first()
+    if brief is None:
+        return  # deleted while it waited
+    mine.update(status=Brief.Status.BUILDING, progress="Searching", error="")
+    try:
+        found = engine_build.find_pages(brief.keyword, brief.country, brief.language, brief.device)
+    except engine_build.BuildError as e:
+        mine.update(status=Brief.Status.FAILED, error=str(e)[:500], progress="")
+        return
+    if sum(1 for f in found if f["choosable"]) < MIN_PAGES:
+        mine.update(
+            status=Brief.Status.FAILED,
+            error=f"The search found too few pages. A brief needs at least {MIN_PAGES}.",
+            progress="",
+        )
+        return
+    mine.update(status=Brief.Status.CHOOSING, found=found, progress="", updated=timezone.now())
 
 
 def build_brief(job: Job) -> None:
@@ -112,7 +141,13 @@ def build_brief(job: Job) -> None:
     )
     try:
         data = engine_build.build(
-            brief.keyword, brief.country, brief.language, brief.device, progress=progress
+            brief.keyword,
+            brief.country,
+            brief.language,
+            brief.device,
+            progress=progress,
+            only=brief.pages or None,
+            also=brief.also,
         )
     except engine_build.BuildError as e:
         # The builder's own messages are written for the person reading them.
@@ -129,4 +164,4 @@ def build_brief(job: Job) -> None:
     )
 
 
-HANDLERS: dict[str, Callable[[Job], None]] = {"build_brief": build_brief}
+HANDLERS: dict[str, Callable[[Job], None]] = {"build_brief": build_brief, "find_pages": find_pages}

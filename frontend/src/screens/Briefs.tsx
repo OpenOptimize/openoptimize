@@ -12,7 +12,7 @@ import { useLoad } from '@/lib/useLoad'
 const tabs = ['All', 'With writer', 'Draft', 'At target'] as const
 type Tab = (typeof tabs)[number]
 
-const inTab = (tab: Tab, stage: Stage) => tab === 'All' || stage === tab || (tab === 'Draft' && (stage === 'Building' || stage === 'Failed'))
+const inTab = (tab: Tab, stage: Stage) => tab === 'All' || stage === tab || (tab === 'Draft' && (stage === 'Building' || stage === 'Choose pages' || stage === 'Failed'))
 
 export function Briefs() {
   const navigate = useNavigate()

@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.3.2`.
+`backend/engine`, in Python. Builder version `0.4.0`.
 
 ### 1. Find the pages
 
@@ -49,6 +49,14 @@ one site's pages, videos and social posts. When fewer than eight of them are
 readable, one more search asks for the first 50 and reading carries on down
 the list, up to 24 page fetches in all. A brief still needs at least three
 readable pages.
+
+**Choosing the pages yourself.** With "Choose pages" switched on, the build
+stops after the search and lists the first 20 results, with the ones above
+already ticked. The brief then reads exactly the ticked pages, between 3 and
+15 of them. The skip rules above become notes beside each result rather than
+rules: a second page from one site or a video can be ticked on purpose. No
+deeper search is made, and the pages left out are recorded as "Not chosen".
+The build uses the same cached search, so choosing costs no second request.
 
 Competitors are weighted equally. Position is not a weight: with ten pages,
 rank order is mostly authority and links, not wording.
@@ -153,6 +161,15 @@ term or a main term with a word added. Long-tail terms always carry the
 lowest weight, 0.5, whatever their signals, so they prompt the writer without
 steering the score. Their range runs from one use to the page that uses the
 phrase most.
+
+**Also cover.** Up to five extra keywords can be given with the main one.
+Each becomes a term at the head of the list, whatever the pages say, and is
+marked as added so nobody mistakes it for evidence. When the pages use the
+phrase, its forms, signals and range come from them as for any term, and its
+weight is the usual one or 2.0, whichever is higher. When no page uses it,
+its weight is 2.0, it counts the phrase as typed plus a plain singular or
+plural, and its range is one to two uses. No extra search is run for these
+keywords: they steer one brief, they do not merge several.
 
 These shares are a product default, not a fitted model. They are shown per
 term in the scoring explorer.

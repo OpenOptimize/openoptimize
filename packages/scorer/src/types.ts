@@ -24,6 +24,8 @@ export type Term = {
   inHeadings: number
   /** The parts of the weight, each 0 to 1. Evidence only. */
   signals: { prevalence: number; headings: number; specificity: number; relevance: number }
+  /** Set when the person asked for this term ("also cover"). Evidence only. */
+  added?: boolean
 }
 
 /** How much a check counts within the structure part. Absent means 1. */
@@ -67,6 +69,8 @@ export type Brief = {
   words: { min: number; max: number; median: number }
   competitors: Competitor[]
   questions: string[]
+  /** The "also cover" keywords the brief was built with. Evidence only. */
+  also?: string[]
 }
 
 export type BlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'other'

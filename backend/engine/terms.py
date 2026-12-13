@@ -372,10 +372,33 @@ class Chosen:
     raw: float
     signals: dict[str, float]
     long_tail: bool = False
+    added: bool = False  # asked for by the person, not chosen from the pages
 
 
-def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 60) -> list[Chosen]:
-    """The brief's terms, best first."""
+def clean_also(also: list[str] | None, keyword: str) -> list[str]:
+    """The "also cover" keywords as they will be used: lower case, no repeats, not the keyword."""
+    out: list[str] = []
+    main = " ".join(keyword.lower().split())
+    for phrase in also or []:
+        text = " ".join(phrase.lower().split())
+        if text and text != main and text not in out:
+            out.append(text)
+    return out
+
+
+def _other_number(text: str) -> list[str]:
+    """The phrase with its last word made singular or plural, for a term no page uses."""
+    head, _, last = text.rpartition(" ")
+    # Only the plain "add an s" plural is guessed; "loaf" and "box" are left alone.
+    plain = len(last) >= 3 and last[-1] not in "sxzhfoy"
+    lasts = _singulars(last) or ([last + "s"] if plain else [])
+    return [f"{head} {w}".strip() for w in lasts[:1]]
+
+
+def choose(
+    pages: list[Page], urls: list[str], keyword: str, limit: int = 60, also: list[str] | None = None
+) -> list[Chosen]:
+    """The brief's terms, best first. Terms from `also` are always kept and come first."""
     n_pages = len(pages)
     min_df = 3 if n_pages >= 6 else 2
     cands, word_counts = collect(pages)
@@ -497,9 +520,39 @@ def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 60) ->
                     by_key.pop(b, None)
                     break
 
+    def with_added(picked: list[Chosen]) -> list[Chosen]:
+        # A term the person asked for is kept whatever the pages say. When the
+        # pages do use it, its forms and signals come from them as usual.
+        by_form: dict[str, Candidate] = {}
+        for c in sorted(cands.values(), key=lambda c: (-c.uses, c.key)):
+            for form in c.forms:
+                by_form.setdefault(form, c)
+        added: list[Chosen] = []
+        for text in clean_also(also, keyword):
+            c = by_form.get(text) or cands.get(tuple(text.split()))
+            if c is None:
+                key = tuple(text.split())
+                zero = dict.fromkeys(SIGNAL_WEIGHTS, 0.0)
+                chosen = Chosen(key, text, [text, *_other_number(text)], 0.0, zero, added=True)
+            else:
+                content = [w for w in c.key if w not in _STOPISH] or list(c.key)
+                signals = {
+                    "prevalence": c.df / n_pages,
+                    "specificity": min(1.0, max(word_spec(w) for w in content) + 0.1 * (len(c.key) - 1)),
+                    "headings": len(c.heading_pages) / n_pages,
+                    "relevance": sum(1 for w in content if w in kw_lemmas) / len(content),
+                }
+                raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
+                forms = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0])) if f != text]
+                chosen = Chosen(c.key, text, [text, *forms[:7]], raw, signals, added=True)
+            if all(chosen.key != a.key for a in added):
+                added.append(chosen)
+        keys = {a.key for a in added}
+        return added + [p for p in picked if p.key not in keys]
+
     ranked = sorted(by_key.values(), key=lambda s: (-s.raw, s.key))[:limit]
     if min_df <= LONG_TAIL_PAGES:
-        return ranked
+        return with_added(ranked)
 
     # The long tail. A phrase on two pages is weak evidence, so the test is
     # about the words instead: it must be a phrase, and name something that
@@ -537,7 +590,7 @@ def choose(pages: list[Page], urls: list[str], keyword: str, limit: int = 60) ->
         if any(_contains(b, a) and cands[b].uses >= cands[a].uses for b in tail if b != a):
             del tail[a]
     tail_ranked = sorted(tail.values(), key=lambda s: (-cands[s.key].uses, -s.raw, s.key))
-    return ranked + tail_ranked[:LONG_TAIL_LIMIT]
+    return with_added(ranked + tail_ranked[:LONG_TAIL_LIMIT])
 
 
 _STOPISH = {

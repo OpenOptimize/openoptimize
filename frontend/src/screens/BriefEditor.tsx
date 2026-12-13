@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
+import { ChoosePages } from '@/screens/ChoosePages'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
@@ -48,6 +49,10 @@ export function BriefEditor() {
 
   if (error && !brief) return <div className="card h-full"><Centered>{error.status === 404 ? 'That brief does not exist.' : error.message}</Centered></div>
   if (!brief) return <div className="card h-full"><Centered>Loading…</Centered></div>
+
+  if (brief.status === 'choosing') {
+    return <ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} />
+  }
 
   if (brief.status !== 'ready' || !brief.data) {
     return (

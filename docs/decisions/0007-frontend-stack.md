@@ -44,7 +44,7 @@ MIT, ISC, Apache-2.0 and the two OFL fonts. Bricolage Grotesque, added on
 - A contributor changing the look edits one file of tokens.
 - A scorer change shows up in the browser, on the server and in the builder
   from the same commit.
-- Left out of the first release although the sandbox drew them: choosing which
-  ranking pages a brief reads, "also cover" keywords, link expiry dates and
-  saving custom score weights. Each needs backend work that has not been
-  designed yet.
+- Left out of the first release although the sandbox drew them: link expiry
+  dates and saving custom score weights. Each needs backend work that has not
+  been designed yet. Choosing which ranking pages a brief reads and "also
+  cover" keywords were added later (record 0011).

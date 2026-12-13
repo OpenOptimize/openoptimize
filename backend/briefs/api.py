@@ -24,7 +24,9 @@ from pydantic import Field
 
 from accounts.models import Membership, Organisation, User, Workspace, workspace_for
 from engine import BUILDER_VERSION, scorer
+from engine.build import MAX_CHOSEN
 from engine.serp import LOCATIONS
+from engine.terms import clean_also
 
 from . import jobs
 from .models import Brief, Draft, ShareLink
@@ -35,6 +37,7 @@ shared = Router()
 
 DEVICES = {"desktop", "mobile"}
 LANGUAGES = {"en"}
+MAX_ALSO = 5
 
 
 # --- shapes -----------------------------------------------------------------
@@ -87,6 +90,12 @@ class BriefIn(Schema):
     country: str = "AU"
     language: str = "en"
     device: str = "desktop"
+    also: list[str] = []
+    choose_pages: bool = False
+
+
+class PagesIn(Schema):
+    urls: list[str]
 
 
 class BriefRow(Schema):
@@ -117,6 +126,9 @@ class DraftOut(Schema):
 
 class BriefOut(BriefRow):
     data: dict | None
+    also: list[str]
+    found: list[dict]
+    pages: list[str]
     draft: DraftOut
 
 
@@ -227,7 +239,24 @@ def _row(brief: Brief) -> dict:
 
 
 def _full(brief: Brief) -> dict:
-    return {**_row(brief), "data": brief.data, "draft": brief.draft}
+    return {
+        **_row(brief),
+        "data": brief.data,
+        "draft": brief.draft,
+        "also": brief.also,
+        # Only needed while pages are being picked.
+        "found": brief.found if brief.status == Brief.Status.CHOOSING else [],
+        "pages": brief.pages,
+    }
+
+
+def _also(raw: list[str], keyword: str) -> list[str]:
+    also = clean_also(raw, keyword)
+    if len(also) > MAX_ALSO:
+        raise HttpError(400, f"Add up to {MAX_ALSO} keywords to also cover")
+    if any(len(a) > 80 for a in also):
+        raise HttpError(400, "Keep each keyword under 80 characters")
+    return also
 
 
 def _require_csrf(request: HttpRequest) -> None:
@@ -347,6 +376,7 @@ def create_brief(request: HttpRequest, payload: BriefIn):
         raise HttpError(400, "Only English is available in this release")
     if payload.device not in DEVICES:
         raise HttpError(400, "Choose desktop or mobile")
+    also = _also(payload.also, keyword)
     in_flight = (
         Brief.objects.in_workspace(workspace)
         .filter(status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING])
@@ -361,10 +391,12 @@ def create_brief(request: HttpRequest, payload: BriefIn):
             country=payload.country,
             language=payload.language,
             device=payload.device,
+            also=also,
+            choose_pages=payload.choose_pages,
             created_by=request.user,
         )
         Draft.objects.create(workspace=workspace, brief=brief)
-        jobs.enqueue(workspace, "build_brief", {"brief_id": str(brief.id)})
+        jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
     return Status(201, _full(brief))
 
 
@@ -395,6 +427,25 @@ def retry_brief(request: HttpRequest, brief_id: UUID):
     with transaction.atomic():
         brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
         brief.save(update_fields=["status", "error", "progress", "updated"])
+        jobs.enqueue(brief.workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
+    return _full(brief)
+
+
+@private.post("/briefs/{brief_id}/pages", response=BriefOut)
+def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
+    """Pick which of the search results the brief reads, and start the build."""
+    brief = _brief(request, brief_id)
+    if brief.status != Brief.Status.CHOOSING:
+        raise HttpError(409, "This brief is not waiting for pages to be chosen")
+    offered = {f["url"] for f in brief.found if f["choosable"]}
+    urls = list(dict.fromkeys(payload.urls))
+    if any(u not in offered for u in urls):
+        raise HttpError(400, "Choose from the pages in the list")
+    if not jobs.MIN_PAGES <= len(urls) <= MAX_CHOSEN:
+        raise HttpError(400, f"Choose between {jobs.MIN_PAGES} and {MAX_CHOSEN} pages")
+    with transaction.atomic():
+        brief.pages, brief.status, brief.found = urls, Brief.Status.QUEUED, []
+        brief.save(update_fields=["pages", "status", "found", "updated"])
         jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id)})
     return _full(brief)
 

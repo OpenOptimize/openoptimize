@@ -19,7 +19,7 @@ export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }
     <div className="ev">
       <div className="ev-title">{term.term}</div>
       <div className="ev-sub">
-        {tierLabel[term.tier]}
+        {tierLabel[term.tier]}{term.added && ', added by you'}
         {others.length > 0 && <>, also counts {others.slice(0, 3).map((v) => `"${v}"`).join(', ')}</>}
       </div>
       <dl className="ev-stats">
@@ -41,7 +41,9 @@ export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }
       <p className="ev-note">
         {statusText[term.status]}. {term.tier === 'longtail'
           ? 'Only a couple of pages use this phrase, so it sits in the long tail at the lowest weight whatever its signals. The range runs up to the page that uses it most, adjusted for page length.'
-          : 'The range runs from the lower quartile of the pages that use it to the second highest, adjusted for page length.'}
+          : term.added && term.usedBy === 0
+            ? 'You asked for this term and none of the pages use it, so the range is once or twice.'
+            : 'The range runs from the lower quartile of the pages that use it to the second highest, adjusted for page length.'}
         {term.inHeadings > 0 && ` ${term.inHeadings} put it in a heading.`} The first uses count most: you have {pct(term.credit)} of this term's coverage.
       </p>
       <div className="ev-parts">

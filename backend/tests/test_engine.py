@@ -305,3 +305,97 @@ def test_choose_keeps_a_place_that_is_part_of_the_keyword():
     urls = [f"https://site{i}.example/page" for i in range(len(bodies))]
     chosen = [c.term for c in terms.choose(pages_from(bodies), urls, "plumber sydney")]
     assert "sydney" in chosen, chosen
+
+
+def _stub_web(monkeypatch):
+    page = pages()
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: page[len(html) % len(page)])
+
+
+def _results():
+    from engine import serp
+
+    def result(rank, domain):
+        return serp.SerpResult(rank, f"https://{domain}/p{rank}", domain, f"T{rank}", "")
+
+    found = [result(1, "a.example"), result(2, "youtube.com"), result(3, "a.example")]
+    found += [result(r, f"site{r}.example") for r in range(4, 16)]
+    found.append(serp.SerpResult(16, "https://www.google.com/goto?url=x", "google.com", "T16", "", True))
+    return found
+
+
+def test_find_pages_lists_the_results_and_suggests_what_a_build_would_read(monkeypatch):
+    from engine import serp
+
+    monkeypatch.setattr(
+        build_mod.serp,
+        "search",
+        lambda k, c, lang, d, depth: serp.Serp(k, c, lang, d, _results(), [], [], True),
+    )
+    found = build_mod.find_pages("  sourdough   starter ")
+    assert [f["rank"] for f in found] == list(range(1, 17))
+    assert found[1]["note"].startswith("Not an article") and found[1]["choosable"]
+    assert found[2]["note"].startswith("Second result") and not found[2]["suggested"]
+    assert found[-1]["note"].startswith("Address") and not found[-1]["choosable"]
+    suggested = [f["rank"] for f in found if f["suggested"]]
+    assert suggested == [1, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+
+
+def test_build_reads_exactly_the_chosen_pages(monkeypatch):
+    from engine import serp
+
+    _stub_web(monkeypatch)
+    depths = []
+    monkeypatch.setattr(
+        build_mod.serp,
+        "search",
+        lambda k, c, lang, d, depth: (
+            depths.append(depth) or serp.Serp(k, c, lang, d, _results(), ["Q?"], [], True)
+        ),
+    )
+    # Two from one site and a video: a person's choice overrides the usual rules.
+    only = [
+        "https://a.example/p1",
+        "https://a.example/p3",
+        "https://youtube.com/p2",
+        "https://site4.example/p4",
+    ]
+    brief = build_mod.build("how to make sourdough starter", only=only)
+    read = [c["url"] for c in brief["competitors"] if c["score"] is not None]
+    assert sorted(read) == sorted(only)
+    assert {c["excluded"] for c in brief["competitors"] if c["url"] not in only} == {
+        "Not chosen",
+        "Address could not be worked out",
+    }
+    # Four pages is fewer than a build normally settles for, but no deeper search is made.
+    assert depths == [20]
+    assert brief["questions"] == ["Q?"] and [c["rank"] for c in brief["competitors"]] == list(range(1, 17))
+
+
+def test_also_cover_keywords_become_terms_whatever_the_pages_say(monkeypatch):
+    by_url = dict(zip(URLS, pages(), strict=True))
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
+    keyword = "how to make sourdough starter"
+    plain = build_mod.build(keyword, urls=URLS)
+    also = ["Room  Temperature", "banana bread recipe", "room temperature", keyword]
+    brief = build_mod.build(keyword, urls=URLS, also=also)
+    assert brief["also"] == ["room temperature", "banana bread recipe"]
+    first, second = brief["terms"][:2]
+    # One the pages use: its range and evidence come from them.
+    assert first["term"] == "room temperature" and first["added"] and first["usedBy"] >= 2
+    assert first["tier"] == "essential" and first["weight"] >= 2.0
+    # One no page uses: kept, to be used once or twice.
+    assert second["term"] == "banana bread recipe" and second["usedBy"] == 0
+    assert (second["min"], second["max"], second["weight"]) == (1, 2, 2.0)
+    assert second["variants"] == ["banana bread recipe", "banana bread recipes"]
+    assert [t["term"] for t in brief["terms"]].count("room temperature") == 1
+    # Without them the brief is what it always was.
+    assert "also" not in plain and not any(t.get("added") for t in plain["terms"])
