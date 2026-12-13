@@ -1,4 +1,9 @@
-# OpenOptimize
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme-banner-dark.png">
+    <img src=".github/assets/readme-banner-light.png" alt="OpenOptimize" width="800">
+  </picture>
+</h1>
 
 An open-source SEO content editor with a score you can see inside.
 
