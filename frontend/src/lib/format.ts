@@ -24,3 +24,11 @@ export const pct = (n: number) => `${Math.round(n * 100)}%`
 export const pts = (n: number) => (n >= 0.95 ? `+${Math.round(n)}` : `+${n.toFixed(1)}`)
 export const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('') || '?'
+
+const times = (n: number) => (n === 1 ? 'time' : 'times')
+/** One plain sentence for a term chip: the target range, then where the draft stands. */
+export function termHint(t: { min: number; max: number; count: number }): string {
+  const range = t.min === t.max ? `${t.min}` : `${t.min}–${t.max}`
+  const now = t.count === 0 ? 'Not used yet.' : `Currently used ${t.count} ${times(t.count)}.`
+  return `Use ${range} ${times(t.max)}. ${now}`
+}
