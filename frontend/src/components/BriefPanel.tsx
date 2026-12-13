@@ -50,7 +50,7 @@ export function BriefPanel({ brief, result, target, footer }: { brief: Brief; re
         <>
           <button onClick={() => setOpen('score')} className="m-2 flex-none rounded-[10px] bg-muted p-4 text-left hover:bg-accent">
             <div className="flex items-end gap-3">
-              <span className="text-[44px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" aria-label={`Score ${result.score} of 100`}>{shown}</span>
+              <span className="text-[44px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" style={{ fontFamily: 'var(--num-font)' }} aria-label={`Score ${result.score} of 100`}>{shown}</span>
               <span className="pb-0.5 leading-tight text-muted-foreground">of 100<br />{met ? 'Target reached' : `${target - result.score} to reach ${target}`}</span>
               <span className="mb-0.5 ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
             </div>
