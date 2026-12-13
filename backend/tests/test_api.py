@@ -1,12 +1,15 @@
 """The API end to end against Postgres, with the brief builder's network stubbed out."""
 
 import json
+from datetime import timedelta
 
 import pytest
 from django.core.management import call_command
-from django.test import Client
+from django.test import Client, RequestFactory
+from django.utils import timezone
 
-from accounts.models import Organisation, Workspace
+from accounts import throttle
+from accounts.models import Organisation, SignInAttempt, Workspace
 from briefs import jobs
 from briefs.models import Brief, Draft, Job, ShareLink
 from engine import build as build_mod
@@ -377,3 +380,88 @@ def test_a_built_brief_can_change_its_pages_and_is_rebuilt(owner, offline_builde
     kept = owner.get(f"/api/briefs/{brief_id}").json()
     assert kept["status"] == "ready" and kept["error"].startswith("Only 2")
     assert kept["pages"] == URLS[1:] and kept["data"] == after["data"]
+
+
+def sign_in(client: Client, email: str, password: str = "wrong", **extra):
+    client.get("/api/session")
+    return client.post(
+        "/api/login",
+        data=json.dumps({"email": email, "password": password}),
+        content_type="application/json",
+        headers={"X-CSRFToken": client.cookies["csrftoken"].value},
+        **extra,
+    )
+
+
+def test_sign_in_is_locked_after_repeated_failures(owner):
+    send(owner, "post", "/api/logout")
+    for _ in range(5):
+        assert sign_in(owner, OWNER["email"]).status_code == 400
+    # The right password does not get through either, or the wait would mean nothing.
+    locked = sign_in(owner, OWNER["email"], OWNER["password"])
+    assert locked.status_code == 429
+    assert locked.json()["detail"] == "Too many sign-in attempts. Try again in 15 minutes."
+    assert owner.get("/api/session").json().get("user") is None
+
+    # Refused attempts are not counted, so the wait runs down rather than starting again.
+    SignInAttempt.objects.update(at=timezone.now() - timedelta(minutes=14, seconds=30))
+    assert sign_in(owner, OWNER["email"]).json()["detail"] == (
+        "Too many sign-in attempts. Try again in 1 minute."
+    )
+    SignInAttempt.objects.update(at=timezone.now() - timedelta(minutes=16))
+    assert sign_in(owner, OWNER["email"], OWNER["password"]).status_code == 200
+    assert not SignInAttempt.objects.exists()
+
+
+def test_a_successful_sign_in_resets_the_count(owner):
+    send(owner, "post", "/api/logout")
+    for _ in range(4):
+        assert sign_in(owner, OWNER["email"]).status_code == 400
+    assert sign_in(owner, OWNER["email"], OWNER["password"]).status_code == 200
+    send(owner, "post", "/api/logout")
+    for _ in range(4):
+        assert sign_in(owner, OWNER["email"]).status_code == 400
+    assert sign_in(owner, OWNER["email"], OWNER["password"]).status_code == 200
+
+
+def test_a_lockout_does_not_reach_other_emails_or_say_who_has_an_account(owner):
+    send(owner, "post", "/api/logout")
+    # An email with no account is treated exactly like one with.
+    for _ in range(5):
+        assert sign_in(owner, "nobody@example.com").json() == {
+            "detail": "That email and password do not match"
+        }
+    assert sign_in(owner, "nobody@example.com").status_code == 429
+    assert sign_in(owner, OWNER["email"], OWNER["password"]).status_code == 200
+
+
+def test_sign_in_is_limited_per_address_across_emails(owner, settings):
+    settings.SIGN_IN_ATTEMPTS_PER_ADDRESS = 6
+    send(owner, "post", "/api/logout")
+    for n in range(6):
+        assert sign_in(owner, f"guess{n}@example.com", REMOTE_ADDR="203.0.113.9").status_code == 400
+    assert sign_in(owner, "guess6@example.com", REMOTE_ADDR="203.0.113.9").status_code == 429
+    assert sign_in(owner, OWNER["email"], OWNER["password"], REMOTE_ADDR="203.0.113.9").status_code == 429
+    # Someone else, somewhere else, is not held up.
+    assert sign_in(owner, OWNER["email"], OWNER["password"], REMOTE_ADDR="203.0.113.10").status_code == 200
+    # And their success does not clear the count for the address that was guessing.
+    send(owner, "post", "/api/logout")
+    assert sign_in(owner, "guess7@example.com", REMOTE_ADDR="203.0.113.9").status_code == 429
+
+
+def test_forwarded_address_is_only_believed_behind_a_declared_proxy(settings):
+    def address(forwarded: str, remote: str = "10.0.0.2") -> str:
+        request = RequestFactory().get("/", REMOTE_ADDR=remote, headers={"X-Forwarded-For": forwarded})
+        return throttle.client_address(request)
+
+    assert address("198.51.100.7") == "10.0.0.2"
+    settings.TRUSTED_PROXIES = 1
+    # Only the entry our own proxy added counts. Anything before it came from the sender.
+    assert address("1.2.3.4, 198.51.100.7") == "198.51.100.7"
+    assert address("") == "10.0.0.2"
+    settings.TRUSTED_PROXIES = 2
+    assert address("1.2.3.4, 198.51.100.7, 10.0.0.1") == "198.51.100.7"
+    settings.TRUSTED_PROXIES = 0
+    assert address("", remote="2001:db8:1:2:3:4:5:6") == "2001:db8:1:2::/64"
+    assert address("", remote="::ffff:192.0.2.1") == "192.0.2.1"
+    assert address("", remote="") == "unknown"

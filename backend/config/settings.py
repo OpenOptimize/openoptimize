@@ -127,6 +127,15 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
+# Failed sign-ins allowed per email and per address inside the window, before the
+# next attempt is told to wait (docs/decisions/0013).
+SIGN_IN_WINDOW_MINUTES = 15
+SIGN_IN_ATTEMPTS_PER_EMAIL = 5
+SIGN_IN_ATTEMPTS_PER_ADDRESS = 20
+# Reverse proxies of your own in front of the app. 0 means none: the address is the
+# one that connected, and X-Forwarded-For is ignored because anyone can send it.
+TRUSTED_PROXIES = max(0, int(os.environ.get("OPENOPTIMIZE_TRUSTED_PROXIES") or 0))
+
 LANGUAGE_CODE = "en-au"
 TIME_ZONE = "UTC"
 USE_I18N = False

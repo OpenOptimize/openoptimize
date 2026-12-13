@@ -45,7 +45,7 @@ The first `docker compose up` builds the image, which takes a few minutes.
 Your briefs live in a Docker volume and survive restarts. To use another
 port, set `OPENOPTIMIZE_PORT` in `.env`.
 
-Running it on a server, behind https, needs three more settings. They are
+Running it on a server, behind https, needs a few more settings. They are
 described in `.env.example`.
 
 ### Working on the code

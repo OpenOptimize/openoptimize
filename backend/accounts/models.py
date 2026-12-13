@@ -79,6 +79,24 @@ class Membership(models.Model):
         ]
 
 
+class SignInAttempt(models.Model):
+    """A recent sign-in attempt that has not been followed by a success.
+
+    Counted per email and per address to slow down password guessing (see
+    docs/decisions/0013). Rows are short-lived and belong to no workspace: they are
+    written before anyone is signed in.
+    """
+
+    key = models.CharField(max_length=80)
+    at = models.DateTimeField()
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["key", "at"], name="sign_in_attempt_key_at"),
+            models.Index(fields=["at"], name="sign_in_attempt_at"),
+        ]
+
+
 def workspace_for(user: User) -> Workspace | None:
     """The workspace a signed-in person works in. One per person in the first release."""
     membership = user.memberships.select_related("organisation").order_by("created").first()

@@ -22,6 +22,7 @@ from ninja.security import django_auth
 from ninja.utils import check_csrf
 from pydantic import Field
 
+from accounts import throttle
 from accounts.models import Membership, Organisation, User, Workspace, workspace_for
 from engine import BUILDER_VERSION, scorer
 from engine.build import UNRESOLVED
@@ -337,9 +338,15 @@ def setup(request: HttpRequest, payload: SetupIn):
 @api.post("/login", response=SessionOut)
 def sign_in(request: HttpRequest, payload: LoginIn):
     _require_csrf(request)
-    user = authenticate(request, username=payload.email.strip().lower(), password=payload.password)
+    email = payload.email.strip().lower()
+    try:
+        attempt = throttle.begin(request, email)
+    except throttle.TooManyAttempts as e:
+        raise HttpError(429, e.message) from e
+    user = authenticate(request, username=email, password=payload.password)
     if user is None:
         raise HttpError(400, "That email and password do not match")
+    attempt.succeeded()
     login(request, user)
     return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}
 
