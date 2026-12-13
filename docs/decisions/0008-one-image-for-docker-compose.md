@@ -32,8 +32,8 @@ re-run there with the same TypeScript the browser runs
 
 - The image is large (about 800 MB), mostly spaCy, its English model and
   numpy. Slimming it is worth an issue, not a blocker.
-- No published image yet: the first `docker compose up` builds locally.
-  Publishing to `ghcr.io/openoptimize/openoptimize` comes with the first
-  tagged release.
+- The first `docker compose up` builds locally. Tagged releases publish the
+  image to `ghcr.io/openoptimize/openoptimize`
+  ([0012](0012-publishing-the-image.md)).
 - Serving over https is left to whatever sits in front (Caddy, a tunnel, a
   load balancer), with three settings to tell Django about it.

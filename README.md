@@ -45,6 +45,22 @@ The first `docker compose up` builds the image, which takes a few minutes.
 Your briefs live in a Docker volume and survive restarts. To use another
 port, set `OPENOPTIMIZE_PORT` in `.env`.
 
+### Running a published image
+
+Tagged releases publish the image to `ghcr.io/openoptimize/openoptimize`, for
+amd64 and arm64, so an install can pull it instead of building it. There is no
+release yet; until the
+[releases page](https://github.com/OpenOptimize/openoptimize/releases) lists
+one, build as above. Once it does, set `OPENOPTIMIZE_VERSION` in `.env` to a
+release number without the `v` (or to `latest`), then:
+
+```bash
+docker compose pull
+docker compose up --no-build
+```
+
+You still need `compose.yaml` and `.env` from the repository.
+
 Running it on a server, behind https, needs three more settings. They are
 described in `.env.example`.
 
