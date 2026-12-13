@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Brief, Result } from '@openoptimize/scorer'
 import { ArrowLeft } from 'lucide-react'
-import { pct, pts } from '@/lib/format'
+import { pct, pts, termHint } from '@/lib/format'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTicker } from '@/score/useScore'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 
@@ -89,6 +90,7 @@ export function BriefPanel({ brief, result, target, footer }: { brief: Brief; re
             <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground">{covered(terms)} of {terms.length} covered</span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+            <TooltipProvider delay={300}>
             {tiers.map((tier) => {
               const all = terms.filter((t) => t.tier === tier)
               const list = filter === 'todo' ? all.filter((t) => t.status !== 'ok') : all
@@ -98,13 +100,17 @@ export function BriefPanel({ brief, result, target, footer }: { brief: Brief; re
                   <h3 className="flex items-baseline justify-between text-[12.5px] font-medium">{tierLabel[tier]}<span className="font-normal tabular-nums text-muted-foreground">{covered(all)} of {all.length}</span></h3>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {list.map((t) => (
-                      <button key={t.id} className="tag" data-status={t.status} onClick={() => setOpen(t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></button>
+                      <Tooltip key={t.id}>
+                        <TooltipTrigger className="tag" data-status={t.status} aria-label={`${t.term}. ${termHint(t)}`} onClick={() => setOpen(t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></TooltipTrigger>
+                        <TooltipContent>{termHint(t)}</TooltipContent>
+                      </Tooltip>
                     ))}
                     {list.length === 0 && <span className="text-[12.5px] text-muted-foreground">All in range.</span>}
                   </div>
                 </section>
               )
             })}
+            </TooltipProvider>
             {footer}
           </div>
         </>

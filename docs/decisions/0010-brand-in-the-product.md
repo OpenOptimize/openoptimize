@@ -31,6 +31,16 @@ the Inset tokens with placeholder colours and a letter in a tile for a logo.
   Inter stays for the interface.
 - **The loop is a fixed drawing.** Its path lives in
   `frontend/src/brand/loop.ts` and is copied from the brand kit, not redrawn.
+- **State colours on a light surface are darker than the chip fills.** In
+  the light theme `--good`, `--warn` and `--over` are used as text and small
+  marks, so they are set to reach 4.5 to 1 on white. The chip fills and the
+  dark theme keep the brand values.
+- **A term chip explains itself in words.** Hover or keyboard focus shows one
+  sentence with the target range and the current count, and the same sentence
+  is the chip's accessible name. Colour is never the only cue, so the chips
+  carry no extra tick or icon.
+- **The toggle keeps a white knob on pink.** It matches the logo, which sets
+  the same pair together.
 
 ## Consequences
 
