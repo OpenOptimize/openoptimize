@@ -37,6 +37,10 @@ export type Check = CheckWeight &
     | { id: string; kind: 'keyword_in_intro' }
     | { id: string; kind: 'min_subheadings'; min: number }
     | { id: string; kind: 'terms_in_subheadings'; min: number }
+    /** Counts of blocks, each with the range the ranking pages fall in. */
+    | { id: string; kind: 'subheading_range'; min: number; max: number }
+    | { id: string; kind: 'paragraph_range'; min: number; max: number }
+    | { id: string; kind: 'image_range'; min: number; max: number }
   )
 
 export type Competitor = {
@@ -46,6 +50,9 @@ export type Competitor = {
   title: string
   words: number
   subheadings: number
+  /** Evidence only. Absent on briefs built before these were counted. */
+  paragraphs?: number
+  images?: number
   /** Why the page was left out of the brief, if it was. */
   excluded: string | null
   /** Its own score against this brief, from this scorer. */
@@ -75,8 +82,12 @@ export type Brief = {
   also?: string[]
 }
 
-export type BlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'other'
+/** An image is a block with no text: it is counted, never read. */
+export type BlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'other' | 'image'
 export type Block = { type: BlockType; text: string }
+
+/** The block counts the structure checks look at. */
+export type Shape = { subheadings: number; paragraphs: number; images: number }
 
 export type Status = 'missing' | 'low' | 'ok' | 'over'
 
@@ -108,4 +119,6 @@ export type Result = {
   actions: Action[]
   words: number
   subheadings: number
+  paragraphs: number
+  images: number
 }

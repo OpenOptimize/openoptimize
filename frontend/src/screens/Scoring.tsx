@@ -12,7 +12,7 @@ import { useLoad } from '@/lib/useLoad'
 const parts = [
   { id: 'coverage', name: 'Coverage', shade: 1, text: 'How many of the brief\'s terms the draft uses, weighted by how much each term matters. The first uses of a term earn the most.' },
   { id: 'usage', name: 'Usage', shade: 0.6, text: 'How many terms sit inside their target range. Below or above the range earns half.' },
-  { id: 'structure', name: 'Structure', shade: 0.32, text: 'Simple checks on the page: the keyword in the title and opening, enough subheadings, brief terms in subheadings.' },
+  { id: 'structure', name: 'Structure', shade: 0.32, text: 'Simple checks on the page: the keyword in the title and opening, brief terms in subheadings, and subheadings, paragraphs and images in the range the ranking pages use.' },
 ] as const
 type PartId = (typeof parts)[number]['id']
 const defaults: Record<PartId, number> = { coverage: 70, usage: 20, structure: 10 }

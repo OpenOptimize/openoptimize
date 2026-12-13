@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BREAK, blocksFromDoc, compile, countTokens, credit, score, status, stem, tokenize, type Block } from '../src/index.ts'
+import { BREAK, blocksFromDoc, compile, countTokens, credit, score, shape, status, stem, tokenize, type Block, type Brief } from '../src/index.ts'
 import { brief } from './fixture.ts'
 
 const p = (text: string): Block => ({ type: 'p', text })
@@ -136,5 +136,71 @@ describe('blocksFromDoc', () => {
       { type: 'li', text: 'item' },
       { type: 'h3', text: 'Deep' },
     ])
+  })
+})
+
+describe('range checks', () => {
+  const h2 = (text: string): Block => ({ type: 'h2', text })
+  const image: Block = { type: 'image', text: '' }
+  const ranged: Brief = {
+    ...brief,
+    checks: [
+      { id: 'title', kind: 'keyword_in_title', weight: 5 },
+      { id: 'intro', kind: 'keyword_in_intro' },
+      { id: 'subheadings', kind: 'subheading_range', min: 2, max: 4 },
+      { id: 'heading-terms', kind: 'terms_in_subheadings', min: 1 },
+      { id: 'paragraphs', kind: 'paragraph_range', min: 3, max: 3 },
+      { id: 'images', kind: 'image_range', min: 0, max: 2 },
+    ],
+  }
+  const check = (blocks: Block[], id: string) => score(ranged, blocks).checks.find((c) => c.id === id)!
+
+  it('counts subheadings, paragraphs and images, and nothing else', () => {
+    const blocks: Block[] = [{ type: 'h1', text: 'T' }, h2('a'), { type: 'h3', text: 'b' }, p('x'), { type: 'li', text: 'y' }, { type: 'quote', text: 'z' }, image]
+    expect(shape(blocks)).toEqual({ subheadings: 2, paragraphs: 1, images: 1 })
+    const r = score(ranged, blocks)
+    expect([r.subheadings, r.paragraphs, r.images]).toEqual([2, 1, 1])
+  })
+
+  it('passes inside the range and fails on either side', () => {
+    expect(check([h2('a')], 'subheadings').pass).toBe(false)
+    expect(check([h2('a'), h2('b')], 'subheadings').pass).toBe(true)
+    expect(check([h2('a'), h2('b'), h2('c'), h2('d')], 'subheadings').pass).toBe(true)
+    expect(check([h2('a'), h2('b'), h2('c'), h2('d'), h2('e')], 'subheadings').pass).toBe(false)
+  })
+
+  it('says the target, where the draft stands and what to change', () => {
+    expect(check([h2('a')], 'subheadings')).toMatchObject({ label: 'Subheadings: 2 to 4 (this draft has 1)', fix: 'Add 1 more subheading' })
+    expect(check([p('a'), p('b'), p('c'), p('d'), p('e')], 'paragraphs')).toMatchObject({ label: 'Paragraphs: 3 (this draft has 5)', fix: 'Merge or cut 2 paragraphs' })
+    expect(check([image, image, image], 'images')).toMatchObject({ label: 'Images: up to 2 (this draft has 3)', fix: 'Remove 1 image', pass: false })
+    expect(check([], 'images').pass).toBe(true)
+  })
+
+  it('shares the structure part by weight, the title taking half', () => {
+    const r = score(ranged, [])
+    expect(r.checks.map((c) => c.gain)).toEqual([5, 1, 1, 1, 1, 0])
+    expect(r.structure).toBeCloseTo(0.1, 12)
+  })
+
+  it('scores a brief without the new checks as it always did', () => {
+    const blocks = [{ type: 'h1', text: 'Sourdough starter' } as Block, h2('Feed'), h2('Flour'), p('sourdough starter flour')]
+    const before = score(brief, blocks)
+    const after = score(brief, [...blocks, image, image, image])
+    expect(after.score).toBe(before.score)
+    expect(after.checks).toEqual(before.checks)
+    expect(before.checks.map((c) => c.label)).toEqual(['Keyword in the title', 'Keyword in the first 100 words', 'At least 2 subheadings', 'Brief terms in subheadings (1 or more)'])
+    expect(before.structure).toBe(1)
+  })
+
+  it('reads images from an editor document, with or without alt text', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'image', attrs: { src: 'https://a.example/a.png', alt: 'sourdough starter' } },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Words' }, { type: 'image', attrs: { src: 'https://a.example/b.png' } }] },
+      ],
+    }
+    expect(blocksFromDoc(doc)).toEqual([image, p('Words'), image])
+    expect(score(brief, blocksFromDoc(doc)).terms[0]!.count).toBe(0)
   })
 })

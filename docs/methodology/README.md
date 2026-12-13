@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.4.0`.
+`backend/engine`, in Python. Builder version `0.5.0`.
 
 ### 1. Find the pages
 
@@ -90,6 +90,12 @@ A plain HTTP request first, with Firecrawl as a fallback only when that fails
 or returns too little text. Main content is extracted with trafilatura, which
 drops navigation, footers, sidebars and comments, and is kept as typed blocks
 (title, subheadings, paragraphs, list items). Every response is cached on disk.
+
+Images in the main content are counted as well, each address once. They are
+counted in a second pass of the same extractor: asking it for images in the
+first pass changes which text it keeps on some pages, and the text a brief is
+built from must not move. An image is kept as a block with no text, so its
+description is never counted as words or as a use of a term.
 
 ### 3. Collect candidate terms
 
@@ -219,20 +225,50 @@ grows; a moving target is hard to write against.
 
 ### 7. Structure checks
 
-Four checks, each derived from the pages:
+Up to six checks, each derived from the main keyword's pages:
 
-- the keyword's content words appear in the title (this one counts three
-  times as much as each of the others, so it is half of the structure part);
+- the keyword's content words appear in the title;
 - and in the first 100 words;
-- at least as many subheadings as the first quartile of the pages;
-- at least as many brief terms in subheadings as the first quartile.
+- the number of subheadings (second and third level) is in range;
+- at least as many brief terms in subheadings as the first quartile;
+- the number of paragraphs is in range;
+- the number of images is in range.
+
+The three ranges are set the same way as a term's range (step 6): the bottom
+is the first quartile of the pages and the top is the second-highest page.
+With fewer than three pages the top is the highest. The counts are not scaled
+for length: like the term ranges, they describe a draft of typical length.
+
+| Count | What is counted |
+| --- | --- |
+| Subheadings | Second and third level headings. The title is not one. |
+| Paragraphs | Paragraphs of body text. List items, quotes and table cells are not paragraphs. |
+| Images | Images in the main content, each address once. Logos, navigation and footers are dropped with the rest of the page furniture. |
+
+The scorer does the counting, for the pages and for the draft, so a range and
+the number it is compared with are always counted the same way.
+
+A range whose top is nought is left out: when the ranking pages have no images
+to speak of, a brief does not check images. A range that starts at nought
+reads "up to" its top, and only going over fails it.
+
+The title check counts as much as the other checks together, so it is half of
+the structure part. Every other check counts 1. At the default split that is
+5 points for the title and 1 point for each of the other five.
+
+Each check says its target and where the draft stands, for example
+"Paragraphs: 18 to 41 (this draft has 12)".
+
+A brief built before 0.5.0 has four checks (title at three times the others,
+opening, a least number of subheadings, terms in subheadings). It keeps them
+and scores exactly as it did.
 
 Word count is reported as a range and a median. **It carries no weight.**
 Google says it has no preferred word count, and length targets reward padding.
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.2.0`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.3.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -273,6 +309,18 @@ structure = Σ check weight for passed checks / Σ check weight
 score     = round(100 × (0.70 × coverage + 0.20 × usage + 0.10 × structure))
 ```
 
+A check passes or fails; there is no part credit. A range check passes when
+`min <= count <= max`, where `count` is the draft's number of subheadings,
+paragraphs or images. Each check is worth
+
+```
+points = 100 × 0.10 × check weight / Σ check weight
+```
+
+so with the six checks of a new brief (title 5, the rest 1 each) the title is
+worth 5 points and each other check 1. A brief lists its own checks and
+weights, and the scorer scores whatever the brief lists.
+
 The 70/20/10 split is a default and is stored in each brief. Going over a
 range costs half of that term's usage share and nothing else: a warning, not
 a punishment.
@@ -294,7 +342,8 @@ list sorted by gain.
 | Term importance | Agreement across pages | Same, plus specificity against general English |
 | Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalised: robust to one outlier |
 | Score family | Either range-matching or capped coverage | Mostly capped coverage (70), some range-matching (20) |
-| Word count, images | Often scored | Shown, never scored |
+| Word count | Often scored | Shown, never scored |
+| Headings, paragraphs, images | Benchmarks, a minor score input | Each a pass or fail range inside the structure tenth, about a point apiece |
 | Formula | Secret, with two exceptions | Published here and in the explorer |
 | Determinism | Not stated; some use model calls | Guaranteed |
 | Competitor selection | Often auto-picks the best-scoring pages | Reads in rank order; picking by score is circular |

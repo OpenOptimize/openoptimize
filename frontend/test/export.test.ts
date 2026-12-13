@@ -16,6 +16,11 @@ describe('toMarkdown', () => {
     expect(toMarkdown(doc)).toBe('# Sourdough starter\n\nFeed it **daily** *with flour*.\n\n## What you need\n')
   })
 
+  it('writes an image with its description', () => {
+    const doc = { type: 'doc', content: [{ type: 'image', attrs: { src: 'https://a.example/jar (1).png', alt: 'A [glass] jar' } }, { type: 'image', attrs: {} }] }
+    expect(toMarkdown(doc)).toBe('![A \\[glass\\] jar](https://a.example/jar%20%281%29.png)\n')
+  })
+
   it('writes nested lists, numbered lists and quotes', () => {
     const item = (...content: object[]) => ({ type: 'listItem', content })
     const p = (t: string) => ({ type: 'paragraph', content: [text(t)] })

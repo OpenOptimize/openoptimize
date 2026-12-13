@@ -54,6 +54,11 @@ function block(node: JSONContent): string {
       return `\`\`\`${typeof node.attrs?.language === 'string' ? node.attrs.language : ''}\n${(node.content ?? []).map((n) => n.text ?? '').join('')}\n\`\`\``
     case 'horizontalRule':
       return '---'
+    case 'image': {
+      const src = typeof node.attrs?.src === 'string' ? node.attrs.src : ''
+      const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt : ''
+      return src ? `![${escapeText(alt)}](${src.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})` : ''
+    }
     default:
       return node.content ? blocks(node.content) : ''
   }

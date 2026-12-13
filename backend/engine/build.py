@@ -18,7 +18,6 @@ SCHEMA_VERSION = 1
 DEFAULT_WEIGHTS = {"coverage": 0.7, "usage": 0.2, "structure": 0.1}
 PAGES_WANTED = 10
 # Fetches per brief, so a run of unreadable pages cannot go on for ever.
-TITLE_CHECK_WEIGHT = 3
 MAX_FETCHES = 24
 # The first search asks for this many results. When they give fewer than
 # DEEPER_BELOW readable pages (one site filling the results, videos, social),
@@ -86,6 +85,21 @@ def quantile(values: list[float], q: float) -> float:
     pos = (len(xs) - 1) * q
     lo, hi = math.floor(pos), math.ceil(pos)
     return xs[lo] + (xs[hi] - xs[lo]) * (pos - lo)
+
+
+def count_range(values: list[float]) -> tuple[int, int]:
+    """The range a count should sit in, from that count on each ranking page.
+
+    The bottom is the lower quartile. The top is the second-highest page, so
+    one unusual page cannot set it and most ranking pages sit inside. The
+    same rule as a term's range.
+    """
+    xs = sorted(values)
+    if not xs:
+        return 0, 0
+    low = round(quantile(xs, 0.25))
+    top = xs[-2] if len(xs) >= 3 else xs[-1]
+    return low, max(low, round(top))
 
 
 def _domain(url: str) -> str:
@@ -395,10 +409,32 @@ def build(
         )
 
     structure_from = main_pages or list(range(len(pages)))
-    subheads = [float(pages[d].subheadings) for d in structure_from]
+    shapes = scorer.shapes(docs)
     terms_in_heads = [
         float(sum(1 for t_i in range(len(chosen)) if heading_counts[d][t_i] > 0)) for d in structure_from
     ]
+
+    def ranged(check_id: str, kind: str, what: str) -> dict:
+        low, high = count_range([float(shapes[d][what]) for d in structure_from])
+        return {"id": check_id, "kind": kind, "min": low, "max": high}
+
+    checks = [
+        {"id": "intro", "kind": "keyword_in_intro"},
+        ranged("subheadings", "subheading_range", "subheadings"),
+        {
+            "id": "heading-terms",
+            "kind": "terms_in_subheadings",
+            "min": max(1, min(8, round(quantile(terms_in_heads, 0.25)))),
+        },
+        ranged("paragraphs", "paragraph_range", "paragraphs"),
+        ranged("images", "image_range", "images"),
+    ]
+    # A range of nought to nought asks for nothing a writer can act on: when
+    # the ranking pages have no images to speak of, images are not checked.
+    checks = [c for c in checks if c.get("max", 1) > 0]
+    # The title is the strongest placement, so it counts as much as the other
+    # checks together: half of the structure part. See docs/decisions/0013.
+    checks.insert(0, {"id": "title", "kind": "keyword_in_title", "weight": len(checks)})
     brief = {
         "schema": SCHEMA_VERSION,
         "builder": BUILDER_VERSION,
@@ -408,22 +444,7 @@ def build(
         "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "weights": weights or DEFAULT_WEIGHTS,
         "terms": out_terms,
-        "checks": [
-            # The title is the strongest placement, so it counts for half of
-            # the structure part. See docs/decisions/0009.
-            {"id": "title", "kind": "keyword_in_title", "weight": TITLE_CHECK_WEIGHT},
-            {"id": "intro", "kind": "keyword_in_intro"},
-            {
-                "id": "subheadings",
-                "kind": "min_subheadings",
-                "min": max(2, min(12, round(quantile(subheads, 0.25)))),
-            },
-            {
-                "id": "heading-terms",
-                "kind": "terms_in_subheadings",
-                "min": max(1, min(8, round(quantile(terms_in_heads, 0.25)))),
-            },
-        ],
+        "checks": checks,
         "words": {
             "min": round(quantile(main_words, 0.25)),
             "max": round(quantile(main_words, 0.75)),
@@ -441,6 +462,8 @@ def build(
             "title": s.title or (s.page.title if s.page else ""),
             "words": 0,
             "subheadings": s.page.subheadings if s.page else 0,
+            "paragraphs": 0,
+            "images": 0,
             "excluded": s.excluded,
             "score": None,
             **({"keyword": s.keyword} if also else {}),
@@ -450,7 +473,8 @@ def build(
     # `uses` lists follow the order of the pages that were read.
     progress("Scoring the ranking pages")
     read = [c for c in brief["competitors"] if c["excluded"] is None]
-    for comp, page, w in zip(read, pages, words, strict=True):
+    for comp, page, w, shape in zip(read, pages, words, shapes, strict=True):
         comp["words"] = w
+        comp["paragraphs"], comp["images"] = shape["paragraphs"], shape["images"]
         comp["score"] = scorer.score_blocks(brief, page.blocks)["score"]
     return brief

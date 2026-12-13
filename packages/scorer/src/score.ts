@@ -1,8 +1,8 @@
 import { compile, countTokens, hasAllTokens, tokenizeBlocks, type Matcher } from './match.ts'
 import { BREAK, tokenize } from './tokenize.ts'
-import type { Action, Block, Brief, CheckResult, Result, Status, TermResult } from './types.ts'
+import type { Action, Block, Brief, CheckResult, Result, Shape, Status, TermResult } from './types.ts'
 
-export const SCORER_VERSION = '0.2.0'
+export const SCORER_VERSION = '0.3.0'
 
 /** How quickly credit saturates. See docs/methodology/scoring.md. */
 export const K = 2
@@ -28,6 +28,38 @@ export function status(count: number, min: number, max: number): Status {
 }
 
 const plural = (n: number, one: string, many = one + 's') => (n === 1 ? one : many)
+
+/**
+ * The block counts the structure checks look at. The brief builder asks for
+ * these too, so a range and the draft's count are always counted the same way.
+ * A paragraph in a list or a quote is not a paragraph here.
+ */
+export function shape(blocks: Block[]): Shape {
+  let subheadings = 0
+  let paragraphs = 0
+  let images = 0
+  for (const b of blocks) {
+    if (b.type === 'h2' || b.type === 'h3') subheadings++
+    else if (b.type === 'p') paragraphs++
+    else if (b.type === 'image') images++
+  }
+  return { subheadings, paragraphs, images }
+}
+
+/** A check that a count sits in a range, worded for the count it is about. */
+function rangeCheck(c: { id: string; min: number; max: number }, have: number, one: string, tooMany: string, gain: number): CheckResult {
+  const name = one.charAt(0).toUpperCase() + one.slice(1) + 's'
+  const target = c.min === c.max ? `${c.min}` : c.min <= 0 ? `up to ${c.max}` : `${c.min} to ${c.max}`
+  const short = c.min - have
+  const over = have - c.max
+  return {
+    id: c.id,
+    label: `${name}: ${target} (this draft has ${have})`,
+    fix: short > 0 ? `Add ${short} more ${plural(short, one)}` : `${tooMany} ${over} ${plural(over, one)}`,
+    pass: short <= 0 && over <= 0,
+    gain,
+  }
+}
 
 const matchers = new WeakMap<Brief, Matcher>()
 function matcherFor(brief: Brief): Matcher {
@@ -64,6 +96,7 @@ export function score(brief: Brief, blocks: Block[]): Result {
   const title = blocks.find((b) => b.type === 'h1')?.text ?? ''
   const intro = firstWords(blocks, 100)
   const subheads = blocks.filter((b) => b.type === 'h2' || b.type === 'h3')
+  const counted = shape(blocks)
   const termsInSubheads = subheads.length ? countTokens(matcherFor(brief), tokenizeBlocks(subheads)).filter((n) => n > 0).length : 0
   const kw = brief.keyword
   // Briefs built before checks carried weights have none: each counts 1.
@@ -85,6 +118,12 @@ export function score(brief: Brief, blocks: Block[]): Result {
         const short = c.min - termsInSubheads
         return { id: c.id, label: `Brief terms in subheadings (${c.min} or more)`, fix: `Work ${short} more brief ${plural(short, 'term')} into your subheadings`, pass: short <= 0, gain: pointsFor(c) }
       }
+      case 'subheading_range':
+        return rangeCheck(c, counted.subheadings, 'subheading', 'Remove', pointsFor(c))
+      case 'paragraph_range':
+        return rangeCheck(c, counted.paragraphs, 'paragraph', 'Merge or cut', pointsFor(c))
+      case 'image_range':
+        return rangeCheck(c, counted.images, 'image', 'Remove', pointsFor(c))
     }
   })
   for (const c of checks) if (c.pass) c.gain = 0
@@ -128,7 +167,9 @@ export function score(brief: Brief, blocks: Block[]): Result {
     checks,
     actions,
     words: tokens.reduce((s, t) => s + (t === BREAK ? 0 : 1), 0),
-    subheadings: subheads.length,
+    subheadings: counted.subheadings,
+    paragraphs: counted.paragraphs,
+    images: counted.images,
   }
 }
 
