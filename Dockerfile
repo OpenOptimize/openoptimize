@@ -11,24 +11,31 @@ COPY packages/scorer packages/scorer
 COPY frontend frontend
 RUN npm run build --workspace @openoptimize/frontend
 
+# --- install the Python dependencies -----------------------------------------
+# Same base as the final stage, so the virtual environment can be copied across.
+# uv and its download cache stay behind in this stage.
+FROM python:3.13-slim AS python-deps
+COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+WORKDIR /app/backend
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
+
 # --- the app ------------------------------------------------------------------
 FROM python:3.13-slim
 # Node runs the scorer on the server; it is the same TypeScript the browser runs.
 COPY --from=frontend /usr/local/bin/node /usr/local/bin/node
-COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
+COPY --from=python-deps /opt/venv /opt/venv
 
 ENV PYTHONUNBUFFERED=1 \
-    UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
-    UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
     OPENOPTIMIZE_DATA_DIR=/data \
     OPENOPTIMIZE_CACHE_DIR=/data/cache
 
 WORKDIR /app/backend
-COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
-
 COPY backend /app/backend
 COPY packages/scorer/src /app/packages/scorer/src
 COPY --from=frontend /src/frontend/dist /app/frontend/dist
