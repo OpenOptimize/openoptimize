@@ -414,7 +414,8 @@ def choose(
     word_totals: Counter = Counter()
     for words in word_counts:
         word_totals.update(words)
-    kw_lemmas = _keyword_lemmas(keyword)
+    # A term close to any of the keywords is relevant, not only to the main one.
+    kw_lemmas = _keyword_lemmas(keyword).union(*(_keyword_lemmas(a) for a in clean_also(also, keyword)))
     brands = _brand_labels(urls)
 
     def word_spec(word: str) -> float:

@@ -399,3 +399,75 @@ def test_also_cover_keywords_become_terms_whatever_the_pages_say(monkeypatch):
     assert [t["term"] for t in brief["terms"]].count("room temperature") == 1
     # Without them the brief is what it always was.
     assert "also" not in plain and not any(t.get("added") for t in plain["terms"])
+
+
+def _two_searches(monkeypatch, fail=None):
+    """A main keyword with twelve sites, and a second keyword that shares one page and one site with it."""
+    from engine import serp
+
+    def result(rank, domain, path="p"):
+        return serp.SerpResult(rank, f"https://{domain}/{path}", domain, f"T{rank}", "")
+
+    main = [result(r, f"main{r}.example") for r in range(1, 13)]
+    extra = [result(1, "main1.example"), result(2, "main2.example", "other")]
+    extra += [result(r, f"extra{r}.example") for r in range(3, 12)]
+    asked = []
+
+    def search(keyword, country, language, device, depth):
+        asked.append((keyword, depth))
+        if keyword == fail:
+            raise serp.SerpError("DataForSEO: no results")
+        results = main if keyword == "how to make sourdough starter" else extra
+        return serp.Serp(keyword, country, language, device, results, [f"About {keyword}?"], [], True)
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    return asked
+
+
+def test_each_also_cover_keyword_gets_its_own_search_and_pages(monkeypatch):
+    _stub_web(monkeypatch)
+    asked = _two_searches(monkeypatch)
+    brief = build_mod.build("how to make sourdough starter", also=["Rye Starter"])
+    assert sorted(asked) == [("how to make sourdough starter", 20), ("rye starter", 20)]
+    comps = brief["competitors"]
+    read = [(c["keyword"], c["domain"]) for c in comps if c["score"] is not None]
+    # Ten for the main keyword. The second keyword already has one of them, so it adds four.
+    assert read[:10] == [("how to make sourdough starter", f"main{r}.example") for r in range(1, 11)]
+    assert read[10:] == [("rye starter", f"extra{r}.example") for r in range(3, 7)]
+    extra = {c["url"]: c["excluded"] for c in comps if c["keyword"] == "rye starter"}
+    assert "https://main1.example/p" not in extra  # listed once, under the main keyword
+    assert extra["https://main2.example/other"] == "Second result from the same site"
+    assert extra["https://extra7.example/p"].startswith("Not needed")
+    assert brief["also"] == ["rye starter"] and brief["terms"][0]["term"] == "rye starter"
+    assert all(len(t["uses"]) == 14 for t in brief["terms"])
+    assert brief["questions"] == ["About how to make sourdough starter?", "About rye starter?"]
+
+
+def test_a_failed_search_for_an_also_cover_keyword_names_it(monkeypatch):
+    _stub_web(monkeypatch)
+    _two_searches(monkeypatch, fail="rye starter")
+    with pytest.raises(build_mod.BuildError, match='no results \\(searching for "rye starter"\\)'):
+        build_mod.build("how to make sourdough starter", also=["rye starter"])
+
+
+def test_find_pages_groups_results_by_keyword(monkeypatch):
+    _two_searches(monkeypatch)
+    found = build_mod.find_pages("how to make sourdough starter", also=["rye starter"])
+    assert [f["keyword"] for f in found] == ["how to make sourdough starter"] * 12 + ["rye starter"] * 11
+    extra = found[12:]
+    assert (
+        extra[0]["note"] == 'Already listed under "how to make sourdough starter"'
+        and not extra[0]["choosable"]
+    )
+    assert extra[1]["note"].startswith("Second result") and extra[1]["choosable"]
+    assert [f["rank"] for f in found[:12] if f["suggested"]] == list(range(1, 11))
+    assert [f["rank"] for f in extra if f["suggested"]] == [3, 4, 5, 6]
+
+
+def test_chosen_pages_can_come_from_any_keyword(monkeypatch):
+    _stub_web(monkeypatch)
+    _two_searches(monkeypatch)
+    only = ["https://main1.example/p", "https://main2.example/other", "https://extra9.example/p"]
+    brief = build_mod.build("how to make sourdough starter", also=["rye starter"], only=only)
+    read = [c["url"] for c in brief["competitors"] if c["score"] is not None]
+    assert sorted(read) == sorted(only)

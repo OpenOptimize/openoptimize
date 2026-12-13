@@ -114,7 +114,9 @@ def find_pages(job: Job) -> None:
         return  # deleted while it waited
     mine.update(status=Brief.Status.BUILDING, progress="Searching", error="")
     try:
-        found = engine_build.find_pages(brief.keyword, brief.country, brief.language, brief.device)
+        found = engine_build.find_pages(
+            brief.keyword, brief.country, brief.language, brief.device, also=brief.also
+        )
     except engine_build.BuildError as e:
         mine.update(status=Brief.Status.FAILED, error=str(e)[:500], progress="")
         return
@@ -135,6 +137,9 @@ def build_brief(job: Job) -> None:
 
     def progress(message: str) -> None:
         Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(progress=message[:200])
+        # A brief with many keywords can take longer than STALE_AFTER. Each step
+        # shows the job is alive, so it is not handed to a second worker.
+        Job.objects.in_workspace(job.workspace).filter(id=job.id).update(locked=timezone.now())
 
     Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
         status=Brief.Status.BUILDING, progress="Starting", error=""

@@ -50,13 +50,29 @@ readable, one more search asks for the first 50 and reading carries on down
 the list, up to 24 page fetches in all. A brief still needs at least three
 readable pages.
 
+**Also cover.** Any number of extra keywords can be given with the main one.
+Each gets its own search (the first 20 results), run side by side with the
+main one. After the main keyword's ten pages are read, each extra keyword
+adds up to five readable pages of its own, by the same skip rules. A page
+already read for an earlier keyword counts towards the five and is not read
+or listed twice, so closely related keywords add few pages and distinct ones
+add five each. A site is still read only once across the whole brief. The
+cost is one search per keyword; there is no limit on how many.
+
+Terms are then chosen across every page read (steps 3 to 6), so a term's
+share of pages is its share of all of them. The main keyword's own pages
+alone set the word range, the typical length that ranges are scaled to, and
+the structure checks, so the brief stays a brief for the main keyword. The
+keyword checks (title, opening) look for the main keyword only.
+
 **Choosing the pages yourself.** With "Choose pages" switched on, the build
-stops after the search and lists the first 20 results, with the ones above
-already ticked. The brief then reads exactly the ticked pages, between 3 and
-15 of them. The skip rules above become notes beside each result rather than
-rules: a second page from one site or a video can be ticked on purpose. No
-deeper search is made, and the pages left out are recorded as "Not chosen".
-The build uses the same cached search, so choosing costs no second request.
+stops after the searches and lists each keyword's results, with the ones
+above already ticked. The brief then reads exactly the ticked pages: at least
+three, with no upper limit. The skip rules become notes beside each result
+rather than rules: a second page from one site or a video can be ticked on
+purpose. No deeper search is made, and the pages left out are recorded as
+"Not chosen". The build uses the same cached searches, so choosing costs no
+further request.
 
 Competitors are weighted equally. Position is not a weight: with ten pages,
 rank order is mostly authority and links, not wording.
@@ -162,14 +178,14 @@ lowest weight, 0.5, whatever their signals, so they prompt the writer without
 steering the score. Their range runs from one use to the page that uses the
 phrase most.
 
-**Also cover.** Up to five extra keywords can be given with the main one.
-Each becomes a term at the head of the list, whatever the pages say, and is
-marked as added so nobody mistakes it for evidence. When the pages use the
-phrase, its forms, signals and range come from them as for any term, and its
-weight is the usual one or 2.0, whichever is higher. When no page uses it,
-its weight is 2.0, it counts the phrase as typed plus a plain singular or
-plural, and its range is one to two uses. No extra search is run for these
-keywords: they steer one brief, they do not merge several.
+**"Also cover" keywords as terms.** Each extra keyword (step 1) is also kept
+as a term at the head of the list, whatever the pages say, and is marked as
+added. Its forms, signals and range come from the pages as for any term, and
+its weight is the usual one or 2.0, whichever is higher. In the rare case
+that no page uses the phrase, its weight is 2.0, it counts the phrase as
+typed plus a plain singular or plural, and its range is one to two uses. A
+term close to any of the keywords, not only the main one, earns the
+relevance share.
 
 These shares are a product default, not a fitted model. They are shown per
 term in the scoring explorer.

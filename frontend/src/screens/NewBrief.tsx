@@ -9,7 +9,6 @@ import type { BriefFull } from '@/lib/types'
 
 const devices = [{ code: 'desktop', name: 'Desktop' }, { code: 'mobile', name: 'Mobile' }]
 const LAST_MARKET = 'openoptimize.market'
-const MAX_ALSO = 5
 
 function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { code: string; name: string }[] }) {
   return (
@@ -40,7 +39,6 @@ export function NewBrief() {
   const build = async (e?: FormEvent) => {
     e?.preventDefault()
     if (!keyword.trim() || busy) return
-    if (also.length > MAX_ALSO) return setError(`Add up to ${MAX_ALSO} keywords to also cover.`)
     setBusy(true)
     setError('')
     try {
@@ -74,13 +72,13 @@ export function NewBrief() {
             <Pick label="Country" value={country} onChange={setCountry} options={markets} />
             <Pick label="Device" value={device} onChange={setDevice} options={devices} />
             <span className="flex h-8 items-center rounded-lg border px-3 font-medium text-muted-foreground">English</span>
-            <span className="ml-auto text-[12.5px] text-muted-foreground">About two minutes. One search from your DataForSEO key, two when the results are thin.</span>
+            <span className="ml-auto text-[12.5px] text-muted-foreground">About two minutes, longer with more keywords. One search per keyword from your DataForSEO key, one more when the results are thin.</span>
           </div>
           <div className="box mt-5 divide-y">
             <label className="flex items-center gap-4 px-4 py-3">
               <span className="w-28 flex-none font-medium">Also cover</span>
-              <input aria-describedby="also-hint" value={alsoText} maxLength={420} onChange={(e) => setAlsoText(e.target.value)} placeholder="Optional. Keywords separated by commas" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
-              <span id="also-hint" className="flex-none text-[12.5px] text-muted-foreground">{also.length > 0 ? `${also.length} of ${MAX_ALSO}` : `Up to ${MAX_ALSO}`}</span>
+              <input aria-describedby="also-hint" value={alsoText} onChange={(e) => setAlsoText(e.target.value)} placeholder="Optional. More keywords, separated by commas" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
+              <span id="also-hint" className="flex-none text-[12.5px] text-muted-foreground">{also.length > 0 ? `${also.length + 1} searches` : 'One search each'}</span>
             </label>
             <div className="flex items-center gap-4 px-4 py-3">
               <span id="choose-label" className="w-28 flex-none font-medium">Choose pages</span>
@@ -94,9 +92,9 @@ export function NewBrief() {
         <h2 className="mt-9 font-semibold">What happens next</h2>
         <ol className="box mt-2.5 divide-y">
           {[
-            ['Search', 'The top results for the keyword in the country you chose.'],
-            ['Read', 'The first ten readable articles, or the ones you pick. Videos, forums, shops and thin pages are left out, and you can see which.'],
-            ['Choose terms', 'Words and phrases those pages share that are specific to the topic, each with a weight and a target range. Keywords you ask to also cover are always included.'],
+            ['Search', 'The top results for the keyword in the country you chose, and for each keyword you ask to also cover.'],
+            ['Read', 'The first ten readable articles and up to five more for each extra keyword, or the ones you pick. Videos, forums, shops and thin pages are left out, and you can see which.'],
+            ['Choose terms', 'Words and phrases those pages share that are specific to the topic, each with a weight and a target range. Keywords you ask to also cover are always among them.'],
             ['Score', 'Your draft is scored out of 100 as you type. Click the score or any term to see the working.'],
           ].map(([name, text], i) => (
             <li key={name} className="flex items-baseline gap-4 px-4 py-3">

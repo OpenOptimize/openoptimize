@@ -11,7 +11,7 @@ export type Meta = { builder: string; scorer: string; markets: Market[]; search_
 export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed'
 
 /** A search result offered for picking. `note` says why a build would skip it by default. */
-export type FoundPage = { rank: number; url: string; domain: string; title: string; note: string | null; suggested: boolean; choosable: boolean }
+export type FoundPage = { keyword: string; rank: number; url: string; domain: string; title: string; note: string | null; suggested: boolean; choosable: boolean }
 
 export type BriefRow = {
   id: string

@@ -24,7 +24,6 @@ from pydantic import Field
 
 from accounts.models import Membership, Organisation, User, Workspace, workspace_for
 from engine import BUILDER_VERSION, scorer
-from engine.build import MAX_CHOSEN
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
@@ -37,7 +36,6 @@ shared = Router()
 
 DEVICES = {"desktop", "mobile"}
 LANGUAGES = {"en"}
-MAX_ALSO = 5
 
 
 # --- shapes -----------------------------------------------------------------
@@ -251,11 +249,10 @@ def _full(brief: Brief) -> dict:
 
 
 def _also(raw: list[str], keyword: str) -> list[str]:
+    # As many as the person wants: each is one more search on their own key.
     also = clean_also(raw, keyword)
-    if len(also) > MAX_ALSO:
-        raise HttpError(400, f"Add up to {MAX_ALSO} keywords to also cover")
-    if any(len(a) > 80 for a in also):
-        raise HttpError(400, "Keep each keyword under 80 characters")
+    if any(len(a) > 120 for a in also):
+        raise HttpError(400, "Keep each keyword under 120 characters")
     return also
 
 
@@ -441,8 +438,8 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
     urls = list(dict.fromkeys(payload.urls))
     if any(u not in offered for u in urls):
         raise HttpError(400, "Choose from the pages in the list")
-    if not jobs.MIN_PAGES <= len(urls) <= MAX_CHOSEN:
-        raise HttpError(400, f"Choose between {jobs.MIN_PAGES} and {MAX_CHOSEN} pages")
+    if len(urls) < jobs.MIN_PAGES:
+        raise HttpError(400, f"Choose at least {jobs.MIN_PAGES} pages")
     with transaction.atomic():
         brief.pages, brief.status, brief.found = urls, Brief.Status.QUEUED, []
         brief.save(update_fields=["pages", "status", "found", "updated"])

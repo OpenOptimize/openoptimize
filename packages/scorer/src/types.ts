@@ -50,6 +50,8 @@ export type Competitor = {
   excluded: string | null
   /** Its own score against this brief, from this scorer. */
   score: number | null
+  /** Which keyword's search found the page, when the brief has more than one. Evidence only. */
+  keyword?: string
 }
 
 export type Weights = { coverage: number; usage: number; structure: number }

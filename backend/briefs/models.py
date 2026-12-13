@@ -55,7 +55,7 @@ class Brief(WorkspaceOwned):
     # The brief exactly as the builder produced it; the scorer reads this and nothing else.
     data = models.JSONField(null=True, blank=True)
     builder = models.CharField(max_length=16, blank=True)
-    # Extra keywords the person wants covered. They become terms whatever the pages say.
+    # Extra keywords to cover. Each gets its own search, and is kept as a term.
     also = models.JSONField(default=list, blank=True)
     # When set, the build stops after the search so the person can pick the pages.
     choose_pages = models.BooleanField(default=False)

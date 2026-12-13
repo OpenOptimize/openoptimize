@@ -290,7 +290,7 @@ def test_pages_can_be_chosen_between_the_search_and_the_build(owner, offline_bui
         for i, u in enumerate(URLS)
     ]
     found.append({**found[0], "rank": 5, "url": "https://x.example/unresolved", "choosable": False})
-    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device: found)
+    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also: found)
     made = send(
         owner,
         "post",
@@ -327,7 +327,7 @@ def test_pages_can_be_chosen_between_the_search_and_the_build(owner, offline_bui
 
 
 def test_a_search_that_fails_can_be_tried_again(owner, monkeypatch):
-    def no_results(keyword, country, language, device):
+    def no_results(keyword, country, language, device, also):
         raise build_mod.BuildError("DataForSEO: no results")
 
     monkeypatch.setattr(build_mod, "find_pages", no_results)
@@ -340,7 +340,8 @@ def test_a_search_that_fails_can_be_tried_again(owner, monkeypatch):
     assert Job.objects.order_by("created").last().kind == "find_pages"
 
 
-def test_also_cover_keywords_are_limited(owner):
-    many = [f"keyword {i}" for i in range(6)]
-    assert send(owner, "post", "/api/briefs", {"keyword": "x", "also": many}).status_code == 400
-    assert send(owner, "post", "/api/briefs", {"keyword": "x", "also": ["y" * 81]}).status_code == 400
+def test_any_number_of_also_cover_keywords_is_accepted(owner):
+    many = [f"keyword {i}" for i in range(12)]
+    made = send(owner, "post", "/api/briefs", {"keyword": "x", "also": many})
+    assert made.status_code == 201 and made.json()["also"] == many
+    assert send(owner, "post", "/api/briefs", {"keyword": "x", "also": ["y" * 121]}).status_code == 400

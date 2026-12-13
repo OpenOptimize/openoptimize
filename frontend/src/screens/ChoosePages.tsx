@@ -6,14 +6,14 @@ import { api, ApiError } from '@/lib/api'
 import type { BriefFull } from '@/lib/types'
 
 const MIN = 3
-const MAX = 15
 
 /** Between the search and the build: tick which results the brief reads. */
 export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; onChosen: (brief: BriefFull) => void; onDelete: () => void }) {
   const [picked, setPicked] = useState(() => new Set(brief.found.filter((f) => f.suggested).map((f) => f.url)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ready = picked.size >= MIN && picked.size <= MAX
+  const ready = picked.size >= MIN
+  const keywords = [...new Set(brief.found.map((f) => f.keyword))]
 
   const flip = (url: string) => setPicked((old) => {
     const next = new Set(old)
@@ -40,27 +40,32 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
         <h1 className="mt-4 text-[20px] font-bold tracking-[-0.02em]">{brief.keyword}</h1>
         <p className="mt-1 text-muted-foreground">Tick the pages this brief should read. The ones already ticked are what a build reads by default.</p>
 
-        <ol className="box mt-6 divide-y">
-          {brief.found.map((f) => (
-            <li key={f.url}>
-              <label className={`flex items-center gap-4 px-4 py-2.5 ${f.choosable ? 'cursor-pointer hover:bg-accent' : 'opacity-50'}`}>
-                <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable} onChange={() => flip(f.url)} />
-                <span className="w-5 flex-none text-right text-[12px] tabular-nums text-muted-foreground">{f.rank}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{f.title || f.domain}</span>
-                  <span className="block truncate text-[12.5px] text-muted-foreground">{f.domain}{f.note && ` · ${f.note}`}</span>
-                </span>
-                {f.choosable && <a href={f.url} target="_blank" rel="noreferrer noopener" className="flex-none text-[12.5px] text-muted-foreground hover:text-foreground hover:underline" onClick={(e) => e.stopPropagation()}>Open</a>}
-              </label>
-            </li>
-          ))}
-        </ol>
+        {keywords.map((keyword) => (
+          <section key={keyword} className="mt-6">
+            {keywords.length > 1 && <h2 className="mb-2.5 font-semibold">{keyword}</h2>}
+            <ol className="box divide-y">
+              {brief.found.filter((f) => f.keyword === keyword).map((f) => (
+                <li key={f.url}>
+                  <label className={`flex items-center gap-4 px-4 py-2.5 ${f.choosable ? 'cursor-pointer hover:bg-accent' : 'opacity-50'}`}>
+                    <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable} onChange={() => flip(f.url)} />
+                    <span className="w-5 flex-none text-right text-[12px] tabular-nums text-muted-foreground">{f.rank}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{f.title || f.domain}</span>
+                      <span className="block truncate text-[12.5px] text-muted-foreground">{f.domain}{f.note && ` · ${f.note}`}</span>
+                    </span>
+                    {f.choosable && <a href={f.url} target="_blank" rel="noreferrer noopener" className="flex-none text-[12.5px] text-muted-foreground hover:text-foreground hover:underline" onClick={(e) => e.stopPropagation()}>Open</a>}
+                  </label>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
 
         {error && <div className="mt-4"><Notice tone="over">{error}</Notice></div>}
         <div className="mt-5 flex items-center gap-2">
           <button className="flex h-9 items-center rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={!ready || busy} onClick={() => void build()}>{busy ? 'Starting…' : 'Build brief'}</button>
           <button className="btn" onClick={onDelete}>Delete</button>
-          <span className="ml-auto text-[12.5px] text-muted-foreground" role="status">{picked.size} chosen. Pick between {MIN} and {MAX}.</span>
+          <span className="ml-auto text-[12.5px] text-muted-foreground" role="status">{picked.size} chosen. Pick at least {MIN}.</span>
         </div>
       </div>
     </div>
