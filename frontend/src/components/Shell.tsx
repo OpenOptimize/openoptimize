@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { initials } from '@/lib/format'
 import { readLook, saveLook, type Look } from '@/lib/look'
 import { useSession } from '@/lib/session'
+import { LOOP_SMALL } from '@/brand/loop'
 
 export const DOCS = 'https://github.com/OpenOptimize/openoptimize/blob/main/docs/methodology/README.md'
 
@@ -17,11 +18,13 @@ const menu = [
   ] },
 ]
 
+/** The name alone. Its O is the loop, so the loop is never set beside it. */
 export function Logo() {
   return (
-    <span className="flex items-center gap-2.5">
-      <span className="grid size-6 place-items-center rounded-[7px] bg-(--brand) text-[12px] font-bold text-white">O</span>
-      <span className="font-semibold tracking-tight">OpenOptimize</span>
+    <span role="img" aria-label="OpenOptimize" className="whitespace-nowrap text-[17px] font-bold tracking-[-0.025em]" style={{ fontFamily: 'var(--font-display)' }}>
+      <span className="-ml-[0.16em] inline-block -rotate-[1.6deg] rounded-[0.14em_0.3em_0.2em_0.26em] bg-(--hl) pl-[0.16em] pr-[0.14em] leading-[1.1] text-(--hl-ink)">
+        <svg viewBox="0 0 32 32" aria-hidden className="-ml-[0.07em] -mr-[0.1em] inline-block size-[0.94em] overflow-visible align-[-0.15em]"><path d={LOOP_SMALL} fill="currentColor" /></svg>pen
+      </span>Optimize
     </span>
   )
 }

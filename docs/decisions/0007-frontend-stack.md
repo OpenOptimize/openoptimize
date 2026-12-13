@@ -27,7 +27,8 @@ sandbox. The app had to carry that look over rather than redraw it.
   behind gets told to reload instead of overwriting newer work.
 - **Export** to Markdown is a small serialiser of the editor's document
   (`frontend/src/lib/export.ts`); HTML comes from the editor itself.
-- **Fonts and icons.** Inter and Geist Mono (SIL Open Font Licence 1.1),
+- **Fonts and icons.** Inter, Geist Mono and Bricolage Grotesque (SIL Open
+  Font Licence 1.1; Bricolage Grotesque was added with the brand, record 0010),
   bundled through Fontsource so nothing loads from a third party at run time.
   Lucide icons (ISC). The OFL covers the font files only and places no
   condition on the software that bundles them.
@@ -35,7 +36,8 @@ sandbox. The app had to carry that look over rather than redraw it.
   pull request that builds them.
 
 A licence check of the frontend's shipped dependencies on 2026-12-12 found
-MIT, ISC, Apache-2.0 and the two OFL fonts.
+MIT, ISC, Apache-2.0 and the two OFL fonts. Bricolage Grotesque, added on
+2026-12-13, is the third.
 
 ## Consequences
 
