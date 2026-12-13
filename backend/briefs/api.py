@@ -24,6 +24,7 @@ from pydantic import Field
 
 from accounts.models import Membership, Organisation, User, Workspace, workspace_for
 from engine import BUILDER_VERSION, scorer
+from engine.build import UNRESOLVED
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
@@ -248,6 +249,16 @@ def _full(brief: Brief) -> dict:
     }
 
 
+def _room_to_build(workspace: Workspace) -> None:
+    in_flight = (
+        Brief.objects.in_workspace(workspace)
+        .filter(status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING])
+        .count()
+    )
+    if in_flight >= settings.MAX_BRIEFS_IN_FLIGHT:
+        raise HttpError(429, "A few briefs are still being built. Wait for one to finish.")
+
+
 def _also(raw: list[str], keyword: str) -> list[str]:
     # As many as the person wants: each is one more search on their own key.
     also = clean_also(raw, keyword)
@@ -374,13 +385,7 @@ def create_brief(request: HttpRequest, payload: BriefIn):
     if payload.device not in DEVICES:
         raise HttpError(400, "Choose desktop or mobile")
     also = _also(payload.also, keyword)
-    in_flight = (
-        Brief.objects.in_workspace(workspace)
-        .filter(status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING])
-        .count()
-    )
-    if in_flight >= settings.MAX_BRIEFS_IN_FLIGHT:
-        raise HttpError(429, "A few briefs are still being built. Wait for one to finish.")
+    _room_to_build(workspace)
     with transaction.atomic():
         brief = Brief.objects.create(
             workspace=workspace,
@@ -430,20 +435,30 @@ def retry_brief(request: HttpRequest, brief_id: UUID):
 
 @private.post("/briefs/{brief_id}/pages", response=BriefOut)
 def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
-    """Pick which of the search results the brief reads, and start the build."""
+    """Pick which of the search results the brief reads, and start the build.
+
+    Before the first build the choice is from the search results; on a built
+    brief it is from every result the brief lists, and the brief is rebuilt.
+    """
     brief = _brief(request, brief_id)
-    if brief.status != Brief.Status.CHOOSING:
-        raise HttpError(409, "This brief is not waiting for pages to be chosen")
-    offered = {f["url"] for f in brief.found if f["choosable"]}
+    if brief.status == Brief.Status.CHOOSING:
+        offered = {f["url"] for f in brief.found if f["choosable"]}
+    elif brief.status == Brief.Status.READY and brief.data:
+        offered = {c["url"] for c in brief.data["competitors"] if c["excluded"] != UNRESOLVED}
+        _room_to_build(brief.workspace)
+    else:
+        raise HttpError(409, "This brief is not ready for its pages to be chosen")
     urls = list(dict.fromkeys(payload.urls))
     if any(u not in offered for u in urls):
         raise HttpError(400, "Choose from the pages in the list")
     if len(urls) < jobs.MIN_PAGES:
         raise HttpError(400, f"Choose at least {jobs.MIN_PAGES} pages")
     with transaction.atomic():
-        brief.pages, brief.status, brief.found = urls, Brief.Status.QUEUED, []
-        brief.save(update_fields=["pages", "status", "found", "updated"])
-        jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id)})
+        # If the rebuild fails, the brief keeps what it had and these go back.
+        previous = brief.pages
+        brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
+        brief.save(update_fields=["pages", "status", "found", "error", "updated"])
+        jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous_pages": previous})
     return _full(brief)
 
 

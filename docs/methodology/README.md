@@ -74,6 +74,13 @@ purpose. No deeper search is made, and the pages left out are recorded as
 "Not chosen". The build uses the same cached searches, so choosing costs no
 further request.
 
+**Changing the pages afterwards.** A built brief lists every result under
+"Pages", with the ones it read ticked, each with its word count and its own
+score. Ticking a different set and rebuilding works the brief out again from
+exactly those pages, by the same rules as choosing them up front. It makes no
+new search. The draft is kept and scored against the new brief. If the
+rebuild cannot finish, the brief stays as it was and says why.
+
 Competitors are weighted equally. Position is not a weight: with ten pages,
 rank order is mostly authority and links, not wording.
 

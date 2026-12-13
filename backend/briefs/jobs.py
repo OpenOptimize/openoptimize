@@ -16,8 +16,9 @@ from django.utils import timezone
 
 from accounts.models import Workspace
 from engine import build as engine_build
+from engine import scorer
 
-from .models import Brief, Job
+from .models import Brief, Draft, Job, WorkspaceQuerySet
 
 log = logging.getLogger(__name__)
 
@@ -96,9 +97,36 @@ def _fail(job: Job, message: str) -> None:
     job.finished = timezone.now()
     job.save(update_fields=["status", "error", "finished"])
     if job.kind in ("build_brief", "find_pages"):
-        Brief.objects.in_workspace(job.workspace).filter(
+        waiting = Brief.objects.in_workspace(job.workspace).filter(
             id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
-        ).update(status=Brief.Status.FAILED, error="Something went wrong building this brief. Try again.")
+        )
+        _keep_or_fail(waiting, job, "Something went wrong building this brief. Try again.")
+
+
+def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
+    """A brief that was being rebuilt keeps the brief it had; a first build fails."""
+    briefs.filter(data__isnull=False).update(
+        status=Brief.Status.READY,
+        error=error[:500],
+        progress="",
+        pages=job.payload.get("previous_pages", []),
+    )
+    briefs.filter(data__isnull=True).update(status=Brief.Status.FAILED, error=error[:500], progress="")
+
+
+def rescore(brief: Brief) -> None:
+    """Score the stored draft against the brief as it now is, so lists show a score that matches it."""
+    draft = Draft.objects.in_workspace(brief.workspace).filter(brief=brief).first()
+    if draft is None or not brief.data:
+        return
+    try:
+        result = scorer.score_doc(brief.data, draft.doc)
+    except scorer.ScorerError:
+        return  # The score stays as it was and is refreshed on the next save.
+    # Only the score fields: the draft itself may have been saved since it was read.
+    Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(
+        score=result["score"], words=result["words"], scorer=result["scorer"]
+    )
 
 
 def kind_for(brief: Brief) -> str:
@@ -156,9 +184,7 @@ def build_brief(job: Job) -> None:
         )
     except engine_build.BuildError as e:
         # The builder's own messages are written for the person reading them.
-        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
-            status=Brief.Status.FAILED, error=str(e)[:500], progress=""
-        )
+        _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
         return
     Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
         status=Brief.Status.READY,
@@ -167,6 +193,9 @@ def build_brief(job: Job) -> None:
         progress="",
         updated=timezone.now(),
     )
+    if brief.data:
+        brief.data = data
+        rescore(brief)
 
 
 HANDLERS: dict[str, Callable[[Job], None]] = {"build_brief": build_brief, "find_pages": find_pages}

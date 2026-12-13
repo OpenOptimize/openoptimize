@@ -7,7 +7,7 @@ import { download, fileName, toMarkdown } from '@/lib/export'
 import { shortDate } from '@/lib/format'
 import type { DraftState, Saved } from '@/lib/types'
 import { useScore } from '@/score/useScore'
-import { BriefPanel } from './BriefPanel'
+import { BriefPanel, type PagesControl } from './BriefPanel'
 import { Draft, Toolbar, useDraft } from './Editor'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
@@ -72,7 +72,7 @@ function useAutosave(initialRevision: number, save: (doc: JSONContent, revision:
   return { state, changed }
 }
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb, actions, footer }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb, actions, footer, pages }: {
   brief: Brief
   keyword: string
   target: number
@@ -82,6 +82,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
+  /** Set for the brief's owner: lets them change which pages the brief reads. */
+  pages?: PagesControl
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
   const [panel, setPanel] = useState(true)
@@ -133,7 +135,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
             <button aria-label="Hide brief" title="Hide brief" onClick={() => setPanel(false)} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>
-          <BriefPanel brief={brief} result={result} target={target} footer={footer} />
+          <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} />
         </aside>
       )}
     </div>

@@ -4,12 +4,15 @@ import { ArrowLeft } from 'lucide-react'
 import { pct, pts, termHint } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTicker } from '@/score/useScore'
+import { PagesPanel } from './Pages'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 
 const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || t.status === 'over').length
 
 /** The score, what to do next and every term, each one click from its working. */
-export function BriefPanel({ brief, result, target, footer }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode }) {
+export type PagesControl = { error: string; rebuild: (urls: string[]) => Promise<void> }
+
+export function BriefPanel({ brief, result, target, footer, pages }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode; pages?: PagesControl }) {
   const [open, setOpen] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'todo'>('all')
   const shown = useTicker(result?.score ?? 0)
@@ -40,11 +43,13 @@ export function BriefPanel({ brief, result, target, footer }: { brief: Brief; re
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
             <button onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
-            <span className="font-semibold">{term ? 'Why this term' : 'How the score adds up'}</span>
+            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            {term ? <TermEvidence brief={brief} term={term} /> : <ScoreEvidence brief={brief} result={result} target={target} />}
+            {term ? <TermEvidence brief={brief} term={term} />
+              : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
+                : <ScoreEvidence brief={brief} result={result} target={target} />}
           </div>
         </>
       ) : (
@@ -65,6 +70,14 @@ export function BriefPanel({ brief, result, target, footer }: { brief: Brief; re
               ))}
             </div>
           </button>
+
+          {pages && (
+            <button onClick={() => setOpen('pages')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
+              <span className="font-medium">Pages</span>
+              <span className={pages.error ? 'text-over' : 'text-muted-foreground'}>{pages.error ? 'Last rebuild did not work' : `${brief.competitors.filter((c) => !c.excluded).length} of ${brief.competitors.length} read`}</span>
+              <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Change</span>
+            </button>
+          )}
 
           {result.actions.length > 0 && (
             <div className="flex-none px-4 pb-3 pt-2">

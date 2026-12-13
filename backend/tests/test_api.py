@@ -345,3 +345,35 @@ def test_any_number_of_also_cover_keywords_is_accepted(owner):
     made = send(owner, "post", "/api/briefs", {"keyword": "x", "also": many})
     assert made.status_code == 201 and made.json()["also"] == many
     assert send(owner, "post", "/api/briefs", {"keyword": "x", "also": ["y" * 121]}).status_code == 400
+
+
+def test_a_built_brief_can_change_its_pages_and_is_rebuilt(owner, offline_builder, monkeypatch):
+    brief_id = make_ready_brief(owner)
+    saved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0}).json()
+    before = owner.get(f"/api/briefs/{brief_id}").json()
+    assert len(before["data"]["competitors"]) == 4
+
+    for urls in (URLS[:2], [*URLS[:3], "https://elsewhere.example/"]):
+        assert send(owner, "post", f"/api/briefs/{brief_id}/pages", {"urls": urls}).status_code == 400
+    picked = send(owner, "post", f"/api/briefs/{brief_id}/pages", {"urls": URLS[1:]})
+    assert picked.status_code == 200, picked.content
+    assert picked.json()["status"] == "queued" and picked.json()["data"] is not None
+    # Scored against the old brief until the rebuild lands.
+    Draft.objects.update(score=1)
+    call_command("runworker", "--once")
+    after = owner.get(f"/api/briefs/{brief_id}").json()
+    assert after["status"] == "ready" and after["pages"] == URLS[1:]
+    assert [c["url"] for c in after["data"]["competitors"]] == URLS[1:]
+    assert after["draft"]["revision"] == saved["revision"] and after["draft"]["score"] > 1
+
+    # A rebuild that fails leaves the brief as it was, with the reason.
+    def broken(*args, **kwargs):
+        raise build_mod.BuildError("Only 2 of the ranking pages could be read. A brief needs at least 3.")
+
+    monkeypatch.setattr(build_mod, "build", broken)
+    again = [URLS[3], URLS[2], URLS[1]]
+    assert send(owner, "post", f"/api/briefs/{brief_id}/pages", {"urls": again}).status_code == 200
+    call_command("runworker", "--once")
+    kept = owner.get(f"/api/briefs/{brief_id}").json()
+    assert kept["status"] == "ready" and kept["error"].startswith("Only 2")
+    assert kept["pages"] == URLS[1:] and kept["data"] == after["data"]
