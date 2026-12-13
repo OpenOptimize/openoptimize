@@ -8,7 +8,10 @@ export type Session = { setup_needed: boolean; user: User | null; workspace: Wor
 export type Market = { code: string; name: string }
 export type Meta = { builder: string; scorer: string; markets: Market[]; search_ready: boolean; fallback_fetch_ready: boolean }
 
-export type BriefStatus = 'queued' | 'building' | 'ready' | 'failed'
+export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed'
+
+/** A search result offered for picking. `note` says why a build would skip it by default. */
+export type FoundPage = { keyword: string; rank: number; url: string; domain: string; title: string; note: string | null; suggested: boolean; choosable: boolean }
 
 export type BriefRow = {
   id: string
@@ -28,7 +31,7 @@ export type BriefRow = {
 }
 
 export type DraftState = { doc: JSONContent; revision: number; score: number | null; words: number; scorer: string; updated: string }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[] }
 export type Saved = Omit<DraftState, 'doc'>
 
 export type ShareLink = {

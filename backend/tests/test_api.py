@@ -65,7 +65,9 @@ def offline_builder(monkeypatch):
     monkeypatch.setattr(
         build_mod,
         "build",
-        lambda keyword, country, language, device, progress: real(keyword, urls=URLS, progress=progress),
+        lambda keyword, country, language, device, progress, only=None, also=None: real(
+            keyword, urls=only or URLS, also=also, progress=progress
+        ),
     )
 
 
@@ -272,3 +274,74 @@ def test_meta_reports_versions_and_missing_keys(owner):
     assert meta["builder"] and meta["scorer"]
     assert {"code": "AU", "name": "Australia"} in meta["markets"]
     assert meta["search_ready"] is False
+
+
+def test_pages_can_be_chosen_between_the_search_and_the_build(owner, offline_builder, monkeypatch):
+    found = [
+        {
+            "rank": i + 1,
+            "url": u,
+            "domain": f"site{i}.example",
+            "title": f"T{i}",
+            "note": None,
+            "suggested": True,
+            "choosable": True,
+        }
+        for i, u in enumerate(URLS)
+    ]
+    found.append({**found[0], "rank": 5, "url": "https://x.example/unresolved", "choosable": False})
+    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also: found)
+    made = send(
+        owner,
+        "post",
+        "/api/briefs",
+        {
+            "keyword": "sourdough starter",
+            "choose_pages": True,
+            "also": [" Room  temperature ", "sourdough starter"],
+        },
+    )
+    assert made.status_code == 201, made.content
+    brief_id = made.json()["id"]
+    assert made.json()["also"] == ["room temperature"] and made.json()["found"] == []
+
+    early = send(owner, "post", f"/api/briefs/{brief_id}/pages", {"urls": URLS[:3]})
+    assert early.status_code == 409
+    call_command("runworker", "--once")
+    waiting = owner.get(f"/api/briefs/{brief_id}").json()
+    assert waiting["status"] == "choosing" and len(waiting["found"]) == 5
+    assert Job.objects.get().kind == "find_pages"
+
+    for urls in (URLS[:2], [*URLS[:3], "https://elsewhere.example/"], [*URLS[:3], found[-1]["url"]]):
+        assert send(owner, "post", f"/api/briefs/{brief_id}/pages", {"urls": urls}).status_code == 400
+    picked = send(owner, "post", f"/api/briefs/{brief_id}/pages", {"urls": [*URLS[:3], URLS[0]]})
+    assert picked.status_code == 200, picked.content
+    assert picked.json()["status"] == "queued" and picked.json()["pages"] == URLS[:3]
+
+    call_command("runworker", "--once")
+    ready = owner.get(f"/api/briefs/{brief_id}").json()
+    assert ready["status"] == "ready", ready["error"]
+    assert len([c for c in ready["data"]["competitors"] if c["score"] is not None]) == 3
+    assert ready["data"]["terms"][0]["term"] == "room temperature" and ready["data"]["terms"][0]["added"]
+    assert ready["found"] == []
+
+
+def test_a_search_that_fails_can_be_tried_again(owner, monkeypatch):
+    def no_results(keyword, country, language, device, also):
+        raise build_mod.BuildError("DataForSEO: no results")
+
+    monkeypatch.setattr(build_mod, "find_pages", no_results)
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "choose_pages": True})
+    brief_id = made.json()["id"]
+    call_command("runworker", "--once")
+    failed = owner.get(f"/api/briefs/{brief_id}").json()
+    assert failed["status"] == "failed" and failed["error"] == "DataForSEO: no results"
+    assert send(owner, "post", f"/api/briefs/{brief_id}/retry").json()["status"] == "queued"
+    assert Job.objects.order_by("created").last().kind == "find_pages"
+
+
+def test_any_number_of_also_cover_keywords_is_accepted(owner):
+    many = [f"keyword {i}" for i in range(12)]
+    made = send(owner, "post", "/api/briefs", {"keyword": "x", "also": many})
+    assert made.status_code == 201 and made.json()["also"] == many
+    assert send(owner, "post", "/api/briefs", {"keyword": "x", "also": ["y" * 121]}).status_code == 400

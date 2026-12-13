@@ -6,6 +6,7 @@ import math
 import re
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -27,6 +28,15 @@ DEEPER_DEPTH = 50
 DEEPER_BELOW = 8
 MIN_WORDS = 200
 MIN_WEIGHT = 0.5
+# A term the person asked for counts at least this much, however rare it is on the pages.
+ADDED_WEIGHT = 2.0
+# Each "also cover" keyword adds up to this many pages of its own. Fewer than
+# the main keyword's ten, so the brief stays centred on the main keyword.
+EXTRA_PAGES_WANTED = 5
+SEARCHES_AT_ONCE = 4
+NOT_AN_ARTICLE = "Not an article (video, social, forum or shop)"
+SAME_SITE = "Second result from the same site"
+UNRESOLVED = "Address could not be worked out"
 # How strongly a page's length scales its term counts before ranges are set.
 # 0 ignores length, 1 is fully proportional. BM25's usual b.
 LENGTH_NORM = 0.75
@@ -64,6 +74,8 @@ class Source:
     page: Page | None = None
     excluded: str | None = None
     fetched: bool = False
+    chosen: bool = False  # picked by the person, so read whatever the usual rules say
+    keyword: str = ""  # the search that found it
 
 
 def quantile(values: list[float], q: float) -> float:
@@ -89,26 +101,42 @@ def _slug(text: str, taken: set[str]) -> str:
     return slug
 
 
-def read_pages(sources: list[Source], progress: Callable[[str], None] = lambda _: None) -> int:
+def _not_article(domain: str) -> bool:
+    return domain in NOT_ARTICLES or any(domain.endswith("." + d) for d in NOT_ARTICLES)
+
+
+def read_pages(
+    sources: list[Source],
+    progress: Callable[[str], None] = lambda _: None,
+    wanted: int = PAGES_WANTED,
+    taken: set[str] | None = None,
+) -> int:
     """Fetch and extract sources in rank order until enough are readable.
 
     Returns how many are readable. Safe to call again after adding sources:
-    it carries on from what has already been read.
+    it carries on from what has already been read. When any source is marked
+    as chosen, exactly the chosen ones are read and the usual rules are skipped.
+    `taken` names sites already read for another keyword.
     """
-    seen_domains = {s.domain for s in sources if s.page is not None}
-    usable = len(seen_domains)
+    picking = any(s.chosen for s in sources)
+    seen_domains = {s.domain for s in sources if s.page is not None} | (taken or set())
+    usable = sum(1 for s in sources if s.page is not None)
     fetches = sum(1 for s in sources if s.fetched)
     for src in sources:
         if src.excluded or src.page is not None:
             continue
-        if usable >= PAGES_WANTED or fetches >= MAX_FETCHES:
+        if picking:
+            if not src.chosen:
+                src.excluded = "Not chosen"
+                continue
+        elif usable >= wanted or fetches >= MAX_FETCHES:
             src.excluded = "Not needed: enough pages were read"
             continue
-        if src.domain in NOT_ARTICLES or any(src.domain.endswith("." + d) for d in NOT_ARTICLES):
-            src.excluded = "Not an article (video, social, forum or shop)"
+        elif _not_article(src.domain):
+            src.excluded = NOT_AN_ARTICLE
             continue
-        if src.domain in seen_domains:
-            src.excluded = "Second result from the same site"
+        elif src.domain in seen_domains:
+            src.excluded = SAME_SITE
             continue
         progress(f"Reading {src.domain}")
         src.fetched = True
@@ -128,18 +156,118 @@ def read_pages(sources: list[Source], progress: Callable[[str], None] = lambda _
     return usable
 
 
-def _sources(found: serp.Serp, known: set[str]) -> list[Source]:
+def _sources(found: serp.Serp, known: set[str], keyword: str) -> list[Source]:
     return [
         Source(
             r.rank,
             r.url,
             r.title,
             r.domain,
-            excluded="Address could not be worked out" if r.unresolved else None,
+            excluded=UNRESOLVED if r.unresolved else None,
+            keyword=keyword,
         )
         for r in found.results
         if r.url not in known
     ]
+
+
+def _keywords(keyword: str, also: list[str] | None) -> list[str]:
+    """The main keyword, then the "also cover" keywords, tidied and without repeats."""
+    keyword = " ".join(keyword.split())
+    if not keyword:
+        raise BuildError("Enter a keyword")
+    return [keyword, *terms.clean_also(also, keyword)]
+
+
+def _search_all(keywords: list[str], country: str, language: str, device: str) -> list[serp.Serp]:
+    """One search per keyword, side by side: each takes a minute or more when it is not cached."""
+    with ThreadPoolExecutor(max_workers=min(SEARCHES_AT_ONCE, len(keywords))) as pool:
+        waiting = [
+            pool.submit(serp.search, k, country, language, device, depth=FIRST_DEPTH) for k in keywords
+        ]
+        found = []
+        for k, job in zip(keywords, waiting, strict=True):
+            try:
+                found.append(job.result())
+            except serp.SerpError as e:
+                raise BuildError(str(e) if k == keywords[0] else f'{e} (searching for "{k}")') from e
+    return found
+
+
+def _gather(keywords: list[str], found: list[serp.Serp]) -> list[Source]:
+    """Every search's results as one list, main keyword first.
+
+    A page is listed once, under the first keyword that found it.
+    """
+    sources: list[Source] = []
+    for k, serp_ in zip(keywords, found, strict=True):
+        sources += _sources(serp_, {s.url for s in sources}, k)
+    return sources
+
+
+def _read_extra(
+    sources: list[Source], keyword: str, results: list[str], progress: Callable[[str], None]
+) -> None:
+    """Read an "also cover" keyword's pages.
+
+    Pages already read for an earlier keyword count towards its share.
+    """
+    by_url = {s.url: s for s in sources}
+    shared = sum(1 for u in results if by_url[u].page is not None)
+    read_pages(
+        [s for s in sources if s.keyword == keyword],
+        progress,
+        wanted=max(0, EXTRA_PAGES_WANTED - shared),
+        taken={s.domain for s in sources if s.page is not None},
+    )
+
+
+def find_pages(
+    keyword: str,
+    country: str = "AU",
+    language: str = "en",
+    device: str = "desktop",
+    also: list[str] | None = None,
+) -> list[dict]:
+    """The search step on its own: each keyword's results, and which of them a build would read by default."""
+    keywords = _keywords(keyword, also)
+    out: list[dict] = []
+    first_under: dict[str, str] = {}
+    suggested: set[str] = set()
+    seen: set[str] = set()
+    for k, found in zip(keywords, _search_all(keywords, country, language, device), strict=True):
+        wanted = PAGES_WANTED if k == keywords[0] else EXTRA_PAGES_WANTED
+        left = wanted - sum(1 for r in found.results if r.url in suggested)
+        for r in found.results:
+            note = None
+            if r.unresolved:
+                note = UNRESOLVED
+            elif r.url in first_under:
+                note = f'Already listed under "{first_under[r.url]}"'
+            elif _not_article(r.domain):
+                note = NOT_AN_ARTICLE
+            elif r.domain in seen:
+                note = SAME_SITE
+            suggest = note is None and left > 0
+            if note is None:
+                seen.add(r.domain)
+            if suggest:
+                suggested.add(r.url)
+                left -= 1
+            out.append(
+                {
+                    "keyword": k,
+                    "rank": r.rank,
+                    "url": r.url,
+                    "domain": r.domain,
+                    "title": r.title,
+                    "note": note,
+                    "suggested": suggest,
+                    "choosable": not r.unresolved and r.url not in first_under,
+                }
+            )
+            first_under.setdefault(r.url, k)
+    return out
 
 
 def build(
@@ -151,40 +279,64 @@ def build(
     weights: dict[str, float] | None = None,
     term_limit: int = 60,
     progress: Callable[[str], None] = lambda _: None,
+    only: list[str] | None = None,
+    also: list[str] | None = None,
 ) -> dict:
-    """Build a brief. With `urls`, skip the search and read those pages."""
-    keyword = " ".join(keyword.split())
-    if not keyword:
-        raise BuildError("Enter a keyword")
+    """Build a brief.
+
+    With `urls`, skip the search and read those pages. With `only`, search as
+    usual but read only those results. Each keyword in `also` gets its own
+    search, its pages join the brief, and it is kept as a term.
+    """
+    keywords = _keywords(keyword, also)
+    keyword, also = keywords[0], keywords[1:]
     questions: list[str] = []
     if urls:
-        sources = [Source(i + 1, u, "", _domain(u)) for i, u in enumerate(urls)]
+        sources = [Source(i + 1, u, "", _domain(u), keyword=keyword) for i, u in enumerate(urls)]
+        read_pages(sources, progress)
     else:
-        progress("Searching")
-        try:
-            found = serp.search(keyword, country, language, device, depth=FIRST_DEPTH)
-        except serp.SerpError as e:
-            raise BuildError(str(e)) from e
-        sources = _sources(found, set())
-        questions = found.questions
-
-    readable = read_pages(sources, progress)
-    if not urls and readable < DEEPER_BELOW:
-        progress("Searching further down the results")
-        try:
-            deeper = serp.search(keyword, country, language, device, depth=DEEPER_DEPTH)
-        except serp.SerpError:
-            deeper = None  # Build from what was read; too few pages still fails below.
-        if deeper is not None:
-            sources += _sources(deeper, {s.url for s in sources})
+        progress("Searching" if not also else f"Searching for {len(keywords)} keywords")
+        found = _search_all(keywords, country, language, device)
+        sources = _gather(keywords, found)
+        questions = list(dict.fromkeys(q for f in found for q in f.questions))
+        if only:
+            # The searches are the ones the person chose from, served from the
+            # cache. A page they no longer list is still read, after the others.
+            for s in sources:
+                s.chosen = s.url in only and not s.excluded
+            listed = {s.url for s in sources}
+            sources += [
+                Source(len(found[0].results) + i + 1, u, "", _domain(u), chosen=True, keyword=keyword)
+                for i, u in enumerate(dict.fromkeys(u for u in only if u not in listed))
+            ]
             read_pages(sources, progress)
+        else:
+            main = [s for s in sources if s.keyword == keyword]
+            if read_pages(main, progress) < DEEPER_BELOW:
+                progress("Searching further down the results")
+                try:
+                    deeper = serp.search(keyword, country, language, device, depth=DEEPER_DEPTH)
+                except serp.SerpError:
+                    deeper = None  # Build from what was read; too few pages still fails below.
+                if deeper is not None:
+                    more = _sources(deeper, {s.url for s in sources}, keyword)
+                    sources += more
+                    read_pages(main + more, progress)
+            for k, f in zip(also, found[1:], strict=True):
+                _read_extra(sources, k, [r.url for r in f.results if not r.unresolved], progress)
     used = [s for s in sources if s.page is not None]
+    # The main keyword's own pages set the length and structure to aim for.
+    main_pages = [i for i, s in enumerate(used) if s.keyword == keyword]
+    if len(main_pages) < 3 and not only:
+        raise BuildError(
+            f"Only {len(main_pages)} of the ranking pages could be read. A brief needs at least 3."
+        )
     if len(used) < 3:
         raise BuildError(f"Only {len(used)} of the ranking pages could be read. A brief needs at least 3.")
 
     progress("Choosing terms")
     pages = [s.page for s in used]
-    chosen = terms.choose(pages, [s.url for s in used], keyword, limit=term_limit)
+    chosen = terms.choose(pages, [s.url for s in used], keyword, limit=term_limit, also=also)
     if not chosen:
         raise BuildError("No shared terms were found across the ranking pages")
 
@@ -196,7 +348,8 @@ def build(
     heading_counts, _ = scorer.count(
         probes, [[b for b in p.blocks if b["type"] in ("h1", "h2", "h3")] for p in pages]
     )
-    typical = quantile([float(w) for w in words], 0.5)
+    main_words = [float(words[i]) for i in main_pages] or [float(w) for w in words]
+    typical = quantile(main_words, 0.5)
 
     taken: set[str] = set()
     out_terms = []
@@ -206,12 +359,16 @@ def build(
         scaled = sorted(u * (typical / w) ** LENGTH_NORM for u, w in zip(uses, words, strict=True) if u > 0)
         # The scorer has the last word on what counts as a use. If it finds
         # the term on too few pages, the term is not kept.
-        if len(scaled) < (terms.LONG_TAIL_PAGES if c.long_tail else min(3, len(pages))):
+        # A term the person asked for is kept even when no page uses it.
+        needed = 0 if c.added else terms.LONG_TAIL_PAGES if c.long_tail else min(3, len(pages))
+        if len(scaled) < needed:
             continue
         low = max(1, round(quantile(scaled, 0.25)))
         # The top of the range is the second-highest page, so one heavy user
         # cannot set it and most ranking pages are not flagged as overusing.
-        high = max(low, round(scaled[-2] if len(scaled) >= 3 else scaled[-1]))
+        # With no page to go by, the range is once or twice.
+        top = scaled[-2] if len(scaled) >= 3 else scaled[-1] if scaled else 2
+        high = max(low, round(top))
         rank_share = t_i / max(1, n_terms)
         if c.long_tail:
             tier = "longtail"
@@ -224,19 +381,23 @@ def build(
                 "variants": c.variants,
                 "tier": tier,
                 # Long-tail terms sit at the lowest weight whatever their signals.
-                "weight": MIN_WEIGHT if c.long_tail else round(MIN_WEIGHT + 2.5 * c.raw, 1),
+                "weight": MIN_WEIGHT
+                if c.long_tail
+                else max(ADDED_WEIGHT if c.added else 0.0, round(MIN_WEIGHT + 2.5 * c.raw, 1)),
                 "min": low,
                 "max": high,
                 "uses": uses,
                 "usedBy": sum(1 for u in uses if u > 0),
                 "inHeadings": sum(1 for d in range(len(pages)) if heading_counts[d][t_i] > 0),
                 "signals": {k: round(v, 3) for k, v in c.signals.items()},
+                **({"added": True} if c.added else {}),
             }
         )
 
-    subheads = [float(p.subheadings) for p in pages]
+    structure_from = main_pages or list(range(len(pages)))
+    subheads = [float(pages[d].subheadings) for d in structure_from]
     terms_in_heads = [
-        float(sum(1 for t_i in range(len(chosen)) if heading_counts[d][t_i] > 0)) for d in range(len(pages))
+        float(sum(1 for t_i in range(len(chosen)) if heading_counts[d][t_i] > 0)) for d in structure_from
     ]
     brief = {
         "schema": SCHEMA_VERSION,
@@ -264,12 +425,13 @@ def build(
             },
         ],
         "words": {
-            "min": round(quantile([float(w) for w in words], 0.25)),
-            "max": round(quantile([float(w) for w in words], 0.75)),
+            "min": round(quantile(main_words, 0.25)),
+            "max": round(quantile(main_words, 0.75)),
             "median": round(typical),
         },
         "competitors": [],
         "questions": questions,
+        **({"also": also} if also else {}),
     }
     brief["competitors"] = [
         {
@@ -281,6 +443,7 @@ def build(
             "subheadings": s.page.subheadings if s.page else 0,
             "excluded": s.excluded,
             "score": None,
+            **({"keyword": s.keyword} if also else {}),
         }
         for s in sources
     ]

@@ -25,9 +25,12 @@ export function NewBrief() {
   const [keyword, setKeyword] = useState('')
   const [country, setCountry] = useState(() => localStorage.getItem(LAST_MARKET) ?? 'AU')
   const [device, setDevice] = useState('desktop')
+  const [alsoText, setAlsoText] = useState('')
+  const [choosePages, setChoosePages] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const markets = meta?.markets ?? [{ code: 'AU', name: 'Australia' }]
+  const also = alsoText.split(/[,\n]/).map((k) => k.trim()).filter(Boolean)
 
   useEffect(() => {
     if (meta && !meta.markets.some((m) => m.code === country)) setCountry(meta.markets[0]?.code ?? 'AU')
@@ -39,7 +42,7 @@ export function NewBrief() {
     setBusy(true)
     setError('')
     try {
-      const brief = await api.post<BriefFull>('/briefs', { keyword, country, language: 'en', device })
+      const brief = await api.post<BriefFull>('/briefs', { keyword, country, language: 'en', device, also, choose_pages: choosePages })
       localStorage.setItem(LAST_MARKET, country)
       navigate(`/briefs/${brief.id}`)
     } catch (err) {
@@ -63,13 +66,25 @@ export function NewBrief() {
           <div className="mt-6 flex h-14 items-center gap-3 rounded-[14px] border bg-muted px-4 focus-within:border-(--brand)">
             <Search className="size-5 flex-none text-muted-foreground" />
             <input aria-label="Keyword" autoFocus value={keyword} maxLength={120} onChange={(e) => setKeyword(e.target.value)} placeholder="Type a keyword" className="min-w-0 flex-1 bg-transparent text-[17px] font-semibold tracking-tight outline-none placeholder:font-normal placeholder:text-muted-foreground" />
-            <button type="submit" disabled={!keyword.trim() || busy} className="flex h-9 flex-none items-center gap-2 rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-40">{busy ? 'Starting…' : 'Build brief'}<kbd className="bg-transparent! text-primary-foreground! opacity-60 shadow-none!">⌘↵</kbd></button>
+            <button type="submit" disabled={!keyword.trim() || busy} className="flex h-9 flex-none items-center gap-2 rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-40">{busy ? 'Starting…' : choosePages ? 'Find pages' : 'Build brief'}<kbd className="bg-transparent! text-primary-foreground! opacity-60 shadow-none!">⌘↵</kbd></button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Pick label="Country" value={country} onChange={setCountry} options={markets} />
             <Pick label="Device" value={device} onChange={setDevice} options={devices} />
             <span className="flex h-8 items-center rounded-lg border px-3 font-medium text-muted-foreground">English</span>
-            <span className="ml-auto text-[12.5px] text-muted-foreground">About two minutes. One search from your DataForSEO key, two when the results are thin.</span>
+            <span className="ml-auto text-[12.5px] text-muted-foreground">About two minutes, longer with more keywords. One search per keyword from your DataForSEO key, one more when the results are thin.</span>
+          </div>
+          <div className="box mt-5 divide-y">
+            <label className="flex items-center gap-4 px-4 py-3">
+              <span className="w-28 flex-none font-medium">Also cover</span>
+              <input aria-describedby="also-hint" value={alsoText} onChange={(e) => setAlsoText(e.target.value)} placeholder="Optional. More keywords, separated by commas" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
+              <span id="also-hint" className="flex-none text-[12.5px] text-muted-foreground">{also.length > 0 ? `${also.length + 1} searches` : 'One search each'}</span>
+            </label>
+            <div className="flex items-center gap-4 px-4 py-3">
+              <span id="choose-label" className="w-28 flex-none font-medium">Choose pages</span>
+              <span className="min-w-0 flex-1 text-muted-foreground">Stop after the search and pick which results the brief reads.</span>
+              <button type="button" role="switch" aria-checked={choosePages} aria-labelledby="choose-label" className="toggle" onClick={() => setChoosePages(!choosePages)} />
+            </div>
           </div>
         </form>
         {error && <div className="mt-4"><Notice tone="over">{error}</Notice></div>}
@@ -77,9 +92,9 @@ export function NewBrief() {
         <h2 className="mt-9 font-semibold">What happens next</h2>
         <ol className="box mt-2.5 divide-y">
           {[
-            ['Search', 'The top results for the keyword in the country you chose.'],
-            ['Read', 'The first ten readable articles. Videos, forums, shops and thin pages are left out, and you can see which.'],
-            ['Choose terms', 'Words and phrases those pages share that are specific to the topic, each with a weight and a target range.'],
+            ['Search', 'The top results for the keyword in the country you chose, and for each keyword you ask to also cover.'],
+            ['Read', 'The first ten readable articles and up to five more for each extra keyword, or the ones you pick. Videos, forums, shops and thin pages are left out, and you can see which.'],
+            ['Choose terms', 'Words and phrases those pages share that are specific to the topic, each with a weight and a target range. Keywords you ask to also cover are always among them.'],
             ['Score', 'Your draft is scored out of 100 as you type. Click the score or any term to see the working.'],
           ].map(([name, text], i) => (
             <li key={name} className="flex items-baseline gap-4 px-4 py-3">
