@@ -456,7 +456,7 @@ def build(
     # the ranking pages have no images to speak of, images are not checked.
     checks = [c for c in checks if c.get("max", 1) > 0]
     # The title is the strongest placement, so it counts as much as the other
-    # checks together: half of the structure part. See docs/decisions/0014.
+    # checks together: half of the structure part. See docs/decisions/0016.
     checks.insert(0, {"id": "title", "kind": "keyword_in_title", "weight": len(checks)})
     brief = {
         "schema": SCHEMA_VERSION,
