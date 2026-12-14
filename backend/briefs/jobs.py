@@ -27,6 +27,8 @@ MAX_ATTEMPTS = 2
 STALE_AFTER = timedelta(minutes=15)
 # The fewest pages a brief can be built from.
 MIN_PAGES = 3
+# What a rebuild can change, and so what a failed one puts back.
+REBUILD_SETTINGS = ("pages", "terms_added", "terms_off")
 
 
 def enqueue(workspace: Workspace, kind: str, payload: dict) -> Job:
@@ -105,11 +107,10 @@ def _fail(job: Job, message: str) -> None:
 
 def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
     """A brief that was being rebuilt keeps the brief it had; a first build fails."""
+    # `previous` holds the settings the rebuild changed, as they were before it.
+    previous = {k: v for k, v in job.payload.get("previous", {}).items() if k in REBUILD_SETTINGS}
     briefs.filter(data__isnull=False).update(
-        status=Brief.Status.READY,
-        error=error[:500],
-        progress="",
-        pages=job.payload.get("previous_pages", []),
+        status=Brief.Status.READY, error=error[:500], progress="", **previous
     )
     briefs.filter(data__isnull=True).update(status=Brief.Status.FAILED, error=error[:500], progress="")
 
@@ -181,6 +182,8 @@ def build_brief(job: Job) -> None:
             progress=progress,
             only=brief.pages or None,
             also=brief.also,
+            add=brief.terms_added,
+            off=brief.terms_off,
         )
     except engine_build.BuildError as e:
         # The builder's own messages are written for the person reading them.
