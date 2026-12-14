@@ -1,7 +1,4 @@
 import { EditorContent, useEditor, useEditorState, type Editor as TEditor, type JSONContent } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import Image from '@tiptap/extension-image'
-import { TableKit } from '@tiptap/extension-table'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Bold, Code, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Table, Underline, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent, useRef } from 'react'
@@ -9,7 +6,9 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import { draftExtensions } from '@/lib/draft-schema'
 import { linkAddress } from '@/lib/link'
+import { cleanPaste } from '@/lib/paste'
 import { cn } from '@/lib/utils'
 
 const isEmpty = (doc: JSONContent) => !doc.content?.length || (doc.content.length === 1 && !doc.content[0]!.content?.length)
@@ -20,21 +19,13 @@ const starting = (doc: JSONContent): JSONContent => (isEmpty(doc) ? { type: 'doc
 export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void }) {
   return useEditor({
     extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-        // A click in the draft places the cursor; the link tool opens the address. Exports carry the address and nothing else.
-        link: { openOnClick: false, HTMLAttributes: { target: null, rel: null } },
-      }),
-      // By address only: a pasted article keeps its images, and nothing is uploaded or stored here.
-      Image,
-      // Columns share the width evenly: a draft is text, not a layout.
-      TableKit.configure({ table: { resizable: false } }),
+      ...draftExtensions(),
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Start writing…') }),
     ],
     content: starting(opts.doc),
     editable: opts.editable,
     onUpdate: ({ editor }) => opts.onChange(editor.getJSON()),
-    editorProps: { attributes: { class: 'prose-draft', spellcheck: 'true', 'aria-label': 'Draft' } },
+    editorProps: { attributes: { class: 'prose-draft', spellcheck: 'true', 'aria-label': 'Draft' }, transformPastedHTML: cleanPaste },
   })
 }
 
