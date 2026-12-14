@@ -1,12 +1,14 @@
-import { EditorContent, useEditor, type Editor as TEditor, type JSONContent } from '@tiptap/react'
+import { EditorContent, useEditor, useEditorState, type Editor as TEditor, type JSONContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Bold, Heading2, ImagePlus, Italic, List, Quote } from 'lucide-react'
+import { Bold, Code, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Underline, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import { linkAddress } from '@/lib/link'
 import { cn } from '@/lib/utils'
 
 const isEmpty = (doc: JSONContent) => !doc.content?.length || (doc.content.length === 1 && !doc.content[0]!.content?.length)
@@ -17,7 +19,11 @@ const starting = (doc: JSONContent): JSONContent => (isEmpty(doc) ? { type: 'doc
 export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void }) {
   return useEditor({
     extensions: [
-      StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+      StarterKit.configure({
+        heading: { levels: [1, 2, 3] },
+        // A click in the draft places the cursor; the link tool opens the address. Exports carry the address and nothing else.
+        link: { openOnClick: false, HTMLAttributes: { target: null, rel: null } },
+      }),
       // By address only: a pasted article keeps its images, and nothing is uploaded or stored here.
       Image,
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Start writing…') }),
@@ -33,24 +39,131 @@ export function Draft({ editor, className }: { editor: TEditor | null; className
   return <EditorContent editor={editor} className={cn('draft', className)} />
 }
 
+// Shown in each tool's tooltip. Apple keyboards have a Command key; the rest use Control.
+const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
+const SHIFT = MOD === '⌘' ? '⇧' : 'Shift+'
+const ALT = MOD === '⌘' ? '⌥' : 'Alt+'
+
+type Tool = { label: string; keys?: string; icon: LucideIcon; on?: boolean; off?: boolean; run: () => void }
+const BLOCKS = [{ value: 'p', label: 'Paragraph' }, { value: 'h1', label: 'Heading 1' }, { value: 'h2', label: 'Heading 2' }, { value: 'h3', label: 'Heading 3' }]
+
+function ToolButton({ tool }: { tool: Tool }) {
+  const hint = tool.keys ? `${tool.label} (${tool.keys})` : tool.label
+  // Keeping the mouse press from moving focus leaves the selection in the draft.
+  return (
+    <button type="button" aria-label={tool.label} title={hint} aria-pressed={tool.on} disabled={tool.off} onMouseDown={(e) => e.preventDefault()} onClick={tool.run} className="tool">
+      <tool.icon className="size-4" />
+    </button>
+  )
+}
+
+const Rule = () => <span className="mx-1 h-4 w-px flex-none bg-border" aria-hidden />
+
 export function Toolbar({ editor, className }: { editor: TEditor | null; className?: string }) {
-  if (!editor || !editor.isEditable) return null
-  const tools = [
-    { label: 'Subheading', icon: Heading2, on: editor.isActive('heading', { level: 2 }), run: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
-    { label: 'Bold', icon: Bold, on: editor.isActive('bold'), run: () => editor.chain().focus().toggleBold().run() },
-    { label: 'Italic', icon: Italic, on: editor.isActive('italic'), run: () => editor.chain().focus().toggleItalic().run() },
-    { label: 'List', icon: List, on: editor.isActive('bulletList'), run: () => editor.chain().focus().toggleBulletList().run() },
-    { label: 'Quote', icon: Quote, on: editor.isActive('blockquote'), run: () => editor.chain().focus().toggleBlockquote().run() },
+  // The toolbar follows the cursor: which block it is in, which marks are on, what can be undone.
+  const at = useEditorState({
+    editor,
+    selector: ({ editor: e }) => e && {
+      block: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : 'p',
+      bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'),
+      bullets: e.isActive('bulletList'), numbers: e.isActive('orderedList'), quote: e.isActive('blockquote'), link: e.isActive('link'),
+      undo: e.can().undo(), redo: e.can().redo(),
+    },
+  })
+  if (!editor || !editor.isEditable || !at) return null
+  const go = () => editor.chain().focus()
+  const setBlock = (value: string) => {
+    if (value === 'p') go().setParagraph().run()
+    else go().setHeading({ level: Number(value[1]) as 1 | 2 | 3 }).run()
+  }
+  const history: Tool[] = [
+    { label: 'Undo', keys: `${MOD}Z`, icon: Undo2, off: !at.undo, run: () => go().undo().run() },
+    { label: 'Redo', keys: `${MOD}${SHIFT}Z`, icon: Redo2, off: !at.redo, run: () => go().redo().run() },
+  ]
+  const marks: Tool[] = [
+    { label: 'Bold', keys: `${MOD}B`, icon: Bold, on: at.bold, run: () => go().toggleBold().run() },
+    { label: 'Italic', keys: `${MOD}I`, icon: Italic, on: at.italic, run: () => go().toggleItalic().run() },
+  ]
+  const lists: Tool[] = [
+    { label: 'Bulleted list', keys: `${MOD}${SHIFT}8`, icon: List, on: at.bullets, run: () => go().toggleBulletList().run() },
+    { label: 'Numbered list', keys: `${MOD}${SHIFT}7`, icon: ListOrdered, on: at.numbers, run: () => go().toggleOrderedList().run() },
+    { label: 'Quote', keys: `${MOD}${SHIFT}B`, icon: Quote, on: at.quote, run: () => go().toggleBlockquote().run() },
+  ]
+  const more: Tool[] = [
+    { label: 'Underline', keys: `${MOD}U`, icon: Underline, on: at.underline, run: () => go().toggleUnderline().run() },
+    { label: 'Strikethrough', keys: `${MOD}${SHIFT}S`, icon: Strikethrough, on: at.strike, run: () => go().toggleStrike().run() },
+    { label: 'Inline code', keys: `${MOD}E`, icon: Code, on: at.code, run: () => go().toggleCode().run() },
+    { label: 'Dividing line', icon: Minus, run: () => go().setHorizontalRule().run() },
+    { label: 'Clear formatting', icon: RemoveFormatting, run: () => go().unsetAllMarks().clearNodes().run() },
   ]
   return (
     <div className={cn('flex items-center', className)} role="toolbar" aria-label="Formatting">
-      {tools.map((t) => (
-        <button key={t.label} type="button" aria-label={t.label} title={t.label} aria-pressed={t.on} onMouseDown={(e) => e.preventDefault()} onClick={t.run} className="tool">
-          <t.icon className="size-4" />
-        </button>
-      ))}
+      {history.map((t) => <ToolButton key={t.label} tool={t} />)}
+      <Rule />
+      <Select value={at.block} onValueChange={(v) => v && setBlock(v)} items={BLOCKS}>
+        <SelectTrigger aria-label="Text style" title={`Text style (${MOD}${ALT}1 to 3 for headings, ${MOD}${ALT}0 for a paragraph)`} className="h-[30px] w-[118px] gap-1.5 rounded-lg border-0 px-2 text-[13px] font-medium shadow-none hover:bg-accent"><SelectValue /></SelectTrigger>
+        <SelectContent>{BLOCKS.map((b) => <SelectItem key={b.value} value={b.value}>{b.label}</SelectItem>)}</SelectContent>
+      </Select>
+      <Rule />
+      {marks.map((t) => <ToolButton key={t.label} tool={t} />)}
+      <EditLink editor={editor} on={at.link} />
+      <Rule />
+      {lists.map((t) => <ToolButton key={t.label} tool={t} />)}
       <AddImage editor={editor} />
+      <Popover>
+        <PopoverTrigger render={<button type="button" aria-label="More formatting" title="More formatting" className="tool" />}><MoreHorizontal className="size-4" /></PopoverTrigger>
+        <PopoverContent align="end" className="w-60 gap-0.5 p-1.5 text-[13.5px]">
+          {more.map((t) => (
+            <button key={t.label} type="button" className="nav-item" aria-pressed={t.on} onMouseDown={(e) => e.preventDefault()} onClick={t.run}>
+              <t.icon className="size-4 flex-none" />
+              <span className={t.on ? 'text-foreground' : ''}>{t.label}</span>
+              {t.keys && <kbd className="ml-auto">{t.keys}</kbd>}
+            </button>
+          ))}
+        </PopoverContent>
+      </Popover>
     </div>
+  )
+}
+
+/** Adds, changes or removes the link on the selected text. With nothing selected, the address itself becomes the link's text. */
+function EditLink({ editor, on }: { editor: TEditor; on: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [href, setHref] = useState('')
+  const address = linkAddress(href)
+  const show = (next: boolean) => {
+    if (next) setHref((editor.getAttributes('link').href as string | undefined) ?? '')
+    setOpen(next)
+  }
+  const apply = (e: FormEvent) => {
+    e.preventDefault()
+    if (!address) return
+    const chain = editor.chain().focus().extendMarkRange('link')
+    if (editor.state.selection.empty && !on) chain.insertContent({ type: 'text', text: href.trim(), marks: [{ type: 'link', attrs: { href: address } }] }).run()
+    else chain.setLink({ href: address }).run()
+    setOpen(false)
+  }
+  const remove = () => {
+    editor.chain().focus().extendMarkRange('link').unsetLink().run()
+    setOpen(false)
+  }
+  return (
+    <Popover open={open} onOpenChange={show}>
+      <PopoverTrigger render={<button type="button" aria-label="Link" title="Link" aria-pressed={on} className="tool" />}><Link2 className="size-4" /></PopoverTrigger>
+      <PopoverContent align="start" className="w-80 p-3 text-[13.5px]">
+        <form onSubmit={apply} className="grid gap-2.5">
+          <label className="grid gap-1">
+            <span>Link address</span>
+            <Input value={href} onChange={(e) => setHref(e.target.value)} placeholder="https://" autoFocus aria-invalid={href.trim() !== '' && !address} />
+          </label>
+          <div className="flex items-center gap-2">
+            <Button type="submit" size="sm" disabled={!address}>{on ? 'Update link' : 'Add link'}</Button>
+            {on && <Button type="button" size="sm" variant="outline" onClick={remove}>Remove link</Button>}
+            {on && address && /^https?:/i.test(address) && <a className="ml-auto text-muted-foreground underline hover:text-foreground" href={address} target="_blank" rel="noreferrer noopener">Open</a>}
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
   )
 }
 

@@ -137,6 +137,26 @@ describe('blocksFromDoc', () => {
       { type: 'h3', text: 'Deep' },
     ])
   })
+
+  it('reads numbered lists and linked or formatted text like any other text, and skips a dividing line', () => {
+    const marked = (text: string, type: string, attrs?: object) => ({ type: 'text', text, marks: [{ type, attrs }] })
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Read ' }, marked('the guide', 'link', { href: 'https://example.com' }), { type: 'text', text: ' ' }, marked('first', 'strike'), marked(' now', 'code')] },
+        { type: 'horizontalRule' },
+        { type: 'orderedList', attrs: { start: 1 }, content: [
+          { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Mix' }] }] },
+          { type: 'listItem', content: [{ type: 'paragraph', content: [marked('Wait', 'underline')] }] },
+        ] },
+      ],
+    }
+    expect(blocksFromDoc(doc)).toEqual([
+      { type: 'p', text: 'Read the guide first now' },
+      { type: 'li', text: 'Mix' },
+      { type: 'li', text: 'Wait' },
+    ])
+  })
 })
 
 describe('range checks', () => {

@@ -61,3 +61,8 @@
 .prose-draft h1.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted-foreground); float: left; height: 0; pointer-events: none; }
 @keyframes slide { 0% { translate: -100% 0; } 100% { translate: 300% 0; } }
 .prose-draft:focus-visible { outline: none; }
+.prose-draft a { color: inherit; text-decoration: underline; text-decoration-color: var(--muted-foreground); text-underline-offset: 0.18em; cursor: text; }
+.prose-draft code { font-family: var(--font-code); font-size: 0.9em; background: var(--muted); border-radius: 4px; padding: 0.1em 0.3em; }
+.prose-draft hr { border: 0; border-top: 1px solid var(--border); margin-block: 2em; }
+.prose-draft hr.ProseMirror-selectednode { border-top-color: var(--ring); }
+.tool:disabled { opacity: 0.35; pointer-events: none; }
