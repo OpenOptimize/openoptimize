@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BREAK, blocksFromDoc, compile, countTokens, credit, score, shape, status, stem, tokenize, type Block, type Brief } from '../src/index.ts'
+import { BREAK, blocksFromDoc, compile, countTokens, tokenizeBlocks, credit, score, shape, status, stem, tokenize, type Block, type Brief } from '../src/index.ts'
 import { brief } from './fixture.ts'
 
 const p = (text: string): Block => ({ type: 'p', text })
@@ -156,6 +156,38 @@ describe('blocksFromDoc', () => {
       { type: 'li', text: 'Mix' },
       { type: 'li', text: 'Wait' },
     ])
+  })
+})
+
+describe('tables', () => {
+  const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+  const cell = (type: string, ...content: object[]) => ({ type, content })
+  const doc = {
+    type: 'doc',
+    content: [
+      p('Before'),
+      { type: 'table', content: [
+        { type: 'tableRow', content: [cell('tableHeader', p('Job')), cell('tableHeader', p('Typical cost'))] },
+        { type: 'tableRow', content: [cell('tableCell', p('Gutter clean'), p('single storey')), cell('tableCell', { type: 'paragraph' })] },
+      ] },
+    ],
+  }
+
+  it('reads each cell as one block that is not a paragraph, and skips empty cells', () => {
+    expect(blocksFromDoc(doc)).toEqual([
+      { type: 'p', text: 'Before' },
+      { type: 'other', text: 'Job' },
+      { type: 'other', text: 'Typical cost' },
+      { type: 'other', text: 'Gutter clean single storey' },
+    ])
+  })
+
+  it('counts terms and words in cells but not the cells as paragraphs', () => {
+    const blocks = blocksFromDoc(doc)
+    expect(shape(blocks).paragraphs).toBe(1)
+    // A phrase does not run from one cell into the next.
+    const m = compile([{ variants: ['typical cost'] }, { variants: ['job typical'] }])
+    expect(countTokens(m, tokenizeBlocks(blocks))).toEqual([1, 0])
   })
 })
 

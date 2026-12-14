@@ -45,6 +45,13 @@ export function blocksFromDoc(doc: PMNode): Block[] {
       case 'codeBlock':
         out.push({ type: 'other', text: textOf(n) })
         return
+      case 'tableCell':
+      case 'tableHeader':
+        // One block for the cell, as the brief builder reads a ranking page's
+        // cell: its words and terms count, but it is not a paragraph.
+        out.push({ type: 'other', text: (n.content ?? []).map(textOf).filter((t) => t.trim() !== '').join(' ') })
+        imagesIn(n)
+        return
       default:
         for (const c of n.content ?? []) walk(c, inside)
     }

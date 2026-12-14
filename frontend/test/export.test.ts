@@ -58,6 +58,16 @@ describe('toMarkdown', () => {
     }
     expect(toMarkdown(doc)).toBe('~~Old price~~ and new price\n\n---\n\nAfter\n')
   })
+
+  it('writes a table as a pipe table', () => {
+    const p = (t: string) => ({ type: 'paragraph', content: [text(t)] })
+    const row = (type: string, ...cells: object[][]) => ({ type: 'tableRow', content: cells.map((content) => ({ type, content })) })
+    const doc = {
+      type: 'doc',
+      content: [{ type: 'table', content: [row('tableHeader', [p('Job')], [p('Cost')]), row('tableCell', [p('Clean'), p('single storey')], [p('$150 | $250')]), row('tableCell', [p('Guards')])] }],
+    }
+    expect(toMarkdown(doc)).toBe('| Job | Cost |\n| --- | --- |\n| Clean<br>single storey | $150 \\| $250 |\n| Guards |  |\n')
+  })
 })
 
 describe('fileName', () => {
