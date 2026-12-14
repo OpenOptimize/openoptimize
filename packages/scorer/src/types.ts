@@ -80,6 +80,8 @@ export type Brief = {
   questions: string[]
   /** The "also cover" keywords the brief was built with. Evidence only. */
   also?: string[]
+  /** Terms the person left out, each with its place in the full list. Never scored. */
+  off?: (Term & { at: number })[]
 }
 
 /** An image is a block with no text: it is counted, never read. */

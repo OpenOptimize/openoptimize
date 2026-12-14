@@ -1,4 +1,4 @@
-# 0013: Ranges for subheadings, paragraphs and images
+# 0014: Ranges for subheadings, paragraphs and images
 
 **Status:** accepted (2026-12-14)
 

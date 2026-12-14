@@ -284,6 +284,24 @@ def find_pages(
     return out
 
 
+def leave_out(brief: dict, off: list[str]) -> dict:
+    """Set the named terms aside, in place, and bring back any no longer named.
+
+    A term set aside moves from `terms` to `off`, so the scorer never sees it,
+    and remembers its place in the list so it can go back where it was.
+    """
+    held = {t["at"]: t for t in brief.get("off", [])}
+    kept = iter(brief["terms"])
+    full = [held[i] if i in held else next(kept) for i in range(len(brief["terms"]) + len(held))]
+    names = set(off)
+    brief["terms"] = [{k: v for k, v in t.items() if k != "at"} for t in full if t["term"] not in names]
+    aside = [{**t, "at": i} for i, t in enumerate(full) if t["term"] in names]
+    brief.pop("off", None)
+    if aside:
+        brief["off"] = aside
+    return brief
+
+
 def build(
     keyword: str,
     country: str = "AU",
@@ -295,8 +313,13 @@ def build(
     progress: Callable[[str], None] = lambda _: None,
     only: list[str] | None = None,
     also: list[str] | None = None,
+    add: list[str] | None = None,
+    off: list[str] | None = None,
 ) -> dict:
     """Build a brief.
+
+    Terms in `add` are kept as terms without a search of their own. Terms
+    named in `off` are chosen as usual, then set aside (see `leave_out`).
 
     With `urls`, skip the search and read those pages. With `only`, search as
     usual but read only those results. Each keyword in `also` gets its own
@@ -350,7 +373,7 @@ def build(
 
     progress("Choosing terms")
     pages = [s.page for s in used]
-    chosen = terms.choose(pages, [s.url for s in used], keyword, limit=term_limit, also=also)
+    chosen = terms.choose(pages, [s.url for s in used], keyword, limit=term_limit, also=also, add=add)
     if not chosen:
         raise BuildError("No shared terms were found across the ranking pages")
 
@@ -433,7 +456,7 @@ def build(
     # the ranking pages have no images to speak of, images are not checked.
     checks = [c for c in checks if c.get("max", 1) > 0]
     # The title is the strongest placement, so it counts as much as the other
-    # checks together: half of the structure part. See docs/decisions/0013.
+    # checks together: half of the structure part. See docs/decisions/0014.
     checks.insert(0, {"id": "title", "kind": "keyword_in_title", "weight": len(checks)})
     brief = {
         "schema": SCHEMA_VERSION,
@@ -470,6 +493,8 @@ def build(
         }
         for s in sources
     ]
+    # Before the pages are scored, so their scores are against the terms in force.
+    leave_out(brief, off or [])
     # `uses` lists follow the order of the pages that were read.
     progress("Scoring the ranking pages")
     read = [c for c in brief["competitors"] if c["excluded"] is None]

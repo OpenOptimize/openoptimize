@@ -200,6 +200,19 @@ typed plus a plain singular or plural, and its range is one to two uses. A
 term close to any of the keywords, not only the main one, earns the
 relevance share.
 
+**Terms you add or leave out.** On a built brief a person can type in a term
+of their own. It is kept exactly like an "also cover" keyword's term (head of
+the list, marked as added, the same weight and range rules) but it is not a
+keyword: it gets no search, adds no pages and earns no relevance share for
+other terms. Adding or removing one rebuilds the brief from the same pages.
+
+Any term can also be left out. A term left out is chosen as usual and then
+set aside, so the scorer never sees it: it counts toward nothing, the other
+terms keep their weights and ranges, and coverage and usage are shares of
+the terms that remain. Bringing it back puts it where it was. Leaving a
+term out takes effect at once and the saved draft is re-scored; the ranking
+pages' own scores are worked out again at the next rebuild.
+
 These shares are a product default, not a fitted model. They are shown per
 term in the scoring explorer.
 

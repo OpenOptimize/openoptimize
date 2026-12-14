@@ -559,3 +559,26 @@ def test_build_leaves_out_the_image_check_when_the_pages_have_none(monkeypatch):
         "paragraphs",
     ]
     assert brief["checks"][0]["weight"] == 4
+
+
+def test_added_terms_are_kept_without_a_search_and_terms_can_be_left_out(monkeypatch):
+    by_url = dict(zip(URLS, pages(), strict=True))
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
+    keyword = "how to make sourdough starter"
+    plain = build_mod.build(keyword, urls=URLS)
+    names = [t["term"] for t in plain["terms"]]
+
+    brief = build_mod.build(keyword, urls=URLS, add=["banana bread recipe"], off=[names[1], "not a term"])
+    # Added like an "also cover" keyword, but it is not one: no search, no `also`.
+    assert brief["terms"][0]["term"] == "banana bread recipe" and brief["terms"][0]["added"]
+    assert "also" not in brief
+    assert names[1] not in [t["term"] for t in brief["terms"]]
+    assert [t["term"] for t in brief["off"]] == [names[1]]
+
+    # Leaving out and bringing back is exact, and the scorer never sees `at`.
+    again = build_mod.leave_out(build_mod.leave_out(dict(plain), [names[0], names[3]]), [])
+    assert again["terms"] == plain["terms"] and "off" not in again

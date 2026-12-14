@@ -396,9 +396,18 @@ def _other_number(text: str) -> list[str]:
 
 
 def choose(
-    pages: list[Page], urls: list[str], keyword: str, limit: int = 60, also: list[str] | None = None
+    pages: list[Page],
+    urls: list[str],
+    keyword: str,
+    limit: int = 60,
+    also: list[str] | None = None,
+    add: list[str] | None = None,
 ) -> list[Chosen]:
-    """The brief's terms, best first. Terms from `also` are always kept and come first."""
+    """The brief's terms, best first.
+
+    Terms from `also` (keywords) and `add` (terms the person typed in) are
+    always kept and come first. Only `also` counts as a keyword.
+    """
     n_pages = len(pages)
     min_df = 3 if n_pages >= 6 else 2
     cands, word_counts = collect(pages)
@@ -529,7 +538,7 @@ def choose(
             for form in c.forms:
                 by_form.setdefault(form, c)
         added: list[Chosen] = []
-        for text in clean_also(also, keyword):
+        for text in clean_also([*(also or []), *(add or [])], keyword):
             c = by_form.get(text) or cands.get(tuple(text.split()))
             if c is None:
                 key = tuple(text.split())
