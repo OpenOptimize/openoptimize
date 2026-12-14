@@ -582,3 +582,12 @@ def test_added_terms_are_kept_without_a_search_and_terms_can_be_left_out(monkeyp
     # Leaving out and bringing back is exact, and the scorer never sees `at`.
     again = build_mod.leave_out(build_mod.leave_out(dict(plain), [names[0], names[3]]), [])
     assert again["terms"] == plain["terms"] and "off" not in again
+
+
+def test_a_page_reads_the_same_however_often_it_is_read():
+    html = HTML.replace("</article>", '<figure><img src="/a.jpg" alt="A jar"></figure></article>')
+    first = extract(html, "https://site.example/guide")
+    assert first.words > 50 and first.subheadings == 2
+    # A rebuild in a long-running worker reads the same pages again and again.
+    for _ in range(4):
+        assert extract(html, "https://site.example/guide") == first

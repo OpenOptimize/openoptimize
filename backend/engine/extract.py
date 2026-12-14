@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 import trafilatura
 from lxml import etree
 from lxml import html as lxml_html
+from trafilatura import deduplication
 
 # {"type": "h1" | "h2" | "h3" | "p" | "li" | "quote" | "other" | "image", "text": ...}
 # An image block has no text: it is there to be counted.
@@ -49,6 +50,11 @@ def _html_title(doc_html: str) -> tuple[str, str]:
 
 
 def _main_xml(doc_html: str, url: str | None, images: bool) -> str | None:
+    # The extractor counts every passage it has seen in this process and drops
+    # one it meets a third time, whichever page or build it came from. Starting
+    # each pass with nothing remembered makes a page read the same way every
+    # time: the first read, a rebuild in a long-running worker, any page order.
+    deduplication.LRU_TEST.clear()
     return trafilatura.extract(
         doc_html,
         url=url,
