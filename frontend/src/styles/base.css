@@ -72,3 +72,9 @@
 .prose-draft th { background: var(--muted); font-weight: 600; }
 .prose-draft td > * + *, .prose-draft th > * + * { margin-top: 0.4em; }
 .prose-draft .selectedCell::after { content: ''; position: absolute; inset: 0; background: color-mix(in oklab, var(--primary) 14%, transparent); pointer-events: none; }
+.prose-draft h4 { font-weight: 600; margin-top: 1.4em; }
+.prose-draft h5 { font-weight: 600; font-size: 0.94em; margin-top: 1.3em; }
+.prose-draft h6 { font-weight: 600; font-size: 0.88em; margin-top: 1.3em; color: var(--muted-foreground); }
+.prose-draft mark { background: var(--low-bg); color: inherit; border-radius: 2px; padding: 0 1px; }
+.prose-draft .found { background: var(--accent); border-radius: 2px; }
+.prose-draft .found-current { background: var(--low-bg); outline: 1px solid var(--foreground); }

@@ -250,7 +250,7 @@ Up to six checks, each derived from the main keyword's pages:
 
 - the keyword's content words appear in the title;
 - and in the first 100 words;
-- the number of subheadings (second and third level) is in range;
+- the number of subheadings (second level and deeper) is in range;
 - at least as many brief terms in subheadings as the first quartile;
 - the number of paragraphs is in range;
 - the number of images is in range.
@@ -262,7 +262,7 @@ for length: like the term ranges, they describe a draft of typical length.
 
 | Count | What is counted |
 | --- | --- |
-| Subheadings | Second and third level headings. The title is not one. |
+| Subheadings | Headings of the second level and deeper. The title is not one. |
 | Paragraphs | Paragraphs of body text. List items, quotes and table cells are not paragraphs. |
 | Images | Images in the main content, each address once. Logos, navigation and footers are dropped with the rest of the page furniture. |
 

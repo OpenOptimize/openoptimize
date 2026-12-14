@@ -28,10 +28,11 @@ const read = (html: string) => generateJSON(cleanPaste(html), draftExtensions())
 const item = (...content: Sketch[]): Sketch => ['listItem', ...content]
 const row = (cell: string, ...cells: string[]): Sketch => ['tableRow', ...cells.map((c): Sketch => [cell, `p:${c}`])]
 
-const BODY: Sketch[] = [
+// Each sample uses a different deep heading; each keeps its own level.
+const body = (deep: number): Sketch[] => [
   'h1:Gutter cleaning cost guide',
   'p:Most homes pay between $150 and $250, depending on height. See the price list.',
-  'h3:Deep heading',
+  `h${deep}:Deep heading`,
   ['bulletList', item('p:Single storey', ['bulletList', item('p:With guards')]), item('p:Double storey')],
   ['orderedList', item('p:Book'), item('p:Pay')],
 ]
@@ -41,19 +42,19 @@ const table = (head: string): Sketch => ['table', row(head, 'Job', 'Cost'), row(
 describe('pasting', () => {
   it('keeps the structure of a Google Docs selection and drops its styling', () => {
     const doc = read(docs)
-    expect(sketch(doc)).toEqual(['doc', ...BODY, table('tableCell'), 'img:https://lh7-rt.googleusercontent.com/docsz/AD_4nXexample'])
+    expect(sketch(doc)).toEqual(['doc', ...body(4), table('tableCell'), 'img:https://lh7-rt.googleusercontent.com/docsz/AD_4nXexample'])
     expect(marks(doc)).toEqual(MARKS)
   })
 
   it('rebuilds lists from a Word selection and leaves out a picture on the writer’s disk', () => {
     const doc = read(word)
-    expect(sketch(doc)).toEqual(['doc', ...BODY, table('tableCell')])
+    expect(sketch(doc)).toEqual(['doc', ...body(5), table('tableCell')])
     expect(marks(doc)).toEqual(MARKS)
   })
 
   it('keeps the structure of a web page selection', () => {
     const doc = read(web)
-    expect(sketch(doc)).toEqual(['doc', ...BODY, table('tableHeader'), 'img:https://example.com/images/gutters.jpg'])
+    expect(sketch(doc)).toEqual(['doc', ...body(6), table('tableHeader'), 'img:https://example.com/images/gutters.jpg'])
     expect(marks(doc)).toEqual(MARKS)
     expect(JSON.stringify(doc)).not.toContain('track')
   })

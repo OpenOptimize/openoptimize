@@ -2,7 +2,8 @@
    The values are the brand's: ink on white, one flat highlighter pink, three highlighter pens for the score chips.
    Pink is never a score colour and never takes a gradient, glow or shadow.
    Every colour, font and radius in the app comes from here. Add a token before adding a value. */
-:root {
+:root,
+:root[data-theme='light'][data-page='dark'] .page {
   --font-ui: 'Inter Variable', system-ui, sans-serif;
   --font-prose: 'Inter Variable', system-ui, sans-serif;
   --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
