@@ -1,9 +1,10 @@
 import { EditorContent, useEditor, useEditorState, type Editor as TEditor, type JSONContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
+import { TableKit } from '@tiptap/extension-table'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Bold, Code, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Underline, Undo2, type LucideIcon } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Bold, Code, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Table, Underline, Undo2, type LucideIcon } from 'lucide-react'
+import { useState, type FormEvent, useRef } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -26,6 +27,8 @@ export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: 
       }),
       // By address only: a pasted article keeps its images, and nothing is uploaded or stored here.
       Image,
+      // Columns share the width evenly: a draft is text, not a layout.
+      TableKit.configure({ table: { resizable: false } }),
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Start writing…') }),
     ],
     content: starting(opts.doc),
@@ -67,7 +70,7 @@ export function Toolbar({ editor, className }: { editor: TEditor | null; classNa
       block: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : 'p',
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'),
       bullets: e.isActive('bulletList'), numbers: e.isActive('orderedList'), quote: e.isActive('blockquote'), link: e.isActive('link'),
-      undo: e.can().undo(), redo: e.can().redo(),
+      undo: e.can().undo(), redo: e.can().redo(), table: e.isActive('table'),
     },
   })
   if (!editor || !editor.isEditable || !at) return null
@@ -110,6 +113,7 @@ export function Toolbar({ editor, className }: { editor: TEditor | null; classNa
       <Rule />
       {lists.map((t) => <ToolButton key={t.label} tool={t} />)}
       <AddImage editor={editor} />
+      <TableTools editor={editor} inside={at.table} />
       <Popover>
         <PopoverTrigger render={<button type="button" aria-label="More formatting" title="More formatting" className="tool" />}><MoreHorizontal className="size-4" /></PopoverTrigger>
         <PopoverContent align="end" className="w-60 gap-0.5 p-1.5 text-[13.5px]">
@@ -126,8 +130,66 @@ export function Toolbar({ editor, className }: { editor: TEditor | null; classNa
   )
 }
 
+/**
+ * After a tool in a popover changes the draft, closing the popover puts the
+ * cursor back in the draft so typing carries on there. Closing it unused
+ * returns to its toolbar button as usual.
+ */
+function useBackToDraft(editor: TEditor) {
+  const acted = useRef(false)
+  return {
+    acted: () => { acted.current = true },
+    finalFocus: () => {
+      const was = acted.current
+      acted.current = false
+      return was ? editor.view.dom : true
+    },
+  }
+}
+
+/** Inserts a table, or changes the one the cursor is in. */
+function TableTools({ editor, inside }: { editor: TEditor; inside: boolean }) {
+  const [open, setOpen] = useState(false)
+  const back = useBackToDraft(editor)
+  const go = () => editor.chain().focus()
+  const actions: [string, () => void][] = inside
+    ? [
+        ['Add row above', () => go().addRowBefore().run()],
+        ['Add row below', () => go().addRowAfter().run()],
+        ['Add column left', () => go().addColumnBefore().run()],
+        ['Add column right', () => go().addColumnAfter().run()],
+        ['Header row on or off', () => go().toggleHeaderRow().run()],
+        ['Delete row', () => go().deleteRow().run()],
+        ['Delete column', () => go().deleteColumn().run()],
+        ['Delete table', () => go().deleteTable().run()],
+      ]
+    : [
+        ['Insert table', () => {
+          const { $from } = editor.state.selection
+          if ($from.parent.type.name !== 'heading') return void go().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+          // From a heading the table goes below it, and the cursor into its first cell
+          // (four steps in: table, row, cell, paragraph).
+          const row = (type: string) => ({ type: 'tableRow', content: Array.from({ length: 3 }, () => ({ type, content: [{ type: 'paragraph' }] })) })
+          const at = $from.after()
+          go().insertContentAt(at, { type: 'table', content: [row('tableHeader'), row('tableCell'), row('tableCell')] }).setTextSelection(at + 4).run()
+        }],
+      ]
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<button type="button" aria-label="Table" title={inside ? 'Change this table' : 'Table'} aria-pressed={inside} className="tool" />}><Table className="size-4" /></PopoverTrigger>
+      <PopoverContent align="start" finalFocus={back.finalFocus} className="w-52 gap-0.5 p-1.5 text-[13.5px]">
+        {actions.map(([label, run]) => (
+          <button key={label} type="button" className="nav-item" onMouseDown={(e) => e.preventDefault()} onClick={() => { back.acted(); run(); if (!inside || label === 'Delete table') setOpen(false) }}>{label}</button>
+        ))}
+        {inside && <p className="px-2.5 pb-1 pt-1.5 text-[12px] text-muted-foreground">Tab moves to the next cell and adds a row at the end.</p>}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 /** Adds, changes or removes the link on the selected text. With nothing selected, the address itself becomes the link's text. */
 function EditLink({ editor, on }: { editor: TEditor; on: boolean }) {
+  const back = useBackToDraft(editor)
   const [open, setOpen] = useState(false)
   const [href, setHref] = useState('')
   const address = linkAddress(href)
@@ -138,19 +200,21 @@ function EditLink({ editor, on }: { editor: TEditor; on: boolean }) {
   const apply = (e: FormEvent) => {
     e.preventDefault()
     if (!address) return
+    back.acted()
     const chain = editor.chain().focus().extendMarkRange('link')
     if (editor.state.selection.empty && !on) chain.insertContent({ type: 'text', text: href.trim(), marks: [{ type: 'link', attrs: { href: address } }] }).run()
     else chain.setLink({ href: address }).run()
     setOpen(false)
   }
   const remove = () => {
+    back.acted()
     editor.chain().focus().extendMarkRange('link').unsetLink().run()
     setOpen(false)
   }
   return (
     <Popover open={open} onOpenChange={show}>
       <PopoverTrigger render={<button type="button" aria-label="Link" title="Link" aria-pressed={on} className="tool" />}><Link2 className="size-4" /></PopoverTrigger>
-      <PopoverContent align="start" className="w-80 p-3 text-[13.5px]">
+      <PopoverContent align="start" finalFocus={back.finalFocus} className="w-80 p-3 text-[13.5px]">
         <form onSubmit={apply} className="grid gap-2.5">
           <label className="grid gap-1">
             <span>Link address</span>
@@ -171,6 +235,7 @@ const webAddress = (text: string) => /^https?:\/\/\S+$/i.test(text)
 
 /** Adds an image by its address. The score counts images; it does not read them. */
 function AddImage({ editor }: { editor: TEditor }) {
+  const back = useBackToDraft(editor)
   const [open, setOpen] = useState(false)
   const [src, setSrc] = useState('')
   const [alt, setAlt] = useState('')
@@ -181,6 +246,7 @@ function AddImage({ editor }: { editor: TEditor }) {
     const image = { type: 'image', attrs: { src: address, alt: alt.trim() } }
     const { $from } = editor.state.selection
     // From a heading the image goes below it: an empty title would otherwise be replaced.
+    back.acted()
     if ($from.parent.type.name === 'heading') editor.chain().focus().insertContentAt($from.after(), image).run()
     else editor.chain().focus().insertContent(image).run()
     setSrc('')
@@ -192,7 +258,7 @@ function AddImage({ editor }: { editor: TEditor }) {
       <PopoverTrigger render={<button type="button" aria-label="Image" title="Image" className="tool" />}>
         <ImagePlus className="size-4" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 p-3 text-[13.5px]">
+      <PopoverContent align="start" finalFocus={back.finalFocus} className="w-80 p-3 text-[13.5px]">
         <form onSubmit={add} className="grid gap-2.5">
           <label className="grid gap-1">
             <span>Image address</span>

@@ -301,7 +301,7 @@ wrote them, so the odd one that is not about the topic comes through. See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.3.0`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.3.1`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -313,6 +313,13 @@ on anything that is not a letter or digit. Plurals are folded ("starters"
 counts as "starter"); nothing else is stemmed, so two different words are
 never merged. Other forms count because the brief lists them as variants.
 A phrase cannot match across sentence punctuation or between blocks.
+
+A table in a draft is read cell by cell. Each cell is one block: its words and
+terms count like any other text, a phrase cannot run from one cell into the
+next, and a cell is not a paragraph. This is how the brief builder reads a
+table on a ranking page, so a draft and the pages it is compared with are
+counted the same way. Tables arrived in scorer `0.3.1`; no draft could hold
+one before, so earlier scores are unchanged.
 
 Different terms may overlap: "sourdough starter" counts for "sourdough
 starter", "sourdough" and "starter". Variants of one term never double count.

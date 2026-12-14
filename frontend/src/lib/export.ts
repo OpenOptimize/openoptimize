@@ -54,6 +54,16 @@ function block(node: JSONContent): string {
       return `\`\`\`${typeof node.attrs?.language === 'string' ? node.attrs.language : ''}\n${(node.content ?? []).map((n) => n.text ?? '').join('')}\n\`\`\``
     case 'horizontalRule':
       return '---'
+    case 'table': {
+      // A cell is one line in Markdown: its paragraphs are joined with line breaks and its pipes escaped.
+      const cellText = (cell: JSONContent) => (cell.content ?? []).map((n) => (n.type === 'paragraph' || n.type === 'heading' ? inline(n.content) : block(n).replace(/\n+/g, ' '))).filter((t) => t.trim() !== '').join('<br>').replace(/\|/g, '\\|')
+      const rows = (node.content ?? []).map((row) => (row.content ?? []).map(cellText))
+      const width = Math.max(0, ...rows.map((r) => r.length))
+      if (!width) return ''
+      const line = (cells: string[]) => `| ${Array.from({ length: width }, (_, i) => cells[i] ?? '').join(' | ')} |`
+      // Markdown tables need a header: without a header row the first row is used.
+      return [line(rows[0]!), line(Array<string>(width).fill('---')), ...rows.slice(1).map(line)].join('\n')
+    }
     case 'image': {
       const src = typeof node.attrs?.src === 'string' ? node.attrs.src : ''
       const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt : ''
