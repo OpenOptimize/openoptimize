@@ -3,6 +3,8 @@ import type { Brief } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 import { Download, FileText, PanelRight } from 'lucide-react'
 import { ApiError } from '@/lib/api'
+import { copyRich } from '@/lib/clipboard'
+import { loadPicture, toDocx } from '@/lib/docx'
 import { download, fileName, toMarkdown } from '@/lib/export'
 import { shortDate } from '@/lib/format'
 import type { DraftState, Saved } from '@/lib/types'
@@ -89,6 +91,24 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
   const [panel, setPanel] = useState(true)
+  const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
+  const copyDraft = async () => {
+    if (!editor) return
+    const ok = await copyRich(editor.getHTML(), editor.getText({ blockSeparator: '\n\n' }))
+    setExported(ok ? 'copied' : 'failed')
+    window.setTimeout(() => setExported(null), 2500)
+  }
+  const downloadWord = async () => {
+    setExported('word')
+    try {
+      const file = await toDocx(editor?.getJSON() ?? doc, { title: keyword, picture: loadPicture })
+      download(fileName(keyword, 'docx'), file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+      setExported(null)
+    } catch {
+      setExported('failed')
+      window.setTimeout(() => setExported(null), 2500)
+    }
+  }
   const autosave = useAutosave(draft.revision, save)
   const onChange = useCallback((next: JSONContent) => { setDoc(next); autosave.changed(next) }, [autosave])
   const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange })
@@ -117,8 +137,11 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
           <Popover>
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
+              <button className="nav-item" onClick={copyDraft}>{exported === 'copied' ? 'Copied' : 'Copy draft'}</button>
               <button className="nav-item" onClick={() => download(fileName(keyword, 'md'), toMarkdown(editor?.getJSON() ?? doc), 'text/markdown')}>Download Markdown</button>
               <button className="nav-item" onClick={() => download(fileName(keyword, 'html'), `${editor?.getHTML() ?? ''}\n`, 'text/html')}>Download HTML</button>
+              <button className="nav-item" disabled={exported === 'word'} onClick={downloadWord}>{exported === 'word' ? 'Making the Word file…' : 'Download Word'}</button>
+              {exported === 'failed' && <p className="px-2.5 py-1 text-[12.5px] text-over" role="alert">That did not work. Try again.</p>}
             </PopoverContent>
           </Popover>
           {!panel && <button aria-label="Show brief" title="Show brief" className="tool flex-none" onClick={() => setPanel(true)}><PanelRight className="size-4" /></button>}

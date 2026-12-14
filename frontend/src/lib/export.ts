@@ -83,8 +83,8 @@ export function toMarkdown(doc: JSONContent): string {
 export const fileName = (keyword: string, ext: string) =>
   `${keyword.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'draft'}.${ext}`
 
-export function download(name: string, text: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }))
+export function download(name: string, data: string | Blob, type: string): void {
+  const url = URL.createObjectURL(typeof data === 'string' ? new Blob([data], { type: `${type};charset=utf-8` }) : data)
   const a = document.createElement('a')
   a.href = url
   a.download = name

@@ -23,7 +23,7 @@ always gets the same score.
 - **Editor**: write against a live score, with next actions and term targets.
 - **Shared writer links**: send a writer a link that needs no account.
 - **Scoring explorer**: every number and term explained, with its evidence.
-- **Export**: take the draft out as Markdown or HTML.
+- **Paste and export**: paste from a word processor or a web page and keep the structure; copy the draft out as rich text, or download Markdown, HTML or Word.
 
 ## Quick start
 
