@@ -5,7 +5,7 @@ import pytest
 from engine import build as build_mod
 from engine import cache, fetch, scorer, terms
 from engine.build import count_range, quantile
-from engine.extract import extract
+from engine.extract import Page, extract
 
 from .pages import URLS, pages, pages_from
 
@@ -582,6 +582,41 @@ def test_added_terms_are_kept_without_a_search_and_terms_can_be_left_out(monkeyp
     # Leaving out and bringing back is exact, and the scorer never sees `at`.
     again = build_mod.leave_out(build_mod.leave_out(dict(plain), [names[0], names[3]]), [])
     assert again["terms"] == plain["terms"] and "off" not in again
+
+
+def test_a_page_outline_is_its_subheadings_in_order_without_the_title():
+    page = Page(
+        title="Sourdough guide",
+        blocks=[
+            {"type": "h1", "text": "Sourdough guide"},
+            {"type": "p", "text": "A starter is flour and water."},
+            {"type": "h2", "text": "Feeding your starter"},
+            {"type": "li", "text": "A clean jar"},
+            {"type": "h3", "text": "When is it ready?"},
+        ],
+    )
+    assert page.outline == [
+        {"level": 2, "text": "Feeding your starter"},
+        {"level": 3, "text": "When is it ready?"},
+    ]
+
+
+def test_build_keeps_each_read_page_headings_as_evidence(monkeypatch):
+    made = pages()
+    by_url = dict(zip(URLS, made, strict=True))
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
+    brief = build_mod.build(
+        "how to make sourdough starter", urls=URLS + ["https://www.youtube.com/watch?v=1"]
+    )
+    comps = brief["competitors"]
+    assert [c["headings"] for c in comps[:4]] == [p.outline for p in made]
+    assert all(len(c["headings"]) == c["subheadings"] for c in comps[:4])
+    # A page that was not read has no outline to show.
+    assert "headings" not in comps[-1]
 
 
 def test_a_page_reads_the_same_however_often_it_is_read():

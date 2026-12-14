@@ -5,6 +5,8 @@ import { ApiError } from '@/lib/api'
 import { pct, pts, termHint } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTicker } from '@/score/useScore'
+import { outlineOf } from '@/lib/outline'
+import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 
@@ -15,7 +17,7 @@ export type PagesControl = { error: string; rebuild: (urls: string[]) => Promise
 /** `added` is the terms the person typed in. `set` sends the full state: the terms left out and the terms added. */
 export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void> }
 
-export function BriefPanel({ brief, result, target, footer, pages, edit }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl }) {
+export function BriefPanel({ brief, result, target, footer, pages, edit, addHeading }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading }) {
   const [open, setOpen] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'todo'>('all')
   const shown = useTicker(result?.score ?? 0)
@@ -23,6 +25,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit }: { bri
   const [failed, setFailed] = useState('')
   const [adding, setAdding] = useState('')
   const off = (brief.off ?? []).map((t) => t.term)
+  const outline = useMemo(() => outlineOf(brief), [brief])
 
   const change = async (nextOff: string[], nextAdded: string[]) => {
     if (!edit || busy) return
@@ -65,7 +68,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit }: { bri
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
             <button onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
-            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : 'How the score adds up'}</span>
+            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
@@ -78,6 +81,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit }: { bri
             )}
             {term ? <TermEvidence brief={brief} term={term} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
+              : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
           </div>
         </>
@@ -107,6 +111,12 @@ export function BriefPanel({ brief, result, target, footer, pages, edit }: { bri
               <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Change</span>
             </button>
           )}
+
+          <button onClick={() => setOpen('outline')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
+            <span className="font-medium">Outline</span>
+            <span className="min-w-0 truncate text-muted-foreground">{outline.searched.length + outline.asked.length} questions · {outline.kept ? `${outline.pages.reduce((n, p) => n + p.headings.length, 0)} headings` : 'rebuild for headings'}</span>
+            <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">View</span>
+          </button>
 
           {result.actions.length > 0 && (
             <div className="flex-none px-4 pb-3 pt-2">

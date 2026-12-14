@@ -287,6 +287,18 @@ and scores exactly as it did.
 Word count is reported as a range and a median. **It carries no weight.**
 Google says it has no preferred word count, and length targets reward padding.
 
+### 8. Keep the outline
+
+Each page that was read keeps its subheadings in the brief, in page order,
+with their level (2 or 3; deeper levels are kept as 3, and the page title is
+not one). The questions the search results list are kept too. The brief's
+Outline view shows both, and picks out the subheadings worded as a question.
+
+**None of it is scored.** It is there so a writer can see what the ranking
+pages cover and plan a piece from it. The headings are shown as the pages
+wrote them, so the odd one that is not about the topic comes through. See
+[decision 0017](../decisions/0017-outline-is-evidence.md).
+
 ## Scoring a draft
 
 `packages/scorer`, in TypeScript. Scorer version `0.3.0`. This is the only

@@ -31,6 +31,13 @@ class Page:
     def subheadings(self) -> int:
         return sum(1 for b in self.blocks if b["type"] in ("h2", "h3"))
 
+    @property
+    def outline(self) -> list[dict]:
+        """The subheadings in page order, each with its level (2 or 3). The title is not one."""
+        return [
+            {"level": int(b["type"][1]), "text": b["text"]} for b in self.blocks if b["type"] in ("h2", "h3")
+        ]
+
 
 def _clean(text: str | None) -> str:
     return _SPACE.sub(" ", text or "").strip()
