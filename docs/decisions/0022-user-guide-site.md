@@ -1,4 +1,4 @@
-# 0019: The user guide is Markdown built with Starlight on GitHub Pages
+# 0022: The user guide is Markdown built with Starlight on GitHub Pages
 
 **Status:** accepted (2026-12-15)
 

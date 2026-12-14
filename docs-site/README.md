@@ -3,7 +3,7 @@
 The site for the guide in [`docs/guide/`](../docs/guide), built with
 [Starlight](https://starlight.astro.build). It is separate from the npm
 workspaces, so install it here. See
-[decision 0019](../docs/decisions/0019-user-guide-site.md).
+[decision 0022](../docs/decisions/0022-user-guide-site.md).
 
 ```bash
 cd docs-site
