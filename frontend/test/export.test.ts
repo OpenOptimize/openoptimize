@@ -46,6 +46,18 @@ describe('toMarkdown', () => {
     ] }] }
     expect(toMarkdown(doc)).toBe('[the guide](https://example.com/a) and `a*b`\n')
   })
+
+  it('writes strikethrough and a dividing line, and drops underline, which Markdown does not have', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [text('Old price', 'strike'), text(' and '), text('new price', 'underline')] },
+        { type: 'horizontalRule' },
+        { type: 'paragraph', content: [text('After')] },
+      ],
+    }
+    expect(toMarkdown(doc)).toBe('~~Old price~~ and new price\n\n---\n\nAfter\n')
+  })
 })
 
 describe('fileName', () => {

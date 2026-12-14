@@ -110,7 +110,6 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
           <FileText className="size-4 flex-none text-muted-foreground" />
           {crumb}
           <span className="truncate font-medium">{keyword}</span>
-          <Toolbar editor={editor} className="mx-auto gap-0.5" />
           <span className={`ml-auto flex-none text-[12.5px] ${autosave.state === 'failed' || conflict ? 'text-over' : 'text-muted-foreground'}`} role="status">
             {canEdit ? `${saveText[autosave.state]} · ` : 'View only · '}
             {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words
@@ -124,6 +123,12 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
           </Popover>
           {!panel && <button aria-label="Show brief" title="Show brief" className="tool flex-none" onClick={() => setPanel(true)}><PanelRight className="size-4" /></button>}
         </div>
+        {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
+        {canEdit && !conflict && (
+          <div className="flex h-10 flex-none items-center overflow-x-auto border-b px-3">
+            <Toolbar editor={editor} className="gap-0.5" />
+          </div>
+        )}
         {conflict && (
           <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             This draft was changed somewhere else, so this copy is now read only.
