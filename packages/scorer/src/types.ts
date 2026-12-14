@@ -53,6 +53,8 @@ export type Competitor = {
   /** Evidence only. Absent on briefs built before these were counted. */
   paragraphs?: number
   images?: number
+  /** The page's subheadings in order, for the outline view. Evidence only: never scored. Absent on older briefs and on pages that were not read. */
+  headings?: { level: 2 | 3; text: string }[]
   /** Why the page was left out of the brief, if it was. */
   excluded: string | null
   /** Its own score against this brief, from this scorer. */

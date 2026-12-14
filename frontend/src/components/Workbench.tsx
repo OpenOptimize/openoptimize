@@ -94,6 +94,10 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
   const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange })
   const result = useScore(brief, doc)
   const conflict = autosave.state === 'conflict'
+  // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
+  const addHeading = useCallback((level: 2 | 3, text: string) => {
+    editor?.chain().insertContentAt(editor.state.doc.content.size, { type: 'heading', attrs: { level }, content: [{ type: 'text', text }] }).run()
+  }, [editor])
 
   useEffect(() => {
     if (conflict) editor?.setEditable(false)
@@ -137,7 +141,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
             <button aria-label="Hide brief" title="Hide brief" onClick={() => setPanel(false)} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>
-          <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} edit={edit} />
+          <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} />
         </aside>
       )}
     </div>

@@ -501,5 +501,7 @@ def build(
     for comp, page, w, shape in zip(read, pages, words, shapes, strict=True):
         comp["words"] = w
         comp["paragraphs"], comp["images"] = shape["paragraphs"], shape["images"]
+        # Evidence for the outline view. Nothing reads these to score.
+        comp["headings"] = page.outline
         comp["score"] = scorer.score_blocks(brief, page.blocks)["score"]
     return brief
