@@ -62,6 +62,9 @@ class Brief(WorkspaceOwned):
     # The search results offered for picking, and the addresses picked.
     found = models.JSONField(default=list, blank=True)
     pages = models.JSONField(default=list, blank=True)
+    # Changes the person made to the terms: ones they typed in, and ones they left out.
+    terms_added = models.JSONField(default=list, blank=True)
+    terms_off = models.JSONField(default=list, blank=True)
     # The score a draft should reach before it is published. A goal for people, not part of the score.
     target = models.PositiveSmallIntegerField(default=80)
     created_by = models.ForeignKey(

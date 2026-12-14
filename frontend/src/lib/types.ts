@@ -31,7 +31,7 @@ export type BriefRow = {
 }
 
 export type DraftState = { doc: JSONContent; revision: number; score: number | null; words: number; scorer: string; updated: string }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[] }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[] }
 export type Saved = Omit<DraftState, 'doc'>
 
 export type ShareLink = {

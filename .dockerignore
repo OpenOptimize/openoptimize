@@ -12,3 +12,5 @@ docs
 **/.pytest_cache
 **/.ruff_cache
 frontend/dist
+backend/tests
+packages/scorer/test
