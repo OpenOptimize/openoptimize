@@ -14,6 +14,11 @@ re-run there with the same TypeScript the browser runs
 - **One image** holds Python, the Node binary, the scorer source and the
   built frontend. `web` and `worker` are the same image started with a
   different command. Two images would drift.
+- **Dependencies are installed in a build stage** and only the finished
+  virtual environment is copied into the image. uv, its download cache, npm
+  and the frontend sources stay behind. The build stage and the final stage
+  use the same Python base image, because the environment points at that
+  interpreter. Tests are left out through `.dockerignore`.
 - **Django serves the built frontend** through WhiteNoise. There is no
   separate web server container to configure for a first install.
 - **`web` runs the database migrations on start.** `worker` waits until `web`
@@ -30,8 +35,11 @@ re-run there with the same TypeScript the browser runs
 
 ## Consequences
 
-- The image is large (about 800 MB), mostly spaCy, its English model and
-  numpy. Slimming it is worth an issue, not a blocker.
+- The image is about 540 MB (it was 800 MB before the dependencies moved to
+  a build stage). What is left is the Python environment (about 310 MB,
+  mostly Django, numpy, spaCy and its English model), the Node binary (about
+  120 MB) and the Debian base. Going further means changing what is
+  installed, not how.
 - No published image yet: the first `docker compose up` builds locally.
   Publishing to `ghcr.io/openoptimize/openoptimize` comes with the first
   tagged release.
