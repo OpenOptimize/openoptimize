@@ -8,6 +8,9 @@ import { BriefEditor } from './screens/BriefEditor'
 import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
 import { Scoring } from './screens/Scoring'
+import { People } from './screens/People'
+import { Account } from './screens/Account'
+import { AcceptInvite, ResetPassword } from './screens/Join'
 
 function Signed() {
   return (
@@ -20,6 +23,8 @@ function Signed() {
 const router = createBrowserRouter([
   // A shared link stands alone: no sign-in, no menu, nothing else from the workspace.
   { path: '/s/:token', element: <Shared /> },
+  { path: '/invite/:token', element: <AcceptInvite /> },
+  { path: '/reset/:token', element: <ResetPassword /> },
   {
     path: '/',
     element: <Signed />,
@@ -30,6 +35,8 @@ const router = createBrowserRouter([
       { path: 'briefs/:id', element: <BriefEditor /> },
       { path: 'links', element: <SharedLinks /> },
       { path: 'scoring', element: <Scoring /> },
+      { path: 'people', element: <People /> },
+      { path: 'account', element: <Account /> },
       { path: '*', element: <Navigate to="/briefs" replace /> },
     ],
   },

@@ -27,6 +27,21 @@ otherwise.
   person's own address. The reasoning is in
   [`docs/decisions/0014`](docs/decisions/0014-sign-in-attempt-limit.md).
 - Shared writer links carry a 192-bit random token and can be revoked.
+- Two roles. Owners invite people, change roles, remove people and make
+  password reset links; members cannot. A workspace always keeps at least one
+  owner.
+- Invite and reset links carry a 256-bit random token, work once, and expire
+  (invites after 7 days, reset links after 24 hours). Only a hash of the token
+  is stored. OpenOptimize sends no email: the owner copies the link and sends
+  it themselves, so send it over a channel you trust.
+- Opening an invite or reset link counts against the same per-address limit
+  as sign-in, and every kind of dead link gets the same answer.
+- Removing someone from the workspace ends all of their sessions. Changing
+  your password needs the current one and ends your other sessions; using a
+  reset link ends all of them.
+- An owner who is locked out can get a reset link from the server with
+  `python manage.py reset_link <email>`. The reasoning is in
+  [`docs/decisions/0020`](docs/decisions/0020-people-and-accounts.md).
 
 ## Supported versions
 

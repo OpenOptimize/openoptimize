@@ -41,6 +41,14 @@ Open <http://localhost:8000>. The first visit asks you to create the account
 that owns the install. Then choose **New brief**, enter a keyword and wait a
 couple of minutes while the ranking pages are read.
 
+To add colleagues, open **People** and choose **Invite**: you get a link to
+send them (OpenOptimize sends no email). If the only owner forgets their
+password, make a reset link from the server:
+
+```bash
+docker compose exec web python manage.py reset_link you@example.com
+```
+
 The first `docker compose up` builds the image, which takes a few minutes.
 Your briefs live in a Docker volume and survive restarts. To use another
 port, set `OPENOPTIMIZE_PORT` in `.env`.

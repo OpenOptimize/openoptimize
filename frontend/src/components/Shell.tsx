@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CircleHelp, FileText, Link2, LogOut, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { CircleHelp, FileText, Link2, LogOut, Plus, Search, SlidersHorizontal, UserRound, Users } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { initials } from '@/lib/format'
 import { useLook } from '@/lib/look'
@@ -15,6 +15,9 @@ const menu = [
     { to: '/briefs', label: 'Briefs', icon: FileText },
     { to: '/links', label: 'Shared links', icon: Link2 },
     { to: '/scoring', label: 'Scoring', icon: SlidersHorizontal },
+  ] },
+  { group: 'Workspace', items: [
+    { to: '/people', label: 'People', icon: Users },
   ] },
 ]
 
@@ -91,6 +94,7 @@ function Account() {
             <button aria-pressed={look.theme === 'light'} onClick={() => change({ ...look, theme: 'light' })}>Light</button>
           </div>
         </div>
+        <NavLink to="/account" className="btn justify-center"><UserRound className="size-4" />Account</NavLink>
         <button className="btn justify-center" onClick={() => void signOut()}><LogOut className="size-4" />Sign out</button>
       </PopoverContent>
     </Popover>

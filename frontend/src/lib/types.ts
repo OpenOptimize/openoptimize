@@ -5,6 +5,13 @@ export type User = { id: string; email: string; name: string }
 export type Workspace = { id: string; name: string }
 export type Session = { setup_needed: boolean; user: User | null; workspace: Workspace | null }
 
+export type Role = 'owner' | 'member'
+export type Person = { id: string; email: string; name: string; role: Role; joined: string }
+export type PendingInvite = { id: string; email: string; role: Role; created: string; expires: string }
+export type People = { can_manage: boolean; me: string; members: Person[]; invites: PendingInvite[] }
+/** A new invite or reset link. The token is shown once; the server keeps only its hash. */
+export type MadeLink = { token: string; expires: string }
+
 export type Market = { code: string; name: string }
 export type Meta = { builder: string; scorer: string; markets: Market[]; search_ready: boolean; fallback_fetch_ready: boolean }
 
