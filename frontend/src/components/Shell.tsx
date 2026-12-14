@@ -91,10 +91,6 @@ function Account() {
             <button aria-pressed={look.theme === 'light'} onClick={() => change({ ...look, theme: 'light' })}>Light</button>
           </div>
         </div>
-        <div className="flex items-center justify-between">
-          <span>White writing page</span>
-          <button role="switch" aria-checked={look.page === 'white'} aria-label="White writing page" className="toggle" onClick={() => change({ ...look, page: look.page === 'white' ? 'dark' : 'white' })} />
-        </div>
         <button className="btn justify-center" onClick={() => void signOut()}><LogOut className="size-4" />Sign out</button>
       </PopoverContent>
     </Popover>
