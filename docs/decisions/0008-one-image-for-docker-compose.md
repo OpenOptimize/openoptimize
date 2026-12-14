@@ -34,6 +34,6 @@ re-run there with the same TypeScript the browser runs
   numpy. Slimming it is worth an issue, not a blocker.
 - The first `docker compose up` builds locally. Tagged releases publish the
   image to `ghcr.io/openoptimize/openoptimize`
-  ([0012](0012-publishing-the-image.md)).
+  ([0015](0015-publishing-the-image.md)).
 - Serving over https is left to whatever sits in front (Caddy, a tunnel, a
   load balancer), with three settings to tell Django about it.

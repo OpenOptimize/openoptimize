@@ -1,4 +1,4 @@
-# 0012: Tagged releases publish the image to ghcr.io
+# 0015: Tagged releases publish the image to ghcr.io
 
 **Status:** accepted (2026-12-14)
 
