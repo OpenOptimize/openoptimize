@@ -128,7 +128,7 @@ SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
 
 # Failed sign-ins allowed per email and per address inside the window, before the
-# next attempt is told to wait (docs/decisions/0013).
+# next attempt is told to wait (docs/decisions/0014).
 SIGN_IN_WINDOW_MINUTES = 15
 SIGN_IN_ATTEMPTS_PER_EMAIL = 5
 SIGN_IN_ATTEMPTS_PER_ADDRESS = 20

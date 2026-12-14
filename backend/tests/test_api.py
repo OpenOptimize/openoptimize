@@ -68,8 +68,8 @@ def offline_builder(monkeypatch):
     monkeypatch.setattr(
         build_mod,
         "build",
-        lambda keyword, country, language, device, progress, only=None, also=None: real(
-            keyword, urls=only or URLS, also=also, progress=progress
+        lambda keyword, country, language, device, progress, only=None, also=None, add=None, off=None: real(
+            keyword, urls=only or URLS, also=also, add=add, off=off, progress=progress
         ),
     )
 
@@ -465,3 +465,58 @@ def test_forwarded_address_is_only_believed_behind_a_declared_proxy(settings):
     assert address("", remote="2001:db8:1:2:3:4:5:6") == "2001:db8:1:2::/64"
     assert address("", remote="::ffff:192.0.2.1") == "192.0.2.1"
     assert address("", remote="") == "unknown"
+
+
+def test_terms_can_be_left_out_and_brought_back(owner, offline_builder):
+    brief_id = make_ready_brief(owner)
+    send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0})
+    before = owner.get(f"/api/briefs/{brief_id}").json()
+    names = [t["term"] for t in before["data"]["terms"]]
+    gone = [names[0], names[2]]
+
+    out = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": gone, "added": []})
+    assert out.status_code == 200, out.content
+    data = out.json()["data"]
+    assert out.json()["status"] == "ready"
+    assert [t["term"] for t in data["terms"]] == [n for n in names if n not in gone]
+    assert [(t["term"], t["at"]) for t in data["off"]] == [(names[0], 0), (names[2], 2)]
+    assert Brief.objects.get(id=brief_id).terms_off == gone
+
+    # Bringing one back puts it where it was, and the brief is as it started when all are back.
+    back = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [names[2]], "added": []}).json()
+    assert [t["term"] for t in back["data"]["terms"]] == [n for n in names if n != names[2]]
+    whole = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": []}).json()
+    assert whole["data"] == before["data"]
+
+    long = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": ["x" * 121], "added": []})
+    assert long.status_code == 400
+
+
+def test_adding_a_term_rebuilds_and_a_failed_rebuild_puts_it_back(owner, offline_builder, monkeypatch):
+    brief_id = make_ready_brief(owner)
+    seen = {}
+    real = build_mod.build
+
+    def spy(*args, **kwargs):
+        seen.update(add=kwargs.get("add"), off=kwargs.get("off"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(build_mod, "build", spy)
+    names = [t["term"] for t in owner.get(f"/api/briefs/{brief_id}").json()["data"]["terms"]]
+    body = {"off": [names[1]], "added": ["  Rye  Flour ", "rye flour"]}
+    queued = send(owner, "put", f"/api/briefs/{brief_id}/terms", body)
+    assert queued.status_code == 200 and queued.json()["status"] == "queued"
+    call_command("runworker", "--once")
+    assert seen == {"add": ["rye flour"], "off": [names[1]]}
+    after = owner.get(f"/api/briefs/{brief_id}").json()
+    assert after["status"] == "ready" and after["terms_added"] == ["rye flour"]
+
+    def broken(*args, **kwargs):
+        raise build_mod.BuildError("The pages could not be read.")
+
+    monkeypatch.setattr(build_mod, "build", broken)
+    send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": ["rye flour", "spelt"]})
+    call_command("runworker", "--once")
+    kept = Brief.objects.get(id=brief_id)
+    assert kept.status == "ready" and kept.error.startswith("The pages")
+    assert kept.terms_added == ["rye flour"] and kept.terms_off == [names[1]]

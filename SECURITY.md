@@ -25,7 +25,7 @@ otherwise.
   minutes, then a wait. Behind a reverse proxy, set
   `OPENOPTIMIZE_TRUSTED_PROXIES` (see `.env.example`) so the limit sees each
   person's own address. The reasoning is in
-  [`docs/decisions/0013`](docs/decisions/0013-sign-in-attempt-limit.md).
+  [`docs/decisions/0014`](docs/decisions/0014-sign-in-attempt-limit.md).
 - Shared writer links carry a 192-bit random token and can be revoked.
 
 ## Supported versions

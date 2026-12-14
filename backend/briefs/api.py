@@ -25,7 +25,7 @@ from pydantic import Field
 from accounts import throttle
 from accounts.models import Membership, Organisation, User, Workspace, workspace_for
 from engine import BUILDER_VERSION, scorer
-from engine.build import UNRESOLVED
+from engine.build import UNRESOLVED, leave_out
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
@@ -38,6 +38,7 @@ shared = Router()
 
 DEVICES = {"desktop", "mobile"}
 LANGUAGES = {"en"}
+MAX_TERM_LENGTH = 120
 
 
 # --- shapes -----------------------------------------------------------------
@@ -129,7 +130,13 @@ class BriefOut(BriefRow):
     also: list[str]
     found: list[dict]
     pages: list[str]
+    terms_added: list[str]
     draft: DraftOut
+
+
+class TermsIn(Schema):
+    off: list[str]
+    added: list[str]
 
 
 class BriefPatch(Schema):
@@ -247,6 +254,7 @@ def _full(brief: Brief) -> dict:
         # Only needed while pages are being picked.
         "found": brief.found if brief.status == Brief.Status.CHOOSING else [],
         "pages": brief.pages,
+        "terms_added": brief.terms_added,
     }
 
 
@@ -428,6 +436,35 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
     return Status(204, None)
 
 
+@private.put("/briefs/{brief_id}/terms", response=BriefOut)
+def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
+    """Leave terms out of a built brief, or add your own.
+
+    Leaving a term out or bringing it back takes effect at once. A change to
+    the added terms needs the pages, so the brief is rebuilt.
+    """
+    brief = _brief(request, brief_id)
+    if brief.status != Brief.Status.READY or not brief.data:
+        raise HttpError(409, "This brief is not ready for its terms to be changed")
+    if any(len(t) > MAX_TERM_LENGTH for t in [*payload.off, *payload.added]):
+        raise HttpError(400, f"A term can be at most {MAX_TERM_LENGTH} characters")
+    added = clean_also(payload.added, brief.keyword)
+    off = list(dict.fromkeys(payload.off))
+    previous = {"terms_added": brief.terms_added, "terms_off": brief.terms_off}
+    brief.terms_off, brief.error = off, ""
+    if added != brief.terms_added:
+        _room_to_build(brief.workspace)
+        with transaction.atomic():
+            brief.terms_added, brief.status = added, Brief.Status.QUEUED
+            brief.save(update_fields=["terms_added", "terms_off", "status", "error", "updated"])
+            jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": previous})
+        return _full(brief)
+    brief.data = leave_out(brief.data, off)
+    brief.save(update_fields=["data", "terms_off", "error", "updated"])
+    jobs.rescore(brief)
+    return _full(brief)
+
+
 @private.post("/briefs/{brief_id}/retry", response=BriefOut)
 def retry_brief(request: HttpRequest, brief_id: UUID):
     brief = _brief(request, brief_id)
@@ -465,7 +502,9 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
         previous = brief.pages
         brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
         brief.save(update_fields=["pages", "status", "found", "error", "updated"])
-        jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous_pages": previous})
+        jobs.enqueue(
+            brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": {"pages": previous}}
+        )
     return _full(brief)
 
 

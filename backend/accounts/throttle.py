@@ -1,4 +1,4 @@
-"""Slows down password guessing at sign-in. See docs/decisions/0013.
+"""Slows down password guessing at sign-in. See docs/decisions/0014.
 
 Each attempt is written down before the password is checked, so a burst of
 requests sent at once cannot get more guesses than the limit. A sign-in that

@@ -73,6 +73,14 @@ export function BriefEditor() {
       canEdit
       save={save}
       pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
+      edit={{
+        added: brief.terms_added,
+        set: async (off, added) => {
+          const next = await api.put<BriefFull>(`/briefs/${id}/terms`, { off, added })
+          set(next)
+          if (next.status !== 'ready') setWaiting(true)
+        },
+      }}
       crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}
       actions={<>
         <More brief={brief} onTarget={async (target) => set({ ...brief, target: (await api.patch<BriefFull>(`/briefs/${id}`, { target })).target })} onDelete={() => void remove()} />

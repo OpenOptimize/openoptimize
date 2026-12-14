@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Brief, Result } from '@openoptimize/scorer'
 import { ArrowLeft } from 'lucide-react'
+import { ApiError } from '@/lib/api'
 import { pct, pts, termHint } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTicker } from '@/score/useScore'
@@ -11,11 +12,32 @@ const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || 
 
 /** The score, what to do next and every term, each one click from its working. */
 export type PagesControl = { error: string; rebuild: (urls: string[]) => Promise<void> }
+/** `added` is the terms the person typed in. `set` sends the full state: the terms left out and the terms added. */
+export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void> }
 
-export function BriefPanel({ brief, result, target, footer, pages }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode; pages?: PagesControl }) {
+export function BriefPanel({ brief, result, target, footer, pages, edit }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl }) {
   const [open, setOpen] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'todo'>('all')
   const shown = useTicker(result?.score ?? 0)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState('')
+  const [adding, setAdding] = useState('')
+  const off = (brief.off ?? []).map((t) => t.term)
+
+  const change = async (nextOff: string[], nextAdded: string[]) => {
+    if (!edit || busy) return
+    setBusy(true)
+    setFailed('')
+    try {
+      await edit.set(nextOff, nextAdded)
+      setOpen(null)
+      setAdding('')
+    } catch (err) {
+      setFailed(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const terms = useMemo<ScoredTerm[]>(() => {
     if (!result) return []
@@ -47,6 +69,13 @@ export function BriefPanel({ brief, result, target, footer, pages }: { brief: Br
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            {term && edit && (
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                <button className="btn" disabled={busy} onClick={() => void change([...off, term.term], edit.added)}>Leave this term out</button>
+                {edit.added.includes(term.term) && <button className="btn" disabled={busy} title="Rebuilds the brief without it" onClick={() => void change(off, edit.added.filter((a) => a !== term.term))}>Remove added term</button>}
+                {failed && <span className="text-[12.5px] text-over" role="alert">{failed}</span>}
+              </div>
+            )}
             {term ? <TermEvidence brief={brief} term={term} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
@@ -124,6 +153,27 @@ export function BriefPanel({ brief, result, target, footer, pages }: { brief: Br
               )
             })}
             </TooltipProvider>
+            {edit && (
+              <>
+                {brief.off && brief.off.length > 0 && (
+                  <section className="mt-4">
+                    <h3 className="flex items-baseline justify-between text-[12.5px] font-medium">Left out<span className="font-normal text-muted-foreground">not scored</span></h3>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {brief.off.map((t) => (
+                        <button key={t.id} className="tag" disabled={busy} title="Use this term again" aria-label={`${t.term}. Left out. Use this term again.`} onClick={() => void change(off.filter((o) => o !== t.term), edit.added)}>{t.term}<b>+</b></button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                <form className="mt-5" onSubmit={(e) => { e.preventDefault(); if (adding.trim()) void change(off, [...edit.added, adding]) }}>
+                  <div className="box flex items-center gap-2 px-3 py-1.5">
+                    <input aria-label="Add a term" aria-describedby="add-term-hint" value={adding} maxLength={120} onChange={(e) => setAdding(e.target.value)} placeholder="Add a term" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
+                    <button className="btn h-7! px-2.5! text-[12.5px]" disabled={busy || !adding.trim()}>Add</button>
+                  </div>
+                  <p id="add-term-hint" className="mt-1.5 text-[12.5px] text-muted-foreground">{failed && !open ? <span className="text-over" role="alert">{failed}</span> : 'Adding a term rebuilds the brief from the same pages. No new search.'}</p>
+                </form>
+              </>
+            )}
             {footer}
           </div>
         </>

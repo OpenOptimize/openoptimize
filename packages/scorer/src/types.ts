@@ -73,6 +73,8 @@ export type Brief = {
   questions: string[]
   /** The "also cover" keywords the brief was built with. Evidence only. */
   also?: string[]
+  /** Terms the person left out, each with its place in the full list. Never scored. */
+  off?: (Term & { at: number })[]
 }
 
 export type BlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'other'

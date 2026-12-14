@@ -83,7 +83,7 @@ class SignInAttempt(models.Model):
     """A recent sign-in attempt that has not been followed by a success.
 
     Counted per email and per address to slow down password guessing (see
-    docs/decisions/0013). Rows are short-lived and belong to no workspace: they are
+    docs/decisions/0014). Rows are short-lived and belong to no workspace: they are
     written before anyone is signed in.
     """
 

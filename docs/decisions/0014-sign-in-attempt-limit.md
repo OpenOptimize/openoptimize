@@ -1,4 +1,4 @@
-# 0013: Limiting repeated sign-in attempts
+# 0014: Limiting repeated sign-in attempts
 
 **Status:** accepted (2026-12-14)
 
