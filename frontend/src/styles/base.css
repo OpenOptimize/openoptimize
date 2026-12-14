@@ -11,6 +11,8 @@
 .prose-draft li + li { margin-top: 0.3em; }
 .prose-draft li::marker { color: var(--muted-foreground); }
 .prose-draft blockquote { border-left: 2px solid var(--border); padding-left: 1em; color: var(--muted-foreground); }
+.prose-draft img { display: block; max-width: 100%; height: auto; border-radius: var(--radius); }
+.prose-draft img.ProseMirror-selectednode { outline: 2px solid var(--ring); outline-offset: 2px; }
 .prose-draft p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted-foreground); float: left; height: 0; pointer-events: none; }
 .prose-draft ::selection { background: var(--selection, color-mix(in oklab, var(--primary) 22%, transparent)); }
 

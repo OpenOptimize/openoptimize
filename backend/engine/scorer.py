@@ -46,6 +46,11 @@ def count(terms: list[dict], docs: list[list[dict]]) -> tuple[list[list[int]], l
     return out["counts"], out["words"]
 
 
+def shapes(docs: list[list[dict]]) -> list[dict[str, int]]:
+    """Subheadings, paragraphs and images in each document, as the scorer counts them in a draft."""
+    return call({"op": "shape", "docs": docs})
+
+
 def score_blocks(brief: dict, blocks: list[dict]) -> dict:
     return call({"op": "score", "brief": brief, "blocks": blocks})
 

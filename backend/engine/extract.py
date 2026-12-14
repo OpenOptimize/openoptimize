@@ -9,7 +9,9 @@ import trafilatura
 from lxml import etree
 from lxml import html as lxml_html
 
-Block = dict[str, str]  # {"type": "h1" | "h2" | "h3" | "p" | "li" | "quote" | "other", "text": ...}
+# {"type": "h1" | "h2" | "h3" | "p" | "li" | "quote" | "other" | "image", "text": ...}
+# An image block has no text: it is there to be counted.
+Block = dict[str, str]
 
 _SPACE = re.compile(r"\s+")
 _WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)?", re.UNICODE)
@@ -46,18 +48,44 @@ def _html_title(doc_html: str) -> tuple[str, str]:
     )
 
 
-def extract(doc_html: str, url: str | None = None) -> Page:
-    xml = trafilatura.extract(
+def _main_xml(doc_html: str, url: str | None, images: bool) -> str | None:
+    return trafilatura.extract(
         doc_html,
         url=url,
         output_format="xml",
         include_comments=False,
         include_tables=True,
         include_links=False,
-        include_images=False,
+        include_images=images,
         favor_recall=True,
         deduplicate=True,
     )
+
+
+def _images(doc_html: str, url: str | None) -> int:
+    """Images in the main content, each address once.
+
+    A second pass of its own: asking the extractor for images also changes
+    which text it keeps on some pages, and the text must not move.
+    """
+    xml = _main_xml(doc_html, url, images=True)
+    if not xml:
+        return 0
+    main = etree.fromstring(xml.encode("utf-8")).find("main")
+    if main is None:
+        return 0
+    seen: set[str] = set()
+    count = 0
+    for el in main.iter("graphic"):
+        src = (el.get("src") or "").strip()
+        if src and src not in seen:
+            seen.add(src)
+            count += 1
+    return count
+
+
+def extract(doc_html: str, url: str | None = None) -> Page:
+    xml = _main_xml(doc_html, url, images=False)
     h1, title_tag = _html_title(doc_html)
     if not xml:
         return Page(title=h1 or title_tag)
@@ -93,4 +121,6 @@ def extract(doc_html: str, url: str | None = None) -> Page:
                 blocks.append({"type": "other", "text": text})
     if title:
         blocks.insert(0, {"type": "h1", "text": title})
+    # Where an image sat among the text is not known, and does not matter to a count.
+    blocks += [{"type": "image", "text": ""}] * _images(doc_html, url)
     return Page(title=title, blocks=blocks)
