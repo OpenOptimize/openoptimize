@@ -1,0 +1,215 @@
+import { useState, type FormEvent } from 'react'
+import { Check, Copy, UserPlus } from 'lucide-react'
+import { Head, Notice } from '@/components/Head'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { api, ApiError } from '@/lib/api'
+import { ago, initials } from '@/lib/format'
+import type { MadeLink, People as PeopleData, Person, Role } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
+
+const primary = 'flex h-8 items-center gap-2 rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
+
+function until(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+}
+
+/** A link shown once, ready to copy and send by whatever means the owner likes. */
+function OneTimeLink({ url, expires, what }: { url: string; expires: string; what: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    await navigator.clipboard.writeText(url)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1800)
+  }
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center gap-2">
+        <Input readOnly value={url} aria-label={what} onFocus={(e) => e.currentTarget.select()} className="h-9 font-mono text-[12.5px]" />
+        <button type="button" className="btn" onClick={() => void copy()}>{copied ? <><Check className="size-4 text-good" />Copied</> : <><Copy className="size-4" />Copy</>}</button>
+      </div>
+      <p className="text-[12.5px] text-muted-foreground">Works once, until {until(expires)}. Send it yourself: OpenOptimize does not send email. You will not see this link again.</p>
+    </div>
+  )
+}
+
+function RolePicker({ value, onChange, disabled }: { value: Role; onChange: (r: Role) => void; disabled?: boolean }) {
+  return (
+    <div className="seg">
+      <button type="button" disabled={disabled} aria-pressed={value === 'member'} onClick={() => onChange('member')}>Member</button>
+      <button type="button" disabled={disabled} aria-pressed={value === 'owner'} onClick={() => onChange('owner')}>Owner</button>
+    </div>
+  )
+}
+
+function InviteDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenChange: (o: boolean) => void; onMade: () => void }) {
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<Role>('member')
+  const [made, setMade] = useState<MadeLink | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const reset = (o: boolean) => {
+    if (!o) { setEmail(''); setRole('member'); setMade(null); setError('') }
+    onOpenChange(o)
+  }
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      setMade(await api.post<MadeLink>('/invites', { email, role }))
+      onMade()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={reset}>
+      <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle className="text-[16px] font-semibold">Invite someone</DialogTitle>
+          <DialogDescription className="text-[13.5px]">You get a link to send them. Opening it lets them choose a name and password and join this workspace.</DialogDescription>
+        </DialogHeader>
+        {made ? (
+          <>
+            <OneTimeLink url={`${window.location.origin}/invite/${made.token}`} expires={made.expires} what="Invite link" />
+            <button type="button" className="btn ml-auto" onClick={() => reset(false)}>Done</button>
+          </>
+        ) : (
+          <form onSubmit={(e) => void submit(e)} className="grid gap-3">
+            <label className="grid gap-1.5">
+              <span className="font-medium">Email</span>
+              <Input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} className="h-9" />
+            </label>
+            <div className="flex items-center gap-3">
+              <RolePicker value={role} onChange={setRole} />
+              <button disabled={busy} className={`ml-auto ${primary}`}>Make invite link</button>
+            </div>
+            <p className="text-[12.5px] text-muted-foreground">{role === 'owner' ? 'Owners can also invite, remove and change roles.' : 'Members can do everything except manage people.'}</p>
+            {error && <Notice tone="over">{error}</Notice>}
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ResetDialog({ person, onClose }: { person: Person | null; onClose: () => void }) {
+  const [made, setMade] = useState<MadeLink | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const close = () => { setMade(null); setError(''); onClose() }
+  const make = async () => {
+    if (!person) return
+    setBusy(true)
+    setError('')
+    try {
+      setMade(await api.post<MadeLink>(`/people/${person.id}/reset-link`))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+    }
+    setBusy(false)
+  }
+  return (
+    <Dialog open={person !== null} onOpenChange={(o) => { if (!o) close() }}>
+      <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle className="text-[16px] font-semibold">Reset {person?.name || person?.email}'s password</DialogTitle>
+          <DialogDescription className="text-[13.5px]">Make a link that lets them set a new password. Their current password keeps working until they use it.</DialogDescription>
+        </DialogHeader>
+        {made ? <OneTimeLink url={`${window.location.origin}/reset/${made.token}`} expires={made.expires} what="Reset link" />
+          : <button type="button" disabled={busy} className={`ml-auto ${primary}`} onClick={() => void make()}>Make reset link</button>}
+        {error && <Notice tone="over">{error}</Notice>}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function People() {
+  const { data, error, loading, reload } = useLoad(() => api.get<PeopleData>('/people'), [])
+  const [inviting, setInviting] = useState(false)
+  const [resetting, setResetting] = useState<Person | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
+  const [problem, setProblem] = useState('')
+  const manage = data?.can_manage ?? false
+
+  const act = async (work: () => Promise<unknown>) => {
+    setProblem('')
+    try {
+      await work()
+    } catch (err) {
+      setProblem(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+    }
+    await reload()
+  }
+
+  return (
+    <div className="card flex h-full flex-col overflow-hidden">
+      <Head title="People" sub={manage ? 'Everyone in this workspace. Owners manage people; members do everything else.' : 'Everyone in this workspace. Ask an owner to invite someone or change a role.'}>
+        {manage && <button className={primary} onClick={() => setInviting(true)}><UserPlus className="size-4" />Invite</button>}
+      </Head>
+      {(error || problem) && <div className="mx-6 mb-3"><Notice tone="over">{problem || error?.message}</Notice></div>}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
+          <span className="flex-1">Person</span><span className="w-[170px]">Role</span><span className="w-[120px]">Joined</span>{manage && <span className="w-[230px]" />}
+        </div>
+        {data?.members.map((p) => {
+          const me = p.id === data.me
+          return (
+            <div key={p.id} className="flex h-14 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
+              <span className="flex min-w-0 flex-1 items-center gap-3">
+                <span className="grid size-8 flex-none place-items-center rounded-full bg-accent text-[12px] font-semibold">{initials(p.name || p.email)}</span>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{p.name || p.email}{me && <span className="font-normal text-muted-foreground"> (you)</span>}</span>
+                  <span className="block truncate text-[12.5px] text-muted-foreground">{p.email}</span>
+                </span>
+              </span>
+              <span className="w-[170px]">
+                {manage ? <RolePicker value={p.role} onChange={(role) => { if (role !== p.role) void act(() => api.patch(`/people/${p.id}`, { role })) }} />
+                  : <span className="tag">{p.role === 'owner' ? 'Owner' : 'Member'}</span>}
+              </span>
+              <span className="w-[120px] text-muted-foreground">{ago(p.joined)}</span>
+              {manage && (
+                <span className="flex w-[230px] items-center justify-end gap-1.5">
+                  {!me && (removing === p.id ? (
+                    <>
+                      <button className="btn" onClick={() => setRemoving(null)}>Keep</button>
+                      <button className="btn text-(--over-fg)" onClick={() => { setRemoving(null); void act(() => api.delete(`/people/${p.id}`)) }}>Remove {p.name || 'them'}</button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="btn" onClick={() => setResetting(p)}>Reset password</button>
+                      <button className="btn" onClick={() => setRemoving(p.id)}>Remove</button>
+                    </>
+                  ))}
+                </span>
+              )}
+            </div>
+          )
+        })}
+
+        {manage && data && data.invites.length > 0 && (
+          <>
+            <div className="mt-6 flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
+              <span className="flex-1">Invited, not joined yet</span><span className="w-[170px]">Role</span><span className="w-[120px]">Link works until</span><span className="w-[230px]" />
+            </div>
+            {data.invites.map((i) => (
+              <div key={i.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
+                <span className="min-w-0 flex-1 truncate">{i.email}</span>
+                <span className="w-[170px]"><span className="tag">{i.role === 'owner' ? 'Owner' : 'Member'}</span></span>
+                <span className="w-[120px] text-muted-foreground">{until(i.expires)}</span>
+                <span className="flex w-[230px] justify-end"><button className="btn" onClick={() => void act(() => api.delete(`/invites/${i.id}`))}>Cancel invite</button></span>
+              </div>
+            ))}
+          </>
+        )}
+        {!loading && !data && !error && <p className="px-6 py-16 text-center text-muted-foreground">Loading…</p>}
+      </div>
+      {manage && <InviteDialog open={inviting} onOpenChange={setInviting} onMade={() => void reload()} />}
+      {manage && <ResetDialog person={resetting} onClose={() => setResetting(null)} />}
+    </div>
+  )
+}

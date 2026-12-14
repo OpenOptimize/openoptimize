@@ -1,0 +1,486 @@
+"""People in a workspace, and each person's own account. See docs/decisions/0020.
+
+Owners invite, change roles, remove people and make reset links. Everyone can change
+their own name and password. Invite and reset links are opened before anyone is
+signed in, so those routes are limited like sign-in and say the same thing for a
+link that never existed as for one that has run out.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from django.conf import settings
+from django.contrib.auth import authenticate, login, password_validation, update_session_auth_hash
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
+from django.http import HttpRequest
+from django.utils import timezone
+from ninja import Router, Schema, Status
+from ninja.errors import HttpError
+from ninja.security import django_auth
+from ninja.utils import check_csrf
+from pydantic import Field
+
+from . import throttle
+from .models import (
+    Invite,
+    Membership,
+    ResetLink,
+    User,
+    Workspace,
+    hash_link_token,
+    new_link_token,
+    workspace_for,
+)
+
+people = Router(auth=django_auth)
+links = Router()
+
+GONE = "This link has expired or has already been used. Ask an owner for a new one."
+
+
+# --- shapes -----------------------------------------------------------------
+
+
+class PersonOut(Schema):
+    id: UUID
+    email: str
+    name: str
+    role: str
+    joined: datetime
+
+
+class InviteOut(Schema):
+    id: UUID
+    email: str
+    role: str
+    created: datetime
+    expires: datetime
+
+
+class PeopleOut(Schema):
+    can_manage: bool
+    me: UUID
+    members: list[PersonOut]
+    invites: list[InviteOut]
+
+
+class InviteIn(Schema):
+    email: str = Field(max_length=254)
+    role: str = Membership.Role.MEMBER
+
+
+class MadeLinkOut(Schema):
+    """A new link. The token is shown this once; only its hash is kept."""
+
+    token: str
+    expires: datetime
+
+
+class MadeInviteOut(MadeLinkOut):
+    invite: InviteOut
+
+
+class RoleIn(Schema):
+    role: str
+
+
+class NameIn(Schema):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class PasswordIn(Schema):
+    current: str = Field(max_length=200)
+    new: str = Field(min_length=1, max_length=200)
+
+
+class UserOut(Schema):
+    id: UUID
+    email: str
+    name: str
+
+
+class WorkspaceOut(Schema):
+    id: UUID
+    name: str
+
+
+class SessionOut(Schema):
+    setup_needed: bool
+    user: UserOut | None = None
+    workspace: WorkspaceOut | None = None
+
+
+class InvitePreview(Schema):
+    email: str
+    workspace: str
+
+
+class ResetPreview(Schema):
+    email: str
+
+
+class JoinIn(Schema):
+    name: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class NewPasswordIn(Schema):
+    password: str = Field(min_length=1, max_length=200)
+
+
+# --- helpers ----------------------------------------------------------------
+
+
+def _membership(request: HttpRequest) -> tuple[Workspace, Membership]:
+    workspace = workspace_for(request.user)
+    if workspace is None:
+        raise HttpError(403, "This account has no workspace")
+    membership = Membership.objects.get(user=request.user, organisation_id=workspace.organisation_id)
+    return workspace, membership
+
+
+def _owner(request: HttpRequest) -> Workspace:
+    workspace, membership = _membership(request)
+    if membership.role != Membership.Role.OWNER:
+        raise HttpError(403, "Only an owner can do that")
+    return workspace
+
+
+def _lock_members(workspace: Workspace) -> list[Membership]:
+    """Hold every membership of the workspace's organisation until the transaction ends,
+    so two owners demoting each other at once cannot leave nobody in charge."""
+    return list(
+        Membership.objects.select_for_update()
+        .filter(organisation_id=workspace.organisation_id)
+        .order_by("id")
+    )
+
+
+def _check_password(password: str, user: User | None = None) -> None:
+    try:
+        password_validation.validate_password(password, user)
+    except ValidationError as e:
+        raise HttpError(400, " ".join(e.messages)) from e
+
+
+def _require_csrf(request: HttpRequest) -> None:
+    # These routes sign someone in, so there is no session for the usual check yet.
+    if check_csrf(request, lambda: None):
+        raise HttpError(403, "The page is out of date. Reload and try again.")
+
+
+def _limited(request: HttpRequest, token: str) -> throttle.Attempt:
+    """Count a try at a link against the same per-address limit as sign-in."""
+    try:
+        return throttle.begin(request, "link:" + token)
+    except throttle.TooManyAttempts as e:
+        unit = "minute" if e.minutes == 1 else "minutes"
+        raise HttpError(429, f"Too many tries. Try again in {e.minutes} {unit}.") from e
+
+
+def _invite_out(invite: Invite) -> dict:
+    return {
+        "id": invite.id,
+        "email": invite.email,
+        "role": invite.role,
+        "created": invite.created,
+        "expires": invite.expires,
+    }
+
+
+def _live_invite(token: str, lock: bool = False) -> Invite:
+    rows = Invite.objects.select_related("workspace")
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    invite = rows.filter(
+        token_hash=hash_link_token(token),
+        accepted__isnull=True,
+        revoked__isnull=True,
+        expires__gt=timezone.now(),
+    ).first()
+    if invite is None:
+        raise HttpError(404, GONE)
+    return invite
+
+
+def _live_reset(token: str, lock: bool = False) -> ResetLink:
+    rows = ResetLink.objects.select_related("user", "workspace")
+    if lock:
+        rows = rows.select_for_update(of=("self",))
+    link = rows.filter(
+        token_hash=hash_link_token(token), used__isnull=True, expires__gt=timezone.now()
+    ).first()
+    # A person removed since the link was made must not get back in through it.
+    if (
+        link is None
+        or not link.user.is_active
+        or not Membership.objects.filter(
+            user=link.user, organisation_id=link.workspace.organisation_id
+        ).exists()
+    ):
+        raise HttpError(404, GONE)
+    return link
+
+
+def make_reset_link(user: User, workspace: Workspace, created_by: User | None) -> tuple[str, ResetLink]:
+    """A new reset link for this person. Any older unused one stops working."""
+    token, token_hash = new_link_token()
+    now = timezone.now()
+    with transaction.atomic():
+        ResetLink.objects.filter(user=user, used__isnull=True).update(used=now)
+        link = ResetLink.objects.create(
+            workspace=workspace,
+            user=user,
+            token_hash=token_hash,
+            created_by=created_by,
+            expires=now + timedelta(hours=settings.RESET_LINK_HOURS),
+        )
+    return token, link
+
+
+# --- people (owners manage, everyone can look) ------------------------------
+
+
+@people.get("/people", response=PeopleOut)
+def list_people(request: HttpRequest):
+    workspace, mine = _membership(request)
+    members = (
+        Membership.objects.filter(organisation_id=workspace.organisation_id, user__is_active=True)
+        .select_related("user")
+        .order_by("created")
+    )
+    is_owner = mine.role == Membership.Role.OWNER
+    invites = (
+        Invite.objects.filter(
+            workspace=workspace, accepted__isnull=True, revoked__isnull=True, expires__gt=timezone.now()
+        )
+        if is_owner
+        else Invite.objects.none()
+    )
+    return {
+        "can_manage": is_owner,
+        "me": request.user.id,
+        "members": [
+            {"id": m.user.id, "email": m.user.email, "name": m.user.name, "role": m.role, "joined": m.created}
+            for m in members
+        ],
+        "invites": [_invite_out(i) for i in invites],
+    }
+
+
+@people.post("/invites", response={201: MadeInviteOut})
+def create_invite(request: HttpRequest, payload: InviteIn):
+    workspace = _owner(request)
+    email = payload.email.strip().lower()
+    try:
+        validate_email(email)
+    except ValidationError as e:
+        raise HttpError(400, "Enter a valid email address") from e
+    if payload.role not in Membership.Role.values:
+        raise HttpError(400, "Choose owner or member")
+    if Membership.objects.filter(
+        organisation_id=workspace.organisation_id, user__email=email, user__is_active=True
+    ).exists():
+        raise HttpError(409, "That person is already in this workspace")
+    token, token_hash = new_link_token()
+    now = timezone.now()
+    with transaction.atomic():
+        # One live link per email: asking again replaces the old one.
+        Invite.objects.filter(
+            workspace=workspace, email=email, accepted__isnull=True, revoked__isnull=True
+        ).update(revoked=now)
+        invite = Invite.objects.create(
+            workspace=workspace,
+            email=email,
+            role=payload.role,
+            token_hash=token_hash,
+            created_by=request.user,
+            expires=now + timedelta(days=settings.INVITE_DAYS),
+        )
+    return Status(201, {"token": token, "expires": invite.expires, "invite": _invite_out(invite)})
+
+
+@people.delete("/invites/{invite_id}", response={204: None})
+def revoke_invite(request: HttpRequest, invite_id: UUID):
+    workspace = _owner(request)
+    changed = Invite.objects.filter(
+        workspace=workspace, id=invite_id, accepted__isnull=True, revoked__isnull=True
+    ).update(revoked=timezone.now())
+    if not changed:
+        raise HttpError(404, "Invite not found")
+    return Status(204, None)
+
+
+@people.patch("/people/{user_id}", response=PersonOut)
+def change_role(request: HttpRequest, user_id: UUID, payload: RoleIn):
+    workspace = _owner(request)
+    if payload.role not in Membership.Role.values:
+        raise HttpError(400, "Choose owner or member")
+    with transaction.atomic():
+        members = _lock_members(workspace)
+        target = next((m for m in members if m.user_id == user_id and m.user.is_active), None)
+        if target is None:
+            raise HttpError(404, "Person not found")
+        owners = [m for m in members if m.role == Membership.Role.OWNER and m.user.is_active]
+        if payload.role == Membership.Role.MEMBER and owners == [target]:
+            raise HttpError(409, "A workspace needs at least one owner. Make someone else an owner first.")
+        target.role = payload.role
+        target.save(update_fields=["role"])
+    return {
+        "id": target.user.id,
+        "email": target.user.email,
+        "name": target.user.name,
+        "role": target.role,
+        "joined": target.created,
+    }
+
+
+@people.delete("/people/{user_id}", response={204: None})
+def remove_person(request: HttpRequest, user_id: UUID):
+    """Take someone out of the workspace. Their sessions end at once."""
+    workspace = _owner(request)
+    if user_id == request.user.id:
+        raise HttpError(409, "You cannot remove yourself. Ask another owner to do it.")
+    with transaction.atomic():
+        members = _lock_members(workspace)
+        target = next((m for m in members if m.user_id == user_id and m.user.is_active), None)
+        if target is None:
+            raise HttpError(404, "Person not found")
+        owners = [m for m in members if m.role == Membership.Role.OWNER and m.user.is_active]
+        if owners == [target]:
+            raise HttpError(409, "A workspace needs at least one owner")
+        user = target.user
+        target.delete()
+        ResetLink.objects.filter(user=user, used__isnull=True).update(used=timezone.now())
+        if not user.memberships.exists():
+            # A signed-in session belongs to an active account, so this ends every
+            # session they have. The row stays so their briefs keep an author.
+            user.is_active = False
+            user.set_unusable_password()
+            user.save(update_fields=["is_active", "password"])
+    return Status(204, None)
+
+
+@people.post("/people/{user_id}/reset-link", response={201: MadeLinkOut})
+def create_reset_link(request: HttpRequest, user_id: UUID):
+    workspace = _owner(request)
+    if user_id == request.user.id:
+        raise HttpError(409, "Change your own password from your account")
+    target = (
+        Membership.objects.filter(
+            organisation_id=workspace.organisation_id, user_id=user_id, user__is_active=True
+        )
+        .select_related("user")
+        .first()
+    )
+    if target is None:
+        raise HttpError(404, "Person not found")
+    token, link = make_reset_link(target.user, workspace, request.user)
+    return Status(201, {"token": token, "expires": link.expires})
+
+
+# --- your own account -------------------------------------------------------
+
+
+@people.patch("/account", response=UserOut)
+def change_name(request: HttpRequest, payload: NameIn):
+    user = request.user
+    user.name = payload.name.strip()
+    if not user.name:
+        raise HttpError(400, "Enter your name")
+    user.save(update_fields=["name"])
+    return user
+
+
+@people.post("/account/password", response={204: None})
+def change_password(request: HttpRequest, payload: PasswordIn):
+    """Needs the current password. Every other session of this person ends."""
+    user = request.user
+    try:
+        attempt = throttle.begin(request, user.email)
+    except throttle.TooManyAttempts as e:
+        raise HttpError(429, e.message) from e
+    if authenticate(request, username=user.email, password=payload.current) is None:
+        raise HttpError(400, "Your current password is not right")
+    attempt.succeeded()
+    _check_password(payload.new, user)
+    user.set_password(payload.new)
+    user.save(update_fields=["password"])
+    # Sessions are tied to the password hash; this one is moved to the new hash.
+    update_session_auth_hash(request, user)
+    return Status(204, None)
+
+
+# --- links opened before signing in -----------------------------------------
+
+
+@links.get("/invite/{token}", response=InvitePreview)
+def preview_invite(request: HttpRequest, token: str):
+    attempt = _limited(request, token)
+    invite = _live_invite(token)
+    attempt.succeeded()
+    return {"email": invite.email, "workspace": invite.workspace.name}
+
+
+@links.post("/invite/{token}", response=SessionOut)
+def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
+    _require_csrf(request)
+    attempt = _limited(request, token)
+    invite = _live_invite(token)
+    attempt.succeeded()
+    name = payload.name.strip()
+    if not name:
+        raise HttpError(400, "Enter your name")
+    _check_password(payload.password, User(email=invite.email, name=name))
+    with transaction.atomic():
+        # Again, locked: two tabs accepting at once must not both get in.
+        invite = _live_invite(token, lock=True)
+        user = User.objects.filter(email=invite.email).first()
+        if user is not None and user.is_active:
+            raise HttpError(
+                409, "This email already has an account. Ask the owner to invite a different email."
+            )
+        if user is None:
+            user = User(email=invite.email)
+        user.name = name
+        user.set_password(payload.password)
+        user.is_active = True
+        user.save()
+        Membership.objects.create(
+            user=user, organisation_id=invite.workspace.organisation_id, role=invite.role
+        )
+        invite.accepted = timezone.now()
+        invite.save(update_fields=["accepted"])
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}
+
+
+@links.get("/reset/{token}", response=ResetPreview)
+def preview_reset(request: HttpRequest, token: str):
+    attempt = _limited(request, token)
+    link = _live_reset(token)
+    attempt.succeeded()
+    return {"email": link.user.email}
+
+
+@links.post("/reset/{token}", response=SessionOut)
+def use_reset_link(request: HttpRequest, token: str, payload: NewPasswordIn):
+    """Set a new password. Every session the person had ends; this one starts fresh."""
+    _require_csrf(request)
+    attempt = _limited(request, token)
+    link = _live_reset(token)
+    attempt.succeeded()
+    _check_password(payload.password, link.user)
+    with transaction.atomic():
+        link = _live_reset(token, lock=True)
+        user = link.user
+        user.set_password(payload.password)
+        user.save(update_fields=["password"])
+        link.used = timezone.now()
+        link.save(update_fields=["used"])
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}

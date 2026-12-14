@@ -132,6 +132,9 @@ X_FRAME_OPTIONS = "DENY"
 SIGN_IN_WINDOW_MINUTES = 15
 SIGN_IN_ATTEMPTS_PER_EMAIL = 5
 SIGN_IN_ATTEMPTS_PER_ADDRESS = 20
+# How long an invite link and a password reset link work, unused (docs/decisions/0020).
+INVITE_DAYS = 7
+RESET_LINK_HOURS = 24
 # Reverse proxies of your own in front of the app. 0 means none: the address is the
 # one that connected, and X-Forwarded-For is ignored because anyone can send it.
 TRUSTED_PROXIES = max(0, int(os.environ.get("OPENOPTIMIZE_TRUSTED_PROXIES") or 0))

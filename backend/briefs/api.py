@@ -22,6 +22,7 @@ from ninja.security import django_auth
 from ninja.utils import check_csrf
 from pydantic import Field
 
+from accounts import api as people_api
 from accounts import throttle
 from accounts.models import Membership, Organisation, User, Workspace, workspace_for
 from engine import BUILDER_VERSION, scorer
@@ -595,3 +596,5 @@ def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
 
 api.add_router("", private)
 api.add_router("/shared", shared)
+api.add_router("", people_api.people)
+api.add_router("/access", people_api.links)
