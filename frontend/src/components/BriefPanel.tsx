@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Brief, Result } from '@openoptimize/scorer'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { pct, pts, termHint } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -17,8 +17,19 @@ export type PagesControl = { error: string; rebuild: (urls: string[]) => Promise
 /** `added` is the terms the person typed in. `set` sends the full state: the terms left out and the terms added. */
 export type TermsControl = { added: string[]; set: (off: string[], added: string[]) => Promise<void> }
 
-export function BriefPanel({ brief, result, target, footer, pages, edit, addHeading }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading }) {
+/** Shows a term's uses in the draft and steps through them; `null` stops. Says which use is current. */
+export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
+
+export function BriefPanel({ brief, result, target, footer, pages, edit, addHeading, showTerm }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm }) {
   const [open, setOpen] = useState<string | null>(null)
+  const [place, setPlace] = useState({ at: 0, of: 0 })
+  // Opening a term shows where it is used in the draft; leaving it clears the marks.
+  const openTerm = brief.terms.some((t) => t.id === open) ? open : null
+  useEffect(() => {
+    if (!showTerm || !openTerm) return
+    setPlace(showTerm(openTerm, 0))
+    return () => { showTerm(null, 0) }
+  }, [showTerm, openTerm])
   const [filter, setFilter] = useState<'all' | 'todo'>('all')
   const shown = useTicker(result?.score ?? 0)
   const [busy, setBusy] = useState(false)
@@ -72,6 +83,13 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            {term && showTerm && (
+              <div className="mb-4 flex h-9 items-center gap-1 rounded-[10px] bg-muted pr-1 pl-3.5">
+                <span role="status">{term.count === 0 ? 'Not in your draft yet' : `Use ${Math.min(Math.max(place.at, 1), term.count)} of ${term.count} in your draft`}</span>
+                <button className="tool ml-auto" aria-label="Previous use" title="Previous use" disabled={term.count < 2} onClick={() => setPlace(showTerm(term.id, -1))}><ChevronUp className="size-4" /></button>
+                <button className="tool" aria-label="Next use" title="Next use" disabled={term.count < 2} onClick={() => setPlace(showTerm(term.id, 1))}><ChevronDown className="size-4" /></button>
+              </div>
+            )}
             {term && edit && (
               <div className="mb-4 flex flex-wrap items-center gap-2">
                 <button className="btn" disabled={busy} onClick={() => void change([...off, term.term], edit.added)}>Leave this term out</button>

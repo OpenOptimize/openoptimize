@@ -21,26 +21,85 @@ export function stem(word: string): string {
   return word
 }
 
-/** Lower-case, strip accents and apostrophes, split on anything not a letter or digit. */
-export function tokenize(text: string): string[] {
+const fold = (text: string): string => text.normalize('NFKD').replace(MARKS, '').replace(APOSTROPHES, '').toLowerCase()
+
+/** Split folded text into tokens. With `at`, also note where each token starts and ends in it. */
+function scan(s: string, at?: number[]): string[] {
   const out: string[] = []
-  const s = text.normalize('NFKD').replace(MARKS, '').replace(APOSTROPHES, '').toLowerCase()
   let word = ''
+  let start = 0
+  let i = 0
   const flush = () => {
-    if (word) out.push(stem(word))
+    if (word) {
+      out.push(stem(word))
+      at?.push(start, i)
+    }
     word = ''
   }
   for (const ch of s) {
     const c = ch.charCodeAt(0)
     const alnum = (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c > 127
-    if (alnum && !BREAKERS.test(ch)) word += ch
-    else {
+    if (alnum && !BREAKERS.test(ch)) {
+      if (!word) start = i
+      word += ch
+    } else {
       flush()
-      if (BREAKERS.test(ch) && out.length > 0 && out[out.length - 1] !== BREAK) out.push(BREAK)
+      if (BREAKERS.test(ch) && out.length > 0 && out[out.length - 1] !== BREAK) {
+        out.push(BREAK)
+        at?.push(i, i)
+      }
     }
+    i += ch.length
   }
   flush()
   return out
+}
+
+/** Lower-case, strip accents and apostrophes, split on anything not a letter or digit. */
+export function tokenize(text: string): string[] {
+  return scan(fold(text))
+}
+
+/** Tokens with the place each one sits in the text as written. `at` holds a start and an end for every token. */
+export type Spans = { tokens: string[]; at: number[] | null }
+
+/**
+ * The same tokens as `tokenize`, plus where each sits in the original text,
+ * so a match can be shown in place. Folding can change a character's length
+ * (an accent comes off, an apostrophe goes), so positions are mapped back
+ * through each original character. If that map cannot be trusted the tokens
+ * still come back, without positions: a use may go unmarked, never miscounted.
+ */
+export function tokenizeSpans(text: string): Spans {
+  const s = fold(text)
+  const at: number[] = []
+  const tokens = scan(s, at)
+  if (s === text) return { tokens, at }
+  // For each folded character, where its original character starts and ends.
+  const from: number[] = []
+  const to: number[] = []
+  let o = 0
+  for (const ch of text) {
+    const c = ch.charCodeAt(0)
+    const n = c < 128 ? (c === 39 || c === 96 ? 0 : 1) : fold(ch).length
+    for (let k = 0; k < n; k++) {
+      from.push(o)
+      to.push(o + ch.length)
+    }
+    o += ch.length
+  }
+  if (from.length !== s.length) return { tokens, at: null }
+  for (let k = 0; k < at.length; k += 2) {
+    const a = at[k]!
+    const b = at[k + 1]!
+    if (b > a) {
+      at[k] = from[a]!
+      at[k + 1] = to[b - 1]!
+    } else {
+      at[k] = at[k + 1] = a < from.length ? from[a]! : o
+    }
+  }
+  return { tokens, at }
 }
 
 export function countWords(text: string): number {
