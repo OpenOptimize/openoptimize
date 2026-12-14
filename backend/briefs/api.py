@@ -13,6 +13,8 @@ from django.contrib.auth import authenticate, login, logout, password_validation
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import connection, transaction
+from django.db.models import Avg, Count, Exists, F, OuterRef, Q
+from django.db.models.functions import Greatest, Lower
 from django.http import HttpRequest
 from django.middleware.csrf import get_token
 from django.utils import timezone
@@ -102,6 +104,7 @@ class PagesIn(Schema):
 class BriefRow(Schema):
     id: UUID
     keyword: str
+    title: str
     country: str
     language: str
     device: str
@@ -140,7 +143,20 @@ class TermsIn(Schema):
 
 
 class BriefPatch(Schema):
-    target: int = Field(ge=1, le=100)
+    target: int | None = Field(default=None, ge=1, le=100)
+    # Blank clears the name, so the list shows the keyword again.
+    title: str | None = Field(default=None, max_length=120)
+
+
+class BriefPage(Schema):
+    items: list[BriefRow]
+    total: int
+    page: int
+    page_size: int
+    # Per state, for the current search. Ignores the state filter so the tabs can show them all.
+    counts: dict[str, int]
+    # Across the whole workspace, whatever the search or filter.
+    stats: dict[str, int | None]
 
 
 class DraftIn(Schema):
@@ -230,6 +246,7 @@ def _row(brief: Brief) -> dict:
     return {
         "id": brief.id,
         "keyword": brief.keyword,
+        "title": brief.title,
         "country": brief.country,
         "language": brief.language,
         "device": brief.device,
@@ -379,12 +396,85 @@ def meta(request: HttpRequest):
 # --- briefs -----------------------------------------------------------------
 
 
-@private.get("/briefs", response=list[BriefRow])
-def list_briefs(request: HttpRequest):
-    briefs = (
-        Brief.objects.in_workspace(_workspace(request)).select_related("draft").defer("data", "draft__doc")
+# What the list's state filter means. Queued and building are one state to the person.
+STATES = {
+    "building": [Brief.Status.QUEUED, Brief.Status.BUILDING],
+    "choosing": [Brief.Status.CHOOSING],
+    "ready": [Brief.Status.READY],
+    "failed": [Brief.Status.FAILED],
+}
+SORTS = {"updated", "created", "keyword", "score"}
+MAX_PAGE_SIZE = 200
+
+
+@private.get("/briefs", response=BriefPage)
+def list_briefs(
+    request: HttpRequest,
+    q: str = "",
+    state: str = "",
+    sort: str = "updated",
+    direction: str = "",
+    page: int = 1,
+    page_size: int = 50,
+):
+    if state and state not in STATES:
+        raise HttpError(400, "Unknown state")
+    if sort not in SORTS:
+        raise HttpError(400, "Unknown sort")
+    if direction not in {"", "asc", "desc"}:
+        raise HttpError(400, "Unknown direction")
+    page = max(page, 1)
+    page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
+
+    workspace = _workspace(request)
+    everything = Brief.objects.in_workspace(workspace)
+    searched = everything
+    term = " ".join(q.split())
+    if term:
+        searched = searched.filter(Q(keyword__icontains=term) | Q(title__icontains=term))
+    filtered = searched.filter(status__in=STATES[state]) if state else searched
+
+    # Names and dates read best A to Z and newest first; the person can flip either.
+    descending = (direction or ("asc" if sort == "keyword" else "desc")) == "desc"
+    key = {
+        "updated": Greatest("updated", "draft__updated"),
+        "created": F("created"),
+        "keyword": Lower("keyword"),
+        "score": F("draft__score"),
+    }[sort]
+    order = key.desc(nulls_last=True) if descending else key.asc(nulls_last=True)
+
+    total = filtered.count()
+    start = (page - 1) * page_size
+    rows = (
+        filtered.select_related("draft")
+        .prefetch_related("links")
+        .defer("data", "found", "draft__doc")
+        .order_by(order, "-created", "id")[start : start + page_size]
     )
-    return [_row(b) for b in briefs]
+
+    by_status = dict(searched.order_by().values_list("status").annotate(n=Count("id")))
+    counts = {"all": sum(by_status.values())}
+    for name, statuses in STATES.items():
+        counts[name] = sum(by_status.get(s, 0) for s in statuses)
+
+    shared = ShareLink.objects.in_workspace(workspace).filter(brief=OuterRef("pk"), revoked__isnull=True)
+    ready = everything.filter(status=Brief.Status.READY)
+    stats = everything.aggregate(
+        briefs=Count("id"),
+        at_target=Count("id", filter=Q(status=Brief.Status.READY, draft__score__gte=F("target"))),
+        with_writer=Count("id", filter=Q(Exists(shared))),
+    )
+    average = ready.filter(draft__score__isnull=False).aggregate(a=Avg("draft__score"))["a"]
+    stats["average_score"] = None if average is None else round(average)
+    return {
+        "items": [_row(b) for b in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "counts": counts,
+        "stats": stats,
+    }
 
 
 @private.post("/briefs", response={201: BriefOut})
@@ -425,9 +515,45 @@ def get_brief(request: HttpRequest, brief_id: UUID):
 @private.patch("/briefs/{brief_id}", response=BriefOut)
 def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
     brief = _brief(request, brief_id)
-    brief.target = payload.target
-    brief.save(update_fields=["target", "updated"])
+    fields = ["updated"]
+    if payload.target is not None:
+        brief.target = payload.target
+        fields.append("target")
+    if payload.title is not None:
+        brief.title = " ".join(payload.title.split())
+        fields.append("title")
+    brief.save(update_fields=fields)
     return _full(brief)
+
+
+@private.post("/briefs/{brief_id}/duplicate", response={201: BriefOut})
+def duplicate_brief(request: HttpRequest, brief_id: UUID):
+    """Copy a built brief with an empty draft. It never searches or fetches, so it costs nothing."""
+    source = _brief(request, brief_id)
+    if source.status != Brief.Status.READY or not source.data:
+        raise HttpError(409, "Only a finished brief can be duplicated")
+    with transaction.atomic():
+        copy = Brief.objects.create(
+            workspace=source.workspace,
+            keyword=source.keyword,
+            title=f"{source.title or source.keyword} (copy)"[:120],
+            country=source.country,
+            language=source.language,
+            device=source.device,
+            status=Brief.Status.READY,
+            data=source.data,
+            builder=source.builder,
+            also=source.also,
+            choose_pages=source.choose_pages,
+            found=source.found,
+            pages=source.pages,
+            terms_added=source.terms_added,
+            terms_off=source.terms_off,
+            target=source.target,
+            created_by=request.user,
+        )
+        Draft.objects.create(workspace=source.workspace, brief=copy)
+    return Status(201, _full(copy))
 
 
 @private.delete("/briefs/{brief_id}", response={204: None})

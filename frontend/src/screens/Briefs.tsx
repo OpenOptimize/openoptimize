@@ -1,66 +1,172 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { Plus } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Ring } from '@/components/Ring'
-import { api } from '@/lib/api'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { api, ApiError } from '@/lib/api'
 import { ago } from '@/lib/format'
-import { stageOf, stageTag, type Stage } from '@/lib/status'
-import type { BriefRow } from '@/lib/types'
+import { stageOf, stageTag } from '@/lib/status'
+import type { BriefFull, BriefPage, BriefRow, BriefSort, BriefState } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-const tabs = ['All', 'With writer', 'Draft', 'At target'] as const
-type Tab = (typeof tabs)[number]
+const PAGE_SIZE = 50
+const states: [BriefState | '', string][] = [['', 'All'], ['building', 'Building'], ['choosing', 'Choose pages'], ['ready', 'Ready'], ['failed', 'Failed']]
+const sorts: [BriefSort, string][] = [['updated', 'Last edited'], ['created', 'Created'], ['keyword', 'Keyword'], ['score', 'Score']]
 
-const inTab = (tab: Tab, stage: Stage) => tab === 'All' || stage === tab || (tab === 'Draft' && (stage === 'Building' || stage === 'Choose pages' || stage === 'Failed'))
+type Action = { kind: 'duplicate' | 'delete'; brief: BriefRow }
 
 export function Briefs() {
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const query = (params.get('q') ?? '').trim().toLowerCase()
-  const [tab, setTab] = useState<Tab>('All')
-  const [building, setBuilding] = useState(false)
-  const { data, error, loading } = useLoad(async () => {
-    const rows = await api.get<BriefRow[]>('/briefs')
-    setBuilding(rows.some((b) => stageOf(b) === 'Building'))
-    return rows
-  }, [], building ? 3000 : null)
+  const [params, setParams] = useSearchParams()
+  const q = (params.get('q') ?? '').trim()
+  const state = (states.find(([v]) => v === params.get('state'))?.[0] ?? '') as BriefState | ''
+  const sort = (sorts.find(([v]) => v === params.get('sort'))?.[0] ?? 'updated') as BriefSort
+  // Names read A to Z and everything else newest or highest first, unless the person flips it.
+  const defaultDir = sort === 'keyword' ? 'asc' : 'desc'
+  const dir = params.get('dir') === 'asc' || params.get('dir') === 'desc' ? params.get('dir')! : defaultDir
+  const page = Math.max(1, Number(params.get('page')) || 1)
 
-  const briefs = data ?? []
-  const rows = briefs.filter((b) => inTab(tab, stageOf(b)) && (!query || b.keyword.toLowerCase().includes(query)))
-  const scored = briefs.filter((b) => b.score !== null)
-  const stats = [
-    ['Briefs', briefs.length],
-    ['At target', briefs.filter((b) => stageOf(b) === 'At target').length],
-    ['With a writer', briefs.filter((b) => b.shared_with).length],
-    ['Average score', scored.length ? Math.round(scored.reduce((s, b) => s + (b.score ?? 0), 0) / scored.length) : '–'],
+  // Wait for a pause in typing so each keystroke does not search.
+  const [search, setSearch] = useState(q)
+  useEffect(() => {
+    const t = window.setTimeout(() => setSearch(q), 200)
+    return () => window.clearTimeout(t)
+  }, [q])
+
+  const [building, setBuilding] = useState(false)
+  const [action, setAction] = useState<Action | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const query = new URLSearchParams({ sort, direction: dir, page: String(page), page_size: String(PAGE_SIZE) })
+  if (search) query.set('q', search)
+  if (state) query.set('state', state)
+  const { data, error, loading, reload } = useLoad(async () => {
+    const result = await api.get<BriefPage>(`/briefs?${query}`)
+    setBuilding(result.counts.building > 0)
+    return result
+  }, [query.toString()], building ? 3000 : null)
+
+  const change = (next: Record<string, string>) => {
+    const copy = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(next)) {
+      if (v) copy.set(k, v)
+      else copy.delete(k)
+    }
+    setParams(copy, { replace: true })
+  }
+  // Any change to what is shown starts again from the first page.
+  const refine = (next: Record<string, string>) => change({ page: '', ...next })
+
+  const rows = data?.items ?? []
+  const counts = data?.counts
+  const stats = data?.stats
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1
+  const cards = [
+    ['Briefs', stats?.briefs ?? '–'],
+    ['At target', stats?.at_target ?? '–'],
+    ['With a writer', stats?.with_writer ?? '–'],
+    ['Average score', stats ? (stats.average_score ?? '–') : '–'],
   ] as const
+
+  const rename = async (b: BriefRow, title: string) => {
+    setRenaming(null)
+    if (title.trim() === b.title) return
+    try {
+      await api.patch(`/briefs/${b.id}`, { title })
+      await reload()
+    } catch (e) {
+      setProblem(e instanceof ApiError ? e.message : 'Could not rename the brief.')
+    }
+  }
+  const confirm = async () => {
+    if (!action) return
+    const { kind, brief } = action
+    try {
+      if (kind === 'delete') {
+        await api.delete(`/briefs/${brief.id}`)
+        setAction(null)
+        await reload()
+      } else {
+        const copy = await api.post<BriefFull>(`/briefs/${brief.id}/duplicate`)
+        setAction(null)
+        navigate(`/briefs/${copy.id}`)
+      }
+    } catch (e) {
+      setAction(null)
+      setProblem(e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+    }
+  }
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
       <div className="flex flex-none items-center gap-4 px-6 pb-4 pt-5">
         <h1 className="text-[20px] font-bold tracking-[-0.02em]">Briefs</h1>
-        <div className="seg ml-2">{tabs.map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</div>
-        <button onClick={() => navigate('/briefs/new')} className="ml-auto flex h-8 items-center gap-1.5 rounded-lg border px-3 font-medium hover:bg-accent"><Plus className="size-4" />New brief</button>
+        <div className="seg ml-2">
+          {states.map(([value, label]) => (
+            <button key={label} aria-pressed={state === value} onClick={() => refine({ state: value })}>
+              {label}{counts ? <span className="ml-1.5 tabular-nums opacity-60">{counts[value || 'all']}</span> : null}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <label className="flex items-center gap-2 text-muted-foreground">
+            Sort
+            <select aria-label="Sort by" value={sort} onChange={(e) => refine({ sort: e.target.value === 'updated' ? '' : e.target.value, dir: '' })} className="h-8 rounded-lg border bg-transparent px-2 text-foreground">
+              {sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <button aria-label={dir === 'asc' ? 'Ascending. Switch to descending' : 'Descending. Switch to ascending'} onClick={() => refine({ dir: dir === 'asc' ? 'desc' : 'asc' })} className="grid size-8 place-items-center rounded-lg border hover:bg-accent">
+            {dir === 'asc' ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
+          </button>
+          <button onClick={() => navigate('/briefs/new')} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 font-medium hover:bg-accent"><Plus className="size-4" />New brief</button>
+        </div>
       </div>
       <dl className="mx-6 grid flex-none grid-cols-4 divide-x rounded-xl border">
-        {stats.map(([k, v]) => (
+        {cards.map(([k, v]) => (
           <div key={k} className="px-5 py-3.5">
             <dt className="text-[12.5px] text-muted-foreground">{k}</dt>
             <dd className="mt-0.5 text-[24px] font-bold tracking-[-0.03em] tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>
-      {error && <div className="mx-6 mt-3"><Notice tone="over">{error.message}</Notice></div>}
+      {(error || problem) && <div className="mx-6 mt-3"><Notice tone="over">{error?.message ?? problem}</Notice></div>}
       <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-          <span className="flex-1">Keyword</span><span className="w-[120px]">Status</span><span className="w-[110px]">Writer</span><span className="w-[70px] text-right">Words</span><span className="w-[150px]">Score</span><span className="w-[104px] text-right">Updated</span>
+          <span className="flex-1">Keyword</span><span className="w-[120px]">Status</span><span className="w-[110px]">Writer</span><span className="w-[70px] text-right">Words</span><span className="w-[150px]">Score</span><span className="w-[104px] text-right">Updated</span><span className="w-[84px]" />
         </div>
         {rows.map((b) => {
           const stage = stageOf(b)
+          const name = b.title || b.keyword
           return (
-            <Link key={b.id} to={`/briefs/${b.id}`} className="flex h-12 w-full items-center gap-4 rounded-[10px] px-3 text-left hover:bg-muted">
-              <span className="flex min-w-0 flex-1 items-center gap-3 font-medium"><Ring value={b.score} target={b.target} /><span className="truncate">{b.keyword}</span><span className="rounded-md border px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground">{b.country}</span></span>
+            <div key={b.id} className="group relative flex h-12 w-full items-center gap-4 rounded-[10px] px-3 text-left hover:bg-muted focus-within:bg-muted">
+              {renaming === b.id ? (
+                <span className="flex min-w-0 flex-1 items-center gap-3">
+                  <Ring value={b.score} target={b.target} />
+                  <input
+                    autoFocus
+                    defaultValue={name}
+                    maxLength={120}
+                    aria-label={`Name for ${b.keyword}`}
+                    placeholder={b.keyword}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onBlur={(e) => void rename(b, e.currentTarget.value === b.keyword ? '' : e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur()
+                      if (e.key === 'Escape') setRenaming(null)
+                    }}
+                    className="h-8 min-w-0 flex-1 rounded-lg border bg-background px-2 font-medium outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </span>
+              ) : (
+                <Link to={`/briefs/${b.id}`} className="flex min-w-0 flex-1 items-center gap-3 font-medium after:absolute after:inset-0 after:content-['']">
+                  <Ring value={b.score} target={b.target} />
+                  <span className="truncate">{name}</span>
+                  {b.title && b.title !== b.keyword && <span className="truncate text-[12.5px] font-normal text-muted-foreground">{b.keyword}</span>}
+                  <span className="rounded-md border px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground">{b.country}</span>
+                </Link>
+              )}
               <span className="w-[120px]"><span className="tag" data-status={stageTag[stage]}>{stage}</span></span>
               <span className={`w-[110px] truncate ${b.shared_with ? '' : 'text-muted-foreground'}`}>{b.shared_with ?? 'Not shared'}</span>
               <span className="w-[70px] text-right tabular-nums text-muted-foreground">{b.words ? b.words.toLocaleString('en-AU') : ''}</span>
@@ -78,12 +184,17 @@ export function Briefs() {
                   )}
               </span>
               <span className="w-[104px] text-right text-muted-foreground">{ago(b.updated)}</span>
-            </Link>
+              <span className="relative z-10 flex w-[84px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                <button aria-label={`Rename ${name}`} title="Rename" onClick={() => setRenaming(b.id)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="size-3.5" /></button>
+                {b.status === 'ready' && <button aria-label={`Duplicate ${name}`} title="Duplicate" onClick={() => setAction({ kind: 'duplicate', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Copy className="size-3.5" /></button>}
+                <button aria-label={`Delete ${name}`} title="Delete" onClick={() => setAction({ kind: 'delete', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Trash2 className="size-3.5" /></button>
+              </span>
+            </div>
           )
         })}
         {!loading && !error && rows.length === 0 && (
           <div className="grid place-items-center gap-3 px-6 py-16 text-center">
-            {briefs.length === 0 ? (
+            {(counts?.all ?? 0) === 0 && !search && !state ? (
               <>
                 <p className="max-w-[380px] text-muted-foreground">No briefs yet. Enter a keyword and OpenOptimize builds a brief from the pages that already rank for it.</p>
                 <button onClick={() => navigate('/briefs/new')} className="flex h-9 items-center gap-2 rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" />New brief</button>
@@ -92,6 +203,32 @@ export function Briefs() {
           </div>
         )}
       </div>
+      {data && data.total > data.page_size && (
+        <div className="flex flex-none items-center justify-between border-t px-6 py-2.5 text-[12.5px] text-muted-foreground">
+          <span className="tabular-nums">{(page - 1) * data.page_size + 1} to {Math.min(page * data.page_size, data.total)} of {data.total.toLocaleString('en-AU')}</span>
+          <span className="flex items-center gap-1">
+            <button aria-label="Previous page" disabled={page <= 1} onClick={() => change({ page: page - 1 > 1 ? String(page - 1) : '' })} className="grid size-7 place-items-center rounded-md hover:bg-accent disabled:opacity-40"><ChevronLeft className="size-4" /></button>
+            <span className="px-1 tabular-nums">Page {page} of {pages}</span>
+            <button aria-label="Next page" disabled={page >= pages} onClick={() => change({ page: String(page + 1) })} className="grid size-7 place-items-center rounded-md hover:bg-accent disabled:opacity-40"><ChevronRight className="size-4" /></button>
+          </span>
+        </div>
+      )}
+      <Dialog open={action !== null} onOpenChange={(open) => !open && setAction(null)}>
+        <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="text-[16px] font-semibold">{action?.kind === 'delete' ? 'Delete this brief?' : 'Duplicate this brief?'}</DialogTitle>
+            <DialogDescription className="text-[13.5px]">
+              {action?.kind === 'delete'
+                ? `"${action.brief.title || action.brief.keyword}", its draft and its share links will be deleted. This cannot be undone.`
+                : `Makes a copy of "${action?.brief.title || action?.brief.keyword}" with the same brief and settings and an empty draft. It does not search again, so it costs nothing.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <button onClick={() => setAction(null)} className="h-8 rounded-lg border px-3 font-medium hover:bg-accent">Cancel</button>
+            <button onClick={() => void confirm()} className={`h-8 rounded-lg px-3 font-semibold hover:opacity-90 ${action?.kind === 'delete' ? 'bg-destructive text-white' : 'bg-primary text-primary-foreground'}`}>{action?.kind === 'delete' ? 'Delete' : 'Duplicate'}</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

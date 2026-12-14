@@ -46,6 +46,8 @@ class Brief(WorkspaceOwned):
         FAILED = "failed"
 
     keyword = models.CharField(max_length=120)
+    # A name the person gave it. Display only: the keyword it was built from never changes.
+    title = models.CharField(max_length=120, blank=True)
     country = models.CharField(max_length=2)
     language = models.CharField(max_length=8, default="en")
     device = models.CharField(max_length=8, default="desktop")
