@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.5.0`.
+`backend/engine`, in Python. Builder version `0.5.1`.
 
 ### 1. Find the pages
 
@@ -96,6 +96,14 @@ counted in a second pass of the same extractor: asking it for images in the
 first pass changes which text it keeps on some pages, and the text a brief is
 built from must not move. An image is kept as a block with no text, so its
 description is never counted as words or as a use of a term.
+
+A page reads the same way every time. The extractor keeps a count of every
+passage it has seen while the program runs and drops one it meets a third
+time; that count is cleared before each pass. Without that, a page read again
+in the same worker (a rebuild, or the second read of a fresh fetch) lost
+images and then text, and a passage shared by several ranking pages was
+dropped from the later ones. Builder `0.5.1` fixed this: text is as a first
+read always gave it, and image counts on a few pages are higher.
 
 ### 3. Collect candidate terms
 

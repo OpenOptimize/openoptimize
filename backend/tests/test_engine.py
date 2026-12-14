@@ -617,3 +617,12 @@ def test_build_keeps_each_read_page_headings_as_evidence(monkeypatch):
     assert all(len(c["headings"]) == c["subheadings"] for c in comps[:4])
     # A page that was not read has no outline to show.
     assert "headings" not in comps[-1]
+
+
+def test_a_page_reads_the_same_however_often_it_is_read():
+    html = HTML.replace("</article>", '<figure><img src="/a.jpg" alt="A jar"></figure></article>')
+    first = extract(html, "https://site.example/guide")
+    assert first.words > 50 and first.subheadings == 2
+    # A rebuild in a long-running worker reads the same pages again and again.
+    for _ in range(4):
+        assert extract(html, "https://site.example/guide") == first
