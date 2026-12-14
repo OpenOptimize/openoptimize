@@ -1,2 +1,0 @@
-[astro] `markdown.remarkPlugins`, `markdown.rehypePlugins`, and `markdown.remarkRehype` are deprecated. Pass them to `unified({...})` from `@astrojs/markdown-remark` directly instead.
-{"message":" astro  v7.4.1 ready in 21 ms\n┃ Local    http://localhost:4399/openoptimize\n┃ Network  use --host to expose","label":"SKIP_FORMAT","level":"info"}
