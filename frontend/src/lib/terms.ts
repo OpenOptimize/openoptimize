@@ -129,8 +129,9 @@ export const TermMarks = Extension.create({
               if (view.state.doc === before.doc || !wanted(termsOf(view.state))) return
               window.clearTimeout(timer)
               timer = window.setTimeout(() => {
+                if (view.isDestroyed) return
                 const now = termsOf(view.state)
-                if (view.isDestroyed || !wanted(now)) return
+                if (!wanted(now)) return
                 view.dispatch(setTerms(view.state.tr, { uses: usesIn(view.state.doc, now.brief!) }).setMeta('addToHistory', false))
               }, LOOK_AGAIN_AFTER)
             },

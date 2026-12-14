@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { blocksFromDoc, score, type Brief, type PMNode, type Term } from '@openoptimize/scorer'
 import { Editor } from '@tiptap/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { draftExtensions } from '../src/lib/draft-schema'
 import { TermMarks, setTerms, showTerm, termsOf, usesIn } from '../src/lib/terms'
 
@@ -17,14 +17,22 @@ const brief: Brief = {
   checks: [], words: { min: 100, max: 300, median: 200 }, competitors: [], questions: [],
 }
 
-const draft = () =>
-  new Editor({
+// Closed after each test: an editor left open still has its look-again timer running.
+const open: Editor[] = []
+afterEach(() => {
+  for (const editor of open.splice(0)) editor.destroy()
+})
+const draft = () => {
+  const editor = new Editor({
     extensions: [...draftExtensions(), TermMarks],
     content:
       '<h1>A sourdough starter</h1><p>Your <strong>sourdough <em>starter</em></strong> needs feeding.<br>Flours matter.</p>' +
       '<ul><li><p>Fed twice</p></li></ul><img src="https://example.com/a.png"><p></p>' +
       '<table><tr><th><p>Sourdough</p><p>starter</p></th><td><p>crème flour</p></td></tr></table><p>Nothing here.</p>',
   })
+  open.push(editor)
+  return editor
+}
 const written = (editor: Editor) => termsOf(editor.state).uses.map((u) => [brief.terms[u.term]!.id, editor.state.doc.textBetween(u.from, u.to, ' ')])
 const classes = (editor: Editor) => [...editor.view.dom.querySelectorAll('.term')].map((e) => `${e.textContent}:${e.className.replace(/\bterm\b ?/, '')}`)
 
@@ -60,6 +68,15 @@ describe('terms in the draft', () => {
     expect(written(editor)[0]).toEqual(['starter', 'sourdough starter'])
     editor.view.dispatch(setTerms(editor.state.tr, { uses: usesIn(editor.state.doc, brief) }))
     expect(written(editor)).toHaveLength(7)
+  })
+
+  it('looks for the terms again shortly after typing stops', async () => {
+    const editor = draft()
+    editor.view.dispatch(setTerms(editor.state.tr, { brief, status: [], all: true }))
+    editor.commands.insertContentAt(editor.state.doc.content.size, '<p>More flour</p>')
+    expect(written(editor)).toHaveLength(7)
+    await new Promise((done) => setTimeout(done, 250))
+    expect(written(editor)).toHaveLength(8)
   })
 
   it('steps through one term, wrapping round, with or without the rest shown', () => {
