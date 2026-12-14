@@ -1,4 +1,4 @@
-# 0019: Briefs list paging, rename and duplicate
+# 0021: Briefs list paging, rename and duplicate
 
 **Status:** accepted (2026-12-15)
 

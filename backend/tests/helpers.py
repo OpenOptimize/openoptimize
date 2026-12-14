@@ -27,19 +27,3 @@ def send(client: Client, method: str, path: str, body: dict | None = None):
         content_type="application/json",
         headers={"X-CSRFToken": client.cookies["csrftoken"].value},
     )
-
-
-DOC = {
-    "type": "doc",
-    "content": [
-        {
-            "type": "heading",
-            "attrs": {"level": 1},
-            "content": [{"type": "text", "text": "Sourdough starter"}],
-        },
-        {
-            "type": "paragraph",
-            "content": [{"type": "text", "text": "Feed the sourdough starter with flour."}],
-        },
-    ],
-}
