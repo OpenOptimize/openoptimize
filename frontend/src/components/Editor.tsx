@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { draftExtensions } from '@/lib/draft-schema'
 import { Find } from '@/lib/find'
+import { TermMarks } from '@/lib/terms'
 import { linkAddress } from '@/lib/link'
 import { cleanPaste } from '@/lib/paste'
 import { cn } from '@/lib/utils'
@@ -25,6 +26,7 @@ export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: 
     extensions: [
       ...draftExtensions(),
       Find.configure({ onOpen: () => onFind.current?.() }),
+      TermMarks,
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Start writing…') }),
     ],
     content: starting(opts.doc),

@@ -321,6 +321,16 @@ table on a ranking page, so a draft and the pages it is compared with are
 counted the same way. Tables arrived in scorer `0.3.1`; no draft could hold
 one before, so earlier scores are unchanged.
 
+### Seeing a term in the draft
+
+The editor can mark each use of a term in the draft. The marks are not a
+second opinion: the scorer finds the uses (`locate` in `packages/scorer`) with
+the same matching that counts them, and the editor only draws what it is
+given. The number of marks for a term is always the count in the brief panel.
+A mark covers the words as written, so "starters" is marked whole even though
+it counts as "starter". Finding where a term sits does not change any score,
+so the scorer version did not change.
+
 Different terms may overlap: "sourdough starter" counts for "sourdough
 starter", "sourdough" and "starter". Variants of one term never double count.
 

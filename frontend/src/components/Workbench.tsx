@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
-import { Download, FileText, Moon, PanelRight, Search, Sun } from 'lucide-react'
+import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
 import { download, fileName, toMarkdown } from '@/lib/export'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
+import { setTerms, showTerm } from '@/lib/terms'
 import type { DraftState, Saved } from '@/lib/types'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
@@ -127,6 +128,19 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
     if (conflict) editor?.setEditable(false)
   }, [conflict, editor])
 
+  // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
+  const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])
+  const statesKey = states.join()
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(setTerms(editor.state.tr, { brief, status: states, all: look.terms }))
+    // `states` is a new list with every score; only a change in its contents should redraw the marks.
+  }, [editor, brief, statesKey, look.terms])
+  const stepTerm = useCallback((id: string | null, step: -1 | 0 | 1) => {
+    if (!editor || editor.isDestroyed) return { at: 0, of: 0 }
+    const term = id === null ? -1 : brief.terms.findIndex((t) => t.id === id)
+    return showTerm(editor.view, term < 0 ? null : term, step)
+  }, [editor, brief])
+
   return (
     <div className="flex h-full gap-2">
       <div className="card page flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -153,7 +167,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
           {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" />}
-          <button type="button" aria-label="Find and replace" title="Find and replace" aria-pressed={finding} className="tool ml-auto flex-none" onClick={() => setFinding(!finding)}><Search className="size-4" /></button>
+          <button type="button" aria-label="Show the brief's terms in the draft" title="Show the brief's terms in the draft" aria-pressed={look.terms} className="tool ml-auto flex-none" onClick={() => setLook({ ...look, terms: !look.terms })}><ScanText className="size-4" /></button>
+          <button type="button" aria-label="Find and replace" title="Find and replace" aria-pressed={finding} className="tool flex-none" onClick={() => setFinding(!finding)}><Search className="size-4" /></button>
           {/* The page's own light or dark, apart from the app's theme: it is the writing surface that matters here. */}
           <button type="button" aria-label={look.page === 'white' ? 'Dark page' : 'Light page'} title={look.page === 'white' ? 'Dark page' : 'Light page'} className="tool flex-none" onClick={() => setLook({ ...look, page: look.page === 'white' ? 'dark' : 'white' })}>
             {look.page === 'white' ? <Moon className="size-4" /> : <Sun className="size-4" />}
@@ -177,7 +192,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
             <button aria-label="Hide brief" title="Hide brief" onClick={() => setPanel(false)} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>
-          <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} />
+          <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
         </aside>
       )}
     </div>

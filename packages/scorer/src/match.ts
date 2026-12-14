@@ -1,4 +1,4 @@
-import { BREAK, tokenize } from './tokenize.ts'
+import { BREAK, tokenize, tokenizeSpans } from './tokenize.ts'
 import type { Block, Term } from './types.ts'
 
 type Pattern = { term: number; tokens: string[] }
@@ -33,6 +33,12 @@ export function compile(terms: Pick<Term, 'variants'>[]): Matcher {
  * shorter variants of that term are skipped until it ends.
  */
 export function countTokens(m: Matcher, tokens: string[], counts: number[] = new Array<number>(m.terms).fill(0)): number[] {
+  eachMatch(m, tokens, (term) => counts[term]!++)
+  return counts
+}
+
+/** The one place a term is matched. Counting and showing a match in place both come through here, so they cannot disagree. */
+function eachMatch(m: Matcher, tokens: string[], found: (term: number, at: number, length: number) => void): void {
   const busyUntil = new Array<number>(m.terms).fill(0)
   for (let i = 0; i < tokens.length; i++) {
     const list = m.byFirst.get(tokens[i]!)
@@ -49,12 +55,44 @@ export function countTokens(m: Matcher, tokens: string[], counts: number[] = new
         }
       }
       if (hit) {
-        counts[p.term]!++
+        found(p.term, i, n)
         busyUntil[p.term] = i + n
       }
     }
   }
-  return counts
+}
+
+/** One use of a term: which block it is in, and where in that block's text. */
+export type Use = { term: number; block: number; from: number; to: number }
+
+/** Every use of every term, in reading order. Counts taken from this list equal `countTokens` over the same blocks. */
+export function findUses(m: Matcher, blocks: Block[]): Use[] {
+  const tokens: string[] = []
+  const block: number[] = []
+  const from: number[] = []
+  const to: number[] = []
+  blocks.forEach((b, index) => {
+    const spans = tokenizeSpans(b.text)
+    if (!spans.tokens.length) return
+    if (tokens.length && tokens[tokens.length - 1] !== BREAK) {
+      tokens.push(BREAK)
+      block.push(-1)
+      from.push(-1)
+      to.push(-1)
+    }
+    spans.tokens.forEach((t, k) => {
+      tokens.push(t)
+      block.push(index)
+      from.push(spans.at ? spans.at[2 * k]! : -1)
+      to.push(spans.at ? spans.at[2 * k + 1]! : -1)
+    })
+  })
+  const out: Use[] = []
+  eachMatch(m, tokens, (term, at, length) => {
+    if (from[at]! < 0) return
+    out.push({ term, block: block[at]!, from: from[at]!, to: to[at + length - 1]! })
+  })
+  return out
 }
 
 /** Tokens of a document, with a break between blocks. */
