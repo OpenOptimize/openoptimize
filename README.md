@@ -61,7 +61,7 @@ docker compose up --no-build
 
 You still need `compose.yaml` and `.env` from the repository.
 
-Running it on a server, behind https, needs three more settings. They are
+Running it on a server, behind https, needs a few more settings. They are
 described in `.env.example`.
 
 ### Working on the code

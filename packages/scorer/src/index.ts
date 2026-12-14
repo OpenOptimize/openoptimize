@@ -1,5 +1,5 @@
 export * from './types.ts'
 export { stem, tokenize, countWords, BREAK } from './tokenize.ts'
 export { compile, countTokens, tokenizeBlocks, hasAllTokens, type Matcher } from './match.ts'
-export { score, credit, status, countTerms, SCORER_VERSION, K } from './score.ts'
+export { score, credit, status, countTerms, shape, SCORER_VERSION, K } from './score.ts'
 export { blocksFromDoc, type PMNode } from './tiptap.ts'

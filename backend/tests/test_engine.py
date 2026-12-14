@@ -4,7 +4,7 @@ import pytest
 
 from engine import build as build_mod
 from engine import cache, fetch, scorer, terms
-from engine.build import quantile
+from engine.build import count_range, quantile
 from engine.extract import extract
 
 from .pages import URLS, pages, pages_from
@@ -471,6 +471,94 @@ def test_chosen_pages_can_come_from_any_keyword(monkeypatch):
     brief = build_mod.build("how to make sourdough starter", also=["rye starter"], only=only)
     read = [c["url"] for c in brief["competitors"] if c["score"] is not None]
     assert sorted(read) == sorted(only)
+
+
+def test_extract_counts_images_in_the_article_only():
+    html = HTML.replace(
+        "</article>",
+        '<figure><img src="/a.jpg" alt="A jar"></figure>'
+        '<p><img src="/b.png"> and <img src="/a.jpg"></p></article>',
+    ).replace("<footer>", '<footer><img src="/logo.png">')
+    page = extract(html, "https://site.example/guide")
+    plain = extract(HTML)
+    images = [b for b in page.blocks if b["type"] == "image"]
+    # Two addresses in the article; the repeat and the footer logo are not counted.
+    assert len(images) == 2 and all(b["text"] == "" for b in images)
+    assert not [b for b in plain.blocks if b["type"] == "image"]
+    # Counting images leaves the text exactly as it was.
+    assert [b for b in page.blocks if b["type"] != "image"][: len(plain.blocks)] == plain.blocks
+    assert page.words >= plain.words
+
+
+def test_count_range_runs_from_the_lower_quartile_to_the_second_highest_page():
+    assert count_range([4, 6, 8, 10, 40]) == (6, 10)
+    assert count_range([0, 0, 0, 3, 9]) == (0, 3)
+    assert count_range([5, 7]) == (6, 7)
+    assert count_range([]) == (0, 0)
+
+
+def test_scorer_bridge_counts_shapes():
+    doc = [
+        {"type": "h1", "text": "T"},
+        {"type": "h2", "text": "a"},
+        {"type": "p", "text": "x"},
+        {"type": "li", "text": "y"},
+        {"type": "image", "text": ""},
+    ]
+    assert scorer.shapes([doc, []]) == [
+        {"subheadings": 1, "paragraphs": 1, "images": 1},
+        {"subheadings": 0, "paragraphs": 0, "images": 0},
+    ]
+
+
+def _build_with(monkeypatch, made, **kw):
+    by_url = dict(zip(URLS, made, strict=True))
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
+    return build_mod.build("how to make sourdough starter", urls=URLS, **kw)
+
+
+def test_build_sets_ranges_for_subheadings_paragraphs_and_images(monkeypatch):
+    made = pages()
+    for page, extra_heads, images in zip(made, [0, 1, 2, 5], [0, 2, 3, 9], strict=True):
+        page.blocks += [{"type": "h3", "text": f"More {n}"} for n in range(extra_heads)]
+        page.blocks += [{"type": "image", "text": ""}] * images
+    brief = _build_with(monkeypatch, made)
+    checks = {c["id"]: c for c in brief["checks"]}
+    assert list(checks) == ["title", "intro", "subheadings", "heading-terms", "paragraphs", "images"]
+    assert checks["subheadings"] == {"id": "subheadings", "kind": "subheading_range", "min": 2, "max": 3}
+    assert checks["images"] == {"id": "images", "kind": "image_range", "min": 2, "max": 3}
+    paragraphs = [sum(1 for b in p.blocks if b["type"] == "p") for p in made]
+    assert checks["paragraphs"]["kind"] == "paragraph_range"
+    assert (checks["paragraphs"]["min"], checks["paragraphs"]["max"]) == count_range(paragraphs)
+    # The title counts as much as the other five checks together.
+    assert checks["title"]["weight"] == 5 and all("weight" not in c for c in brief["checks"][1:])
+    comps = brief["competitors"]
+    assert [c["images"] for c in comps] == [0, 2, 3, 9]
+    assert [c["paragraphs"] for c in comps] == paragraphs
+    # The scorer explains each range against a page's own counts.
+    result = scorer.score_blocks(brief, made[3].blocks)
+    labels = {c["id"]: (c["label"], c["pass"]) for c in result["checks"]}
+    assert labels["images"] == ("Images: 2 to 3 (this draft has 9)", False)
+    assert labels["subheadings"] == ("Subheadings: 2 to 3 (this draft has 6)", False)
+    # The page with the most paragraphs sits above the range; the next one down is the top of it.
+    assert labels["paragraphs"][1] is False
+    assert {c["id"]: c["pass"] for c in scorer.score_blocks(brief, made[2].blocks)["checks"]}["paragraphs"]
+
+
+def test_build_leaves_out_the_image_check_when_the_pages_have_none(monkeypatch):
+    brief = _build_with(monkeypatch, pages())
+    assert [c["id"] for c in brief["checks"]] == [
+        "title",
+        "intro",
+        "subheadings",
+        "heading-terms",
+        "paragraphs",
+    ]
+    assert brief["checks"][0]["weight"] == 4
 
 
 def test_added_terms_are_kept_without_a_search_and_terms_can_be_left_out(monkeypatch):

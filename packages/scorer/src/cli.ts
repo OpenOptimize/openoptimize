@@ -4,9 +4,10 @@
 //   { "op": "score", "brief": Brief, "doc": TiptapDoc }      -> Result
 //   { "op": "score", "brief": Brief, "blocks": Block[] }     -> Result
 //   { "op": "count", "terms": [{variants}], "docs": Block[][] } -> { counts: number[][], words: number[] }
+//   { "op": "shape", "docs": Block[][] }                     -> Shape[]
 //   { "op": "version" }                                      -> { scorer, schema }
 import { compile, countTokens, tokenizeBlocks } from './match.ts'
-import { SCORER_VERSION, score } from './score.ts'
+import { SCORER_VERSION, score, shape } from './score.ts'
 import { blocksFromDoc } from './tiptap.ts'
 import { BREAK } from './tokenize.ts'
 import { SCHEMA_VERSION, type Block, type Brief } from './types.ts'
@@ -15,6 +16,7 @@ type Request =
   | { op: 'version' }
   | { op: 'score'; brief: Brief; doc?: unknown; blocks?: Block[] }
   | { op: 'count'; terms: { variants: string[] }[]; docs: Block[][] }
+  | { op: 'shape'; docs: Block[][] }
 
 function handle(req: Request): unknown {
   switch (req.op) {
@@ -33,6 +35,8 @@ function handle(req: Request): unknown {
       }
       return { counts, words }
     }
+    case 'shape':
+      return req.docs.map(shape)
     default:
       throw new Error(`Unknown op: ${(req as { op: string }).op}`)
   }
