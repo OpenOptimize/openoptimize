@@ -24,6 +24,7 @@ function inline(nodes: JSONContent[] | undefined): string {
         if (mark.type === 'bold') out = `**${out}**`
         else if (mark.type === 'italic') out = `*${out}*`
         else if (mark.type === 'strike') out = `~~${out}~~`
+        else if (mark.type === 'highlight') out = `==${out}==`
         else if (mark.type === 'link' && typeof mark.attrs?.href === 'string') out = `[${out}](${mark.attrs.href})`
       }
       return `${lead}${out}${trail}`

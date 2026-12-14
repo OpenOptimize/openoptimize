@@ -5,7 +5,7 @@
 .prose-draft > * + * { margin-top: var(--prose-gap, 1em); }
 .prose-draft h1 { font-family: var(--font-display, var(--font-prose)); font-size: var(--h1-size, 2.25em); line-height: 1.12; font-weight: var(--h1-weight, 700); letter-spacing: var(--h1-tracking, -0.02em); text-wrap: balance; }
 .prose-draft h2 { font-family: var(--font-display, var(--font-prose)); font-size: var(--h2-size, 1.35em); line-height: 1.25; font-weight: var(--h2-weight, 650); letter-spacing: var(--h2-tracking, -0.01em); margin-top: var(--h2-gap, 1.9em); }
-.prose-draft h3 { font-weight: 600; margin-top: 1.5em; }
+.prose-draft h3 { font-size: var(--h3-size, 1.13em); line-height: 1.35; font-weight: 600; margin-top: 1.5em; }
 .prose-draft ul { list-style: var(--list-style, disc); padding-left: 1.3em; }
 .prose-draft ol { list-style: decimal; padding-left: 1.3em; }
 .prose-draft li + li { margin-top: 0.3em; }
@@ -72,3 +72,9 @@
 .prose-draft th { background: var(--muted); font-weight: 600; }
 .prose-draft td > * + *, .prose-draft th > * + * { margin-top: 0.4em; }
 .prose-draft .selectedCell::after { content: ''; position: absolute; inset: 0; background: color-mix(in oklab, var(--primary) 14%, transparent); pointer-events: none; }
+.prose-draft h4 { font-weight: 600; margin-top: 1.4em; }
+.prose-draft h5 { font-weight: 600; font-size: 0.94em; margin-top: 1.3em; }
+.prose-draft h6 { font-weight: 600; font-size: 0.88em; margin-top: 1.3em; color: var(--muted-foreground); }
+.prose-draft mark { background: var(--low-bg); color: inherit; border-radius: 2px; padding: 0 1px; }
+.prose-draft .found { background: var(--accent); border-radius: 2px; }
+.prose-draft .found-current { background: var(--low-bg); outline: 1px solid var(--foreground); }

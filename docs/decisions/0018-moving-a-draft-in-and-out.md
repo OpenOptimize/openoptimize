@@ -16,7 +16,6 @@ to keep a draft's structure in both directions.
   in styling instead of tags:
   - Word lists arrive as paragraphs with a level in their style and the marker
     typed in. They are rebuilt as bulleted or numbered lists, nested by level.
-  - Headings deeper than level 3 become level 3, the deepest a draft has.
   - A link keeps only its address. A picture keeps its address, description
     and title. Tracking attributes, classes and sizes are left behind.
   - A picture whose address is a file on the writer's computer is left out,

@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'reac
 import { CircleHelp, FileText, Link2, LogOut, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { initials } from '@/lib/format'
-import { readLook, saveLook, type Look } from '@/lib/look'
+import { useLook } from '@/lib/look'
 import { useSession } from '@/lib/session'
 import { LOOP_SMALL } from '@/brand/loop'
 
@@ -72,8 +72,7 @@ function BriefSearch() {
 
 function Account() {
   const { user, workspace, signOut } = useSession()
-  const [look, setLook] = useState<Look>(readLook)
-  const change = (next: Look) => { setLook(next); saveLook(next) }
+  const [look, change] = useLook()
   return (
     <Popover>
       <PopoverTrigger render={<button aria-label="Account" className="ml-1 grid size-8 place-items-center rounded-full bg-accent text-[12px] font-semibold" />}>
@@ -92,12 +91,6 @@ function Account() {
             <button aria-pressed={look.theme === 'light'} onClick={() => change({ ...look, theme: 'light' })}>Light</button>
           </div>
         </div>
-        {look.theme === 'dark' && (
-          <div className="flex items-center justify-between">
-            <span>White writing page</span>
-            <button role="switch" aria-checked={look.page === 'white'} aria-label="White writing page" className="toggle" onClick={() => change({ ...look, page: look.page === 'white' ? 'dark' : 'white' })} />
-          </div>
-        )}
         <button className="btn justify-center" onClick={() => void signOut()}><LogOut className="size-4" />Sign out</button>
       </PopoverContent>
     </Popover>

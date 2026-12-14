@@ -61,13 +61,6 @@ export function cleanPaste(html: string): string {
     el.style.removeProperty('text-decoration-line')
   }
 
-  // A draft has three heading levels; anything deeper is kept as the third.
-  for (const el of [...body.querySelectorAll('h4, h5, h6')]) {
-    const h3 = body.ownerDocument.createElement('h3')
-    h3.append(...el.childNodes)
-    el.replaceWith(h3)
-  }
-
   // A link keeps its address and a picture its address and description; tracking, sizes and classes stay behind.
   const keep = (el: Element, names: string[]) => {
     for (const name of el.getAttributeNames()) if (!names.includes(name)) el.removeAttribute(name)

@@ -1,12 +1,13 @@
 import { EditorContent, useEditor, useEditorState, type Editor as TEditor, type JSONContent } from '@tiptap/react'
 import Placeholder from '@tiptap/extension-placeholder'
-import { Bold, Code, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Table, Underline, Undo2, type LucideIcon } from 'lucide-react'
+import { Bold, Code, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Table, Underline, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent, useRef } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { draftExtensions } from '@/lib/draft-schema'
+import { Find } from '@/lib/find'
 import { linkAddress } from '@/lib/link'
 import { cleanPaste } from '@/lib/paste'
 import { cn } from '@/lib/utils'
@@ -16,10 +17,14 @@ const isEmpty = (doc: JSONContent) => !doc.content?.length || (doc.content.lengt
 /** A new draft opens on an empty title, so the first thing typed is the H1. */
 const starting = (doc: JSONContent): JSONContent => (isEmpty(doc) ? { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 } }] } : doc)
 
-export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void }) {
+export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void; onFind?: () => void }) {
+  // The editor is made once; the latest handler is read when the shortcut is pressed.
+  const onFind = useRef(opts.onFind)
+  onFind.current = opts.onFind
   return useEditor({
     extensions: [
       ...draftExtensions(),
+      Find.configure({ onOpen: () => onFind.current?.() }),
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Start writing…') }),
     ],
     content: starting(opts.doc),
@@ -39,7 +44,7 @@ const SHIFT = MOD === '⌘' ? '⇧' : 'Shift+'
 const ALT = MOD === '⌘' ? '⌥' : 'Alt+'
 
 type Tool = { label: string; keys?: string; icon: LucideIcon; on?: boolean; off?: boolean; run: () => void }
-const BLOCKS = [{ value: 'p', label: 'Paragraph' }, { value: 'h1', label: 'Heading 1' }, { value: 'h2', label: 'Heading 2' }, { value: 'h3', label: 'Heading 3' }]
+const BLOCKS = [{ value: 'p', label: 'Paragraph' }, ...[1, 2, 3, 4, 5, 6].map((n) => ({ value: `h${n}`, label: `Heading ${n}` }))]
 
 function ToolButton({ tool }: { tool: Tool }) {
   const hint = tool.keys ? `${tool.label} (${tool.keys})` : tool.label
@@ -58,8 +63,8 @@ export function Toolbar({ editor, className }: { editor: TEditor | null; classNa
   const at = useEditorState({
     editor,
     selector: ({ editor: e }) => e && {
-      block: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : 'p',
-      bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'),
+      block: e.isActive('heading') ? `h${e.getAttributes('heading').level}` : 'p',
+      bold: e.isActive('bold'), italic: e.isActive('italic'), highlight: e.isActive('highlight'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'),
       bullets: e.isActive('bulletList'), numbers: e.isActive('orderedList'), quote: e.isActive('blockquote'), link: e.isActive('link'),
       undo: e.can().undo(), redo: e.can().redo(), table: e.isActive('table'),
     },
@@ -68,7 +73,7 @@ export function Toolbar({ editor, className }: { editor: TEditor | null; classNa
   const go = () => editor.chain().focus()
   const setBlock = (value: string) => {
     if (value === 'p') go().setParagraph().run()
-    else go().setHeading({ level: Number(value[1]) as 1 | 2 | 3 }).run()
+    else go().setHeading({ level: Number(value[1]) as 1 | 2 | 3 | 4 | 5 | 6 }).run()
   }
   const history: Tool[] = [
     { label: 'Undo', keys: `${MOD}Z`, icon: Undo2, off: !at.undo, run: () => go().undo().run() },
@@ -77,6 +82,7 @@ export function Toolbar({ editor, className }: { editor: TEditor | null; classNa
   const marks: Tool[] = [
     { label: 'Bold', keys: `${MOD}B`, icon: Bold, on: at.bold, run: () => go().toggleBold().run() },
     { label: 'Italic', keys: `${MOD}I`, icon: Italic, on: at.italic, run: () => go().toggleItalic().run() },
+    { label: 'Highlight', keys: `${MOD}${SHIFT}H`, icon: Highlighter, on: at.highlight, run: () => go().toggleHighlight().run() },
   ]
   const lists: Tool[] = [
     { label: 'Bulleted list', keys: `${MOD}${SHIFT}8`, icon: List, on: at.bullets, run: () => go().toggleBulletList().run() },
@@ -95,7 +101,7 @@ export function Toolbar({ editor, className }: { editor: TEditor | null; classNa
       {history.map((t) => <ToolButton key={t.label} tool={t} />)}
       <Rule />
       <Select value={at.block} onValueChange={(v) => v && setBlock(v)} items={BLOCKS}>
-        <SelectTrigger aria-label="Text style" title={`Text style (${MOD}${ALT}1 to 3 for headings, ${MOD}${ALT}0 for a paragraph)`} className="h-[30px] w-[118px] gap-1.5 rounded-lg border-0 px-2 text-[13px] font-medium shadow-none hover:bg-accent"><SelectValue /></SelectTrigger>
+        <SelectTrigger aria-label="Text style" title={`Text style (${MOD}${ALT}1 to 6 for headings, ${MOD}${ALT}0 for a paragraph)`} className="h-[30px] w-[118px] gap-1.5 rounded-lg border-0 px-2 text-[13px] font-medium shadow-none hover:bg-accent"><SelectValue /></SelectTrigger>
         <SelectContent>{BLOCKS.map((b) => <SelectItem key={b.value} value={b.value}>{b.label}</SelectItem>)}</SelectContent>
       </Select>
       <Rule />

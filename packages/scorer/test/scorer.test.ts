@@ -159,6 +159,15 @@ describe('blocksFromDoc', () => {
   })
 })
 
+describe('deep headings', () => {
+  it('reads headings below the third level as subheadings, as the brief builder does on ranking pages', () => {
+    const h = (level: number, text: string) => ({ type: 'heading', attrs: { level }, content: [{ type: 'text', text }] })
+    const blocks = blocksFromDoc({ type: 'doc', content: [h(1, 'Title'), h(2, 'Two'), h(4, 'Four'), h(6, 'Six')] })
+    expect(blocks.map((b) => b.type)).toEqual(['h1', 'h2', 'h3', 'h3'])
+    expect(shape(blocks).subheadings).toBe(3)
+  })
+})
+
 describe('tables', () => {
   const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
   const cell = (type: string, ...content: object[]) => ({ type, content })

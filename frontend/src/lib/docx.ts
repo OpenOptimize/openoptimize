@@ -44,6 +44,7 @@ export async function toDocx(doc: JSONContent, { title, picture }: Options): Pro
         ...(has('italic') && { italics: true }),
         ...(has('strike') && { strike: true }),
         ...(has('underline') && { underline: {} }),
+        ...(has('highlight') && { highlight: 'yellow' as const }),
         ...(has('code') && { font: 'Courier New' }),
       }
       if (typeof link !== 'string') return [new d.TextRun(style)]
@@ -112,7 +113,8 @@ export async function toDocx(doc: JSONContent, { title, picture }: Options): Pro
   async function blocks(node: JSONContent, frame: Frame): Promise<FileChild[]> {
     switch (node.type) {
       case 'heading': {
-        const level = [d.HeadingLevel.HEADING_1, d.HeadingLevel.HEADING_2, d.HeadingLevel.HEADING_3][Number(node.attrs?.level ?? 2) - 1] ?? d.HeadingLevel.HEADING_3
+        const all = [d.HeadingLevel.HEADING_1, d.HeadingLevel.HEADING_2, d.HeadingLevel.HEADING_3, d.HeadingLevel.HEADING_4, d.HeadingLevel.HEADING_5, d.HeadingLevel.HEADING_6]
+        const level = all[Number(node.attrs?.level ?? 2) - 1] ?? d.HeadingLevel.HEADING_6
         return [new d.Paragraph({ heading: level, children: runs(node.content) })]
       }
       case 'paragraph':

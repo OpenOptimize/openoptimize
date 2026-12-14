@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
-import { Download, FileText, PanelRight } from 'lucide-react'
+import { Download, FileText, Moon, PanelRight, Search, Sun } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
 import { download, fileName, toMarkdown } from '@/lib/export'
 import { shortDate } from '@/lib/format'
+import { useLook } from '@/lib/look'
 import type { DraftState, Saved } from '@/lib/types'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
 import { Draft, Toolbar, useDraft } from './Editor'
+import { FindBar } from './FindBar'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict'
@@ -91,6 +93,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
   const [panel, setPanel] = useState(true)
+  const [finding, setFinding] = useState(false)
+  const [look, setLook] = useLook()
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   const copyDraft = async () => {
     if (!editor) return
@@ -111,7 +115,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
   }
   const autosave = useAutosave(draft.revision, save)
   const onChange = useCallback((next: JSONContent) => { setDoc(next); autosave.changed(next) }, [autosave])
-  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange })
+  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true) })
   const result = useScore(brief, doc)
   const conflict = autosave.state === 'conflict'
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
@@ -147,11 +151,15 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
           {!panel && <button aria-label="Show brief" title="Show brief" className="tool flex-none" onClick={() => setPanel(true)}><PanelRight className="size-4" /></button>}
         </div>
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
-        {canEdit && !conflict && (
-          <div className="flex h-10 flex-none items-center overflow-x-auto border-b px-3">
-            <Toolbar editor={editor} className="gap-0.5" />
-          </div>
-        )}
+        <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
+          {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" />}
+          <button type="button" aria-label="Find and replace" title="Find and replace" aria-pressed={finding} className="tool ml-auto flex-none" onClick={() => setFinding(!finding)}><Search className="size-4" /></button>
+          {/* The page's own light or dark, apart from the app's theme: it is the writing surface that matters here. */}
+          <button type="button" aria-label={look.page === 'white' ? 'Dark page' : 'Light page'} title={look.page === 'white' ? 'Dark page' : 'Light page'} className="tool flex-none" onClick={() => setLook({ ...look, page: look.page === 'white' ? 'dark' : 'white' })}>
+            {look.page === 'white' ? <Moon className="size-4" /> : <Sun className="size-4" />}
+          </button>
+        </div>
+        {finding && editor && <FindBar editor={editor} canReplace={canEdit && !conflict} onClose={() => setFinding(false)} />}
         {conflict && (
           <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             This draft was changed somewhere else, so this copy is now read only.

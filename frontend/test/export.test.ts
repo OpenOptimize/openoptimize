@@ -59,6 +59,11 @@ describe('toMarkdown', () => {
     expect(toMarkdown(doc)).toBe('~~Old price~~ and new price\n\n---\n\nAfter\n')
   })
 
+  it('writes a highlight and a deep heading', () => {
+    const doc = { type: 'doc', content: [{ type: 'heading', attrs: { level: 5 }, content: [text('Deep')] }, { type: 'paragraph', content: [text('Keep '), text('this', 'highlight')] }] }
+    expect(toMarkdown(doc)).toBe('##### Deep\n\nKeep ==this==\n')
+  })
+
   it('writes a table as a pipe table', () => {
     const p = (t: string) => ({ type: 'paragraph', content: [text(t)] })
     const row = (type: string, ...cells: object[][]) => ({ type: 'tableRow', content: cells.map((content) => ({ type, content })) })
