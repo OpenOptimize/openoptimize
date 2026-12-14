@@ -21,7 +21,7 @@ services:
 
   web:
     build: .
-    image: ghcr.io/openoptimize/openoptimize:dev
+    image: ghcr.io/openoptimize/openoptimize:${OPENOPTIMIZE_VERSION:-dev}
     command: web
     env_file:
       - path: .env
@@ -45,7 +45,7 @@ services:
 
   # Builds briefs. Starts once the web service has run the database migrations.
   worker:
-    image: ghcr.io/openoptimize/openoptimize:dev
+    image: ghcr.io/openoptimize/openoptimize:${OPENOPTIMIZE_VERSION:-dev}
     command: worker
     env_file:
       - path: .env
