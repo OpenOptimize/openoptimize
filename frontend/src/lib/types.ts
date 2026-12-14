@@ -16,6 +16,7 @@ export type FoundPage = { keyword: string; rank: number; url: string; domain: st
 export type BriefRow = {
   id: string
   keyword: string
+  title: string
   country: string
   language: string
   device: string
@@ -28,6 +29,18 @@ export type BriefRow = {
   shared_with: string | null
   created: string
   updated: string
+}
+
+export type BriefState = 'building' | 'choosing' | 'ready' | 'failed'
+export type BriefSort = 'updated' | 'created' | 'keyword' | 'score'
+
+export type BriefPage = {
+  items: BriefRow[]
+  total: number
+  page: number
+  page_size: number
+  counts: Record<'all' | BriefState, number>
+  stats: { briefs: number; at_target: number; with_writer: number; average_score: number | null }
 }
 
 export type DraftState = { doc: JSONContent; revision: number; score: number | null; words: number; scorer: string; updated: string }

@@ -6,7 +6,7 @@ import { DOCS } from '@/components/Shell'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import type { BriefFull, BriefRow } from '@/lib/types'
+import type { BriefFull, BriefPage } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const parts = [
@@ -38,8 +38,8 @@ export function Scoring() {
   const { meta } = useSession()
   const [w, setW] = useState(defaults)
   const [pick, setPick] = useState<string | null>(null)
-  const { data: briefs } = useLoad(() => api.get<BriefRow[]>('/briefs'), [])
-  const ready = useMemo(() => (briefs ?? []).filter((b) => b.status === 'ready'), [briefs])
+  const { data: briefs } = useLoad(() => api.get<BriefPage>('/briefs?state=ready&page_size=200'), [])
+  const ready = useMemo(() => briefs?.items ?? [], [briefs])
   const { data: example } = useLoad(() => (pick ? api.get<BriefFull>(`/briefs/${pick}`) : Promise.resolve(null)), [pick])
 
   useEffect(() => {
@@ -113,9 +113,9 @@ export function Scoring() {
             {ready.length === 0 ? <p className="mt-1 text-muted-foreground">Build a brief and its draft is worked through here.</p> : (
               <>
                 <div className="mt-2">
-                  <Select value={pick} onValueChange={(v) => setPick(v)} items={ready.map((b) => ({ value: b.id, label: b.keyword }))}>
+                  <Select value={pick} onValueChange={(v) => setPick(v)} items={ready.map((b) => ({ value: b.id, label: b.title || b.keyword }))}>
                     <SelectTrigger aria-label="Brief" className="h-8 w-full bg-(--panel) text-[13.5px] font-medium"><SelectValue /></SelectTrigger>
-                    <SelectContent>{ready.map((b) => <SelectItem key={b.id} value={b.id}>{b.keyword}</SelectItem>)}</SelectContent>
+                    <SelectContent>{ready.map((b) => <SelectItem key={b.id} value={b.id}>{b.title || b.keyword}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
                 <p className="mt-2 text-muted-foreground">As the draft stands now.</p>

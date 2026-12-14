@@ -15,46 +15,10 @@ from briefs.models import Brief, Draft, Job, ShareLink
 from engine import build as build_mod
 from engine.fetch import Fetched
 
+from .helpers import DOC, OWNER, send
 from .pages import URLS, pages
 
 pytestmark = pytest.mark.django_db(transaction=True)
-
-OWNER = {"name": "Sam", "email": "Sam@Example.com", "password": "a long enough passphrase"}
-DOC = {
-    "type": "doc",
-    "content": [
-        {
-            "type": "heading",
-            "attrs": {"level": 1},
-            "content": [{"type": "text", "text": "Sourdough starter"}],
-        },
-        {
-            "type": "paragraph",
-            "content": [{"type": "text", "text": "Feed the sourdough starter with flour."}],
-        },
-    ],
-}
-
-
-def send(client: Client, method: str, path: str, body: dict | None = None):
-    client.get("/api/session")
-    return getattr(client, method)(
-        path,
-        data=json.dumps(body) if body is not None else None,
-        content_type="application/json",
-        headers={"X-CSRFToken": client.cookies["csrftoken"].value},
-    )
-
-
-@pytest.fixture
-def client() -> Client:
-    return Client(enforce_csrf_checks=True)
-
-
-@pytest.fixture
-def owner(client) -> Client:
-    assert send(client, "post", "/api/setup", OWNER).status_code == 200
-    return client
 
 
 @pytest.fixture
@@ -135,7 +99,7 @@ def test_brief_is_built_by_the_worker_then_scored_on_save(owner, offline_builder
 
     stale = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0})
     assert stale.status_code == 409
-    listed = owner.get("/api/briefs").json()
+    listed = owner.get("/api/briefs").json()["items"]
     assert [(b["keyword"], b["score"]) for b in listed] == [("sourdough starter", body["score"])]
 
 
@@ -223,7 +187,7 @@ def test_share_link_lets_a_writer_in_without_an_account(owner, offline_builder):
     assert read_only.status_code == 403
     assert writer.get("/api/briefs").status_code == 401
 
-    listed = owner.get("/api/briefs").json()[0]
+    listed = owner.get("/api/briefs").json()["items"][0]
     assert listed["shared_with"] == "Shared" and listed["target"] == 80
     everywhere = owner.get("/api/links").json()
     assert {row["keyword"] for row in everywhere} == {"sourdough starter"} and len(everywhere) == 2
@@ -251,7 +215,9 @@ def test_another_workspace_cannot_reach_a_brief_or_its_links(owner):
     assert send(owner, "delete", f"/api/briefs/{theirs.id}").status_code == 404
     assert send(owner, "post", f"/api/briefs/{theirs.id}/links", {}).status_code == 404
     assert send(owner, "delete", f"/api/links/{their_link.id}").status_code == 404
-    assert [b["id"] for b in owner.get("/api/briefs").json()] == [made["id"]]
+    assert [b["id"] for b in owner.get("/api/briefs").json()["items"]] == [made["id"]]
+    assert send(owner, "post", f"/api/briefs/{theirs.id}/duplicate").status_code == 404
+    assert send(owner, "patch", f"/api/briefs/{theirs.id}", {"title": "mine now"}).status_code == 404
 
 
 def test_draft_must_be_a_document_of_sane_size(owner, settings):
