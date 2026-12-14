@@ -1,0 +1,55 @@
+---
+title: How the score works
+description: What the score out of 100 measures, in plain words.
+---
+
+The score measures how well your draft covers what the pages ranking for your
+keyword have in common. It is feedback for a writer: here is what readers of
+those pages were told that your draft has not said yet.
+
+It is **not** a prediction of rankings. Matching the ranking pages gets a
+draft to parity with them. It does not say whether your page is accurate,
+original or useful.
+
+## Two promises
+
+- **The same draft always gets the same score.** There are no language models,
+  no randomness and no clock in the score. The browser and the server agree.
+- **Every number can be explained.** Click the score or any term to see the
+  working.
+
+## The three parts
+
+| Part | Share | What it asks |
+| --- | --- | --- |
+| **Coverage** | 70% | How many of the brief's terms does the draft use, weighted by how much each matters? The first uses count most, and you reach full credit at the bottom of the range. |
+| **Usage** | 20% | How many terms sit inside their range? Below or above it earns half. |
+| **Structure** | 10% | Does the page pass the checks: keyword in the title and the opening, terms in subheadings, and subheadings, paragraphs and images in range? |
+
+Word count is shown but carries no weight. Length targets only reward padding.
+
+## Where the terms come from
+
+Terms are the words and phrases the ranking pages share that are particular
+to the topic, compared against everyday English. Each has a weight from 0.5 to
+3.0 and a target range taken from the pages that use it. Page position does
+not change a term's weight.
+
+The terms are sorted into essential, important and nice to have. Phrases that
+only two pages use appear after them as a long tail. They carry the lowest
+weight and prompt you without steering the score.
+
+## Use it well
+
+- Treat the score as a checklist of what you have not covered, not a goal in
+  itself.
+- If a term does not fit your piece, leave it out.
+- If the pages in the brief look wrong, change them from **Pages**. The score
+  is only as good as the pages it reads.
+
+## The detail
+
+The full method, with sources and the arithmetic, is written down for anyone
+who wants to check it: [How OpenOptimize builds a brief and scores a draft](https://github.com/OpenOptimize/openoptimize/blob/main/docs/methodology/README.md).
+It is also the page behind the **Scoring** screen in the app, where you can
+try different splits of the three parts on one of your own briefs.

@@ -8,6 +8,7 @@ import { useSession } from '@/lib/session'
 import { LOOP_SMALL } from '@/brand/loop'
 
 export const DOCS = 'https://github.com/OpenOptimize/openoptimize/blob/main/docs/methodology/README.md'
+export const GUIDE = 'https://openoptimize.github.io/openoptimize/'
 
 // Only what exists. Later tools get a place here when they are built, not before.
 const menu = [
@@ -108,7 +109,7 @@ export function Shell() {
         <NavLink to="/briefs" className="flex h-9 w-[220px] items-center rounded-lg px-2 hover:bg-accent"><Logo /></NavLink>
         <BriefSearch />
         <div className="flex w-[220px] items-center justify-end gap-1">
-          <a href={DOCS} target="_blank" rel="noreferrer" aria-label="How scoring works" title="How scoring works" className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><CircleHelp className="size-[18px]" /></a>
+          <a href={GUIDE} target="_blank" rel="noreferrer" aria-label="User guide" title="User guide" className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><CircleHelp className="size-[18px]" /></a>
           <Account />
         </div>
       </header>
