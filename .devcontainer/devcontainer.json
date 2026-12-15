@@ -1,0 +1,16 @@
+{
+  "name": "OpenOptimize",
+  "dockerComposeFile": "compose.yaml",
+  "service": "dev",
+  "workspaceFolder": "/workspaces/openoptimize",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    }
+  },
+  "postCreateCommand": "pip install --user uv && npm run setup",
+  "forwardPorts": [
+    5173,
+    8000
+  ]
+}

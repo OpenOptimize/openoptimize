@@ -1,0 +1,24 @@
+# The development container and its database. Used by .devcontainer/devcontainer.json.
+services:
+  dev:
+    image: mcr.microsoft.com/devcontainers/python:3.13
+    command: sleep infinity
+    environment:
+      DATABASE_URL: postgres://openoptimize:openoptimize@db:5432/openoptimize
+      DJANGO_DEBUG: "1"
+    volumes:
+      - ..:/workspaces/openoptimize:cached
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: openoptimize
+      POSTGRES_PASSWORD: openoptimize
+      POSTGRES_DB: openoptimize
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openoptimize"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

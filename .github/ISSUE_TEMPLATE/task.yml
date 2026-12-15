@@ -1,0 +1,39 @@
+name: Task
+description: A piece of work written so a contributor or a coding agent can pick it up from the issue alone
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: The goal
+      description: What should be true when this is done, and why it matters. One or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: What done looks like
+      description: A short list someone else could tick off. Name behaviour, not implementation.
+      placeholder: |
+        - A person can ...
+        - `npm run check` passes
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Out of scope
+      description: What this deliberately leaves alone, so the change stays small.
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: How to check it
+      description: The test, command or screen that shows it works. Say if it needs search keys or costs money.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Where to look
+      description: Files, decision records or earlier issues that help. Do not paste anything private or anything from another content tool.
