@@ -21,8 +21,9 @@ export default defineConfig({
       plugins: [starlightLinksValidator({ errorOnRelativeLinks: false })],
       sidebar: [
         { label: 'Start here', items: ['index', 'install'] },
-        { label: 'Briefs', items: ['create-a-brief', 'read-a-brief'] },
+        { label: 'Briefs', items: ['create-a-brief', 'read-a-brief', 'manage-briefs'] },
         { label: 'Writing', items: ['write', 'paste-and-export', 'share'] },
+        { label: 'Your team', items: ['people'] },
         { label: 'The score', items: ['score'] },
       ],
     }),

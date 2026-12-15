@@ -82,4 +82,4 @@ Use the **+** beside a line to add it to the end of your draft as a
 subheading. Nothing in the outline is scored. It is there to help you plan.
 A brief built before headings were kept asks you to rebuild it from **Pages**.
 
-Next: [Write in the editor](write.md).
+Next: [Find and manage briefs](manage-briefs.md).

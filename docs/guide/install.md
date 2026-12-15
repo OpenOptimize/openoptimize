@@ -47,6 +47,9 @@ The first visit asks you to set up the install:
 
 That account owns the install. After that, the page asks you to sign in.
 
+Create it straight away. Whoever reaches a new install first becomes its
+owner. To add colleagues, see [People and accounts](people.md).
+
 ## What searches cost
 
 Every brief runs searches on DataForSEO, and DataForSEO charges your account
@@ -69,8 +72,52 @@ dashboard is the authority on what you are billed.
 
 ## Running it on a server
 
-Behind https, a few more settings are needed: the allowed hostnames, trusted
-origins and secure cookies. They are explained in comments in `.env.example`.
+Serve it over https from a reverse proxy such as Caddy or nginx. Four
+settings in `.env` are needed, each explained in `.env.example`:
+`DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
+`OPENOPTIMIZE_SECURE_COOKIES` and `OPENOPTIMIZE_TRUSTED_PROXIES`.
+
+The project's
+[security notes](https://github.com/OpenOptimize/openoptimize/blob/main/SECURITY.md)
+say what the app protects and what it leaves to you.
+
+## Image size limits
+
+A draft takes images up to 10 MB each, and one brief's images can add up to
+250 MB. To change either, set `OPENOPTIMIZE_MAX_UPLOAD_MB` or
+`OPENOPTIMIZE_MAX_UPLOADS_MB_PER_BRIEF` in `.env` and restart.
+
+## Back up and restore
+
+Everything you made is in the database: briefs, drafts, uploaded images,
+people and links. One file holds all of it:
+
+```bash
+docker compose exec -T db pg_dump -U openoptimize -Fc openoptimize > openoptimize.dump
+```
+
+To restore, on the same install or a new one that has been started once,
+stop the app:
+
+```bash
+docker compose stop web worker
+```
+
+Load the file:
+
+```bash
+docker compose exec -T db pg_restore -U openoptimize -d openoptimize --clean --if-exists --no-owner < openoptimize.dump
+```
+
+Start the app again:
+
+```bash
+docker compose start web worker
+```
+
+The other Docker volume holds saved searches and pages and a generated key.
+Losing it means everyone signs in again and pages are read again the next
+time a brief is built.
 
 ## Update
 

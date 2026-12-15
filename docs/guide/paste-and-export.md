@@ -14,6 +14,12 @@ keeps what a draft can hold and drops the styling:
   only for spacing.
 - A picture that points at a file on your own computer is left out, because
   nobody else could see it.
+- A picture in a pasted article stays where it is, on the site it came from.
+  If that site removes it, it disappears from your draft. To keep your own
+  copy, select it and choose **Replace**.
+
+Pasting an image file on its own uploads it. See
+[Images](write.md#images).
 
 Check the result before you rely on it, especially lists and tables from
 documents with unusual styling.
@@ -36,9 +42,21 @@ The same menu has three downloads, named after the keyword:
 | **Download Word** | `.docx` | Editors and clients who work in Word. |
 
 Word files are made in your browser, so nothing is sent to the server. Tables
-keep a repeating header row. A picture is placed in the file when the browser
-can read it and Word can hold its format (PNG, JPEG, GIF or BMP). Otherwise
-the file holds a link to it.
+keep a repeating header row. A picture is placed in the file at its size and
+alignment, with its caption under it, when the browser can read it and Word
+can hold its format (PNG, JPEG, GIF or BMP). Otherwise the file holds a link
+to it.
+
+## Images in what you take out
+
+Every export carries an image's description and caption. An uploaded image is
+written with its full address on your install, so it shows wherever you paste
+the draft for as long as that install can be reached from there. Most
+publishing tools copy images in when you paste. If yours does not, or your
+install is private, upload the image there as well.
+
+A link that would run as code instead of opening a page is left out of
+Markdown and Word files. The words stay.
 
 If an export fails, the menu says so. Try again.
 

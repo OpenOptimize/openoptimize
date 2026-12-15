@@ -23,6 +23,8 @@ server, and your briefs and drafts stay there.
   download Markdown, HTML or Word. See [Paste and export](paste-and-export.md).
 - **Shared links.** Send a writer a link. They need no account. See
   [Share a draft](share.md).
+- **A team on one install.** Invite colleagues as owners or members. See
+  [People and accounts](people.md).
 
 ## Who it is for
 
