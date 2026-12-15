@@ -35,6 +35,7 @@ The first public release. Builder 0.5.2, scorer 0.3.2.
 - Headings from H1 to H6, lists, quotes, tables, links, highlight, code and
   horizontal rules, with find and replace.
 - Upload, paste or drop images, then describe, caption, resize and align them.
+  Location and camera details are removed from an image as it is uploaded.
 - See each brief term marked where you used it, and step through its uses.
 - Paste from a word processor or a web page and keep the structure.
 - Copy the draft out as rich text, or download Markdown, HTML or Word.
@@ -63,6 +64,8 @@ The first public release. Builder 0.5.2, scorer 0.3.2.
 - A user guide at <https://docs.openoptimize.io>.
 - Works by keyboard, names its controls for screen readers, and fits windows
   down to tablet width.
+- A sample brief that needs no keys, for trying the app or working on the
+  code: `python manage.py sample`.
 
 ### Not in 1.0
 
