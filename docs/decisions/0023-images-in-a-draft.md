@@ -23,7 +23,8 @@ those needed a choice.
   other; a view-only link cannot upload.
 - **The type is decided from the file's bytes**, never from its name or the
   type the browser states. PNG, JPEG, GIF and WebP are taken. SVG is not: it
-  can carry script.
+  can carry script. [Decision 0027](0027-strip-upload-metadata.md) adds decoding
+  and metadata stripping before storage.
 - **An image is served to anyone who has its address**, at
   `/api/uploads/<id>`, with no session. A draft is read on a share link and
   its exports are opened in other tools, where there is no session to check.
@@ -69,7 +70,3 @@ those needed a choice.
 - An image taken out of a draft stays stored until its brief is deleted, so
   undo and old exports keep working. There is no library of a brief's images
   and no clean-up of unused ones yet.
-- The server checks the first bytes of a file, not that the whole file is a
-  sound image, and keeps the file as sent, including any metadata a camera
-  wrote into it (such as where a photo was taken). Re-encoding uploads would
-  fix both and needs an image library.

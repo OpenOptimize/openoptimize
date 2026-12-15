@@ -10,6 +10,7 @@ from django.db.models import Sum
 from django.http import HttpRequest, HttpResponse
 from ninja.errors import HttpError
 
+from .image_metadata import clean_image
 from .models import Brief, Upload
 
 # What a multipart request adds around the file itself.
@@ -68,8 +69,12 @@ def store(request: HttpRequest, brief: Brief, user=None) -> Upload:
         raise too_big
     data = file.read()
     kind = kind_of(data)
-    if kind is None:
-        raise HttpError(415, f"That file is not an image this draft can hold. Use {TYPES}.")
+    try:
+        if kind is None:
+            raise ValueError("Unsupported image type")
+        data = clean_image(data, kind)
+    except ValueError as error:
+        raise HttpError(415, f"That file is not an image this draft can hold. Use {TYPES}.") from error
     held = Upload.objects.in_workspace(brief.workspace).filter(brief=brief).aggregate(n=Sum("size"))["n"] or 0
     if held + len(data) > settings.MAX_UPLOAD_BYTES_PER_BRIEF:
         raise HttpError(

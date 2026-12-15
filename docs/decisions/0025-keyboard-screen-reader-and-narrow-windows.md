@@ -43,7 +43,7 @@ contributor would otherwise have to guess at.
   colour at 4.5:1 or better in both themes, so the tokens are unchanged.
 - Phone widths are usable but were not the target. The toolbar scrolls
   sideways and the word count gives way to the save state below 640 px.
-- The briefs list is still built from `div`s, so a screen reader hears each
-  row as a link and some loose text, without column names. That is issue #110.
+- Each brief link names the brief and includes its status, writer, word count,
+  score or progress, and update time. The row actions remain separate buttons.
 - Screens other than the editor have not been checked at phone widths:
   issue #111.

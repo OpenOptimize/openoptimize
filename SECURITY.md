@@ -28,10 +28,13 @@ otherwise.
   [`docs/decisions/0014`](docs/decisions/0014-sign-in-attempt-limit.md).
 - Shared writer links carry a 192-bit random token and can be revoked.
 - An uploaded image is accepted only if its own bytes are a PNG, JPEG, GIF or
-  WebP, whatever it is named. It is served as that type with `nosniff` and a
-  sandboxing `Content-Security-Policy`, so it cannot run as a page. Anyone
-  with an image's address can see it: the address holds a random id and is
-  the proof of access, like a share link. See
+  WebP, whatever it is named. The server decodes the image and strips camera
+  EXIF fields such as location, capture date and device model before storing
+  it. Embedded ICC colour profiles are kept and can include device details.
+  The server serves the result as that type with `nosniff` and a sandboxing
+  `Content-Security-Policy`, so it cannot run as a page. Anyone with an image's
+  address can see it: the address holds a random id and is the proof of access,
+  like a share link. See
   [decision 0023](docs/decisions/0023-images-in-a-draft.md).
 - Two roles. Owners invite people, change roles, remove people and make
   password reset links; members cannot. A workspace always keeps at least one
@@ -93,8 +96,9 @@ Known and accepted, so you can plan around them:
   before the address is public.
 - HTTPS is the reverse proxy's job, as is the `Strict-Transport-Security`
   header.
-- Uploaded images are stored as sent, including any location a camera wrote
-  into a photo.
+- Images uploaded before metadata stripping was introduced may still carry
+  camera metadata. Images linked from another site are stored and served by
+  that site.
 - OpenOptimize has had no outside audit.
 
 ## Supported versions
