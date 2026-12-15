@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Everything CI checks, in the same order. Run it before you push.
+set -euo pipefail
+
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+cd "$ROOT"
+
+step() { printf '\ncheck: %s\n' "$1"; }
+
+step "types"
+npm run typecheck
+step "scorer and frontend tests"
+npm test
+step "build"
+npm run build
+
+cd backend
+step "Python lint"
+uv run ruff check .
+step "Python format"
+uv run ruff format --check .
+step "migrations are up to date"
+uv run python manage.py makemigrations --check --dry-run
+step "backend tests"
+uv run pytest -q
+
+printf '\ncheck: all passed\n'
