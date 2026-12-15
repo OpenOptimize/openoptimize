@@ -100,8 +100,11 @@ export function getPreviewText(): string {
   return window.localStorage.getItem(PREVIEW_DOC_KEY) ?? DEFAULT_PREVIEW_TEXT
 }
 
+export const PREVIEW_CHANGE_EVENT = 'oo-preview-change'
+
 export function setPreviewText(text: string): void {
   window.localStorage.setItem(PREVIEW_DOC_KEY, text)
+  window.dispatchEvent(new Event(PREVIEW_CHANGE_EVENT))
 }
 
 export function createHostBridge(): HostBridge {

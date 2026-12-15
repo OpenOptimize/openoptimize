@@ -5,7 +5,7 @@ import { AddonApiError, fetchSharedBrief, syncSharedDraft } from './api'
 import { snapshotFingerprint, snapshotToDoc } from './convert'
 import { OutlinePanel, ScoreEvidence, TermEvidence } from './Evidence'
 import { LOOP_SMALL, pct, pts, rangeText, termHint, tierLabel, tiers, type ScoredTerm } from './format'
-import { createHostBridge, getPreviewText, setPreviewText } from './host'
+import { createHostBridge, getPreviewText, PREVIEW_CHANGE_EVENT, setPreviewText } from './host'
 import { outlineOf } from './outline'
 import { parseShareLink, type ParsedShareLink } from './share-link'
 import type { DocSnapshot, HostBridge, SharedBriefResponse } from './types'
@@ -306,6 +306,10 @@ export function Sidebar({ host }: { host: HostBridge }) {
   const met = (result?.score ?? 0) >= target
   const coveredCount = terms.filter((t) => t.status === 'ok' || t.status === 'over').length
 
+  const questionCount = outline ? outline.searched.length + outline.asked.length : 0
+  const headingCount = outline ? outline.pages.reduce((n, p) => n + p.headings.length, 0) : 0
+  const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <header className="flex h-11 flex-none items-center gap-1.5 border-b px-2.5">
@@ -435,8 +439,8 @@ export function Sidebar({ host }: { host: HostBridge }) {
                 >
                   <span className="font-medium text-[12px]">Outline</span>
                   <span className="min-w-0 flex-1 truncate text-[11.5px] text-(--muted-foreground)">
-                    {outline.searched.length + outline.asked.length} questions ·{' '}
-                    {outline.kept ? `${outline.pages.reduce((n, p) => n + p.headings.length, 0)} headings` : 'no headings'}
+                    {plural(questionCount, 'question')} ·{' '}
+                    {outline.kept ? plural(headingCount, 'heading') : 'no headings'}
                   </span>
                   <span className="rounded-full border px-2 py-0.5 text-[11px] text-(--muted-foreground)">View</span>
                 </button>
@@ -601,6 +605,13 @@ export function Sidebar({ host }: { host: HostBridge }) {
 export function App({ host: suppliedHost }: { host?: HostBridge } = {}) {
   const host = useMemo(() => suppliedHost ?? createHostBridge(), [suppliedHost])
   const [previewText, setPreviewState] = useState(() => (host.isAppsScript ? '' : getPreviewText()))
+
+  useEffect(() => {
+    if (host.isAppsScript || suppliedHost) return
+    const syncPreview = () => setPreviewState(getPreviewText())
+    window.addEventListener(PREVIEW_CHANGE_EVENT, syncPreview)
+    return () => window.removeEventListener(PREVIEW_CHANGE_EVENT, syncPreview)
+  }, [host.isAppsScript, suppliedHost])
 
   if (host.isAppsScript || suppliedHost) {
     return <Sidebar host={host} />
