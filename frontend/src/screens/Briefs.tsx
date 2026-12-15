@@ -144,9 +144,19 @@ export function Briefs() {
         {rows.map((b) => {
           const stage = stageOf(b)
           const name = b.title || b.keyword
+          const keyword = name !== b.keyword ? b.keyword : null
+          const writer = b.shared_with ?? 'Not shared'
+          const words = b.words.toLocaleString('en-AU')
+          const updated = ago(b.updated)
+          const scoreDetail = stage === 'Building' ? `${b.progress || 'Waiting to start'}…`
+            : stage === 'Failed' ? 'Could not build'
+            : b.score === null ? 'Not started' : null
+          const rowLabel = [name, keyword, b.country, stage, writer, `${words} ${b.words === 1 ? 'word' : 'words'}`,
+            scoreDetail ?? `score ${b.score}`, `updated ${updated}`].filter(Boolean).join(', ')
+          const isRenaming = renaming === b.id
           return (
             <div key={b.id} className="group relative flex h-12 w-full items-center gap-4 rounded-[10px] px-3 text-left hover:bg-muted focus-within:bg-muted">
-              {renaming === b.id ? (
+              {isRenaming ? (
                 <span className="flex min-w-0 flex-1 items-center gap-3">
                   <Ring value={b.score} target={b.target} />
                   <input
@@ -165,20 +175,19 @@ export function Briefs() {
                   />
                 </span>
               ) : (
-                <Link to={`/briefs/${b.id}`} className="flex min-w-0 flex-1 items-center gap-3 font-medium after:absolute after:inset-0 after:content-['']">
+                <Link to={`/briefs/${b.id}`} aria-label={rowLabel} className="flex min-w-0 flex-1 items-center gap-3 font-medium after:absolute after:inset-0 after:content-['']">
                   <Ring value={b.score} target={b.target} />
                   <span className="truncate">{name}</span>
-                  {b.title && b.title !== b.keyword && <span className="truncate text-[12.5px] font-normal text-muted-foreground">{b.keyword}</span>}
+                  {keyword && <span className="truncate text-[12.5px] font-normal text-muted-foreground">{keyword}</span>}
                   <span className="rounded-md border px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground">{b.country}</span>
                 </Link>
               )}
-              <span className="w-[120px]"><span className="tag" data-status={stageTag[stage]}>{stage}</span></span>
-              <span className={`w-[110px] truncate ${b.shared_with ? '' : 'text-muted-foreground'}`}>{b.shared_with ?? 'Not shared'}</span>
-              <span className="w-[70px] text-right tabular-nums text-muted-foreground">{b.words ? b.words.toLocaleString('en-AU') : ''}</span>
-              <span className="flex w-[150px] items-center gap-3">
-                {stage === 'Building' ? <span className="truncate text-muted-foreground">{b.progress || 'Waiting to start'}…</span>
-                  : stage === 'Failed' ? <span className="text-muted-foreground">Could not build</span>
-                  : b.score === null ? <span className="text-muted-foreground">Not started</span> : (
+              <span aria-hidden={!isRenaming} className="w-[120px]"><span className="tag" data-status={stageTag[stage]}>{stage}</span></span>
+              <span aria-hidden={!isRenaming} className={`w-[110px] truncate ${b.shared_with ? '' : 'text-muted-foreground'}`}>{writer}</span>
+              <span aria-hidden={!isRenaming} className="w-[70px] text-right tabular-nums text-muted-foreground">{b.words ? words : ''}</span>
+              <span aria-hidden={!isRenaming} className="flex w-[150px] items-center gap-3">
+                {scoreDetail !== null ? <span className={stage === 'Building' ? 'truncate text-muted-foreground' : 'text-muted-foreground'}>{scoreDetail}</span>
+                  : b.score !== null && (
                     <>
                       <span className="w-6 font-semibold tabular-nums">{b.score}</span>
                       <span className="relative h-1.5 flex-1 rounded-full bg-track">
@@ -188,7 +197,7 @@ export function Briefs() {
                     </>
                   )}
               </span>
-              <span className="w-[104px] text-right text-muted-foreground">{ago(b.updated)}</span>
+              <span aria-hidden={!isRenaming} className="w-[104px] text-right text-muted-foreground">{updated}</span>
               <span className="relative z-10 flex w-[84px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                 <button aria-label={`Rename ${name}`} title="Rename" onClick={() => setRenaming(b.id)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="size-3.5" /></button>
                 {b.status === 'ready' && <button aria-label={`Duplicate ${name}`} title="Duplicate" onClick={() => setAction({ kind: 'duplicate', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Copy className="size-3.5" /></button>}
