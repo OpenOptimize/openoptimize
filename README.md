@@ -13,11 +13,7 @@ as you write. Click the score or any term to see which pages use it, how
 often, how much it weighs and what range you are aiming for. The same draft
 always gets the same score.
 
-> **Status: pre-release.** The first release is being built in the open. Follow
-> the [milestones](https://github.com/OpenOptimize/openoptimize/milestones) to
-> see what is planned and what has landed.
-
-## What the first release covers
+## What 1.0 includes
 
 - **Briefs**: keyword in, brief out in a couple of minutes.
 - **Editor**: write against a live score, with next actions and term targets, and see each term marked where you used it.
@@ -25,6 +21,21 @@ always gets the same score.
 - **Shared writer links**: send a writer a link that needs no account.
 - **Scoring explorer**: every number and term explained, with its evidence.
 - **Paste and export**: paste from a word processor or a web page and keep the structure; copy the draft out as rich text, or download Markdown, HTML or Word.
+- **People**: invite colleagues with a link, as owners or members.
+
+The full list is in the [changelog](CHANGELOG.md).
+
+## What 1.0 does not include
+
+- Writing in Google Docs with the brief beside it.
+- A score for AI search.
+- Keyword research, Search Console and rank tracking.
+- Pages in languages other than English.
+- Email of any kind. Invites and password resets are links you send yourself.
+- Single sign-on, and https without a reverse proxy of your own.
+
+These are planned in the
+[After 1.0 milestone](https://github.com/OpenOptimize/openoptimize/milestones).
 
 ## Quick start
 
@@ -56,12 +67,12 @@ port, set `OPENOPTIMIZE_PORT` in `.env`.
 
 ### Running a published image
 
-Tagged releases publish the image to `ghcr.io/openoptimize/openoptimize`, for
-amd64 and arm64, so an install can pull it instead of building it. There is no
-release yet; until the
-[releases page](https://github.com/OpenOptimize/openoptimize/releases) lists
-one, build as above. Once it does, set `OPENOPTIMIZE_VERSION` in `.env` to a
-release number without the `v` (or to `latest`), then:
+Each release publishes the image to `ghcr.io/openoptimize/openoptimize`, for
+amd64 and arm64, so an install can pull it instead of building it. Pick a
+version from the
+[releases page](https://github.com/OpenOptimize/openoptimize/releases) and set
+`OPENOPTIMIZE_VERSION` in `.env` to its number without the `v` (or to
+`latest`), then:
 
 ```bash
 docker compose pull
@@ -69,6 +80,28 @@ docker compose up --no-build
 ```
 
 You still need `compose.yaml` and `.env` from the repository.
+
+### Upgrading
+
+1. Read the [changelog](CHANGELOG.md) for the version you are moving to.
+2. Back up the database (see below).
+3. Change `OPENOPTIMIZE_VERSION` in `.env` to the new version.
+4. Pull and restart:
+
+```bash
+docker compose pull
+docker compose up --no-build -d
+```
+
+The app updates the database itself as it starts. Your briefs, drafts, images
+and accounts stay as they were. A brief keeps the terms and ranges it was
+built with until you rebuild it.
+
+If you build from the repository instead, `git pull` and then
+`docker compose up --build -d`.
+
+To go back, restore the backup and set the old version. A database that a
+newer version has updated is not guaranteed to work with an older one.
 
 Running it on a server, behind https, needs a few more settings. They are
 described in `.env.example`.
