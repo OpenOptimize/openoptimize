@@ -1,6 +1,9 @@
+from io import BytesIO
+
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
+from PIL import ExifTags, Image, PngImagePlugin
 
 from accounts.models import Organisation, Workspace
 from briefs.models import Brief, Draft, ShareLink, Upload
@@ -9,10 +12,14 @@ from .helpers import send
 
 pytestmark = pytest.mark.django_db
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
-GIF = b"GIF89a" + b"\x00" * 64
-WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"\x00" * 64
+
+def image_bytes(format: str, **options) -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (4, 3), "red").save(buffer, format=format, **options)
+    return buffer.getvalue()
+
+
+PNG = image_bytes("PNG")
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
 HTML = b"<!doctype html><script>alert(1)</script>"
 
@@ -33,7 +40,7 @@ def brief_id(owner) -> str:
 
 @pytest.mark.parametrize(
     ("data", "kind"),
-    [(PNG, "image/png"), (JPEG, "image/jpeg"), (GIF, "image/gif"), (WEBP, "image/webp")],
+    [(image_bytes(fmt), f"image/{fmt.lower()}") for fmt in ("PNG", "JPEG", "GIF", "WebP")],
 )
 def test_an_image_is_stored_and_served_as_what_its_bytes_say(owner, brief_id, data, kind):
     # The name and the stated type are wrong on purpose: neither is believed.
@@ -51,6 +58,98 @@ def test_an_image_is_stored_and_served_as_what_its_bytes_say(owner, brief_id, da
     assert seen["Content-Security-Policy"] == "default-src 'none'; sandbox"
     assert seen["Content-Disposition"].startswith('inline; filename="photo.')
     assert "immutable" in seen["Cache-Control"]
+
+
+@pytest.mark.parametrize("orientation", [None, 6])
+def test_jpeg_camera_metadata_is_removed_from_the_stored_image(owner, brief_id, orientation):
+    exif = Image.Exif()
+    exif[ExifTags.Base.Make] = "Camera Co"
+    exif[ExifTags.Base.Model] = "Camera Model"
+    exif[ExifTags.Base.DateTime] = "2026:12:16 12:00:00"
+    exif[ExifTags.Base.GPSInfo] = {1: "S", 2: (33, 52, 0), 3: "E", 4: (151, 12, 0)}
+    if orientation is not None:
+        exif[ExifTags.Base.Orientation] = orientation
+    sent = image_bytes("JPEG", exif=exif, progressive=True, xmp=b"private location", comment=b"private note")
+    with Image.open(BytesIO(sent)) as original:
+        assert original.getexif().get_ifd(ExifTags.IFD.GPSInfo)[1] == "S"
+        original_pixels = original.tobytes()
+
+    made = put(owner, f"/api/briefs/{brief_id}/uploads", sent)
+
+    assert made.status_code == 201
+    stored = bytes(Upload.objects.get().data)
+    assert Client().get(made.json()["url"]).content == stored
+    assert made.json()["size"] == len(stored) < len(sent)
+    with Image.open(BytesIO(stored)) as image:
+        assert image.format == "JPEG"
+        assert dict(image.getexif()) == (
+            {} if orientation is None else {ExifTags.Base.Orientation: orientation}
+        )
+        assert "xmp" not in image.info
+        assert "comment" not in image.info
+        assert image.tobytes() == original_pixels
+
+
+@pytest.mark.parametrize("format", ["PNG", "WebP"])
+def test_png_and_webp_keep_only_the_orientation_from_exif(owner, brief_id, format):
+    if format == "PNG":
+        info = PngImagePlugin.PngInfo()
+        info.add_text("Location", "private location")
+        options = {"pnginfo": info}
+    else:
+        options = {"xmp": b"private location", "lossless": True}
+    exif = Image.Exif()
+    exif[ExifTags.Base.Make] = "Camera Co"
+    exif[ExifTags.Base.Orientation] = 6
+    made = put(owner, f"/api/briefs/{brief_id}/uploads", image_bytes(format, exif=exif, **options))
+
+    assert made.status_code == 201
+    with Image.open(BytesIO(Client().get(made.json()["url"]).content)) as image:
+        assert dict(image.getexif()) == {ExifTags.Base.Orientation: 6}
+        assert "Location" not in image.info
+        assert "xmp" not in image.info
+        assert image.tobytes() == bytes([255, 0, 0]) * 12
+
+
+@pytest.mark.parametrize("format", ["PNG", "GIF", "WebP"])
+def test_animated_images_keep_their_frames_and_timing(owner, brief_id, format):
+    metadata = {
+        "PNG": {},
+        "GIF": {"comment": b"private note"},
+        "WebP": {"xmp": b"private location"},
+    }[format]
+    sent = image_bytes(
+        format,
+        save_all=True,
+        append_images=[Image.new("RGB", (4, 3), "blue")],
+        duration=[200, 300],
+        loop=2,
+        **metadata,
+    )
+    made = put(owner, f"/api/briefs/{brief_id}/uploads", sent)
+
+    assert made.status_code == 201
+    with (
+        Image.open(BytesIO(sent)) as original,
+        Image.open(BytesIO(Client().get(made.json()["url"]).content)) as image,
+    ):
+        assert image.is_animated and image.n_frames == 2
+        assert image.info["loop"] == 2
+        assert not (metadata.keys() & image.info.keys())
+        for frame, duration in enumerate([200, 300]):
+            original.seek(frame)
+            image.seek(frame)
+            assert image.tobytes() == original.tobytes()
+            assert image.info["duration"] == duration
+
+
+@pytest.mark.parametrize("format", ["PNG", "JPEG", "GIF", "WebP"])
+def test_a_truncated_image_with_a_valid_signature_is_refused(owner, brief_id, format):
+    broken = image_bytes(format)[:-6]
+    refused = put(owner, f"/api/briefs/{brief_id}/uploads", broken)
+
+    assert refused.status_code == 415
+    assert Upload.objects.count() == 0
 
 
 @pytest.mark.parametrize("data", [SVG, HTML, b"", b"just some words"])
