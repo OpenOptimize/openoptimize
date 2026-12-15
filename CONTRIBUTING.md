@@ -51,25 +51,22 @@ licences). No GPL, AGPL or share-alike dependencies.
 ## Getting set up
 
 To try the app, `docker compose up` is enough (see the
-[README](README.md#quick-start)). To work on it you run three things
-yourself. You need Python 3.13 with [uv](https://docs.astral.sh/uv/),
-Node 22.18 or later, and a Postgres 17 database.
+[README](README.md#quick-start)). To work on it you need Python 3.13 with
+[uv](https://docs.astral.sh/uv/), Node 22.18 or later, and either Docker or a
+Postgres 17 database of your own.
 
 ```bash
-# once
-npm install
-(cd backend && uv sync)
-docker run -d --name openoptimize-dev-pg -p 127.0.0.1:54329:5432 \
-  -e POSTGRES_USER=openoptimize -e POSTGRES_PASSWORD=openoptimize \
-  -e POSTGRES_DB=openoptimize postgres:17-alpine
-export DATABASE_URL=postgres://openoptimize:openoptimize@127.0.0.1:54329/openoptimize
-export DJANGO_DEBUG=1
-(cd backend && uv run python manage.py migrate)
+npm run setup
 ```
 
-Then, each in its own terminal with the same two variables set:
+This installs the JavaScript and Python packages, starts a development
+database in Docker if one is not already running, and creates its tables. To
+use your own database, set `DATABASE_URL` first. It is safe to run again.
+
+Then, each in its own terminal:
 
 ```bash
+source scripts/env.sh
 (cd backend && uv run python manage.py runserver 8000)   # the API
 (cd backend && uv run python manage.py runworker)        # builds briefs
 npm run dev --workspace @openoptimize/frontend           # the app, on :5173
@@ -80,9 +77,11 @@ Open <http://localhost:5173>. Keys go in `.env` at the top of the repository.
 Before you push:
 
 ```bash
-npm run typecheck && npm test && npm run build
-(cd backend && uv run ruff check . && uv run ruff format --check . && uv run pytest)
+npm run check
 ```
+
+It runs what CI runs: types, tests and a build for the scorer and the
+frontend, then lint, format, migration and test checks for the backend.
 
 Search results and fetched pages are cached under `.cache/`, so building the
 same brief twice costs nothing the second time.

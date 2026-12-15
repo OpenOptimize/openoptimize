@@ -5,6 +5,8 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "setup": "bash scripts/setup.sh",
+    "check": "bash scripts/check.sh",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present"
