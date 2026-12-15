@@ -1,0 +1,118 @@
+---
+title: Write in the editor
+description: Formatting, headings, links, lists, tables, images, terms marked in the draft, highlighter, find and replace, and the light or dark page.
+---
+
+Write in the page on the left. Your draft saves by itself a moment after you
+stop typing, and the top of the page says **Saved**. If it cannot save, it
+says so and tries again.
+
+If the same draft is changed somewhere else, your copy turns read only and a
+bar offers **Reload the latest**.
+
+The score on the right updates as you type, so you see each change at once.
+
+## Formatting
+
+The toolbar above the page has:
+
+- **Undo** and **Redo**.
+- **Text style**: paragraph, or headings 1 to 6. Shortcuts are ⌘⌥1 to 6 for
+  headings and ⌘⌥0 for a paragraph (Ctrl+Alt on Windows and Linux).
+- **Bold**, **Italic** and **Highlight**.
+- **Link**, **Bulleted list**, **Numbered list** and **Quote**.
+- **Image** and **Table**.
+- **⋯ More formatting**: underline, strikethrough, inline code, a dividing line
+  and **Clear formatting**.
+
+Hover any button to see its shortcut.
+
+## Headings
+
+A new draft starts on an empty title. Type it first: it becomes the heading 1.
+Use heading 2 for main sections and 3 to 6 for what sits under them. Subheadings
+count towards the structure checks. The title does not.
+
+## Links
+
+Select the text and choose **Link**, then enter the address and choose **Add
+link**. With nothing selected, the address itself becomes the link. Put the
+cursor in a link to change or remove it.
+
+## Line breaks
+
+Shift+Enter starts a new line inside the same paragraph. A term is not
+matched across a line break.
+
+## Lists
+
+Bulleted and numbered lists nest: press Tab to indent an item. Press Enter on
+an empty item to leave the list.
+
+## Tables
+
+Choose **Table** to insert a table with a header row. With the cursor inside
+one, the same button adds or deletes rows and columns, turns the header row
+on or off and deletes the table. Tab moves to the next cell and adds a row at
+the end. Words in a cell count towards terms like any other words.
+
+## Images
+
+There are three ways to add an image:
+
+- Choose **Image**, then **Upload images**. You can pick several at once.
+- Paste an image you have copied.
+- Drag an image file onto the draft.
+
+Uploads can be PNG, JPEG, GIF or WebP, up to 10 MB each unless whoever runs
+the install has changed the limit. The image appears once it has uploaded.
+You can also add an image that lives on another site: choose **Image** and
+enter its address under **Or an image address**.
+
+Select an image to change it:
+
+- **Description** says what the image shows, for people who cannot see it
+  and for search engines. An image without one shows a **No description**
+  flag. Leave it empty only for decoration.
+- **Caption** is shown under the image.
+- **Small**, **Medium**, **Large** and **Full** set its width, or drag the
+  corner. The three buttons beside them align it left, centre or right.
+- **Replace** swaps the file and keeps the description and caption.
+- **Remove** takes it out of the draft.
+
+The score counts each image once. It does not read the description or the
+caption.
+
+Uploaded images are stored in your install's database. Anyone who has an
+image's address can open it without signing in, which is what lets a shared
+draft and an export show it.
+
+## Terms marked in the draft
+
+Choose **Show the brief's terms in the draft** in the toolbar to underline
+every term from the brief where you have used it. Choose it again to hide
+the marks.
+
+Open a term in the brief panel and use **Previous use** and **Next use** to
+step through each place it appears. The marks and the counts come from the
+same matching, so they always agree.
+
+## Highlighter
+
+**Highlight** marks selected text, for your own notes or a writer's.
+It does not change the score.
+
+## Find and replace
+
+Choose the search button at the right of the toolbar, or press ⌘F or Ctrl+F.
+Type to find. Enter and Shift+Enter step through matches, and **Match case**
+narrows them. **Replace** and **Replace all** change the draft. The find bar
+does not offer them on a view-only link. Esc closes it.
+
+## Light or dark page
+
+The button at the far right of the toolbar switches the writing page between
+light and dark, apart from the rest of the app. To change the whole app's
+theme, use the account menu at the top right.
+
+Next: [Paste and export](paste-and-export.md).

@@ -1,0 +1,61 @@
+---
+title: Create a brief
+description: Enter a keyword, add extra keywords, set the search and choose which pages the brief reads.
+---
+
+Choose **New brief** in the sidebar.
+
+## Enter the keyword
+
+Type the keyword you want the page to rank for and choose **Build brief**
+(or press ⌘↵ or Ctrl+Enter).
+
+## Search settings
+
+One set of settings applies to every search in the brief:
+
+- **Country.** Where the search is made. It is remembered for next time.
+- **Device.** Desktop or mobile.
+- **Language.** English.
+
+## Extra keywords
+
+**Also cover** takes more keywords, separated by commas. Each one gets its own
+search, and the brief reads up to five more pages for it. Each extra keyword
+also becomes a term in the brief, so the draft is asked to use it.
+
+Use this when one page should answer several close searches. The page shows
+how many searches you are asking for, and each costs a search
+([what searches cost](install.md#what-searches-cost)). There is no limit on
+how many extra keywords you add.
+
+## Choose pages yourself
+
+By default the brief reads the first ten readable results for the main
+keyword. Switch on **Choose pages** to decide for yourself. The button
+becomes **Find pages**, and the build stops after the search.
+
+You then see each keyword's results with the usual choice already ticked.
+Tick the pages you want, open any result to look at it, and choose
+**Build brief**. Pick at least three. Choosing costs no extra search.
+
+Videos, forums, shops and thin pages are left out of the default choice. You
+can still tick one on purpose, and a note beside each result says why it was
+left out.
+
+## While it builds
+
+A build takes about two minutes, longer with more keywords. You can leave the
+screen. The **Briefs** list shows the progress, and the brief opens when it is
+ready.
+
+If a build fails, the screen says why. Choose **Try again**, or delete the brief.
+
+## The Briefs list
+
+**Briefs** lists every brief with its status, who it is shared with, its
+word count and its score. Use the tabs to see all briefs, those with a writer,
+drafts, or those at target. The search box at the top finds a brief by keyword
+(⌘K or Ctrl+K).
+
+Next: [Read a brief](read-a-brief.md).

@@ -1,0 +1,52 @@
+/* Brand: ink on white, one flat pink. No gradients, no glows. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/bricolage-grotesque';
+
+:root {
+  --sl-font: 'Inter Variable', system-ui, sans-serif;
+  --sl-font-system-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --ink: #111111;
+  --pink: #ff3f9b;
+}
+
+:root[data-theme='light'] {
+  --sl-color-white: var(--ink);
+  --sl-color-black: #ffffff;
+  --sl-color-bg: #ffffff;
+  --sl-color-accent-low: #ffe3f0;
+  --sl-color-accent: var(--pink);
+  /* Pink text on white is too faint to read, so links are ink with a pink underline. */
+  --sl-color-accent-high: var(--ink);
+  --sl-color-text-accent: var(--ink);
+}
+
+:root[data-theme='dark'] {
+  --sl-color-bg: var(--ink);
+  --sl-color-bg-nav: var(--ink);
+  --sl-color-bg-sidebar: var(--ink);
+  --sl-color-accent-low: #3a1228;
+  --sl-color-accent: var(--pink);
+  --sl-color-accent-high: var(--pink);
+  --sl-color-text-accent: var(--pink);
+}
+
+h1, h2, h3, h4, .site-title {
+  font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  text-decoration-color: var(--pink);
+  text-underline-offset: 0.18em;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+  text-decoration-thickness: 2px;
+}
+
+/* The primary button is flat pink with ink text in both themes. */
+.sl-link-button.primary {
+  background: var(--pink);
+  border-color: var(--pink);
+  color: var(--ink);
+}
