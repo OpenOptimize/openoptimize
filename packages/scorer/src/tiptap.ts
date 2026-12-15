@@ -8,8 +8,13 @@ export type Run = { path: number[]; at: number; length: number }
 /** A block that remembers which text nodes its text came from. */
 export type SourcedBlock = Block & { runs: Run[] }
 
-/** A node's text, noting each text node it came from. `at` is where this node's text starts in its block. */
+/**
+ * A node's text, noting each text node it came from. `at` is where this node's text starts in its block.
+ * A line break reads as a new line, which the tokeniser treats as a place a phrase cannot cross:
+ * with nothing there, the words either side of the break would run together into one.
+ */
 const textOf = (n: PMNode, path: number[], at: number, runs: Run[]): string => {
+  if (n.type === 'hardBreak') return '\n'
   let text = n.text ?? ''
   if (text) runs.push({ path, at, length: text.length })
   ;(n.content ?? []).forEach((c, i) => {

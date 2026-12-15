@@ -325,6 +325,7 @@ describe('where a term is used', () => {
       ['sourdough-starter', 'sourdough starter'],
       ['sourdough-starter', 'sourdough ', 'starter'],
       ['feed', 'feeding'],
+      ['flour', 'Flour'],
       ['feed', 'Fed'],
       ['flour', 'flour'],
       ['sourdough-starter', 'Sourdough', 'starter'],
@@ -337,9 +338,20 @@ describe('where a term is used', () => {
     const counts = score(brief, blocksFromDoc(doc)).terms.map((r) => r.count)
     const found = brief.terms.map((_, term) => locate(brief, doc).filter((u) => u.term === term).length)
     expect(found).toEqual(counts)
-    expect(counts).toEqual([3, 3, 2])
+    expect(counts).toEqual([3, 3, 3])
+  })
+  it('reads a line break as the end of a word and of a phrase', () => {
+    const broken: PMNode = { type: 'doc', content: [para(t('Feed the sourdough'), { type: 'hardBreak' }, t('starter with flour'), { type: 'hardBreak' }, { type: 'hardBreak' }, t('and water'))] }
+    const [block] = blocksFromDoc(broken)
+    expect(block!.text).toBe('Feed the sourdough\nstarter with flour\n\nand water')
+    expect(tokenize(block!.text)).toEqual(['feed', 'the', 'sourdough', BREAK, 'starter', 'with', 'flour', BREAK, 'and', 'water'])
+    const result = score(brief, [block!])
+    expect(result.words).toBe(8)
+    // "sourdough starter" is split by the break, so only the single words count.
+    expect(brief.terms.map((term, i) => [term.id, result.terms[i]!.count])).toEqual([['sourdough-starter', 0], ['feed', 1], ['flour', 1]])
+    expect(locate(brief, broken).map((u) => u.pieces.map((piece) => at(broken, piece.path).text!.slice(piece.from, piece.to)))).toEqual([['Feed'], ['flour']])
   })
   it('reads a document into the same blocks with or without their sources', () => {
-    expect(blocksFromDoc(doc).map((b) => b.text)).toEqual(['How to make a sourdough starter', 'Your sourdough starter needs feeding. Flourand water.', 'Fed twice a day', 'with flour', '', 'Sourdough starter flours', 'feed'])
+    expect(blocksFromDoc(doc).map((b) => b.text)).toEqual(['How to make a sourdough starter', 'Your sourdough starter needs feeding. Flour\nand water.', 'Fed twice a day', 'with flour', '', 'Sourdough starter flours', 'feed'])
   })
 })
