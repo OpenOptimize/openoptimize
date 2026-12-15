@@ -120,7 +120,7 @@ the frontend without Docker.
 ## User guide
 
 The guide for people using OpenOptimize is in [`docs/guide`](docs/guide) and is
-published at <https://openoptimize.github.io/openoptimize/>.
+published at <https://docs.openoptimize.io/>.
 
 ## How the score works
 

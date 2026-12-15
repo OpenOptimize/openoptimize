@@ -3,11 +3,10 @@ import starlight from '@astrojs/starlight'
 import starlightLinksValidator from 'starlight-links-validator'
 import { guideLinks } from './src/guide-links.mjs'
 
-// Served from GitHub Pages at https://openoptimize.github.io/openoptimize/.
-// A custom address later only means changing these two lines.
+// Served from GitHub Pages at the root of its own address. The address itself
+// is set in the repository's Pages settings, not here.
 export default defineConfig({
-  site: 'https://openoptimize.github.io',
-  base: '/openoptimize',
+  site: 'https://docs.openoptimize.io',
   markdown: { remarkPlugins: [guideLinks] },
   integrations: [
     starlight({

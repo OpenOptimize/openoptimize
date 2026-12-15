@@ -8,7 +8,7 @@ workspaces, so install it here. See
 ```bash
 cd docs-site
 npm ci
-npm run dev      # http://localhost:4321/openoptimize/
+npm run dev      # http://localhost:4321/
 npm run build    # fails on a broken link
 ```
 

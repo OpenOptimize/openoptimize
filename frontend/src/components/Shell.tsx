@@ -8,7 +8,7 @@ import { useSession } from '@/lib/session'
 import { LOOP_SMALL } from '@/brand/loop'
 
 export const DOCS = 'https://github.com/OpenOptimize/openoptimize/blob/main/docs/methodology/README.md'
-export const GUIDE = 'https://openoptimize.github.io/openoptimize/'
+export const GUIDE = 'https://docs.openoptimize.io/'
 
 // Only what exists. Later tools get a place here when they are built, not before.
 const menu = [
