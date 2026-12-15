@@ -59,7 +59,7 @@ function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }
           <button disabled={busy} className="ml-auto flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40">Create link</button>
         </div>
       </form>
-      {error && <p className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{error}</p>}
+      {error && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{error}</p>}
       {active.length > 0 && (
         <ul className="box divide-y">
           {active.map((l) => (

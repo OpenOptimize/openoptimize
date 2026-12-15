@@ -56,7 +56,7 @@ function BriefSearch() {
   }, [onList])
 
   return (
-    <label className="mx-auto flex h-9 w-[340px] items-center gap-2.5 rounded-full border bg-muted px-3.5 text-muted-foreground focus-within:text-foreground hover:text-foreground">
+    <label className="search mx-auto flex h-9 w-[340px] min-w-0 shrink items-center gap-2.5 rounded-full border bg-muted px-3.5 text-muted-foreground focus-within:text-foreground hover:text-foreground">
       <Search className="size-4 flex-none" />
       <input
         ref={input}
@@ -109,30 +109,32 @@ export function Shell() {
   const inBriefs = location.pathname.startsWith('/briefs')
   return (
     <div className="flex h-full flex-col text-[13.5px]">
-      <header className="flex h-[52px] flex-none items-center px-3">
-        <NavLink to="/briefs" className="flex h-9 w-[220px] items-center rounded-lg px-2 hover:bg-accent"><Logo /></NavLink>
+      <a href="#main" className="skip-link">Skip to content</a>
+      <header className="flex h-[52px] flex-none items-center gap-2 px-3">
+        <NavLink to="/briefs" aria-label="OpenOptimize: briefs" className="flex h-9 w-[220px] flex-none items-center rounded-lg px-2 hover:bg-accent max-xl:w-auto"><Logo /></NavLink>
         <BriefSearch />
-        <div className="flex w-[220px] items-center justify-end gap-1">
+        <div className="flex w-[220px] flex-none items-center justify-end gap-1 max-xl:w-auto">
           <a href={DOCS} target="_blank" rel="noreferrer" aria-label="How scoring works" title="How scoring works" className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><CircleHelp className="size-[18px]" /></a>
           <Account />
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-[232px] flex-none flex-col overflow-y-auto px-3 pb-3">
-          <button onClick={() => navigate('/briefs/new')} className="mb-3 flex h-9 flex-none items-center justify-center gap-2 rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" />New brief</button>
+        {/* Below 1280px the menu is a rail of icons, so the writing page keeps its width. */}
+        <aside className="flex w-[232px] flex-none flex-col overflow-y-auto px-3 pb-3 max-xl:w-[56px] max-xl:px-2">
+          <button onClick={() => navigate('/briefs/new')} title="New brief" className="mb-3 flex h-9 flex-none items-center justify-center gap-2 rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" /><span className="max-xl:sr-only">New brief</span></button>
           {menu.map((g) => (
             <nav key={g.group} className="mb-3" aria-label={g.group}>
-              <div className="flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground">{g.group}</div>
+              <div className="flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground max-xl:sr-only">{g.group}</div>
               {g.items.map((it) => (
-                <NavLink key={it.to} to={it.to} className="nav-item" aria-current={(it.to === '/briefs' ? inBriefs : location.pathname.startsWith(it.to)) ? 'page' : undefined}>
-                  <it.icon className="size-4" />{it.label}
+                <NavLink key={it.to} to={it.to} title={it.label} className="nav-item max-xl:justify-center max-xl:px-0" aria-current={(it.to === '/briefs' ? inBriefs : location.pathname.startsWith(it.to)) ? 'page' : undefined}>
+                  <it.icon className="size-4 flex-none" /><span className="max-xl:sr-only">{it.label}</span>
                 </NavLink>
               ))}
             </nav>
           ))}
-          <div className="mt-auto flex items-center gap-2 px-2.5 pt-2 text-[12px] text-muted-foreground"><span className="size-1.5 rounded-full bg-good" />Self-hosted{meta ? ` ${meta.builder}` : ''}</div>
+          <div className="mt-auto flex items-center gap-2 px-2.5 pt-2 text-[12px] text-muted-foreground"><span className="size-1.5 flex-none rounded-full bg-good" /><span className="max-xl:sr-only">Self-hosted{meta ? ` ${meta.builder}` : ''}</span></div>
         </aside>
-        <main className="min-w-0 flex-1 pb-2 pr-2"><Outlet /></main>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-2 pr-2 outline-none"><Outlet /></main>
       </div>
     </div>
   )

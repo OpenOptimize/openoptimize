@@ -1,0 +1,49 @@
+# 0025: Keyboard, screen reader and narrow-window behaviour
+
+**Status:** accepted (2026-12-16)
+
+## Context
+
+Issue #68 asked for one pass over every screen before 1.0: usable by keyboard,
+named controls, announced status changes, readable contrast in both themes,
+and an editor that works at 1024 px wide. The audit found names, labels and
+contrast already in order. What was missing needed a few choices that a
+contributor would otherwise have to guess at.
+
+## Decision
+
+- **Three widths.** From 1280 px up the app is as it was. Below 1280 px the
+  menu becomes a rail of icons, so the writing page keeps its width; each icon
+  keeps its name for screen readers and as a tooltip. Below 1024 px the brief
+  no longer sits beside the page: it is a drawer that slides over it, closed
+  to begin with, opened by the same "Show brief" button. `useNarrow` in
+  `frontend/src/lib/page.ts` is the one place that width is read in code;
+  everything else is Tailwind's `max-xl:`, `max-lg:`, `max-md:` and `max-sm:`.
+- **The drawer is not a modal.** It takes focus when it opens, closes on
+  Escape or a click outside, and hands focus back to the button that opened
+  it. Focus is not trapped inside, because the brief's own dialogs and
+  popovers open from within it and manage focus themselves.
+- **A problem interrupts; everything else waits.** `Notice` with
+  `tone="over"`, and any other error message, has `role="alert"`. Progress,
+  counts and the save state have `role="status"`. New messages follow the
+  same rule.
+- **Every screen names its tab.** `Head` does it for screens that use it;
+  the others call `useTitle`. The form is "People · OpenOptimize", and the
+  editor uses the brief's keyword.
+- **Wide lists scroll sideways.** The briefs list keeps its column widths
+  under a minimum and scrolls, in place of squeezing the keyword to nothing.
+- **A skip link is the first stop** on signed-in screens and jumps to
+  `<main>`.
+- **Small targets get a larger hit area, not a larger look.** The toggle
+  stays 34 by 20 px and takes clicks over 34 by 24 px.
+
+## Consequences
+
+- No new colours, fonts or radii: the audit measured every text and state
+  colour at 4.5:1 or better in both themes, so the tokens are unchanged.
+- Phone widths are usable but were not the target. The toolbar scrolls
+  sideways and the word count gives way to the save state below 640 px.
+- The briefs list is still built from `div`s, so a screen reader hears each
+  row as a link and some loose text, without column names. That is issue #110.
+- Screens other than the editor have not been checked at phone widths:
+  issue #111.
