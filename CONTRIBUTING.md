@@ -55,7 +55,10 @@ This adds `Signed-off-by: Your Name <you@example.com>`. CI checks for it.
 Code outside `ee/` is MIT licensed, and contributions to it are accepted under
 MIT. Do not add a dependency, font or icon set unless its licence is
 compatible with MIT (MIT, BSD, Apache-2.0, ISC and similar permissive
-licences). No GPL, AGPL or share-alike dependencies.
+licences). No GPL or AGPL dependencies. A library under LGPL or MPL-2.0 is
+allowed only when it is used unmodified as its own installed package, and the
+pull request that adds it says so: see
+[decision 0026](docs/decisions/0026-weak-copyleft-libraries.md).
 
 ## Getting set up
 
