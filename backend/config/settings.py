@@ -78,9 +78,12 @@ SECRET_KEY = _secret_key()
 DEBUG = _flag("DJANGO_DEBUG")
 ALLOWED_HOSTS = _list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = _list("DJANGO_CSRF_TRUSTED_ORIGINS")
+ADDON_CORS_ORIGINS = _list("OPENOPTIMIZE_ADDON_ORIGINS")
 if DEBUG:
     # The Vite dev server, which passes /api through to Django.
     CSRF_TRUSTED_ORIGINS += ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # The Google Docs sidebar dev preview, which calls /api/shared directly over CORS.
+    ADDON_CORS_ORIGINS += ["http://localhost:5174", "http://127.0.0.1:5174"]
 
 DATABASES = {
     "default": _database(
@@ -99,6 +102,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "config.middleware.ContentSecurityPolicy",
+    "config.middleware.SharedLinkCors",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

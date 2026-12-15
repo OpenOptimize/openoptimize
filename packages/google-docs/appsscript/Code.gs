@@ -1,0 +1,200 @@
+function onInstall(e) {
+  onOpen(e);
+}
+
+function onOpen() {
+  DocumentApp.getUi()
+    .createAddonMenu()
+    .addItem('Open brief sidebar', 'showSidebar')
+    .addToUi();
+}
+
+function showSidebar() {
+  var output = HtmlService.createHtmlOutputFromFile('sidebar').setTitle('OpenOptimize');
+  DocumentApp.getUi().showSidebar(output);
+}
+
+function getLinkedBriefUrl() {
+  var doc = DocumentApp.getActiveDocument();
+  return PropertiesService.getUserProperties().getProperty('oo.brief.' + doc.getId()) || null;
+}
+
+function setLinkedBriefUrl(url) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) {
+    throw new Error('Share link must start with http:// or https://');
+  }
+  var doc = DocumentApp.getActiveDocument();
+  PropertiesService.getUserProperties().setProperty('oo.brief.' + doc.getId(), url.trim());
+}
+
+function clearLinkedBriefUrl() {
+  var doc = DocumentApp.getActiveDocument();
+  PropertiesService.getUserProperties().deleteProperty('oo.brief.' + doc.getId());
+}
+
+function insertHeading(level, text) {
+  if (level !== 2 && level !== 3) {
+    throw new Error('Heading level must be 2 or 3');
+  }
+  var clean = typeof text === 'string' ? text.trim() : '';
+  if (!clean) {
+    throw new Error('Heading text cannot be empty');
+  }
+
+  var doc = DocumentApp.getActiveDocument();
+  var body = doc.getBody();
+  var heading =
+    level === 3 ? DocumentApp.ParagraphHeading.HEADING3 : DocumentApp.ParagraphHeading.HEADING2;
+
+  var cursor = doc.getCursor();
+  var inserted = null;
+  if (cursor) {
+    var node = cursor.getElement();
+    while (node && node.getParent() && node.getParent().getType() !== DocumentApp.ElementType.BODY_SECTION) {
+      node = node.getParent();
+    }
+    if (node && node.getParent() && node.getParent().getType() === DocumentApp.ElementType.BODY_SECTION) {
+      var idx = body.getChildIndex(node);
+      inserted = body.insertParagraph(idx + 1, clean);
+    }
+  }
+  if (!inserted) {
+    inserted = body.appendParagraph(clean);
+  }
+  inserted.setHeading(heading);
+}
+
+function readDocument() {
+  var doc = DocumentApp.getActiveDocument();
+  var body = doc.getBody();
+  var elements = [];
+  var imageCount = 0;
+
+  var count = body.getNumChildren();
+  for (var i = 0; i < count; i++) {
+    var child = body.getChild(i);
+    var type = child.getType();
+
+    if (type === DocumentApp.ElementType.PARAGRAPH) {
+      var p = child.asParagraph();
+      var pData = extractContainer_(p);
+      imageCount += pData.images;
+      elements.push({
+        kind: 'paragraph',
+        heading: headingLevel_(p.getHeading()),
+        runs: pData.runs,
+        images: pData.images,
+      });
+    } else if (type === DocumentApp.ElementType.LIST_ITEM) {
+      var item = child.asListItem();
+      var itemData = extractContainer_(item);
+      imageCount += itemData.images;
+      elements.push({
+        kind: 'listItem',
+        ordered: isOrderedGlyph_(item.getGlyphType()),
+        nesting: item.getNestingLevel(),
+        runs: itemData.runs,
+        images: itemData.images,
+      });
+    } else if (type === DocumentApp.ElementType.TABLE) {
+      var table = child.asTable();
+      var rows = [];
+      for (var r = 0; r < table.getNumRows(); r++) {
+        var row = table.getRow(r);
+        var cells = [];
+        for (var c = 0; c < row.getNumCells(); c++) {
+          var cell = row.getCell(c);
+          var paragraphs = [];
+          var cellImages = 0;
+          for (var k = 0; k < cell.getNumChildren(); k++) {
+            var cellChild = cell.getChild(k);
+            var ct = cellChild.getType();
+            if (ct === DocumentApp.ElementType.PARAGRAPH || ct === DocumentApp.ElementType.LIST_ITEM) {
+              var cData = extractContainer_(cellChild);
+              cellImages += cData.images;
+              paragraphs.push(cData.runs);
+            }
+          }
+          imageCount += cellImages;
+          cells.push({ paragraphs: paragraphs, images: cellImages });
+        }
+        rows.push({ cells: cells });
+      }
+      elements.push({ kind: 'table', rows: rows });
+    } else if (type === DocumentApp.ElementType.HORIZONTAL_RULE) {
+      elements.push({ kind: 'hr' });
+    }
+  }
+
+  return {
+    docId: doc.getId(),
+    title: doc.getName(),
+    elements: elements,
+    imageCount: imageCount,
+  };
+}
+
+function headingLevel_(heading) {
+  switch (heading) {
+    case DocumentApp.ParagraphHeading.TITLE:
+    case DocumentApp.ParagraphHeading.HEADING1:
+      return 1;
+    case DocumentApp.ParagraphHeading.HEADING2:
+      return 2;
+    case DocumentApp.ParagraphHeading.HEADING3:
+      return 3;
+    case DocumentApp.ParagraphHeading.HEADING4:
+      return 4;
+    case DocumentApp.ParagraphHeading.HEADING5:
+      return 5;
+    case DocumentApp.ParagraphHeading.HEADING6:
+      return 6;
+    default:
+      return 0;
+  }
+}
+
+function isOrderedGlyph_(glyph) {
+  return (
+    glyph === DocumentApp.GlyphType.NUMBER ||
+    glyph === DocumentApp.GlyphType.LATIN_UPPER ||
+    glyph === DocumentApp.GlyphType.LATIN_LOWER ||
+    glyph === DocumentApp.GlyphType.ROMAN_UPPER ||
+    glyph === DocumentApp.GlyphType.ROMAN_LOWER
+  );
+}
+
+function extractContainer_(container) {
+  var runs = [];
+  var images = typeof container.getPositionedImages === 'function' ? container.getPositionedImages().length : 0;
+  var num = container.getNumChildren();
+  for (var i = 0; i < num; i++) {
+    var child = container.getChild(i);
+    var type = child.getType();
+    if (type === DocumentApp.ElementType.TEXT) {
+      appendTextRuns_(child.asText(), runs);
+    } else if (type === DocumentApp.ElementType.INLINE_IMAGE) {
+      images += 1;
+    }
+  }
+  return { runs: runs, images: images };
+}
+
+function appendTextRuns_(textEl, out) {
+  var raw = textEl.getText();
+  if (!raw) return;
+  var indices = textEl.getTextAttributeIndices();
+  for (var i = 0; i < indices.length; i++) {
+    var start = indices[i];
+    var end = i + 1 < indices.length ? indices[i + 1] : raw.length;
+    var slice = raw.slice(start, end);
+    if (!slice) continue;
+    var run = { text: slice };
+    if (textEl.isBold(start)) run.bold = true;
+    if (textEl.isItalic(start)) run.italic = true;
+    if (textEl.isStrikethrough(start)) run.strike = true;
+    var link = textEl.getLinkUrl(start);
+    if (link) run.link = link;
+    out.push(run);
+  }
+}

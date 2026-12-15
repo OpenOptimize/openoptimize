@@ -5,6 +5,7 @@ FROM node:22-slim AS frontend
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/scorer/package.json packages/scorer/package.json
+COPY packages/google-docs/package.json packages/google-docs/package.json
 COPY frontend/package.json frontend/package.json
 RUN npm ci
 COPY packages/scorer packages/scorer

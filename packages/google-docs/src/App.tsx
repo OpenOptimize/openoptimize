@@ -1,0 +1,638 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { blocksFromDoc, score, type Result } from '@openoptimize/scorer'
+import { ArrowLeft, Moon, RefreshCw, Sun, Unlink } from 'lucide-react'
+import { AddonApiError, fetchSharedBrief, syncSharedDraft } from './api'
+import { snapshotFingerprint, snapshotToDoc } from './convert'
+import { OutlinePanel, ScoreEvidence, TermEvidence } from './Evidence'
+import { LOOP_SMALL, pct, pts, rangeText, termHint, tierLabel, tiers, type ScoredTerm } from './format'
+import { createHostBridge, getPreviewText, setPreviewText } from './host'
+import { outlineOf } from './outline'
+import { parseShareLink, type ParsedShareLink } from './share-link'
+import type { DocSnapshot, HostBridge, SharedBriefResponse } from './types'
+
+const POLL_MS = 2500
+
+type SyncState =
+  | { kind: 'idle' }
+  | { kind: 'saving' }
+  | { kind: 'saved'; score: number | null; imagesLeft: number }
+  | { kind: 'conflict'; message: string }
+  | { kind: 'error'; message: string }
+
+function BrandMark() {
+  return (
+    <span className="grid size-6 flex-none place-items-center rounded-md bg-(--panel) border">
+      <svg viewBox="0 0 32 32" className="size-4 text-(--brand)" aria-hidden="true">
+        <path d={LOOP_SMALL} fill="currentColor" />
+      </svg>
+    </span>
+  )
+}
+
+export function Sidebar({ host }: { host: HostBridge }) {
+  const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  const [linkInput, setLinkInput] = useState('')
+  const [linkError, setLinkError] = useState('')
+  const [activeLink, setActiveLink] = useState<ParsedShareLink | null>(null)
+  const [booting, setBooting] = useState(true)
+  const [loadingBrief, setLoadingBrief] = useState(false)
+  const [briefResponse, setBriefResponse] = useState<SharedBriefResponse | null>(null)
+  const [revision, setRevision] = useState(0)
+  const [snapshot, setSnapshot] = useState<DocSnapshot | null>(null)
+  const [result, setResult] = useState<Result | null>(null)
+  const [openView, setOpenView] = useState<string | null>(null)
+  const [filter, setFilter] = useState<'all' | 'todo'>('all')
+  const [syncState, setSyncState] = useState<SyncState>({ kind: 'idle' })
+
+  const lastFingerprint = useRef('')
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
+
+  const scoreSnapshot = useCallback(
+    (snap: DocSnapshot, currentBrief: SharedBriefResponse | null) => {
+      setSnapshot(snap)
+      if (currentBrief?.status === 'ready' && currentBrief.data) {
+        const doc = snapshotToDoc(snap, { includeImages: true })
+        setResult(score(currentBrief.data, blocksFromDoc(doc)))
+      } else {
+        setResult(null)
+      }
+    },
+    [],
+  )
+
+  const refreshDoc = useCallback(
+    async (force = false) => {
+      try {
+        const snap = await host.readDocument()
+        const fp = snapshotFingerprint(snap)
+        if (!force && fp === lastFingerprint.current) return
+        lastFingerprint.current = fp
+        scoreSnapshot(snap, briefResponse)
+      } catch {
+        // Keep the last score if a background read of the active document fails.
+      }
+    },
+    [briefResponse, host, scoreSnapshot],
+  )
+
+  const connectWithLink = useCallback(
+    async (parsed: ParsedShareLink, persist: boolean) => {
+      setLoadingBrief(true)
+      setLinkError('')
+      setSyncState({ kind: 'idle' })
+      try {
+        const [shared, snap] = await Promise.all([fetchSharedBrief(parsed), host.readDocument()])
+        if (persist) {
+          await host.setLinkedBriefUrl(parsed.canonicalUrl)
+        }
+        setActiveLink(parsed)
+        setBriefResponse(shared)
+        setRevision(shared.draft.revision)
+        lastFingerprint.current = snapshotFingerprint(snap)
+        scoreSnapshot(snap, shared)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Could not load that brief.'
+        setLinkError(message)
+      } finally {
+        setLoadingBrief(false)
+      }
+    },
+    [host, scoreSnapshot],
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    const init = async () => {
+      try {
+        const savedUrl = await host.getLinkedBriefUrl()
+        if (cancelled || !savedUrl) return
+        setLinkInput(savedUrl)
+        const parsed = parseShareLink(savedUrl)
+        if (!parsed) return
+        await connectWithLink(parsed, false)
+      } finally {
+        if (!cancelled) setBooting(false)
+      }
+    }
+    void init()
+    return () => {
+      cancelled = true
+    }
+  }, [connectWithLink, host])
+
+  useEffect(() => {
+    if (!activeLink || briefResponse?.status !== 'ready') return
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      void refreshDoc(false)
+    }
+    const timer = window.setInterval(tick, POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [activeLink, briefResponse?.status, refreshDoc])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenView(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const handleConnectSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const parsed = parseShareLink(linkInput)
+    if (!parsed) {
+      setLinkError('Paste a valid OpenOptimize share link ending in /s/<token>.')
+      return
+    }
+    void connectWithLink(parsed, true)
+  }
+
+  const handleDisconnect = async () => {
+    await host.clearLinkedBriefUrl()
+    setActiveLink(null)
+    setBriefResponse(null)
+    setResult(null)
+    setOpenView(null)
+    setSyncState({ kind: 'idle' })
+    setLinkError('')
+  }
+
+  const handleInsertHeading = async (level: 2 | 3, text: string) => {
+    await host.insertHeading(level, text)
+    await refreshDoc(true)
+  }
+
+  const performSync = async (useLatestRevision: boolean) => {
+    if (!activeLink || !snapshot) return
+    setSyncState({ kind: 'saving' })
+    try {
+      let targetRevision = revision
+      if (useLatestRevision) {
+        const latest = await fetchSharedBrief(activeLink)
+        targetRevision = latest.draft.revision
+        setBriefResponse(latest)
+        setRevision(targetRevision)
+      }
+      const doc = snapshotToDoc(snapshot, { includeImages: false })
+      const saved = await syncSharedDraft(activeLink, doc, targetRevision)
+      setRevision(saved.revision)
+      setSyncState({
+        kind: 'saved',
+        score: saved.score,
+        imagesLeft: snapshot.imageCount,
+      })
+    } catch (err) {
+      if (err instanceof AddonApiError && err.status === 409) {
+        setSyncState({ kind: 'conflict', message: err.message })
+        return
+      }
+      setSyncState({
+        kind: 'error',
+        message: err instanceof Error ? err.message : 'Could not save this draft.',
+      })
+    }
+  }
+
+  const brief = briefResponse?.data ?? null
+  const outline = useMemo(() => (brief ? outlineOf(brief) : null), [brief])
+
+  const terms = useMemo<ScoredTerm[]>(() => {
+    if (!brief || !result) return []
+    const byId = new Map(result.terms.map((t) => [t.id, t]))
+    return brief.terms.flatMap((t) => {
+      const r = byId.get(t.id)
+      return r ? [{ ...t, ...r }] : []
+    })
+  }, [brief, result])
+
+  if (booting) {
+    return (
+      <div className="flex h-full items-center justify-center p-4 text-(--muted-foreground)">
+        Loading…
+      </div>
+    )
+  }
+
+  if (!activeLink || !briefResponse) {
+    return (
+      <div className="flex h-full flex-col p-3.5">
+        <header className="flex items-center gap-2 pb-3 border-b">
+          <BrandMark />
+          <span className="font-semibold text-[13.5px]">OpenOptimize</span>
+          <button
+            type="button"
+            className="oo-icon-btn ml-auto"
+            aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+            onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+          >
+            {theme === 'light' ? <Moon className="size-3.5" /> : <Sun className="size-3.5" />}
+          </button>
+        </header>
+
+        <form className="mt-4 space-y-3" onSubmit={handleConnectSubmit}>
+          <div>
+            <h1 className="text-[14px] font-semibold">Link a brief to this Doc</h1>
+            <p className="mt-1 text-[12px] text-(--muted-foreground)">
+              Paste a share link from your OpenOptimize install. Works for self-hosted and cloud workspaces.
+            </p>
+          </div>
+          <label className="block">
+            <span className="sr-only">Share link URL</span>
+            <input
+              type="url"
+              value={linkInput}
+              onChange={(e) => setLinkInput(e.target.value)}
+              placeholder="https://briefs.example.com/s/..."
+              className="w-full rounded-lg border bg-(--panel) px-2.5 py-2 text-[12.5px] outline-none focus:border-(--ring)"
+            />
+          </label>
+          {linkError && (
+            <p className="text-[12px] text-(--over)" role="alert">
+              {linkError}
+            </p>
+          )}
+          <button type="submit" className="oo-btn oo-btn-primary w-full" disabled={loadingBrief}>
+            {loadingBrief ? 'Connecting…' : 'Connect brief'}
+          </button>
+        </form>
+
+        <p className="mt-auto pt-4 text-[11.5px] text-(--muted-foreground) border-t">
+          Scoring runs locally in your browser. Your document is only sent to OpenOptimize if you click Sync.
+        </p>
+      </div>
+    )
+  }
+
+  if (briefResponse.status !== 'ready' || !brief) {
+    return (
+      <div className="flex h-full flex-col p-3.5">
+        <header className="flex items-center gap-2 pb-3 border-b">
+          <BrandMark />
+          <span className="min-w-0 flex-1 truncate font-semibold">{briefResponse.keyword}</span>
+          <button
+            type="button"
+            className="oo-icon-btn"
+            aria-label="Disconnect brief"
+            onClick={() => void handleDisconnect()}
+          >
+            <Unlink className="size-3.5" />
+          </button>
+        </header>
+        <div className="mt-4 space-y-3">
+          <p className="text-[12.5px] text-(--muted-foreground)">
+            This brief is currently <strong className="text-(--foreground)">{briefResponse.status}</strong> and is not
+            ready to score yet.
+          </p>
+          <button
+            type="button"
+            className="oo-btn w-full"
+            disabled={loadingBrief}
+            onClick={() => void connectWithLink(activeLink, false)}
+          >
+            <RefreshCw className="size-3.5" />
+            {loadingBrief ? 'Refreshing…' : 'Check again'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const openTerm = terms.find((t) => t.id === openView)
+  const target = briefResponse.target
+  const met = (result?.score ?? 0) >= target
+  const coveredCount = terms.filter((t) => t.status === 'ok' || t.status === 'over').length
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <header className="flex h-11 flex-none items-center gap-1.5 border-b px-2.5">
+        <BrandMark />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[12.5px] font-semibold leading-tight" title={briefResponse.keyword}>
+            {briefResponse.keyword}
+          </div>
+          <div className="truncate text-[11px] text-(--muted-foreground) leading-tight">{activeLink.host}</div>
+        </div>
+        <button
+          type="button"
+          className="oo-icon-btn"
+          aria-label="Refresh brief and Doc"
+          title="Refresh brief and Doc"
+          disabled={loadingBrief}
+          onClick={() => void connectWithLink(activeLink, false)}
+        >
+          <RefreshCw className={`size-3.5 ${loadingBrief ? 'animate-spin' : ''}`} />
+        </button>
+        <button
+          type="button"
+          className="oo-icon-btn"
+          aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+          title={theme === 'light' ? 'Dark theme' : 'Light theme'}
+          onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+        >
+          {theme === 'light' ? <Moon className="size-3.5" /> : <Sun className="size-3.5" />}
+        </button>
+        <button
+          type="button"
+          className="oo-icon-btn"
+          aria-label="Change share link"
+          title="Change share link"
+          onClick={() => void handleDisconnect()}
+        >
+          <Unlink className="size-3.5" />
+        </button>
+      </header>
+
+      {openView ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex h-10 flex-none items-center gap-2 border-b px-2.5">
+            <button
+              type="button"
+              onClick={() => setOpenView(null)}
+              aria-label="Back"
+              className="oo-icon-btn border"
+            >
+              <ArrowLeft className="size-3.5" />
+            </button>
+            <span className="font-semibold text-[12.5px]">
+              {openTerm ? 'Why this term' : openView === 'outline' ? 'Outline' : 'How the score adds up'}
+            </span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            {openTerm ? (
+              <TermEvidence brief={brief} term={openTerm} />
+            ) : openView === 'outline' ? (
+              <OutlinePanel brief={brief} onInsertHeading={handleInsertHeading} />
+            ) : (
+              result && <ScoreEvidence brief={brief} result={result} target={target} />
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {!result ? (
+            <div className="grid flex-1 place-items-center text-(--muted-foreground)">Scoring…</div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setOpenView('score')}
+                className="m-2 flex-none rounded-[10px] bg-(--muted) p-3 text-left hover:bg-(--accent)"
+              >
+                <div className="flex items-end gap-2.5">
+                  <span
+                    className="text-[36px] font-bold leading-[0.88] tracking-[-0.04em] tabular-nums"
+                    aria-label={`Score ${result.score} of 100`}
+                  >
+                    {result.score}
+                  </span>
+                  <span className="text-[11.5px] leading-tight text-(--muted-foreground)">
+                    of 100
+                    <br />
+                    {met ? 'Target reached' : `${target - result.score} to reach ${target}`}
+                  </span>
+                  <span className="ml-auto rounded-full border px-2 py-0.5 text-[11px] font-medium text-(--muted-foreground)">
+                    Explain
+                  </span>
+                </div>
+                <div className="relative mt-3 h-2 rounded-full bg-(--track)">
+                  <div
+                    className="h-full rounded-full transition-[width] duration-200"
+                    style={{
+                      width: `${result.score}%`,
+                      background: met ? 'var(--good)' : 'var(--foreground)',
+                    }}
+                  />
+                  <div
+                    className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)"
+                    style={{ left: `calc(${target}% - 1.5px)` }}
+                  />
+                </div>
+                <div className="mt-2.5 grid grid-cols-3 gap-1 text-[11.5px]">
+                  {(
+                    [
+                      ['Coverage', result.coverage],
+                      ['Usage', result.usage],
+                      ['Structure', result.structure],
+                    ] as const
+                  ).map(([k, v]) => (
+                    <div key={k} className="truncate">
+                      <span className="text-(--muted-foreground)">{k}</span>{' '}
+                      <span className="font-semibold tabular-nums">{pct(v)}</span>
+                    </div>
+                  ))}
+                </div>
+              </button>
+
+              {outline && (
+                <button
+                  type="button"
+                  onClick={() => setOpenView('outline')}
+                  className="mx-2 flex h-8 flex-none items-center gap-1.5 rounded-lg px-2.5 text-left hover:bg-(--muted)"
+                >
+                  <span className="font-medium text-[12px]">Outline</span>
+                  <span className="min-w-0 flex-1 truncate text-[11.5px] text-(--muted-foreground)">
+                    {outline.searched.length + outline.asked.length} questions ·{' '}
+                    {outline.kept ? `${outline.pages.reduce((n, p) => n + p.headings.length, 0)} headings` : 'no headings'}
+                  </span>
+                  <span className="rounded-full border px-2 py-0.5 text-[11px] text-(--muted-foreground)">View</span>
+                </button>
+              )}
+
+              {result.actions.length > 0 && (
+                <div className="flex-none px-3 pt-1.5 pb-2">
+                  <h2 className="text-[11.5px] font-medium text-(--muted-foreground)">Do next</h2>
+                  <ul className="mt-1 space-y-0.5">
+                    {result.actions.slice(0, 3).map((a) => (
+                      <li key={a.id}>
+                        <button
+                          type="button"
+                          onClick={() => setOpenView(a.termId ?? 'score')}
+                          title={a.detail}
+                          className="-mx-1.5 flex h-7 w-[calc(100%+0.75rem)] items-center gap-2 rounded-md px-1.5 text-left hover:bg-(--muted)"
+                        >
+                          <span className="min-w-0 flex-1 truncate text-[12px] font-medium">{a.text}</span>
+                          <span className="rounded-full bg-(--ok-bg) px-1.5 py-px text-[11px] font-semibold tabular-nums text-(--ok-fg)">
+                            {pts(a.gain)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="flex flex-none items-center border-t px-3 py-2">
+                <div className="oo-seg">
+                  <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
+                    All
+                  </button>
+                  <button type="button" aria-pressed={filter === 'todo'} onClick={() => setFilter('todo')}>
+                    To do
+                  </button>
+                </div>
+                <span className="ml-auto text-[11.5px] tabular-nums text-(--muted-foreground)">
+                  {coveredCount} of {terms.length} covered
+                </span>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+                {tiers.map((tier) => {
+                  const all = terms.filter((t) => t.tier === tier)
+                  const list = filter === 'todo' ? all.filter((t) => t.status !== 'ok') : all
+                  if (all.length === 0) return null
+                  return (
+                    <section key={tier} className="mt-2.5">
+                      <h3 className="flex items-baseline justify-between text-[11.5px] font-medium">
+                        {tierLabel[tier]}
+                        <span className="font-normal tabular-nums text-(--muted-foreground)">
+                          {all.filter((t) => t.status === 'ok' || t.status === 'over').length} of {all.length}
+                        </span>
+                      </h3>
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {list.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            className="oo-tag"
+                            data-status={t.status}
+                            title={termHint(t)}
+                            aria-label={`${t.term}. ${termHint(t)}`}
+                            onClick={() => setOpenView(t.id)}
+                          >
+                            <span className="truncate">{t.term}</span>
+                            <b>
+                              {t.count}/{rangeText(t)}
+                            </b>
+                          </button>
+                        ))}
+                        {list.length === 0 && (
+                          <span className="text-[11.5px] text-(--muted-foreground)">All in range.</span>
+                        )}
+                      </div>
+                    </section>
+                  )
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      <footer className="flex-none border-t bg-(--panel) p-2.5">
+        {briefResponse.can_edit ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                className="oo-btn oo-btn-primary flex-1"
+                disabled={syncState.kind === 'saving' || !snapshot}
+                onClick={() => void performSync(false)}
+              >
+                {syncState.kind === 'saving' ? 'Syncing…' : 'Sync to OpenOptimize'}
+              </button>
+              <button
+                type="button"
+                className="oo-icon-btn border"
+                aria-label="Re-read Google Doc"
+                title="Re-read Google Doc"
+                onClick={() => void refreshDoc(true)}
+              >
+                <RefreshCw className="size-3.5" />
+              </button>
+            </div>
+            {syncState.kind === 'saved' && (
+              <p className="text-[11.5px] text-(--good)" role="status">
+                Synced{syncState.score !== null ? ` · Score ${syncState.score}` : ''}
+                {syncState.imagesLeft > 0
+                  ? ` · ${syncState.imagesLeft} ${syncState.imagesLeft === 1 ? 'image stays' : 'images stay'} in Google Docs`
+                  : ''}
+              </p>
+            )}
+            {syncState.kind === 'error' && (
+              <p className="text-[11.5px] text-(--over)" role="alert">
+                {syncState.message}
+              </p>
+            )}
+            {syncState.kind === 'conflict' && (
+              <div className="space-y-1.5 rounded-lg border border-(--over) p-2" role="alert">
+                <p className="text-[11.5px] text-(--over)">{syncState.message}</p>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    className="oo-btn flex-1 h-7! text-[11.5px]!"
+                    onClick={() => void connectWithLink(activeLink, false)}
+                  >
+                    Reload brief
+                  </button>
+                  <button
+                    type="button"
+                    className="oo-btn flex-1 h-7! text-[11.5px]!"
+                    onClick={() => void performSync(true)}
+                  >
+                    Overwrite with this Doc
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between text-[11.5px] text-(--muted-foreground)">
+            <span>View-only link — live score only</span>
+            <button
+              type="button"
+              className="oo-icon-btn"
+              aria-label="Re-read Google Doc"
+              title="Re-read Google Doc"
+              onClick={() => void refreshDoc(true)}
+            >
+              <RefreshCw className="size-3.5" />
+            </button>
+          </div>
+        )}
+      </footer>
+    </div>
+  )
+}
+
+export function App({ host: suppliedHost }: { host?: HostBridge } = {}) {
+  const host = useMemo(() => suppliedHost ?? createHostBridge(), [suppliedHost])
+  const [previewText, setPreviewState] = useState(() => (host.isAppsScript ? '' : getPreviewText()))
+
+  if (host.isAppsScript || suppliedHost) {
+    return <Sidebar host={host} />
+  }
+
+  // Local dev workbench: shows a mock Doc beside the exact 300 px Google Docs sidebar width.
+  return (
+    <div className="flex h-full bg-(--background)">
+      <div className="flex min-w-0 flex-1 flex-col p-6">
+        <div className="mx-auto flex h-full w-full max-w-2xl flex-col rounded-xl border bg-(--panel) p-5">
+          <div className="mb-3 flex items-center justify-between border-b pb-2">
+            <div>
+              <h1 className="font-semibold text-[14px]">Google Docs local preview</h1>
+              <p className="text-[12px] text-(--muted-foreground)">
+                Edit markdown headings (# / ##), paragraphs and bullet lists (- ) to watch the 300 px sidebar update.
+              </p>
+            </div>
+          </div>
+          <textarea
+            aria-label="Simulated Google Doc content"
+            value={previewText}
+            onChange={(e) => {
+              setPreviewState(e.target.value)
+              setPreviewText(e.target.value)
+            }}
+            className="min-h-0 flex-1 resize-none bg-transparent font-mono text-[13px] leading-relaxed outline-none"
+          />
+        </div>
+      </div>
+      <aside className="h-full w-[300px] flex-none border-l bg-(--panel)">
+        <Sidebar host={host} />
+      </aside>
+    </div>
+  )
+}
