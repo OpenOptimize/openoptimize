@@ -122,6 +122,10 @@ def _tokens(doc) -> list[Tok | None]:
     hyphen = False
     for t in doc:
         if t.is_space:
+            # A new line is a line break on the page: a phrase stops there, as it does in the scorer.
+            if "\n" in t.text:
+                out.append(None)
+                hyphen = False
             continue
         text = t.text.lower()
         if t.is_punct or not _WORDLIKE.match(text):

@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.5.1`.
+`backend/engine`, in Python. Builder version `0.5.2`.
 
 ### 1. Find the pages
 
@@ -104,6 +104,13 @@ in the same worker (a rebuild, or the second read of a fresh fetch) lost
 images and then text, and a passage shared by several ranking pages was
 dropped from the later ones. Builder `0.5.1` fixed this: text is as a first
 read always gave it, and image counts on a few pages are higher.
+
+A line break inside a paragraph, heading, list item or table cell (`<br>`) is
+kept as a new line. Before builder `0.5.2` the words either side of one were
+joined ("flour", a break, "and" was read as "flourand"), so those words were
+lost from the page's word count and from its terms. A candidate term does not
+run across a line break. A brief built again with `0.5.2` can show slightly
+different counts and ranges where the ranking pages use line breaks.
 
 ### 3. Collect candidate terms
 
@@ -301,7 +308,7 @@ wrote them, so the odd one that is not about the topic comes through. See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.3.1`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.3.2`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -312,7 +319,14 @@ Text is lower-cased, accents and apostrophes are removed, and words are split
 on anything that is not a letter or digit. Plurals are folded ("starters"
 counts as "starter"); nothing else is stemmed, so two different words are
 never merged. Other forms count because the brief lists them as variants.
-A phrase cannot match across sentence punctuation or between blocks.
+A phrase cannot match across sentence punctuation, a line break or between
+blocks.
+
+A line break in a draft (Shift+Enter) ends a word and a phrase, the same as
+one on a ranking page. Before scorer `0.3.2` the words either side of a break
+were read as one word, so a term next to a break was not counted and the word
+count was one short. A draft with line breaks can score slightly differently
+under `0.3.2`; a draft without any scores the same.
 
 A table in a draft is read cell by cell. Each cell is one block: its words and
 terms count like any other text, a phrase cannot run from one cell into the

@@ -31,6 +31,44 @@ def test_extract_keeps_structure_and_drops_chrome():
     assert page.subheadings == 2
 
 
+def test_extract_reads_a_line_break_as_a_new_line():
+    filler = " ".join(["Gutter cleaning keeps water away from the walls and stops damp getting in."] * 8)
+    page = extract(
+        f"<html><head><title>T</title></head><body><article><h1>Gutter cleaning<br>cost</h1><p>{filler}</p>"
+        "<p>Most homes need rye flour<br>and water twice a year.<br> <br>Second <b>line<br></b>here.</p>"
+        "<h2>What it costs<br>this year</h2>"
+        "<table><tr><th>Job</th><th>Cost</th></tr><tr><td>Price<br>range</td>"
+        "<td><p>From $150<br>to $300</p><p>single storey</p></td></tr></table>"
+        f"<p>{filler}</p></article></body></html>"
+    )
+    texts = [b["text"] for b in page.blocks]
+    # Words either side of a break stay two words, and the break is kept as a new line.
+    assert "Most homes need rye flour\nand water twice a year.\nSecond line\nhere." in texts
+    assert "What it costs\nthis year" in texts
+    # A title and an outline heading are shown on one line.
+    assert page.title == "Gutter cleaning cost"
+    assert page.outline == [{"level": 2, "text": "What it costs this year"}]
+    # The extractor turns a break in a bare table cell into a paragraph, and
+    # indents its output: neither joins two words nor invents a break.
+    assert "Price range" in texts
+    assert "From $150\nto $300 single storey" in texts
+    assert not any("flourand" in t or "coststhis" in t or "Pricerange" in t for t in texts)
+
+
+def test_a_term_does_not_run_across_a_line_break():
+    toks = terms._tokens(terms._nlp()("Most homes need rye flour\nand water"))
+    assert [t.text if t else None for t in toks] == [
+        "most",
+        "homes",
+        "need",
+        "rye",
+        "flour",
+        None,
+        "and",
+        "water",
+    ]
+
+
 @pytest.mark.parametrize(
     "url",
     [

@@ -35,12 +35,51 @@ class Page:
     def outline(self) -> list[dict]:
         """The subheadings in page order, each with its level (2 or 3). The title is not one."""
         return [
-            {"level": int(b["type"][1]), "text": b["text"]} for b in self.blocks if b["type"] in ("h2", "h3")
+            {"level": int(b["type"][1]), "text": _clean(b["text"])}
+            for b in self.blocks
+            if b["type"] in ("h2", "h3")
         ]
 
 
 def _clean(text: str | None) -> str:
     return _SPACE.sub(" ", text or "").strip()
+
+
+# A line break in the page: <br> in HTML, <lb> in the extractor's output.
+_BREAKS = ("br", "lb")
+# Stands in for a line break while the text is gathered: the extractor's output
+# is indented, so a new line in it is layout and not a break on the page.
+_BREAK = "\x00"
+# Elements that start on a line of their own. The extractor turns a line break
+# in a table cell into one of these, with no space before it.
+_BLOCKS = ("p", "list", "item", "head", "quote", "table", "row", "cell")
+
+
+def _text(el) -> str:
+    """An element's text, with a new line where the page breaks a line.
+
+    Joined with nothing, the words either side of a break run together into one
+    ("flour<br>and" read as "flourand"). The scorer reads a new line as a place
+    a phrase cannot cross, the same as it does for a line break in a draft.
+    """
+    parts: list[str] = []
+
+    def walk(node) -> None:
+        parts.append(node.text or "")
+        for child in node:
+            if child.tag in _BREAKS:
+                parts.append(_BREAK)
+            elif child.tag in _BLOCKS:
+                parts.append(" ")
+                walk(child)
+                parts.append(" ")
+            elif isinstance(child.tag, str):
+                walk(child)
+            parts.append(child.tail or "")
+
+    walk(el)
+    lines = (_clean(line) for line in "".join(parts).split(_BREAK))
+    return "\n".join(line for line in lines if line)
 
 
 def _html_title(doc_html: str) -> tuple[str, str]:
@@ -51,7 +90,7 @@ def _html_title(doc_html: str) -> tuple[str, str]:
         return "", ""
     h1 = tree.find(".//h1")
     title = tree.find(".//title")
-    return _clean(h1.text_content() if h1 is not None else ""), _clean(
+    return _clean(_text(h1) if h1 is not None else ""), _clean(
         title.text_content() if title is not None else ""
     )
 
@@ -110,26 +149,26 @@ def extract(doc_html: str, url: str | None = None) -> Page:
         tag = el.tag
         if tag == "head":
             level = el.get("rend", "h2")
-            text = _clean("".join(el.itertext()))
+            text = _text(el)
             # The page title is carried separately as the h1 block.
-            if text and text.lower() != title.lower():
+            if text and _clean(text).lower() != title.lower():
                 blocks.append({"type": "h2" if level in ("h1", "h2") else "h3", "text": text})
         elif (
             tag == "p" and el.getparent() is not None and el.getparent().tag not in ("item", "quote", "cell")
         ):
-            text = _clean("".join(el.itertext()))
+            text = _text(el)
             if text:
                 blocks.append({"type": "p", "text": text})
         elif tag == "item":
-            text = _clean("".join(el.itertext()))
+            text = _text(el)
             if text:
                 blocks.append({"type": "li", "text": text})
         elif tag == "quote":
-            text = _clean("".join(el.itertext()))
+            text = _text(el)
             if text:
                 blocks.append({"type": "quote", "text": text})
         elif tag == "cell":
-            text = _clean("".join(el.itertext()))
+            text = _text(el)
             if text:
                 blocks.append({"type": "other", "text": text})
     if title:
