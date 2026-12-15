@@ -4,7 +4,9 @@ description: Send a writer a link to a brief and its draft. They need no account
 ---
 
 A shared link opens one brief and its draft in the browser. The person needs no
-account and sees nothing else in your workspace.
+account and sees nothing else in your workspace. To send links to writers
+outside your own computer or network, serve OpenOptimize over https first — see
+[Running it on a server](install.md#running-it-on-a-server).
 
 ## Create a link
 

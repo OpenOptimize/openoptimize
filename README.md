@@ -103,8 +103,8 @@ If you build from the repository instead, `git pull` and then
 To go back, restore the backup and set the old version. A database that a
 newer version has updated is not guaranteed to work with an older one.
 
-Running it on a server, behind https, needs a few more settings. They are
-described in `.env.example`.
+Running it on a server, behind https, needs a few more settings. See
+[Serving over https](#serving-over-https) and `.env.example`.
 
 ### Backing up and restoring
 
@@ -133,13 +133,54 @@ The `data` volume holds only the page and search caches and a generated
 secret key. Losing it costs nothing but a fresh sign-in for everyone and a
 re-read of pages the next time a brief is built.
 
+### Serving over https
+
+Local-only installs keep working at <http://localhost:8000> with
+`docker compose up`. To share briefs with external writers or connect tools that
+need an `https://` address, serve OpenOptimize over https.
+
+**Recommended: Cloudflare Tunnel** (no open inbound ports or manual TLS
+certificates):
+
+1. In the Cloudflare Zero Trust dashboard, create a tunnel and add a public
+   hostname (for example `briefs.example.com`) pointing to `http://web:8000`
+   (service type `HTTP`, URL `web:8000`). Copy the tunnel token.
+2. Add the token and the https settings to `.env`:
+
+   ```dotenv
+   CLOUDFLARE_TUNNEL_TOKEN=your-tunnel-token
+   DJANGO_ALLOWED_HOSTS=briefs.example.com,localhost,127.0.0.1
+   DJANGO_CSRF_TRUSTED_ORIGINS=https://briefs.example.com
+   OPENOPTIMIZE_SECURE_COOKIES=true
+   OPENOPTIMIZE_TRUSTED_PROXIES=1
+   ```
+
+   Keep `localhost,127.0.0.1` in `DJANGO_ALLOWED_HOSTS` so Docker's health
+   check can still reach the app.
+
+3. Start the stack with the `tunnel` profile:
+
+   ```bash
+   docker compose --profile tunnel up -d
+   ```
+
+**Your own reverse proxy:** If you already run Caddy, nginx or a load balancer,
+keep starting OpenOptimize without `--profile tunnel` (`docker compose up -d`),
+proxy to `http://127.0.0.1:8000`, and set the four https settings above in
+`.env` (matching `OPENOPTIMIZE_TRUSTED_PROXIES` to the number of proxies in
+front).
+
+See the [install guide](docs/guide/install.md#running-it-on-a-server) for the
+full walkthrough.
+
 ### Before you put it on the internet
 
 - Create the first account straight away: whoever reaches a new install
   first becomes its owner.
-- Serve it over https from a reverse proxy, and set `DJANGO_ALLOWED_HOSTS`,
-  `DJANGO_CSRF_TRUSTED_ORIGINS`, `OPENOPTIMIZE_SECURE_COOKIES` and
-  `OPENOPTIMIZE_TRUSTED_PROXIES` as `.env.example` describes.
+- Serve it over https — using the `tunnel` profile above or your own reverse
+  proxy — and set `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
+  `OPENOPTIMIZE_SECURE_COOKIES` and `OPENOPTIMIZE_TRUSTED_PROXIES` as
+  `.env.example` describes.
 - The database is not published outside Docker. If you change that, change
   its password in `compose.yaml` first.
 - Read [SECURITY.md](SECURITY.md) for what the app protects and what it
