@@ -2,6 +2,7 @@ import { EditorContent, useEditor, useEditorState, type Editor as TEditor, type 
 import Placeholder from '@tiptap/extension-placeholder'
 import { Bold, Code, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Table, Underline, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent, useRef } from 'react'
+import { IMAGE_TYPES, limitText, uploadImages, uploadsOf, type Uploads } from '@/lib/image'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -18,13 +19,15 @@ const isEmpty = (doc: JSONContent) => !doc.content?.length || (doc.content.lengt
 /** A new draft opens on an empty title, so the first thing typed is the H1. */
 const starting = (doc: JSONContent): JSONContent => (isEmpty(doc) ? { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 } }] } : doc)
 
-export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void; onFind?: () => void }) {
+export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void; onFind?: () => void; uploads?: Uploads | null }) {
   // The editor is made once; the latest handler is read when the shortcut is pressed.
   const onFind = useRef(opts.onFind)
   onFind.current = opts.onFind
+  const uploads = useRef(opts.uploads ?? null)
+  uploads.current = opts.uploads ?? null
   return useEditor({
     extensions: [
-      ...draftExtensions(),
+      ...draftExtensions({ uploads: () => uploads.current }),
       Find.configure({ onOpen: () => onFind.current?.() }),
       TermMarks,
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Start writing…') }),
@@ -232,12 +235,20 @@ function EditLink({ editor, on }: { editor: TEditor; on: boolean }) {
 
 const webAddress = (text: string) => /^https?:\/\/\S+$/i.test(text)
 
-/** Adds an image by its address. The score counts images; it does not read them. */
+/** Adds an image by upload or by its address. The score counts images; it does not read them. */
 function AddImage({ editor }: { editor: TEditor }) {
   const back = useBackToDraft(editor)
   const [open, setOpen] = useState(false)
   const [src, setSrc] = useState('')
   const [alt, setAlt] = useState('')
+  const picker = useRef<HTMLInputElement>(null)
+  const uploads = uploadsOf(editor)
+  const upload = (files: FileList | null) => {
+    if (!files?.length) return
+    back.acted()
+    uploadImages(editor, [...files])
+    setOpen(false)
+  }
   const add = (e: FormEvent) => {
     e.preventDefault()
     const address = src.trim()
@@ -258,16 +269,23 @@ function AddImage({ editor }: { editor: TEditor }) {
         <ImagePlus className="size-4" />
       </PopoverTrigger>
       <PopoverContent align="start" finalFocus={back.finalFocus} className="w-80 p-3 text-[13.5px]">
+        {uploads && (
+          <div className="mb-3 grid gap-1.5 border-b pb-3">
+            <input ref={picker} type="file" accept={IMAGE_TYPES.join(',')} multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
+            <Button type="button" size="sm" onClick={() => picker.current?.click()}>Upload images</Button>
+            <p className="text-[12.5px] text-muted-foreground">{limitText(uploads.maxBytes)} You can also paste an image or drop it on the draft.</p>
+          </div>
+        )}
         <form onSubmit={add} className="grid gap-2.5">
           <label className="grid gap-1">
-            <span>Image address</span>
-            <Input type="url" value={src} onChange={(e) => setSrc(e.target.value)} placeholder="https://" autoFocus />
+            <span>{uploads ? 'Or an image address' : 'Image address'}</span>
+            <Input type="url" value={src} onChange={(e) => setSrc(e.target.value)} placeholder="https://" autoFocus={!uploads} />
           </label>
           <label className="grid gap-1">
             <span>Description</span>
             <Input value={alt} onChange={(e) => setAlt(e.target.value)} placeholder="What the image shows" />
           </label>
-          <Button type="submit" size="sm" disabled={!webAddress(src.trim())}>Add image</Button>
+          <Button type="submit" size="sm" variant={uploads ? 'outline' : 'default'} disabled={!webAddress(src.trim())}>Add image</Button>
         </form>
       </PopoverContent>
     </Popover>

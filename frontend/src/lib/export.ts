@@ -32,6 +32,14 @@ function inline(nodes: JSONContent[] | undefined): string {
     .join('')
 }
 
+// An uploaded image is kept by a path on this install. Outside the app that path
+// means nothing, so anything that leaves carries the full address. `origin`
+// is set for the length of one Markdown export.
+let origin = ''
+const UPLOADED = '/api/uploads/'
+export const absolute = (src: string, from: string) => (from && src.startsWith(UPLOADED) ? from.replace(/\/+$/, '') + src : src)
+export const absoluteImages = (html: string, from: string) => (from ? html.replaceAll(`src="${UPLOADED}`, `src="${from.replace(/\/+$/, '')}${UPLOADED}`) : html)
+
 const indent = (text: string, pad: string) => text.split('\n').map((line, i) => (i === 0 || !line ? line : pad + line)).join('\n')
 
 function block(node: JSONContent): string {
@@ -66,9 +74,10 @@ function block(node: JSONContent): string {
       return [line(rows[0]!), line(Array<string>(width).fill('---')), ...rows.slice(1).map(line)].join('\n')
     }
     case 'image': {
-      const src = typeof node.attrs?.src === 'string' ? node.attrs.src : ''
+      const src = typeof node.attrs?.src === 'string' ? absolute(node.attrs.src, origin) : ''
       const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt : ''
-      return src ? `![${escapeText(alt)}](${src.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})` : ''
+      const caption = typeof node.attrs?.caption === 'string' && node.attrs.caption.trim() ? `\n*${escapeText(node.attrs.caption.trim())}*` : ''
+      return src ? `![${escapeText(alt)}](${src.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})${caption}` : ''
     }
     default:
       return node.content ? blocks(node.content) : ''
@@ -77,8 +86,14 @@ function block(node: JSONContent): string {
 
 const blocks = (nodes: JSONContent[] | undefined, gap = '\n\n') => (nodes ?? []).map(block).filter((text) => text !== '').join(gap)
 
-export function toMarkdown(doc: JSONContent): string {
-  return `${blocks(doc.content)}\n`
+/** `from` is this install's address, for uploaded images; without it they keep their path. */
+export function toMarkdown(doc: JSONContent, from = ''): string {
+  origin = from
+  try {
+    return `${blocks(doc.content)}\n`
+  } finally {
+    origin = ''
+  }
 }
 
 export const fileName = (keyword: string, ext: string) =>

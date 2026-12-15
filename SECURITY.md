@@ -27,6 +27,12 @@ otherwise.
   person's own address. The reasoning is in
   [`docs/decisions/0014`](docs/decisions/0014-sign-in-attempt-limit.md).
 - Shared writer links carry a 192-bit random token and can be revoked.
+- An uploaded image is accepted only if its own bytes are a PNG, JPEG, GIF or
+  WebP, whatever it is named. It is served as that type with `nosniff` and a
+  sandboxing `Content-Security-Policy`, so it cannot run as a page. Anyone
+  with an image's address can see it: the address holds a random id and is
+  the proof of access, like a share link. See
+  [decision 0023](docs/decisions/0023-images-in-a-draft.md).
 - Two roles. Owners invite people, change roles, remove people and make
   password reset links; members cannot. A workspace always keeps at least one
   owner.

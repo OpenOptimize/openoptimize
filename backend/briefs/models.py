@@ -92,6 +92,25 @@ class Draft(WorkspaceOwned):
     updated = models.DateTimeField(auto_now=True)
 
 
+class Upload(WorkspaceOwned):
+    """An image uploaded into a brief's draft. The file itself is kept in the row (decision 0023)."""
+
+    brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="uploads")
+    name = models.CharField(max_length=120, blank=True)
+    # The content type, decided from the file's own bytes and never from its name.
+    kind = models.CharField(max_length=32)
+    size = models.PositiveIntegerField()
+    data = models.BinaryField()
+    # Empty when it came through a share link.
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["workspace", "brief"])]
+
+
 class ShareLink(WorkspaceOwned):
     brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="links")
     # Kept readable so the owner can copy a link again. It unlocks one brief and can be revoked.

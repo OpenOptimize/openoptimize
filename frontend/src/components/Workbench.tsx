@@ -5,7 +5,7 @@ import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'luc
 import { ApiError } from '@/lib/api'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
-import { download, fileName, toMarkdown } from '@/lib/export'
+import { absoluteImages, download, fileName, toMarkdown } from '@/lib/export'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
 import { setTerms, showTerm } from '@/lib/terms'
@@ -77,13 +77,15 @@ function useAutosave(initialRevision: number, save: (doc: JSONContent, revision:
   return { state, changed }
 }
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb, actions, footer, pages, edit }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, crumb, actions, footer, pages, edit }: {
   brief: Brief
   keyword: string
   target: number
   draft: DraftState
   canEdit: boolean
   save: (doc: JSONContent, revision: number) => Promise<Saved>
+  /** Set where images can be uploaded: sends a file and gives back its address, and the largest file taken. */
+  upload?: { send: (file: File) => Promise<string>; maxBytes: number }
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
@@ -99,14 +101,14 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   const copyDraft = async () => {
     if (!editor) return
-    const ok = await copyRich(editor.getHTML(), editor.getText({ blockSeparator: '\n\n' }))
+    const ok = await copyRich(absoluteImages(editor.getHTML(), window.location.origin), editor.getText({ blockSeparator: '\n\n' }))
     setExported(ok ? 'copied' : 'failed')
     window.setTimeout(() => setExported(null), 2500)
   }
   const downloadWord = async () => {
     setExported('word')
     try {
-      const file = await toDocx(editor?.getJSON() ?? doc, { title: keyword, picture: loadPicture })
+      const file = await toDocx(editor?.getJSON() ?? doc, { title: keyword, picture: loadPicture, origin: window.location.origin })
       download(fileName(keyword, 'docx'), file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       setExported(null)
     } catch {
@@ -116,7 +118,9 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
   }
   const autosave = useAutosave(draft.revision, save)
   const onChange = useCallback((next: JSONContent) => { setDoc(next); autosave.changed(next) }, [autosave])
-  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true) })
+  const [imageError, setImageError] = useState<string | null>(null)
+  const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
+  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads })
   const result = useScore(brief, doc)
   const conflict = autosave.state === 'conflict'
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
@@ -156,8 +160,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
               <button className="nav-item" onClick={copyDraft}>{exported === 'copied' ? 'Copied' : 'Copy draft'}</button>
-              <button className="nav-item" onClick={() => download(fileName(keyword, 'md'), toMarkdown(editor?.getJSON() ?? doc), 'text/markdown')}>Download Markdown</button>
-              <button className="nav-item" onClick={() => download(fileName(keyword, 'html'), `${editor?.getHTML() ?? ''}\n`, 'text/html')}>Download HTML</button>
+              <button className="nav-item" onClick={() => download(fileName(keyword, 'md'), toMarkdown(editor?.getJSON() ?? doc, window.location.origin), 'text/markdown')}>Download Markdown</button>
+              <button className="nav-item" onClick={() => download(fileName(keyword, 'html'), `${absoluteImages(editor?.getHTML() ?? '', window.location.origin)}\n`, 'text/html')}>Download HTML</button>
               <button className="nav-item" disabled={exported === 'word'} onClick={downloadWord}>{exported === 'word' ? 'Making the Word file…' : 'Download Word'}</button>
               {exported === 'failed' && <p className="px-2.5 py-1 text-[12.5px] text-over" role="alert">That did not work. Try again.</p>}
             </PopoverContent>
@@ -179,6 +183,12 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
           <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             This draft was changed somewhere else, so this copy is now read only.
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => window.location.reload()}>Reload the latest</button>
+          </div>
+        )}
+        {imageError && (
+          <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
+            {imageError}
+            <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => setImageError(null)}>Dismiss</button>
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12"><Draft editor={editor} /></div>

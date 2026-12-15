@@ -51,7 +51,7 @@ export type BriefPage = {
 }
 
 export type DraftState = { doc: JSONContent; revision: number; score: number | null; words: number; scorer: string; updated: string }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[] }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number }
 export type Saved = Omit<DraftState, 'doc'>
 
 export type ShareLink = {
@@ -75,4 +75,5 @@ export type SharedBrief = {
   label: string
   data: Brief | null
   draft: DraftState
+  max_upload_bytes: number
 }

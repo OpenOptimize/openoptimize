@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useParams } from 'react-router'
 import type { JSONContent } from '@tiptap/react'
 import { Logo } from '@/components/Shell'
@@ -18,6 +18,9 @@ export function Shared() {
     return shared
   }, [token], waiting ? 2000 : null)
   const save = useCallback((doc: JSONContent, revision: number) => api.put<Saved>(`/shared/${token}/draft`, { doc, revision }), [token])
+  const maxUpload = data?.max_upload_bytes
+  // A link that can write can add images to this brief, and to no other.
+  const upload = useMemo(() => (maxUpload ? { send: async (file: File) => (await api.upload<{ url: string }>(`/shared/${token}/uploads`, file)).url, maxBytes: maxUpload } : undefined), [token, maxUpload])
 
   return (
     <div className="flex h-full flex-col text-[13.5px]">
@@ -29,7 +32,7 @@ export function Shared() {
         {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message}</Centered></div>
           : !data ? <div className="card h-full"><Centered>Loading…</Centered></div>
           : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress="" error="This brief is not ready. Ask the person who sent it to check it." />
-          : <Workbench brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} />}
+          : <Workbench brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} />}
       </main>
     </div>
   )
