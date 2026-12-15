@@ -38,6 +38,7 @@ def test_the_sample_builds_a_scored_brief_without_keys_or_network(owner, setting
     brief = Brief.objects.get()
     assert brief.status == Brief.Status.READY and brief.keyword == sample.KEYWORD
     assert [c["url"] for c in brief.data["competitors"]] == sample.URLS
+    assert all(c["excluded"] is None for c in brief.data["competitors"])
     assert {"gutters", "downpipes", "ladder"} <= {t["term"] for t in brief.data["terms"]}
     draft = Draft.objects.get(brief=brief)
     assert 0 < draft.score < 100 and draft.words > 50
