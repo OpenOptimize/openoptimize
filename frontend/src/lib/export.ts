@@ -1,6 +1,14 @@
 // Turn the editor's document into Markdown. HTML comes straight from the editor.
 import type { JSONContent } from '@tiptap/react'
 
+// A draft can be saved by anyone holding a share link that can write, so an address
+// that would run as code is never written into an export. No scheme means a
+// relative address, which is safe.
+export function safeLink(href: string): boolean {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/[\u0000-\u0020]/g, ''))
+  return !scheme || ['http', 'https', 'mailto', 'tel'].includes(scheme[1].toLowerCase())
+}
+
 const escapeText = (text: string) => text.replace(/([\\`*_[\]])/g, '\\$1')
 // A line that starts like a heading, quote, list or rule would turn into one; escape the first character.
 const escapeLineStart = (line: string) =>
@@ -25,7 +33,7 @@ function inline(nodes: JSONContent[] | undefined): string {
         else if (mark.type === 'italic') out = `*${out}*`
         else if (mark.type === 'strike') out = `~~${out}~~`
         else if (mark.type === 'highlight') out = `==${out}==`
-        else if (mark.type === 'link' && typeof mark.attrs?.href === 'string') out = `[${out}](${mark.attrs.href})`
+        else if (mark.type === 'link' && typeof mark.attrs?.href === 'string' && safeLink(mark.attrs.href)) out = `[${out}](${mark.attrs.href})`
       }
       return `${lead}${out}${trail}`
     })
@@ -74,7 +82,7 @@ function block(node: JSONContent): string {
       return [line(rows[0]!), line(Array<string>(width).fill('---')), ...rows.slice(1).map(line)].join('\n')
     }
     case 'image': {
-      const src = typeof node.attrs?.src === 'string' ? absolute(node.attrs.src, origin) : ''
+      const src = typeof node.attrs?.src === 'string' && safeLink(node.attrs.src) ? absolute(node.attrs.src, origin) : ''
       const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt : ''
       const caption = typeof node.attrs?.caption === 'string' && node.attrs.caption.trim() ? `\n*${escapeText(node.attrs.caption.trim())}*` : ''
       return src ? `![${escapeText(alt)}](${src.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})${caption}` : ''

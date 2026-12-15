@@ -73,6 +73,45 @@ You still need `compose.yaml` and `.env` from the repository.
 Running it on a server, behind https, needs a few more settings. They are
 described in `.env.example`.
 
+### Backing up and restoring
+
+Everything you made is in the database: briefs, drafts, uploaded images,
+people and links. One file holds all of it:
+
+```bash
+docker compose exec -T db pg_dump -U openoptimize -Fc openoptimize > openoptimize.dump
+```
+
+To restore, on the same install or a new one that has been started once:
+
+```bash
+docker compose stop web worker
+```
+
+```bash
+docker compose exec -T db pg_restore -U openoptimize -d openoptimize --clean --if-exists --no-owner < openoptimize.dump
+```
+
+```bash
+docker compose start web worker
+```
+
+The `data` volume holds only the page and search caches and a generated
+secret key. Losing it costs nothing but a fresh sign-in for everyone and a
+re-read of pages the next time a brief is built.
+
+### Before you put it on the internet
+
+- Create the first account straight away: whoever reaches a new install
+  first becomes its owner.
+- Serve it over https from a reverse proxy, and set `DJANGO_ALLOWED_HOSTS`,
+  `DJANGO_CSRF_TRUSTED_ORIGINS`, `OPENOPTIMIZE_SECURE_COOKIES` and
+  `OPENOPTIMIZE_TRUSTED_PROXIES` as `.env.example` describes.
+- The database is not published outside Docker. If you change that, change
+  its password in `compose.yaml` first.
+- Read [SECURITY.md](SECURITY.md) for what the app protects and what it
+  leaves to you.
+
 ### Working on the code
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers running the backend, the worker and
