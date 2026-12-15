@@ -228,6 +228,9 @@ _PAGES: list[tuple[str, str, str, list[tuple[str, list[str]]]]] = [
                     "Mesh gutter guards suit most roofs and keep out leaves and pests. Foam inserts are "
                     "cheap but clog with fine debris. Whatever you fit, the gutters and downpipes still "
                     "need checking twice a year, and cleaning when water stops flowing freely.",
+                    "Check the spaces around roof valleys and corners after heavy rain. Leaves often "
+                    "collect there even when the straight runs are clear. If water spills over a guard, "
+                    "lift it and check whether debris is blocking the outlet beneath it.",
                 ],
             ),
         ],
