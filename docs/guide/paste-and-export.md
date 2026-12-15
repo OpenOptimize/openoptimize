@@ -1,0 +1,63 @@
+---
+title: Paste and export
+description: Bring a draft in from a word processor and take it out as rich text, Markdown, HTML or Word.
+---
+
+## Paste in
+
+Copy from a word processor or a web page and paste into the draft. OpenOptimize
+keeps what a draft can hold and drops the styling:
+
+- **Kept:** headings, bold, italic, links, lists (including Word's numbered and
+  nested lists), tables and pictures.
+- **Dropped:** fonts, colours, sizes and spacing, and blank paragraphs used
+  only for spacing.
+- A picture that points at a file on your own computer is left out, because
+  nobody else could see it.
+- A picture in a pasted article stays where it is, on the site it came from.
+  If that site removes it, it disappears from your draft. To keep your own
+  copy, select it and choose **Replace**.
+
+Pasting an image file on its own uploads it. See
+[Images](write.md#images).
+
+Check the result before you rely on it, especially lists and tables from
+documents with unusual styling.
+
+## Copy draft
+
+Choose the download button at the top of the page, then **Copy draft**. The
+whole draft goes on your clipboard as rich text, so pasting into a word
+processor or a CMS keeps headings, lists and links. Pasting into a plain-text
+box gives plain text.
+
+## Download a file
+
+The same menu has three downloads, named after the keyword:
+
+| Choice | File | Good for |
+| --- | --- | --- |
+| **Download Markdown** | `.md` | Static sites and developers. |
+| **Download HTML** | `.html` | Pasting into a CMS's code view. |
+| **Download Word** | `.docx` | Editors and clients who work in Word. |
+
+Word files are made in your browser, so nothing is sent to the server. Tables
+keep a repeating header row. A picture is placed in the file at its size and
+alignment, with its caption under it, when the browser can read it and Word
+can hold its format (PNG, JPEG, GIF or BMP). Otherwise the file holds a link
+to it.
+
+## Images in what you take out
+
+Every export carries an image's description and caption. An uploaded image is
+written with its full address on your install, so it shows wherever you paste
+the draft for as long as that install can be reached from there. Most
+publishing tools copy images in when you paste. If yours does not, or your
+install is private, upload the image there as well.
+
+A link that would run as code instead of opening a page is left out of
+Markdown and Word files. The words stay.
+
+If an export fails, the menu says so. Try again.
+
+Next: [Share a draft](share.md).

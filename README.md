@@ -117,6 +117,11 @@ re-read of pages the next time a brief is built.
 [CONTRIBUTING.md](CONTRIBUTING.md) covers running the backend, the worker and
 the frontend without Docker.
 
+## User guide
+
+The guide for people using OpenOptimize is in [`docs/guide`](docs/guide) and is
+published at <https://openoptimize.github.io/openoptimize/>.
+
 ## How the score works
 
 The method is written down in [`docs/methodology`](docs/methodology), with

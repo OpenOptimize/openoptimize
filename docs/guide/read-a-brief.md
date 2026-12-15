@@ -1,0 +1,88 @@
+---
+title: Read a brief
+description: The score, the terms and their ranges, structure checks, the pages panel and the outline.
+---
+
+Open a brief and the editor shows your draft on the left and the brief on the
+right. Hide the brief panel with the button at its top, and bring it back the
+same way.
+
+In a narrow window the brief starts hidden and opens over the draft. Press
+Escape or click the draft to close it. The menu on the left shrinks to icons.
+
+## The score
+
+The big number is your draft's score out of 100. The marker on the bar is the
+target. The line beside the number says how far you are from it.
+
+Click the score card, or **Explain**, to see how the score adds up from
+coverage, usage and structure. See [How the score works](score.md).
+
+To change the target, open the **⋯** menu above the brief and use the target
+buttons. A new brief starts at 80.
+
+## Do next
+
+**Do next** lists the three actions that would add the most points. Each shows
+its gain. Click one to see the term or check behind it.
+
+## Terms
+
+Terms are the words and phrases the ranking pages share. They are grouped by
+how much they matter, and each shows how often your draft uses it against its
+target range, for example `2/4–9`.
+
+- **All terms** or **To do** switches between everything and what is not yet
+  in range.
+- Hover a term for a one-line hint. Click it for **Why this term**: which
+  pages use it, how often, what makes up its weight and how its range was set.
+
+A term is covered once your draft uses it as often as the bottom of its range.
+Going over the top of the range costs a little, so use the range as a guide
+rather than a goal.
+
+### Leave a term out
+
+If a term does not belong in your piece, open it and choose **Leave this term
+out**. It stops counting towards the score, and the other terms keep their
+weights. Left-out terms are listed at the bottom under **Left out**. Click one
+to use it again.
+
+### Add your own term
+
+Type a term into **Add a term** and choose **Add**. It is treated like an extra
+keyword's term. Adding or removing one rebuilds the brief from the same pages,
+with no new search. To take back a term you added, open it and choose
+**Remove added term**.
+
+## Structure
+
+Structure checks sit in the score's working. They look at the title, the
+opening, subheadings, paragraphs and images, and each says its target and
+where your draft stands, such as "Paragraphs: 18 to 41 (this draft has 12)".
+A check passes or fails. Word count is shown but never scored.
+
+## Pages
+
+**Pages** shows how many of the results the brief read. Choose **Change** to
+see every result with a tick on those it read, with each page's word count and
+score.
+
+Tick or untick pages and choose **Rebuild**. The terms and ranges are worked
+out again from exactly those pages. This makes no new search, takes a minute or
+two, and keeps your draft. Top 10, Top 20 and All tick pages in bulk. At least
+three must stay ticked. If a rebuild fails, the brief stays as it was.
+
+## Outline
+
+**Outline** shows what the ranking pages cover and what searchers ask:
+
+- **Questions from the search**, as listed in the search results.
+- **Questions the pages answer**, from subheadings worded as questions.
+- **Headings on each page**, in page order.
+
+Use the **+** beside a line to add it to the end of your draft as a
+subheading. Nothing in the outline is scored. It is there to help you plan.
+A brief built before headings were kept asks you to rebuild it from **Pages**.
+
+Next: [Find and manage briefs](manage-briefs.md).
