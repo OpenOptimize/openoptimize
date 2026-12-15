@@ -21,7 +21,9 @@ container in `.devcontainer/` does all of this for you.
 
 You do not need search keys. The tests never use them, and
 `(cd backend && DJANGO_DEBUG=1 uv run python manage.py sample)` adds a sample
-brief and draft once the first account exists. Never build a brief from a real
+brief and draft once the first account exists. Add `--with-account` on a fresh
+database to create a development account too. The command prints the email
+and the path to its password file under `.cache/`. Never build a brief from a real
 keyword to test something unless the issue says to: it spends money.
 
 To run the app, see "Getting set up" in `CONTRIBUTING.md`.

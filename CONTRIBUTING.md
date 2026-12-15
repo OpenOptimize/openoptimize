@@ -108,6 +108,10 @@ account in the app and then add the sample brief:
 (cd backend && DJANGO_DEBUG=1 uv run python manage.py sample)
 ```
 
+On a fresh database, add `--with-account` to create the first account and
+the sample brief in one step. Sign in with the email printed by the command
+and the password from the file it names under `.cache/`.
+
 It is built by the real brief builder from invented pages kept in
 `backend/briefs/sample.py`, with a half-written draft. It makes no network
 calls. The tests never need keys either.

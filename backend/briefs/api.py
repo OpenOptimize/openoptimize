@@ -12,7 +12,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, password_validation
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Avg, Count, Exists, F, OuterRef, Q
 from django.db.models.functions import Greatest, Lower
 from django.http import HttpRequest
@@ -26,7 +26,8 @@ from pydantic import Field
 
 from accounts import api as people_api
 from accounts import throttle
-from accounts.models import Membership, Organisation, User, Workspace, workspace_for
+from accounts.models import User, Workspace, workspace_for
+from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.serp import LOCATIONS
@@ -358,16 +359,10 @@ def setup(request: HttpRequest, payload: SetupIn):
         password_validation.validate_password(payload.password)
     except ValidationError as e:
         raise HttpError(400, " ".join(e.messages)) from e
-    with transaction.atomic():
-        # Two people racing through setup must not both become the owner.
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [7_061_001])
-        if User.objects.exists():
-            raise HttpError(409, "OpenOptimize is already set up. Sign in instead.")
-        user = User.objects.create_user(email, payload.password, name=payload.name.strip())
-        organisation = Organisation.objects.create(name=payload.workspace.strip())
-        workspace = Workspace.objects.create(organisation=organisation, name=payload.workspace.strip())
-        Membership.objects.create(user=user, organisation=organisation, role=Membership.Role.OWNER)
+    account = create_first_owner(email, payload.password, payload.name.strip(), payload.workspace.strip())
+    if account is None:
+        raise HttpError(409, "OpenOptimize is already set up. Sign in instead.")
+    user, workspace = account
     login(request, user)
     return {"setup_needed": False, "user": user, "workspace": workspace}
 
