@@ -43,8 +43,10 @@ To run the app, see "Getting set up" in `CONTRIBUTING.md`.
   (optimisation, licence as a noun), but the product name and code identifiers
   keep the z.
 - MIT for everything outside `ee/`. Core never imports from `ee/`.
-- Every dependency, font and icon set must be MIT-compatible. No GPL, AGPL or
-  share-alike material. Check the licence before adding anything.
+- Every dependency, font and icon set must be MIT-compatible. No GPL or AGPL
+  material. LGPL and MPL-2.0 libraries are allowed only when used unmodified
+  as their own installed packages (`docs/decisions/0026`). Check the licence
+  before adding anything.
 - Backend is Django. Frontend is React, Vite, Tailwind, shadcn components and
   Tiptap.
 - The brief is built in Python (`backend/engine`). The score is computed by
