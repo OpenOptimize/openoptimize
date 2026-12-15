@@ -23,6 +23,15 @@ conversation before a large change saves everyone time.
 4. CI must pass. Add or update tests for behaviour you change.
 5. A maintainer reviews and squash-merges.
 
+### Working with a coding agent
+
+Coding agents are welcome, whichever tool you use. [`AGENTS.md`](AGENTS.md)
+holds the conventions they follow, and issues labelled `agent-ready` are
+written so an agent can pick them up from the issue alone. The same rules
+apply as for anyone else: one issue, a small pull request, signed-off commits,
+CI passing, and an account of what was and was not checked. You are
+responsible for what your agent submits.
+
 Choices a contributor would otherwise have to guess at are written down as
 short decision records in [`docs/decisions`](docs/decisions). If your change
 makes or reverses one, add a record in the same pull request.
