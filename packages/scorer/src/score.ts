@@ -2,7 +2,7 @@ import { compile, countTokens, hasAllTokens, tokenizeBlocks, type Matcher } from
 import { BREAK, tokenize } from './tokenize.ts'
 import type { Action, Block, Brief, CheckResult, Result, Shape, Status, TermResult } from './types.ts'
 
-export const SCORER_VERSION = '0.3.1'
+export const SCORER_VERSION = '0.3.2'
 
 /** How quickly credit saturates. See docs/methodology/scoring.md. */
 export const K = 2
@@ -62,7 +62,7 @@ function rangeCheck(c: { id: string; min: number; max: number }, have: number, o
 }
 
 const matchers = new WeakMap<Brief, Matcher>()
-function matcherFor(brief: Brief): Matcher {
+export function matcherFor(brief: Brief): Matcher {
   let m = matchers.get(brief)
   if (!m) matchers.set(brief, (m = compile(brief.terms)))
   return m

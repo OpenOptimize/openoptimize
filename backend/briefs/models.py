@@ -46,6 +46,8 @@ class Brief(WorkspaceOwned):
         FAILED = "failed"
 
     keyword = models.CharField(max_length=120)
+    # A name the person gave it. Display only: the keyword it was built from never changes.
+    title = models.CharField(max_length=120, blank=True)
     country = models.CharField(max_length=2)
     language = models.CharField(max_length=8, default="en")
     device = models.CharField(max_length=8, default="desktop")
@@ -88,6 +90,25 @@ class Draft(WorkspaceOwned):
     words = models.PositiveIntegerField(default=0)
     scorer = models.CharField(max_length=16, blank=True)
     updated = models.DateTimeField(auto_now=True)
+
+
+class Upload(WorkspaceOwned):
+    """An image uploaded into a brief's draft. The file itself is kept in the row (decision 0023)."""
+
+    brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="uploads")
+    name = models.CharField(max_length=120, blank=True)
+    # The content type, decided from the file's own bytes and never from its name.
+    kind = models.CharField(max_length=32)
+    size = models.PositiveIntegerField()
+    data = models.BinaryField()
+    # Empty when it came through a share link.
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["workspace", "brief"])]
 
 
 class ShareLink(WorkspaceOwned):

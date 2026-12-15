@@ -1,10 +1,11 @@
-// Light or dark frame, and whether the writing page is white or dark whichever frame is on. Remembered per browser.
+// Light or dark frame, whether the writing page is white or dark whichever frame is on, and whether the
+// brief's terms are marked in the draft. Remembered per browser.
 import { useSyncExternalStore } from 'react'
 
-export type Look = { theme: 'dark' | 'light'; page: 'white' | 'dark' }
+export type Look = { theme: 'dark' | 'light'; page: 'white' | 'dark'; terms: boolean }
 
 const KEY = 'openoptimize.look'
-const fallback: Look = { theme: 'dark', page: 'white' }
+const fallback: Look = { theme: 'dark', page: 'white', terms: false }
 
 export function readLook(): Look {
   try {
@@ -12,6 +13,7 @@ export function readLook(): Look {
     return {
       theme: saved?.theme === 'light' ? 'light' : 'dark',
       page: saved?.page === 'dark' ? 'dark' : 'white',
+      terms: saved?.terms === true,
     }
   } catch {
     return fallback

@@ -13,6 +13,24 @@
 .prose-draft blockquote { border-left: 2px solid var(--border); padding-left: 1em; color: var(--muted-foreground); }
 .prose-draft img { display: block; max-width: 100%; height: auto; border-radius: var(--radius); }
 .prose-draft img.ProseMirror-selectednode { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* An image in the draft: the picture and its caption, then what can be changed about it while it is selected. */
+.image-block figure { position: relative; width: fit-content; max-width: 100%; }
+.image-block[data-align='center'] figure { margin-inline: auto; }
+.image-block[data-align='right'] figure { margin-left: auto; }
+.image-block figure img { width: 100%; }
+.image-block[data-selected] figure img { outline: 2px solid var(--ring); outline-offset: 2px; }
+.image-block figcaption { margin-top: 0.5em; font-size: 0.85em; line-height: 1.45; color: var(--muted-foreground); text-align: center; }
+.image-flag, .image-size { position: absolute; top: 8px; left: 8px; padding: 1px 8px; border-radius: 999px; font-family: var(--font-ui); font-size: 12px; font-weight: 500; line-height: 20px; background: var(--low-bg); color: var(--low-fg); }
+.image-size { left: auto; right: 8px; background: var(--panel); color: var(--foreground); box-shadow: 0 0 0 1px var(--border); }
+.image-grip { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: 4px; background: var(--page-bg); box-shadow: 0 0 0 2px var(--ring); cursor: nwse-resize; touch-action: none; }
+.image-block[data-align='right'] .image-grip { right: auto; left: -6px; cursor: nesw-resize; }
+.image-block figure:has(figcaption) .image-grip { bottom: auto; top: -6px; cursor: nesw-resize; }
+.image-block[data-align='right'] figure:has(figcaption) .image-grip { cursor: nwse-resize; }
+.image-panel { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border-radius: var(--radius); background: var(--panel); box-shadow: inset 0 0 0 1px var(--border); font-family: var(--font-ui); font-size: 13px; line-height: 1.45; color: var(--foreground); }
+.image-uploading { padding: 18px; border-radius: var(--radius); border: 1px dashed var(--border); font-family: var(--font-ui); font-size: 13px; color: var(--muted-foreground); text-align: center; }
+/* Read only (a view-only link, a copy that fell behind): the figure as it will be published. */
+.prose-draft figure > img { margin: 0; }
 .prose-draft p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted-foreground); float: left; height: 0; pointer-events: none; }
 .prose-draft ::selection { background: var(--selection, color-mix(in oklab, var(--primary) 22%, transparent)); }
 
@@ -76,5 +94,14 @@
 .prose-draft h5 { font-weight: 600; font-size: 0.94em; margin-top: 1.3em; }
 .prose-draft h6 { font-weight: 600; font-size: 0.88em; margin-top: 1.3em; color: var(--muted-foreground); }
 .prose-draft mark { background: var(--low-bg); color: inherit; border-radius: 2px; padding: 0 1px; }
+/* A brief term in the draft: an underline in its state colour, so it reads apart from the writer's own
+   highlighter. The term being stepped through is filled in as well. */
+.prose-draft .term { box-shadow: inset 0 -2px 0 var(--good); }
+.prose-draft .term-low { box-shadow: inset 0 -2px 0 var(--warn); }
+.prose-draft .term-over { box-shadow: inset 0 -2px 0 var(--over); }
+.prose-draft .term-focus { background: var(--ok-bg); border-radius: 2px; }
+.prose-draft .term-focus.term-low { background: var(--low-bg); }
+.prose-draft .term-focus.term-over { background: var(--over-bg); }
+.prose-draft .term-current { outline: 1px solid var(--foreground); }
 .prose-draft .found { background: var(--accent); border-radius: 2px; }
 .prose-draft .found-current { background: var(--low-bg); outline: 1px solid var(--foreground); }

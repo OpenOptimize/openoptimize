@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileName, toMarkdown } from '../src/lib/export'
+import { fileName, toMarkdown, safeLink } from '../src/lib/export'
 
 const text = (t: string, ...marks: string[]) => ({ type: 'text', text: t, marks: marks.map((type) => ({ type })) })
 
@@ -45,6 +45,16 @@ describe('toMarkdown', () => {
       { type: 'text', text: 'the guide', marks: [{ type: 'link', attrs: { href: 'https://example.com/a' } }] }, text(' and '), text('a*b', 'code'),
     ] }] }
     expect(toMarkdown(doc)).toBe('[the guide](https://example.com/a) and `a*b`\n')
+  })
+
+  it('leaves out an address that would run as code, and keeps the words', () => {
+    const link = (href: string) => ({ type: 'paragraph', content: [{ type: 'text', text: 'here', marks: [{ type: 'link', attrs: { href } }] }] })
+    const doc = {
+      type: 'doc',
+      content: [link('javascript:alert(1)'), link(' JaVa\tScript:alert(1)'), link('data:text/html,x'), link('/guide#top'), link('mailto:sam@example.com'), { type: 'image', attrs: { src: 'javascript:alert(1)', alt: 'x' } }],
+    }
+    expect(toMarkdown(doc)).toBe('here\n\nhere\n\nhere\n\n[here](/guide#top)\n\n[here](mailto:sam@example.com)\n')
+    expect([safeLink('https://a.example'), safeLink('example.com/page'), safeLink('tel:+61400000000'), safeLink('vbscript:x')]).toEqual([true, true, true, false])
   })
 
   it('writes strikethrough and a dividing line, and drops underline, which Markdown does not have', () => {

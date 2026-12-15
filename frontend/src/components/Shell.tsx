@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CircleHelp, FileText, Link2, LogOut, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { CircleHelp, FileText, Link2, LogOut, Plus, Search, SlidersHorizontal, UserRound, Users } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { initials } from '@/lib/format'
 import { useLook } from '@/lib/look'
@@ -17,12 +17,16 @@ const menu = [
     { to: '/links', label: 'Shared links', icon: Link2 },
     { to: '/scoring', label: 'Scoring', icon: SlidersHorizontal },
   ] },
+  { group: 'Workspace', items: [
+    { to: '/people', label: 'People', icon: Users },
+  ] },
 ]
 
 /** The name alone. Its O is the loop, so the loop is never set beside it. */
-export function Logo() {
+/** The name with its loop. Everything in it is sized from the text, so one number scales the lot. */
+export function Logo({ size = 17 }: { size?: number }) {
   return (
-    <span role="img" aria-label="OpenOptimize" className="whitespace-nowrap text-[17px] font-bold tracking-[-0.025em]" style={{ fontFamily: 'var(--font-display)' }}>
+    <span role="img" aria-label="OpenOptimize" className="whitespace-nowrap font-bold tracking-[-0.025em]" style={{ fontFamily: 'var(--font-display)', fontSize: size }}>
       <span className="-ml-[0.16em] inline-block -rotate-[1.6deg] rounded-[0.14em_0.3em_0.2em_0.26em] bg-(--hl) pl-[0.16em] pr-[0.14em] leading-[1.1] text-(--hl-ink)">
         <svg viewBox="0 0 32 32" aria-hidden className="-ml-[0.07em] -mr-[0.1em] inline-block size-[0.94em] overflow-visible align-[-0.15em]"><path d={LOOP_SMALL} fill="currentColor" /></svg>pen
       </span>Optimize
@@ -92,6 +96,7 @@ function Account() {
             <button aria-pressed={look.theme === 'light'} onClick={() => change({ ...look, theme: 'light' })}>Light</button>
           </div>
         </div>
+        <NavLink to="/account" className="btn justify-center"><UserRound className="size-4" />Account</NavLink>
         <button className="btn justify-center" onClick={() => void signOut()}><LogOut className="size-4" />Sign out</button>
       </PopoverContent>
     </Popover>

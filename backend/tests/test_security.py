@@ -1,0 +1,230 @@
+"""One pass over every route, so a new one cannot quietly skip sign-in, the CSRF
+check or the workspace. See SECURITY.md and docs/decisions/0024."""
+
+import importlib.util
+import logging
+import re
+from pathlib import Path
+
+import httpx
+import pytest
+from django.conf import settings
+from django.test import Client
+
+from accounts.models import Invite, Membership, Organisation, User, Workspace, new_link_token
+from briefs.api import api
+from briefs.models import Brief, Draft, ShareLink, Upload
+from config.middleware import POLICY
+from config.redact import RedactTokens, redact
+from engine import fetch
+
+from .helpers import DOC, send
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+# Routes that answer without a session, and why each may.
+OPEN = {
+    ("GET", "/api/session"),  # tells the page whether anyone is signed in
+    ("POST", "/api/setup"),  # works once, before any account exists
+    ("POST", "/api/login"),
+    ("GET", "/api/uploads/{upload_id}"),  # the address is the proof of access
+    ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
+    ("PUT", "/api/shared/{token}/draft"),
+    ("POST", "/api/shared/{token}/uploads"),
+    ("GET", "/api/access/invite/{token}"),  # opened before the person has an account
+    ("POST", "/api/access/invite/{token}"),
+    ("GET", "/api/access/reset/{token}"),
+    ("POST", "/api/access/reset/{token}"),
+}
+NOBODY = "00000000-0000-4000-8000-000000000000"
+
+
+def routes() -> list[tuple[str, str]]:
+    found = []
+    for prefix, router in api._routers:
+        for path, view in router.path_operations.items():
+            for operation in view.operations:
+                found += [(method, "/api" + prefix + path) for method in operation.methods]
+    return sorted(set(found))
+
+
+PRIVATE = [route for route in routes() if route not in OPEN]
+# What each private route needs in its body to get past validation and reach the lookup.
+BODIES = {
+    ("PATCH", "/api/briefs/{brief_id}"): {"title": "mine now"},
+    ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
+    ("POST", "/api/briefs/{brief_id}/pages"): {"urls": []},
+    ("PUT", "/api/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},
+    ("POST", "/api/briefs/{brief_id}/links"): {},
+    ("PATCH", "/api/people/{user_id}"): {"role": "member"},
+}
+
+
+def fill(path: str, **ids: str) -> str:
+    return re.sub(r"\{(\w+)\}", lambda m: str(ids.get(m.group(1), NOBODY)), path)
+
+
+def test_the_list_of_open_routes_is_current():
+    assert set(routes()) >= OPEN
+    assert len(PRIVATE) >= 20
+
+
+@pytest.mark.parametrize(("method", "path"), PRIVATE)
+def test_every_other_route_needs_a_session(client, method, path):
+    assert send(client, method.lower(), fill(path), BODIES.get((method, path))).status_code == 401
+
+
+@pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET"])
+def test_every_route_that_changes_something_needs_the_csrf_token(owner, method, path):
+    blocked = getattr(owner, method.lower())(fill(path), data="{}", content_type="application/json")
+    assert blocked.status_code == 403
+
+
+@pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if "{" in r[1]])
+def test_no_route_reaches_into_another_workspace(owner, method, path):
+    organisation = Organisation.objects.create(name="Other")
+    other = Workspace.objects.create(organisation=organisation, name="Other")
+    stranger = User.objects.create_user("kim@other.example", "a long enough passphrase", name="Kim")
+    Membership.objects.create(user=stranger, organisation=organisation, role=Membership.Role.MEMBER)
+    theirs = Brief.objects.create(workspace=other, keyword="theirs", country="AU")
+    Draft.objects.create(workspace=other, brief=theirs)
+    link = ShareLink.objects.create(workspace=other, brief=theirs)
+    invite = Invite.objects.create(
+        workspace=other,
+        email="lee@other.example",
+        role=Membership.Role.MEMBER,
+        token_hash=new_link_token()[1],
+        expires="2999-01-01T00:00:00Z",
+    )
+    address = fill(path, brief_id=theirs.id, link_id=link.id, user_id=stranger.id, invite_id=invite.id)
+
+    assert send(owner, method.lower(), address, BODIES.get((method, path))).status_code == 404
+    theirs.refresh_from_db()
+    assert (theirs.keyword, theirs.title) == ("theirs", "")
+    assert Membership.objects.get(user=stranger).role == Membership.Role.MEMBER
+    assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
+    assert not Upload.objects.exists() and ShareLink.objects.count() == 1
+
+
+def test_a_share_link_reaches_one_brief_and_nothing_else(owner):
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
+    other = send(owner, "post", "/api/briefs", {"keyword": "rye bread"}).json()
+    link = send(owner, "post", f"/api/briefs/{made['id']}/links", {"can_edit": True}).json()
+    assert len(link["token"]) >= 32
+
+    writer = Client(enforce_csrf_checks=True)
+    seen = writer.get(f"/api/shared/{link['token']}").json()
+    assert set(seen) == {
+        "keyword", "country", "status", "target", "can_edit", "label", "data", "draft", "max_upload_bytes"
+    }  # fmt: skip
+    for method, path in PRIVATE:
+        address = fill(path, brief_id=other["id"])
+        assert send(writer, method.lower(), address, BODIES.get((method, path))).status_code == 401
+    # The token is not a brief id, and a brief id is not a token.
+    assert writer.get(f"/api/shared/{made['id']}").status_code == 404
+    assert writer.get(f"/api/briefs/{link['token']}").status_code in (401, 422)
+
+
+def test_pages_say_what_the_browser_may_load(owner):
+    for address in ("/api/session", "/api/briefs", "/api/nothing-here"):
+        response = owner.get(address)
+        assert response.headers["Content-Security-Policy"] == POLICY
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["X-Frame-Options"] == "DENY"
+    assert "script-src 'self'" in POLICY and "unsafe-eval" not in POLICY
+    assert "'unsafe-inline'" not in POLICY.split("script-src")[1].split(";")[0]
+
+
+def test_link_tokens_are_kept_out_of_the_logs():
+    token = "qUlndL4nTaJ5P55hlCgXL5Ocea8BNntN"
+    for address in (
+        "/api/shared/",
+        "/s/",
+        "/api/access/invite/",
+        "/api/access/reset/",
+        "/invite/",
+        "/reset/",
+    ):
+        line = redact(f"GET {address}{token}/draft HTTP/1.1")
+        assert token not in line and f"{address}[redacted]/draft" in line
+    assert redact("GET /api/briefs/f7ddcaf2-efa3-4230-b9d2-da823302570f HTTP/1.1").endswith(
+        "f7ddcaf2-efa3-4230-b9d2-da823302570f HTTP/1.1"
+    )
+    assert redact("https://oo.example/s/" + token) == "https://oo.example/s/[redacted]"
+
+    # The web server's access log, and the app's own line for a refused request.
+    spec = importlib.util.spec_from_file_location(
+        "gunicorn_conf", Path(__file__).resolve().parents[1] / "gunicorn.conf.py"
+    )
+    conf = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(conf)
+    assert issubclass(conf.logger_class, conf.Logger)
+    refused = logging.LogRecord(
+        "django.request", logging.WARNING, "", 0, "Forbidden: %s", (f"/api/shared/{token}/draft",), None
+    )
+    assert RedactTokens().filter(refused)
+    assert refused.getMessage() == "Forbidden: /api/shared/[redacted]/draft"
+    assert "redact_tokens" in settings.LOGGING["handlers"]["console"]["filters"]
+
+
+def test_a_page_is_fetched_from_the_address_that_was_checked(monkeypatch):
+    """A name that answers differently the second time it is looked up gets no second look."""
+    answers = iter([["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"], ["127.0.0.1"]])
+    lookups = []
+
+    def getaddrinfo(host, port, **kwargs):
+        lookups.append(host)
+        return [(None, None, None, "", (address, port)) for address in next(answers)]
+
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((str(request.url), request.headers["host"], request.extensions.get("sni_hostname")))
+        return httpx.Response(200, headers={"content-type": "text/html"}, text="<p>hello</p>")
+
+    real = httpx.Client
+    monkeypatch.setattr(fetch.socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(
+        fetch.httpx, "Client", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
+    )
+    assert fetch._direct("https://user:secret@rebind.example:8443/page?x=1") == "<p>hello</p>"
+    assert lookups == ["rebind.example"]
+    assert seen == [("https://93.184.216.34:8443/page?x=1", "rebind.example:8443", "rebind.example")]
+
+
+def test_a_redirect_to_a_private_address_is_refused(monkeypatch):
+    def getaddrinfo(host, port, **kwargs):
+        return [(None, None, None, "", ("10.0.0.5" if host == "inside.example" else "93.184.216.34", port))]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "http://inside.example/admin"})
+
+    real = httpx.Client
+    monkeypatch.setattr(fetch.socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(
+        fetch.httpx, "Client", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
+    )
+    with pytest.raises(fetch.Blocked):
+        fetch._direct("http://outside.example/")
+
+
+PRIVATE_ADDRESSES = [
+    "0.0.0.0",
+    "10.1.2.3",
+    "172.16.0.1",
+    "192.168.1.1",
+    "100.64.0.1",
+    "169.254.169.254",
+    "::ffff:127.0.0.1",
+    "fd00::1",
+    "fe80::1",
+]
+
+
+@pytest.mark.parametrize("address", PRIVATE_ADDRESSES)
+def test_names_that_resolve_to_private_addresses_are_refused(monkeypatch, address):
+    monkeypatch.setattr(
+        fetch.socket, "getaddrinfo", lambda host, port, **kwargs: [(None, None, None, "", (address, port))]
+    )
+    with pytest.raises(fetch.Blocked):
+        fetch.check_public("http://looks-public.example/")

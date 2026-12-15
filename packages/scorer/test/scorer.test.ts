@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BREAK, blocksFromDoc, compile, countTokens, tokenizeBlocks, credit, score, shape, status, stem, tokenize, type Block, type Brief } from '../src/index.ts'
+import { BREAK, blocksFromDoc, compile, countTokens, findUses, locate, tokenizeBlocks, tokenizeSpans, credit, score, shape, status, stem, tokenize, type Block, type Brief, type PMNode } from '../src/index.ts'
 import { brief } from './fixture.ts'
 
 const p = (text: string): Block => ({ type: 'p', text })
@@ -263,5 +263,95 @@ describe('range checks', () => {
     }
     expect(blocksFromDoc(doc)).toEqual([image, p('Words'), image])
     expect(score(brief, blocksFromDoc(doc)).terms[0]!.count).toBe(0)
+  })
+})
+
+describe('where a term is used', () => {
+  const samples = [
+    'Feed your sourdough starter. Starters need flour, water; and time!',
+    "Crème brûlée isn't Bubbles’ all-purpose flour",
+    'ＦＵＬＬ width ﬁne ½ cup İstanbul ΟΔΟΣ straße 東京 naïve — dash/slash (brackets)',
+    '  ', '', "''", 'a', 'End with apostrophe\'',
+  ]
+  it('finds the same tokens as counting does, and where each one sits', () => {
+    for (const text of samples) {
+      const spans = tokenizeSpans(text)
+      expect(spans.tokens).toEqual(tokenize(text))
+      expect(spans.at).not.toBeNull()
+      spans.tokens.forEach((t, k) => {
+        const written = text.slice(spans.at![2 * k]!, spans.at![2 * k + 1]!)
+        if (t === BREAK) expect(written).toBe('')
+        else expect(tokenize(written)).toEqual([t])
+      })
+    }
+  })
+  it('covers the words as written: plural, accent and inner apostrophe included', () => {
+    const text = "Bubbles’ crème isn't here"
+    const { at } = tokenizeSpans(text)
+    const words = [0, 1, 2, 3].map((k) => text.slice(at![2 * k]!, at![2 * k + 1]!))
+    expect(words).toEqual(['Bubbles', 'crème', "isn't", 'here'])
+  })
+  it('finds every use it counts, in the right block', () => {
+    const m = compile([{ variants: ['sourdough starter'] }, { variants: ['starter'] }, { variants: ['whole wheat', 'whole wheat flour'] }])
+    const blocks: Block[] = [p('A sourdough starter. Starter, whole-wheat flour'), { type: 'image', text: '' }, p('sourdough'), p('starters')]
+    const uses = findUses(m, blocks)
+    expect(uses.map((u) => [u.term, u.block, blocks[u.block]!.text.slice(u.from, u.to)])).toEqual([
+      [0, 0, 'sourdough starter'], [1, 0, 'starter'], [1, 0, 'Starter'], [2, 0, 'whole-wheat flour'], [1, 3, 'starters'],
+    ])
+    const counted = countTokens(m, tokenizeBlocks(blocks))
+    expect(counted.map((_, term) => uses.filter((u) => u.term === term).length)).toEqual(counted)
+  })
+
+  const t = (text: string, ...marks: string[]): PMNode => ({ type: 'text', text, ...(marks.length ? { marks: marks.map((type) => ({ type })) } : {}) })
+  const para = (...content: PMNode[]): PMNode => ({ type: 'paragraph', content })
+  const cell = (...content: PMNode[]): PMNode => ({ type: 'tableCell', content })
+  const doc: PMNode = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 1 }, content: [t('How to make a sourdough starter')] },
+      para(t('Your '), t('sourdough ', 'bold'), t('starter', 'bold', 'italic'), t(' needs feeding. Flour'), { type: 'hardBreak' }, t('and water.')),
+      { type: 'bulletList', content: [{ type: 'listItem', content: [para(t('Fed twice a day')), para(t('with flour'))] }] },
+      { type: 'image', attrs: { src: 'https://example.com/a.png' } },
+      para(),
+      { type: 'table', content: [{ type: 'tableRow', content: [cell(para(t('Sourdough')), para(), para(t('starter flours'))), cell(para(t('feed')))] }] },
+    ],
+  }
+  const at = (root: PMNode, path: number[]): PMNode => path.reduce((n, i) => n.content![i]!, root)
+
+  it('places each use in the document, split where formatting or a paragraph divides it', () => {
+    const uses = locate(brief, doc)
+    const written = uses.map((u) => [brief.terms[u.term]!.id, ...u.pieces.map((piece) => at(doc, piece.path).text!.slice(piece.from, piece.to))])
+    expect(written).toEqual([
+      ['sourdough-starter', 'sourdough starter'],
+      ['sourdough-starter', 'sourdough ', 'starter'],
+      ['feed', 'feeding'],
+      ['flour', 'Flour'],
+      ['feed', 'Fed'],
+      ['flour', 'flour'],
+      ['sourdough-starter', 'Sourdough', 'starter'],
+      ['flour', 'flours'],
+      ['feed', 'feed'],
+    ])
+    for (const u of uses) for (const piece of u.pieces) expect(at(doc, piece.path).type).toBe('text')
+  })
+  it('finds exactly as many uses of each term as the score counts', () => {
+    const counts = score(brief, blocksFromDoc(doc)).terms.map((r) => r.count)
+    const found = brief.terms.map((_, term) => locate(brief, doc).filter((u) => u.term === term).length)
+    expect(found).toEqual(counts)
+    expect(counts).toEqual([3, 3, 3])
+  })
+  it('reads a line break as the end of a word and of a phrase', () => {
+    const broken: PMNode = { type: 'doc', content: [para(t('Feed the sourdough'), { type: 'hardBreak' }, t('starter with flour'), { type: 'hardBreak' }, { type: 'hardBreak' }, t('and water'))] }
+    const [block] = blocksFromDoc(broken)
+    expect(block!.text).toBe('Feed the sourdough\nstarter with flour\n\nand water')
+    expect(tokenize(block!.text)).toEqual(['feed', 'the', 'sourdough', BREAK, 'starter', 'with', 'flour', BREAK, 'and', 'water'])
+    const result = score(brief, [block!])
+    expect(result.words).toBe(8)
+    // "sourdough starter" is split by the break, so only the single words count.
+    expect(brief.terms.map((term, i) => [term.id, result.terms[i]!.count])).toEqual([['sourdough-starter', 0], ['feed', 1], ['flour', 1]])
+    expect(locate(brief, broken).map((u) => u.pieces.map((piece) => at(broken, piece.path).text!.slice(piece.from, piece.to)))).toEqual([['Feed'], ['flour']])
+  })
+  it('reads a document into the same blocks with or without their sources', () => {
+    expect(blocksFromDoc(doc).map((b) => b.text)).toEqual(['How to make a sourdough starter', 'Your sourdough starter needs feeding. Flour\nand water.', 'Fed twice a day', 'with flour', '', 'Sourdough starter flours', 'feed'])
   })
 })

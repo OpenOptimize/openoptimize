@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
-import { Download, FileText, Moon, PanelRight, Search, Sun } from 'lucide-react'
+import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
-import { download, fileName, toMarkdown } from '@/lib/export'
+import { absoluteImages, download, fileName, toMarkdown } from '@/lib/export'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
+import { setTerms, showTerm } from '@/lib/terms'
 import type { DraftState, Saved } from '@/lib/types'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
@@ -76,13 +77,15 @@ function useAutosave(initialRevision: number, save: (doc: JSONContent, revision:
   return { state, changed }
 }
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb, actions, footer, pages, edit }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, crumb, actions, footer, pages, edit }: {
   brief: Brief
   keyword: string
   target: number
   draft: DraftState
   canEdit: boolean
   save: (doc: JSONContent, revision: number) => Promise<Saved>
+  /** Set where images can be uploaded: sends a file and gives back its address, and the largest file taken. */
+  upload?: { send: (file: File) => Promise<string>; maxBytes: number }
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
@@ -98,14 +101,14 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   const copyDraft = async () => {
     if (!editor) return
-    const ok = await copyRich(editor.getHTML(), editor.getText({ blockSeparator: '\n\n' }))
+    const ok = await copyRich(absoluteImages(editor.getHTML(), window.location.origin), editor.getText({ blockSeparator: '\n\n' }))
     setExported(ok ? 'copied' : 'failed')
     window.setTimeout(() => setExported(null), 2500)
   }
   const downloadWord = async () => {
     setExported('word')
     try {
-      const file = await toDocx(editor?.getJSON() ?? doc, { title: keyword, picture: loadPicture })
+      const file = await toDocx(editor?.getJSON() ?? doc, { title: keyword, picture: loadPicture, origin: window.location.origin })
       download(fileName(keyword, 'docx'), file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       setExported(null)
     } catch {
@@ -115,7 +118,9 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
   }
   const autosave = useAutosave(draft.revision, save)
   const onChange = useCallback((next: JSONContent) => { setDoc(next); autosave.changed(next) }, [autosave])
-  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true) })
+  const [imageError, setImageError] = useState<string | null>(null)
+  const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
+  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads })
   const result = useScore(brief, doc)
   const conflict = autosave.state === 'conflict'
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
@@ -126,6 +131,19 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
   useEffect(() => {
     if (conflict) editor?.setEditable(false)
   }, [conflict, editor])
+
+  // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
+  const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])
+  const statesKey = states.join()
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.view.dispatch(setTerms(editor.state.tr, { brief, status: states, all: look.terms }))
+    // `states` is a new list with every score; only a change in its contents should redraw the marks.
+  }, [editor, brief, statesKey, look.terms])
+  const stepTerm = useCallback((id: string | null, step: -1 | 0 | 1) => {
+    if (!editor || editor.isDestroyed) return { at: 0, of: 0 }
+    const term = id === null ? -1 : brief.terms.findIndex((t) => t.id === id)
+    return showTerm(editor.view, term < 0 ? null : term, step)
+  }, [editor, brief])
 
   return (
     <div className="flex h-full gap-2">
@@ -142,8 +160,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
               <button className="nav-item" onClick={copyDraft}>{exported === 'copied' ? 'Copied' : 'Copy draft'}</button>
-              <button className="nav-item" onClick={() => download(fileName(keyword, 'md'), toMarkdown(editor?.getJSON() ?? doc), 'text/markdown')}>Download Markdown</button>
-              <button className="nav-item" onClick={() => download(fileName(keyword, 'html'), `${editor?.getHTML() ?? ''}\n`, 'text/html')}>Download HTML</button>
+              <button className="nav-item" onClick={() => download(fileName(keyword, 'md'), toMarkdown(editor?.getJSON() ?? doc, window.location.origin), 'text/markdown')}>Download Markdown</button>
+              <button className="nav-item" onClick={() => download(fileName(keyword, 'html'), `${absoluteImages(editor?.getHTML() ?? '', window.location.origin)}\n`, 'text/html')}>Download HTML</button>
               <button className="nav-item" disabled={exported === 'word'} onClick={downloadWord}>{exported === 'word' ? 'Making the Word file…' : 'Download Word'}</button>
               {exported === 'failed' && <p className="px-2.5 py-1 text-[12.5px] text-over" role="alert">That did not work. Try again.</p>}
             </PopoverContent>
@@ -153,7 +171,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
           {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" />}
-          <button type="button" aria-label="Find and replace" title="Find and replace" aria-pressed={finding} className="tool ml-auto flex-none" onClick={() => setFinding(!finding)}><Search className="size-4" /></button>
+          <button type="button" aria-label="Show the brief's terms in the draft" title="Show the brief's terms in the draft" aria-pressed={look.terms} className="tool ml-auto flex-none" onClick={() => setLook({ ...look, terms: !look.terms })}><ScanText className="size-4" /></button>
+          <button type="button" aria-label="Find and replace" title="Find and replace" aria-pressed={finding} className="tool flex-none" onClick={() => setFinding(!finding)}><Search className="size-4" /></button>
           {/* The page's own light or dark, apart from the app's theme: it is the writing surface that matters here. */}
           <button type="button" aria-label={look.page === 'white' ? 'Dark page' : 'Light page'} title={look.page === 'white' ? 'Dark page' : 'Light page'} className="tool flex-none" onClick={() => setLook({ ...look, page: look.page === 'white' ? 'dark' : 'white' })}>
             {look.page === 'white' ? <Moon className="size-4" /> : <Sun className="size-4" />}
@@ -164,6 +183,12 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
           <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             This draft was changed somewhere else, so this copy is now read only.
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => window.location.reload()}>Reload the latest</button>
+          </div>
+        )}
+        {imageError && (
+          <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
+            {imageError}
+            <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => setImageError(null)}>Dismiss</button>
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12"><Draft editor={editor} /></div>
@@ -177,7 +202,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, crumb,
             <button aria-label="Hide brief" title="Hide brief" onClick={() => setPanel(false)} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>
-          <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} />
+          <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
         </aside>
       )}
     </div>

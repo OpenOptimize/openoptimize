@@ -2,11 +2,13 @@
 // loaded only when someone asks for a Word export.
 import type { JSONContent } from '@tiptap/react'
 import type { Paragraph, ParagraphChild, Table, IParagraphOptions, IRunOptions } from 'docx'
+import { absolute, safeLink } from './export'
 
 type FileChild = Paragraph | Table
 
 export type Picture = { data: ArrayBuffer; type: 'png' | 'jpg' | 'gif' | 'bmp'; width: number; height: number }
-type Options = { title: string; picture?: (src: string) => Promise<Picture | null> }
+/** `origin` is this install's address: an uploaded image that cannot go in the file is linked by its full address. */
+type Options = { title: string; picture?: (src: string) => Promise<Picture | null>; origin?: string }
 
 const TYPES: Record<string, Picture['type']> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/bmp': 'bmp' }
 const PAGE_WIDTH = 600 // pixels of text width on a default page
@@ -27,7 +29,7 @@ export async function loadPicture(src: string): Promise<Picture | null> {
   }
 }
 
-export async function toDocx(doc: JSONContent, { title, picture }: Options): Promise<Blob> {
+export async function toDocx(doc: JSONContent, { title, picture, origin = '' }: Options): Promise<Blob> {
   const d = await import('docx')
   let lists = 0
 
@@ -47,25 +49,31 @@ export async function toDocx(doc: JSONContent, { title, picture }: Options): Pro
         ...(has('highlight') && { highlight: 'yellow' as const }),
         ...(has('code') && { font: 'Courier New' }),
       }
-      if (typeof link !== 'string') return [new d.TextRun(style)]
+      if (typeof link !== 'string' || !safeLink(link)) return [new d.TextRun(style)]
       return [new d.ExternalHyperlink({ link, children: [new d.TextRun({ ...style, style: 'Hyperlink' })] })]
     })
 
   type Frame = { para?: Partial<IParagraphOptions>; run?: IRunOptions; depth: number }
 
-  async function image(node: JSONContent, frame: Frame): Promise<FileChild> {
+  async function image(node: JSONContent, frame: Frame): Promise<FileChild[]> {
     const src = String(node.attrs?.src ?? '')
     const alt = String(node.attrs?.alt ?? '')
+    const caption = typeof node.attrs?.caption === 'string' ? node.attrs.caption.trim() : ''
+    const align = node.attrs?.align === 'center' ? d.AlignmentType.CENTER : node.attrs?.align === 'right' ? d.AlignmentType.RIGHT : undefined
+    const para = { ...frame.para, ...(align && { alignment: align }) }
+    const under = caption ? [new d.Paragraph({ ...para, children: [new d.TextRun({ ...frame.run, text: caption, italics: true })] })] : []
     const found = picture ? await picture(src) : null
     if (!found) {
       // Word needs the picture itself; when it cannot be read, the reader still gets where it is.
       const label = new d.TextRun({ text: alt ? `Image: ${alt}` : 'Image', style: 'Hyperlink' })
-      return new d.Paragraph({ ...frame.para, children: [new d.ExternalHyperlink({ link: src, children: [label] })] })
+      return [new d.Paragraph({ ...para, children: [safeLink(src) ? new d.ExternalHyperlink({ link: absolute(src, origin), children: [label] }) : label] }), ...under]
     }
-    const scale = Math.min(1, PAGE_WIDTH / found.width)
+    // As wide as it is in the draft: a share of the page, and never larger than the picture itself.
+    const share = typeof node.attrs?.width === 'number' ? node.attrs.width / 100 : 1
+    const scale = Math.min(1, (PAGE_WIDTH * share) / found.width)
     const transformation = { width: Math.round(found.width * scale), height: Math.round(found.height * scale) }
     const altText = { name: alt || 'Image', description: alt, title: alt }
-    return new d.Paragraph({ ...frame.para, children: [new d.ImageRun({ type: found.type, data: found.data, transformation, altText })] })
+    return [new d.Paragraph({ ...para, children: [new d.ImageRun({ type: found.type, data: found.data, transformation, altText })] }), ...under]
   }
 
   async function list(node: JSONContent, frame: Frame): Promise<FileChild[]> {
@@ -135,7 +143,7 @@ export async function toDocx(doc: JSONContent, { title, picture }: Options): Pro
       case 'horizontalRule':
         return [new d.Paragraph({ thematicBreak: true })]
       case 'image':
-        return [await image(node, frame)]
+        return await image(node, frame)
       case 'table':
         return [await table(node)]
       default: {

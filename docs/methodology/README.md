@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.5.1`.
+`backend/engine`, in Python. Builder version `0.5.2`.
 
 ### 1. Find the pages
 
@@ -95,7 +95,8 @@ Images in the main content are counted as well, each address once. They are
 counted in a second pass of the same extractor: asking it for images in the
 first pass changes which text it keeps on some pages, and the text a brief is
 built from must not move. An image is kept as a block with no text, so its
-description is never counted as words or as a use of a term.
+description is never counted as words or as a use of a term. A caption under
+an image is not read either, on a ranking page or in a draft.
 
 A page reads the same way every time. The extractor keeps a count of every
 passage it has seen while the program runs and drops one it meets a third
@@ -104,6 +105,13 @@ in the same worker (a rebuild, or the second read of a fresh fetch) lost
 images and then text, and a passage shared by several ranking pages was
 dropped from the later ones. Builder `0.5.1` fixed this: text is as a first
 read always gave it, and image counts on a few pages are higher.
+
+A line break inside a paragraph, heading, list item or table cell (`<br>`) is
+kept as a new line. Before builder `0.5.2` the words either side of one were
+joined ("flour", a break, "and" was read as "flourand"), so those words were
+lost from the page's word count and from its terms. A candidate term does not
+run across a line break. A brief built again with `0.5.2` can show slightly
+different counts and ranges where the ranking pages use line breaks.
 
 ### 3. Collect candidate terms
 
@@ -301,7 +309,7 @@ wrote them, so the odd one that is not about the topic comes through. See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.3.1`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.3.2`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -312,7 +320,14 @@ Text is lower-cased, accents and apostrophes are removed, and words are split
 on anything that is not a letter or digit. Plurals are folded ("starters"
 counts as "starter"); nothing else is stemmed, so two different words are
 never merged. Other forms count because the brief lists them as variants.
-A phrase cannot match across sentence punctuation or between blocks.
+A phrase cannot match across sentence punctuation, a line break or between
+blocks.
+
+A line break in a draft (Shift+Enter) ends a word and a phrase, the same as
+one on a ranking page. Before scorer `0.3.2` the words either side of a break
+were read as one word, so a term next to a break was not counted and the word
+count was one short. A draft with line breaks can score slightly differently
+under `0.3.2`; a draft without any scores the same.
 
 A table in a draft is read cell by cell. Each cell is one block: its words and
 terms count like any other text, a phrase cannot run from one cell into the
@@ -320,6 +335,16 @@ next, and a cell is not a paragraph. This is how the brief builder reads a
 table on a ranking page, so a draft and the pages it is compared with are
 counted the same way. Tables arrived in scorer `0.3.1`; no draft could hold
 one before, so earlier scores are unchanged.
+
+### Seeing a term in the draft
+
+The editor can mark each use of a term in the draft. The marks are not a
+second opinion: the scorer finds the uses (`locate` in `packages/scorer`) with
+the same matching that counts them, and the editor only draws what it is
+given. The number of marks for a term is always the count in the brief panel.
+A mark covers the words as written, so "starters" is marked whole even though
+it counts as "starter". Finding where a term sits does not change any score,
+so the scorer version did not change.
 
 Different terms may overlap: "sourdough starter" counts for "sourdough
 starter", "sourdough" and "starter". Variants of one term never double count.

@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 import { Editor } from '@tiptap/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { draftExtensions } from '../src/lib/draft-schema'
 import { Find, findIn, replaceAll, replaceOne, setFind, stateOf } from '../src/lib/find'
 
-const draft = () =>
-  new Editor({
+// Closed after each test: an editor left open can run a timer after the test environment has gone.
+const open: Editor[] = []
+afterEach(() => {
+  for (const editor of open.splice(0)) editor.destroy()
+})
+const draft = () => {
+  const editor = new Editor({
     extensions: [...draftExtensions(), Find],
     content: '<h2>Gutter cleaning</h2><p>A gutter <strong>clean</strong>ing costs less than a new Gutter.</p><p>gut</p><p>ter</p>',
   })
+  open.push(editor)
+  return editor
+}
 
 describe('find and replace', () => {
   it('finds text whatever its formatting, and not across paragraphs', () => {

@@ -98,6 +98,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.middleware.ContentSecurityPolicy",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -132,6 +133,9 @@ X_FRAME_OPTIONS = "DENY"
 SIGN_IN_WINDOW_MINUTES = 15
 SIGN_IN_ATTEMPTS_PER_EMAIL = 5
 SIGN_IN_ATTEMPTS_PER_ADDRESS = 20
+# How long an invite link and a password reset link work, unused (docs/decisions/0020).
+INVITE_DAYS = 7
+RESET_LINK_HOURS = 24
 # Reverse proxies of your own in front of the app. 0 means none: the address is the
 # one that connected, and X-Forwarded-For is ignored because anyone can send it.
 TRUSTED_PROXIES = max(0, int(os.environ.get("OPENOPTIMIZE_TRUSTED_PROXIES") or 0))
@@ -147,12 +151,19 @@ WHITENOISE_ROOT = FRONTEND_DIR if FRONTEND_DIR.is_dir() else None
 
 # Largest draft the API will store, as JSON bytes.
 MAX_DRAFT_BYTES = 2_000_000
+# Largest image the API will store, and the most one brief's images may add up to.
+# Both are the install owner's to raise: images are kept in the database.
+MAX_UPLOAD_BYTES = max(1, int(os.environ.get("OPENOPTIMIZE_MAX_UPLOAD_MB") or 10)) * 1_000_000
+MAX_UPLOAD_BYTES_PER_BRIEF = (
+    max(1, int(os.environ.get("OPENOPTIMIZE_MAX_UPLOADS_MB_PER_BRIEF") or 250)) * 1_000_000
+)
 # Briefs one workspace may have queued or building at once. Each costs a search.
 MAX_BRIEFS_IN_FLIGHT = 5
 
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "filters": {"redact_tokens": {"()": "config.redact.RedactTokens"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "filters": ["redact_tokens"]}},
     "root": {"handlers": ["console"], "level": os.environ.get("OPENOPTIMIZE_LOG_LEVEL", "INFO")},
 }

@@ -1,6 +1,14 @@
 // Turn the editor's document into Markdown. HTML comes straight from the editor.
 import type { JSONContent } from '@tiptap/react'
 
+// A draft can be saved by anyone holding a share link that can write, so an address
+// that would run as code is never written into an export. No scheme means a
+// relative address, which is safe.
+export function safeLink(href: string): boolean {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/[\u0000-\u0020]/g, ''))
+  return !scheme || ['http', 'https', 'mailto', 'tel'].includes(scheme[1].toLowerCase())
+}
+
 const escapeText = (text: string) => text.replace(/([\\`*_[\]])/g, '\\$1')
 // A line that starts like a heading, quote, list or rule would turn into one; escape the first character.
 const escapeLineStart = (line: string) =>
@@ -25,12 +33,20 @@ function inline(nodes: JSONContent[] | undefined): string {
         else if (mark.type === 'italic') out = `*${out}*`
         else if (mark.type === 'strike') out = `~~${out}~~`
         else if (mark.type === 'highlight') out = `==${out}==`
-        else if (mark.type === 'link' && typeof mark.attrs?.href === 'string') out = `[${out}](${mark.attrs.href})`
+        else if (mark.type === 'link' && typeof mark.attrs?.href === 'string' && safeLink(mark.attrs.href)) out = `[${out}](${mark.attrs.href})`
       }
       return `${lead}${out}${trail}`
     })
     .join('')
 }
+
+// An uploaded image is kept by a path on this install. Outside the app that path
+// means nothing, so anything that leaves carries the full address. `origin`
+// is set for the length of one Markdown export.
+let origin = ''
+const UPLOADED = '/api/uploads/'
+export const absolute = (src: string, from: string) => (from && src.startsWith(UPLOADED) ? from.replace(/\/+$/, '') + src : src)
+export const absoluteImages = (html: string, from: string) => (from ? html.replaceAll(`src="${UPLOADED}`, `src="${from.replace(/\/+$/, '')}${UPLOADED}`) : html)
 
 const indent = (text: string, pad: string) => text.split('\n').map((line, i) => (i === 0 || !line ? line : pad + line)).join('\n')
 
@@ -66,9 +82,10 @@ function block(node: JSONContent): string {
       return [line(rows[0]!), line(Array<string>(width).fill('---')), ...rows.slice(1).map(line)].join('\n')
     }
     case 'image': {
-      const src = typeof node.attrs?.src === 'string' ? node.attrs.src : ''
+      const src = typeof node.attrs?.src === 'string' && safeLink(node.attrs.src) ? absolute(node.attrs.src, origin) : ''
       const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt : ''
-      return src ? `![${escapeText(alt)}](${src.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})` : ''
+      const caption = typeof node.attrs?.caption === 'string' && node.attrs.caption.trim() ? `\n*${escapeText(node.attrs.caption.trim())}*` : ''
+      return src ? `![${escapeText(alt)}](${src.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})${caption}` : ''
     }
     default:
       return node.content ? blocks(node.content) : ''
@@ -77,8 +94,14 @@ function block(node: JSONContent): string {
 
 const blocks = (nodes: JSONContent[] | undefined, gap = '\n\n') => (nodes ?? []).map(block).filter((text) => text !== '').join(gap)
 
-export function toMarkdown(doc: JSONContent): string {
-  return `${blocks(doc.content)}\n`
+/** `from` is this install's address, for uploaded images; without it they keep their path. */
+export function toMarkdown(doc: JSONContent, from = ''): string {
+  origin = from
+  try {
+    return `${blocks(doc.content)}\n`
+  } finally {
+    origin = ''
+  }
 }
 
 export const fileName = (keyword: string, ext: string) =>

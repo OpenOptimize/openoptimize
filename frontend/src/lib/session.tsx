@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api } from './api'
 import type { Meta, Session, User, Workspace } from './types'
 
-type Signed = { user: User; workspace: Workspace; meta: Meta | null; signOut: () => Promise<void> }
+type Signed = { user: User; workspace: Workspace; meta: Meta | null; signOut: () => Promise<void>; setUser: (user: User) => void }
 const Ctx = createContext<Signed | null>(null)
 
 export function useSession(): Signed {
@@ -33,11 +33,13 @@ export function SessionGate({ children, setup, signIn }: {
     setSession(await api.get<Session>('/session'))
   }, [])
 
+  const setUser = useCallback((user: User) => setSession((s) => (s ? { ...s, user } : s)), [])
+
   if (failed) return <Centered>Cannot reach OpenOptimize. Check the server is running, then reload.</Centered>
   if (!session) return <Centered>Loading…</Centered>
   if (session.setup_needed) return <>{setup(setSession)}</>
   if (!session.user || !session.workspace) return <>{signIn(setSession)}</>
-  return <Ctx.Provider value={{ user: session.user, workspace: session.workspace, meta, signOut }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ user: session.user, workspace: session.workspace, meta, signOut, setUser }}>{children}</Ctx.Provider>
 }
 
 export function Centered({ children }: { children: ReactNode }) {

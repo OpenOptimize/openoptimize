@@ -27,6 +27,75 @@ otherwise.
   person's own address. The reasoning is in
   [`docs/decisions/0014`](docs/decisions/0014-sign-in-attempt-limit.md).
 - Shared writer links carry a 192-bit random token and can be revoked.
+- An uploaded image is accepted only if its own bytes are a PNG, JPEG, GIF or
+  WebP, whatever it is named. It is served as that type with `nosniff` and a
+  sandboxing `Content-Security-Policy`, so it cannot run as a page. Anyone
+  with an image's address can see it: the address holds a random id and is
+  the proof of access, like a share link. See
+  [decision 0023](docs/decisions/0023-images-in-a-draft.md).
+- Two roles. Owners invite people, change roles, remove people and make
+  password reset links; members cannot. A workspace always keeps at least one
+  owner.
+- Invite and reset links carry a 256-bit random token, work once, and expire
+  (invites after 7 days, reset links after 24 hours). Only a hash of the token
+  is stored. OpenOptimize sends no email: the owner copies the link and sends
+  it themselves, so send it over a channel you trust.
+- Opening an invite or reset link counts against the same per-address limit
+  as sign-in, and every kind of dead link gets the same answer.
+- Removing someone from the workspace ends all of their sessions. Changing
+  your password needs the current one and ends your other sessions; using a
+  reset link ends all of them.
+- An owner who is locked out can get a reset link from the server with
+  `python manage.py reset_link <email>`. The reasoning is in
+  [`docs/decisions/0020`](docs/decisions/0020-people-and-accounts.md).
+
+- Every response carries a content security policy: scripts load from the
+  install only and nothing may frame the app.
+- The page fetcher refuses private and local addresses, checks every
+  redirect, and connects to the address it checked, so a name that changes
+  its answer cannot point it inside your network.
+- Link tokens are written as `[redacted]` in the access log and the app's
+  own log. A reverse proxy in front keeps its own log: treat that log as
+  holding working links, or redact it there too.
+
+## What was reviewed before 1.0
+
+One pass in December 2026 ([issue #64](https://github.com/OpenOptimize/openoptimize/issues/64),
+[decision 0024](docs/decisions/0024-security-review-choices.md)). What was
+checked, and how:
+
+- **Every route** is walked by `backend/tests/test_security.py`: each needs
+  a session unless it is on a short list of open routes, each one that
+  changes something needs the CSRF token, and none reaches a brief, link,
+  person or invite in another workspace.
+- **Sessions:** the cookie is `HttpOnly` and `SameSite=Lax`, and `Secure`
+  when `OPENOPTIMIZE_SECURE_COOKIES` is on. A session lasts 30 days.
+- **Share links:** a link reaches its one brief and its draft, nothing else
+  in the workspace. A view-only link cannot save or upload. A revoked link
+  stops at once.
+- **Page fetching:** private, loopback, link-local and IPv4-in-IPv6
+  addresses, a redirect to a private address, and a name that changes its
+  answer between the check and the request.
+- **Draft content:** a stored draft is data and is drawn by the editor's own
+  rules, which drop scripts, event handlers and links that would run as code.
+  Exports do the same.
+- **Uploads:** type by content, size limits, serving headers.
+- **Logs and errors:** API keys are sent as headers and are not logged. Error
+  pages give no detail with `DJANGO_DEBUG` off.
+- **Dependencies:** the packages that ship were checked against GitHub's
+  advisory database through the repository's alerts, and their licences read.
+- **Backup and restore:** the steps in the README were tried on a copy.
+
+Known and accepted, so you can plan around them:
+
+- A share link does not expire. Revoke it when the work is done.
+- Whoever reaches a fresh install first becomes its owner. Finish setup
+  before the address is public.
+- HTTPS is the reverse proxy's job, as is the `Strict-Transport-Security`
+  header.
+- Uploaded images are stored as sent, including any location a camera wrote
+  into a photo.
+- OpenOptimize has had no outside audit.
 
 ## Supported versions
 

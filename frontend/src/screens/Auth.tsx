@@ -5,11 +5,11 @@ import { Input } from '@/components/ui/input'
 import { api, ApiError } from '@/lib/api'
 import type { Session } from '@/lib/types'
 
-function Frame({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+export function Frame({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
   return (
     <div className="grid h-full place-items-center overflow-y-auto p-6 text-[13.5px]">
       <div className="w-full max-w-[400px]">
-        <div className="mb-5 flex justify-center"><Logo /></div>
+        <div className="mb-6 flex justify-center"><Logo size={26} /></div>
         <div className="card p-7">
           <h1 className="text-[20px] font-bold tracking-[-0.02em]">{title}</h1>
           <p className="mt-1 text-muted-foreground">{sub}</p>
@@ -20,7 +20,7 @@ function Frame({ title, sub, children }: { title: string; sub: string; children:
   )
 }
 
-function Field({ label, hint, ...props }: { label: string; hint?: string } & React.ComponentProps<'input'>) {
+export function Field({ label, hint, ...props }: { label: string; hint?: string } & React.ComponentProps<'input'>) {
   return (
     <label className="mt-4 block">
       <span className="font-medium">{label}</span>
@@ -46,7 +46,7 @@ function useSubmit(path: string, done: (s: Session) => void) {
   return { error, busy, submit }
 }
 
-const primary = 'mt-6 flex h-9 w-full items-center justify-center rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
+export const primary = 'mt-6 flex h-9 w-full items-center justify-center rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 
 export function Setup({ done }: { done: (s: Session) => void }) {
   const { error, busy, submit } = useSubmit('/setup', done)

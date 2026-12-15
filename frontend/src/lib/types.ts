@@ -5,6 +5,13 @@ export type User = { id: string; email: string; name: string }
 export type Workspace = { id: string; name: string }
 export type Session = { setup_needed: boolean; user: User | null; workspace: Workspace | null }
 
+export type Role = 'owner' | 'member'
+export type Person = { id: string; email: string; name: string; role: Role; joined: string }
+export type PendingInvite = { id: string; email: string; role: Role; created: string; expires: string }
+export type People = { can_manage: boolean; me: string; members: Person[]; invites: PendingInvite[] }
+/** A new invite or reset link. The token is shown once; the server keeps only its hash. */
+export type MadeLink = { token: string; expires: string }
+
 export type Market = { code: string; name: string }
 export type Meta = { builder: string; scorer: string; markets: Market[]; search_ready: boolean; fallback_fetch_ready: boolean }
 
@@ -16,6 +23,7 @@ export type FoundPage = { keyword: string; rank: number; url: string; domain: st
 export type BriefRow = {
   id: string
   keyword: string
+  title: string
   country: string
   language: string
   device: string
@@ -30,8 +38,20 @@ export type BriefRow = {
   updated: string
 }
 
+export type BriefState = 'building' | 'choosing' | 'ready' | 'failed'
+export type BriefSort = 'updated' | 'created' | 'keyword' | 'score'
+
+export type BriefPage = {
+  items: BriefRow[]
+  total: number
+  page: number
+  page_size: number
+  counts: Record<'all' | BriefState, number>
+  stats: { briefs: number; at_target: number; with_writer: number; average_score: number | null }
+}
+
 export type DraftState = { doc: JSONContent; revision: number; score: number | null; words: number; scorer: string; updated: string }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[] }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number }
 export type Saved = Omit<DraftState, 'doc'>
 
 export type ShareLink = {
@@ -55,4 +75,5 @@ export type SharedBrief = {
   label: string
   data: Brief | null
   draft: DraftState
+  max_upload_bytes: number
 }

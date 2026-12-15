@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
@@ -45,6 +45,9 @@ export function BriefEditor() {
   }, [id], waiting ? 2000 : null)
 
   const save = useCallback((doc: JSONContent, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { doc, revision }), [id])
+  const sendImage = useCallback(async (file: File) => (await api.upload<{ url: string }>(`/briefs/${id}/uploads`, file)).url, [id])
+  const maxUpload = brief?.max_upload_bytes
+  const upload = useMemo(() => (maxUpload ? { send: sendImage, maxBytes: maxUpload } : undefined), [sendImage, maxUpload])
   const remove = async () => { await api.delete(`/briefs/${id}`); navigate('/briefs') }
 
   if (error && !brief) return <div className="card h-full"><Centered>{error.status === 404 ? 'That brief does not exist.' : error.message}</Centered></div>
@@ -72,6 +75,7 @@ export function BriefEditor() {
       draft={brief.draft}
       canEdit
       save={save}
+      upload={upload}
       pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
       edit={{
         added: brief.terms_added,
