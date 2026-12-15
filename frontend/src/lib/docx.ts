@@ -2,7 +2,7 @@
 // loaded only when someone asks for a Word export.
 import type { JSONContent } from '@tiptap/react'
 import type { Paragraph, ParagraphChild, Table, IParagraphOptions, IRunOptions } from 'docx'
-import { absolute } from './export'
+import { absolute, safeLink } from './export'
 
 type FileChild = Paragraph | Table
 
@@ -49,7 +49,7 @@ export async function toDocx(doc: JSONContent, { title, picture, origin = '' }: 
         ...(has('highlight') && { highlight: 'yellow' as const }),
         ...(has('code') && { font: 'Courier New' }),
       }
-      if (typeof link !== 'string') return [new d.TextRun(style)]
+      if (typeof link !== 'string' || !safeLink(link)) return [new d.TextRun(style)]
       return [new d.ExternalHyperlink({ link, children: [new d.TextRun({ ...style, style: 'Hyperlink' })] })]
     })
 
@@ -66,7 +66,7 @@ export async function toDocx(doc: JSONContent, { title, picture, origin = '' }: 
     if (!found) {
       // Word needs the picture itself; when it cannot be read, the reader still gets where it is.
       const label = new d.TextRun({ text: alt ? `Image: ${alt}` : 'Image', style: 'Hyperlink' })
-      return [new d.Paragraph({ ...para, children: [new d.ExternalHyperlink({ link: absolute(src, origin), children: [label] })] }), ...under]
+      return [new d.Paragraph({ ...para, children: [safeLink(src) ? new d.ExternalHyperlink({ link: absolute(src, origin), children: [label] }) : label] }), ...under]
     }
     // As wide as it is in the draft: a share of the page, and never larger than the picture itself.
     const share = typeof node.attrs?.width === 'number' ? node.attrs.width / 100 : 1

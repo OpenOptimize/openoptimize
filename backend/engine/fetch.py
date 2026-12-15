@@ -32,8 +32,13 @@ class Blocked(ValueError):
     pass
 
 
-def check_public(url: str) -> None:
-    """Refuse anything that is not a public http(s) address (SSRF guard)."""
+def check_public(url: str) -> list[str]:
+    """Refuse anything that is not a public http(s) address (SSRF guard).
+
+    Returns the addresses the name resolved to, IPv4 first. The request must go to
+    one of these and not look the name up again: a name can be made to answer with
+    a public address for the check and a private one a moment later.
+    """
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise Blocked("Not an http(s) address")
@@ -43,9 +48,38 @@ def check_public(url: str) -> None:
         )
     except socket.gaierror as e:
         raise Blocked("Host does not resolve") from e
-    for info in infos:
-        if not ipaddress.ip_address(info[4][0]).is_global:
+    addresses = list(dict.fromkeys(info[4][0] for info in infos))
+    for address in addresses:
+        if not ipaddress.ip_address(address).is_global:
             raise Blocked("Address is not public")
+    return sorted(addresses, key=lambda address: ":" in address)
+
+
+def _pinned(url: str, address: str) -> tuple[httpx.URL, dict[str, str], dict[str, str]]:
+    """The same request aimed at one checked address: where to send it, the Host
+    header, and the name the certificate must still match."""
+    named = httpx.URL(url)
+    host = named.raw_host.decode("ascii")
+    extensions = {} if host == address else {"sni_hostname": host}
+    return (
+        named.copy_with(host=address, username=None, password=None),
+        {"Host": named.netloc.decode("ascii")},
+        extensions,
+    )
+
+
+def _open(client: httpx.Client, url: str):
+    """Start a GET to the first checked address that accepts a connection."""
+    addresses = check_public(url)
+    for i, address in enumerate(addresses):
+        target, headers, extensions = _pinned(url, address)
+        request = client.build_request("GET", target, headers=headers, extensions=extensions)
+        try:
+            return client.send(request, stream=True)
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            if i == len(addresses) - 1:
+                raise
+    raise httpx.ConnectError("No address to connect to")
 
 
 def _direct(url: str) -> str:
@@ -59,8 +93,8 @@ def _direct(url: str) -> str:
         },
     ) as client:
         for _ in range(MAX_REDIRECTS + 1):
-            check_public(url)
-            with client.stream("GET", url) as response:
+            response = _open(client, url)
+            try:
                 if response.is_redirect and response.headers.get("location"):
                     url = urljoin(url, response.headers["location"])
                     continue
@@ -75,6 +109,8 @@ def _direct(url: str) -> str:
                         raise httpx.HTTPError("Page too large")
                     chunks.append(chunk)
                 return b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
+            finally:
+                response.close()
         raise httpx.HTTPError("Too many redirects")
 
 
