@@ -9,6 +9,7 @@ import { ago } from '@/lib/format'
 import { stageOf, stageTag } from '@/lib/status'
 import type { BriefFull, BriefPage, BriefRow, BriefSort, BriefState } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { useTitle } from '@/lib/page'
 
 const PAGE_SIZE = 50
 const states: [BriefState | '', string][] = [['', 'All'], ['building', 'Building'], ['choosing', 'Choose pages'], ['ready', 'Ready'], ['failed', 'Failed']]
@@ -99,11 +100,13 @@ export function Briefs() {
     }
   }
 
+  useTitle('Briefs')
+
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <div className="flex flex-none items-center gap-4 px-6 pb-4 pt-5">
+      <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 px-6 pb-4 pt-5">
         <h1 className="text-[20px] font-bold tracking-[-0.02em]">Briefs</h1>
-        <div className="seg ml-2">
+        <div className="seg ml-2 whitespace-nowrap max-lg:order-last max-lg:ml-0 max-lg:max-w-full max-lg:overflow-x-auto">
           {states.map(([value, label]) => (
             <button key={label} aria-pressed={state === value} onClick={() => refine({ state: value })}>
               {label}{counts ? <span className="ml-1.5 tabular-nums opacity-60">{counts[value || 'all']}</span> : null}
@@ -123,7 +126,7 @@ export function Briefs() {
           <button onClick={() => navigate('/briefs/new')} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 font-medium hover:bg-accent"><Plus className="size-4" />New brief</button>
         </div>
       </div>
-      <dl className="mx-6 grid flex-none grid-cols-4 divide-x rounded-xl border">
+      <dl className="mx-6 grid flex-none grid-cols-4 divide-x rounded-xl border max-sm:grid-cols-2">
         {cards.map(([k, v]) => (
           <div key={k} className="px-5 py-3.5">
             <dt className="text-[12.5px] text-muted-foreground">{k}</dt>
@@ -132,7 +135,9 @@ export function Briefs() {
         ))}
       </dl>
       {(error || problem) && <div className="mx-6 mt-3"><Notice tone="over">{error?.message ?? problem}</Notice></div>}
-      <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+      {/* The columns keep their widths and the list scrolls sideways, so a keyword is never squeezed to nothing. */}
+      <div className="mt-3 min-h-0 flex-1 overflow-auto px-3 pb-4">
+        <div className="min-w-[936px]">
         <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
           <span className="flex-1">Keyword</span><span className="w-[120px]">Status</span><span className="w-[110px]">Writer</span><span className="w-[70px] text-right">Words</span><span className="w-[150px]">Score</span><span className="w-[104px] text-right">Updated</span><span className="w-[84px]" />
         </div>
@@ -184,7 +189,7 @@ export function Briefs() {
                   )}
               </span>
               <span className="w-[104px] text-right text-muted-foreground">{ago(b.updated)}</span>
-              <span className="relative z-10 flex w-[84px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+              <span className="relative z-10 flex w-[84px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                 <button aria-label={`Rename ${name}`} title="Rename" onClick={() => setRenaming(b.id)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="size-3.5" /></button>
                 {b.status === 'ready' && <button aria-label={`Duplicate ${name}`} title="Duplicate" onClick={() => setAction({ kind: 'duplicate', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Copy className="size-3.5" /></button>}
                 <button aria-label={`Delete ${name}`} title="Delete" onClick={() => setAction({ kind: 'delete', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Trash2 className="size-3.5" /></button>
@@ -192,6 +197,7 @@ export function Briefs() {
             </div>
           )
         })}
+        </div>
         {!loading && !error && rows.length === 0 && (
           <div className="grid place-items-center gap-3 px-6 py-16 text-center">
             {(counts?.all ?? 0) === 0 && !search && !state ? (

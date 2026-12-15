@@ -8,6 +8,7 @@ import { loadPicture, toDocx } from '@/lib/docx'
 import { absoluteImages, download, fileName, toMarkdown } from '@/lib/export'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
+import { useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
 import type { DraftState, Saved } from '@/lib/types'
 import { useScore } from '@/score/useScore'
@@ -96,6 +97,22 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
   const [panel, setPanel] = useState(true)
+  // Under 1024px there is no room for the brief beside the page: it slides over it instead, and starts closed.
+  const narrow = useNarrow(1024)
+  const [drawer, setDrawer] = useState(false)
+  const shown = narrow ? drawer : panel
+  const show = (on: boolean) => (narrow ? setDrawer(on) : setPanel(on))
+  const opener = useRef<HTMLButtonElement>(null)
+  const closer = useRef<HTMLButtonElement>(null)
+  const closeDrawer = () => {
+    setDrawer(false)
+    // Back to where the person was, once the button that opens it is on the page again.
+    requestAnimationFrame(() => opener.current?.focus())
+  }
+  useEffect(() => {
+    if (narrow && drawer) closer.current?.focus()
+  }, [narrow, drawer])
+  useTitle(keyword)
   const [finding, setFinding] = useState(false)
   const [look, setLook] = useLook()
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
@@ -153,8 +170,9 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           {crumb}
           <span className="truncate font-medium">{keyword}</span>
           <span className={`ml-auto flex-none text-[12.5px] ${autosave.state === 'failed' || conflict ? 'text-over' : 'text-muted-foreground'}`} role="status">
-            {canEdit ? `${saveText[autosave.state]} · ` : 'View only · '}
-            {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words
+            {canEdit ? saveText[autosave.state] : 'View only'}
+            {/* On a phone there is room for the save state or the count, and the save state matters more. */}
+            <span className="max-sm:hidden"> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
           </span>
           <Popover>
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
@@ -166,7 +184,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
               {exported === 'failed' && <p className="px-2.5 py-1 text-[12.5px] text-over" role="alert">That did not work. Try again.</p>}
             </PopoverContent>
           </Popover>
-          {!panel && <button aria-label="Show brief" title="Show brief" className="tool flex-none" onClick={() => setPanel(true)}><PanelRight className="size-4" /></button>}
+          {!shown && <button ref={opener} aria-label="Show brief" title="Show brief" aria-expanded={false} className="tool flex-none" onClick={() => show(true)}><PanelRight className="size-4" /></button>}
         </div>
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
@@ -191,15 +209,20 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => setImageError(null)}>Dismiss</button>
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12"><Draft editor={editor} /></div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8"><Draft editor={editor} /></div>
       </div>
 
-      {panel && (
-        <aside className="flex w-[368px] flex-none flex-col gap-2">
+      {shown && narrow && <div className="fixed inset-0 z-30 bg-black/50" onClick={closeDrawer} aria-hidden="true" />}
+      {shown && (
+        <aside
+          aria-label="Brief"
+          onKeyDown={narrow ? (e) => { if (e.key === 'Escape' && !e.defaultPrevented) closeDrawer() } : undefined}
+          className={narrow ? 'fixed inset-y-0 right-0 z-40 flex w-[min(384px,100vw)] flex-col gap-2 bg-background p-2 shadow-2xl' : 'flex w-[368px] flex-none flex-col gap-2'}
+        >
           <div className="flex h-12 flex-none items-center gap-1 px-1">
             <span className="font-semibold">Brief</span>
             <span className="ml-2 rounded-full border px-2 text-[11.5px] leading-5 text-muted-foreground" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>
-            <button aria-label="Hide brief" title="Hide brief" onClick={() => setPanel(false)} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
+            <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>
           <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
@@ -212,13 +235,14 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
 /** What the editor's place shows while a brief is still being built, or could not be. */
 export function BuildState({ keyword, status, progress, error, children }: { keyword: string; status: string; progress: string; error: string; children?: ReactNode }) {
   const failed = status === 'failed'
+  useTitle(keyword)
   return (
     <div className="card grid h-full place-items-center overflow-y-auto p-8">
       <div className="w-full max-w-[460px] text-center">
         <h1 className="text-[20px] font-bold tracking-[-0.02em]">{keyword}</h1>
         {failed ? (
           <>
-            <p className="mt-3 rounded-[10px] bg-(--over-bg) px-3.5 py-2.5 text-(--over-fg)">{error || 'Something went wrong building this brief.'}</p>
+            <p role="alert" className="mt-3 rounded-[10px] bg-(--over-bg) px-3.5 py-2.5 text-(--over-fg)">{error || 'Something went wrong building this brief.'}</p>
             <div className="mt-5 flex justify-center gap-2">{children}</div>
           </>
         ) : (

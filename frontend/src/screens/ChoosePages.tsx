@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { api, ApiError } from '@/lib/api'
 import type { BriefFull } from '@/lib/types'
+import { useTitle } from '@/lib/page'
 
 const MIN = 3
 
@@ -20,6 +21,8 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
     if (!next.delete(url)) next.add(url)
     return next
   })
+
+  useTitle(brief.keyword)
 
   const build = async () => {
     if (!ready || busy) return

@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { api, ApiError } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import type { BriefFull } from '@/lib/types'
+import { useTitle } from '@/lib/page'
 
 const devices = [{ code: 'desktop', name: 'Desktop' }, { code: 'mobile', name: 'Mobile' }]
 const LAST_MARKET = 'openoptimize.market'
@@ -29,6 +30,7 @@ export function NewBrief() {
   const [choosePages, setChoosePages] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  useTitle('New brief')
   const markets = meta?.markets ?? [{ code: 'AU', name: 'Australia' }]
   const also = alsoText.split(/[,\n]/).map((k) => k.trim()).filter(Boolean)
 

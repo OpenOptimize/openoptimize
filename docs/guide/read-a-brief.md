@@ -7,6 +7,9 @@ Open a brief and the editor shows your draft on the left and the brief on the
 right. Hide the brief panel with the button at its top, and bring it back the
 same way.
 
+In a narrow window the brief starts hidden and opens over the draft. Press
+Escape or click the draft to close it. The menu on the left shrinks to icons.
+
 ## The score
 
 The big number is your draft's score out of 100. The marker on the bar is the

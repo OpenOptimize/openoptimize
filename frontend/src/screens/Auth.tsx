@@ -4,10 +4,12 @@ import { Notice } from '@/components/Head'
 import { Input } from '@/components/ui/input'
 import { api, ApiError } from '@/lib/api'
 import type { Session } from '@/lib/types'
+import { useTitle } from '@/lib/page'
 
 export function Frame({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
+  useTitle(title)
   return (
-    <div className="grid h-full place-items-center overflow-y-auto p-6 text-[13.5px]">
+    <main className="grid h-full place-items-center overflow-y-auto p-6 text-[13.5px]">
       <div className="w-full max-w-[400px]">
         <div className="mb-6 flex justify-center"><Logo size={26} /></div>
         <div className="card p-7">
@@ -16,7 +18,7 @@ export function Frame({ title, sub, children }: { title: string; sub: string; ch
           {children}
         </div>
       </div>
-    </div>
+    </main>
   )
 }
 
