@@ -86,6 +86,20 @@ frontend, then lint, format, migration and test checks for the backend.
 Search results and fetched pages are cached under `.cache/`, so building the
 same brief twice costs nothing the second time.
 
+### Working without search keys
+
+Building a brief from a keyword needs DataForSEO keys and costs money. To see
+the editor, the score and the scoring explorer without them, create the first
+account in the app and then add the sample brief:
+
+```bash
+(cd backend && DJANGO_DEBUG=1 uv run python manage.py sample)
+```
+
+It is built by the real brief builder from invented pages kept in
+`backend/briefs/sample.py`, with a half-written draft. It makes no network
+calls. The tests never need keys either.
+
 ## Scoring changes
 
 The score is the product. A change to how terms are chosen or how a draft is
