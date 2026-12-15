@@ -37,7 +37,26 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T
 }
 
+/** Send one file. The browser sets the multipart type and boundary itself. */
+async function upload<T>(path: string, file: File): Promise<T> {
+  const body = new FormData()
+  body.append('file', file)
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRFToken': csrfToken() }, credentials: 'same-origin', body })
+  } catch {
+    throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
+  }
+  const data: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const detail = (data as { detail?: unknown } | null)?.detail
+    throw new ApiError(response.status, typeof detail === 'string' ? detail : 'That image could not be uploaded. Try again.')
+  }
+  return data as T
+}
+
 export const api = {
+  upload,
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),

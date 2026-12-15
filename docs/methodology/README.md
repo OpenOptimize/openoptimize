@@ -95,7 +95,8 @@ Images in the main content are counted as well, each address once. They are
 counted in a second pass of the same extractor: asking it for images in the
 first pass changes which text it keeps on some pages, and the text a brief is
 built from must not move. An image is kept as a block with no text, so its
-description is never counted as words or as a use of a term.
+description is never counted as words or as a use of a term. A caption under
+an image is not read either, on a ranking page or in a draft.
 
 A page reads the same way every time. The extractor keeps a count of every
 passage it has seen while the program runs and drops one it meets a third

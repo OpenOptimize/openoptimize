@@ -32,7 +32,7 @@ from engine.build import UNRESOLVED, leave_out
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
-from . import jobs
+from . import jobs, uploads
 from .models import Brief, Draft, ShareLink
 
 api = NinjaAPI(title="OpenOptimize", version="0.1.0", docs_url=None, openapi_url=None)
@@ -130,6 +130,7 @@ class DraftOut(Schema):
 
 
 class BriefOut(BriefRow):
+    max_upload_bytes: int
     data: dict | None
     also: list[str]
     found: list[dict]
@@ -158,6 +159,14 @@ class BriefPage(Schema):
     counts: dict[str, int]
     # Across the whole workspace, whatever the search or filter.
     stats: dict[str, int | None]
+
+
+class UploadOut(Schema):
+    id: UUID
+    url: str
+    name: str
+    kind: str
+    size: int
 
 
 class DraftIn(Schema):
@@ -199,6 +208,7 @@ class SharedOut(Schema):
     label: str
     data: dict | None
     draft: DraftOut
+    max_upload_bytes: int
 
 
 # --- helpers ----------------------------------------------------------------
@@ -273,6 +283,7 @@ def _full(brief: Brief) -> dict:
         "found": brief.found if brief.status == Brief.Status.CHOOSING else [],
         "pages": brief.pages,
         "terms_added": brief.terms_added,
+        "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
     }
 
 
@@ -640,6 +651,19 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
     return _save_draft(_brief(request, brief_id), payload)
 
 
+# --- images -----------------------------------------------------------------
+
+
+@private.post("/briefs/{brief_id}/uploads", response={201: UploadOut})
+def upload_image(request: HttpRequest, brief_id: UUID):
+    return Status(201, uploads.out(uploads.store(request, _brief(request, brief_id), request.user)))
+
+
+@api.get("/uploads/{upload_id}")
+def get_upload(request: HttpRequest, upload_id: UUID):
+    return uploads.serve(upload_id)
+
+
 # --- share links ------------------------------------------------------------
 
 
@@ -709,6 +733,7 @@ def get_shared(request: HttpRequest, token: str):
         "label": link.label,
         "data": brief.data,
         "draft": brief.draft,
+        "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
     }
 
 
@@ -718,6 +743,14 @@ def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
     return _save_draft(link.brief, payload)
+
+
+@shared.post("/{token}/uploads", response={201: UploadOut})
+def upload_shared_image(request: HttpRequest, token: str):
+    link = _link(token)
+    if not link.can_edit:
+        raise HttpError(403, "This link is view only")
+    return Status(201, uploads.out(uploads.store(request, link.brief)))
 
 
 api.add_router("", private)

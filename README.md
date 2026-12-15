@@ -21,6 +21,7 @@ always gets the same score.
 
 - **Briefs**: keyword in, brief out in a couple of minutes.
 - **Editor**: write against a live score, with next actions and term targets, and see each term marked where you used it.
+- **Images**: upload, paste or drop an image into a draft, then describe, caption, resize and align it. Uploads are kept in your own database.
 - **Shared writer links**: send a writer a link that needs no account.
 - **Scoring explorer**: every number and term explained, with its evidence.
 - **Paste and export**: paste from a word processor or a web page and keep the structure; copy the draft out as rich text, or download Markdown, HTML or Word.
