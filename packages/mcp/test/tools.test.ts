@@ -1,0 +1,215 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { afterEach, describe, expect, it } from 'vitest'
+import { OpenOptimizeApi, readConfig } from '../src/api.ts'
+import { createServer } from '../src/server.ts'
+import { BASE, TOKEN, brief, scoreOut, stubFetch, summary, type Call } from './fixtures.ts'
+
+let client: Client | null = null
+
+afterEach(async () => {
+  await client?.close()
+  client = null
+})
+
+/** A real SDK client talking to the server over a linked in-memory pair, with the API stubbed. */
+async function connect(answers: { status?: number; body: unknown }[], baseUrl = BASE) {
+  const { calls, fetchImpl } = stubFetch(answers)
+  const sleeps: number[] = []
+  const server = createServer(new OpenOptimizeApi({ baseUrl, token: TOKEN }, fetchImpl), {
+    sleep: async (ms) => {
+      sleeps.push(ms)
+    },
+  })
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  await server.connect(serverSide)
+  client = new Client({ name: 'test', version: '0.0.0' })
+  await client.connect(clientSide)
+  const call = async (name: string, args: Record<string, unknown>) => (await client!.callTool({ name, arguments: args })) as CallToolResult
+  return { calls, sleeps, call }
+}
+
+const text = (r: CallToolResult) => r.content.map((c) => (c.type === 'text' ? c.text : '')).join('\n')
+
+const expectAuth = (c: Call) => expect(c.headers.Authorization).toBe(`Bearer ${TOKEN}`)
+
+describe('readConfig', () => {
+  it('needs both the address and the token', () => {
+    const missing = readConfig({})
+    expect('problems' in missing && missing.problems).toHaveLength(2)
+    expect(JSON.stringify(readConfig({ OPENOPTIMIZE_URL: BASE }))).toContain('OPENOPTIMIZE_TOKEN')
+  })
+
+  it('trims a trailing slash or /api from the address', () => {
+    expect(readConfig({ OPENOPTIMIZE_URL: 'https://oo.example.com/api/', OPENOPTIMIZE_TOKEN: TOKEN })).toEqual({
+      baseUrl: 'https://oo.example.com',
+      token: TOKEN,
+    })
+  })
+
+  it('never puts the token in a problem message', () => {
+    expect(JSON.stringify(readConfig({ OPENOPTIMIZE_URL: 'ftp://x', OPENOPTIMIZE_TOKEN: TOKEN }))).not.toContain(TOKEN)
+  })
+})
+
+describe('the tools', () => {
+  it('lists the six tools', async () => {
+    await connect([])
+    const { tools } = await client!.listTools()
+    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'get_brief', 'list_briefs', 'score_draft', 'wait_for_brief'])
+    const score = tools.find((t) => t.name === 'score_draft')
+    expect(Object.keys(score?.inputSchema.properties ?? {})).toEqual(['id', 'markdown', 'doc', 'seo_title', 'description'])
+  })
+
+  it('list_briefs sends the filters as a query', async () => {
+    const { calls, call } = await connect([{ body: { items: [summary], total: 1, page: 2, page_size: 10 } }])
+    const r = await call('list_briefs', { q: 'dog', state: 'ready', page: 2, page_size: 10 })
+    expect(calls[0]?.method).toBe('GET')
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/briefs?q=dog&state=ready&page=2&page_size=10`)
+    expectAuth(calls[0]!)
+    expect(text(r)).toContain('dog grooming [b1]: ready')
+    expect(r.structuredContent).toMatchObject({ total: 1, items: [{ id: 'b1' }] })
+  })
+
+  it('get_brief returns a compact summary without the raw data', async () => {
+    const { calls, call } = await connect([{ body: brief }])
+    const r = await call('get_brief', { id: 'b1' })
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/briefs/b1`)
+    expectAuth(calls[0]!)
+    expect(text(r)).toContain('essential: slicker brush 2–5')
+    expect(text(r)).toContain('important: shampoo 1')
+    expect(text(r)).toContain('Word count: 1200–1800 (median 1500)')
+    expect(text(r)).toContain('How often should I groom my dog?')
+    expect(JSON.stringify(r)).not.toContain('should not be sent')
+    expect(r.structuredContent).toMatchObject({ status: 'ready', terms: [{ term: 'slicker brush', min: 2, max: 5 }, { term: 'shampoo' }] })
+  })
+
+  it('create_brief posts the keyword and options', async () => {
+    const { calls, call } = await connect([{ status: 201, body: { ...brief, status: 'queued', terms: [] } }])
+    const r = await call('create_brief', { keyword: 'dog grooming', country: 'US', also: ['dog wash'], choose_pages: true })
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: `${BASE}/api/v1/briefs`,
+      body: { keyword: 'dog grooming', country: 'US', also: ['dog wash'], choose_pages: true },
+    })
+    expectAuth(calls[0]!)
+    expect(calls[0]?.headers['Content-Type']).toBe('application/json')
+    expect(text(r)).toContain('wait_for_brief')
+  })
+
+  it('choose_pages posts the URLs', async () => {
+    const { calls, call } = await connect([{ body: { ...brief, status: 'building' } }])
+    await call('choose_pages', { id: 'b1', urls: ['https://example.com/a', 'https://example.com/b'] })
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: `${BASE}/api/v1/briefs/b1/pages`,
+      body: { urls: ['https://example.com/a', 'https://example.com/b'] },
+    })
+    expectAuth(calls[0]!)
+  })
+
+  it('score_draft turns Markdown into blocks and leaves the scoring to the server', async () => {
+    const { calls, call } = await connect([{ body: scoreOut }])
+    const r = await call('score_draft', { id: 'b1', markdown: '# Dog grooming\n\nUse shampoo.', seo_title: 'Dog grooming', description: 'How to' })
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: `${BASE}/api/v1/briefs/b1/score`,
+      body: {
+        blocks: [
+          { type: 'h1', text: 'Dog grooming' },
+          { type: 'p', text: 'Use shampoo.' },
+        ],
+        seo_title: 'Dog grooming',
+        description: 'How to',
+      },
+    })
+    expectAuth(calls[0]!)
+    expect(text(r)).toContain('Score 57/100 (coverage 50%, usage 60%, structure 75%)')
+    expect(text(r)).toContain('Missing: slicker brush 0 (aim 2–5)')
+    expect(text(r)).toContain('Keyword in the title: Put dog grooming in the H1.')
+    expect(text(r).indexOf('Use slicker brush')).toBeLessThan(text(r).indexOf('Add a subheading'))
+    expect(r.structuredContent).toMatchObject({ score: 57 })
+  })
+
+  it('score_draft passes a Tiptap document through as it is', async () => {
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }] }
+    const { calls, call } = await connect([{ body: scoreOut }])
+    await call('score_draft', { id: 'b1', doc })
+    expect(calls[0]?.body).toEqual({ doc, seo_title: '', description: '' })
+  })
+
+  it('score_draft wants exactly one of markdown and doc', async () => {
+    const { calls, call } = await connect([])
+    const neither = await call('score_draft', { id: 'b1' })
+    const both = await call('score_draft', { id: 'b1', markdown: 'x', doc: { type: 'doc' } })
+    expect(neither.isError).toBe(true)
+    expect(both.isError).toBe(true)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('reports the server message as a tool error', async () => {
+    const { call } = await connect([{ status: 409, body: { detail: 'This brief is not ready yet.' } }])
+    const r = await call('score_draft', { id: 'b1', markdown: 'Hello' })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toBe('OpenOptimize said: This brief is not ready yet. (HTTP 409)')
+  })
+
+  it('never shows the token when the server cannot be reached', async () => {
+    const server = createServer(
+      new OpenOptimizeApi({ baseUrl: BASE, token: TOKEN }, async () => {
+        throw new TypeError('fetch failed')
+      }),
+    )
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    await server.connect(serverSide)
+    client = new Client({ name: 'test', version: '0.0.0' })
+    await client.connect(clientSide)
+    const r = (await client.callTool({ name: 'get_brief', arguments: { id: 'b1' } })) as CallToolResult
+    expect(r.isError).toBe(true)
+    expect(text(r)).toBe(`Could not reach OpenOptimize at ${BASE}: fetch failed`)
+    expect(JSON.stringify(r)).not.toContain(TOKEN)
+  })
+
+  it('wait_for_brief checks every 5 seconds until the brief is ready', async () => {
+    const { calls, sleeps, call } = await connect([
+      { body: { ...brief, status: 'queued' } },
+      { body: { ...brief, status: 'building', progress: 'Reading pages' } },
+      { body: brief },
+    ])
+    const r = await call('wait_for_brief', { id: 'b1' })
+    expect(calls).toHaveLength(3)
+    for (const c of calls) expect(c.url).toBe(`${BASE}/api/v1/briefs/b1`)
+    expect(sleeps).toEqual([5000, 5000])
+    expect(r.structuredContent).toMatchObject({ status: 'ready', settled: true, waited_seconds: 10 })
+  })
+
+  it('wait_for_brief sends progress when the client asks for it', async () => {
+    await connect([{ body: { ...brief, status: 'building', progress: 'Reading pages' } }, { body: brief }])
+    const seen: (string | undefined)[] = []
+    const r = (await client!.callTool({ name: 'wait_for_brief', arguments: { id: 'b1' } }, undefined, {
+      onprogress: (p) => {
+        seen.push(p.message)
+      },
+    })) as CallToolResult
+    expect(seen).toEqual(['building: Reading pages'])
+    expect(r.structuredContent).toMatchObject({ status: 'ready' })
+  })
+
+  it('wait_for_brief stops at its time limit', async () => {
+    const building = { body: { ...brief, status: 'building' } }
+    const { sleeps, call } = await connect([building, building, building, building])
+    const r = await call('wait_for_brief', { id: 'b1', timeout_seconds: 12 })
+    expect(sleeps).toEqual([5000, 5000, 2000])
+    expect(r.isError).toBeFalsy()
+    expect(text(r)).toContain('Still building after 12 seconds')
+    expect(r.structuredContent).toMatchObject({ settled: false })
+  })
+
+  it('wait_for_brief returns at once when pages are waiting to be chosen', async () => {
+    const { sleeps, call } = await connect([{ body: { ...brief, status: 'choosing', found: [{ url: 'https://example.com/c', title: 'C' }] } }])
+    const r = await call('wait_for_brief', { id: 'b1' })
+    expect(sleeps).toEqual([])
+    expect(text(r)).toContain('1. https://example.com/c — C')
+  })
+})
