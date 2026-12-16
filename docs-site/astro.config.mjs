@@ -10,13 +10,21 @@ export default defineConfig({
   markdown: { remarkPlugins: [guideLinks] },
   integrations: [
     starlight({
-      title: 'OpenOptimize guide',
+      title: 'OpenOptimize docs',
       description: 'How to install OpenOptimize, build a brief and write against its score.',
-      logo: { src: './src/assets/logo.svg', alt: '' },
+      // The wordmark replaces the title; the title stays as the link's
+      // accessible name, so the images carry no alt text of their own.
+      logo: {
+        light: './src/assets/wordmark-light.svg',
+        dark: './src/assets/wordmark-dark.svg',
+        alt: '',
+        replacesTitle: true,
+      },
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/OpenOptimize/openoptimize' }],
       editLink: { baseUrl: 'https://github.com/OpenOptimize/openoptimize/edit/main/docs/guide/' },
       customCss: ['./src/styles/brand.css'],
+      components: { SocialIcons: './src/components/SocialIcons.astro' },
       plugins: [starlightLinksValidator({ errorOnRelativeLinks: false })],
       sidebar: [
         { label: 'Start here', items: ['index', 'install'] },

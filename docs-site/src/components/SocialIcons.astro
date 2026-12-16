@@ -1,0 +1,21 @@
+---
+// Starlight's social links, with a way back to the main site in front of them.
+// It shows in the header on wide screens and in the menu on phones.
+import Default from '@astrojs/starlight/components/SocialIcons.astro'
+---
+
+<a href="https://openoptimize.io" class="home-link">openoptimize.io</a>
+<Default />
+
+<style>
+  .home-link {
+    color: var(--sl-color-text-accent);
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .home-link:hover {
+    color: var(--sl-color-white);
+  }
+</style>
