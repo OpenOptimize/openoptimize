@@ -56,8 +56,16 @@ def chars(texts: list[str]) -> list[int]:
     return call({"op": "chars", "texts": texts})
 
 
-def score_blocks(brief: dict, blocks: list[dict]) -> dict:
-    return call({"op": "score", "brief": brief, "blocks": blocks})
+def score_blocks(brief: dict, blocks: list[dict], title: str = "", description: str = "") -> dict:
+    """Score a page's blocks, with the title and description a search showed for it."""
+    return call(
+        {
+            "op": "score",
+            "brief": brief,
+            "blocks": blocks,
+            "meta": {"title": title, "description": description},
+        }
+    )
 
 
 def score_doc(brief: dict, doc: dict, title: str = "", description: str = "") -> dict:

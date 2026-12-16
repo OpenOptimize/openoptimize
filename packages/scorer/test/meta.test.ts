@@ -63,6 +63,13 @@ describe('characters', () => {
     expect(chars('Starter 🍞')).toBe(9)
     expect(chars('')).toBe(0)
   })
+  it('counts composed and decomposed accents alike', () => {
+    expect(chars('Cr\u00e8me br\u00fbl\u00e9e')).toBe(chars('Cre\u0300me bru\u0302le\u0301e'))
+    const title = 'a'.repeat(59)
+    const c = { ...after, checks: [{ id: 'seo-title-length', kind: 'seo_title_length', min: 30, max: 60 } as Check] }
+    expect(check(c, { title: title + '\u00e9', description: '' }, 'seo-title-length').pass).toBe(true)
+    expect(check(c, { title: title + 'e\u0301', description: '' }, 'seo-title-length').pass).toBe(true)
+  })
 })
 
 describe('SEO title and meta description checks', () => {
@@ -129,6 +136,19 @@ describe('SEO title and meta description checks', () => {
     const w = after.weights
     expect(open + 100 * (w.coverage * r.coverage + w.usage * r.usage + w.structure * r.structure)).toBeCloseTo(100, 9)
   })
+  it('never passes the keyword checks on empty fields, whatever the keyword', () => {
+    // "$" leaves the scorer no word to look for; the keyword's own words stand in.
+    const odd: Brief = { ...after, keyword: 'how much is $', keywordTokens: ['$'] }
+    expect(check(odd, { title: '', description: '' }, 'seo-title').pass).toBe(false)
+    expect(check(odd, { title: '', description: '' }, 'description').pass).toBe(false)
+    expect(check(odd, { title: 'How much is a dollar', description: '' }, 'seo-title').pass).toBe(true)
+    expect(check(odd, { title: 'A dollar', description: '' }, 'seo-title').pass).toBe(false)
+  })
+
+  it('leaves the older keyword checks scoring such a keyword as before', () => {
+    const odd: Brief = { ...before, keyword: 'how much is $', keywordTokens: ['$'] }
+    expect(score(odd, blocks).checks.find((c) => c.id === 'title')!.pass).toBe(true)
+  })
 })
 
 describe('briefs built before these checks', () => {
@@ -148,8 +168,10 @@ describe('briefs built before these checks', () => {
   })
 
   it('get the general length guides, which are not scored', () => {
-    expect(guides(before)).toEqual({ title: TITLE_GUIDE, description: DESCRIPTION_GUIDE, scored: false })
-    expect(guides(after)).toEqual({ title: { min: 40, max: 60 }, description: { min: 120, max: 160 }, scored: true })
+    expect(guides(before)).toEqual({ title: { ...TITLE_GUIDE, general: true }, description: { ...DESCRIPTION_GUIDE, general: true }, scored: false })
+    expect(guides(after)).toEqual({ title: { min: 40, max: 60, general: false }, description: { min: 120, max: 160, general: false }, scored: true })
+    const fallback: Brief = { ...after, checks: after.checks.map((c) => (c.kind === 'seo_title_length' ? { ...c, general: true } : c)) }
+    expect(guides(fallback).title).toEqual({ min: 40, max: 60, general: true })
   })
 })
 

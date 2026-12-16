@@ -10,7 +10,7 @@ function Length({ text, guide, scored, id }: { text: string; guide: Guide; score
   const have = chars(text)
   const aim = guide.min === guide.max ? `${guide.min}` : `${guide.min} to ${guide.max}`
   return (
-    <span id={id} className="tag ml-auto" data-status={scored ? status(have, guide.min, guide.max) : undefined} title={scored ? 'Scored: the range the ranking pages use' : 'A guide only: this brief does not score it'}>
+    <span id={id} className="tag ml-auto" data-status={scored ? status(have, guide.min, guide.max) : undefined} title={!scored ? 'A guide only: this brief does not score it' : guide.general ? 'Scored: a general guide, as too few search results had one to go by' : 'Scored: the range the search results show for this keyword'}>
       <b>{have}</b> of {aim} characters
     </span>
   )

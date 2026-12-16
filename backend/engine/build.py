@@ -124,40 +124,52 @@ def _points(value: float) -> float | int:
     return int(value) if value == int(value) else value
 
 
-def _length_range(texts: list[str], fallback: tuple[int, int]) -> tuple[int, int]:
+def _length_range(texts: list[str], fallback: tuple[int, int]) -> tuple[int, int] | None:
     """The length in characters to aim for, from the titles or descriptions the search showed.
 
     The scorer measures them, as it measures the draft's. With fewer than three
-    to go by, the general guide.
+    to go by, None: the caller uses the general guide.
     """
     texts = [t for t in texts if t.strip()]
     if len(texts) < 3:
-        return fallback
+        return None
     low, high = count_range([float(n) for n in scorer.chars(texts)])
     return max(1, low), max(1, high)
 
 
 def _meta_checks(pages: list[Source]) -> list[dict]:
     """The SEO title and meta description checks, with lengths from the main keyword's pages."""
-    title_min, title_max = _length_range([s.serp_title for s in pages], TITLE_GUIDE)
-    desc_min, desc_max = _length_range([s.description for s in pages], DESCRIPTION_GUIDE)
+
+    def length(check_id: str, kind: str, texts: list[str], guide: tuple[int, int], weight: int) -> dict:
+        found = _length_range(texts, guide)
+        low, high = found or guide
+        # `general` tells the editor the range is the general guide, not the search results'.
+        return {
+            "id": check_id,
+            "kind": kind,
+            "min": low,
+            "max": high,
+            "weight": weight,
+            **({} if found else {"general": True}),
+        }
+
     return [
         {"id": "seo-title", "kind": "keyword_in_seo_title", "weight": SEO_TITLE_POINTS},
-        {
-            "id": "seo-title-length",
-            "kind": "seo_title_length",
-            "min": title_min,
-            "max": title_max,
-            "weight": SEO_TITLE_LENGTH_POINTS,
-        },
+        length(
+            "seo-title-length",
+            "seo_title_length",
+            [s.serp_title for s in pages],
+            TITLE_GUIDE,
+            SEO_TITLE_LENGTH_POINTS,
+        ),
         {"id": "description", "kind": "keyword_in_description", "weight": DESCRIPTION_POINTS},
-        {
-            "id": "description-length",
-            "kind": "description_length",
-            "min": desc_min,
-            "max": desc_max,
-            "weight": DESCRIPTION_LENGTH_POINTS,
-        },
+        length(
+            "description-length",
+            "description_length",
+            [s.description for s in pages],
+            DESCRIPTION_GUIDE,
+            DESCRIPTION_LENGTH_POINTS,
+        ),
     ]
 
 
@@ -403,9 +415,21 @@ def build(
             for s in sources:
                 s.chosen = s.url in only and not s.excluded
             listed = {s.url for s in sources}
+            missing = [u for u in dict.fromkeys(only) if u not in listed]
+            if missing:
+                # A page chosen from deeper down the results was found by the
+                # deeper search. Its cached copy keeps the page's rank, title
+                # and description; a rebuild never pays for it again.
+                deeper = serp.search(keyword, country, language, device, depth=DEEPER_DEPTH, cache_only=True)
+                if deeper is not None:
+                    more = [s for s in _sources(deeper, listed, keyword) if s.url in missing]
+                    for s in more:
+                        s.chosen = not s.excluded
+                    sources += more
+                    missing = [u for u in missing if u not in {s.url for s in more}]
             sources += [
                 Source(len(found[0].results) + i + 1, u, "", _domain(u), chosen=True, keyword=keyword)
-                for i, u in enumerate(dict.fromkeys(u for u in only if u not in listed))
+                for i, u in enumerate(missing)
             ]
             read_pages(sources, progress)
         else:
@@ -521,7 +545,9 @@ def build(
     for c in checks:
         c["weight"] = _points(BODY_POINTS / len(checks))
     checks.insert(0, {"id": "title", "kind": "keyword_in_title", "weight": TITLE_POINTS})
-    checks += _meta_checks([used[d] for d in structure_from])
+    # Only the main keyword's results set the lengths: with fewer than three,
+    # the general guides (decision 0029), never another keyword's results.
+    checks += _meta_checks([used[d] for d in main_pages])
     brief = {
         "schema": SCHEMA_VERSION,
         "builder": BUILDER_VERSION,
@@ -562,11 +588,12 @@ def build(
     leave_out(brief, off or [])
     # `uses` lists follow the order of the pages that were read.
     progress("Scoring the ranking pages")
-    read = [c for c in brief["competitors"] if c["excluded"] is None]
-    for comp, page, w, shape in zip(read, pages, words, shapes, strict=True):
+    read = [(c, s) for c, s in zip(brief["competitors"], sources, strict=True) if c["excluded"] is None]
+    for (comp, src), page, w, shape in zip(read, pages, words, shapes, strict=True):
         comp["words"] = w
         comp["paragraphs"], comp["images"] = shape["paragraphs"], shape["images"]
         # Evidence for the outline view. Nothing reads these to score.
         comp["headings"] = page.outline
-        comp["score"] = scorer.score_blocks(brief, page.blocks)["score"]
+        # Scored with what the search showed for it, as a draft is with its fields.
+        comp["score"] = scorer.score_blocks(brief, page.blocks, src.serp_title, src.description)["score"]
     return brief

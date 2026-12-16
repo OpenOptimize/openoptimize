@@ -43,9 +43,9 @@ export type Check = CheckWeight &
     | { id: string; kind: 'image_range'; min: number; max: number }
     /** The SEO title and meta description, written beside the draft. Lengths are in characters. */
     | { id: string; kind: 'keyword_in_seo_title' }
-    | { id: string; kind: 'seo_title_length'; min: number; max: number }
+    | { id: string; kind: 'seo_title_length'; min: number; max: number; general?: boolean }
     | { id: string; kind: 'keyword_in_description' }
-    | { id: string; kind: 'description_length'; min: number; max: number }
+    | { id: string; kind: 'description_length'; min: number; max: number; general?: boolean }
   )
 
 export type Competitor = {
@@ -99,8 +99,11 @@ export type Brief = {
  */
 export type PageMeta = { title: string; description: string }
 
-/** A length to aim for, in characters. */
-export type Guide = { min: number; max: number }
+/**
+ * A length to aim for, in characters. `general` when it is the general guide
+ * rather than a range taken from the search results (too few had one).
+ */
+export type Guide = { min: number; max: number; general?: boolean }
 
 /** An image is a block with no text: it is counted, never read. */
 export type BlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'other' | 'image'

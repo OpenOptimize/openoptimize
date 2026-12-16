@@ -295,11 +295,21 @@ The two length ranges come from the titles and descriptions the search
 results showed for the main keyword's pages that were read, by the same rule:
 first quartile to second-highest. The scorer measures them, as it measures the
 draft's fields: outer space dropped, a run of space counted once, each
-character once. With fewer than three to go by, as in a brief read from
+character once, with accents composed (NFC) so an "é" counts once however it
+is typed. Only the main keyword's results count; an "also cover" keyword's
+never set them. With fewer than three to go by, as in a brief read from
 addresses, the ranges are the general guides of 30 to 60 characters for a
-title and 120 to 160 for a description. The fields are not the draft's text:
-no term is counted in them, and an empty field fails its checks rather than
-borrowing the draft's title.
+title and 120 to 160 for a description, and the brief marks them `general` so
+the editor says where they came from. A rebuild keeps the title and
+description of a chosen page from deeper in the results by reading the deeper
+search from the cache; it never searches again to get them. The fields are
+not the draft's text: no term is counted in them, and an empty field fails its
+checks rather than borrowing the draft's title. Where the keyword leaves the
+scorer no word to look for (a keyword token such as "$"), the keyword's own
+words stand in, so an empty field never passes.
+
+Each ranking page is scored with the title and description its search result
+showed, as a draft is scored with its fields.
 
 A check's weight is the points it is worth at the default split:
 
@@ -441,7 +451,7 @@ list sorted by gain.
 | Corpus | The top 10 to 30 results | Same: the first ten readable results |
 | Term importance | Agreement across pages | Same, plus specificity against general English |
 | Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalised: robust to one outlier |
-| Score family | Either range-matching or capped coverage | Mostly capped coverage (60), some range-matching (15) |
+| Score family | Either range-matching or capped coverage | Mostly capped coverage (65), some range-matching (10) |
 | Word count | Often scored | Shown, never scored |
 | Headings, paragraphs, images | Benchmarks, a minor score input | Each a pass or fail range inside the structure part, about a point apiece |
 | Title and meta description | Often checked with the headings; where a weight is disclosed, placement is about 15% | The keyword and the length of each, 15 points |

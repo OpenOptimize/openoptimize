@@ -72,11 +72,26 @@ export const DESCRIPTION_GUIDE: Guide = { min: 120, max: 160 }
 /**
  * The length of an SEO title or meta description as the checks count it:
  * outer space dropped, each run of space counted once, and each character
- * once however many bytes it takes. The brief builder measures the ranking
- * pages' titles and descriptions with this too.
+ * once however many bytes it takes, with accents composed (NFC) so an "é"
+ * typed one way or another counts the same. The brief builder measures the
+ * ranking pages' titles and descriptions with this too.
  */
 export function chars(text: string): number {
-  return [...text.trim().replace(/\s+/g, ' ')].length
+  return [...text.normalize('NFC').trim().replace(/\s+/g, ' ')].length
+}
+
+/**
+ * Whether the SEO title or meta description has the keyword. Unlike the older
+ * keyword checks, a keyword token the scorer reads as no word at all (such as
+ * "$") does not pass on its own: the keyword's own words stand in, and an
+ * empty field never passes.
+ */
+function keywordInField(text: string, brief: Brief): boolean {
+  const words = (ts: string[]) => ts.flatMap((k) => tokenize(k)).filter((t) => t !== BREAK)
+  const need = words(brief.keywordTokens).length ? words(brief.keywordTokens) : words([brief.keyword])
+  if (!need.length) return false
+  const have = new Set(tokenize(text))
+  return need.every((t) => have.has(t))
 }
 
 /** The lengths to aim for: the brief's own when it checks them, otherwise the general guides. */
@@ -84,8 +99,8 @@ export function guides(brief: Pick<Brief, 'checks'>): { title: Guide; descriptio
   const title = brief.checks.find((c) => c.kind === 'seo_title_length')
   const description = brief.checks.find((c) => c.kind === 'description_length')
   return {
-    title: title ? { min: title.min, max: title.max } : TITLE_GUIDE,
-    description: description ? { min: description.min, max: description.max } : DESCRIPTION_GUIDE,
+    title: title ? { min: title.min, max: title.max, general: Boolean(title.general) } : { ...TITLE_GUIDE, general: true },
+    description: description ? { min: description.min, max: description.max, general: Boolean(description.general) } : { ...DESCRIPTION_GUIDE, general: true },
     scored: Boolean(title || description),
   }
 }
@@ -178,11 +193,11 @@ export function score(brief: Brief, blocks: Block[], meta: PageMeta = { title: '
       case 'image_range':
         return rangeCheck(c, counted.images, 'image', 'Remove', pointsFor(c))
       case 'keyword_in_seo_title':
-        return { id: c.id, label: 'Keyword in the SEO title', fix: `Put "${kw}" in the SEO title`, pass: hasAllTokens(meta.title, brief.keywordTokens), gain: pointsFor(c) }
+        return { id: c.id, label: 'Keyword in the SEO title', fix: `Put "${kw}" in the SEO title`, pass: keywordInField(meta.title, brief), gain: pointsFor(c) }
       case 'seo_title_length':
         return lengthCheck(c, chars(meta.title), 'SEO title', 'an', pointsFor(c))
       case 'keyword_in_description':
-        return { id: c.id, label: 'Keyword in the meta description', fix: `Mention "${kw}" in the meta description`, pass: hasAllTokens(meta.description, brief.keywordTokens), gain: pointsFor(c) }
+        return { id: c.id, label: 'Keyword in the meta description', fix: `Mention "${kw}" in the meta description`, pass: keywordInField(meta.description, brief), gain: pointsFor(c) }
       case 'description_length':
         return lengthCheck(c, chars(meta.description), 'meta description', 'a', pointsFor(c))
     }

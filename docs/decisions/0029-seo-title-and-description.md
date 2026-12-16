@@ -28,16 +28,21 @@ range is set, and how briefs built earlier keep their scores.
 - **The fields are not the draft's text.** No term is counted in them and no
   other check reads them, so they cannot be stuffed for coverage.
 - **Length is counted in characters** by the scorer: outer space dropped, a
-  run of space counted once, each character once however it is stored. The
-  builder measures the ranking pages with the same function.
+  run of space counted once, each character once however it is stored
+  (accents composed to NFC first). The builder measures the ranking pages
+  with the same function.
 - **Ranges come from the search results.** For the main keyword's pages that
   were read, the title and description the results showed. The range runs
   from the first quartile to the second-highest, the rule used for every other
   range (0016). With fewer than three to go by (a brief read from addresses,
   or results without descriptions), the general guides: 30 to 60 characters
   for a title, 120 to 160 for a description. They are about what a result
-  shows before it is cut short. Each page keeps its description in the brief
-  as evidence.
+  shows before it is cut short, and the brief marks them `general`. Only the
+  main keyword's results count, never an "also cover" keyword's. A rebuild
+  that keeps a page from deeper in the results takes its title and
+  description from the cached deeper search, without searching again. Each
+  page keeps its description in the brief as evidence, and is scored with its
+  title and description, so the ranking pages' scores include these checks.
 - **Structure becomes a quarter of the score.** New briefs use 65/10/25
   (coverage, usage, structure) instead of 70/20/10, as the maintainer chose.
   Coverage gives up 5 points and usage 10: coverage is what a brief is for,
