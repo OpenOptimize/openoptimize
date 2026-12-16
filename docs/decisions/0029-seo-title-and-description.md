@@ -38,9 +38,10 @@ range is set, and how briefs built earlier keep their scores.
   for a title, 120 to 160 for a description. They are about what a result
   shows before it is cut short. Each page keeps its description in the brief
   as evidence.
-- **Structure becomes a quarter of the score.** New briefs use 60/15/25
-  (coverage, usage, structure) instead of 70/20/10. Coverage and usage keep
-  close to their old ratio, 4 to 1 against 3.5 to 1.
+- **Structure becomes a quarter of the score.** New briefs use 65/10/25
+  (coverage, usage, structure) instead of 70/20/10, as the maintainer chose.
+  Coverage gives up 5 points and usage 10: coverage is what a brief is for,
+  and usage partly repeats it, since a term in its range is also covered.
 - **Check weights are points at the default split**, so the 25 structure
   points read straight off the brief:
 
@@ -77,8 +78,8 @@ range is set, and how briefs built earlier keep their scores.
 - The default split moves for new briefs only. Two briefs for the same
   keyword built before and after this change give different scores for the
   same draft; the builder version marks it. The Scoring screen's worked
-  example starts from 60/15/25.
-- Coverage is worth 10 points less in a new brief. A draft strong on terms and
+  example starts from 65/10/25.
+- Coverage is worth 5 points less in a new brief, and usage 10. A draft strong on terms and
   weak on its title and description scores lower than it did.
 - The Google Docs add-on scores the draft without the fields, so for a new
   brief it shows the four checks as failing. Bringing the fields into the
@@ -91,6 +92,8 @@ range is set, and how briefs built earlier keep their scores.
   asked to supply them, and the score is the list of what is left to do.
 - **Keeping 70/20/10 and fitting the fields into the tenth.** The draft's own
   checks would drop to 4 points between them, and the fields to 6.
+- **60/15/25**, keeping coverage and usage near their old ratio. Rejected by
+  the maintainer in favour of 65/10/25, which takes less from coverage.
 - **A separate title score.** Rejected in 0009 for the same reason: more to
   explain for little gain.
 - **Falling back to the first heading for an empty SEO title.** Many systems

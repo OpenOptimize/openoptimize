@@ -38,7 +38,7 @@ const META_CHECKS: Check[] = [
 ]
 const after: Brief = {
   ...structuredClone(before),
-  weights: { coverage: 0.6, usage: 0.15, structure: 0.25 },
+  weights: { coverage: 0.65, usage: 0.1, structure: 0.25 },
   checks: [
     { id: 'title', kind: 'keyword_in_title', weight: 5 },
     { id: 'intro', kind: 'keyword_in_intro', weight: 1.25 },

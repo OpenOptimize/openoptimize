@@ -1,7 +1,7 @@
 # 0009: Structure checks carry weights, and the title counts most
 
 **Status:** accepted (2026-12-14). Updated by [0029](0029-seo-title-and-description.md): new
-briefs split 60/15/25 and add four checks for the SEO title and meta
+briefs split 65/10/25 and add four checks for the SEO title and meta
 description. Briefs built earlier keep the weights described here.
 
 ## Context

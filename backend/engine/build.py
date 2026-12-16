@@ -17,7 +17,7 @@ from .fetch import fetch
 SCHEMA_VERSION = 1
 # Structure is a quarter of the score: 10 points for the draft's own shape and
 # 15 for its SEO title and meta description. See docs/decisions/0029.
-DEFAULT_WEIGHTS = {"coverage": 0.6, "usage": 0.15, "structure": 0.25}
+DEFAULT_WEIGHTS = {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
 # Check weights in a new brief, as points at the default split. The draft's
 # title is worth as much as its other checks together.
 TITLE_POINTS = 5

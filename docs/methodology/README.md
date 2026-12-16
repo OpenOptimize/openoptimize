@@ -404,7 +404,7 @@ range starting at 7, one use earns 43 per cent, three earn 77 per cent.
 coverage  = Σ weight × credit  / Σ weight
 usage     = Σ weight × inRange / Σ weight
 structure = Σ check weight for passed checks / Σ check weight
-score     = round(100 × (0.60 × coverage + 0.15 × usage + 0.25 × structure))
+score     = round(100 × (0.65 × coverage + 0.10 × usage + 0.25 × structure))
 ```
 
 A check passes or fails; there is no part credit. A range check passes when
@@ -420,7 +420,7 @@ and a new brief's weights add up to 25, so each weight is its points. A brief
 lists its own checks and weights, and the scorer scores whatever the brief
 lists.
 
-The 60/15/25 split is a default and is stored in each brief. Briefs built
+The 65/10/25 split is a default and is stored in each brief. Briefs built
 before 0.6.0 keep 70/20/10. Going over a
 range costs half of that term's usage share and nothing else: a warning, not
 a punishment.
@@ -482,7 +482,7 @@ research or the first real briefs disagreed with it, the method changed:
    term extraction ([Hasan and Ng 2010](literature.md#4-keyphrase-extraction)).
 7. **Kept from the note:** equal weighting of competitors, zero weight for
    word count, the 70/20/10 split (until builder 0.6.0, which moved to
-   60/15/25 to score the SEO title and meta description), a pinned and versioned brief, one scorer
+   65/10/25 to score the SEO title and meta description), a pinned and versioned brief, one scorer
    shared by browser and server, and the claim boundary: coverage, not rank.
 
 ## Versions

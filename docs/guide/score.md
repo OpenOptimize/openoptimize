@@ -22,8 +22,8 @@ original or useful.
 
 | Part | Share | What it asks |
 | --- | --- | --- |
-| **Coverage** | 60% | How many of the brief's terms does the draft use, weighted by how much each matters? The first uses count most, and you reach full credit at the bottom of the range. |
-| **Usage** | 15% | How many terms sit inside their range? Below or above it earns half. |
+| **Coverage** | 65% | How many of the brief's terms does the draft use, weighted by how much each matters? The first uses count most, and you reach full credit at the bottom of the range. |
+| **Usage** | 10% | How many terms sit inside their range? Below or above it earns half. |
 | **Structure** | 25% | Does the page pass the checks: keyword in the title and the opening, terms in subheadings, and subheadings, paragraphs and images in range? And does the SEO title and meta description each have the keyword and a length in range? |
 
 Of the 25 structure points, 15 are for the SEO title and meta description:

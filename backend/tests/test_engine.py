@@ -621,7 +621,7 @@ META_CHECKS = ["seo-title", "seo-title-length", "description", "description-leng
 def test_a_new_brief_checks_the_seo_title_and_description_for_15_points(monkeypatch):
     brief = _build_with(monkeypatch, pages())
     assert brief["builder"] == BUILDER_VERSION
-    assert brief["weights"] == {"coverage": 0.6, "usage": 0.15, "structure": 0.25}
+    assert brief["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
     meta = {c["id"]: c for c in brief["checks"] if c["id"] in META_CHECKS}
     assert [c["kind"] for c in meta.values()] == [
         "keyword_in_seo_title",

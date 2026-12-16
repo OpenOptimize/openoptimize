@@ -22,7 +22,7 @@ Builder 0.6.0, scorer 0.4.0.
   to aim for beside each. Downloads carry them: front matter in Markdown, the
   title and description tags in HTML, and the file's properties in Word.
 - New briefs score them: the keyword in each and the length of each, worth 15
-  points of 100. Structure is now a quarter of the score (60/15/25). Briefs
+  points of 100. Structure is now a quarter of the score (65/10/25). Briefs
   built earlier keep their split and checks and score as they did. See
   decision 0029.
 

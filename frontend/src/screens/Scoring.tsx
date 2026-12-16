@@ -15,7 +15,7 @@ const parts = [
   { id: 'structure', name: 'Structure', shade: 0.32, text: 'Simple checks on the page: the keyword in the title and opening, brief terms in subheadings, and subheadings, paragraphs and images in the range the ranking pages use. In briefs built since version 0.6, also the keyword in the SEO title and meta description, and the length of each.' },
 ] as const
 type PartId = (typeof parts)[number]['id']
-const defaults: Record<PartId, number> = { coverage: 60, usage: 15, structure: 25 }
+const defaults: Record<PartId, number> = { coverage: 65, usage: 10, structure: 25 }
 
 const facts = [
   ['Where terms come from', 'Words and phrases that the ranking pages share and that are specific to the topic, compared with everyday English. Brand names and page furniture are dropped.'],
@@ -80,7 +80,7 @@ export function Scoring() {
             ))}
           </div>
           <p className="mt-2.5 flex items-center gap-3 text-[12.5px] text-muted-foreground">
-            Changing a weight here recalculates the worked example only. New briefs use 60, 15 and 25; briefs built before version 0.6 keep 70, 20 and 10.
+            Changing a weight here recalculates the worked example only. New briefs use 65, 10 and 25; briefs built before version 0.6 keep 70, 20 and 10.
             {changed && <button className="btn ml-auto h-7!" onClick={() => setW(defaults)}>Reset</button>}
           </p>
 
