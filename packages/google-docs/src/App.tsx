@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { blocksFromDoc, score } from '@openoptimize/scorer'
 import { ArrowLeft, ExternalLink, Moon, RefreshCw, Sun, Unlink } from 'lucide-react'
 import { AddonApiError, fetchSharedBrief, syncSharedDraft } from './api'
-import { snapshotFingerprint, snapshotToDoc } from './convert'
+import { draftHasContent, snapshotFingerprint, snapshotToDoc } from './convert'
 import { OutlinePanel, ScoreEvidence, ServerDraftPanel, TermEvidence } from './Evidence'
 import { LOOP_SMALL, pct, pts, rangeText, shortDateTime, termHint, tierLabel, tiers, type ScoredTerm } from './format'
 import { createHostBridge, getPreviewText, PREVIEW_CHANGE_EVENT, setPreviewText } from './host'
@@ -15,6 +15,8 @@ const POLL_MS = 2500
 type ConflictState = {
   serverDraft: DraftSnapshot | null
   fetchError?: string
+  // This Doc has never synced with the link, and the brief already has a draft.
+  firstConnection?: boolean
 }
 
 type Connection = {
@@ -103,10 +105,14 @@ export function Sidebar({ host }: { host: HostBridge }) {
       try {
         const [shared, snap] = await Promise.all([fetchSharedBrief(link), host.readDocument()])
         if (activeConnection.current !== connection) return
-        const revision = shared.can_edit
+        const acknowledged = shared.can_edit
           ? await host.rememberDraftRevision(snap.docId, link.canonicalUrl, shared.draft.revision, false)
           : shared.draft.revision
         if (activeConnection.current !== connection) return
+        // A Doc that has never synced with this link must not adopt a draft written elsewhere,
+        // or its first Sync would replace that draft without asking.
+        const firstConnection = acknowledged === null && draftHasContent(shared.draft.doc)
+        const revision = acknowledged ?? shared.draft.revision
         if (persist) await host.setLinkedBriefUrl(link.canonicalUrl)
         if (activeConnection.current !== connection) return
 
@@ -117,7 +123,13 @@ export function Sidebar({ host }: { host: HostBridge }) {
         setActiveLink(link)
         setSnapshot(snap)
         setBriefResponse(shared)
-        setConflict(shared.draft.revision !== revision ? { serverDraft: shared.draft } : null)
+        setConflict(
+          firstConnection
+            ? { serverDraft: shared.draft, firstConnection: true }
+            : shared.draft.revision !== revision
+              ? { serverDraft: shared.draft }
+              : null,
+        )
       } catch (err) {
         if (activeConnection.current === connection) {
           setLinkError(err instanceof Error ? err.message : 'Could not load that brief.')
@@ -136,7 +148,9 @@ export function Sidebar({ host }: { host: HostBridge }) {
     const hasNewerDraft = shared.draft.revision !== connection.syncedRevision
     setBriefResponse(shared)
     setConflict((prev) =>
-      conflicted || prev !== null || hasNewerDraft ? { serverDraft: shared.draft } : null,
+      conflicted || prev !== null || hasNewerDraft
+        ? { serverDraft: shared.draft, firstConnection: !conflicted && !hasNewerDraft && prev?.firstConnection }
+        : null,
     )
   }, [])
 
@@ -272,21 +286,24 @@ export function Sidebar({ host }: { host: HostBridge }) {
 
       const doc = snapshotToDoc(freshSnapshot, { includeImages: false })
       const saved = await syncSharedDraft(connection.link, doc, targetRevision)
+      // Remember the save even if the sidebar closed or changed link meanwhile: it is keyed by Doc
+      // and link, and forgetting it would later report the writer's own save as someone else's.
+      let remembered = true
+      try {
+        await host.rememberDraftRevision(connection.docId, connection.link.canonicalUrl, saved.revision, true)
+      } catch {
+        remembered = false
+      }
       if (activeConnection.current !== connection) return
 
       connection.syncedRevision = saved.revision
       connection.latestRevision = Math.max(connection.latestRevision, saved.revision)
       setConflict((prev) => prev?.serverDraft && prev.serverDraft.revision > saved.revision ? prev : null)
       setOpenView((prev) => (prev === 'server-draft' ? null : prev))
-      try {
-        await host.rememberDraftRevision(connection.docId, connection.link.canonicalUrl, saved.revision, true)
-      } catch {
-        if (activeConnection.current === connection) {
-          setSyncState({ kind: 'error', message: 'Draft synced, but this sidebar could not remember its revision.' })
-        }
+      if (!remembered) {
+        setSyncState({ kind: 'error', message: 'Draft synced, but this sidebar could not remember its revision.' })
         return
       }
-      if (activeConnection.current !== connection) return
       setSyncState({
         kind: 'saved',
         score: saved.score,
@@ -690,11 +707,23 @@ export function Sidebar({ host }: { host: HostBridge }) {
             {conflict && (
               <div className="space-y-2 rounded-lg border border-(--over) bg-(--muted) p-2.5" role="alert">
                 <div className="space-y-1">
-                  <p className="text-[12px] font-semibold text-(--over)">OpenOptimize has a newer draft</p>
-                  <p className="text-[11.5px] leading-snug text-(--foreground)">
-                    Someone saved this draft in OpenOptimize since you loaded or last synced it, so this Doc was not
-                    saved.
-                  </p>
+                  {conflict.firstConnection ? (
+                    <>
+                      <p className="text-[12px] font-semibold text-(--over)">OpenOptimize already has a draft</p>
+                      <p className="text-[11.5px] leading-snug text-(--foreground)">
+                        This Doc has not synced with this brief before. Check the draft in OpenOptimize before you
+                        replace it.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-[12px] font-semibold text-(--over)">OpenOptimize has a newer draft</p>
+                      <p className="text-[11.5px] leading-snug text-(--foreground)">
+                        Someone saved this draft in OpenOptimize since you loaded or last synced it, so this Doc was
+                        not saved.
+                      </p>
+                    </>
+                  )}
                   {conflict.serverDraft ? (
                     <p className="text-[11px] text-(--muted-foreground)">
                       Saved in OpenOptimize · {plural(conflict.serverDraft.words, 'word')}

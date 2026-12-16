@@ -41,6 +41,10 @@ Then attach them to a Google Doc:
 5. Save and reload the Google Doc.
 6. Choose **Extensions → OpenOptimize → Open brief sidebar**.
 
+When you update the sidebar, replace `Code.gs`, `appsscript.json` and
+`sidebar` together, from the same build. The sidebar checks that `Code.gs`
+comes from the same release and shows an error if not.
+
 The first time you run the script in a document, Google shows an unverified app
 prompt for that script. Choose **Advanced → Go to…** and allow access. If the
 initial prompt from the Google Doc menu shows a Google `invalid_request` error,
@@ -84,6 +88,9 @@ to switch between light and dark themes.
 - If someone edited the draft in OpenOptimize after you connected, syncing stops
   and asks you to choose **Reload brief** or **Overwrite with this Doc** instead
   of silently overwriting newer work.
+- The first time a Doc connects to a brief that already has a draft, the
+  sidebar asks the same way before your first sync, so a draft written in
+  OpenOptimize is never replaced without your say.
 - **View only links** score the Google Doc locally and omit the sync button.
 
 ## Privacy and permissions
