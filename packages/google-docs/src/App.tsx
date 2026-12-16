@@ -5,6 +5,7 @@ import { AddonApiError, fetchSharedBrief, syncSharedDraft } from './api'
 import { draftHasContent, snapshotFingerprint, snapshotToDoc } from './convert'
 import { OutlinePanel, ScoreEvidence, ServerDraftPanel, TermEvidence } from './Evidence'
 import { MetaPanel, metaSummary } from './MetaFields'
+import { WriterBrief } from './WriterBrief'
 import { LOOP_SMALL, pct, pts, rangeText, shortDateTime, termHint, tierLabel, tiers, type ScoredTerm } from './format'
 import { createHostBridge, getPreviewText, PREVIEW_CHANGE_EVENT, setPreviewText } from './host'
 import { outlineOf } from './outline'
@@ -483,7 +484,9 @@ export function Sidebar({ host }: { host: HostBridge }) {
           <div className="truncate text-[12.5px] font-semibold leading-tight" title={briefResponse.keyword}>
             {briefResponse.keyword}
           </div>
-          <div className="truncate text-[11px] text-(--muted-foreground) leading-tight">{activeLink.host}</div>
+          <div className="truncate text-[11px] text-(--muted-foreground) leading-tight">
+            {snapshot?.articleTab ? `Scoring the “${snapshot.articleTab}” tab` : activeLink.host}
+          </div>
         </div>
         <button
           type="button"
@@ -558,6 +561,7 @@ export function Sidebar({ host }: { host: HostBridge }) {
             <div className="grid flex-1 place-items-center text-(--muted-foreground)">Scoring…</div>
           ) : (
             <>
+              <WriterBrief doc={briefResponse.writer_brief?.doc} />
               <button
                 type="button"
                 onClick={() => setOpenView('score')}

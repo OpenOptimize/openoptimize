@@ -78,6 +78,17 @@ so other people who open the same Google Doc never see your link.
 5. Choose **Outline** to see searcher questions and competitor headings. Choose
    **+** beside any heading to insert it at your cursor as a subheading.
 
+If the brief has a writer's brief, the sidebar shows it at the top. It is
+never scored.
+
+### Docs with tabs
+
+The sidebar scores the first tab that is not named **Brief**, whichever tab you
+have open, and says which tab it scores. Keep instructions in a tab named
+**Brief**: it is never scored or synced. Outline headings go into the scored
+tab. A Doc whose only tab is **Brief** needs a tab for the article before it can
+be scored.
+
 Use the refresh icon to re-read the document at any time, or the moon/sun icon
 to switch between light and dark themes.
 

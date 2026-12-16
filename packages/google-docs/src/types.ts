@@ -42,6 +42,8 @@ export type DocElement =
 export type DocSnapshot = {
   docId: string
   title: string
+  // The tab scored, named only when the Doc has other tabs. Code.gs never reads a "Brief" tab.
+  articleTab?: string | null
   elements: DocElement[]
   imageCount: number
 }
@@ -81,6 +83,8 @@ export type SharedBriefResponse = {
   label: string
   data: Brief | null
   draft: DraftSnapshot
+  // Missing from installs older than the writer's brief.
+  writer_brief?: { doc: TiptapNode | null; revision: number }
   max_upload_bytes: number
 }
 

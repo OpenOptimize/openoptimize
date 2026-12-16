@@ -67,11 +67,13 @@ function insertHeading(level, text) {
   }
 
   var doc = DocumentApp.getActiveDocument();
-  var body = doc.getBody();
+  var article = articleTab_(doc);
+  var body = article.body;
   var heading =
     level === 3 ? DocumentApp.ParagraphHeading.HEADING3 : DocumentApp.ParagraphHeading.HEADING2;
 
-  var cursor = doc.getCursor();
+  // The cursor belongs to the open tab, so it only places the heading when that is the article.
+  var cursor = articleIsOpen_(doc, article) ? doc.getCursor() : null;
   var inserted = null;
   if (cursor) {
     var node = cursor.getElement();
@@ -89,9 +91,48 @@ function insertHeading(level, text) {
   inserted.setHeading(heading);
 }
 
+// A tab named "Brief" holds instructions for the writer: it and the tabs inside it are never
+// scored or synced. The article is the first other top-level tab, so the score does not change with
+// whichever tab the writer has open (getBody() reads the open tab).
+function isBriefTab_(tab) {
+  return String(tab.getTitle()).trim().toLowerCase() === 'brief';
+}
+
+function firstArticleTab_(tabs) {
+  for (var i = 0; i < tabs.length; i++) {
+    if (!isBriefTab_(tabs[i])) return tabs[i];
+  }
+  return null;
+}
+
+function countTabs_(tabs) {
+  var n = tabs.length;
+  for (var i = 0; i < tabs.length; i++) n += countTabs_(tabs[i].getChildTabs());
+  return n;
+}
+
+function articleTab_(doc) {
+  if (typeof doc.getTabs !== 'function') return { tab: null, body: doc.getBody(), title: null };
+  var tabs = doc.getTabs();
+  var tab = firstArticleTab_(tabs);
+  if (!tab) throw new Error('This Doc has no tab to score besides "Brief". Add a tab for the article.');
+  return {
+    tab: tab,
+    body: tab.asDocumentTab().getBody(),
+    // Named only when there are other tabs, so the sidebar can say which one it scores.
+    title: countTabs_(tabs) > 1 ? tab.getTitle() : null,
+  };
+}
+
+function articleIsOpen_(doc, article) {
+  if (!article.tab || typeof doc.getActiveTab !== 'function') return true;
+  return doc.getActiveTab().getId() === article.tab.getId();
+}
+
 function readDocument() {
   var doc = DocumentApp.getActiveDocument();
-  var body = doc.getBody();
+  var article = articleTab_(doc);
+  var body = article.body;
   var elements = [];
   var imageCount = 0;
 
@@ -154,6 +195,7 @@ function readDocument() {
   return {
     docId: doc.getId(),
     title: doc.getName(),
+    articleTab: article.title,
     elements: elements,
     imageCount: imageCount,
   };

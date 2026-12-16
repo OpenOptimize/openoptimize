@@ -37,6 +37,9 @@ Builder 0.7.1, scorer 0.4.0.
   asks before overwriting it.
 - Write the SEO title and meta description in the sidebar. They score as in
   the web editor and are saved with the draft when you sync.
+- The sidebar scores and syncs the article tab, whichever tab is open. A tab
+  named "Brief" is never scored or synced. The writer's brief from
+  OpenOptimize shows at the top of the sidebar.
 - A sync that finishes after you close the sidebar is still remembered, so it
   is no longer reported later as someone else's save.
 

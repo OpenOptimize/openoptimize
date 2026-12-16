@@ -59,6 +59,16 @@ writers to create an account.
   image tags, noting how many images remain in Google Docs. Revision conflicts
   (`409`) present explicit Reload and Overwrite choices.
 
+- **The article tab, never a "Brief" tab.** `Document.getBody()` reads the tab
+  that is open, so a writer who clicked into another tab would have that tab
+  scored. `Code.gs` reads the first top-level tab not named "Brief" (any case,
+  outer spaces ignored) whichever tab is open, and inserts outline headings
+  there, at the cursor only when that tab is open. A "Brief" tab and the tabs
+  inside it are never scored or synced. A Doc with no other tab is refused
+  with a message rather than scored empty. The sidebar shows the writer's
+  brief from OpenOptimize (decision 0030), not the Doc's "Brief" tab, which
+  the writer can already see.
+
 - **An acknowledged revision per Doc and link.** Each save carries the draft
   revision it replaces, and the server refuses a stale one. The sidebar sends
   the *acknowledged* revision: the last revision this Doc synced with this
