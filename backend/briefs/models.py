@@ -10,6 +10,10 @@ from django.db import models
 
 from accounts.models import Workspace
 
+# Far longer than any search result shows: a guard against pasting a page in, not a target.
+SEO_TITLE_MAX = 300
+DESCRIPTION_MAX = 1000
+
 
 def empty_doc() -> dict:
     return {"type": "doc", "content": [{"type": "paragraph"}]}
@@ -87,6 +91,9 @@ class Brief(WorkspaceOwned):
 class Draft(WorkspaceOwned):
     brief = models.OneToOneField(Brief, on_delete=models.CASCADE, related_name="draft")
     doc = models.JSONField(default=empty_doc)
+    # The page's SEO title and meta description, written beside the draft and scored with it.
+    seo_title = models.CharField(max_length=SEO_TITLE_MAX, blank=True)
+    description = models.CharField(max_length=DESCRIPTION_MAX, blank=True)
     # Goes up by one on every save, so a stale tab cannot overwrite newer work.
     revision = models.PositiveIntegerField(default=0)
     # The server's own score of the stored draft, and the scorer version that made it.

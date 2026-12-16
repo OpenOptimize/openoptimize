@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useParams } from 'react-router'
-import type { JSONContent } from '@tiptap/react'
 import { Logo } from '@/components/Shell'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
 import { Centered } from '@/lib/session'
-import type { Saved, SharedBrief } from '@/lib/types'
+import type { JSONContent } from '@tiptap/react'
+import type { DraftBody, Saved, SharedBrief } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 /** What a writer sees from a shared link: one brief and its draft, nothing else. */
@@ -17,7 +17,7 @@ export function Shared() {
     setWaiting(shared.status === 'queued' || shared.status === 'building')
     return shared
   }, [token], waiting ? 2000 : null)
-  const save = useCallback((doc: JSONContent, revision: number) => api.put<Saved>(`/shared/${token}/draft`, { doc, revision }), [token])
+  const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/shared/${token}/draft`, { ...draft, revision }), [token])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/shared/${token}/writer-brief`, { doc, revision }), [token])
   const maxUpload = data?.max_upload_bytes
   // A link that can write can add images to this brief, and to no other.

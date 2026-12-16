@@ -8,7 +8,7 @@ type FileChild = Paragraph | Table
 
 export type Picture = { data: ArrayBuffer; type: 'png' | 'jpg' | 'gif' | 'bmp'; width: number; height: number }
 /** `origin` is this install's address: an uploaded image that cannot go in the file is linked by its full address. */
-type Options = { title: string; picture?: (src: string) => Promise<Picture | null>; origin?: string }
+type Options = { title: string; description?: string; picture?: (src: string) => Promise<Picture | null>; origin?: string }
 
 const TYPES: Record<string, Picture['type']> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/bmp': 'bmp' }
 const PAGE_WIDTH = 600 // pixels of text width on a default page
@@ -29,7 +29,7 @@ export async function loadPicture(src: string): Promise<Picture | null> {
   }
 }
 
-export async function toDocx(doc: JSONContent, { title, picture, origin = '' }: Options): Promise<Blob> {
+export async function toDocx(doc: JSONContent, { title, description, picture, origin = '' }: Options): Promise<Blob> {
   const d = await import('docx')
   let lists = 0
 
@@ -165,6 +165,6 @@ export async function toDocx(doc: JSONContent, { title, picture, origin = '' }: 
     alignment: d.AlignmentType.START,
     style: { paragraph: { indent: { left: 720 * (level + 1), hanging: 360 } } },
   }))
-  const file = new d.Document({ title, numbering: { config: [{ reference: ORDERED, levels }] }, sections: [{ children }] })
+  const file = new d.Document({ title, ...(description ? { description } : {}), numbering: { config: [{ reference: ORDERED, levels }] }, sections: [{ children }] })
   return d.Packer.toBlob(file)
 }

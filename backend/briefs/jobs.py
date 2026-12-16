@@ -121,7 +121,7 @@ def rescore(brief: Brief) -> None:
     if draft is None or not brief.data:
         return
     try:
-        result = scorer.score_doc(brief.data, draft.doc)
+        result = scorer.score_doc(brief.data, draft.doc, draft.seo_title, draft.description)
     except scorer.ScorerError:
         return  # The score stays as it was and is refreshed on the next save.
     # Only the score fields: the draft itself may have been saved since it was read.

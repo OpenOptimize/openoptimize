@@ -224,7 +224,7 @@ describe('exports never carry the writer’s brief', () => {
     const out = draftExports(draft, 'https://oo.example')
     const word = await toDocx(out.json, { title: 'sourdough starter' })
     const wordXml = strFromU8(unzipSync(new Uint8Array(await word.arrayBuffer()))['word/document.xml']!)
-    for (const text of [out.html, out.text, out.markdown, wordXml]) {
+    for (const text of [out.html, out.text, out.markdown, out.page, wordXml]) {
       expect(text).toContain('Feed the starter with flour.')
       for (const instruction of ['Home bakers', 'Audience', 'Angle: cheap']) expect(text).not.toContain(instruction)
     }

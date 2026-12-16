@@ -262,6 +262,10 @@ def _paragraph(text: str) -> dict:
 
 
 # A draft that is deliberately half done, so the score and next actions have something to say.
+# Short of both length guides, so the sample shows the checks working.
+SEO_TITLE = "How to clean gutters"
+DESCRIPTION = "Clear leaves and debris from your gutters safely."
+
 DOC = {
     "type": "doc",
     "content": [
@@ -313,7 +317,7 @@ def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool
     for address, title, opening, sections in _PAGES:
         cache.put("page", address, {"html": _html(title, opening, sections), "via": "sample", "error": None})
     data = engine_build.build(KEYWORD, urls=URLS)
-    result = scorer.score_doc(data, DOC)
+    result = scorer.score_doc(data, DOC, SEO_TITLE, DESCRIPTION)
     with transaction.atomic():
         brief = Brief.objects.create(
             workspace=workspace,
@@ -330,6 +334,8 @@ def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool
             workspace=workspace,
             brief=brief,
             doc=DOC,
+            seo_title=SEO_TITLE,
+            description=DESCRIPTION,
             revision=1,
             score=result["score"],
             words=result["words"],

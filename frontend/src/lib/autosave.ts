@@ -1,26 +1,27 @@
-// Saves a document a little after typing stops. A stale copy is told to reload instead of
-// overwriting newer work, and once stale it sends nothing more.
+// Saves a document, or the draft with its SEO title and description, a little after typing
+// stops. A stale copy is told to reload instead of overwriting newer work, and once stale it
+// sends nothing more.
 import type { JSONContent } from '@tiptap/react'
 import { ApiError } from './api'
 
 export type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict'
 export type SaveResult = { ok: true } | { ok: false; status: number }
-export type Save = (doc: JSONContent, revision: number) => Promise<{ revision: number }>
+export type Save<T = JSONContent> = (doc: T, revision: number) => Promise<{ revision: number }>
 
 export const SAVE_AFTER = 1200
 export const RETRY_AFTER = 5000
 
-export class Autosave {
+export class Autosave<T = JSONContent> {
   state: SaveState = 'saved'
-  save: Save
+  save: Save<T>
   private revision: number
-  private latest: JSONContent | null = null
+  private latest: T | null = null
   private dirty = false
   private running: Promise<unknown> | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
   private onState: (state: SaveState) => void
 
-  constructor(revision: number, save: Save, onState: (state: SaveState) => void = () => {}) {
+  constructor(revision: number, save: Save<T>, onState: (state: SaveState) => void = () => {}) {
     this.revision = revision
     this.save = save
     this.onState = onState
@@ -31,7 +32,7 @@ export class Autosave {
     return this.dirty || this.running !== null
   }
 
-  changed = (doc: JSONContent) => {
+  changed = (doc: T) => {
     if (this.state === 'conflict') return
     this.latest = doc
     this.dirty = true
@@ -54,7 +55,7 @@ export class Autosave {
   }
 
   /** Sends this document now, after any save under way, and says whether it was kept. Nothing is retried. */
-  saveNow = async (doc: JSONContent): Promise<SaveResult> => {
+  saveNow = async (doc: T): Promise<SaveResult> => {
     clearTimeout(this.timer)
     while (this.running) await this.running
     if (this.state === 'conflict') return { ok: false, status: 409 }
@@ -79,7 +80,7 @@ export class Autosave {
     void this.flush()
   }
 
-  private async send(doc: JSONContent): Promise<SaveResult> {
+  private async send(doc: T): Promise<SaveResult> {
     this.set('saving')
     const run = (async (): Promise<SaveResult> => {
       try {
