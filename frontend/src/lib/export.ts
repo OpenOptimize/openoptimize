@@ -1,5 +1,5 @@
 // Turn the editor's document into Markdown. HTML comes straight from the editor.
-import type { JSONContent } from '@tiptap/react'
+import type { Editor, JSONContent } from '@tiptap/react'
 
 // A draft can be saved by anyone holding a share link that can write, so an address
 // that would run as code is never written into an export. No scheme means a
@@ -114,4 +114,18 @@ export function download(name: string, data: string | Blob, type: string): void 
   a.download = name
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/**
+ * Everything the export menu hands out, read from the draft's editor and nothing else. The
+ * writer's brief lives in its own editor beside the draft, so it cannot end up in an export.
+ */
+export function draftExports(editor: Pick<Editor, 'getHTML' | 'getText' | 'getJSON'>, from: string) {
+  const json = editor.getJSON()
+  return {
+    json,
+    html: absoluteImages(editor.getHTML(), from),
+    text: editor.getText({ blockSeparator: '\n\n' }),
+    markdown: toMarkdown(json, from),
+  }
 }

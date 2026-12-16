@@ -19,10 +19,13 @@ export function CopyLink({ token, className = 'btn' }: { token: string; classNam
   return <button type="button" className={className} onClick={() => void copy()}>{copied ? <><Check className="size-4 text-good" />Copied</> : <><Copy className="size-4" />Copy link</>}</button>
 }
 
+const access = (l: ShareLink) => (!l.can_edit ? 'View only' : l.can_edit_brief ? 'Can write and change the writer’s brief' : 'Can write')
+
 function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }) {
   const { data, reload } = useLoad(() => api.get<ShareLink[]>(`/briefs/${briefId}/links`), [briefId])
   const [label, setLabel] = useState('')
   const [canEdit, setCanEdit] = useState(true)
+  const [canEditBrief, setCanEditBrief] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const active = (data ?? []).filter((l) => !l.revoked)
@@ -41,7 +44,7 @@ function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }
   }
   const create = (e: FormEvent) => {
     e.preventDefault()
-    void act(async () => { await api.post(`/briefs/${briefId}/links`, { label, can_edit: canEdit }); setLabel('') })
+    void act(async () => { await api.post(`/briefs/${briefId}/links`, { label, can_edit: canEdit, can_edit_brief: canEdit && canEditBrief }); setLabel('') })
   }
 
   return (
@@ -58,6 +61,12 @@ function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }
           </div>
           <button disabled={busy} className="ml-auto flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40">Create link</button>
         </div>
+        {canEdit && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={canEditBrief} onChange={(e) => setCanEditBrief(e.target.checked)} />
+            Can also change the writer’s brief
+          </label>
+        )}
       </form>
       {error && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{error}</p>}
       {active.length > 0 && (
@@ -66,7 +75,7 @@ function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }
             <li key={l.id} className="flex items-center gap-2 px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{l.label || 'Unnamed link'}</div>
-                <div className="text-[12.5px] text-muted-foreground">{l.can_edit ? 'Can write' : 'View only'} · {l.last_used ? `opened ${ago(l.last_used).toLowerCase()}` : 'not opened yet'}</div>
+                <div className="text-[12.5px] text-muted-foreground">{access(l)} · {l.last_used ? `opened ${ago(l.last_used).toLowerCase()}` : 'not opened yet'}</div>
               </div>
               <CopyLink token={l.token} />
               <button type="button" className="btn" disabled={busy} onClick={() => void act(() => api.delete(`/links/${l.id}`))}>End</button>

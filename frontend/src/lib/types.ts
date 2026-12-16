@@ -51,7 +51,9 @@ export type BriefPage = {
 }
 
 export type DraftState = { doc: JSONContent; revision: number; score: number | null; words: number; scorer: string; updated: string }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number }
+/** Instructions for the writer, kept beside the draft. Never scored, never exported. */
+export type WriterBrief = { doc: JSONContent; revision: number }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief }
 export type Saved = Omit<DraftState, 'doc'>
 
 export type ShareLink = {
@@ -59,6 +61,8 @@ export type ShareLink = {
   token: string
   label: string
   can_edit: boolean
+  /** Can also change the writer's brief. Only ever true with `can_edit`. */
+  can_edit_brief: boolean
   created: string
   revoked: string | null
   last_used: string | null
@@ -72,8 +76,10 @@ export type SharedBrief = {
   status: BriefStatus
   target: number
   can_edit: boolean
+  can_edit_brief: boolean
   label: string
   data: Brief | null
   draft: DraftState
+  writer_brief: WriterBrief
   max_upload_bytes: number
 }

@@ -32,7 +32,7 @@ export function SharedLinks() {
             <div key={l.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
               <Link to={`/briefs/${l.brief_id}`} className={`min-w-0 flex-1 truncate font-medium hover:underline ${ended ? 'text-muted-foreground' : ''}`}>{l.keyword}</Link>
               <span className="flex w-[150px] items-center gap-2"><span className="grid size-5 flex-none place-items-center rounded-full bg-accent text-[9.5px] font-semibold">{(l.label || '?')[0]!.toUpperCase()}</span><span className="truncate">{l.label || 'Unnamed link'}</span></span>
-              <span className="w-[90px] text-muted-foreground">{l.can_edit ? 'Can write' : 'View only'}</span>
+              <span className="w-[90px] text-muted-foreground" title={l.can_edit_brief ? 'Can write the draft and change the writer’s brief' : undefined}>{l.can_edit ? (l.can_edit_brief ? 'Write + brief' : 'Can write') : 'View only'}</span>
               <span className="w-[120px] text-muted-foreground">{l.last_used ? ago(l.last_used) : 'Not yet'}</span>
               <span className="w-[110px] text-muted-foreground">{ago(l.created)}</span>
               <span className="w-[92px]"><span className="tag" data-status={ended ? 'missing' : 'ok'}>{ended ? 'Ended' : 'Active'}</span></span>
