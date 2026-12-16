@@ -27,9 +27,9 @@ export class Autosave<T = JSONContent> {
     this.onState = onState
   }
 
-  /** Something is still to be sent, or on its way. */
+  /** Something is still to be sent, or on its way, or was refused as stale and is only on this screen. */
   get pending(): boolean {
-    return this.dirty || this.running !== null
+    return this.dirty || this.running !== null || this.state === 'conflict'
   }
 
   changed = (doc: T) => {
@@ -72,6 +72,13 @@ export class Autosave<T = JSONContent> {
       } else this.set('saved')
     }
     return result
+  }
+
+  /** Sends what is waiting now, and returns once nothing is on its way. */
+  settle = async () => {
+    clearTimeout(this.timer)
+    while (this.running) await this.running
+    await this.flush()
   }
 
   /** Leaving the screen: send what is unsaved now rather than lose it. */

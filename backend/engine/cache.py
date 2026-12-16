@@ -8,6 +8,7 @@ import os
 import time
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 
 def cache_dir() -> Path:
@@ -24,18 +25,49 @@ def _path(kind: str, key: str) -> Path:
     return folder / f"{digest}.json"
 
 
-def get(kind: str, key: str) -> Any | None:
+def get(kind: str, key: str, *, max_age: float | None = None) -> Any | None:
     path = _path(kind, key)
-    if not path.exists():
+    try:
+        entry = json.loads(path.read_text("utf-8"))
+    except FileNotFoundError:
         return None
-    return json.loads(path.read_text("utf-8"))["value"]
+    if max_age is not None and time.time() - entry["saved"] >= max_age:
+        return None
+    return entry["value"]
 
 
-def put(kind: str, key: str, value: Any) -> None:
+def put(kind: str, key: str, value: Any, *, max_age: float | None = None) -> None:
     path = _path(kind, key)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"key": key, "saved": time.time(), "value": value}), "utf-8")
-    tmp.replace(path)
+    # A worker and a web request can write the same entry at the same time.
+    tmp = path.with_suffix(f".{uuid4().hex}.tmp")
+    file = tmp.open("x", encoding="utf-8")
+    try:
+        with file:
+            saved = time.time()
+            json.dump({"key": key, "saved": saved, "value": value}, file)
+        if max_age is None:
+            tmp.replace(path)
+        else:
+            from fcntl import LOCK_EX, flock
+
+            # Match the saved timestamp so pruning can use file metadata without reading HTML.
+            os.utime(tmp, (saved, saved))
+            with (path.parent / ".lock").open("a") as lock:
+                # Another writer must not replace an expired entry between stat and unlink.
+                flock(lock, LOCK_EX)
+                cutoff = time.time() - max_age
+                for entry in path.parent.iterdir():
+                    if entry.suffix not in (".json", ".tmp"):
+                        continue
+                    try:
+                        if entry.stat().st_mtime <= cutoff:
+                            entry.unlink(missing_ok=True)
+                    except FileNotFoundError:
+                        # Another writer can remove its temporary file before taking the lock.
+                        continue
+                tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def record_spend(provider: str, usd: float, what: str, units: float = 1) -> None:

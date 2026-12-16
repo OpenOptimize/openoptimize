@@ -4,11 +4,45 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from urllib.parse import urljoin, urlsplit
 
 import trafilatura
 from lxml import etree
 from lxml import html as lxml_html
 from trafilatura import deduplication
+
+_DRAFT_TAGS = {
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "p",
+    "br",
+    "ul",
+    "ol",
+    "li",
+    "table",
+    "tbody",
+    "thead",
+    "tr",
+    "th",
+    "td",
+    "a",
+    "img",
+    "blockquote",
+    "b",
+    "strong",
+    "i",
+    "em",
+    "u",
+    "del",
+    "s",
+    "code",
+    "pre",
+    "hr",
+}
 
 # {"type": "h1" | "h2" | "h3" | "p" | "li" | "quote" | "other" | "image", "text": ...}
 # An image block has no text: it is there to be counted.
@@ -130,22 +164,25 @@ def _html_title(doc_html: str) -> tuple[str, str]:
     )
 
 
-def _main_xml(doc_html: str, url: str | None, images: bool) -> str | None:
+def _main_content(doc_html: str, url: str | None, images: bool, *, rich: bool = False) -> str | None:
     # The extractor counts every passage it has seen in this process and drops
     # one it meets a third time, whichever page or build it came from. Starting
     # each pass with nothing remembered makes a page read the same way every
     # time: the first read, a rebuild in a long-running worker, any page order.
-    deduplication.LRU_TEST.clear()
+    # Rich imports keep repeated passages from the original page.
+    if not rich:
+        deduplication.LRU_TEST.clear()
     return trafilatura.extract(
         doc_html,
         url=url,
-        output_format="xml",
+        output_format="html" if rich else "xml",
         include_comments=False,
         include_tables=True,
-        include_links=False,
+        include_links=rich,
+        include_formatting=rich,
         include_images=images,
         favor_recall=True,
-        deduplicate=True,
+        deduplicate=not rich,
     )
 
 
@@ -155,7 +192,7 @@ def _images(doc_html: str, url: str | None) -> int:
     A second pass of its own: asking the extractor for images also changes
     which text it keeps on some pages, and the text must not move.
     """
-    xml = _main_xml(doc_html, url, images=True)
+    xml = _main_content(doc_html, url, images=True)
     if not xml:
         return 0
     main = etree.fromstring(xml.encode("utf-8")).find("main")
@@ -172,7 +209,7 @@ def _images(doc_html: str, url: str | None) -> int:
 
 
 def extract(doc_html: str, url: str | None = None) -> Page:
-    xml = _main_xml(doc_html, url, images=False)
+    xml = _main_content(doc_html, url, images=False)
     h1, title_tag = _html_title(doc_html)
     visible = _visible_words(doc_html)
     if not xml:
@@ -212,3 +249,50 @@ def extract(doc_html: str, url: str | None = None) -> Page:
     # Where an image sat among the text is not known, and does not matter to a count.
     blocks += [{"type": "image", "text": ""}] * _images(doc_html, url)
     return Page(title=title, blocks=blocks, visible_words=visible)
+
+
+def _draft_address(base: str, value: str) -> str | None:
+    if not value:
+        return None
+    try:
+        address = urljoin(base, value)
+        parts = urlsplit(address)
+        if parts.scheme in ("http", "https") and parts.hostname and "@" not in parts.netloc:
+            return address
+    except ValueError:
+        pass
+    return None
+
+
+def extract_draft_html(doc_html: str, url: str) -> str | None:
+    """Readable main content for the editor's HTML parser."""
+    html = _main_content(doc_html, url, images=True, rich=True)
+    if not html:
+        return None
+    body = lxml_html.document_fromstring(html).find("body")
+    if body is None:
+        return None
+    # The paste parser receives only supported structure and inert attributes.
+    for el in list(body.iterdescendants()):
+        attrs = dict(el.attrib)
+        el.attrib.clear()
+        if el.tag not in _DRAFT_TAGS:
+            el.drop_tree()
+        elif el.tag == "a":
+            href = _draft_address(url, attrs.get("href", ""))
+            if href:
+                el.set("href", href)
+            else:
+                el.drop_tag()
+        elif el.tag == "img":
+            src = _draft_address(url, attrs.get("src", ""))
+            if src:
+                el.set("src", src)
+                for attr in ("alt", "title"):
+                    if attr in attrs:
+                        el.set(attr, attrs[attr])
+            else:
+                el.drop_tree()
+    if not _clean(body.text_content()):
+        return None
+    return lxml_html.tostring(body, encoding="unicode", method="html")
