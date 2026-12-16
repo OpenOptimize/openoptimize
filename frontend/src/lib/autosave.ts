@@ -74,6 +74,13 @@ export class Autosave<T = JSONContent> {
     return result
   }
 
+  /** Sends what is waiting now, and returns once nothing is on its way. */
+  settle = async () => {
+    clearTimeout(this.timer)
+    while (this.running) await this.running
+    await this.flush()
+  }
+
   /** Leaving the screen: send what is unsaved now rather than lose it. */
   dispose = () => {
     clearTimeout(this.timer)

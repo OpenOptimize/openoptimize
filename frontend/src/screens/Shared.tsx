@@ -12,13 +12,14 @@ import { useLoad } from '@/lib/useLoad'
 export function Shared() {
   const { token = '' } = useParams()
   const [waiting, setWaiting] = useState(true)
-  const { data: loaded, error } = useLoad(async () => {
+  const { data: loaded, fresh, error } = useLoad(async () => {
     const shared = await api.get<SharedBrief>(`/shared/${token}`)
     setWaiting(shared.status === 'queued' || shared.status === 'building')
     return { token, shared }
   }, [token], waiting ? 2000 : null)
-  // Another link keeps the last one loaded until its own arrives; it is never shown under the new link.
-  const data = loaded?.token === token ? loaded.shared : null
+  // Another link keeps the last one loaded until its own arrives; it is never shown under the new
+  // link, nor when coming back to it, when a newer copy is on its way.
+  const data = fresh && loaded?.token === token ? loaded.shared : null
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/shared/${token}/draft`, { ...draft, revision }), [token])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/shared/${token}/writer-brief`, { doc, revision }), [token])
   const maxUpload = data?.max_upload_bytes

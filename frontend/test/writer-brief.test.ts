@@ -288,6 +288,15 @@ describe('moveBriefTable', () => {
     expect(await moveBriefTable(draft, emptyWriter(), saved)).toBeNull()
     expect(tables(draft).some((text) => text.includes('$150'))).toBe(true)
   })
+
+  for (const [between, gap] of [['right after it', ''], ['after a blank line', '<p></p>']]) {
+    it(`offers nothing when the empty table captioned Brief has a price list ${between}`, async () => {
+      const { editor: draft } = drafting(article())
+      pasteAtEnd(draft, `<table><caption>Brief</caption><tr><td></td><td></td></tr></table>${gap}${html.other}`)
+      expect(pendingBriefTable(draft.state)).toBeNull()
+      expect(await moveBriefTable(draft, emptyWriter(), saved)).toBeNull()
+    })
+  }
 })
 
 /** Where some text sits in a document. */

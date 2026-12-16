@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
@@ -38,14 +38,19 @@ export function BriefEditor() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const [waiting, setWaiting] = useState(true)
-  const { data: loaded, error, set } = useLoad(async () => {
+  const { data: loaded, fresh, error, set: setLoaded } = useLoad(async () => {
     const b = await api.get<BriefFull>(`/briefs/${id}`)
     setWaiting(b.status === 'queued' || b.status === 'building')
     return b
   }, [id], waiting ? 2000 : null)
   // Moving to another brief keeps the last one loaded until the new one arrives. It is never shown
-  // under the new address, where its saves, uploads and actions would go to the other brief.
-  const brief = loaded && loaded.id.toLowerCase() === id.toLowerCase() ? loaded : null
+  // under the new address, where its saves, uploads and actions would go to the other brief, nor
+  // when coming back to it, when a newer copy is on its way.
+  const brief = loaded && fresh && loaded.id.toLowerCase() === id.toLowerCase() ? loaded : null
+  // An answer to something done on a brief that has since been left is not for this one.
+  const here = useRef(id)
+  here.current = id
+  const set = useCallback((b: BriefFull) => { if (b.id.toLowerCase() === here.current.toLowerCase()) setLoaded(b) }, [setLoaded])
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])

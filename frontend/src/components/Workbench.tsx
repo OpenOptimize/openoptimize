@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, PageMeta } from '@openoptimize/scorer'
-import type { JSONContent } from '@tiptap/react'
+import type { Editor, JSONContent } from '@tiptap/react'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { useBlocker } from 'react-router'
 import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
@@ -28,6 +30,10 @@ const trouble = (state: SaveState) => state === 'failed' || state === 'conflict'
  * of sight when the side panel is hidden, and a problem with it must not read as Saved.
  */
 function headerSave(draft: SaveState, writer: SaveState): { text: string; alarm: boolean } {
+  const what = (state: SaveState) => (state === 'conflict' ? 'changed somewhere else' : 'not saved')
+  if (trouble(draft) && trouble(writer)) {
+    return { text: what(draft) === what(writer) ? `Draft and writer’s brief ${what(draft)}` : `Draft ${what(draft)}. Writer’s brief ${what(writer)}`, alarm: true }
+  }
   if (trouble(draft)) return { text: saveText[draft], alarm: true }
   if (writer === 'conflict') return { text: 'Writer’s brief changed somewhere else', alarm: true }
   if (writer === 'failed') return { text: 'Writer’s brief not saved. Trying again…', alarm: true }
@@ -50,7 +56,43 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
       saver.dispose()
     }
   }, [saver])
-  return { state, changed: saver.changed, saveNow: saver.saveNow }
+  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, pending: () => saver.pending }
+}
+
+const frozen = new PluginKey('frozen')
+
+/**
+ * A copy changed somewhere else stops taking changes, from typing or from any tool, rather than
+ * show something that will never be saved. Reported without a change: it has nothing more to save.
+ */
+function freeze(editor: Editor) {
+  editor.setEditable(false, false)
+  if (!editor.state.plugins.some((p) => p.spec.key === frozen)) editor.registerPlugin(new Plugin({ key: frozen, filterTransaction: (tr) => !tr.docChanged }))
+}
+
+/**
+ * Moving to another screen inside the app closes this one, and anything unsaved goes with it.
+ * What is waiting is sent first; if any of it is not kept, the person is asked before leaving.
+ */
+function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean }[]) {
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && savers.some((s) => s.pending()))
+  const leaving = blocker.state === 'blocked'
+  const answer = useRef(blocker)
+  answer.current = blocker
+  useEffect(() => {
+    if (!leaving) return
+    let gone = false
+    void (async () => {
+      await Promise.all(savers.map((s) => s.settle()))
+      if (gone) return
+      const lost = savers.some((s) => s.pending())
+      if (!lost || window.confirm('Some changes here are not saved and will be lost if you leave. Leave anyway?')) answer.current.proceed?.()
+      else answer.current.reset?.()
+    })()
+    return () => { gone = true }
+    // The savers are the same for the life of the screen; only a new attempt to leave asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving])
 }
 
 /** The writer's brief as the screen has it: the saved copy, whether this person may change it, and how to save it. */
@@ -160,15 +202,14 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     editor?.chain().insertContentAt(editor.state.doc.content.size, { type: 'heading', attrs: { level }, content: [{ type: 'text', text }] }).run()
   }, [editor])
 
-  // Read only without reporting a change: a stale copy has nothing more to save.
   useEffect(() => {
-    if (conflict) editor?.setEditable(false, false)
+    if (conflict && editor) freeze(editor)
   }, [conflict, editor])
-  // Same for the writer's brief: a stale copy stops taking changes rather than overwrite newer ones.
   const writerConflict = writerSave.state === 'conflict'
   useEffect(() => {
-    if (writerConflict) writer?.setEditable(false, false)
+    if (writerConflict && writer) freeze(writer)
   }, [writerConflict, writer])
+  useSaveBeforeLeaving([autosave, writerSave])
 
   // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
   const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])

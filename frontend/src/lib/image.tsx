@@ -3,7 +3,7 @@
 import Image, { type ImageOptions } from '@tiptap/extension-image'
 import { mergeAttributes, type Editor } from '@tiptap/core'
 import { ReactNodeViewRenderer } from '@tiptap/react'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { ImageView } from '@/components/ImageView'
 
@@ -39,6 +39,9 @@ function place(attrs: ImageAttrs, block: boolean): Record<string, string> {
 
 const uploading = new PluginKey<DecorationSet>('imageUploads')
 type Change = { add?: { id: object; pos: number }; remove?: { id: object } }
+
+/** An upload arriving: its image going in where its placeholder was. */
+export const isUploadArriving = (tr: Transaction) => tr.getMeta(uploading) !== undefined
 
 const imagesIn = (data: DataTransfer | null) => [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'))
 

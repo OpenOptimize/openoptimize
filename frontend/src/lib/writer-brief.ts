@@ -5,6 +5,7 @@ import { Extension, type Editor, type JSONContent } from '@tiptap/react'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { SaveResult } from './autosave'
+import { isUploadArriving } from './image'
 
 /** A label such as "Brief", "Brief:" or "Writer's brief". Long text that happens to use the word is not one. */
 export function isBriefLabel(text: string): boolean {
@@ -64,30 +65,31 @@ function inserted(tr: Transaction): [number, number] {
 }
 
 const filled = (node: PMNode) => node.textContent.trim() !== ''
-/** A caption line, or the empty table some word processors leave where a caption was. */
-const goesWith = (node: PMNode) => (node.type.name === 'table' && !filled(node)) || (node.type.name === 'paragraph' && isBriefLabel(node.textContent))
+/** A caption line: the caption of a pasted table comes in as a line of its own above it. */
+const goesWith = (node: PMNode | undefined) => node?.type.name === 'paragraph' && isBriefLabel(node.textContent)
 
 /**
- * The brief table a paste just put in. It has to open the paste: only blank lines, captions and
- * empty tables may come before it, so an empty table captioned "Brief" never sends a later table,
- * such as a price list, instead. The captions right above it go with it.
+ * The brief table a paste just put in. It is the paste's first table, and nothing but blank lines
+ * and captions may come before it. An empty one offers nothing, so a table after it, such as a
+ * price list, is never sent instead. The captions right above it go with it.
  */
 function locate(tr: Transaction): Pending | null {
   const [start, end] = inserted(tr)
-  const before: { node: PMNode; at: number }[] = []
-  let table = null as number | null
-  let done = false
-  tr.doc.forEach((node, at) => {
-    if (done || at < start || at + node.nodeSize > end) return
-    if (node.type.name === 'table' && filled(node)) table = at
-    else if (goesWith(node) || (node.type.name === 'paragraph' && !filled(node))) before.push({ node, at })
-    else done = true
-    if (table !== null) done = true
-  })
-  if (table === null) return null
+  const pasted: { node: PMNode; at: number }[] = []
+  tr.doc.forEach((node, at) => { if (at >= start && at + node.nodeSize <= end) pasted.push({ node, at }) })
+  const i = pasted.findIndex(({ node }) => node.type.name === 'table' && filled(node))
+  if (i < 0) return null
+  for (let j = 0; j < i; j++) {
+    const { node } = pasted[j]!
+    // A caption comes wrapped in an empty table, which the table plugin tidies away after the paste.
+    const wrapper = node.type.name === 'table' && !filled(node) && goesWith(pasted[j + 1]?.node)
+    const blank = node.type.name === 'paragraph' && !filled(node)
+    if (!wrapper && !blank && !goesWith(node)) return null
+  }
+  const before = pasted.slice(0, i)
   const captions: number[] = []
   for (let j = before.length - 1; j >= 0 && goesWith(before[j]!.node); j--) captions.unshift(before[j]!.at)
-  return { captions, table }
+  return { captions, table: pasted[i]!.at }
 }
 
 /**
@@ -98,7 +100,6 @@ function locate(tr: Transaction): Pending | null {
 function follow(tr: Transaction, value: Pending): Pending | null {
   const table = tr.mapping.mapResult(value.table, 1)
   if (table.deleted || tr.doc.nodeAt(table.pos)?.type.name !== 'table') return null
-  // The table plugin tidies away the empty table a caption leaves behind; the caption still goes.
   const kept = value.captions.map((at) => tr.mapping.mapResult(at, 1)).filter((r) => !r.deleted).map((r) => r.pos)
   const captions: number[] = []
   let next = table.pos
@@ -184,11 +185,13 @@ export async function moveBriefTable(draft: Editor, writer: Editor, saveNow: (do
   const content = moving.toJSON() as JSONContent[]
   const written = writer.state.doc
   const next = withContent(writer.getJSON(), content)
-  // Nothing changes either document while the save is on its way: not typing, and not a command
-  // such as Replace All or adding a link, which would otherwise be lost when the save lands.
-  // Taking the lock off leaves each editor as editable as it was told to be meanwhile.
+  // Nothing the person does changes either document while the save is on its way: not typing,
+  // and not a command such as Replace All or adding a link, which would otherwise be lost when the
+  // save lands. An image that finishes uploading still goes in. The editors stay editable as far as
+  // anything else can tell: the screen copies what an editor reports into its settings as it
+  // redraws, and a lock that reported read only would stay read only once taken off.
   const lock = new PluginKey('moveLock')
-  const locked = new Plugin({ key: lock, filterTransaction: (tr) => !tr.docChanged, props: { editable: () => false } })
+  const locked = new Plugin({ key: lock, filterTransaction: (tr) => !tr.docChanged || isUploadArriving(tr) })
   draft.registerPlugin(locked)
   writer.registerPlugin(locked)
   let result: SaveResult = { ok: false, status: 0 }
