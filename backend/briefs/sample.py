@@ -281,6 +281,29 @@ DOC = {
 }
 
 
+def _bullets(*items: str) -> dict:
+    return {
+        "type": "bulletList",
+        "content": [{"type": "listItem", "content": [_paragraph(i)]} for i in items],
+    }
+
+
+# What an editor would tell the writer. It sits beside the draft and is never scored.
+WRITER_BRIEF = {
+    "type": "doc",
+    "content": [
+        _paragraph("Audience: home owners doing the job themselves for the first time."),
+        _paragraph("Angle: safety first, then speed. Keep it practical and plain."),
+        _bullets(
+            "Cover ladder safety before any cleaning steps.",
+            "Explain how often to clean, by season.",
+            "Link to our gutter guard guide.",
+        ),
+        _paragraph("Due Friday. Around 1,500 words."),
+    ],
+}
+
+
 def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool]:
     """Add the sample brief to a workspace. Returns it and whether it was made just now."""
     existing = Brief.objects.in_workspace(workspace).filter(keyword=KEYWORD, title=TITLE).first()
@@ -300,6 +323,7 @@ def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool
             status=Brief.Status.READY,
             data=data,
             builder=data.get("builder", ""),
+            writer_brief=WRITER_BRIEF,
             created_by=user,
         )
         Draft.objects.create(
