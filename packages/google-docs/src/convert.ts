@@ -170,10 +170,14 @@ export function snapshotFingerprint(snapshot: DocSnapshot): string {
 
 const EMPTY_BLOCKS = new Set(['doc', 'paragraph', 'heading', 'hardBreak'])
 
-/** Whether a saved draft has anything a writer would lose if it were replaced. */
+/**
+ * Whether a saved draft has anything a writer would lose if it were replaced. Blank paragraphs and
+ * headings are nothing; any other structure, such as a table or list with empty cells, is a
+ * template someone made, so it counts even with no text in it.
+ */
 export function draftHasContent(node: TiptapNode | null | undefined): boolean {
   if (!node) return false
   if (node.type === 'text') return Boolean(node.text?.trim())
-  if (node.content?.length) return node.content.some(draftHasContent)
-  return !EMPTY_BLOCKS.has(node.type)
+  if (!EMPTY_BLOCKS.has(node.type)) return true
+  return node.content?.some(draftHasContent) ?? false
 }

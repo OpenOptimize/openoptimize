@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
+import { HOST_VERSION } from '../src/host'
 
 type RememberDraftRevision = (docId: string, url: string, revision: number, afterSave: boolean) => number | null
 
@@ -24,7 +25,11 @@ function loadCodeGs(docId = 'doc-1') {
     },
   })
   runInContext(readFileSync(path.join(import.meta.dirname, '../appsscript/Code.gs'), 'utf8'), context)
-  return { remember: context.rememberDraftRevision as RememberDraftRevision, properties }
+  return {
+    remember: context.rememberDraftRevision as RememberDraftRevision,
+    hostVersion: context.hostVersion as (() => number) | undefined,
+    properties,
+  }
 }
 
 describe('Code.gs rememberDraftRevision', () => {
@@ -44,8 +49,22 @@ describe('Code.gs rememberDraftRevision', () => {
     expect(remember('doc-1', url, 5, true)).toBe(5)
   })
 
+  it('does not trust a revision an older release recorded on connect', () => {
+    // Releases before host version 2 stored the brief's revision on connect, not only on save.
+    const { remember, properties } = loadCodeGs()
+    const digest = Buffer.from(url).toString('base64url')
+    properties.set(`oo.revision.doc-1.${digest}`, '4')
+    expect(remember('doc-1', url, 4, false)).toBeNull()
+  })
+
   it('refuses when the active Doc is a different one', () => {
     const { remember } = loadCodeGs('doc-2')
     expect(() => remember('doc-1', url, 1, true)).toThrow('The active Google Doc changed.')
+  })
+})
+
+describe('Code.gs hostVersion', () => {
+  it('matches the sidebar it ships with', () => {
+    expect(loadCodeGs().hostVersion?.()).toBe(HOST_VERSION)
   })
 })

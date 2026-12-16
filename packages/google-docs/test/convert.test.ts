@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { blocksFromDoc, score } from '@openoptimize/scorer'
 import { brief } from '../../scorer/test/fixture'
-import { snapshotToDoc } from '../src/convert'
+import { draftHasContent, snapshotToDoc } from '../src/convert'
 import type { DocSnapshot } from '../src/types'
 
 describe('snapshotToDoc', () => {
@@ -81,5 +81,24 @@ describe('snapshotToDoc', () => {
   it('returns an empty paragraph when the document has no elements', () => {
     const doc = snapshotToDoc({ docId: 'empty', title: 'Empty', elements: [], imageCount: 0 })
     expect(doc).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] })
+  })
+})
+
+describe('draftHasContent', () => {
+  const cell = (type: string) => ({ type, content: [{ type: 'paragraph' }] })
+
+  it('treats a doc of empty paragraphs and headings as empty', () => {
+    expect(draftHasContent({ type: 'doc', content: [{ type: 'paragraph' }, { type: 'heading', attrs: { level: 2 } }] })).toBe(false)
+    expect(draftHasContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '  ' }] }] })).toBe(false)
+  })
+
+  it('counts a table template with empty cells as content', () => {
+    const table = { type: 'table', content: [{ type: 'tableRow', content: [cell('tableHeader'), cell('tableCell')] }] }
+    expect(draftHasContent({ type: 'doc', content: [table] })).toBe(true)
+  })
+
+  it('counts a list of empty items as content', () => {
+    const list = { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }
+    expect(draftHasContent({ type: 'doc', content: [list] })).toBe(true)
   })
 })

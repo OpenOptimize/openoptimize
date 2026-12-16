@@ -42,8 +42,8 @@ Then attach them to a Google Doc:
 6. Choose **Extensions → OpenOptimize → Open brief sidebar**.
 
 When you update the sidebar, replace `Code.gs`, `appsscript.json` and
-`sidebar` together, from the same build. A new sidebar with an old `Code.gs`
-shows an error when it connects.
+`sidebar` together, from the same build. The sidebar checks that `Code.gs`
+comes from the same release and shows an error if not.
 
 The first time you run the script in a document, Google shows an unverified app
 prompt for that script. Choose **Advanced → Go to…** and allow access. If the
