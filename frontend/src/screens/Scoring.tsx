@@ -61,9 +61,9 @@ export function Scoring() {
       <Head title="Scoring" sub="Every score in OpenOptimize is worked out the same way. This is the whole recipe.">
         <a className="btn" href={DOCS} target="_blank" rel="noreferrer">Read the full method</a>
       </Head>
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] gap-8 overflow-y-auto px-6 pb-10">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] gap-8 overflow-y-auto px-6 pb-10 max-lg:grid-cols-1 max-lg:gap-6 max-sm:px-4 max-sm:pb-8">
         <div className="min-w-0 max-w-[720px]">
-          <div className="flex items-baseline justify-between">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-semibold">What makes up a score</h2>
             <span className="tag h-[22px]! px-2! text-[11.5px]!" data-status={total === 100 ? 'ok' : 'over'}>{total === 100 ? 'Adds up to 100' : `Adds up to ${total}, needs 100`}</span>
           </div>
@@ -72,35 +72,37 @@ export function Scoring() {
           </div>
           <div className="box mt-4 divide-y">
             {parts.map((p) => (
-              <div key={p.id} className="flex items-center gap-4 px-4 py-3.5">
+              <div key={p.id} className="flex items-center gap-4 px-4 py-3.5 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-2 max-sm:px-3.5">
                 <i className="size-2.5 flex-none rounded-full bg-foreground" style={{ opacity: p.shade }} />
-                <div className="min-w-0 flex-1"><div className="font-medium">{p.name}</div><p className="text-muted-foreground">{p.text}</p></div>
-                <Stepper value={w[p.id]} onChange={(v) => setW((x) => ({ ...x, [p.id]: v }))} />
+                <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-22px)]"><div className="font-medium">{p.name}</div><p className="text-muted-foreground">{p.text}</p></div>
+                <div className="max-sm:ml-[22px]"><Stepper value={w[p.id]} onChange={(v) => setW((x) => ({ ...x, [p.id]: v }))} /></div>
               </div>
             ))}
           </div>
-          <p className="mt-2.5 flex items-center gap-3 text-[12.5px] text-muted-foreground">
+          <p className="mt-2.5 flex flex-wrap items-center gap-3 text-[12.5px] text-muted-foreground">
             Changing a weight here recalculates the worked example only. New briefs use 65, 10 and 25; briefs built before version 0.6 keep 70, 20 and 10.
             {changed && <button className="btn ml-auto h-7!" onClick={() => setW(defaults)}>Reset</button>}
           </p>
 
           <h2 className="mt-8 font-semibold">How one term earns coverage</h2>
-          <div className="box mt-3 px-4 py-3.5">
+          <div className="box mt-3 px-4 py-3.5 max-sm:px-3.5">
             <p className="text-muted-foreground">Credit rises quickly with the first uses and is full once the draft reaches the bottom of the term's range. For a term whose range starts at {sample}:</p>
-            <table className="mt-3 w-full tabular-nums">
-              <thead><tr className="text-left text-[12.5px] text-muted-foreground"><th className="font-normal">Uses in the draft</th>{Array.from({ length: sample + 1 }, (_, n) => <th key={n} className="w-14 text-right font-normal">{n}</th>)}</tr></thead>
-              <tbody><tr className="h-8"><td>Credit</td>{Array.from({ length: sample + 1 }, (_, n) => <td key={n} className="text-right font-semibold">{Math.round(credit(n, sample) * 100)}%</td>)}</tr></tbody>
-            </table>
-            <p className="mt-2 font-mono text-[12px] text-muted-foreground">credit = (uses ÷ (uses + {K})) ÷ (min ÷ (min + {K})), capped at 1</p>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full tabular-nums">
+                <thead><tr className="text-left text-[12.5px] text-muted-foreground"><th className="pr-2 font-normal">Uses in the draft</th>{Array.from({ length: sample + 1 }, (_, n) => <th key={n} className="w-14 min-w-10 text-right font-normal">{n}</th>)}</tr></thead>
+                <tbody><tr className="h-8"><td className="pr-2">Credit</td>{Array.from({ length: sample + 1 }, (_, n) => <td key={n} className="text-right font-semibold">{Math.round(credit(n, sample) * 100)}%</td>)}</tr></tbody>
+              </table>
+            </div>
+            <p className="mt-2 break-words font-mono text-[12px] text-muted-foreground">credit = (uses ÷ (uses + {K})) ÷ (min ÷ (min + {K})), capped at 1</p>
           </div>
 
           <h2 className="mt-8 font-semibold">The rest of the recipe</h2>
           <div className="box mt-3 divide-y">
             {facts.map(([name, text]) => (
-              <div key={name} className="px-4 py-3.5"><div className="font-medium">{name}</div><p className="text-muted-foreground">{text}</p></div>
+              <div key={name} className="px-4 py-3.5 max-sm:px-3.5"><div className="font-medium">{name}</div><p className="text-muted-foreground">{text}</p></div>
             ))}
-            <div className="flex items-center gap-4 px-4 py-3.5">
-              <div className="min-w-0 flex-1"><div className="font-medium">Versions</div><p className="text-muted-foreground">A change to term selection or scoring always changes one of these, so an old score can be traced to the rules that made it.</p></div>
+            <div className="flex items-center gap-4 px-4 py-3.5 max-sm:flex-wrap max-sm:gap-2 max-sm:px-3.5">
+              <div className="min-w-0 flex-1 max-sm:basis-full"><div className="font-medium">Versions</div><p className="text-muted-foreground">A change to term selection or scoring always changes one of these, so an old score can be traced to the rules that made it.</p></div>
               <span className="tag">Builder <b>{meta?.builder ?? '…'}</b></span>
               <span className="tag">Scorer <b>{meta?.scorer ?? '…'}</b></span>
             </div>
@@ -108,7 +110,7 @@ export function Scoring() {
         </div>
 
         <aside className="min-w-0">
-          <div className="sticky top-0 rounded-xl bg-muted p-5">
+          <div className="sticky top-0 rounded-xl bg-muted p-5 max-lg:static max-sm:p-4">
             <h2 className="font-semibold">Worked example</h2>
             {ready.length === 0 ? <p className="mt-1 text-muted-foreground">Build a brief and its draft is worked through here.</p> : (
               <>
@@ -124,14 +126,14 @@ export function Scoring() {
                     {lines.map((l) => (
                       <tr key={l.id} className="h-9">
                         <td>{l.name}</td>
-                        <td className="text-right text-muted-foreground">{Math.round(l.share * 100)}% of {w[l.id]}</td>
-                        <td className="w-16 text-right font-semibold">{l.points.toFixed(1)}</td>
+                        <td className="whitespace-nowrap text-right text-muted-foreground">{Math.round(l.share * 100)}% of {w[l.id]}</td>
+                        <td className="w-16 whitespace-nowrap text-right font-semibold">{l.points.toFixed(1)}</td>
                       </tr>
                     ))}
                     <tr className="h-12 border-t">
                       <td className="font-semibold">Score</td>
-                      <td className="text-right text-muted-foreground">target {example?.target ?? 80}</td>
-                      <td className="text-right text-[22px] font-bold tracking-[-0.03em]">{result ? result.score : '–'}</td>
+                      <td className="whitespace-nowrap text-right text-muted-foreground">target {example?.target ?? 80}</td>
+                      <td className="whitespace-nowrap text-right text-[22px] font-bold tracking-[-0.03em]">{result ? result.score : '–'}</td>
                     </tr>
                   </tbody>
                 </table>

@@ -170,7 +170,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   return (
     <div className="flex h-full gap-2">
       <div className="card page flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex h-12 flex-none items-center gap-2 border-b px-4">
+        <div className="flex h-12 flex-none items-center gap-2 border-b px-4 max-sm:gap-1.5 max-sm:px-3">
           <FileText className="size-4 flex-none text-muted-foreground" />
           {crumb}
           <span className="truncate font-medium">{keyword}</span>
@@ -203,7 +203,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
         </div>
         {finding && editor && <FindBar editor={editor} canReplace={canEdit && !conflict} onClose={() => setFinding(false)} />}
         {conflict && (
-          <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
+          <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             This draft was changed somewhere else, so this copy is now read only.
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => window.location.reload()}>Reload the latest</button>
           </div>
@@ -222,7 +222,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           </div>
         )}
         {imageError && (
-          <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
+          <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             {imageError}
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => setImageError(null)}>Dismiss</button>
           </div>

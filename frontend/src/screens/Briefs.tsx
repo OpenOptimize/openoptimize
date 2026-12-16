@@ -104,7 +104,7 @@ export function Briefs() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 px-6 pb-4 pt-5">
+      <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 px-6 pb-4 pt-5 max-sm:gap-y-2.5 max-sm:px-4 max-sm:pt-4">
         <h1 className="text-[20px] font-bold tracking-[-0.02em]">Briefs</h1>
         <div className="seg ml-2 whitespace-nowrap max-lg:order-last max-lg:ml-0 max-lg:max-w-full max-lg:overflow-x-auto">
           {states.map(([value, label]) => (
@@ -113,30 +113,30 @@ export function Briefs() {
             </button>
           ))}
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">
           <label className="flex items-center gap-2 text-muted-foreground">
             Sort
             <select aria-label="Sort by" value={sort} onChange={(e) => refine({ sort: e.target.value === 'updated' ? '' : e.target.value, dir: '' })} className="h-8 rounded-lg border bg-transparent px-2 text-foreground">
               {sorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <button aria-label={dir === 'asc' ? 'Ascending. Switch to descending' : 'Descending. Switch to ascending'} onClick={() => refine({ dir: dir === 'asc' ? 'desc' : 'asc' })} className="grid size-8 place-items-center rounded-lg border hover:bg-accent">
+          <button aria-label={dir === 'asc' ? 'Ascending. Switch to descending' : 'Descending. Switch to ascending'} onClick={() => refine({ dir: dir === 'asc' ? 'desc' : 'asc' })} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent">
             {dir === 'asc' ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
           </button>
-          <button onClick={() => navigate('/briefs/new')} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 font-medium hover:bg-accent"><Plus className="size-4" />New brief</button>
+          <button onClick={() => navigate('/briefs/new')} className="flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 font-medium hover:bg-accent max-sm:ml-auto"><Plus className="size-4" />New brief</button>
         </div>
       </div>
-      <dl className="mx-6 grid flex-none grid-cols-4 divide-x rounded-xl border max-sm:grid-cols-2">
-        {cards.map(([k, v]) => (
-          <div key={k} className="px-5 py-3.5">
+      <dl className="mx-6 grid flex-none grid-cols-4 divide-x rounded-xl border max-sm:mx-4 max-sm:grid-cols-2 max-sm:divide-x-0">
+        {cards.map(([k, v], i) => (
+          <div key={k} className={`px-5 py-3.5 max-sm:px-3.5 max-sm:py-2.5 ${i % 2 === 1 ? 'max-sm:border-l' : ''} ${i >= 2 ? 'max-sm:border-t' : ''}`}>
             <dt className="text-[12.5px] text-muted-foreground">{k}</dt>
             <dd className="mt-0.5 text-[24px] font-bold tracking-[-0.03em] tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>
-      {(error || problem) && <div className="mx-6 mt-3"><Notice tone="over">{error?.message ?? problem}</Notice></div>}
+      {(error || problem) && <div className="mx-6 mt-3 max-sm:mx-4"><Notice tone="over">{error?.message ?? problem}</Notice></div>}
       {/* The columns keep their widths and the list scrolls sideways, so a keyword is never squeezed to nothing. */}
-      <div className="mt-3 min-h-0 flex-1 overflow-auto px-3 pb-4">
+      <div tabIndex={0} role="region" aria-label="Briefs list" className="mt-3 min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         <div className="min-w-[936px]">
         <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
           <span className="flex-1">Keyword</span><span className="w-[120px]">Status</span><span className="w-[110px]">Writer</span><span className="w-[70px] text-right">Words</span><span className="w-[150px]">Score</span><span className="w-[104px] text-right">Updated</span><span className="w-[84px]" />
@@ -198,7 +198,7 @@ export function Briefs() {
                   )}
               </span>
               <span aria-hidden={!isRenaming} className="w-[104px] text-right text-muted-foreground">{updated}</span>
-              <span className="relative z-10 flex w-[84px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+              <span className="relative z-10 flex w-[84px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
                 <button aria-label={`Rename ${name}`} title="Rename" onClick={() => setRenaming(b.id)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="size-3.5" /></button>
                 {b.status === 'ready' && <button aria-label={`Duplicate ${name}`} title="Duplicate" onClick={() => setAction({ kind: 'duplicate', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Copy className="size-3.5" /></button>}
                 <button aria-label={`Delete ${name}`} title="Delete" onClick={() => setAction({ kind: 'delete', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Trash2 className="size-3.5" /></button>
@@ -219,7 +219,7 @@ export function Briefs() {
         )}
       </div>
       {data && data.total > data.page_size && (
-        <div className="flex flex-none items-center justify-between border-t px-6 py-2.5 text-[12.5px] text-muted-foreground">
+        <div className="flex flex-none flex-wrap items-center justify-between gap-2 border-t px-6 py-2.5 text-[12.5px] text-muted-foreground max-sm:px-4">
           <span className="tabular-nums">{(page - 1) * data.page_size + 1} to {Math.min(page * data.page_size, data.total)} of {data.total.toLocaleString('en-AU')}</span>
           <span className="flex items-center gap-1">
             <button aria-label="Previous page" disabled={page <= 1} onClick={() => change({ page: page - 1 > 1 ? String(page - 1) : '' })} className="grid size-7 place-items-center rounded-md hover:bg-accent disabled:opacity-40"><ChevronLeft className="size-4" /></button>
