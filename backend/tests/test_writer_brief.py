@@ -186,3 +186,23 @@ def test_another_workspace_cannot_read_or_write_the_writers_brief(owner):
     assert owner.get(f"/api/briefs/{theirs.id}").status_code == 404
     theirs.refresh_from_db()
     assert theirs.writer_brief == INSTRUCTIONS and theirs.writer_brief_revision == 0
+
+
+def test_a_link_never_reaches_a_brief_in_another_workspace():
+    # Links are made in their brief's workspace. A row that disagrees is treated as no link at all.
+    mine = Workspace.objects.create(organisation=Organisation.objects.create(name="Mine"), name="Mine")
+    other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
+    theirs = Brief.objects.create(workspace=other, keyword="theirs", country="AU", writer_brief=INSTRUCTIONS)
+    Draft.objects.create(workspace=other, brief=theirs)
+    link = ShareLink.objects.create(workspace=mine, brief=theirs, can_edit=True, can_edit_brief=True)
+
+    stranger = Client()
+    assert stranger.get(f"/api/shared/{link.token}").status_code == 404
+    put = stranger.put(
+        f"/api/shared/{link.token}/writer-brief",
+        data=json.dumps({"doc": EMPTY, "revision": 0}),
+        content_type="application/json",
+    )
+    assert put.status_code == 404
+    theirs.refresh_from_db()
+    assert theirs.writer_brief == INSTRUCTIONS

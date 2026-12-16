@@ -32,6 +32,11 @@ marks part of the draft as not scored.
 - **Pasting a brief table offers to move it.** When pasted content starts with
   a table whose caption or first cell says "Brief", a bar offers **Move to
   writer's brief** or **Keep in draft**. Nothing moves without the click.
+  Only the table that paste put in moves, with a caption line only if it came
+  in the same paste; undoing the paste withdraws the offer. The writer's brief
+  is saved with the table first, and the table leaves the draft only once that
+  save is kept. A refused save (changed elsewhere, too long, offline) leaves
+  the table in the draft, so the worst case is a copy in both, never a loss.
 - **Duplicate copies it.** Share links are still not copied (decision 0021).
 
 ## Consequences

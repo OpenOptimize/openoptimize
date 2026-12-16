@@ -7,17 +7,21 @@ import { Draft, EditLink, ToolButton, type Tool } from './Editor'
 // Open or folded away, remembered per browser like the rest of the look.
 const KEY = 'openoptimize.writer-brief'
 const watchers = new Set<() => void>()
+// Where the browser will not store anything, it is remembered here until the page closes.
+let fallback = true
 const readOpen = () => {
   try {
-    return localStorage.getItem(KEY) !== 'closed'
+    const stored = localStorage.getItem(KEY)
+    return stored === null ? fallback : stored !== 'closed'
   } catch {
-    return true
+    return fallback
   }
 }
 export function useWriterBriefOpen(): [boolean, (open: boolean) => void] {
   const open = useSyncExternalStore((tell) => { watchers.add(tell); return () => watchers.delete(tell) }, readOpen)
   const set = (next: boolean) => {
-    try { localStorage.setItem(KEY, next ? 'open' : 'closed') } catch { /* private windows can refuse; it still toggles for now */ }
+    fallback = next
+    try { localStorage.setItem(KEY, next ? 'open' : 'closed') } catch { /* private windows can refuse */ }
     for (const tell of watchers) tell()
   }
   return [open, set]

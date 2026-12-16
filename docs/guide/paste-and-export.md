@@ -28,6 +28,8 @@ If what you paste starts with a table whose first cell or caption says
 "Brief", OpenOptimize offers to move it to the
 [writer's brief](share.md#the-writers-brief), where it is not scored or
 exported. It stays in the draft unless you choose **Move to writer's brief**.
+If the writer's brief cannot be saved, the table stays in the draft and you
+are told why.
 
 Exports carry the draft only. The [writer's brief](share.md#the-writers-brief)
 is never in them.

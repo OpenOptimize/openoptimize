@@ -1,0 +1,112 @@
+// Saves a document a little after typing stops. A stale copy is told to reload instead of
+// overwriting newer work, and once stale it sends nothing more.
+import type { JSONContent } from '@tiptap/react'
+import { ApiError } from './api'
+
+export type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict'
+export type SaveResult = { ok: true } | { ok: false; status: number }
+export type Save = (doc: JSONContent, revision: number) => Promise<{ revision: number }>
+
+export const SAVE_AFTER = 1200
+export const RETRY_AFTER = 5000
+
+export class Autosave {
+  state: SaveState = 'saved'
+  save: Save
+  private revision: number
+  private latest: JSONContent | null = null
+  private dirty = false
+  private running: Promise<unknown> | null = null
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private onState: (state: SaveState) => void
+
+  constructor(revision: number, save: Save, onState: (state: SaveState) => void = () => {}) {
+    this.revision = revision
+    this.save = save
+    this.onState = onState
+  }
+
+  /** Something is still to be sent, or on its way. */
+  get pending(): boolean {
+    return this.dirty || this.running !== null
+  }
+
+  changed = (doc: JSONContent) => {
+    if (this.state === 'conflict') return
+    this.latest = doc
+    this.dirty = true
+    this.set('unsaved')
+    this.later(SAVE_AFTER)
+  }
+
+  flush = async () => {
+    if (this.running || !this.dirty || !this.latest || this.state === 'conflict') return
+    this.dirty = false
+    const result = await this.send(this.latest)
+    if (result.ok) {
+      if (this.dirty) void this.flush()
+      else this.set('saved')
+    } else if (result.status !== 409) {
+      this.dirty = true
+      this.set('failed')
+      this.later(RETRY_AFTER)
+    }
+  }
+
+  /** Sends this document now, after any save under way, and says whether it was kept. Nothing is retried. */
+  saveNow = async (doc: JSONContent): Promise<SaveResult> => {
+    clearTimeout(this.timer)
+    while (this.running) await this.running
+    if (this.state === 'conflict') return { ok: false, status: 409 }
+    const result = await this.send(doc)
+    if (result.ok) {
+      this.latest = doc
+      this.dirty = false
+      this.set('saved')
+    } else if (result.status !== 409) {
+      // Earlier changes that were waiting still go; this document does not.
+      if (this.dirty) {
+        this.set('failed')
+        this.later(RETRY_AFTER)
+      } else this.set('saved')
+    }
+    return result
+  }
+
+  /** Leaving the screen: send what is unsaved now rather than lose it. */
+  dispose = () => {
+    clearTimeout(this.timer)
+    void this.flush()
+  }
+
+  private async send(doc: JSONContent): Promise<SaveResult> {
+    this.set('saving')
+    const run = (async (): Promise<SaveResult> => {
+      try {
+        this.revision = (await this.save(doc, this.revision)).revision
+        return { ok: true }
+      } catch (e) {
+        const status = e instanceof ApiError ? e.status : 0
+        if (status === 409) this.set('conflict')
+        return { ok: false, status }
+      }
+    })()
+    this.running = run
+    try {
+      return await run
+    } finally {
+      this.running = null
+    }
+  }
+
+  private later(ms: number) {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => void this.flush(), ms)
+  }
+
+  private set(state: SaveState) {
+    if (this.state === state) return
+    this.state = state
+    this.onState(state)
+  }
+}

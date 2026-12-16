@@ -12,8 +12,7 @@ import { Find } from '@/lib/find'
 import { TermMarks } from '@/lib/terms'
 import { linkAddress } from '@/lib/link'
 import { cleanPaste } from '@/lib/paste'
-import { startsWithBriefTable } from '@/lib/writer-brief'
-import type { Node as PMNode } from '@tiptap/pm/model'
+import { BriefPaste } from '@/lib/writer-brief'
 import { cn } from '@/lib/utils'
 
 const isEmpty = (doc: JSONContent) => !doc.content?.length || (doc.content.length === 1 && !doc.content[0]!.content?.length)
@@ -21,7 +20,7 @@ const isEmpty = (doc: JSONContent) => !doc.content?.length || (doc.content.lengt
 /** A new draft opens on an empty title, so the first thing typed is the H1. */
 const starting = (doc: JSONContent): JSONContent => (isEmpty(doc) ? { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 } }] } : doc)
 
-export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void; onFind?: () => void; uploads?: Uploads | null; onBriefTable?: (pasted: PMNode | null) => void }) {
+export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void; onFind?: () => void; uploads?: Uploads | null; onBriefTable?: (on: boolean) => void }) {
   // The editor is made once; the latest handler is read when the shortcut is pressed.
   const onFind = useRef(opts.onFind)
   onFind.current = opts.onFind
@@ -35,6 +34,8 @@ export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: 
       Find.configure({ onOpen: () => onFind.current?.() }),
       TermMarks,
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Start writing…') }),
+      // A pasted brief table goes in like anything else. The person is then offered one click to move it out.
+      BriefPaste.configure({ onPending: (on) => onBriefTable.current?.(on) }),
     ],
     content: starting(opts.doc),
     editable: opts.editable,
@@ -42,16 +43,6 @@ export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: 
     editorProps: {
       attributes: { class: 'prose-draft', spellcheck: 'true', 'aria-label': 'Draft' },
       transformPastedHTML: cleanPaste,
-      // A pasted brief table goes in like anything else. The person is then offered one click to move it out.
-      handlePaste: (_view, event, slice) => {
-        if (onBriefTable.current && startsWithBriefTable(event.clipboardData?.getData('text/html') ?? '')) {
-          // A caption splits the table as it is read: an empty table, the caption as a line, then the real one.
-          let table: PMNode | null = null
-          slice.content.forEach((node) => { if (!table && node.type.name === 'table' && node.textContent.trim()) table = node })
-          onBriefTable.current(table)
-        }
-        return false
-      },
     },
   })
 }

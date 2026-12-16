@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Brief } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
-import { ApiError } from '@/lib/api'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
 import { download, draftExports, fileName } from '@/lib/export'
@@ -11,8 +10,8 @@ import { useLook } from '@/lib/look'
 import { useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
 import type { DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
-import { moveBriefTable } from '@/lib/writer-brief'
-import type { Node as PMNode } from '@tiptap/pm/model'
+import { Autosave, type Save, type SaveState } from '@/lib/autosave'
+import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
@@ -20,69 +19,26 @@ import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
-type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict'
 const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
-const SAVE_AFTER = 1200
-const RETRY_AFTER = 5000
 
 /** Saves a little after typing stops. A stale tab is told to reload instead of overwriting newer work. */
-function useAutosave(initialRevision: number, save: (doc: JSONContent, revision: number) => Promise<{ revision: number }>) {
+function useAutosave(initialRevision: number, save: Save) {
   const [state, setState] = useState<SaveState>('saved')
-  const revision = useRef(initialRevision)
-  const latest = useRef<JSONContent | null>(null)
-  const dirty = useRef(false)
-  const running = useRef(false)
-  const timer = useRef<number | undefined>(undefined)
-  const saveRef = useRef(save)
-  saveRef.current = save
-
-  const flush = useCallback(async () => {
-    if (running.current || !dirty.current || !latest.current) return
-    running.current = true
-    dirty.current = false
-    setState('saving')
-    try {
-      const saved = await saveRef.current(latest.current, revision.current)
-      revision.current = saved.revision
-      running.current = false
-      if (dirty.current) void flush()
-      else setState('saved')
-    } catch (e) {
-      running.current = false
-      if (e instanceof ApiError && e.status === 409) {
-        setState('conflict')
-        return
-      }
-      dirty.current = true
-      setState('failed')
-      timer.current = window.setTimeout(() => void flush(), RETRY_AFTER)
-    }
-  }, [])
-
-  const changed = useCallback((doc: JSONContent) => {
-    latest.current = doc
-    dirty.current = true
-    setState((s) => (s === 'conflict' ? s : 'unsaved'))
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => void flush(), SAVE_AFTER)
-  }, [flush])
-
+  const [saver] = useState(() => new Autosave(initialRevision, save, setState))
+  saver.save = save
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (dirty.current || running.current) e.preventDefault() }
+    const warn = (e: BeforeUnloadEvent) => { if (saver.pending) e.preventDefault() }
     window.addEventListener('beforeunload', warn)
     return () => {
       window.removeEventListener('beforeunload', warn)
-      window.clearTimeout(timer.current)
-      // Leaving the screen: send what is unsaved now rather than lose it.
-      void flush()
+      saver.dispose()
     }
-  }, [flush])
-
-  return { state, changed }
+  }, [saver])
+  return { state, changed: saver.changed, saveNow: saver.saveNow }
 }
 
 /** The writer's brief as the screen has it: the saved copy, whether this person may change it, and how to save it. */
-export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: (doc: JSONContent, revision: number) => Promise<{ revision: number }> }
+export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Save }
 
 const noSave = async () => ({ revision: 0 })
 
@@ -156,16 +112,24 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const writer = useWriterBriefEditor({ doc: writerBrief?.doc ?? { type: 'doc', content: [{ type: 'paragraph' }] }, editable: canEditBrief, onChange: writerChanged })
   const [, setWriterOpen] = useWriterBriefOpen()
   // A table headed "Brief" was just pasted into the draft: it stays there until the person says to move it.
-  const [briefTable, setBriefTable] = useState<{ pasted: PMNode | null } | null>(null)
-  const onBriefTable = useMemo(() => (canEdit && canEditBrief ? (pasted: PMNode | null) => setBriefTable({ pasted }) : undefined), [canEdit, canEditBrief])
+  const [briefTable, setBriefTable] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [moveError, setMoveError] = useState<string | null>(null)
+  const onBriefTable = useCallback((on: boolean) => { setBriefTable(on); if (!on) setMoveError(null) }, [])
   const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads, onBriefTable })
-  const moveTable = () => {
-    // A writer's brief changed somewhere else is read only here, so nothing is moved into it.
-    if (editor && writer?.isEditable && briefTable && moveBriefTable(editor, writer, briefTable.pasted)) {
+  const moveTable = async () => {
+    if (!editor || !writer || moving) return
+    setMoving(true)
+    setMoveError(null)
+    // The writer's brief is saved with the table before the table leaves the draft.
+    const result = await moveBriefTable(editor, writer, writerSave.saveNow)
+    setMoving(false)
+    if (result?.ok) {
       setWriterOpen(true)
       show(true)
+    } else if (result && result.status !== 409) {
+      setMoveError(result.status === 413 ? 'The writer’s brief would be too long with this table, so it is still in the draft.' : 'The table could not be moved, so it is still in the draft. Try again.')
     }
-    setBriefTable(null)
   }
   const result = useScore(brief, doc)
   const conflict = autosave.state === 'conflict'
@@ -174,13 +138,15 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     editor?.chain().insertContentAt(editor.state.doc.content.size, { type: 'heading', attrs: { level }, content: [{ type: 'text', text }] }).run()
   }, [editor])
 
+  // Read only without reporting a change: a stale copy has nothing more to save.
   useEffect(() => {
-    if (conflict) editor?.setEditable(false)
+    if (conflict) editor?.setEditable(false, false)
   }, [conflict, editor])
   // Same for the writer's brief: a stale copy stops taking changes rather than overwrite newer ones.
+  const writerConflict = writerSave.state === 'conflict'
   useEffect(() => {
-    if (writerSave.state === 'conflict') writer?.setEditable(false)
-  }, [writerSave.state, writer])
+    if (writerConflict) writer?.setEditable(false, false)
+  }, [writerConflict, writer])
 
   // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
   const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])
@@ -236,13 +202,16 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => window.location.reload()}>Reload the latest</button>
           </div>
         )}
-        {briefTable && !conflict && (
+        {briefTable && canEdit && canEditBrief && !conflict && !writerConflict && (
           <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 bg-muted px-4 py-2.5" role="status">
             {/* On a phone the question takes a line of its own and the buttons sit under it. */}
-            <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">This paste starts with a brief table. Move it to the writer’s brief, where it is not scored or exported?</span>
+            <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+              This paste starts with a brief table. Move it to the writer’s brief, where it is not scored or exported?
+              {moveError && <span className="mt-1 block text-over" role="alert">{moveError}</span>}
+            </span>
             <span className="ml-auto flex flex-none gap-2">
-              <button className="btn bg-(--page-bg)" onClick={() => setBriefTable(null)}>Keep in draft</button>
-              <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={moveTable}>Move to writer’s brief</button>
+              <button className="btn bg-(--page-bg)" disabled={moving} onClick={() => editor && keepBriefTable(editor)}>Keep in draft</button>
+              <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60" disabled={moving} onClick={() => void moveTable()}>{moving ? 'Moving…' : 'Move to writer’s brief'}</button>
             </span>
           </div>
         )}

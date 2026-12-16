@@ -749,7 +749,8 @@ def _link(token: str) -> ShareLink:
     """A share link is its own proof of access, to one brief, until it is revoked."""
     link = (
         ShareLink.objects.select_related("brief", "brief__draft", "workspace")
-        .filter(token=token, revoked__isnull=True)
+        # A link and its brief share a workspace. A row that disagrees opens nothing.
+        .filter(token=token, revoked__isnull=True, brief__workspace=F("workspace"))
         .first()
     )
     if link is None:
