@@ -1,23 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { blocksFromDoc, score, type Result } from '@openoptimize/scorer'
-import { ArrowLeft, Moon, RefreshCw, Sun, Unlink } from 'lucide-react'
+import { blocksFromDoc, score } from '@openoptimize/scorer'
+import { ArrowLeft, ExternalLink, Moon, RefreshCw, Sun, Unlink } from 'lucide-react'
 import { AddonApiError, fetchSharedBrief, syncSharedDraft } from './api'
-import { snapshotFingerprint, snapshotToDoc } from './convert'
-import { OutlinePanel, ScoreEvidence, TermEvidence } from './Evidence'
-import { LOOP_SMALL, pct, pts, rangeText, termHint, tierLabel, tiers, type ScoredTerm } from './format'
+import { draftHasContent, snapshotFingerprint, snapshotToDoc } from './convert'
+import { OutlinePanel, ScoreEvidence, ServerDraftPanel, TermEvidence } from './Evidence'
+import { LOOP_SMALL, pct, pts, rangeText, shortDateTime, termHint, tierLabel, tiers, type ScoredTerm } from './format'
 import { createHostBridge, getPreviewText, PREVIEW_CHANGE_EVENT, setPreviewText } from './host'
 import { outlineOf } from './outline'
 import { parseShareLink, type ParsedShareLink } from './share-link'
-import type { DocSnapshot, HostBridge, SharedBriefResponse } from './types'
+import type { DocSnapshot, DraftSnapshot, HostBridge, SharedBriefResponse } from './types'
 
 const POLL_MS = 2500
+
+type ConflictState = {
+  serverDraft: DraftSnapshot | null
+  fetchError?: string
+  // This Doc has never synced with the link, and the brief already has a draft.
+  firstConnection?: boolean
+}
+
+type Connection = {
+  link: ParsedShareLink
+  docId: string | null
+  syncedRevision: number
+  latestRevision: number
+  saving: boolean
+}
 
 type SyncState =
   | { kind: 'idle' }
   | { kind: 'saving' }
   | { kind: 'saved'; score: number | null; imagesLeft: number }
-  | { kind: 'conflict'; message: string }
   | { kind: 'error'; message: string }
+
+function readFailureMessage(err: unknown): string {
+  const detail = err instanceof Error && err.message.trim() ? ` (${err.message.trim()})` : ''
+  return `Could not read this Google Doc${detail}, so nothing was saved. Try again.`
+}
 
 function BrandMark() {
   return (
@@ -37,71 +56,124 @@ export function Sidebar({ host }: { host: HostBridge }) {
   const [booting, setBooting] = useState(true)
   const [loadingBrief, setLoadingBrief] = useState(false)
   const [briefResponse, setBriefResponse] = useState<SharedBriefResponse | null>(null)
-  const [revision, setRevision] = useState(0)
+  const [conflict, setConflict] = useState<ConflictState | null>(null)
   const [snapshot, setSnapshot] = useState<DocSnapshot | null>(null)
-  const [result, setResult] = useState<Result | null>(null)
   const [openView, setOpenView] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'todo'>('all')
   const [syncState, setSyncState] = useState<SyncState>({ kind: 'idle' })
 
+  const activeConnection = useRef<Connection | null>(null)
   const lastFingerprint = useRef('')
+  const readSeq = useRef(0)
+  const appliedReadSeq = useRef(0)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
-  const scoreSnapshot = useCallback(
-    (snap: DocSnapshot, currentBrief: SharedBriefResponse | null) => {
-      setSnapshot(snap)
-      if (currentBrief?.status === 'ready' && currentBrief.data) {
-        const doc = snapshotToDoc(snap, { includeImages: true })
-        setResult(score(currentBrief.data, blocksFromDoc(doc)))
-      } else {
-        setResult(null)
+  const readDocument = useCallback(async (connection: Connection) => {
+    const seq = ++readSeq.current
+    const snap = await host.readDocument()
+    if (snap.docId !== connection.docId) throw new Error('The active Google Doc changed.')
+    if (activeConnection.current === connection && seq > appliedReadSeq.current) {
+      appliedReadSeq.current = seq
+      const fingerprint = snapshotFingerprint(snap)
+      if (fingerprint !== lastFingerprint.current) {
+        lastFingerprint.current = fingerprint
+        setSnapshot(snap)
       }
-    },
-    [],
-  )
+    }
+    return snap
+  }, [host])
 
-  const refreshDoc = useCallback(
-    async (force = false) => {
-      try {
-        const snap = await host.readDocument()
-        const fp = snapshotFingerprint(snap)
-        if (!force && fp === lastFingerprint.current) return
-        lastFingerprint.current = fp
-        scoreSnapshot(snap, briefResponse)
-      } catch {
-        // Keep the last score if a background read of the active document fails.
-      }
-    },
-    [briefResponse, host, scoreSnapshot],
-  )
+  const refreshDoc = useCallback(async () => {
+    const connection = activeConnection.current
+    if (!connection) return
+    try {
+      await readDocument(connection)
+    } catch {
+      // Keep the last score if a background read of the active document fails.
+    }
+  }, [readDocument])
 
   const connectWithLink = useCallback(
-    async (parsed: ParsedShareLink, persist: boolean) => {
+    async (link: ParsedShareLink, persist: boolean) => {
+      const connection: Connection = { link, docId: null, syncedRevision: 0, latestRevision: 0, saving: false }
+      activeConnection.current = connection
       setLoadingBrief(true)
       setLinkError('')
-      setSyncState({ kind: 'idle' })
       try {
-        const [shared, snap] = await Promise.all([fetchSharedBrief(parsed), host.readDocument()])
-        if (persist) {
-          await host.setLinkedBriefUrl(parsed.canonicalUrl)
-        }
-        setActiveLink(parsed)
-        setBriefResponse(shared)
-        setRevision(shared.draft.revision)
+        const [shared, snap] = await Promise.all([fetchSharedBrief(link), host.readDocument()])
+        if (activeConnection.current !== connection) return
+        const acknowledged = shared.can_edit
+          ? await host.rememberDraftRevision(snap.docId, link.canonicalUrl, shared.draft.revision, false)
+          : shared.draft.revision
+        if (activeConnection.current !== connection) return
+        // A Doc that has never synced with this link must not adopt a draft written elsewhere,
+        // or its first Sync would replace that draft without asking.
+        const firstConnection = acknowledged === null && draftHasContent(shared.draft.doc)
+        const revision = acknowledged ?? shared.draft.revision
+        if (persist) await host.setLinkedBriefUrl(link.canonicalUrl)
+        if (activeConnection.current !== connection) return
+
+        connection.docId = snap.docId
+        connection.syncedRevision = revision
+        connection.latestRevision = shared.draft.revision
         lastFingerprint.current = snapshotFingerprint(snap)
-        scoreSnapshot(snap, shared)
+        setActiveLink(link)
+        setSnapshot(snap)
+        setBriefResponse(shared)
+        setConflict(
+          firstConnection
+            ? { serverDraft: shared.draft, firstConnection: true }
+            : shared.draft.revision !== revision
+              ? { serverDraft: shared.draft }
+              : null,
+        )
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Could not load that brief.'
-        setLinkError(message)
+        if (activeConnection.current === connection) {
+          setLinkError(err instanceof Error ? err.message : 'Could not load that brief.')
+        }
       } finally {
-        setLoadingBrief(false)
+        if (activeConnection.current === connection) setLoadingBrief(false)
       }
     },
-    [host, scoreSnapshot],
+    [host],
   )
+
+  const applySharedBrief = useCallback((connection: Connection, shared: SharedBriefResponse, conflicted = false) => {
+    // A read can return after a save or another read has already seen a newer revision.
+    if (shared.draft.revision < connection.latestRevision) return
+    connection.latestRevision = shared.draft.revision
+    const hasNewerDraft = shared.draft.revision !== connection.syncedRevision
+    setBriefResponse(shared)
+    setConflict((prev) =>
+      conflicted || prev !== null || hasNewerDraft
+        ? { serverDraft: shared.draft, firstConnection: !conflicted && !hasNewerDraft && prev?.firstConnection }
+        : null,
+    )
+  }, [])
+
+  const reloadBrief = useCallback(async () => {
+    const connection = activeConnection.current
+    if (!connection) return
+    setLoadingBrief(true)
+    try {
+      const [shared] = await Promise.all([fetchSharedBrief(connection.link), refreshDoc()])
+      if (activeConnection.current !== connection) return
+      applySharedBrief(connection, shared)
+      setSyncState((prev) => (prev.kind === 'error' ? { kind: 'idle' } : prev))
+    } catch (err) {
+      if (activeConnection.current === connection && !connection.saving) {
+        setSyncState({
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'Could not reload this brief.',
+        })
+      }
+    } finally {
+      if (activeConnection.current === connection) setLoadingBrief(false)
+    }
+  }, [applySharedBrief, refreshDoc])
 
   useEffect(() => {
     let cancelled = false
@@ -120,16 +192,23 @@ export function Sidebar({ host }: { host: HostBridge }) {
     void init()
     return () => {
       cancelled = true
+      activeConnection.current = null
     }
   }, [connectWithLink, host])
 
   useEffect(() => {
     if (!activeLink || briefResponse?.status !== 'ready') return
-    const tick = () => {
-      if (typeof document !== 'undefined' && document.hidden) return
-      void refreshDoc(false)
+    let reading = false
+    const tick = async () => {
+      if (document.hidden || reading) return
+      reading = true
+      try {
+        await refreshDoc()
+      } finally {
+        reading = false
+      }
     }
-    const timer = window.setInterval(tick, POLL_MS)
+    const timer = window.setInterval(() => void tick(), POLL_MS)
     return () => window.clearInterval(timer)
   }, [activeLink, briefResponse?.status, refreshDoc])
 
@@ -153,9 +232,12 @@ export function Sidebar({ host }: { host: HostBridge }) {
 
   const handleDisconnect = async () => {
     await host.clearLinkedBriefUrl()
+    activeConnection.current = null
     setActiveLink(null)
     setBriefResponse(null)
-    setResult(null)
+    setSnapshot(null)
+    setLoadingBrief(false)
+    setConflict(null)
     setOpenView(null)
     setSyncState({ kind: 'idle' })
     setLinkError('')
@@ -163,41 +245,91 @@ export function Sidebar({ host }: { host: HostBridge }) {
 
   const handleInsertHeading = async (level: 2 | 3, text: string) => {
     await host.insertHeading(level, text)
-    await refreshDoc(true)
+    await refreshDoc()
   }
 
-  const performSync = async (useLatestRevision: boolean) => {
-    if (!activeLink || !snapshot) return
-    setSyncState({ kind: 'saving' })
+  const openConflictFromServer = async (connection: Connection) => {
     try {
-      let targetRevision = revision
-      if (useLatestRevision) {
-        const latest = await fetchSharedBrief(activeLink)
-        targetRevision = latest.draft.revision
-        setBriefResponse(latest)
-        setRevision(targetRevision)
+      const latest = await fetchSharedBrief(connection.link)
+      if (activeConnection.current !== connection) return
+      applySharedBrief(connection, latest, true)
+    } catch (err) {
+      if (activeConnection.current !== connection) return
+      setConflict({
+        serverDraft: null,
+        fetchError: err instanceof Error ? err.message : 'Could not load the newer draft.',
+      })
+    }
+  }
+
+  const performSync = async (mode: 'sync' | 'overwrite') => {
+    const connection = activeConnection.current
+    if (!connection?.docId || connection.saving || !briefResponse?.can_edit) return
+    const targetRevision = mode === 'overwrite' ? conflict?.serverDraft?.revision : connection.syncedRevision
+    if (targetRevision === undefined || (mode === 'sync' && conflict !== null)) return
+
+    connection.saving = true
+    setSyncState({ kind: 'saving' })
+
+    try {
+      // The save needs its own read so it includes edits made since the last poll.
+      let freshSnapshot: DocSnapshot
+      try {
+        freshSnapshot = await readDocument(connection)
+      } catch (err) {
+        if (activeConnection.current === connection) {
+          setSyncState({ kind: 'error', message: readFailureMessage(err) })
+        }
+        return
       }
-      const doc = snapshotToDoc(snapshot, { includeImages: false })
-      const saved = await syncSharedDraft(activeLink, doc, targetRevision)
-      setRevision(saved.revision)
+      if (activeConnection.current !== connection) return
+
+      const doc = snapshotToDoc(freshSnapshot, { includeImages: false })
+      const saved = await syncSharedDraft(connection.link, doc, targetRevision)
+      // Remember the save even if the sidebar closed or changed link meanwhile: it is keyed by Doc
+      // and link, and forgetting it would later report the writer's own save as someone else's.
+      let remembered = true
+      try {
+        await host.rememberDraftRevision(connection.docId, connection.link.canonicalUrl, saved.revision, true)
+      } catch {
+        remembered = false
+      }
+      if (activeConnection.current !== connection) return
+
+      connection.syncedRevision = saved.revision
+      connection.latestRevision = Math.max(connection.latestRevision, saved.revision)
+      setConflict((prev) => prev?.serverDraft && prev.serverDraft.revision > saved.revision ? prev : null)
+      setOpenView((prev) => (prev === 'server-draft' ? null : prev))
+      if (!remembered) {
+        setSyncState({ kind: 'error', message: 'Draft synced, but this sidebar could not remember its revision.' })
+        return
+      }
       setSyncState({
         kind: 'saved',
         score: saved.score,
-        imagesLeft: snapshot.imageCount,
+        imagesLeft: freshSnapshot.imageCount,
       })
     } catch (err) {
+      if (activeConnection.current !== connection) return
       if (err instanceof AddonApiError && err.status === 409) {
-        setSyncState({ kind: 'conflict', message: err.message })
+        await openConflictFromServer(connection)
+        if (activeConnection.current === connection) setSyncState({ kind: 'idle' })
         return
       }
       setSyncState({
         kind: 'error',
         message: err instanceof Error ? err.message : 'Could not save this draft.',
       })
+    } finally {
+      connection.saving = false
     }
   }
 
-  const brief = briefResponse?.data ?? null
+  const brief = briefResponse?.status === 'ready' ? briefResponse.data : null
+  const result = useMemo(() => {
+    if (!snapshot || !brief) return null
+    return score(brief, blocksFromDoc(snapshotToDoc(snapshot, { includeImages: true })))
+  }, [snapshot, brief])
   const outline = useMemo(() => (brief ? outlineOf(brief) : null), [brief])
 
   const terms = useMemo<ScoredTerm[]>(() => {
@@ -291,11 +423,14 @@ export function Sidebar({ host }: { host: HostBridge }) {
             type="button"
             className="oo-btn w-full"
             disabled={loadingBrief}
-            onClick={() => void connectWithLink(activeLink, false)}
+            onClick={() => void reloadBrief()}
           >
             <RefreshCw className="size-3.5" />
             {loadingBrief ? 'Refreshing…' : 'Check again'}
           </button>
+          {syncState.kind === 'error' && (
+            <p className="text-[12px] text-(--over)" role="alert">{syncState.message}</p>
+          )}
         </div>
       </div>
     )
@@ -326,7 +461,7 @@ export function Sidebar({ host }: { host: HostBridge }) {
           aria-label="Refresh brief and Doc"
           title="Refresh brief and Doc"
           disabled={loadingBrief}
-          onClick={() => void connectWithLink(activeLink, false)}
+          onClick={() => void reloadBrief()}
         >
           <RefreshCw className={`size-3.5 ${loadingBrief ? 'animate-spin' : ''}`} />
         </button>
@@ -362,7 +497,13 @@ export function Sidebar({ host }: { host: HostBridge }) {
               <ArrowLeft className="size-3.5" />
             </button>
             <span className="font-semibold text-[12.5px]">
-              {openTerm ? 'Why this term' : openView === 'outline' ? 'Outline' : 'How the score adds up'}
+              {openTerm
+                ? 'Why this term'
+                : openView === 'outline'
+                  ? 'Outline'
+                  : openView === 'server-draft'
+                    ? 'OpenOptimize draft'
+                    : 'How the score adds up'}
             </span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -370,6 +511,8 @@ export function Sidebar({ host }: { host: HostBridge }) {
               <TermEvidence brief={brief} term={openTerm} />
             ) : openView === 'outline' ? (
               <OutlinePanel brief={brief} onInsertHeading={handleInsertHeading} />
+            ) : openView === 'server-draft' && conflict?.serverDraft ? (
+              <ServerDraftPanel draft={conflict.serverDraft} openUrl={activeLink.canonicalUrl} />
             ) : (
               result && <ScoreEvidence brief={brief} result={result} target={target} />
             )}
@@ -533,8 +676,8 @@ export function Sidebar({ host }: { host: HostBridge }) {
               <button
                 type="button"
                 className="oo-btn oo-btn-primary flex-1"
-                disabled={syncState.kind === 'saving' || !snapshot}
-                onClick={() => void performSync(false)}
+                disabled={syncState.kind === 'saving' || !snapshot || conflict !== null}
+                onClick={() => void performSync('sync')}
               >
                 {syncState.kind === 'saving' ? 'Syncing…' : 'Sync to OpenOptimize'}
               </button>
@@ -543,7 +686,7 @@ export function Sidebar({ host }: { host: HostBridge }) {
                 className="oo-icon-btn border"
                 aria-label="Re-read Google Doc"
                 title="Re-read Google Doc"
-                onClick={() => void refreshDoc(true)}
+                onClick={() => void refreshDoc()}
               >
                 <RefreshCw className="size-3.5" />
               </button>
@@ -561,21 +704,78 @@ export function Sidebar({ host }: { host: HostBridge }) {
                 {syncState.message}
               </p>
             )}
-            {syncState.kind === 'conflict' && (
-              <div className="space-y-1.5 rounded-lg border border-(--over) p-2" role="alert">
-                <p className="text-[11.5px] text-(--over)">{syncState.message}</p>
-                <div className="flex gap-1.5">
+            {conflict && (
+              <div className="space-y-2 rounded-lg border border-(--over) bg-(--muted) p-2.5" role="alert">
+                <div className="space-y-1">
+                  {conflict.firstConnection ? (
+                    <>
+                      <p className="text-[12px] font-semibold text-(--over)">OpenOptimize already has a draft</p>
+                      <p className="text-[11.5px] leading-snug text-(--foreground)">
+                        This Doc has not synced with this brief before. Check the draft in OpenOptimize before you
+                        replace it.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-[12px] font-semibold text-(--over)">OpenOptimize has a newer draft</p>
+                      <p className="text-[11.5px] leading-snug text-(--foreground)">
+                        Someone saved this draft in OpenOptimize since you loaded or last synced it, so this Doc was
+                        not saved.
+                      </p>
+                    </>
+                  )}
+                  {conflict.serverDraft ? (
+                    <p className="text-[11px] text-(--muted-foreground)">
+                      Saved in OpenOptimize · {plural(conflict.serverDraft.words, 'word')}
+                      {conflict.serverDraft.score !== null ? ` · Score ${conflict.serverDraft.score}` : ''}
+                      {conflict.serverDraft.updated && shortDateTime(conflict.serverDraft.updated)
+                        ? ` · ${shortDateTime(conflict.serverDraft.updated)}`
+                        : ''}
+                    </p>
+                  ) : conflict.fetchError ? (
+                    <p className="text-[11px] text-(--over)">
+                      Could not load the newer draft ({conflict.fetchError}). Press Reload brief to try again.
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px]">
+                  {conflict.serverDraft && (
+                    <button
+                      type="button"
+                      className="font-medium underline underline-offset-2 hover:text-(--brand)"
+                      onClick={() => setOpenView('server-draft')}
+                    >
+                      View newer draft
+                    </button>
+                  )}
+                  <a
+                    href={activeLink.canonicalUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1 font-medium underline underline-offset-2 hover:text-(--brand)"
+                  >
+                    Open in OpenOptimize
+                    <ExternalLink className="size-3" aria-hidden="true" />
+                  </a>
+                </div>
+                <p className="text-[11px] leading-snug text-(--muted-foreground)">
+                  <strong>Reload brief</strong> refreshes the brief and newer draft without changing this Doc.{' '}
+                  <strong>Overwrite with this Doc</strong> replaces the OpenOptimize draft with your Google Doc.
+                </p>
+                <div className="flex flex-col gap-1.5">
                   <button
                     type="button"
-                    className="oo-btn flex-1 h-7! text-[11.5px]!"
-                    onClick={() => void connectWithLink(activeLink, false)}
+                    className="oo-btn w-full h-7! text-[11.5px]!"
+                    disabled={loadingBrief || syncState.kind === 'saving'}
+                    onClick={() => void reloadBrief()}
                   >
-                    Reload brief
+                    {loadingBrief ? 'Reloading…' : 'Reload brief'}
                   </button>
                   <button
                     type="button"
-                    className="oo-btn flex-1 h-7! text-[11.5px]!"
-                    onClick={() => void performSync(true)}
+                    className="oo-btn w-full h-7! text-[11.5px]!"
+                    disabled={syncState.kind === 'saving' || loadingBrief || !conflict.serverDraft}
+                    onClick={() => void performSync('overwrite')}
                   >
                     Overwrite with this Doc
                   </button>
@@ -591,7 +791,7 @@ export function Sidebar({ host }: { host: HostBridge }) {
               className="oo-icon-btn"
               aria-label="Re-read Google Doc"
               title="Re-read Google Doc"
-              onClick={() => void refreshDoc(true)}
+              onClick={() => void refreshDoc()}
             >
               <RefreshCw className="size-3.5" />
             </button>

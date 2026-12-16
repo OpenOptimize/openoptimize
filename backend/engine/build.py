@@ -233,7 +233,7 @@ def read_pages(
         progress(f"Reading {src.domain}")
         src.fetched = True
         fetches += 1
-        got = fetch(src.url, usable=lambda html, u=src.url: extract(html, u).words >= MIN_WORDS)
+        got = fetch(src.url, usable=lambda html, _url, u=src.url: extract(html, u).words >= MIN_WORDS)
         if got.html is None:
             src.excluded = f"Could not be read ({got.error or 'unknown error'})"
             continue
@@ -511,8 +511,8 @@ def build(
         in_headings = sum(1 for d in range(len(pages)) if heading_counts[d][t_i] > 0)
         signals, raw = c.signals, c.raw
         if c.counted_later:
-            # A term no page had as a candidate (a keyword over four words) takes
-            # its evidence from the scorer's count, so the reasons match the uses.
+            # Use the scorer's counts when candidate evidence is missing or
+            # split across spellings, so the reasons match the uses.
             signals = {**signals, "prevalence": used_by / len(pages), "headings": in_headings / len(pages)}
             raw = sum(terms.SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
         if c.long_tail:

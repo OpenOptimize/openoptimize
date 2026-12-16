@@ -1,85 +1,107 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, PageMeta } from '@openoptimize/scorer'
-import type { JSONContent } from '@tiptap/react'
+import type { Editor, JSONContent } from '@tiptap/react'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { useBlocker } from 'react-router'
 import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
-import { ApiError } from '@/lib/api'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
-import { absoluteImages, download, fileName, toHtml, toMarkdown } from '@/lib/export'
+import { download, draftExports, fileName } from '@/lib/export'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
 import { useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
-import type { DraftBody, DraftState, Saved } from '@/lib/types'
+import type { DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
+import { Autosave, type Save, type SaveState } from '@/lib/autosave'
+import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
-import { Draft, Toolbar, useDraft } from './Editor'
+import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
+import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
 import { MetaFields } from './MetaFields'
+import { ImportPageDialog } from './ImportPageDialog'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
-type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict'
 const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
-const SAVE_AFTER = 1200
-const RETRY_AFTER = 5000
+const trouble = (state: SaveState) => state === 'failed' || state === 'conflict'
 
-/** Saves a little after typing stops. A stale tab is told to reload instead of overwriting newer work. */
-function useAutosave(initialRevision: number, save: (draft: DraftBody, revision: number) => Promise<Saved>) {
+/**
+ * The header's save state, for the draft and the writer's brief together: the writer's brief is out
+ * of sight when the side panel is hidden, and a problem with it must not read as Saved.
+ */
+function headerSave(draft: SaveState, writer: SaveState): { text: string; alarm: boolean } {
+  const what = (state: SaveState) => (state === 'conflict' ? 'changed somewhere else' : 'not saved')
+  if (trouble(draft) && trouble(writer)) {
+    return { text: what(draft) === what(writer) ? `Draft and writer’s brief ${what(draft)}` : `Draft ${what(draft)}. Writer’s brief ${what(writer)}`, alarm: true }
+  }
+  if (trouble(draft)) return { text: saveText[draft], alarm: true }
+  if (writer === 'conflict') return { text: 'Writer’s brief changed somewhere else', alarm: true }
+  if (writer === 'failed') return { text: 'Writer’s brief not saved. Trying again…', alarm: true }
+  return { text: saveText[draft === 'saved' ? writer : draft], alarm: false }
+}
+
+/**
+ * Saves a little after typing stops. A stale tab is told to reload instead of overwriting newer work.
+ * The saver keeps the save it was made with, so it only ever writes to the brief or link it was made
+ * for: a screen showing another one is a new Workbench with savers of its own.
+ */
+function useAutosave<T>(initialRevision: number, save: Save<T>) {
   const [state, setState] = useState<SaveState>('saved')
-  const revision = useRef(initialRevision)
-  const latest = useRef<DraftBody | null>(null)
-  const dirty = useRef(false)
-  const running = useRef(false)
-  const timer = useRef<number | undefined>(undefined)
-  const saveRef = useRef(save)
-  saveRef.current = save
-
-  const flush = useCallback(async () => {
-    if (running.current || !dirty.current || !latest.current) return
-    running.current = true
-    dirty.current = false
-    setState('saving')
-    try {
-      const saved = await saveRef.current(latest.current, revision.current)
-      revision.current = saved.revision
-      running.current = false
-      if (dirty.current) void flush()
-      else setState('saved')
-    } catch (e) {
-      running.current = false
-      if (e instanceof ApiError && e.status === 409) {
-        setState('conflict')
-        return
-      }
-      dirty.current = true
-      setState('failed')
-      timer.current = window.setTimeout(() => void flush(), RETRY_AFTER)
-    }
-  }, [])
-
-  const changed = useCallback((draft: DraftBody) => {
-    latest.current = draft
-    dirty.current = true
-    setState((s) => (s === 'conflict' ? s : 'unsaved'))
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => void flush(), SAVE_AFTER)
-  }, [flush])
-
+  const [saver] = useState(() => new Autosave<T>(initialRevision, save, setState))
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (dirty.current || running.current) e.preventDefault() }
+    const warn = (e: BeforeUnloadEvent) => { if (saver.pending) e.preventDefault() }
     window.addEventListener('beforeunload', warn)
     return () => {
       window.removeEventListener('beforeunload', warn)
-      window.clearTimeout(timer.current)
-      // Leaving the screen: send what is unsaved now rather than lose it.
-      void flush()
+      saver.dispose()
     }
-  }, [flush])
-
-  return { state, changed }
+  }, [saver])
+  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, pending: () => saver.pending }
 }
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, crumb, actions, footer, pages, edit }: {
+const frozen = new PluginKey('frozen')
+
+/**
+ * A copy changed somewhere else stops taking changes, from typing or from any tool, rather than
+ * show something that will never be saved. Reported without a change: it has nothing more to save.
+ */
+function freeze(editor: Editor) {
+  editor.setEditable(false, false)
+  if (!editor.state.plugins.some((p) => p.spec.key === frozen)) editor.registerPlugin(new Plugin({ key: frozen, filterTransaction: (tr) => !tr.docChanged }))
+}
+
+/**
+ * Moving to another screen inside the app closes this one, and anything unsaved goes with it.
+ * What is waiting is sent first; if any of it is not kept, the person is asked before leaving.
+ */
+function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean }[]) {
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && savers.some((s) => s.pending()))
+  const leaving = blocker.state === 'blocked'
+  const answer = useRef(blocker)
+  answer.current = blocker
+  useEffect(() => {
+    if (!leaving) return
+    let gone = false
+    void (async () => {
+      await Promise.all(savers.map((s) => s.settle()))
+      if (gone) return
+      const lost = savers.some((s) => s.pending())
+      if (!lost || window.confirm('Some changes here are not saved and will be lost if you leave. Leave anyway?')) answer.current.proceed?.()
+      else answer.current.reset?.()
+    })()
+    return () => { gone = true }
+    // The savers are the same for the life of the screen; only a new attempt to leave asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving])
+}
+
+/** The writer's brief as the screen has it: the saved copy, whether this person may change it, and how to save it. */
+export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Save }
+
+const noSave = async () => ({ revision: 0 })
+
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, crumb, actions, footer, pages, edit, writerBrief, readImport }: {
   brief: Brief
   keyword: string
   target: number
@@ -91,12 +113,16 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
+  readImport?: (url: string) => Promise<JSONContent>
   /** Set for the brief's owner: lets them change which pages the brief reads. */
   pages?: PagesControl
   /** Set for the brief's owner: lets them leave terms out and add their own. */
   edit?: TermsControl
+  /** Instructions for the writer, shown beside the draft. Never scored, never exported. */
+  writerBrief?: WriterBriefControl
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
+  const initialDoc = useRef(draft.doc)
   const [meta, setMeta] = useState<PageMeta>({ title: draft.seo_title, description: draft.description })
   // What the next save sends, whichever of the two changed last.
   const current = useRef({ doc: draft.doc, meta })
@@ -121,16 +147,19 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const [finding, setFinding] = useState(false)
   const [look, setLook] = useLook()
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
+  // Every export reads the draft's own editor. The writer's brief is a separate editor, so it is never in one.
+  const exports = () => (editor ? draftExports(editor, window.location.origin, meta) : null)
   const copyDraft = async () => {
-    if (!editor) return
-    const ok = await copyRich(absoluteImages(editor.getHTML(), window.location.origin), editor.getText({ blockSeparator: '\n\n' }))
+    const out = exports()
+    if (!out) return
+    const ok = await copyRich(out.html, out.text)
     setExported(ok ? 'copied' : 'failed')
     window.setTimeout(() => setExported(null), 2500)
   }
   const downloadWord = async () => {
     setExported('word')
     try {
-      const file = await toDocx(editor?.getJSON() ?? doc, { title: meta.title.trim() || keyword, description: meta.description.trim(), picture: loadPicture, origin: window.location.origin })
+      const file = await toDocx(exports()?.json ?? doc, { title: meta.title.trim() || keyword, description: meta.description.trim(), picture: loadPicture, origin: window.location.origin })
       download(fileName(keyword, 'docx'), file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       setExported(null)
     } catch {
@@ -143,17 +172,60 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const onMeta = (next: PageMeta) => { current.current.meta = next; setMeta(next); autosave.changed(body()) }
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
-  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads })
+  const writerSave = useAutosave(writerBrief?.revision ?? 0, writerBrief?.save ?? noSave)
+  const writerChanged = writerSave.changed
+  const canEditBrief = Boolean(writerBrief?.canEdit)
+  const writer = useWriterBriefEditor({ doc: writerBrief?.doc ?? { type: 'doc', content: [{ type: 'paragraph' }] }, editable: canEditBrief, onChange: writerChanged })
+  const [, setWriterOpen] = useWriterBriefOpen()
+  // A table headed "Brief" was just pasted into the draft: it stays there until the person says to move it.
+  const [briefTable, setBriefTable] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [moveError, setMoveError] = useState<string | null>(null)
+  const onBriefTable = useCallback((on: boolean) => { setBriefTable(on); if (!on) setMoveError(null) }, [])
+  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads, onBriefTable })
+  const moveTable = async () => {
+    if (!editor || !writer || moving) return
+    setMoving(true)
+    setMoveError(null)
+    // The writer's brief is saved with the table before the table leaves the draft.
+    const result = await moveBriefTable(editor, writer, writerSave.saveNow)
+    setMoving(false)
+    if (result?.ok) {
+      setWriterOpen(true)
+      show(true)
+    } else if (result && result.status !== 409) {
+      setMoveError(result.status === 413 ? 'The writer’s brief would be too long with this table, so it is still in the draft.' : 'The table could not be moved, so it is still in the draft. Try again.')
+    }
+  }
+  const importPage = async (url: string) => {
+    if (!editor || !readImport) return
+    const next = await readImport(url)
+    const saved = await autosave.saveNow({ ...body(), doc: next })
+    if (!saved.ok) {
+      if (saved.status === 409) throw new Error('This draft was changed somewhere else. Reload to get the latest.')
+      if (saved.status === 413) throw new Error('The draft is too long to save.')
+      throw new Error('We couldn’t save that draft. Try again.')
+    }
+    current.current.doc = next
+    setDoc(next)
+    editor.commands.setContent(next, { emitUpdate: false })
+  }
   const result = useScore(brief, doc, meta)
   const conflict = autosave.state === 'conflict'
+  const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved')
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
   const addHeading = useCallback((level: 2 | 3, text: string) => {
     editor?.chain().insertContentAt(editor.state.doc.content.size, { type: 'heading', attrs: { level }, content: [{ type: 'text', text }] }).run()
   }, [editor])
 
   useEffect(() => {
-    if (conflict) editor?.setEditable(false)
+    if (conflict && editor) freeze(editor)
   }, [conflict, editor])
+  const writerConflict = writerSave.state === 'conflict'
+  useEffect(() => {
+    if (writerConflict && writer) freeze(writer)
+  }, [writerConflict, writer])
+  useSaveBeforeLeaving([autosave, writerSave])
 
   // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
   const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])
@@ -171,12 +243,12 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   return (
     <div className="flex h-full gap-2">
       <div className="card page flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex h-12 flex-none items-center gap-2 border-b px-4">
+        <div className="flex h-12 flex-none items-center gap-2 border-b px-4 max-sm:gap-1.5 max-sm:px-3">
           <FileText className="size-4 flex-none text-muted-foreground" />
           {crumb}
           <span className="truncate font-medium">{keyword}</span>
-          <span className={`ml-auto flex-none text-[12.5px] ${autosave.state === 'failed' || conflict ? 'text-over' : 'text-muted-foreground'}`} role="status">
-            {canEdit ? saveText[autosave.state] : 'View only'}
+          <span className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over' : 'text-muted-foreground'}`} role="status">
+            {canEdit ? header.text : 'View only'}
             {/* On a phone there is room for the save state or the count, and the save state matters more. */}
             <span className="max-sm:hidden"> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
           </span>
@@ -184,8 +256,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
               <button className="nav-item" onClick={copyDraft}>{exported === 'copied' ? 'Copied' : 'Copy draft'}</button>
-              <button className="nav-item" onClick={() => download(fileName(keyword, 'md'), toMarkdown(editor?.getJSON() ?? doc, window.location.origin, meta), 'text/markdown')}>Download Markdown</button>
-              <button className="nav-item" onClick={() => download(fileName(keyword, 'html'), toHtml(editor?.getHTML() ?? '', meta, window.location.origin), 'text/html')}>Download HTML</button>
+              <button className="nav-item" onClick={() => { const out = exports(); if (out) download(fileName(keyword, 'md'), out.markdown, 'text/markdown') }}>Download Markdown</button>
+              <button className="nav-item" onClick={() => { const out = exports(); if (out) download(fileName(keyword, 'html'), out.page, 'text/html') }}>Download HTML</button>
               <button className="nav-item" disabled={exported === 'word'} onClick={downloadWord}>{exported === 'word' ? 'Making the Word file…' : 'Download Word'}</button>
               {exported === 'failed' && <p className="px-2.5 py-1 text-[12.5px] text-over" role="alert">That did not work. Try again.</p>}
             </PopoverContent>
@@ -202,21 +274,35 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             {look.page === 'white' ? <Moon className="size-4" /> : <Sun className="size-4" />}
           </button>
         </div>
-        {finding && editor && <FindBar editor={editor} canReplace={canEdit && !conflict} onClose={() => setFinding(false)} />}
+        {finding && editor && <FindBar editor={editor} canReplace={canEdit && !conflict && !moving} onClose={() => setFinding(false)} />}
         {conflict && (
-          <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
+          <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             This draft was changed somewhere else, so this copy is now read only.
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => window.location.reload()}>Reload the latest</button>
           </div>
         )}
+        {briefTable && canEdit && canEditBrief && !conflict && !writerConflict && (
+          <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2 bg-muted px-4 py-2.5" role="status">
+            {/* On a phone the question takes a line of its own and the buttons sit under it. */}
+            <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+              This paste starts with a brief table. Move it to the writer’s brief, where it is not scored or exported?
+              {moveError && <span className="mt-1 block text-over" role="alert">{moveError}</span>}
+            </span>
+            <span className="ml-auto flex flex-none gap-2">
+              <button className="btn bg-(--page-bg)" disabled={moving} onClick={() => editor && keepBriefTable(editor)}>Keep in draft</button>
+              <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60" disabled={moving} onClick={() => void moveTable()}>{moving ? 'Moving…' : 'Move to writer’s brief'}</button>
+            </span>
+          </div>
+        )}
         {imageError && (
-          <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
+          <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             {imageError}
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => setImageError(null)}>Dismiss</button>
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
           <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict} onChange={onMeta} />
+          {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4"><ImportPageDialog onImport={importPage} /></div>}
           <Draft editor={editor} />
         </div>
       </div>
@@ -234,6 +320,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>
+          {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
           <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
         </aside>
       )}

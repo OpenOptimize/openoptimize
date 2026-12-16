@@ -12,7 +12,7 @@ services:
       db:
         condition: service_healthy
   db:
-    image: postgres:17-alpine
+    image: public.ecr.aws/docker/library/postgres:17-alpine
     environment:
       POSTGRES_USER: openoptimize
       POSTGRES_PASSWORD: openoptimize

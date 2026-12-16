@@ -1,6 +1,7 @@
 """One pass over every route, so a new one cannot quietly skip sign-in, the CSRF
 check or the workspace. See SECURITY.md and docs/decisions/0024."""
 
+import asyncio
 import importlib.util
 import logging
 import re
@@ -30,6 +31,7 @@ OPEN = {
     ("GET", "/api/uploads/{upload_id}"),  # the address is the proof of access
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
     ("PUT", "/api/shared/{token}/draft"),
+    ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
     ("GET", "/api/access/invite/{token}"),  # opened before the person has an account
     ("POST", "/api/access/invite/{token}"),
@@ -55,6 +57,8 @@ BODIES = {
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
     ("POST", "/api/briefs/{brief_id}/pages"): {"urls": []},
     ("PUT", "/api/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},
+    ("POST", "/api/briefs/{brief_id}/draft/import"): {"url": "https://outside.example/"},
+    ("PUT", "/api/briefs/{brief_id}/writer-brief"): {"doc": DOC, "revision": 0},
     ("POST", "/api/briefs/{brief_id}/links"): {},
     ("PATCH", "/api/people/{user_id}"): {"role": "member"},
 }
@@ -115,7 +119,8 @@ def test_a_share_link_reaches_one_brief_and_nothing_else(owner):
     writer = Client(enforce_csrf_checks=True)
     seen = writer.get(f"/api/shared/{link['token']}").json()
     assert set(seen) == {
-        "keyword", "country", "status", "target", "can_edit", "label", "data", "draft", "max_upload_bytes"
+        "keyword", "country", "status", "target", "can_edit", "can_edit_brief", "label", "data", "draft",
+        "writer_brief", "max_upload_bytes",
     }  # fmt: skip
     for method, path in PRIVATE:
         address = fill(path, brief_id=other["id"])
@@ -180,14 +185,17 @@ def test_a_page_is_fetched_from_the_address_that_was_checked(monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append((str(request.url), request.headers["host"], request.extensions.get("sni_hostname")))
-        return httpx.Response(200, headers={"content-type": "text/html"}, text="<p>hello</p>")
+        return httpx.Response(
+            200, headers={"content-type": "text/html"}, stream=httpx.ByteStream(b"<p>hello</p>")
+        )
 
-    real = httpx.Client
+    real = httpx.AsyncClient
     monkeypatch.setattr(fetch.socket, "getaddrinfo", getaddrinfo)
     monkeypatch.setattr(
-        fetch.httpx, "Client", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
+        fetch.httpx, "AsyncClient", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
     )
-    assert fetch._direct("https://user:secret@rebind.example:8443/page?x=1") == "<p>hello</p>"
+    html, _ = asyncio.run(fetch._direct("https://user:secret@rebind.example:8443/page?x=1"))
+    assert html == "<p>hello</p>"
     assert lookups == ["rebind.example"]
     assert seen == [("https://93.184.216.34:8443/page?x=1", "rebind.example:8443", "rebind.example")]
 
@@ -199,13 +207,13 @@ def test_a_redirect_to_a_private_address_is_refused(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(302, headers={"location": "http://inside.example/admin"})
 
-    real = httpx.Client
+    real = httpx.AsyncClient
     monkeypatch.setattr(fetch.socket, "getaddrinfo", getaddrinfo)
     monkeypatch.setattr(
-        fetch.httpx, "Client", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
+        fetch.httpx, "AsyncClient", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
     )
     with pytest.raises(fetch.Blocked):
-        fetch._direct("http://outside.example/")
+        asyncio.run(fetch._direct("http://outside.example/"))
 
 
 PRIVATE_ADDRESSES = [

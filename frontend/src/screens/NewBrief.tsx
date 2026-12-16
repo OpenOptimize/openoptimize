@@ -55,7 +55,7 @@ export function NewBrief() {
 
   return (
     <div className="card h-full overflow-y-auto">
-      <div className="mx-auto max-w-[780px] px-8 pb-16 pt-10">
+      <div className="mx-auto max-w-[780px] px-8 pb-16 pt-10 max-sm:px-4 max-sm:pb-10 max-sm:pt-5">
         <Link to="/briefs" className="-ml-2 inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-accent hover:text-foreground"><ArrowLeft className="size-4" />Briefs</Link>
         <h1 className="mt-4 text-[20px] font-bold tracking-[-0.02em]">New brief</h1>
         <p className="mt-1 text-muted-foreground">Enter the keyword you want the page to rank for. The brief is built from the pages that already do.</p>
@@ -65,26 +65,28 @@ export function NewBrief() {
         )}
 
         <form onSubmit={build} onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void build() }}>
-          <div className="mt-6 flex h-14 items-center gap-3 rounded-[14px] border bg-muted px-4 focus-within:border-(--brand)">
-            <Search className="size-5 flex-none text-muted-foreground" />
-            <input aria-label="Keyword" autoFocus value={keyword} maxLength={120} onChange={(e) => setKeyword(e.target.value)} placeholder="Type a keyword" className="min-w-0 flex-1 bg-transparent text-[17px] font-semibold tracking-tight outline-none placeholder:font-normal placeholder:text-muted-foreground" />
-            <button type="submit" disabled={!keyword.trim() || busy} className="flex h-9 flex-none items-center gap-2 rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-40">{busy ? 'Starting…' : choosePages ? 'Find pages' : 'Build brief'}<kbd className="bg-transparent! text-primary-foreground! opacity-60 shadow-none!">⌘↵</kbd></button>
+          <div className="mt-6 flex h-14 items-center gap-3 rounded-[14px] border bg-muted px-4 focus-within:border-(--brand) max-sm:h-auto max-sm:flex-wrap max-sm:gap-2.5 max-sm:p-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
+              <Search className="size-5 flex-none text-muted-foreground" />
+              <input aria-label="Keyword" autoFocus value={keyword} maxLength={120} onChange={(e) => setKeyword(e.target.value)} placeholder="Type a keyword" className="min-w-0 flex-1 bg-transparent text-[17px] font-semibold tracking-tight outline-none placeholder:font-normal placeholder:text-muted-foreground" />
+            </div>
+            <button type="submit" disabled={!keyword.trim() || busy} className="flex h-9 flex-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-40 max-sm:w-full">{busy ? 'Starting…' : choosePages ? 'Find pages' : 'Build brief'}<kbd className="bg-transparent! text-primary-foreground! opacity-60 shadow-none! max-sm:hidden">⌘↵</kbd></button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Pick label="Country" value={country} onChange={setCountry} options={markets} />
             <Pick label="Device" value={device} onChange={setDevice} options={devices} />
             <span className="flex h-8 items-center rounded-lg border px-3 font-medium text-muted-foreground">English</span>
-            <span className="ml-auto text-[12.5px] text-muted-foreground">About two minutes, longer with more keywords. One search per keyword from your DataForSEO key, one more when the results are thin.</span>
+            <span className="ml-auto text-[12.5px] text-muted-foreground max-sm:ml-0">About two minutes, longer with more keywords. One search per keyword from your DataForSEO key, one more when the results are thin.</span>
           </div>
           <div className="box mt-5 divide-y">
-            <label className="flex items-center gap-4 px-4 py-3">
-              <span className="w-28 flex-none font-medium">Also cover</span>
+            <label className="flex items-center gap-4 px-4 py-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5">
+              <span className="w-28 flex-none font-medium max-sm:w-auto">Also cover</span>
               <input aria-describedby="also-hint" value={alsoText} onChange={(e) => setAlsoText(e.target.value)} placeholder="Optional. More keywords, separated by commas" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
               <span id="also-hint" className="flex-none text-[12.5px] text-muted-foreground">{also.length > 0 ? `${also.length + 1} searches` : 'One search each'}</span>
             </label>
-            <div className="flex items-center gap-4 px-4 py-3">
-              <span id="choose-label" className="w-28 flex-none font-medium">Choose pages</span>
-              <span className="min-w-0 flex-1 text-muted-foreground">Stop after the search and pick which results the brief reads.</span>
+            <div className="flex items-center gap-4 px-4 py-3 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1.5">
+              <span id="choose-label" className="w-28 flex-none font-medium max-sm:w-auto max-sm:flex-1">Choose pages</span>
+              <span className="min-w-0 flex-1 text-muted-foreground max-sm:order-last max-sm:basis-full">Stop after the search and pick which results the brief reads.</span>
               <button type="button" role="switch" aria-checked={choosePages} aria-labelledby="choose-label" className="toggle" onClick={() => setChoosePages(!choosePages)} />
             </div>
           </div>
@@ -99,10 +101,10 @@ export function NewBrief() {
             ['Choose terms', 'Words and phrases those pages share that are specific to the topic, each with a weight and a target range. Keywords you ask to also cover are always among them.'],
             ['Score', 'Your draft is scored out of 100 as you type. Click the score or any term to see the working.'],
           ].map(([name, text], i) => (
-            <li key={name} className="flex items-baseline gap-4 px-4 py-3">
-              <span className="w-4 text-[12px] tabular-nums text-muted-foreground">{i + 1}</span>
-              <span className="w-28 flex-none font-medium">{name}</span>
-              <span className="text-muted-foreground">{text}</span>
+            <li key={name} className="flex items-baseline gap-4 px-4 py-3 max-sm:flex-wrap max-sm:gap-x-2.5 max-sm:gap-y-1">
+              <span className="w-4 flex-none text-[12px] tabular-nums text-muted-foreground">{i + 1}</span>
+              <span className="w-28 flex-none font-medium max-sm:w-auto">{name}</span>
+              <span className="text-muted-foreground max-sm:basis-full max-sm:pl-[26px]">{text}</span>
             </li>
           ))}
         </ol>

@@ -13,7 +13,9 @@ computer or network, serve OpenOptimize over https first — see
 
 1. Open the brief and choose **Share**.
 2. Under **Who is it for?**, enter a name so you can tell links apart.
-3. Choose **Can write** or **View only**.
+3. Choose **Can write** or **View only**. With **Can write**, tick **Can also
+   change the writer's brief** if the writer should be able to edit your
+   instructions as well as the draft.
 4. Choose **Create link**, then **Copy link** and send it.
 
 You can make as many links as you like for one brief. The dialog lists them,
@@ -26,6 +28,25 @@ showing the access and whether each has been opened.
 
 A person with a link sees the same brief and score. They cannot rebuild the
 pages or leave terms out; only the brief's owner can.
+
+## The writer's brief
+
+**Writer's brief**, above the score beside the draft, is where you tell the
+writer what you want: the audience, the angle, an outline, links to include,
+the tone and the deadline. Write it in your own words; there are no fixed
+fields. It saves by itself, like the draft.
+
+- It is **never scored and never exported**. Copy draft, Markdown, HTML and
+  Word carry the draft only.
+- Everyone with a link sees it. It is read only unless the link was made with
+  **Can also change the writer's brief**.
+- Choose its heading to fold it away. It stays folded in that browser until
+  you open it again.
+- **Duplicate** copies it to the new brief.
+
+If you paste a draft that starts with a table headed "Brief", a bar above the
+page offers to **Move to writer's brief**. Nothing moves until you choose it;
+**Keep in draft** leaves the table where it is, scored like any other words.
 
 ## See and end links
 

@@ -46,6 +46,8 @@ def test_the_sample_builds_a_scored_brief_without_keys_or_network(owner, setting
     assert {"gutters", "downpipes", "ladder"} <= {t["term"] for t in brief.data["terms"]}
     draft = Draft.objects.get(brief=brief)
     assert 0 < draft.score < 100 and draft.words > 50
+    # It comes with instructions for the writer, so the writer's brief has something to show.
+    assert brief.writer_brief == sample.WRITER_BRIEF
 
     # Running it again adds nothing.
     call_command("sample")

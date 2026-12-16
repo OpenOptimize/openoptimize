@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import type { Brief, Result } from '@openoptimize/scorer'
-import { Check, Plus } from 'lucide-react'
-import { pct, shortDate, tierLabel, type ScoredTerm } from './format'
+import { blocksFromDoc, type Brief, type Result } from '@openoptimize/scorer'
+import { Check, ExternalLink, Plus } from 'lucide-react'
+import { pct, shortDate, shortDateTime, tierLabel, type ScoredTerm } from './format'
 import { outlineOf, type Heading } from './outline'
+import type { DraftSnapshot } from './types'
 
 const statusText = {
   missing: 'Not used yet',
@@ -285,6 +286,95 @@ export function OutlinePanel({
           </div>
         )}
       </section>
+    </div>
+  )
+}
+
+export function ServerDraftPanel({ draft, openUrl }: { draft: DraftSnapshot; openUrl: string }) {
+  const blocks = useMemo(() => blocksFromDoc(draft.doc), [draft.doc])
+  const updated = draft.updated ? shortDateTime(draft.updated) : ''
+
+  return (
+    <div className="ev">
+      <div className="ev-title">Newer draft in OpenOptimize</div>
+      <div className="ev-sub">
+        {draft.words.toLocaleString('en-AU')} {draft.words === 1 ? 'word' : 'words'}
+        {draft.score !== null ? ` · Score ${draft.score}` : ''}
+        {updated ? ` · ${updated}` : ''}
+      </div>
+      <p className="mt-2 text-[12px] text-(--muted-foreground)">
+        Copy anything you want to keep into your Google Doc, then choose <strong>Overwrite with this Doc</strong> to
+        save.
+      </p>
+      <p className="mt-2">
+        <a
+          href={openUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="inline-flex items-center gap-1 text-[12px] font-medium underline underline-offset-2 hover:text-(--brand)"
+        >
+          Open in OpenOptimize
+          <ExternalLink className="size-3" aria-hidden="true" />
+        </a>
+      </p>
+      <div className="oo-box mt-3 space-y-2 p-2.5 select-text">
+        {blocks.length === 0 ? (
+          <p className="text-[12px] text-(--muted-foreground)">The draft saved in OpenOptimize is empty.</p>
+        ) : (
+          blocks.map((b, i) => {
+            if (b.type === 'h1') {
+              return (
+                <h1 key={i} className="text-[14px] font-semibold leading-snug">
+                  {b.text}
+                </h1>
+              )
+            }
+            if (b.type === 'h2') {
+              return (
+                <h2 key={i} className="text-[13px] font-semibold leading-snug">
+                  {b.text}
+                </h2>
+              )
+            }
+            if (b.type === 'h3') {
+              return (
+                <h3 key={i} className="text-[12.5px] font-medium leading-snug">
+                  {b.text}
+                </h3>
+              )
+            }
+            if (b.type === 'li') {
+              return (
+                <p key={i} className="relative pl-3 text-[12px] leading-relaxed whitespace-pre-line">
+                  <span className="absolute left-0 text-(--muted-foreground)" aria-hidden="true">
+                    •
+                  </span>
+                  {b.text}
+                </p>
+              )
+            }
+            if (b.type === 'quote') {
+              return (
+                <blockquote key={i} className="border-l-2 pl-2.5 text-[12px] italic text-(--muted-foreground)">
+                  {b.text}
+                </blockquote>
+              )
+            }
+            if (b.type === 'image') {
+              return (
+                <p key={i} className="text-[11.5px] italic text-(--muted-foreground)">
+                  [Image]
+                </p>
+              )
+            }
+            return (
+              <p key={i} className="text-[12px] leading-relaxed whitespace-pre-line">
+                {b.text}
+              </p>
+            )
+          })
+        )}
+      </div>
     </div>
   )
 }

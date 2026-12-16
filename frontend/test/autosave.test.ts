@@ -1,0 +1,88 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../src/lib/api'
+import { Autosave, RETRY_AFTER, SAVE_AFTER } from '../src/lib/autosave'
+
+const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+describe('Autosave', () => {
+  it('saves a little after typing stops, with the latest revision', async () => {
+    const save = vi.fn(async (_d: unknown, revision: number) => ({ revision: revision + 1 }))
+    const saver = new Autosave(3, save)
+    saver.changed(doc('a'))
+    saver.changed(doc('ab'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenLastCalledWith(doc('ab'), 3)
+    expect(saver.state).toBe('saved')
+  })
+
+  it('stops saving once the copy is stale, whatever changes after', async () => {
+    const save = vi.fn(async () => { throw new ApiError(409, 'Changed somewhere else') })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(saver.state).toBe('conflict')
+    // Making the editor read only can report one more change. It must not send the stale copy again.
+    saver.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts a refused stale copy as not saved, so leaving the page warns', async () => {
+    const saver = new Autosave(1, async () => { throw new ApiError(409, 'Changed somewhere else') })
+    saver.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(saver.state).toBe('conflict')
+    expect(saver.pending).toBe(true)
+  })
+
+  it('retries a failed save', async () => {
+    let fail = true
+    const save = vi.fn(async (_d: unknown, revision: number) => {
+      if (fail) { fail = false; throw new ApiError(500, 'Down') }
+      return { revision: revision + 1 }
+    })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(saver.state).toBe('failed')
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER)
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(saver.state).toBe('saved')
+  })
+
+  describe('saveNow', () => {
+    it('waits for a save already under way and sends with the revision it got', async () => {
+      let release: () => void = () => {}
+      const save = vi.fn((_d: unknown, revision: number) => new Promise<{ revision: number }>((ok) => { release = () => ok({ revision: revision + 1 }) }))
+      const saver = new Autosave(1, save)
+      saver.changed(doc('a'))
+      await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+      const now = saver.saveNow(doc('ab'))
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+      release()
+      expect(await now).toEqual({ ok: true })
+      expect(save).toHaveBeenLastCalledWith(doc('ab'), 2)
+      expect(saver.state).toBe('saved')
+    })
+
+    it('says why it could not save, and leaves no pending save behind', async () => {
+      const save = vi.fn(async () => { throw new ApiError(413, 'Too big') })
+      const saver = new Autosave(1, save)
+      expect(await saver.saveNow(doc('a'))).toEqual({ ok: false, status: 413 })
+      await vi.advanceTimersByTimeAsync(RETRY_AFTER * 2)
+      expect(save).toHaveBeenCalledTimes(1)
+      expect(saver.state).toBe('saved')
+    })
+
+    it('reports a stale copy as a conflict', async () => {
+      const saver = new Autosave(1, async () => { throw new ApiError(409, 'Stale') })
+      expect(await saver.saveNow(doc('a'))).toEqual({ ok: false, status: 409 })
+      expect(saver.state).toBe('conflict')
+    })
+  })
+})
