@@ -12,9 +12,10 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.1.0
 
-Builder 0.7.1, scorer 0.4.0.
+Builder 0.7.1, scorer 0.4.0. This release fixes security advisory
+GHSA-7vwr-m6qx-vmwh: upgrade if you share links. See **Security** below.
 
 ### Writing
 
@@ -42,6 +43,9 @@ Builder 0.7.1, scorer 0.4.0.
 
 ### Google Docs
 
+- New: a Google Docs add-on (`packages/google-docs`) scores the open Google
+  Doc against a brief, using a share link, and syncs the draft back to
+  OpenOptimize. There is a page for it in the user guide.
 - The first Sync from a Doc that has never synced with a brief no longer
   replaces a draft written in OpenOptimize. The sidebar shows the draft and
   asks before overwriting it.
@@ -57,6 +61,24 @@ Builder 0.7.1, scorer 0.4.0.
 Apps Script project together. The sidebar checks that `Code.gs` comes from
 the same release and shows an error if not. After upgrading, each Doc asks
 once before its first Sync replaces a draft that has content.
+
+### Public API, webhooks and agents
+
+- New: a versioned API at `/api/v1` for scripts and other tools. An owner
+  makes access tokens on the **API and webhooks** page; a token works in its
+  own workspace only, with a member's reach. It can create and read briefs
+  and score a draft without saving it. The OpenAPI description is at
+  `/api/v1/openapi.json`. See decision 0033 and the API guide.
+- New: webhooks tell another system when a brief is ready, has failed or is
+  waiting for pages to be chosen. Each delivery is signed and retried.
+- New: an MCP server (`packages/mcp`) lets AI agents create briefs and score
+  drafts through the same API.
+- Removing someone from the workspace revokes the tokens they made.
+
+### Screens
+
+- Every screen and dialog works at phone widths (360 px and up): headers wrap,
+  dialogs scroll, and image controls are big enough to tap.
 
 ### Briefs
 
@@ -100,11 +122,29 @@ once before its first Sync replaces a draft that has content.
   failing builds. Your next `docker compose pull` downloads Postgres once
   under the new address; your data is unchanged. See decision 0035.
 
-### Google Docs sidebar
+### Security
 
-- A Google Docs add-on (`packages/google-docs`) scores the open Google Doc
-  against a brief, using a share link, and syncs the draft back to
-  OpenOptimize. There is a page for it in the user guide.
+These fix GHSA-7vwr-m6qx-vmwh. See decision 0031.
+
+- Revoking a share link takes effect at once. A draft save, writer's brief
+  save or image upload that had already passed the link check when you
+  revoked is now refused, instead of landing afterwards.
+- The Google Docs sidebar's browser access is limited to Apps Script sidebars
+  (`https://n-...-0lu-script.googleusercontent.com`), not every Google
+  address. `OPENOPTIMIZE_ADDON_APPS_SCRIPT=false` allows only the exact
+  origins in `OPENOPTIMIZE_ADDON_ORIGINS`.
+- Share links have request limits: per link, with separate budgets for reads,
+  saves and image uploads, and per address for links that don't work. The
+  settings are in `.env.example`; 0 turns a limit off.
+- The visitor's address is read from `X-Forwarded-For` only when the request
+  comes from `OPENOPTIMIZE_TRUSTED_PROXY_NETWORKS` (by default loopback,
+  private ranges and Docker's networks).
+- A brief's image quota is checked under a lock, so uploads sent at once
+  can't go past it.
+
+**Upgrading:** if your reverse proxy reaches OpenOptimize from a public
+address, add that address to `OPENOPTIMIZE_TRUSTED_PROXY_NETWORKS` in
+`.env`. Otherwise sign-in limits count every visitor as the proxy.
 
 ## 1.0.0
 
