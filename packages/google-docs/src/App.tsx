@@ -74,8 +74,9 @@ export function Sidebar({ host }: { host: HostBridge }) {
   const lastFingerprint = useRef('')
   const readSeq = useRef(0)
   const appliedReadSeq = useRef(0)
-  // Until the writer edits them here, the fields follow what OpenOptimize last saved.
-  const metaEdited = useRef(false)
+  // Until the writer edits one here, each field follows what OpenOptimize last saved. They are
+  // tracked apart so editing the title never holds back a newer description from the web.
+  const metaEdited = useRef({ title: false, description: false })
   const currentMeta = useRef<PageMeta>(NO_META)
 
   useEffect(() => {
@@ -134,7 +135,7 @@ export function Sidebar({ host }: { host: HostBridge }) {
         setActiveLink(link)
         setSnapshot(snap)
         setBriefResponse(shared)
-        metaEdited.current = false
+        metaEdited.current = { title: false, description: false }
         currentMeta.current = metaOf(shared.draft)
         setMeta(currentMeta.current)
         setConflict(
@@ -161,9 +162,15 @@ export function Sidebar({ host }: { host: HostBridge }) {
     connection.latestRevision = shared.draft.revision
     const hasNewerDraft = shared.draft.revision !== connection.syncedRevision
     setBriefResponse(shared)
-    if (!metaEdited.current) {
-      currentMeta.current = metaOf(shared.draft)
-      setMeta(currentMeta.current)
+    const server = metaOf(shared.draft)
+    const edited = metaEdited.current
+    const next = {
+      title: edited.title ? currentMeta.current.title : server.title,
+      description: edited.description ? currentMeta.current.description : server.description,
+    }
+    if (next.title !== currentMeta.current.title || next.description !== currentMeta.current.description) {
+      currentMeta.current = next
+      setMeta(next)
     }
     setConflict((prev) =>
       conflicted || prev !== null || hasNewerDraft
@@ -259,15 +266,21 @@ export function Sidebar({ host }: { host: HostBridge }) {
     setOpenView(null)
     setSyncState({ kind: 'idle' })
     setLinkError('')
-    metaEdited.current = false
+    metaEdited.current = { title: false, description: false }
     currentMeta.current = NO_META
     setMeta(NO_META)
   }
 
   const handleMetaChange = (next: PageMeta) => {
-    metaEdited.current = true
+    const prev = currentMeta.current
+    metaEdited.current = {
+      title: metaEdited.current.title || next.title !== prev.title,
+      description: metaEdited.current.description || next.description !== prev.description,
+    }
     currentMeta.current = next
     setMeta(next)
+    // The fields are saved only by Sync, so a change since the last one is not synced yet.
+    setSyncState((state) => (state.kind === 'saved' ? { kind: 'idle' } : state))
   }
 
   const handleInsertHeading = async (level: 2 | 3, text: string) => {
@@ -329,7 +342,10 @@ export function Sidebar({ host }: { host: HostBridge }) {
       setConflict((prev) => prev?.serverDraft && prev.serverDraft.revision > saved.revision ? prev : null)
       setOpenView((prev) => (prev === 'server-draft' ? null : prev))
       // Saved as written, so later changes in OpenOptimize can show here again.
-      if (currentMeta.current === sentMeta) metaEdited.current = false
+      metaEdited.current = {
+        title: metaEdited.current.title && currentMeta.current.title !== sentMeta.title,
+        description: metaEdited.current.description && currentMeta.current.description !== sentMeta.description,
+      }
       if (!remembered) {
         setSyncState({ kind: 'error', message: 'Draft synced, but this sidebar could not remember its revision.' })
         return
