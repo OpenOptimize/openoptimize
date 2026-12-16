@@ -31,6 +31,14 @@ describe('Autosave', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 
+  it('counts a refused stale copy as not saved, so leaving the page warns', async () => {
+    const saver = new Autosave(1, async () => { throw new ApiError(409, 'Changed somewhere else') })
+    saver.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(saver.state).toBe('conflict')
+    expect(saver.pending).toBe(true)
+  })
+
   it('retries a failed save', async () => {
     let fail = true
     const save = vi.fn(async (_d: unknown, revision: number) => {

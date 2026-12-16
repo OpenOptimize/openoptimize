@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, PageMeta } from '@openoptimize/scorer'
-import type { JSONContent } from '@tiptap/react'
+import type { Editor, JSONContent } from '@tiptap/react'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { useBlocker } from 'react-router'
 import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
@@ -22,12 +24,31 @@ import { ImportPageDialog } from './ImportPageDialog'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
+const trouble = (state: SaveState) => state === 'failed' || state === 'conflict'
 
-/** Saves a little after typing stops. A stale tab is told to reload instead of overwriting newer work. */
+/**
+ * The header's save state, for the draft and the writer's brief together: the writer's brief is out
+ * of sight when the side panel is hidden, and a problem with it must not read as Saved.
+ */
+function headerSave(draft: SaveState, writer: SaveState): { text: string; alarm: boolean } {
+  const what = (state: SaveState) => (state === 'conflict' ? 'changed somewhere else' : 'not saved')
+  if (trouble(draft) && trouble(writer)) {
+    return { text: what(draft) === what(writer) ? `Draft and writer’s brief ${what(draft)}` : `Draft ${what(draft)}. Writer’s brief ${what(writer)}`, alarm: true }
+  }
+  if (trouble(draft)) return { text: saveText[draft], alarm: true }
+  if (writer === 'conflict') return { text: 'Writer’s brief changed somewhere else', alarm: true }
+  if (writer === 'failed') return { text: 'Writer’s brief not saved. Trying again…', alarm: true }
+  return { text: saveText[draft === 'saved' ? writer : draft], alarm: false }
+}
+
+/**
+ * Saves a little after typing stops. A stale tab is told to reload instead of overwriting newer work.
+ * The saver keeps the save it was made with, so it only ever writes to the brief or link it was made
+ * for: a screen showing another one is a new Workbench with savers of its own.
+ */
 function useAutosave<T>(initialRevision: number, save: Save<T>) {
   const [state, setState] = useState<SaveState>('saved')
   const [saver] = useState(() => new Autosave<T>(initialRevision, save, setState))
-  saver.save = save
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (saver.pending) e.preventDefault() }
     window.addEventListener('beforeunload', warn)
@@ -36,7 +57,43 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
       saver.dispose()
     }
   }, [saver])
-  return { state, changed: saver.changed, saveNow: saver.saveNow }
+  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, pending: () => saver.pending }
+}
+
+const frozen = new PluginKey('frozen')
+
+/**
+ * A copy changed somewhere else stops taking changes, from typing or from any tool, rather than
+ * show something that will never be saved. Reported without a change: it has nothing more to save.
+ */
+function freeze(editor: Editor) {
+  editor.setEditable(false, false)
+  if (!editor.state.plugins.some((p) => p.spec.key === frozen)) editor.registerPlugin(new Plugin({ key: frozen, filterTransaction: (tr) => !tr.docChanged }))
+}
+
+/**
+ * Moving to another screen inside the app closes this one, and anything unsaved goes with it.
+ * What is waiting is sent first; if any of it is not kept, the person is asked before leaving.
+ */
+function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean }[]) {
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && savers.some((s) => s.pending()))
+  const leaving = blocker.state === 'blocked'
+  const answer = useRef(blocker)
+  answer.current = blocker
+  useEffect(() => {
+    if (!leaving) return
+    let gone = false
+    void (async () => {
+      await Promise.all(savers.map((s) => s.settle()))
+      if (gone) return
+      const lost = savers.some((s) => s.pending())
+      if (!lost || window.confirm('Some changes here are not saved and will be lost if you leave. Leave anyway?')) answer.current.proceed?.()
+      else answer.current.reset?.()
+    })()
+    return () => { gone = true }
+    // The savers are the same for the life of the screen; only a new attempt to leave asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving])
 }
 
 /** The writer's brief as the screen has it: the saved copy, whether this person may change it, and how to save it. */
@@ -155,20 +212,20 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   }
   const result = useScore(brief, doc, meta)
   const conflict = autosave.state === 'conflict'
+  const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved')
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
   const addHeading = useCallback((level: 2 | 3, text: string) => {
     editor?.chain().insertContentAt(editor.state.doc.content.size, { type: 'heading', attrs: { level }, content: [{ type: 'text', text }] }).run()
   }, [editor])
 
-  // Read only without reporting a change: a stale copy has nothing more to save.
   useEffect(() => {
-    if (conflict) editor?.setEditable(false, false)
+    if (conflict && editor) freeze(editor)
   }, [conflict, editor])
-  // Same for the writer's brief: a stale copy stops taking changes rather than overwrite newer ones.
   const writerConflict = writerSave.state === 'conflict'
   useEffect(() => {
-    if (writerConflict) writer?.setEditable(false, false)
+    if (writerConflict && writer) freeze(writer)
   }, [writerConflict, writer])
+  useSaveBeforeLeaving([autosave, writerSave])
 
   // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
   const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])
@@ -190,8 +247,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           <FileText className="size-4 flex-none text-muted-foreground" />
           {crumb}
           <span className="truncate font-medium">{keyword}</span>
-          <span className={`ml-auto flex-none text-[12.5px] ${autosave.state === 'failed' || conflict ? 'text-over' : 'text-muted-foreground'}`} role="status">
-            {canEdit ? saveText[autosave.state] : 'View only'}
+          <span className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over' : 'text-muted-foreground'}`} role="status">
+            {canEdit ? header.text : 'View only'}
             {/* On a phone there is room for the save state or the count, and the save state matters more. */}
             <span className="max-sm:hidden"> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
           </span>
@@ -217,7 +274,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             {look.page === 'white' ? <Moon className="size-4" /> : <Sun className="size-4" />}
           </button>
         </div>
-        {finding && editor && <FindBar editor={editor} canReplace={canEdit && !conflict} onClose={() => setFinding(false)} />}
+        {finding && editor && <FindBar editor={editor} canReplace={canEdit && !conflict && !moving} onClose={() => setFinding(false)} />}
         {conflict && (
           <div className="flex flex-none flex-wrap items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             This draft was changed somewhere else, so this copy is now read only.
