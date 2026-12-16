@@ -36,8 +36,8 @@ stdin, JSON on stdout. Operations include `score`, `count`, `shape`, `chars`,
 ## Development in this repository
 
 The monorepo resolves this package from the built `dist/` output. Run
-`npm run build` here after changing source, or rely on `prepare` after
-`npm install`.
+`npm run build` here after changing source. `npm run setup` at the repo root
+builds it once after install.
 
 Rules for changes to the score itself:
 
