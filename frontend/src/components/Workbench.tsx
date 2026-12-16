@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Brief } from '@openoptimize/scorer'
+import type { Brief, PageMeta } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
-import { absoluteImages, download, fileName, toMarkdown } from '@/lib/export'
+import { absoluteImages, download, fileName, toHtml, toMarkdown } from '@/lib/export'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
 import { useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
-import type { DraftState, Saved } from '@/lib/types'
+import type { DraftBody, DraftState, Saved } from '@/lib/types'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
 import { Draft, Toolbar, useDraft } from './Editor'
 import { FindBar } from './FindBar'
+import { MetaFields } from './MetaFields'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict'
@@ -23,10 +24,10 @@ const SAVE_AFTER = 1200
 const RETRY_AFTER = 5000
 
 /** Saves a little after typing stops. A stale tab is told to reload instead of overwriting newer work. */
-function useAutosave(initialRevision: number, save: (doc: JSONContent, revision: number) => Promise<Saved>) {
+function useAutosave(initialRevision: number, save: (draft: DraftBody, revision: number) => Promise<Saved>) {
   const [state, setState] = useState<SaveState>('saved')
   const revision = useRef(initialRevision)
-  const latest = useRef<JSONContent | null>(null)
+  const latest = useRef<DraftBody | null>(null)
   const dirty = useRef(false)
   const running = useRef(false)
   const timer = useRef<number | undefined>(undefined)
@@ -56,8 +57,8 @@ function useAutosave(initialRevision: number, save: (doc: JSONContent, revision:
     }
   }, [])
 
-  const changed = useCallback((doc: JSONContent) => {
-    latest.current = doc
+  const changed = useCallback((draft: DraftBody) => {
+    latest.current = draft
     dirty.current = true
     setState((s) => (s === 'conflict' ? s : 'unsaved'))
     window.clearTimeout(timer.current)
@@ -84,7 +85,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   target: number
   draft: DraftState
   canEdit: boolean
-  save: (doc: JSONContent, revision: number) => Promise<Saved>
+  save: (draft: DraftBody, revision: number) => Promise<Saved>
   /** Set where images can be uploaded: sends a file and gives back its address, and the largest file taken. */
   upload?: { send: (file: File) => Promise<string>; maxBytes: number }
   crumb?: ReactNode
@@ -96,6 +97,10 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   edit?: TermsControl
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
+  const [meta, setMeta] = useState<PageMeta>({ title: draft.seo_title, description: draft.description })
+  // What the next save sends, whichever of the two changed last.
+  const current = useRef({ doc: draft.doc, meta })
+  const body = (): DraftBody => ({ doc: current.current.doc, seo_title: current.current.meta.title, description: current.current.meta.description })
   const [panel, setPanel] = useState(true)
   // Under 1024px there is no room for the brief beside the page: it slides over it instead, and starts closed.
   const narrow = useNarrow(1024)
@@ -125,7 +130,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const downloadWord = async () => {
     setExported('word')
     try {
-      const file = await toDocx(editor?.getJSON() ?? doc, { title: keyword, picture: loadPicture, origin: window.location.origin })
+      const file = await toDocx(editor?.getJSON() ?? doc, { title: meta.title.trim() || keyword, description: meta.description.trim(), picture: loadPicture, origin: window.location.origin })
       download(fileName(keyword, 'docx'), file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       setExported(null)
     } catch {
@@ -134,11 +139,12 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     }
   }
   const autosave = useAutosave(draft.revision, save)
-  const onChange = useCallback((next: JSONContent) => { setDoc(next); autosave.changed(next) }, [autosave])
+  const onChange = useCallback((next: JSONContent) => { current.current.doc = next; setDoc(next); autosave.changed(body()) }, [autosave])
+  const onMeta = (next: PageMeta) => { current.current.meta = next; setMeta(next); autosave.changed(body()) }
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
   const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads })
-  const result = useScore(brief, doc)
+  const result = useScore(brief, doc, meta)
   const conflict = autosave.state === 'conflict'
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
   const addHeading = useCallback((level: 2 | 3, text: string) => {
@@ -178,8 +184,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
               <button className="nav-item" onClick={copyDraft}>{exported === 'copied' ? 'Copied' : 'Copy draft'}</button>
-              <button className="nav-item" onClick={() => download(fileName(keyword, 'md'), toMarkdown(editor?.getJSON() ?? doc, window.location.origin), 'text/markdown')}>Download Markdown</button>
-              <button className="nav-item" onClick={() => download(fileName(keyword, 'html'), `${absoluteImages(editor?.getHTML() ?? '', window.location.origin)}\n`, 'text/html')}>Download HTML</button>
+              <button className="nav-item" onClick={() => download(fileName(keyword, 'md'), toMarkdown(editor?.getJSON() ?? doc, window.location.origin, meta), 'text/markdown')}>Download Markdown</button>
+              <button className="nav-item" onClick={() => download(fileName(keyword, 'html'), toHtml(editor?.getHTML() ?? '', meta, window.location.origin), 'text/html')}>Download HTML</button>
               <button className="nav-item" disabled={exported === 'word'} onClick={downloadWord}>{exported === 'word' ? 'Making the Word file…' : 'Download Word'}</button>
               {exported === 'failed' && <p className="px-2.5 py-1 text-[12.5px] text-over" role="alert">That did not work. Try again.</p>}
             </PopoverContent>
@@ -209,7 +215,10 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => setImageError(null)}>Dismiss</button>
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8"><Draft editor={editor} /></div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
+          <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict} onChange={onMeta} />
+          <Draft editor={editor} />
+        </div>
       </div>
 
       {shown && narrow && <div className="fixed inset-0 z-30 bg-black/50" onClick={closeDrawer} aria-hidden="true" />}

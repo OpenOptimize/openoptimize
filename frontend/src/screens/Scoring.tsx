@@ -12,10 +12,10 @@ import { useLoad } from '@/lib/useLoad'
 const parts = [
   { id: 'coverage', name: 'Coverage', shade: 1, text: 'How many of the brief\'s terms the draft uses, weighted by how much each term matters. The first uses of a term earn the most.' },
   { id: 'usage', name: 'Usage', shade: 0.6, text: 'How many terms sit inside their target range. Below or above the range earns half.' },
-  { id: 'structure', name: 'Structure', shade: 0.32, text: 'Simple checks on the page: the keyword in the title and opening, brief terms in subheadings, and subheadings, paragraphs and images in the range the ranking pages use.' },
+  { id: 'structure', name: 'Structure', shade: 0.32, text: 'Simple checks on the page: the keyword in the title and opening, brief terms in subheadings, and subheadings, paragraphs and images in the range the ranking pages use. In briefs built since version 0.6, also the keyword in the SEO title and meta description, and the length of each.' },
 ] as const
 type PartId = (typeof parts)[number]['id']
-const defaults: Record<PartId, number> = { coverage: 70, usage: 20, structure: 10 }
+const defaults: Record<PartId, number> = { coverage: 65, usage: 10, structure: 25 }
 
 const facts = [
   ['Where terms come from', 'Words and phrases that the ranking pages share and that are specific to the topic, compared with everyday English. Brand names and page furniture are dropped.'],
@@ -51,7 +51,7 @@ export function Scoring() {
   const result = useMemo(() => {
     if (!example?.data || total === 0) return null
     const weights = { coverage: w.coverage / 100, usage: w.usage / 100, structure: w.structure / 100 }
-    return score({ ...example.data, weights }, blocksFromDoc(example.draft.doc as PMNode))
+    return score({ ...example.data, weights }, blocksFromDoc(example.draft.doc as PMNode), { title: example.draft.seo_title, description: example.draft.description })
   }, [example, w, total])
   const lines = parts.map((p) => ({ ...p, share: result?.[p.id] ?? 0, points: ((result?.[p.id] ?? 0) * w[p.id] * 100) / (total || 1) }))
   const sample = 4
@@ -80,7 +80,7 @@ export function Scoring() {
             ))}
           </div>
           <p className="mt-2.5 flex items-center gap-3 text-[12.5px] text-muted-foreground">
-            Changing a weight here recalculates the worked example only. Saved scores use 70, 20 and 10.
+            Changing a weight here recalculates the worked example only. New briefs use 65, 10 and 25; briefs built before version 0.6 keep 70, 20 and 10.
             {changed && <button className="btn ml-auto h-7!" onClick={() => setW(defaults)}>Reset</button>}
           </p>
 

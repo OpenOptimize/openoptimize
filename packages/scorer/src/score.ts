@@ -1,8 +1,8 @@
 import { compile, countTokens, hasAllTokens, tokenizeBlocks, type Matcher } from './match.ts'
 import { BREAK, tokenize } from './tokenize.ts'
-import type { Action, Block, Brief, CheckResult, Result, Shape, Status, TermResult } from './types.ts'
+import type { Action, Block, Brief, CheckResult, Guide, PageMeta, Result, Shape, Status, TermResult } from './types.ts'
 
-export const SCORER_VERSION = '0.3.2'
+export const SCORER_VERSION = '0.4.0'
 
 /** How quickly credit saturates. See docs/methodology/scoring.md. */
 export const K = 2
@@ -61,6 +61,69 @@ function rangeCheck(c: { id: string; min: number; max: number }, have: number, o
   }
 }
 
+/**
+ * General length guides, in characters, for a brief that has no length checks
+ * of its own: about what a search result shows before it cuts a title or
+ * description short. They guide the writer and are never scored.
+ */
+export const TITLE_GUIDE: Guide = { min: 30, max: 60 }
+export const DESCRIPTION_GUIDE: Guide = { min: 120, max: 160 }
+
+/**
+ * The length of an SEO title or meta description as the checks count it:
+ * outer space dropped, each run of space counted once, and each character
+ * once however many bytes it takes, with accents composed (NFC) so an "é"
+ * typed one way or another counts the same. The brief builder measures the
+ * ranking pages' titles and descriptions with this too.
+ */
+export function chars(text: string): number {
+  return [...text.normalize('NFC').trim().replace(/\s+/g, ' ')].length
+}
+
+/**
+ * Whether the SEO title or meta description has the keyword. Unlike the older
+ * keyword checks, a keyword token the scorer reads as no word at all (such as
+ * "$") does not pass on its own: the keyword's own words stand in, and an
+ * empty field never passes.
+ */
+function keywordInField(text: string, brief: Brief): boolean {
+  const words = (ts: string[]) => ts.flatMap((k) => tokenize(k)).filter((t) => t !== BREAK)
+  const need = words(brief.keywordTokens).length ? words(brief.keywordTokens) : words([brief.keyword])
+  if (!need.length) return false
+  const have = new Set(tokenize(text))
+  return need.every((t) => have.has(t))
+}
+
+/** The lengths to aim for: the brief's own when it checks them, otherwise the general guides. */
+export function guides(brief: Pick<Brief, 'checks'>): { title: Guide; description: Guide; scored: boolean } {
+  const title = brief.checks.find((c) => c.kind === 'seo_title_length')
+  const description = brief.checks.find((c) => c.kind === 'description_length')
+  return {
+    title: title ? { min: title.min, max: title.max, general: Boolean(title.general) } : { ...TITLE_GUIDE, general: true },
+    description: description ? { min: description.min, max: description.max, general: Boolean(description.general) } : { ...DESCRIPTION_GUIDE, general: true },
+    scored: Boolean(title || description),
+  }
+}
+
+/** A length check on the SEO title or the meta description. */
+function lengthCheck(c: { id: string; min: number; max: number }, have: number, what: string, a: string, gain: number): CheckResult {
+  const target = c.min === c.max ? `${c.min}` : `${c.min} to ${c.max}`
+  const short = c.min - have
+  const over = have - c.max
+  return {
+    id: c.id,
+    label: `${what.charAt(0).toUpperCase() + what.slice(1)} length: ${target} characters (this one has ${have})`,
+    fix:
+      have === 0
+        ? `Write ${a} ${what} of ${target} characters`
+        : short > 0
+          ? `Lengthen the ${what} by ${short} ${plural(short, 'character')}`
+          : `Shorten the ${what} by ${over} ${plural(over, 'character')}`,
+    pass: short <= 0 && over <= 0,
+    gain,
+  }
+}
+
 const matchers = new WeakMap<Brief, Matcher>()
 export function matcherFor(brief: Brief): Matcher {
   let m = matchers.get(brief)
@@ -74,7 +137,12 @@ export function countTerms(brief: Pick<Brief, 'terms'> & object, blocks: Block[]
   return countTokens(m, tokenizeBlocks(blocks))
 }
 
-export function score(brief: Brief, blocks: Block[]): Result {
+/**
+ * Score a draft. `meta` is the SEO title and meta description written beside
+ * it; only their own checks read them, so a brief without those checks scores
+ * the same with or without them.
+ */
+export function score(brief: Brief, blocks: Block[], meta: PageMeta = { title: '', description: '' }): Result {
   const tokens = tokenizeBlocks(blocks)
   const counts = countTokens(matcherFor(brief), tokens)
   const w = brief.weights
@@ -124,6 +192,14 @@ export function score(brief: Brief, blocks: Block[]): Result {
         return rangeCheck(c, counted.paragraphs, 'paragraph', 'Merge or cut', pointsFor(c))
       case 'image_range':
         return rangeCheck(c, counted.images, 'image', 'Remove', pointsFor(c))
+      case 'keyword_in_seo_title':
+        return { id: c.id, label: 'Keyword in the SEO title', fix: `Put "${kw}" in the SEO title`, pass: keywordInField(meta.title, brief), gain: pointsFor(c) }
+      case 'seo_title_length':
+        return lengthCheck(c, chars(meta.title), 'SEO title', 'an', pointsFor(c))
+      case 'keyword_in_description':
+        return { id: c.id, label: 'Keyword in the meta description', fix: `Mention "${kw}" in the meta description`, pass: keywordInField(meta.description, brief), gain: pointsFor(c) }
+      case 'description_length':
+        return lengthCheck(c, chars(meta.description), 'meta description', 'a', pointsFor(c))
     }
   })
   for (const c of checks) if (c.pass) c.gain = 0

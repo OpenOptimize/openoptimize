@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Brief, PMNode, Result } from '@openoptimize/scorer'
+import type { Brief, PageMeta, PMNode, Result } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 import type { FromWorker, ToWorker } from './worker'
 
-/** The live score of `doc` against `brief`. Only the newest document is ever waiting to be scored. */
-export function useScore(brief: Brief, doc: JSONContent): Result | null {
+type Draft = { doc: JSONContent; meta: PageMeta }
+
+/** The live score of `doc` and its SEO title and description against `brief`. Only the newest draft is ever waiting to be scored. */
+export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta): Result | null {
   const [result, setResult] = useState<Result | null>(null)
   const worker = useRef<Worker | null>(null)
   const busy = useRef(false)
-  const waiting = useRef<JSONContent | null>(null)
+  const waiting = useRef<Draft | null>(null)
   const sent = useRef(0)
 
   useEffect(() => {
@@ -21,7 +23,7 @@ export function useScore(brief: Brief, doc: JSONContent): Result | null {
       setResult(event.data.result)
       const next = waiting.current
       waiting.current = null
-      if (next) post({ type: 'doc', id: ++sent.current, doc: next as PMNode })
+      if (next) post({ type: 'doc', id: ++sent.current, doc: next.doc as PMNode, meta: next.meta })
       else busy.current = false
     }
     return () => {
@@ -34,13 +36,13 @@ export function useScore(brief: Brief, doc: JSONContent): Result | null {
     const w = worker.current
     if (!w) return
     if (busy.current) {
-      waiting.current = doc
+      waiting.current = { doc, meta }
       return
     }
     busy.current = true
-    const message: ToWorker = { type: 'doc', id: ++sent.current, doc: doc as PMNode }
+    const message: ToWorker = { type: 'doc', id: ++sent.current, doc: doc as PMNode, meta }
     w.postMessage(message)
-  }, [doc, brief])
+  }, [doc, meta, brief])
 
   return result
 }

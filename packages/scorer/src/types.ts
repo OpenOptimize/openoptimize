@@ -41,6 +41,11 @@ export type Check = CheckWeight &
     | { id: string; kind: 'subheading_range'; min: number; max: number }
     | { id: string; kind: 'paragraph_range'; min: number; max: number }
     | { id: string; kind: 'image_range'; min: number; max: number }
+    /** The SEO title and meta description, written beside the draft. Lengths are in characters. */
+    | { id: string; kind: 'keyword_in_seo_title' }
+    | { id: string; kind: 'seo_title_length'; min: number; max: number; general?: boolean }
+    | { id: string; kind: 'keyword_in_description' }
+    | { id: string; kind: 'description_length'; min: number; max: number; general?: boolean }
   )
 
 export type Competitor = {
@@ -48,6 +53,8 @@ export type Competitor = {
   url: string
   domain: string
   title: string
+  /** The description the search results showed for the page. Evidence only. Absent on older briefs and where there was no search. */
+  description?: string
   words: number
   subheadings: number
   /** Evidence only. Absent on briefs built before these were counted. */
@@ -85,6 +92,18 @@ export type Brief = {
   /** Terms the person left out, each with its place in the full list. Never scored. */
   off?: (Term & { at: number })[]
 }
+
+/**
+ * The page's SEO title and meta description. They are not part of the draft's
+ * text: no term is counted in them, and only their own checks read them.
+ */
+export type PageMeta = { title: string; description: string }
+
+/**
+ * A length to aim for, in characters. `general` when it is the general guide
+ * rather than a range taken from the search results (too few had one).
+ */
+export type Guide = { min: number; max: number; general?: boolean }
 
 /** An image is a block with no text: it is counted, never read. */
 export type BlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'other' | 'image'

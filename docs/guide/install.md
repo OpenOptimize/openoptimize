@@ -30,7 +30,7 @@ By default the web port listens on `127.0.0.1` only, so other machines on your
 network cannot reach it. To use another port, set `OPENOPTIMIZE_PORT` in
 `.env`. To listen on another network interface, set `OPENOPTIMIZE_BIND=0.0.0.0`
 (or a specific address) in `.env`. To pin a specific release instead of
-following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.1`).
+following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 
 ## Keys it needs
 

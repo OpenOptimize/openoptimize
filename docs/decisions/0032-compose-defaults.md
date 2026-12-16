@@ -1,4 +1,4 @@
-# 0029: Compose defaults to the latest published image and localhost
+# 0032: Compose defaults to the latest published image and localhost
 
 **Status:** accepted (2026-12-16)
 
@@ -48,7 +48,7 @@ the network before a tunnel or reverse proxy was put in front.
   building locally, and `docker compose pull && docker compose up -d` upgrades
   an install without needing to set `OPENOPTIMIZE_VERSION` first.
 - Installs that want controlled upgrades pin `OPENOPTIMIZE_VERSION` in `.env`
-  (for example `1.0.1`). Without pinning, `docker compose pull` moves to the
+  (for example `1.0.0`). Without pinning, `docker compose pull` moves to the
   latest full release; a plain restart keeps the image already pulled.
 - Contributors testing local changes in Docker pass `--build`
   (`docker compose up --build`, optionally with `OPENOPTIMIZE_VERSION=dev` so a

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileName, toMarkdown, safeLink } from '../src/lib/export'
+import { fileName, toHtml, toMarkdown, safeLink } from '../src/lib/export'
 
 const text = (t: string, ...marks: string[]) => ({ type: 'text', text: t, marks: marks.map((type) => ({ type })) })
 
@@ -89,5 +89,27 @@ describe('fileName', () => {
   it('makes a safe name from the keyword', () => {
     expect(fileName('How to make: Sourdough Starter?', 'md')).toBe('how-to-make-sourdough-starter.md')
     expect(fileName('???', 'html')).toBe('draft.html')
+  })
+})
+
+describe('SEO title and meta description in exports', () => {
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [text('Body')] }] }
+
+  it('go in Markdown front matter, quoted so any text is safe', () => {
+    const head = { title: '  Sourdough: a "starter" guide ', description: 'Flour, water\nand time.' }
+    expect(toMarkdown(doc, '', head)).toBe('---\ntitle: "Sourdough: a \\"starter\\" guide"\ndescription: "Flour, water\\nand time."\n---\n\nBody\n')
+  })
+
+  it('leave Markdown as it was when neither is written, and carry the one that is', () => {
+    expect(toMarkdown(doc, '', { title: ' ', description: '' })).toBe('Body\n')
+    expect(toMarkdown(doc, '', { title: '', description: 'Short.' })).toBe('---\ndescription: "Short."\n---\n\nBody\n')
+  })
+
+  it('make a whole HTML page with the title and description tags, escaped', () => {
+    const html = toHtml('<p>Body <img src="/api/uploads/a.png"></p>', { title: 'Tom & Jerry <3', description: 'Say "hi"' }, 'https://oo.example')
+    expect(html).toBe(
+      '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>Tom &amp; Jerry &lt;3</title>\n<meta name="description" content="Say &quot;hi&quot;">\n</head>\n<body>\n<p>Body <img src="https://oo.example/api/uploads/a.png"></p>\n</body>\n</html>\n',
+    )
+    expect(toHtml('<p>x</p>', { title: '', description: '' })).not.toContain('<title>')
   })
 })

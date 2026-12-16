@@ -12,9 +12,19 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## 1.0.1
+## Unreleased
 
-Builder 0.5.2, scorer 0.3.2 (unchanged).
+Builder 0.6.0, scorer 0.4.0.
+
+### Writing
+
+- Write the SEO title and meta description above the draft, with the length
+  to aim for beside each. Downloads carry them: front matter in Markdown, the
+  title and description tags in HTML, and the file's properties in Word.
+- New briefs score them: the keyword in each and the length of each, worth 15
+  points of 100. Structure is now a quarter of the score (65/10/25). Briefs
+  built earlier keep their split and checks and score as they did. See
+  decision 0029.
 
 ### Running it
 
@@ -36,6 +46,7 @@ Builder 0.5.2, scorer 0.3.2 (unchanged).
   open Google Doc locally beside a brief using a share link and sync drafts
   back to OpenOptimize, with targeted CORS for Google Apps Script origins on
   `/api/shared/*` and a page in the user guide.
+
 
 ## 1.0.0
 

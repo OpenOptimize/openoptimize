@@ -76,7 +76,7 @@ and runs `latest` (the latest full release). To pin a specific version, pick
 one from the
 [releases page](https://github.com/OpenOptimize/openoptimize/releases) and set
 `OPENOPTIMIZE_VERSION` in `.env` to its number without the `v` (for example
-`1.0.1`), then:
+`1.0.0`), then:
 
 ```bash
 docker compose pull

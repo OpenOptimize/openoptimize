@@ -27,7 +27,7 @@ workflow is allowed to do.
   push nothing**, so a broken Dockerfile is caught before a release.
 - **`compose.yaml` stays one file.** `OPENOPTIMIZE_VERSION` picks the image
   tag; originally unset defaulted to `dev`, the locally built image
-  ([decision 0029](0029-compose-defaults.md) changes the unset default to
+  ([decision 0032](0032-compose-defaults.md) changes the unset default to
   `latest` with `pull_policy: missing`).
 
 ## Consequences

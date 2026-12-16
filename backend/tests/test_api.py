@@ -13,6 +13,7 @@ from accounts.models import Organisation, SignInAttempt, Workspace
 from briefs import jobs
 from briefs.models import Brief, Draft, Job, ShareLink
 from engine import build as build_mod
+from engine import scorer
 from engine.fetch import Fetched
 
 from .helpers import DOC, OWNER, send
@@ -486,3 +487,45 @@ def test_forwarded_address_is_only_believed_behind_a_declared_proxy(settings):
     assert address("", remote="2001:db8:1:2:3:4:5:6") == "2001:db8:1:2::/64"
     assert address("", remote="::ffff:192.0.2.1") == "192.0.2.1"
     assert address("", remote="") == "unknown"
+
+
+def test_seo_title_and_description_are_saved_and_scored_like_the_browser(owner, offline_builder):
+    brief_id = make_ready_brief(owner)
+    path = f"/api/briefs/{brief_id}/draft"
+    data = owner.get(f"/api/briefs/{brief_id}").json()["data"]
+    assert {"keyword_in_seo_title", "description_length"} <= {c["kind"] for c in data["checks"]}
+    plain = send(owner, "put", path, {"doc": DOC, "revision": 0}).json()
+
+    title, description = "Sourdough starter: feed it well", "How to keep a sourdough starter. " * 4
+    saved = send(
+        owner, "put", path, {"doc": DOC, "revision": 1, "seo_title": title, "description": description}
+    )
+    assert saved.status_code == 200, saved.content
+    # The stored score is the one the scorer gives the browser for the same draft and fields.
+    expected = scorer.score_doc(data, DOC, title, description)
+    assert saved.json()["score"] == expected["score"] > plain["score"]
+    draft = owner.get(f"/api/briefs/{brief_id}").json()["draft"]
+    assert (draft["seo_title"], draft["description"]) == (title, description)
+
+    # A client that sends only the document keeps both fields, and their points.
+    text_only = send(owner, "put", path, {"doc": DOC, "revision": 2}).json()
+    assert text_only["score"] == expected["score"]
+    assert Draft.objects.get(brief_id=brief_id).seo_title == title
+
+    too_long = {"doc": DOC, "revision": 3, "seo_title": "x" * 301}
+    assert send(owner, "put", path, too_long).status_code in (400, 422)
+
+
+def test_a_brief_built_before_the_fields_scores_as_it_did(owner, offline_builder):
+    brief_id = make_ready_brief(owner)
+    brief = Brief.objects.get(id=brief_id)
+    # As builder 0.5 left it: no SEO title or description checks, and the old split.
+    brief.data["checks"] = [c for c in brief.data["checks"] if c["kind"] not in META_KINDS]
+    brief.data["weights"] = {"coverage": 0.7, "usage": 0.2, "structure": 0.1}
+    brief.save()
+    with_fields = {"doc": DOC, "revision": 0, "seo_title": "Sourdough starter", "description": "Starter."}
+    saved = send(owner, "put", f"/api/briefs/{brief_id}/draft", with_fields).json()
+    assert saved["score"] == scorer.score_doc(brief.data, DOC)["score"]
+
+
+META_KINDS = {"keyword_in_seo_title", "seo_title_length", "keyword_in_description", "description_length"}
