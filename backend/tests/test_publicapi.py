@@ -82,6 +82,26 @@ def test_a_revoked_token_is_refused(two):
     assert c.get("/api/v1/briefs", headers=headers).status_code == 401
 
 
+def test_removing_someone_revokes_the_tokens_they_made(owner, two):
+    workspace = Workspace.objects.get(name="My workspace")
+    alex = User.objects.create_user("alex@example.com", "a long enough passphrase")
+    Membership.objects.create(user=alex, organisation=workspace.organisation, role=Membership.Role.OWNER)
+    _, theirs = ApiToken.issue(workspace, "Alex's script", alex)
+    _, mine = ApiToken.issue(workspace, "Sam's script", User.objects.get(email="sam@example.com"))
+    c = Client()
+    assert c.get("/api/v1/me", headers=bearer(theirs)).status_code == 200
+
+    assert send(owner, "delete", f"/api/people/{alex.id}").status_code == 204
+    assert c.get("/api/v1/me", headers=bearer(theirs)).status_code == 401
+    # Other people's tokens, here and in other workspaces, keep working.
+    assert c.get("/api/v1/me", headers=bearer(mine)).status_code == 200
+    assert c.get("/api/v1/me", headers=bearer(two["a"]["secret"])).status_code == 200
+    # The revoked token stays in the list, so an owner can see what stopped.
+    listed = {t["name"]: t["revoked"] for t in owner.get("/api/automation/").json()["tokens"]}
+    assert listed["Alex's script"] is not None
+    assert listed["Sam's script"] is None
+
+
 def test_only_the_hash_is_kept_and_last_use_is_noted(two):
     token = ApiToken.objects.get(workspace=two["a"]["workspace"])
     secret = two["a"]["secret"]
