@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CircleHelp, FileText, Link2, LogOut, Plus, Search, SlidersHorizontal, UserRound, Users } from 'lucide-react'
+import { CircleHelp, FileText, Link2, LogOut, Plus, Search, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { initials } from '@/lib/format'
 import { useLook } from '@/lib/look'
@@ -19,6 +19,7 @@ const menu = [
   ] },
   { group: 'Workspace', items: [
     { to: '/people', label: 'People', icon: Users },
+    { to: '/automation', label: 'API and webhooks', icon: Webhook },
   ] },
 ]
 
