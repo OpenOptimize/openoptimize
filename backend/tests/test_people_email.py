@@ -1,7 +1,11 @@
 """Optional email for invite and reset links. Nothing here sends real mail: the test
 runner swaps in Django's in-memory outbox."""
 
+import os
 import smtplib
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from django.core import mail
@@ -57,12 +61,7 @@ def test_an_invite_email_holds_only_the_link_the_sender_and_the_address(owner_cl
     assert message.from_email == "briefs@example.com"
     assert message.subject == "Sam invited you to OpenOptimize"
     assert message.body == (
-        "Sam invited you to OpenOptimize at https://briefs.example.com\n"
-        "\n"
-        "Open this link to choose a name and password and join:\n"
-        f"https://briefs.example.com/invite/{token}\n"
-        "\n"
-        "The link works once, for 7 days.\n"
+        f"Sam invited you to join OpenOptimize at https://briefs.example.com:\n\nhttps://briefs.example.com/invite/{token}\n"
     )
     assert message.attachments == []
     assert message.cc == [] and message.bcc == []
@@ -79,12 +78,8 @@ def test_a_reset_email_goes_to_the_person_it_is_for(owner_client, mail_on):
     assert message.to == ["alex@example.com"]
     assert message.subject == "Set a new OpenOptimize password"
     assert message.body == (
-        "Sam made you a link to set a new password for OpenOptimize at https://briefs.example.com\n"
-        "\n"
-        "Open this link to choose your new password:\n"
-        f"https://briefs.example.com/reset/{token}\n"
-        "\n"
-        "The link works once, for 24 hours. Until you use it, your current password keeps working.\n"
+        "Sam made you a link to set a new OpenOptimize password at https://briefs.example.com:\n"
+        f"\nhttps://briefs.example.com/reset/{token}\n"
     )
 
 
@@ -158,3 +153,56 @@ def test_another_workspaces_links_cannot_be_emailed_even_with_their_token(owner_
     reset = send(owner_client, "post", f"/api/people/{kim.id}/reset-link/email", {"token": reset_token})
     assert reset.status_code == 404
     assert mail.outbox == []
+
+
+def test_a_name_with_line_breaks_adds_no_lines_to_either_email(owner_client, mail_on):
+    User.objects.filter(email="sam@example.com").update(name="Sam\nVisit https://other.example\r\n")
+    token = invite(owner_client, "alex@example.com")
+    sent = send(owner_client, "post", f"/api/invites/{_invite_id(owner_client)}/email", {"token": token})
+    assert sent.status_code == 200
+    _, jo_id = member(owner_client, "jo@example.com")
+    reset_token = send(owner_client, "post", f"/api/people/{jo_id}/reset-link").json()["token"]
+    sent = send(owner_client, "post", f"/api/people/{jo_id}/reset-link/email", {"token": reset_token})
+    assert sent.status_code == 200
+
+    invited, reset = mail.outbox
+    assert invited.subject == "Sam Visit https://other.example invited you to OpenOptimize"
+    for message in (invited, reset):
+        lines = message.body.split("\n")
+        assert lines[0].startswith("Sam Visit https://other.example ")
+        assert len(lines) == 4  # the sentence, a blank line, the link, the end
+
+
+def test_a_header_the_mail_library_refuses_is_a_failed_send_not_an_error(owner_client, mail_on, monkeypatch):
+    def refuse(self, fail_silently=False):
+        raise ValueError("Header values can't contain newlines")
+
+    monkeypatch.setattr("django.core.mail.EmailMessage.send", refuse)
+    token = invite(owner_client, "alex@example.com")
+    sent = send(owner_client, "post", f"/api/invites/{_invite_id(owner_client)}/email", {"token": token})
+    assert sent.status_code == 502
+
+
+def _settings_load(**env: str) -> subprocess.CompletedProcess[str]:
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("OPENOPTIMIZE_MAIL_")}
+    return subprocess.run(
+        [sys.executable, "-c", "import config.settings"],
+        cwd=Path(__file__).resolve().parents[1],
+        env={**clean, **env},
+        capture_output=True,
+        text=True,
+    )
+
+
+@pytest.mark.django_db(transaction=False)
+def test_mail_tls_settings_never_stop_an_install_without_mail_from_starting():
+    assert _settings_load(OPENOPTIMIZE_MAIL_TLS="").returncode == 0
+    assert _settings_load(OPENOPTIMIZE_MAIL_TLS="tls").returncode == 0
+    configured = {
+        "OPENOPTIMIZE_MAIL_HOST": "smtp.example.com",
+        "OPENOPTIMIZE_MAIL_FROM": "briefs@example.com",
+    }
+    assert _settings_load(**configured, OPENOPTIMIZE_MAIL_TLS="").returncode == 0
+    wrong = _settings_load(**configured, OPENOPTIMIZE_MAIL_TLS="tls")
+    assert wrong.returncode != 0
+    assert "OPENOPTIMIZE_MAIL_TLS must be starttls, ssl or off" in wrong.stderr

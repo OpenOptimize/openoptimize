@@ -32,8 +32,10 @@ sending, no audit log, no per-brief permissions.
   appears beside the link only for owners and only when a host and a from
   address are set. The link is still shown to copy.
 - **An email holds the link, the sending owner's name and the install's
-  address**, with a fixed line on how long the link works. Nothing about the
-  workspace or its briefs. It goes only to the invited email or the account
+  address**, in one sentence, and nothing else: not how long the link works
+  (a link emailed hours after it was made would say the wrong thing), and
+  nothing about the workspace or its briefs. The owner's name is put on one
+  line, so a name with line breaks cannot add lines to the email. It goes only to the invited email or the account
   being reset. The install's address is the first `DJANGO_CSRF_TRUSTED_ORIGINS`
   entry (the https address behind a proxy), else the request's own host, which
   `DJANGO_ALLOWED_HOSTS` already checks. The server command uses the same rule.

@@ -75,7 +75,7 @@ OPENOPTIMIZE_MAIL_FROM=briefs@example.com
 - `OPENOPTIMIZE_MAIL_HOST` and `OPENOPTIMIZE_MAIL_FROM` are needed. The rest
   depend on your mail server.
 - `OPENOPTIMIZE_MAIL_TLS` is `starttls` (the default, usually port 587), `ssl`
-  (usually port 465) or `off`.
+  (usually port 465) or `off`. It is only checked when mail is set up.
 - The password stays in `.env`. It is never shown or logged.
 
 An email goes only to the address the invite or reset is for. It holds the

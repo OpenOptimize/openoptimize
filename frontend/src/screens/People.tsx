@@ -17,8 +17,9 @@ function until(iso: string): string {
 /** Sends the link by email once per click. A failure is shown, never retried behind the owner's back. */
 type Emailer = () => Promise<{ to: string }>
 
-/** A link shown once, ready to copy and send by whatever means the owner likes. */
-function OneTimeLink({ url, expires, what, email }: { url: string; expires: string; what: string; email?: Emailer }) {
+/** A link shown once, ready to copy and send by whatever means the owner likes.
+ * `onSending` lets the dialog stay open while an email is on its way, so a failure is not lost with it. */
+function OneTimeLink({ url, expires, what, email, onSending }: { url: string; expires: string; what: string; email?: Emailer; onSending?: (s: boolean) => void }) {
   const [copied, setCopied] = useState(false)
   const [sending, setSending] = useState(false)
   const [sentTo, setSentTo] = useState('')
@@ -31,6 +32,7 @@ function OneTimeLink({ url, expires, what, email }: { url: string; expires: stri
   const send = async () => {
     if (!email) return
     setSending(true)
+    onSending?.(true)
     setFailed('')
     try {
       setSentTo((await email()).to)
@@ -38,6 +40,7 @@ function OneTimeLink({ url, expires, what, email }: { url: string; expires: stri
       setFailed(err instanceof ApiError ? err.message : 'The email could not be sent. Copy the link and send it yourself.')
     }
     setSending(false)
+    onSending?.(false)
   }
   return (
     <div className="grid gap-2">
@@ -70,8 +73,10 @@ function InviteDialog({ open, onOpenChange, onMade, canEmail }: { open: boolean;
   const [made, setMade] = useState<MadeInvite | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
 
   const reset = (o: boolean) => {
+    if (!o && sending) return
     if (!o) { setEmail(''); setRole('member'); setMade(null); setError('') }
     onOpenChange(o)
   }
@@ -98,8 +103,8 @@ function InviteDialog({ open, onOpenChange, onMade, canEmail }: { open: boolean;
         {made ? (
           <>
             <OneTimeLink url={`${window.location.origin}/invite/${made.token}`} expires={made.expires} what="Invite link"
-              email={canEmail ? () => api.post<{ to: string }>(`/invites/${made.invite.id}/email`, { token: made.token }) : undefined} />
-            <button type="button" className="btn ml-auto" onClick={() => reset(false)}>Done</button>
+              email={canEmail ? () => api.post<{ to: string }>(`/invites/${made.invite.id}/email`, { token: made.token }) : undefined} onSending={setSending} />
+            <button type="button" className="btn ml-auto" disabled={sending} onClick={() => reset(false)}>Done</button>
           </>
         ) : (
           <form onSubmit={(e) => void submit(e)} className="grid gap-3">
@@ -124,7 +129,8 @@ function ResetDialog({ person, onClose, canEmail }: { person: Person | null; onC
   const [made, setMade] = useState<MadeLink | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const close = () => { setMade(null); setError(''); onClose() }
+  const [sending, setSending] = useState(false)
+  const close = () => { if (sending) return; setMade(null); setError(''); onClose() }
   const make = async () => {
     if (!person) return
     setBusy(true)
@@ -144,7 +150,7 @@ function ResetDialog({ person, onClose, canEmail }: { person: Person | null; onC
           <DialogDescription className="text-[13.5px]">Make a link that lets them set a new password. Their current password keeps working until they use it.</DialogDescription>
         </DialogHeader>
         {made && person ? <OneTimeLink url={`${window.location.origin}/reset/${made.token}`} expires={made.expires} what="Reset link"
-          email={canEmail ? () => api.post<{ to: string }>(`/people/${person.id}/reset-link/email`, { token: made.token }) : undefined} />
+          email={canEmail ? () => api.post<{ to: string }>(`/people/${person.id}/reset-link/email`, { token: made.token }) : undefined} onSending={setSending} />
           : <button type="button" disabled={busy} className={`ml-auto ${primary}`} onClick={() => void make()}>Make reset link</button>}
         {error && <Notice tone="over">{error}</Notice>}
       </DialogContent>

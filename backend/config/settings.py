@@ -145,8 +145,9 @@ RESET_LINK_HOURS = 24
 _mail_host = os.environ.get("OPENOPTIMIZE_MAIL_HOST", "").strip()
 DEFAULT_FROM_EMAIL = os.environ.get("OPENOPTIMIZE_MAIL_FROM", "").strip()
 MAIL_CONFIGURED = bool(_mail_host and DEFAULT_FROM_EMAIL)
-_mail_tls = os.environ.get("OPENOPTIMIZE_MAIL_TLS", "starttls").strip().lower()
-if _mail_tls not in {"starttls", "ssl", "off"}:
+_mail_tls = os.environ.get("OPENOPTIMIZE_MAIL_TLS", "").strip().lower() or "starttls"
+# Checked only when mail is on, so a stray setting never stops an install without mail.
+if MAIL_CONFIGURED and _mail_tls not in {"starttls", "ssl", "off"}:
     raise ValueError("OPENOPTIMIZE_MAIL_TLS must be starttls, ssl or off")
 MAILERS = {
     "default": {

@@ -39,33 +39,19 @@ def install_address(request: HttpRequest | None = None) -> str:
 
 
 def _sender(user: User) -> str:
-    return user.name.strip() or "An owner"
+    # One line: a name with line breaks must not add lines to the email or its subject.
+    return " ".join(user.name.split()) or "An owner"
 
 
 def invite_message(to: str, url: str, sender: User, address: str) -> EmailMessage:
     name = _sender(sender)
-    body = (
-        f"{name} invited you to OpenOptimize at {address}\n"
-        "\n"
-        "Open this link to choose a name and password and join:\n"
-        f"{url}\n"
-        "\n"
-        f"The link works once, for {settings.INVITE_DAYS} days.\n"
-    )
+    body = f"{name} invited you to join OpenOptimize at {address}:\n\n{url}\n"
     return EmailMessage(f"{name} invited you to OpenOptimize", body, to=[to])
 
 
 def reset_message(to: str, url: str, sender: User, address: str) -> EmailMessage:
     name = _sender(sender)
-    body = (
-        f"{name} made you a link to set a new password for OpenOptimize at {address}\n"
-        "\n"
-        "Open this link to choose your new password:\n"
-        f"{url}\n"
-        "\n"
-        f"The link works once, for {settings.RESET_LINK_HOURS} hours. "
-        "Until you use it, your current password keeps working.\n"
-    )
+    body = f"{name} made you a link to set a new OpenOptimize password at {address}:\n\n{url}\n"
     return EmailMessage("Set a new OpenOptimize password", body, to=[to])
 
 
@@ -73,7 +59,8 @@ def send(message: EmailMessage, what: str) -> None:
     """Send once. Never retried: a failure goes back to the owner who asked."""
     try:
         sent = message.send(fail_silently=False)
-    except (smtplib.SMTPException, OSError) as e:
+    except (smtplib.SMTPException, OSError, ValueError) as e:
+        # ValueError: a header the mail library refuses to write.
         # The type only: the server's reply can echo addresses, and the message holds a link.
         log.warning("Sending the %s email failed: %s", what, type(e).__name__)
         raise MailFailed from e
