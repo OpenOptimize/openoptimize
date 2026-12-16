@@ -22,6 +22,8 @@ _WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)?", re.UNICODE)
 class Page:
     title: str
     blocks: list[Block] = field(default_factory=list)
+    # Words a reader sees anywhere on the page, for spotting a page read thinly. 0 when not known.
+    visible_words: int = 0
 
     @property
     def words(self) -> int:
@@ -82,6 +84,23 @@ def _text(el) -> str:
     return "\n".join(line for line in lines if line)
 
 
+_UNSEEN = ("script", "style", "noscript", "template", "svg", "head")
+
+
+def _visible_words(doc_html: str) -> int:
+    """Words in the page's text outside scripts, styles and other parts a reader never sees."""
+    try:
+        tree = lxml_html.fromstring(doc_html)
+    except (etree.ParserError, ValueError):
+        return 0
+    for el in list(tree.iter(*_UNSEEN)):
+        if el.getparent() is not None:
+            el.drop_tree()
+    # Each piece of text on its own: joined as they stand, the last word of a
+    # heading runs into the first word of the next paragraph.
+    return len(_WORD.findall(" ".join(tree.itertext())))
+
+
 def _html_title(doc_html: str) -> tuple[str, str]:
     """(h1, <title>) straight from the HTML, as a fallback for the extractor."""
     try:
@@ -139,8 +158,9 @@ def _images(doc_html: str, url: str | None) -> int:
 def extract(doc_html: str, url: str | None = None) -> Page:
     xml = _main_xml(doc_html, url, images=False)
     h1, title_tag = _html_title(doc_html)
+    visible = _visible_words(doc_html)
     if not xml:
-        return Page(title=h1 or title_tag)
+        return Page(title=h1 or title_tag, visible_words=visible)
     root = etree.fromstring(xml.encode("utf-8"))
     title = h1 or _clean(root.get("title")) or title_tag
     blocks: list[Block] = []
@@ -175,4 +195,4 @@ def extract(doc_html: str, url: str | None = None) -> Page:
         blocks.insert(0, {"type": "h1", "text": title})
     # Where an image sat among the text is not known, and does not matter to a count.
     blocks += [{"type": "image", "text": ""}] * _images(doc_html, url)
-    return Page(title=title, blocks=blocks)
+    return Page(title=title, blocks=blocks, visible_words=visible)

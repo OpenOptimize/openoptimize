@@ -59,6 +59,31 @@ MIDDLE_POS = {"NOUN", "PROPN", "ADJ", "ADP", "DET", "CCONJ", "PART", "NUM", "VER
 # Words spaCy lists as stop words that are ordinary first words of a name.
 PLAIN_ADJECTIVES = {"whole", "full", "top", "bottom", "front", "back", "side", "empty"}
 FUNCTION_POS = {"ADP", "DET", "CCONJ", "PART"}
+# The tagger reads many "-ing" and "-ed" words as verbs when they name a thing
+# ("floor sanding", "pipe relining") or describe one ("existing pipe",
+# "damaged pipes"). How a word is used across all the pages settles it:
+# - an "-ing" word that mostly follows a noun with no object after it is the
+#   end of a name;
+# - an "-ing" or "-ed" word that mostly sits right before a noun describes it.
+# Each needs this many uses before the pages are trusted to say so.
+MIN_PARTICIPLE_USES = 3
+MIN_NAME_ENDING = 0.4
+MIN_DESCRIBING = 0.6
+# "-ing" and "-ed" words that work as prepositions: "including GST" is not a name.
+PREPOSITIONAL = {
+    "according",
+    "concerning",
+    "considering",
+    "depending",
+    "excluding",
+    "following",
+    "including",
+    "regarding",
+}
+OBJECT_POS = {"DET", "PRON", "NUM"}
+# A phrase from the pieces-of-a-longer-name rule is kept when more than this
+# share of the pages use it on its own ("hot water" beside "hot water system").
+MIN_ALONE_PAGES = 0.5
 _WORDLIKE = re.compile(r"^[a-z0-9][a-z0-9'’-]*$")
 
 
@@ -95,6 +120,7 @@ class Tok:
     pos: str
     stop: bool
     joined: bool = False  # hyphenated to the previous token ("all-purpose")
+    describing: bool = False  # an "-ing" or "-ed" word re-read as describing the next word
 
 
 @dataclass
@@ -109,6 +135,7 @@ class Candidate:
     following: Counter = field(default_factory=Counter)  # which nouns follow
     preceded: int = 0  # uses that directly follow a noun or adjective
     leading: Counter = field(default_factory=Counter)  # which ones
+    alone_pages: set[int] = field(default_factory=set)  # pages with a use neither continued nor preceded
     linked: bool = False  # has a function word in the middle
 
     @property
@@ -168,8 +195,10 @@ def _spans(toks: list[Tok | None]):
                 continue
             last = span[-1]
             if n == 1:
+                # "damaged" on its own says nothing; "damaged pipes" does.
                 if (
-                    first.pos in SINGLE_POS
+                    not first.describing
+                    and first.pos in SINGLE_POS
                     and not first.stop
                     and len(first.text) >= 3
                     and not first.text.isdigit()
@@ -202,6 +231,16 @@ def keyword_tokens(keyword: str) -> list[str]:
     return content or words
 
 
+def _keyword_runs(keyword: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The keyword's words in order, as written and as lemmas, to find a phrase inside it."""
+    toks = [t for t in _nlp()(keyword.lower()) if not t.is_punct and not t.is_space]
+    return tuple(t.text for t in toks), tuple(t.lemma_.lower() for t in toks)
+
+
+def _within(key: tuple[str, ...], runs: tuple[tuple[str, ...], ...]) -> bool:
+    return any(key == run or _contains(run, key) for run in runs)
+
+
 def _keyword_lemmas(keyword: str) -> set[str]:
     return {t.lemma_.lower() for t in _nlp()(keyword) if not t.is_punct and not t.is_stop} | set(
         keyword_tokens(keyword)
@@ -228,6 +267,13 @@ def collect(pages: list[Page]) -> tuple[dict[tuple[str, ...], Candidate], list[C
         tagged.append(rows)
     majority = {text: min(v.items(), key=lambda kv: (-kv[1], kv[0]))[0] for text, v in votes.items()}
 
+    for rows in tagged:
+        for _, toks in rows:
+            for t in toks:
+                if t is not None:
+                    t.pos, t.lemma = majority[t.text]
+    _read_participles([toks for rows in tagged for _, toks in rows])
+
     cands: dict[tuple[str, ...], Candidate] = {}
     word_counts: list[Counter] = []
     for p_i, rows in enumerate(tagged):
@@ -235,7 +281,6 @@ def collect(pages: list[Page]) -> tuple[dict[tuple[str, ...], Candidate], list[C
         for block, toks in rows:
             for t in toks:
                 if t is not None:
-                    t.pos, t.lemma = majority[t.text]
                     words[t.lemma] += 1
             heading = block["type"] in ("h1", "h2", "h3")
             for span, before, after in _spans(toks):
@@ -259,10 +304,77 @@ def collect(pages: list[Page]) -> tuple[dict[tuple[str, ...], Candidate], list[C
                 if before is not None and before.pos in LEAD_POS and not before.stop:
                     c.preceded += 1
                     c.leading[before.lemma] += 1
+                elif after is None or after.pos not in HEAD_POS or after.stop:
+                    c.alone_pages.add(p_i)
                 if heading:
                     c.heading_pages.add(p_i)
         word_counts.append(words)
     return cands, word_counts
+
+
+def _read_participles(blocks: list[list[Tok | None]]) -> None:
+    """Re-read "-ing" and "-ed" words the tagger called verbs, by how the pages use them.
+
+    Changes the tokens in place: a name ending ("relining" after "pipe")
+    becomes a noun, and a describing word ("existing" before "pipe") an
+    adjective. Each keeps its own spelling as its lemma, so "existing pipe"
+    is not folded into "exist".
+    """
+    uses: Counter = Counter()
+    ending: Counter = Counter()
+    describing: Counter = Counter()
+
+    def around(toks: list[Tok | None], i: int) -> tuple[Tok | None, Tok | None]:
+        return (toks[i - 1] if i > 0 else None), (toks[i + 1] if i + 1 < len(toks) else None)
+
+    def ends_name(before: Tok | None, after: Tok | None) -> bool:
+        # The noun in front of a name is singular ("pipe relining"). A plural
+        # one is doing the verb ("wasps flying").
+        noun_before = (
+            before is not None
+            and before.pos in HEAD_POS
+            and not before.stop
+            and (before.pos == "PROPN" or before.text == before.lemma)
+        )
+        return noun_before and (after is None or after.pos not in OBJECT_POS)
+
+    def describes(after: Tok | None) -> bool:
+        return after is not None and after.pos in HEAD_POS | {"ADJ"} and not after.joined
+
+    def participle(t: Tok | None) -> bool:
+        return (
+            t is not None
+            and t.pos == "VERB"
+            and len(t.text) >= 5
+            and t.text.endswith(("ing", "ed"))
+            and t.text not in PREPOSITIONAL
+        )
+
+    for toks in blocks:
+        for i, t in enumerate(toks):
+            if not participle(t):
+                continue
+            before, after = around(toks, i)
+            uses[t.text] += 1
+            ending[t.text] += ends_name(before, after)
+            describing[t.text] += describes(after)
+    names = {
+        w
+        for w, n in uses.items()
+        if n >= MIN_PARTICIPLE_USES and w.endswith("ing") and ending[w] >= MIN_NAME_ENDING * n
+    }
+    describers = {
+        w for w, n in uses.items() if n >= MIN_PARTICIPLE_USES and describing[w] >= MIN_DESCRIBING * n
+    }
+    for toks in blocks:
+        for i, t in enumerate(toks):
+            if not participle(t):
+                continue
+            before, after = around(toks, i)
+            if t.text in describers and describes(after) and after.pos in HEAD_POS:
+                t.pos, t.lemma, t.describing = "ADJ", t.text, True
+            elif t.text in names and ends_name(before, after):
+                t.pos, t.lemma = "NOUN", t.text
 
 
 def _fold(cands: dict[tuple[str, ...], Candidate], key: tuple[str, ...], into: tuple[str, ...]) -> None:
@@ -277,6 +389,7 @@ def _fold(cands: dict[tuple[str, ...], Candidate], key: tuple[str, ...], into: t
     target.following.update(source.following)
     target.preceded += source.preceded
     target.leading.update(source.leading)
+    target.alone_pages |= source.alone_pages
 
 
 def _singulars(word: str) -> list[str]:
@@ -377,6 +490,8 @@ class Chosen:
     signals: dict[str, float]
     long_tail: bool = False
     added: bool = False  # asked for by the person, not chosen from the pages
+    keyword: bool = False  # the keyword: always kept
+    keyword_part: bool = False  # the longest part of a keyword over four words: always kept
 
 
 def clean_also(also: list[str] | None, keyword: str) -> list[str]:
@@ -434,6 +549,17 @@ def choose(
     def word_spec(word: str) -> float:
         return specificity(word, capped[word] * 1e6 / total_words)
 
+    # A piece of a longer name is still a term when most pages use it on its
+    # own as well, or when it is part of a keyword and enough pages use it on
+    # its own to count as a term ("hot water" for "hot water system
+    # installation cost"). "water system", which always follows "hot", is
+    # still a piece, even though it is part of that keyword too.
+    runs = tuple(run for k in [keyword, *clean_also(also, keyword)] for run in _keyword_runs(k))
+
+    def _stands_alone(key: tuple[str, ...], c: Candidate) -> bool:
+        alone = len(c.alone_pages)
+        return alone > MIN_ALONE_PAGES * n_pages or (_within(key, runs) and alone >= min_df)
+
     kept: dict[tuple[str, ...], Candidate] = {k: c for k, c in cands.items() if c.df >= min_df}
 
     # A competitor's own name is not a topic. Drop a term that spells out part
@@ -466,7 +592,7 @@ def choose(
             everyday = _background()[0].get(key[0], 0.0) > EVERYDAY_PER_MILLION
             if overlap == 1 or everyday or spec < MIN_SINGLE_OTHER:
                 continue
-        elif len(key) > 1 and _is_fragment(c):
+        elif len(key) > 1 and _is_fragment(c) and not _stands_alone(key, c):
             continue
         elif overlap < 1:
             if len(key) == 1:
@@ -542,12 +668,26 @@ def choose(
             for form in c.forms:
                 by_form.setdefault(form, c)
         added: list[Chosen] = []
-        for text in clean_also([*(also or []), *(add or [])], keyword):
+        main = " ".join(keyword.lower().split())
+        pinned = [main]
+        words = main.split()
+        if len(words) > MAX_N:
+            # A keyword this long can never be a candidate of its own, so its
+            # longest part that enough pages use is kept as well.
+            parts = [
+                " ".join(words[i : i + n]) for n in range(MAX_N, 1, -1) for i in range(len(words) - n + 1)
+            ]
+            found = [(p, by_form[p]) for p in parts if p in by_form and by_form[p].df >= min_df]
+            if found:
+                pinned.append(
+                    min(found, key=lambda pc: (-len(pc[0].split()), -pc[1].df, -pc[1].uses, pc[0]))[0]
+                )
+        for text in [*pinned, *clean_also([*(also or []), *(add or [])], keyword)]:
             c = by_form.get(text) or cands.get(tuple(text.split()))
             if c is None:
                 key = tuple(text.split())
                 zero = dict.fromkeys(SIGNAL_WEIGHTS, 0.0)
-                chosen = Chosen(key, text, [text, *_other_number(text)], 0.0, zero, added=True)
+                chosen = Chosen(key, text, [text, *_other_number(text)], 0.0, zero, added=text not in pinned)
             else:
                 content = [w for w in c.key if w not in _STOPISH] or list(c.key)
                 signals = {
@@ -558,7 +698,9 @@ def choose(
                 }
                 raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
                 forms = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0])) if f != text]
-                chosen = Chosen(c.key, text, [text, *forms[:7]], raw, signals, added=True)
+                chosen = Chosen(c.key, text, [text, *forms[:7]], raw, signals, added=text not in pinned)
+            chosen.keyword = text == main
+            chosen.keyword_part = text in pinned[1:]
             if all(chosen.key != a.key for a in added):
                 added.append(chosen)
         keys = {a.key for a in added}
