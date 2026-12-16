@@ -33,7 +33,7 @@ if ! database_answers; then
   docker start openoptimize-dev-pg >/dev/null 2>&1 || docker run -d --name openoptimize-dev-pg \
     -p "127.0.0.1:${DEV_DB_PORT}:5432" \
     -e POSTGRES_USER=openoptimize -e POSTGRES_PASSWORD=openoptimize \
-    -e POSTGRES_DB=openoptimize postgres:17-alpine >/dev/null
+    -e POSTGRES_DB=openoptimize public.ecr.aws/docker/library/postgres:17-alpine >/dev/null
   for _ in $(seq 1 30); do
     database_answers && break
     sleep 1
