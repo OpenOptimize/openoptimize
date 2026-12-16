@@ -41,8 +41,11 @@ otherwise.
   owner.
 - Invite and reset links carry a 256-bit random token, work once, and expire
   (invites after 7 days, reset links after 24 hours). Only a hash of the token
-  is stored. OpenOptimize sends no email: the owner copies the link and sends
-  it themselves, so send it over a channel you trust.
+  is stored. The owner copies the link and sends it themselves, so send it
+  over a channel you trust. If the install has mail settings, the owner can
+  also email it; the email holds only the link, the owner's name and the
+  install's address, and the mail password stays in `.env` and is never
+  logged.
 - Opening an invite or reset link counts against the same per-address limit
   as sign-in, and every kind of dead link gets the same answer.
 - Removing someone from the workspace ends all of their sessions. Changing

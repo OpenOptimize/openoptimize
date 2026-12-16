@@ -8,9 +8,11 @@ export type Session = { setup_needed: boolean; user: User | null; workspace: Wor
 export type Role = 'owner' | 'member'
 export type Person = { id: string; email: string; name: string; role: Role; joined: string }
 export type PendingInvite = { id: string; email: string; role: Role; created: string; expires: string }
-export type People = { can_manage: boolean; me: string; members: Person[]; invites: PendingInvite[] }
+/** `can_email` is true only for owners, and only when the install has mail settings. */
+export type People = { can_manage: boolean; can_email: boolean; me: string; members: Person[]; invites: PendingInvite[] }
 /** A new invite or reset link. The token is shown once; the server keeps only its hash. */
 export type MadeLink = { token: string; expires: string }
+export type MadeInvite = MadeLink & { invite: PendingInvite }
 
 export type Market = { code: string; name: string }
 export type Meta = { builder: string; scorer: string; markets: Market[]; search_ready: boolean; fallback_fetch_ready: boolean }
