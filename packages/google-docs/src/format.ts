@@ -21,6 +21,19 @@ export const rangeText = (t: Pick<Term, 'min' | 'max'>) => (t.min === t.max ? `$
 const dayFormatter = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
 export const shortDate = (iso: string) => dayFormatter.format(new Date(iso))
 
+const dateTimeFormatter = new Intl.DateTimeFormat('en-AU', {
+  day: 'numeric',
+  month: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+})
+
+export function shortDateTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return dateTimeFormatter.format(date)
+}
+
 const times = (n: number) => (n === 1 ? 'time' : 'times')
 export function termHint(t: { min: number; max: number; count: number }): string {
   const range = t.min === t.max ? `${t.min}` : `${t.min}–${t.max}`
