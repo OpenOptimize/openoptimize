@@ -72,6 +72,8 @@ BODIES = {
     ("POST", "/api/v1/briefs"): {"keyword": "test"},
     ("POST", "/api/v1/briefs/{brief_id}/pages"): {"urls": []},
     ("POST", "/api/v1/briefs/{brief_id}/score"): {"doc": DOC},
+    ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
+    ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
 }
 
 

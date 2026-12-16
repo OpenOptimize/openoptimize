@@ -24,7 +24,7 @@ from ninja.security import django_auth
 from ninja.utils import check_csrf
 from pydantic import Field
 
-from . import throttle
+from . import mail, throttle
 from .models import (
     Invite,
     Membership,
@@ -63,6 +63,7 @@ class InviteOut(Schema):
 
 class PeopleOut(Schema):
     can_manage: bool
+    can_email: bool
     me: UUID
     members: list[PersonOut]
     invites: list[InviteOut]
@@ -82,6 +83,14 @@ class MadeLinkOut(Schema):
 
 class MadeInviteOut(MadeLinkOut):
     invite: InviteOut
+
+
+class EmailLinkIn(Schema):
+    token: str = Field(max_length=200)
+
+
+class EmailedOut(Schema):
+    to: str
 
 
 class RoleIn(Schema):
@@ -228,6 +237,24 @@ def _live_reset(token: str, lock: bool = False) -> ResetLink:
     return link
 
 
+MAIL_FAILED = (
+    "The email could not be sent. Copy the link and send it yourself, "
+    "or check the mail settings and try again."
+)
+
+
+def _send_link(request: HttpRequest, message_for, to: str, path: str, what: str) -> dict:
+    if not settings.MAIL_CONFIGURED:
+        raise HttpError(409, "Email is not set up on this install. Copy the link instead.")
+    address = mail.install_address(request)
+    message = message_for(to, f"{address}{path}", request.user, address)
+    try:
+        mail.send(message, what)
+    except mail.MailFailed as e:
+        raise HttpError(502, MAIL_FAILED) from e
+    return {"to": to}
+
+
 def make_reset_link(user: User, workspace: Workspace, created_by: User | None) -> tuple[str, ResetLink]:
     """A new reset link for this person. Any older unused one stops working."""
     token, token_hash = new_link_token()
@@ -265,6 +292,7 @@ def list_people(request: HttpRequest):
     )
     return {
         "can_manage": is_owner,
+        "can_email": is_owner and settings.MAIL_CONFIGURED,
         "me": request.user.id,
         "members": [
             {"id": m.user.id, "email": m.user.email, "name": m.user.name, "role": m.role, "joined": m.created}
@@ -315,6 +343,24 @@ def revoke_invite(request: HttpRequest, invite_id: UUID):
     if not changed:
         raise HttpError(404, "Invite not found")
     return Status(204, None)
+
+
+@people.post("/invites/{invite_id}/email", response=EmailedOut)
+def email_invite(request: HttpRequest, invite_id: UUID, payload: EmailLinkIn):
+    """Email a live invite's link to the invited address. The link is only ever in the
+    owner's browser, so it comes back here and must match the invite."""
+    workspace = _owner(request)
+    invite = Invite.objects.filter(
+        workspace=workspace,
+        id=invite_id,
+        token_hash=hash_link_token(payload.token),
+        accepted__isnull=True,
+        revoked__isnull=True,
+        expires__gt=timezone.now(),
+    ).first()
+    if invite is None:
+        raise HttpError(404, "This invite link has been replaced, used or cancelled")
+    return _send_link(request, mail.invite_message, invite.email, f"/invite/{payload.token}", "invite")
 
 
 @people.patch("/people/{user_id}", response=PersonOut)
@@ -383,6 +429,28 @@ def create_reset_link(request: HttpRequest, user_id: UUID):
         raise HttpError(404, "Person not found")
     token, link = make_reset_link(target.user, workspace, request.user)
     return Status(201, {"token": token, "expires": link.expires})
+
+
+@people.post("/people/{user_id}/reset-link/email", response=EmailedOut)
+def email_reset_link(request: HttpRequest, user_id: UUID, payload: EmailLinkIn):
+    """Email a live reset link to the person it is for."""
+    workspace = _owner(request)
+    link = (
+        ResetLink.objects.filter(
+            workspace=workspace,
+            user_id=user_id,
+            user__is_active=True,
+            user__memberships__organisation_id=workspace.organisation_id,
+            token_hash=hash_link_token(payload.token),
+            used__isnull=True,
+            expires__gt=timezone.now(),
+        )
+        .select_related("user")
+        .first()
+    )
+    if link is None:
+        raise HttpError(404, "This reset link has been replaced or used")
+    return _send_link(request, mail.reset_message, link.user.email, f"/reset/{payload.token}", "reset")
 
 
 # --- your own account -------------------------------------------------------

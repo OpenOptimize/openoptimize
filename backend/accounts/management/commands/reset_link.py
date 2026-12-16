@@ -8,12 +8,10 @@ plainly when the email has no account.
 
 from __future__ import annotations
 
-import os
-
-from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from accounts.api import make_reset_link
+from accounts.mail import install_address
 from accounts.models import User, workspace_for
 
 
@@ -33,13 +31,6 @@ class Command(BaseCommand):
         if user is None or workspace is None:
             raise CommandError(f"No account in a workspace uses {email}")
         token, link = make_reset_link(user, workspace, created_by=None)
-        self.stdout.write(f"{_base(base)}/reset/{token}")
+        address = base.rstrip("/") if base else install_address()
+        self.stdout.write(f"{address}/reset/{token}")
         self.stdout.write(f"Works once, until {link.expires:%Y-%m-%d %H:%M} UTC.")
-
-
-def _base(given: str | None) -> str:
-    if given:
-        return given.rstrip("/")
-    if settings.CSRF_TRUSTED_ORIGINS:
-        return settings.CSRF_TRUSTED_ORIGINS[0].rstrip("/")
-    return f"http://localhost:{os.environ.get('OPENOPTIMIZE_PORT') or 8000}"
