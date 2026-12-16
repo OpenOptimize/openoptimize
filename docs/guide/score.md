@@ -22,9 +22,18 @@ original or useful.
 
 | Part | Share | What it asks |
 | --- | --- | --- |
-| **Coverage** | 70% | How many of the brief's terms does the draft use, weighted by how much each matters? The first uses count most, and you reach full credit at the bottom of the range. |
-| **Usage** | 20% | How many terms sit inside their range? Below or above it earns half. |
-| **Structure** | 10% | Does the page pass the checks: keyword in the title and the opening, terms in subheadings, and subheadings, paragraphs and images in range? |
+| **Coverage** | 65% | How many of the brief's terms does the draft use, weighted by how much each matters? The first uses count most, and you reach full credit at the bottom of the range. |
+| **Usage** | 10% | How many terms sit inside their range? Below or above it earns half. |
+| **Structure** | 25% | Does the page pass the checks: keyword in the title and the opening, terms in subheadings, and subheadings, paragraphs and images in range? And does the SEO title and meta description each have the keyword and a length in range? |
+
+Of the 25 structure points, 15 are for the SEO title and meta description:
+6 for the keyword in the SEO title and 3 each for its length, the keyword in
+the description and the description's length. The other 10 are the checks on
+the draft, half of them for the keyword in its title.
+
+Briefs built before version 0.6 split the score 70, 20 and 10 and do not
+score the SEO title or description. Each brief keeps the split and checks it
+was built with, so its scores never change under it.
 
 Word count is shown but carries no weight. Length targets only reward padding.
 

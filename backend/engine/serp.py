@@ -54,19 +54,27 @@ class Serp:
 
 
 def search(
-    keyword: str, country: str = "AU", language: str = "en", device: str = "desktop", depth: int = 10
-) -> Serp:
+    keyword: str,
+    country: str = "AU",
+    language: str = "en",
+    device: str = "desktop",
+    depth: int = 10,
+    cache_only: bool = False,
+) -> Serp | None:
+    """The results for a keyword. With `cache_only`, None when the search was never paid for."""
     keyword = " ".join(keyword.split()).lower()
     if country not in LOCATIONS:
         raise SerpError(f"Unsupported country: {country}")
     key = f"{keyword}|{country}|{language}|{device}|{depth}"
     raw = cache.get("serp", key)
     cached = raw is not None
+    if raw is None and cache_only:
+        return None
     if raw is None:
         raw = _request(keyword, country, language, device, depth)
         cache.put("serp", key, raw)
     found = _parse(raw, keyword, country, language, device, cached)
-    _resolve_links(found, key)
+    _resolve_links(found, key, cache_only)
     return found
 
 
@@ -82,7 +90,7 @@ def _clean_url(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
-def _resolve_links(found: Serp, key: str) -> None:
+def _resolve_links(found: Serp, key: str, cache_only: bool = False) -> None:
     """Google wraps result links in a redirect (google.com/goto?url=...) that
     cannot be decoded. The search request asks DataForSEO to resolve them;
     any it leaves wrapped go to its converter, once, and the answer is cached.
@@ -91,6 +99,8 @@ def _resolve_links(found: Serp, key: str) -> None:
     if not wrapped:
         return
     known: dict[str, str] | None = cache.get("serp-links", key)
+    if known is None and cache_only:
+        known = {}
     if known is None:
         known = _convert([r.url for r in wrapped])
         cache.put("serp-links", key, known)

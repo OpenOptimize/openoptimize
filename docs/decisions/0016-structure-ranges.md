@@ -1,6 +1,8 @@
 # 0016: Ranges for subheadings, paragraphs and images
 
-**Status:** accepted (2026-12-14)
+**Status:** accepted (2026-12-14). The title weight is updated by
+[0029](0029-seo-title-and-description.md): weights are now points, 5 for the
+title and 5 shared by the other checks on the draft.
 
 ## Context
 

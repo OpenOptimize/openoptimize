@@ -2,8 +2,8 @@ import json
 
 import pytest
 
+from engine import BUILDER_VERSION, cache, fetch, scorer, terms
 from engine import build as build_mod
-from engine import cache, fetch, scorer, terms
 from engine.build import count_range, quantile
 from engine.extract import Page, extract
 
@@ -566,14 +566,28 @@ def test_build_sets_ranges_for_subheadings_paragraphs_and_images(monkeypatch):
         page.blocks += [{"type": "image", "text": ""}] * images
     brief = _build_with(monkeypatch, made)
     checks = {c["id"]: c for c in brief["checks"]}
-    assert list(checks) == ["title", "intro", "subheadings", "heading-terms", "paragraphs", "images"]
-    assert checks["subheadings"] == {"id": "subheadings", "kind": "subheading_range", "min": 2, "max": 3}
-    assert checks["images"] == {"id": "images", "kind": "image_range", "min": 2, "max": 3}
+    assert list(checks) == [
+        "title",
+        "intro",
+        "subheadings",
+        "heading-terms",
+        "paragraphs",
+        "images",
+        *META_CHECKS,
+    ]
+    assert checks["subheadings"] == {
+        "id": "subheadings",
+        "kind": "subheading_range",
+        "min": 2,
+        "max": 3,
+        "weight": 1,
+    }
+    assert checks["images"] == {"id": "images", "kind": "image_range", "min": 2, "max": 3, "weight": 1}
     paragraphs = [sum(1 for b in p.blocks if b["type"] == "p") for p in made]
     assert checks["paragraphs"]["kind"] == "paragraph_range"
     assert (checks["paragraphs"]["min"], checks["paragraphs"]["max"]) == count_range(paragraphs)
-    # The title counts as much as the other five checks together.
-    assert checks["title"]["weight"] == 5 and all("weight" not in c for c in brief["checks"][1:])
+    # The title counts as much as the other five checks on the draft together.
+    assert [c["weight"] for c in brief["checks"][:6]] == [5, 1, 1, 1, 1, 1]
     comps = brief["competitors"]
     assert [c["images"] for c in comps] == [0, 2, 3, 9]
     assert [c["paragraphs"] for c in comps] == paragraphs
@@ -595,8 +609,207 @@ def test_build_leaves_out_the_image_check_when_the_pages_have_none(monkeypatch):
         "subheadings",
         "heading-terms",
         "paragraphs",
+        *META_CHECKS,
     ]
-    assert brief["checks"][0]["weight"] == 4
+    # Still five points for the title and five shared by the rest.
+    assert [c["weight"] for c in brief["checks"][:5]] == [5, 1.25, 1.25, 1.25, 1.25]
+
+
+META_CHECKS = ["seo-title", "seo-title-length", "description", "description-length"]
+
+
+def test_a_new_brief_checks_the_seo_title_and_description_for_15_points(monkeypatch):
+    brief = _build_with(monkeypatch, pages())
+    assert brief["builder"] == BUILDER_VERSION
+    assert brief["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+    meta = {c["id"]: c for c in brief["checks"] if c["id"] in META_CHECKS}
+    assert [c["kind"] for c in meta.values()] == [
+        "keyword_in_seo_title",
+        "seo_title_length",
+        "keyword_in_description",
+        "description_length",
+    ]
+    assert [c["weight"] for c in meta.values()] == [6, 3, 3, 3]
+    # Read from addresses, there is no search to measure: the general guides.
+    assert (meta["seo-title-length"]["min"], meta["seo-title-length"]["max"]) == build_mod.TITLE_GUIDE
+    assert (meta["description-length"]["min"], meta["description-length"]["max"]) == (
+        build_mod.DESCRIPTION_GUIDE
+    )
+    # Weights are points at the default split: 25 for structure, 15 of them for the four.
+    assert sum(c["weight"] for c in brief["checks"]) == 25
+    empty = scorer.score_doc(brief, {"type": "doc", "content": []})
+    gains = {c["id"]: c["gain"] for c in empty["checks"]}
+    assert sum(gains[i] for i in META_CHECKS) == pytest.approx(15)
+    keyword = "how to make sourdough starter"
+    good = scorer.score_doc(
+        brief,
+        {"type": "doc", "content": []},
+        title=f"{keyword.capitalize()}: a beginner's guide",
+        description=f"{keyword.capitalize()} at home with flour and water. " + "x" * 80,
+    )
+    assert all(c["pass"] for c in good["checks"] if c["id"] in META_CHECKS)
+    assert good["score"] - empty["score"] == 15
+
+
+def test_title_and_description_lengths_come_from_the_search_results(monkeypatch):
+    from engine import serp
+
+    made = pages()
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: made[int(html[-1]) % len(made)])
+    titles = ["t" * n for n in (40, 50, 55, 58, 62, 70)]
+    descriptions = ["d" * n for n in (110, 140, 150, 155, 158, 300)]
+    found = [
+        serp.SerpResult(i + 1, f"https://site{i}.example/{i}", f"site{i}.example", t, d)
+        for i, (t, d) in enumerate(zip(titles, descriptions, strict=True))
+    ]
+    monkeypatch.setattr(
+        build_mod.serp,
+        "search",
+        lambda k, c, lang, d, depth: serp.Serp(k, c, lang, d, found, [], [], True),
+    )
+    brief = build_mod.build("how to make sourdough starter")
+    checks = {c["id"]: c for c in brief["checks"]}
+    # First quartile to the second-highest, as for every other range.
+    assert (checks["seo-title-length"]["min"], checks["seo-title-length"]["max"]) == count_range(
+        [len(t) for t in titles]
+    )
+    assert (checks["description-length"]["min"], checks["description-length"]["max"]) == (
+        count_range([len(d) for d in descriptions])
+    )
+    # Set by the search results, so not marked as the general guide.
+    assert "general" not in checks["seo-title-length"] and "general" not in checks["description-length"]
+    # Each page keeps the description it was found with, as evidence.
+    assert [c["description"] for c in brief["competitors"]] == descriptions
+
+
+def _meta_web(monkeypatch):
+    made = pages()
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: made[int(html[-1]) % len(made)])
+
+
+def _result(rank, domain, title="", description=""):
+    from engine import serp
+
+    return serp.SerpResult(rank, f"https://{domain}/{rank}", domain, title, description)
+
+
+def test_ranking_pages_are_scored_with_their_search_title_and_description(monkeypatch):
+    from engine import serp
+
+    _meta_web(monkeypatch)
+    keyword = "how to make sourdough starter"
+    title = f"{keyword.capitalize()} at home"
+    description = f"Learn {keyword} with flour and water, a jar and a week of feeding. " + "x" * 70
+    found = [_result(r, f"site{r}.example", title, description) for r in range(1, 7)]
+    monkeypatch.setattr(
+        build_mod.serp, "search", lambda k, c, lang, d, depth: serp.Serp(k, c, lang, d, found, [], [], True)
+    )
+    seen = []
+    real = scorer.score_blocks
+
+    def spy(brief, blocks, title="", description=""):
+        seen.append((title, description))
+        return real(brief, blocks, title, description)
+
+    monkeypatch.setattr(build_mod.scorer, "score_blocks", spy)
+    brief = build_mod.build(keyword)
+    assert seen and all(s == (title, description) for s in seen)
+    # A page with the keyword in a title and description of the right length gets the 15 points.
+    meta = {"seo-title", "seo-title-length", "description", "description-length"}
+    for comp in brief["competitors"]:
+        if comp["score"] is not None:
+            assert comp["score"] > real(brief, [])["score"] + 14
+    assert {c["id"] for c in brief["checks"]} >= meta
+
+
+def test_also_cover_results_never_set_the_title_and_description_lengths(monkeypatch):
+    from engine import serp
+
+    _meta_web(monkeypatch)
+    main = [_result(r, f"main{r}.example", "T", "D") for r in range(1, 7)]
+    extra = [_result(r, f"extra{r}.example", "t" * 40, "d" * 130) for r in range(1, 7)]
+
+    def search(keyword, country, language, device, depth):
+        results = main if keyword == "how to make sourdough starter" else extra
+        return serp.Serp(keyword, country, language, device, results, [], [], True)
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    only = [r.url for r in extra[:3]]
+    brief = build_mod.build("how to make sourdough starter", also=["rye starter"], only=only)
+    checks = {c["id"]: c for c in brief["checks"]}
+    # No main-keyword page was read, so the general guides apply.
+    assert (checks["seo-title-length"]["min"], checks["seo-title-length"]["max"]) == build_mod.TITLE_GUIDE
+    assert (checks["description-length"]["min"], checks["description-length"]["max"]) == (
+        build_mod.DESCRIPTION_GUIDE
+    )
+    # Marked, so the editor does not say the ranking pages set it.
+    assert checks["seo-title-length"]["general"] and checks["description-length"]["general"]
+
+
+def test_a_rebuild_keeps_the_search_title_and_description_of_deeper_results(monkeypatch):
+    from engine import serp
+
+    _meta_web(monkeypatch)
+    deep = [_result(r, f"site{r}.example", "t" * (40 + r), "d" * (130 + r)) for r in range(1, 51)]
+    asked = []
+
+    def search(keyword, country, language, device, depth, cache_only=False):
+        asked.append((depth, cache_only))
+        return serp.Serp(keyword, country, language, device, deep[:depth], [], [], True)
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    only = [deep[0].url, deep[1].url, deep[20].url]
+    brief = build_mod.build("how to make sourdough starter", only=only)
+    # The deeper search is read from the cache only: a rebuild never pays for it.
+    assert (build_mod.DEEPER_DEPTH, True) in asked and (build_mod.DEEPER_DEPTH, False) not in asked
+    comps = {c["url"]: c for c in brief["competitors"]}
+    assert comps[deep[20].url]["rank"] == 21 and comps[deep[20].url]["description"] == "d" * 151
+    checks = {c["id"]: c for c in brief["checks"]}
+    assert (checks["seo-title-length"]["min"], checks["seo-title-length"]["max"]) == count_range(
+        [41.0, 42.0, 61.0]
+    )
+
+
+def test_a_rebuild_without_the_deeper_search_cached_reads_the_page_by_its_address(monkeypatch):
+    from engine import serp
+
+    _meta_web(monkeypatch)
+    first = [_result(r, f"site{r}.example", "t" * 45, "d" * 140) for r in range(1, 21)]
+
+    def search(keyword, country, language, device, depth, cache_only=False):
+        if depth == build_mod.DEEPER_DEPTH:
+            assert cache_only
+            return None
+        return serp.Serp(keyword, country, language, device, first, [], [], True)
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    gone = "https://gone.example/7"
+    brief = build_mod.build("how to make sourdough starter", only=[first[0].url, first[1].url, gone])
+    assert gone in [c["url"] for c in brief["competitors"] if c["score"] is not None]
+
+
+def test_serp_can_be_read_from_the_cache_alone():
+    from engine import serp
+
+    assert serp.search("never cached keyword", "AU", depth=50, cache_only=True) is None
+    key = "cached only kw|AU|en|desktop|50"
+    wrapped = ["https://google.com/goto?url=CCC", "https://d.example/q"]
+    cache.put("serp", key, _task(wrapped))
+    # Links it cannot resolve from the cache are flagged, not sent to the paid converter.
+    found = serp.search("cached only kw", "AU", depth=50, cache_only=True)
+    assert found is not None and found.results[0].unresolved and found.results[1].url == wrapped[1]
+
+
+def test_scorer_bridge_measures_lengths_like_the_scorer():
+    assert scorer.chars(["  Sourdough   starter ", "Crème brûlée", ""]) == [17, 12, 0]
 
 
 def test_added_terms_are_kept_without_a_search_and_terms_can_be_left_out(monkeypatch):
