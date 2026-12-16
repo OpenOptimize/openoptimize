@@ -7,8 +7,8 @@ import json
 import os
 import time
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import Any
+from uuid import uuid4
 
 
 def cache_dir() -> Path:
@@ -25,20 +25,27 @@ def _path(kind: str, key: str) -> Path:
     return folder / f"{digest}.json"
 
 
-def get(kind: str, key: str) -> Any | None:
+def get(kind: str, key: str, *, max_age: float | None = None) -> Any | None:
     path = _path(kind, key)
     if not path.exists():
         return None
-    return json.loads(path.read_text("utf-8"))["value"]
+    entry = json.loads(path.read_text("utf-8"))
+    if max_age is not None and time.time() - entry["saved"] >= max_age:
+        return None
+    return entry["value"]
 
 
 def put(kind: str, key: str, value: Any) -> None:
     path = _path(kind, key)
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent) as tmp:
-        json.dump({"key": key, "saved": time.time(), "value": value}, tmp)
-        tmp.flush()
-        # A worker and a web request can write the same entry at the same time.
-        Path(tmp.name).replace(path)
+    # A worker and a web request can write the same entry at the same time.
+    tmp = path.with_suffix(f".{uuid4().hex}.tmp")
+    file = tmp.open("x", encoding="utf-8")
+    try:
+        with file:
+            json.dump({"key": key, "saved": time.time(), "value": value}, file)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def record_spend(provider: str, usd: float, what: str, units: float = 1) -> None:

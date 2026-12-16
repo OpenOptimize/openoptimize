@@ -1,6 +1,7 @@
 """One pass over every route, so a new one cannot quietly skip sign-in, the CSRF
 check or the workspace. See SECURITY.md and docs/decisions/0024."""
 
+import asyncio
 import importlib.util
 import logging
 import re
@@ -181,14 +182,16 @@ def test_a_page_is_fetched_from_the_address_that_was_checked(monkeypatch):
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append((str(request.url), request.headers["host"], request.extensions.get("sni_hostname")))
-        return httpx.Response(200, headers={"content-type": "text/html"}, text="<p>hello</p>")
+        return httpx.Response(
+            200, headers={"content-type": "text/html"}, stream=httpx.ByteStream(b"<p>hello</p>")
+        )
 
-    real = httpx.Client
+    real = httpx.AsyncClient
     monkeypatch.setattr(fetch.socket, "getaddrinfo", getaddrinfo)
     monkeypatch.setattr(
-        fetch.httpx, "Client", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
+        fetch.httpx, "AsyncClient", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
     )
-    html, _ = fetch._direct("https://user:secret@rebind.example:8443/page?x=1")
+    html, _ = asyncio.run(fetch._direct("https://user:secret@rebind.example:8443/page?x=1"))
     assert html == "<p>hello</p>"
     assert lookups == ["rebind.example"]
     assert seen == [("https://93.184.216.34:8443/page?x=1", "rebind.example:8443", "rebind.example")]
@@ -201,13 +204,13 @@ def test_a_redirect_to_a_private_address_is_refused(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(302, headers={"location": "http://inside.example/admin"})
 
-    real = httpx.Client
+    real = httpx.AsyncClient
     monkeypatch.setattr(fetch.socket, "getaddrinfo", getaddrinfo)
     monkeypatch.setattr(
-        fetch.httpx, "Client", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
+        fetch.httpx, "AsyncClient", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
     )
     with pytest.raises(fetch.Blocked):
-        fetch._direct("http://outside.example/")
+        asyncio.run(fetch._direct("http://outside.example/"))
 
 
 PRIVATE_ADDRESSES = [

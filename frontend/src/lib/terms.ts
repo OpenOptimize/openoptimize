@@ -27,8 +27,10 @@ const empty: TermsState = { brief: null, status: [], all: false, focus: null, in
 export const termsKey = new PluginKey<TermsState>('terms')
 export const termsOf = (state: EditorState): TermsState => termsKey.getState(state) ?? empty
 // Setting decorations must not make Tiptap append a paragraph and save a new draft.
-export const setTerms = (tr: Transaction, change: Change) =>
-  tr.setMeta(termsKey, change).setMeta('skipTrailingNode', true)
+export function setTerms(tr: Transaction, change: Change): Transaction {
+  if (!tr.docChanged) tr.setMeta('skipTrailingNode', true)
+  return tr.setMeta(termsKey, change)
+}
 
 // Typing moves the marks along with the text at once; the terms are looked for again after this pause.
 const LOOK_AGAIN_AFTER = 150

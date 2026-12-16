@@ -673,7 +673,7 @@ def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
     ):
         raise HttpError(409, "Open a ready brief with an empty draft to import a page.")
     try:
-        address = web_url(payload.url.strip())
+        address = web_url(payload.url.strip(), standard_ports=True)
         if address.userinfo:
             raise Blocked("Address contains credentials")
     except Blocked as e:
@@ -684,9 +684,7 @@ def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
     source = fetch(
         str(address.copy_with(fragment=None)),
         usable=lambda html, url: bool(extract(html, url)),
-        verify_cached=True,
-        direct_budget=8,
-        fallback_timeout=12,
+        for_import=True,
     )
     html = extract(source.html, source.final_url or source.url) if source.html else None
     if not html:
