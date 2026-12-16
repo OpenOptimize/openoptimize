@@ -105,3 +105,8 @@
 .prose-draft .term-current { outline: 1px solid var(--foreground); }
 .prose-draft .found { background: var(--accent); border-radius: 2px; }
 .prose-draft .found-current { background: var(--low-bg); outline: 1px solid var(--foreground); }
+/* The writer's brief reads as notes beside the page, in the interface's own type, not as part of the article. */
+.writer-brief .draft { font-family: inherit; }
+.writer-brief .prose-draft { font-size: 13.5px; line-height: 1.55; max-width: none; padding-bottom: 0; }
+.writer-brief .prose-draft > * + * { margin-top: 0.6em; }
+.writer-brief .prose-draft h1, .writer-brief .prose-draft h2 { font-size: 1.15em; margin-top: 1em; }

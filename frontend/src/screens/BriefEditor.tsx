@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
 import { Centered } from '@/lib/session'
+import type { JSONContent } from '@tiptap/react'
 import type { BriefFull, DraftBody, Saved } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
@@ -44,6 +45,7 @@ export function BriefEditor() {
   }, [id], waiting ? 2000 : null)
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
+  const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   const sendImage = useCallback(async (file: File) => (await api.upload<{ url: string }>(`/briefs/${id}/uploads`, file)).url, [id])
   const maxUpload = brief?.max_upload_bytes
   const upload = useMemo(() => (maxUpload ? { send: sendImage, maxBytes: maxUpload } : undefined), [sendImage, maxUpload])
@@ -75,6 +77,7 @@ export function BriefEditor() {
       canEdit
       save={save}
       upload={upload}
+      writerBrief={{ ...brief.writer_brief, canEdit: true, save: saveWriterBrief }}
       pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
       edit={{
         added: brief.terms_added,

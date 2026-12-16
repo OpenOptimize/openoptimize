@@ -25,6 +25,10 @@ Builder 0.7.0, scorer 0.4.0.
   points of 100. Structure is now a quarter of the score (65/10/25). Briefs
   built earlier keep their split and checks and score as they did. See
   decision 0029.
+- Keep instructions for the writer in a writer's brief beside the draft. It
+  is never scored and never exported. A share link can let the writer change
+  it. Pasting a table headed "Brief" offers to move it there. See decision
+  0030.
 
 ### Briefs
 

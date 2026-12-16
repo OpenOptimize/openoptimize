@@ -30,6 +30,7 @@ OPEN = {
     ("GET", "/api/uploads/{upload_id}"),  # the address is the proof of access
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
     ("PUT", "/api/shared/{token}/draft"),
+    ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
     ("GET", "/api/access/invite/{token}"),  # opened before the person has an account
     ("POST", "/api/access/invite/{token}"),
@@ -55,6 +56,7 @@ BODIES = {
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
     ("POST", "/api/briefs/{brief_id}/pages"): {"urls": []},
     ("PUT", "/api/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},
+    ("PUT", "/api/briefs/{brief_id}/writer-brief"): {"doc": DOC, "revision": 0},
     ("POST", "/api/briefs/{brief_id}/links"): {},
     ("PATCH", "/api/people/{user_id}"): {"role": "member"},
 }
@@ -115,7 +117,8 @@ def test_a_share_link_reaches_one_brief_and_nothing_else(owner):
     writer = Client(enforce_csrf_checks=True)
     seen = writer.get(f"/api/shared/{link['token']}").json()
     assert set(seen) == {
-        "keyword", "country", "status", "target", "can_edit", "label", "data", "draft", "max_upload_bytes"
+        "keyword", "country", "status", "target", "can_edit", "can_edit_brief", "label", "data", "draft",
+        "writer_brief", "max_upload_bytes",
     }  # fmt: skip
     for method, path in PRIVATE:
         address = fill(path, brief_id=other["id"])
