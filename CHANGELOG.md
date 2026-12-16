@@ -25,6 +25,10 @@ Builder 0.7.1, scorer 0.4.0.
   points of 100. Structure is now a quarter of the score (65/10/25). Briefs
   built earlier keep their split and checks and score as they did. See
   decision 0029.
+- Score a page that's already live: on a blank draft, import it from its URL
+  and its headings, text, links and images come into the editor. If the page
+  can't be read directly, the configured page-fetch service is used, and the
+  result is kept for 24 hours so a retry doesn't pay twice. See decision 0034.
 - Keep instructions for the writer in a writer's brief beside the draft. It
   is never scored and never exported. A share link can let the writer change
   it. Pasting a table headed "Brief" offers to move it there. See decision

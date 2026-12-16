@@ -18,6 +18,7 @@ import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
 import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
 import { MetaFields } from './MetaFields'
+import { ImportPageDialog } from './ImportPageDialog'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
@@ -43,7 +44,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, crumb, actions, footer, pages, edit, writerBrief }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, crumb, actions, footer, pages, edit, writerBrief, readImport }: {
   brief: Brief
   keyword: string
   target: number
@@ -55,6 +56,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
+  readImport?: (url: string) => Promise<JSONContent>
   /** Set for the brief's owner: lets them change which pages the brief reads. */
   pages?: PagesControl
   /** Set for the brief's owner: lets them leave terms out and add their own. */
@@ -63,6 +65,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   writerBrief?: WriterBriefControl
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
+  const initialDoc = useRef(draft.doc)
   const [meta, setMeta] = useState<PageMeta>({ title: draft.seo_title, description: draft.description })
   // What the next save sends, whichever of the two changed last.
   const current = useRef({ doc: draft.doc, meta })
@@ -136,6 +139,19 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     } else if (result && result.status !== 409) {
       setMoveError(result.status === 413 ? 'The writer’s brief would be too long with this table, so it is still in the draft.' : 'The table could not be moved, so it is still in the draft. Try again.')
     }
+  }
+  const importPage = async (url: string) => {
+    if (!editor || !readImport) return
+    const next = await readImport(url)
+    const saved = await autosave.saveNow({ ...body(), doc: next })
+    if (!saved.ok) {
+      if (saved.status === 409) throw new Error('This draft was changed somewhere else. Reload to get the latest.')
+      if (saved.status === 413) throw new Error('The draft is too long to save.')
+      throw new Error('We couldn’t save that draft. Try again.')
+    }
+    current.current.doc = next
+    setDoc(next)
+    editor.commands.setContent(next, { emitUpdate: false })
   }
   const result = useScore(brief, doc, meta)
   const conflict = autosave.state === 'conflict'
@@ -229,6 +245,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
           <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict} onChange={onMeta} />
+          {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4"><ImportPageDialog onImport={importPage} /></div>}
           <Draft editor={editor} />
         </div>
       </div>

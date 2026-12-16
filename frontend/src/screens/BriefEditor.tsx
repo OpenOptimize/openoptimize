@@ -6,8 +6,9 @@ import { ChoosePages } from '@/screens/ChoosePages'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
+import { draftExtensions } from '@/lib/draft-schema'
 import { Centered } from '@/lib/session'
-import type { JSONContent } from '@tiptap/react'
+import { generateJSON, type JSONContent } from '@tiptap/react'
 import type { BriefFull, DraftBody, Saved } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
@@ -67,6 +68,14 @@ export function BriefEditor() {
     )
   }
 
+  const readImport = async (url: string) => {
+    const { html } = await api.post<{ html: string }>(`/briefs/${id}/draft/import`, { url })
+    return generateJSON(html, draftExtensions())
+  }
+  const blank = (brief.draft.doc.content ?? []).every(
+    (node) => (node.type === 'heading' || node.type === 'paragraph') && !node.content?.length,
+  )
+
   return (
     <Workbench
       key={brief.id}
@@ -76,6 +85,7 @@ export function BriefEditor() {
       draft={brief.draft}
       canEdit
       save={save}
+      readImport={blank ? readImport : undefined}
       upload={upload}
       writerBrief={{ ...brief.writer_brief, canEdit: true, save: saveWriterBrief }}
       pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
