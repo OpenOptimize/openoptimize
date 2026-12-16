@@ -50,3 +50,8 @@ h1, h2, h3, h4, .site-title {
   border-color: var(--pink);
   color: var(--ink);
 }
+
+/* The wordmark sits at the same height as on openoptimize.io. */
+.site-title img {
+  height: 2rem;
+}
