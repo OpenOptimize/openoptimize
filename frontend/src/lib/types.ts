@@ -97,6 +97,7 @@ export type Delivery = {
   brief_id: string | null
   status: 'pending' | 'delivered' | 'failed'
   attempts: number
+  history: { number: number; at: string; response_code: number | null; error: string }[]
   response_code: number | null
   error: string
   created: string

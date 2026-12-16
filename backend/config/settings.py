@@ -200,4 +200,6 @@ LOGGING = {
     "filters": {"redact_tokens": {"()": "config.redact.RedactTokens"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "filters": ["redact_tokens"]}},
     "root": {"handlers": ["console"], "level": os.environ.get("OPENOPTIMIZE_LOG_LEVEL", "INFO")},
+    # Receiver URLs can carry secrets in their paths and query strings.
+    "loggers": {"httpx": {"level": "WARNING"}, "httpcore": {"level": "WARNING"}},
 }

@@ -25,10 +25,18 @@ from pydantic import Field
 from accounts.api import _membership, _owner
 from accounts.models import Membership
 from briefs import jobs
-from briefs.api import DEVICES, LANGUAGES, STATES, _also, _room_to_build
+from briefs.api import (
+    DEVICES,
+    LANGUAGES,
+    STATES,
+    _also,
+    _lock_build_queue,
+    _queue_selected_pages,
+    _room_to_build,
+    _workspace_brief,
+)
 from briefs.models import Brief, Draft
 from engine import BUILDER_VERSION, scorer
-from engine.build import UNRESOLVED
 from engine.serp import LOCATIONS
 
 from . import webhooks
@@ -208,15 +216,7 @@ def _token(request: HttpRequest) -> ApiToken:
 
 
 def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
-    brief = (
-        Brief.objects.in_workspace(_token(request).workspace)
-        .select_related("draft")
-        .filter(id=brief_id)
-        .first()
-    )
-    if brief is None:
-        raise HttpError(404, "Brief not found")
-    return brief
+    return _workspace_brief(_token(request).workspace, brief_id)
 
 
 # --- v1 ---------------------------------------------------------------------
@@ -277,8 +277,9 @@ def create_brief(request: HttpRequest, payload: BriefIn):
     if payload.device not in DEVICES:
         raise HttpError(400, "Choose desktop or mobile")
     also = _also(payload.also, keyword)
-    _room_to_build(workspace)
     with transaction.atomic():
+        _lock_build_queue(workspace)
+        _room_to_build(workspace)
         brief = Brief.objects.create(
             workspace=workspace,
             keyword=keyword,
@@ -291,7 +292,7 @@ def create_brief(request: HttpRequest, payload: BriefIn):
         )
         Draft.objects.create(workspace=workspace, brief=brief)
         jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
-    return Status(201, full(Brief.objects.select_related("draft").get(id=brief.id)))
+    return Status(201, full(_workspace_brief(workspace, brief.id)))
 
 
 @v1.get("/briefs/{brief_id}", response=BriefOut, summary="Read a brief, its status and its terms")
@@ -305,26 +306,11 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
 
     On a `ready` brief, pick from its competitors and it is rebuilt. As in the app.
     """
-    brief = _brief(request, brief_id)
-    if brief.status == Brief.Status.CHOOSING:
-        offered = {f["url"] for f in brief.found if f["choosable"]}
-    elif brief.status == Brief.Status.READY and brief.data:
-        offered = {c["url"] for c in brief.data["competitors"] if c["excluded"] != UNRESOLVED}
-        _room_to_build(brief.workspace)
-    else:
-        raise HttpError(409, "This brief is not ready for its pages to be chosen")
-    urls = list(dict.fromkeys(payload.urls))
-    if any(u not in offered for u in urls):
-        raise HttpError(400, "Choose from the pages in the list")
-    if len(urls) < jobs.MIN_PAGES:
-        raise HttpError(400, f"Choose at least {jobs.MIN_PAGES} pages")
+    workspace = _token(request).workspace
     with transaction.atomic():
-        previous = brief.pages
-        brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
-        brief.save(update_fields=["pages", "status", "found", "error", "updated"])
-        jobs.enqueue(
-            brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": {"pages": previous}}
-        )
+        _lock_build_queue(workspace)
+        brief = _workspace_brief(workspace, brief_id)
+        _queue_selected_pages(brief, payload.urls)
     return full(brief)
 
 
@@ -396,12 +382,20 @@ class MadeToken(Schema):
     secret: str
 
 
+class DeliveryAttemptOut(Schema):
+    number: int
+    at: datetime
+    response_code: int | None
+    error: str
+
+
 class DeliveryOut(Schema):
     id: UUID
     event: str
     brief_id: UUID | None
     status: str
     attempts: int
+    history: list[DeliveryAttemptOut]
     response_code: int | None
     error: str
     created: datetime
@@ -478,11 +472,12 @@ def overview(request: HttpRequest):
 
 @automation.post("/tokens", response={201: MadeToken})
 def make_token(request: HttpRequest, payload: TokenIn):
-    workspace = _owner(request)
-    name = " ".join(payload.name.split())
-    if not name:
-        raise HttpError(400, "Give the token a name")
-    token, secret = ApiToken.issue(workspace, name, request.user)
+    with transaction.atomic():
+        workspace = _owner(request, lock=True)
+        name = " ".join(payload.name.split())
+        if not name:
+            raise HttpError(400, "Give the token a name")
+        token, secret = ApiToken.issue(workspace, name, request.user)
     return Status(201, {"token": _token_out(token), "secret": secret})
 
 
@@ -509,39 +504,39 @@ def _hook(request: HttpRequest, hook_id: UUID) -> Webhook:
 
 @automation.post("/webhooks", response={201: MadeWebhook})
 def make_webhook(request: HttpRequest, payload: WebhookIn):
-    workspace = _owner(request)
-    url = payload.url.strip()
-    try:
-        webhooks.check_url(url)
-    except webhooks.Refused as e:
-        raise HttpError(400, str(e)) from e
-    events = list(dict.fromkeys(payload.events))
-    if not events:
-        raise HttpError(400, "Choose at least one event")
-    if any(e not in EVENTS for e in events):
-        raise HttpError(400, "Unknown event")
-    secret = Webhook.new_secret()
-    hook = Webhook.objects.create(
-        workspace=workspace, url=url, events=events, secret=secret, created_by=request.user
-    )
+    with transaction.atomic():
+        workspace = _owner(request, lock=True)
+        url = payload.url.strip()
+        try:
+            webhooks.check_url(url)
+        except webhooks.Refused as e:
+            raise HttpError(400, str(e)) from e
+        events = list(dict.fromkeys(payload.events))
+        if not events:
+            raise HttpError(400, "Choose at least one event")
+        if any(e not in EVENTS for e in events):
+            raise HttpError(400, "Unknown event")
+        secret = Webhook.new_secret()
+        hook = Webhook.objects.create(
+            workspace=workspace, url=url, events=events, secret=secret, created_by=request.user
+        )
     return Status(201, {"webhook": _webhook_out(hook), "secret": secret})
 
 
 @automation.delete("/webhooks/{hook_id}", response={204: None})
 def turn_off_webhook(request: HttpRequest, hook_id: UUID):
     hook = _hook(request, hook_id)
-    if hook.revoked is None:
-        hook.revoked = timezone.now()
-        hook.save(update_fields=["revoked"])
+    webhooks.disable(hook.workspace, Webhook.objects.in_workspace(hook.workspace).filter(id=hook.id))
     return Status(204, None)
 
 
 @automation.post("/webhooks/{hook_id}/test", response={202: DeliveryOut})
 def test_webhook(request: HttpRequest, hook_id: UUID):
     hook = _hook(request, hook_id)
-    if hook.revoked is not None:
+    deliveries = webhooks.queue_event(hook.workspace, "ping", None, only=hook)
+    if not deliveries:
         raise HttpError(409, "This webhook is turned off")
-    (delivery,) = webhooks.queue_event(hook.workspace, "ping", None, only=hook)
+    (delivery,) = deliveries
     return Status(202, delivery)
 
 

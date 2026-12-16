@@ -4,9 +4,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brief as fixtureBrief } from '../../scorer/test/fixture'
 import { App } from '../src/App'
+import { NO_ARTICLE_TAB } from '../src/host'
 import { blocksFromDoc, score, type Brief } from '@openoptimize/scorer'
 import { snapshotToDoc } from '../src/convert'
-import type { DocSnapshot, HostBridge, SharedBriefResponse } from '../src/types'
+import type { DocSnapshot, HostBridge, SharedBriefResponse, TiptapNode } from '../src/types'
 
 const TOKEN = 'qUlndL4nTaJ5P55hlCgXL5Ocea8BNntN'
 const SHARE_URL = `https://briefs.example.com/s/${TOKEN}`
@@ -974,5 +975,242 @@ describe('Google Docs sidebar first connection', () => {
     const { container } = await mountSidebar(host)
     expect(container.textContent).not.toContain('OpenOptimize has a newer draft')
     expect(button(container, 'Sync to OpenOptimize').disabled).toBe(false)
+  })
+})
+
+describe('Google Docs sidebar SEO title and meta description', () => {
+  // Shaped as builder 0.6 and later make briefs: the SEO title and description are checked.
+  const metaBrief: Brief = {
+    ...richBrief,
+    checks: [
+      ...richBrief.checks,
+      { id: 'seo-title', kind: 'keyword_in_seo_title', weight: 6 },
+      { id: 'seo-title-length', kind: 'seo_title_length', min: 40, max: 60, weight: 3 },
+      { id: 'description', kind: 'keyword_in_description', weight: 3 },
+      { id: 'description-length', kind: 'description_length', min: 120, max: 160, weight: 3 },
+    ],
+  }
+  const title = 'How to make a sourdough starter in seven days'
+  const description =
+    'A sourdough starter needs flour, water and a week of daily feeds. Here is what to feed it, when, and how to tell it is ready.'
+
+  function withMeta(data: Brief, meta = { seo_title: title, description }): SharedBriefResponse {
+    const response = makeResponse()
+    return { ...response, data, draft: { ...response.draft, ...meta } }
+  }
+
+  // makeSnapshot(2) as the web editor stores it, built by hand so the expected score does not share
+  // the sidebar's own conversion.
+  const editorDoc: TiptapNode = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to make sourdough starter' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Start your sourdough starter with flour.' }] },
+      { type: 'image' },
+      { type: 'image' },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Feeding your sourdough starter' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Daily feeding schedule' }] },
+    ],
+  }
+
+  function editorScore(data: Brief, meta: { title: string; description: string }) {
+    return String(score(data, blocksFromDoc(editorDoc), meta).score)
+  }
+
+  async function type(container: HTMLElement, label: string, value: string) {
+    const field = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)
+    expect(field, label).not.toBeNull()
+    const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value)
+      field!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  it('scores the saved SEO title and description as the editor does', async () => {
+    vi.stubGlobal('fetch', () => serverBrief(withMeta(metaBrief)))
+    const { container } = await mountSidebar()
+
+    const withFields = editorScore(metaBrief, { title, description })
+    expect(withFields).not.toBe(editorScore(metaBrief, { title: '', description: '' }))
+    expect(liveScore(container)).toBe(withFields)
+  })
+
+  it('scores and syncs a title and description written in the sidebar', async () => {
+    const bodies: Array<{ seo_title?: string; description?: string }> = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return serverBrief(withMeta(metaBrief, { seo_title: '', description: '' }))
+      bodies.push(JSON.parse(String(init.body)) as { seo_title?: string; description?: string })
+      return savedDraft(2)
+    })
+    const { container } = await mountSidebar()
+
+    await click(container, 'SEO title and description')
+    await type(container, 'SEO title', title)
+    await type(container, 'Meta description', description)
+    expect(container.textContent).toContain(`${title.length} of 40 to 60 characters`)
+    await click(container, 'Back')
+    expect(liveScore(container)).toBe(editorScore(metaBrief, { title, description }))
+
+    await click(container, 'Sync to OpenOptimize')
+    expect(bodies).toEqual([expect.objectContaining({ seo_title: title, description })])
+  })
+
+  it('keeps a newer web description when only the title was edited here', async () => {
+    const editedTitle = 'Sourdough starter: a seven day guide for beginners'
+    const webDescription = 'Written on the web after this Doc connected, and it must survive an Overwrite from the Doc.'
+    let server = withMeta(metaBrief, { seo_title: title, description })
+    const bodies: Array<{ seo_title?: string; description?: string }> = []
+    let puts = 0
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return serverBrief(server)
+      puts += 1
+      if (puts === 1) return Response.json({ detail: 'This draft changed.' }, { status: 409 })
+      bodies.push(JSON.parse(String(init.body)) as { seo_title?: string; description?: string })
+      return savedDraft(3)
+    })
+    const { container } = await mountSidebar()
+
+    await click(container, 'SEO title and description')
+    await type(container, 'SEO title', editedTitle)
+    await click(container, 'Back')
+    server = { ...server, draft: { ...server.draft, revision: 2, description: webDescription } }
+
+    await click(container, 'Sync to OpenOptimize')
+    expect(container.textContent).toContain('OpenOptimize has a newer draft')
+    await click(container, 'View newer draft')
+    expect(container.textContent).toContain(webDescription)
+    await click(container, 'Back')
+
+    await click(container, 'SEO title and description')
+    const field = container.querySelector<HTMLTextAreaElement>('[aria-label="Meta description"]')
+    expect(field?.value).toBe(webDescription)
+    await click(container, 'Back')
+
+    await click(container, 'Overwrite with this Doc')
+    expect(bodies).toEqual([expect.objectContaining({ seo_title: editedTitle, description: webDescription })])
+  })
+
+  it('stops showing Synced once the title changes again', async () => {
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? savedDraft(2) : serverBrief(withMeta(metaBrief)),
+    )
+    const { container } = await mountSidebar()
+
+    await click(container, 'Sync to OpenOptimize')
+    expect(container.textContent).toContain('Synced')
+    await click(container, 'SEO title and description')
+    await type(container, 'SEO title', `${title}!`)
+    await click(container, 'Back')
+    expect(container.textContent).not.toContain('Synced')
+  })
+
+  it('leaves the score of an older brief as it was', async () => {
+    vi.stubGlobal('fetch', () => serverBrief(withMeta(richBrief)))
+    const { container } = await mountSidebar()
+
+    expect(liveScore(container)).toBe(editorScore(richBrief, { title: '', description: '' }))
+    await click(container, 'SEO title and description')
+    expect(container.textContent).toContain('A guide only')
+  })
+})
+
+describe('Google Docs sidebar writer’s brief and tabs', () => {
+  const writerBrief: TiptapNode = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Audience' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Home bakers starting their first loaf.' }] },
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  { type: 'text', text: 'Link to ' },
+                  { type: 'text', text: 'our flour guide', marks: [{ type: 'link', attrs: { href: 'https://example.com/flour' } }] },
+                  { type: 'text', text: ' and ' },
+                  { type: 'text', text: 'this', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+
+  it('shows the writer’s brief from OpenOptimize above the score, without scoring it', async () => {
+    vi.stubGlobal('fetch', () => serverBrief({ ...makeResponse(), writer_brief: { doc: writerBrief, revision: 3 } }))
+    const { container } = await mountSidebar()
+
+    const section = container.querySelector('[aria-label="Writer’s brief"]')
+    expect(section?.textContent).toContain('Home bakers starting their first loaf.')
+    expect(section?.compareDocumentPosition(container.querySelector('[aria-label^="Score "]')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    const links = Array.from(section!.querySelectorAll('a'))
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://example.com/flour'])
+    expect(liveScore(container)).toBe(
+      String(score(richBrief, blocksFromDoc(snapshotToDoc(makeSnapshot(2), { includeImages: true }))).score),
+    )
+  })
+
+  it('never sends the writer’s brief with the draft', async () => {
+    const bodies: string[] = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return serverBrief({ ...makeResponse(), writer_brief: { doc: writerBrief, revision: 3 } })
+      bodies.push(String(init.body))
+      return savedDraft(2)
+    })
+    const { container } = await mountSidebar()
+
+    await click(container, 'Sync to OpenOptimize')
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toContain('Start your sourdough starter with flour.')
+    expect(bodies[0]).not.toContain('Home bakers')
+  })
+
+  it('shows nothing for an empty writer’s brief or an install without one', async () => {
+    vi.stubGlobal('fetch', () =>
+      serverBrief({ ...makeResponse(), writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 } }),
+    )
+    const { container } = await mountSidebar()
+    expect(container.querySelector('[aria-label="Writer’s brief"]')).toBeNull()
+  })
+
+  it('says which tab it scores when the Doc has several', async () => {
+    vi.stubGlobal('fetch', () => serverBrief())
+    const host = makeHost(SHARE_URL)
+    host.readDocument = vi.fn().mockResolvedValue({ ...makeSnapshot(), articleTab: 'Article' })
+    const { container } = await mountSidebar(host)
+    expect(container.textContent).toContain('Scoring the “Article” tab')
+  })
+
+  it('drops the score when the article tab goes away after connecting', async () => {
+    vi.stubGlobal('fetch', () => serverBrief())
+    const host = makeHost(SHARE_URL)
+    host.readDocument = vi
+      .fn()
+      .mockResolvedValueOnce({ ...makeSnapshot(), articleTab: 'Article' })
+      .mockRejectedValue(new Error(NO_ARTICLE_TAB))
+    const { container } = await mountSidebar(host)
+    expect(liveScore(container)).toBeTruthy()
+
+    await click(container, 'Re-read Google Doc')
+    expect(container.textContent).toContain('Add a tab for the article.')
+    expect(container.textContent).not.toContain('Scoring the “Article” tab')
+    expect(liveScore(container)).toBeUndefined()
+  })
+
+  it('explains when the Doc has no tab to score besides the Brief', async () => {
+    vi.stubGlobal('fetch', () => serverBrief())
+    const host = makeHost(SHARE_URL)
+    host.readDocument = vi.fn().mockRejectedValue(new Error('This Doc has no tab to score besides "Brief". Add a tab for the article.'))
+    const { container } = await mountSidebar(host)
+    expect(container.textContent).toContain('Add a tab for the article.')
   })
 })

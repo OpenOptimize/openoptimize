@@ -26,7 +26,8 @@ when it was last used. **Revoke** stops a token at once.
 
 When someone is removed from the workspace, every token they made is revoked
 too, so a script using one of them stops. Make a new token for it, made by
-someone who is staying.
+someone who is staying. Their webhooks are turned off and pending deliveries
+are cancelled.
 
 Treat a token like a password. Anyone who has it can read and create briefs in
 your workspace, and creating a brief runs searches that
@@ -56,6 +57,9 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 A new brief starts as `queued`, then `building`. It ends as `ready` or
 `failed`, or as `choosing` if you asked to choose the pages yourself
 (`"choose_pages": true`), just as in the app.
+The API and app share a limit of five queued or building briefs per workspace
+by default. A brief in `choosing` takes no slot until you submit its pages.
+When all slots are taken, the request returns HTTP 429.
 
 To score a draft, send it in one of two forms, with the SEO title and meta
 description if you have them:
@@ -98,7 +102,8 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 
 **Send test** sends a `ping` event. The list under each webhook shows its
 recent deliveries: the event, whether it arrived, the answer your receiver
-gave and when it will be tried again.
+gave and when it will be tried again. Expand a delivery to see each recorded
+attempt and its result.
 
 Each delivery is a `POST` with a JSON body:
 
@@ -112,45 +117,72 @@ Each delivery is a `POST` with a JSON body:
 }
 ```
 
-Any answer from 200 to 299 counts as delivered. Anything else, or no answer
-within 10 seconds, is tried again after 1 minute, 5 minutes, 30 minutes,
-2 hours, 6 hours and 12 hours, then given up. Redirects are not followed.
-**Turn off** stops a webhook; its deliveries stay in the list.
+Any status from 200 to 299 counts as delivered. OpenOptimize closes the
+response without reading its body. The HTTP request has a total deadline of
+10 seconds after address lookup. Other HTTP statuses, connection errors and
+temporary DNS errors are retried after 1 minute, 5 minutes, 30 minutes,
+2 hours, 6 hours and 12 hours. A disallowed address or a host that does not
+exist fails the delivery straight away. Redirects are not followed.
+**Turn off** cancels pending deliveries. The delivery history stays in the list.
 
 ### Check the signature
 
 Every delivery has an `OpenOptimize-Signature` header like
 `t=1765941120,v1=5f2b…`. `v1` is an HMAC-SHA256, in hex, of the `t` value, a
-full stop and the raw body, keyed with the signing secret. Check it before you
-trust the body, and refuse old timestamps so a copied request cannot be sent
-again. In Python:
+full stop and the raw body, keyed with the signing secret. Verify the
+signature and require a recent timestamp before using the body. This Python
+function checks both and returns the signed delivery ID.
 
 ```python
-import hashlib, hmac, time
+import hashlib
+import hmac
+import json
+import time
 
-def verified(secret: str, header: str, body: bytes, tolerance: int = 300) -> bool:
-    parts = dict(p.split("=", 1) for p in header.split(","))
-    expected = hmac.new(secret.encode(), parts["t"].encode() + b"." + body, hashlib.sha256).hexdigest()
-    fresh = abs(time.time() - int(parts["t"])) <= tolerance
-    return fresh and hmac.compare_digest(expected, parts["v1"])
+def verified_delivery(secret: str, signature: str, body: bytes, header_id: str | None) -> str | None:
+    try:
+        parts = dict(part.split("=", 1) for part in signature.split(","))
+        timestamp, digest = parts["t"], parts["v1"]
+        if abs(int(time.time()) - int(timestamp)) > 300:
+            return None
+        signed = timestamp.encode() + b"." + body
+        expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, digest):
+            return None
+        payload = json.loads(body)
+    except (AttributeError, KeyError, ValueError, TypeError):
+        return None
+    delivery_id = payload.get("id") if isinstance(payload, dict) else None
+    if not isinstance(delivery_id, str) or not delivery_id:
+        return None
+    if header_id is not None and header_id != delivery_id:
+        return None
+    return delivery_id
 ```
 
-The same delivery can arrive more than once. Use the `OpenOptimize-Delivery`
-header, or `id` in the body, to do the work only once.
+Pass the `OpenOptimize-Delivery` header as `header_id` if present. Use the
+verified body's `id` as a durable deduplication key and record it atomically
+with the work. A repeated delivery with the same ID can then receive a 2xx
+response without processing it again. Use the verified body's `event` to
+decide what to do.
 
 ### Addresses inside your own network
 
 A webhook must use https and a public address, so it cannot be pointed at the
-server's own network. If your receiver is on the same network as
+server's own network. Each attempt connects to an address checked during its
+lookup and verifies the TLS certificate against the receiver's hostname. If
+your receiver is on the same network as
 OpenOptimize, the person who runs the server can allow it by setting
-`OPENOPTIMIZE_WEBHOOKS_ALLOW_PRIVATE=1`.
+`OPENOPTIMIZE_WEBHOOKS_ALLOW_PRIVATE=1`. This also permits HTTP for those installs.
 
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
-and needs Node 22.18 or later. Add it to your agent's MCP settings:
+and needs Node 22.18 or later. Use an HTTPS address. For local development,
+HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
+MCP settings:
 
 ```json
 {
