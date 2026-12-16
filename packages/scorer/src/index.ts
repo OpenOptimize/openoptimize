@@ -1,6 +1,6 @@
 export * from './types.ts'
 export { stem, tokenize, tokenizeSpans, countWords, BREAK, type Spans } from './tokenize.ts'
 export { compile, countTokens, findUses, tokenizeBlocks, hasAllTokens, type Matcher, type Use } from './match.ts'
-export { score, credit, status, countTerms, shape, SCORER_VERSION, K } from './score.ts'
+export { score, credit, status, countTerms, shape, chars, guides, TITLE_GUIDE, DESCRIPTION_GUIDE, SCORER_VERSION, K } from './score.ts'
 export { blocksFromDoc, sourcedBlocksFromDoc, type PMNode, type Run, type SourcedBlock } from './tiptap.ts'
 export { locate, type Piece, type TermUse } from './locate.ts'

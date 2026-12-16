@@ -94,14 +94,50 @@ function block(node: JSONContent): string {
 
 const blocks = (nodes: JSONContent[] | undefined, gap = '\n\n') => (nodes ?? []).map(block).filter((text) => text !== '').join(gap)
 
-/** `from` is this install's address, for uploaded images; without it they keep their path. */
-export function toMarkdown(doc: JSONContent, from = ''): string {
+/** The SEO title and meta description written beside the draft. */
+export type Head = { title: string; description: string }
+
+// A JSON string is a valid YAML double-quoted string, so any title survives the trip.
+const yaml = (text: string) => JSON.stringify(text)
+
+/**
+ * `from` is this install's address, for uploaded images; without it they keep
+ * their path. The SEO title and meta description, when written, go in front matter.
+ */
+export function toMarkdown(doc: JSONContent, from = '', head?: Head): string {
   origin = from
   try {
-    return `${blocks(doc.content)}\n`
+    const title = head?.title.trim() ?? ''
+    const description = head?.description.trim() ?? ''
+    const front = title || description
+      ? `---\n${title ? `title: ${yaml(title)}\n` : ''}${description ? `description: ${yaml(description)}\n` : ''}---\n\n`
+      : ''
+    return `${front}${blocks(doc.content)}\n`
   } finally {
     origin = ''
   }
+}
+
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+
+/** A whole HTML page: the editor's HTML as its body, the SEO title as its title and the description as its meta tag. */
+export function toHtml(body: string, head: Head, from = ''): string {
+  const title = head.title.trim()
+  const description = head.description.trim()
+  return [
+    '<!DOCTYPE html>',
+    '<html>',
+    '<head>',
+    '<meta charset="utf-8">',
+    ...(title ? [`<title>${escapeHtml(title)}</title>`] : []),
+    ...(description ? [`<meta name="description" content="${escapeHtml(description)}">`] : []),
+    '</head>',
+    '<body>',
+    absoluteImages(body, from),
+    '</body>',
+    '</html>',
+    '',
+  ].join('\n')
 }
 
 export const fileName = (keyword: string, ext: string) =>
