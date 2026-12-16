@@ -28,25 +28,28 @@ Builder 0.6.0, scorer 0.4.0.
 
 ### Running it
 
-- `compose.yaml` defaults `OPENOPTIMIZE_VERSION` to `latest` (with
-  `pull_policy: missing`), so `docker compose up` pulls the latest published
-  release instead of silently reusing a stale local `dev` image. Build from a
-  local checkout with `docker compose up --build`.
-- `compose.yaml` binds the web port to `127.0.0.1` by default so a fresh
-  install is not reachable from other machines on the network. Set
-  `OPENOPTIMIZE_BIND` in `.env` (for example `0.0.0.0`) to listen on another
-  interface.
-- Optional Cloudflare Tunnel service (`cloudflared`) under the `tunnel`
-  profile (`docker compose --profile tunnel up -d`) for serving over https
-  without opening inbound ports, with an HTTPS self-hosting guide.
+- **Check this before upgrading.** The web port is now published on
+  `127.0.0.1` only, so a fresh install can't be reached from other machines.
+  If you reach OpenOptimize from another machine, or through a reverse proxy
+  running in its own container (one that proxies to `172.17.0.1:8000` or
+  `host.docker.internal:8000`), set `OPENOPTIMIZE_BIND=0.0.0.0` in `.env` before
+  you upgrade, and add the address people use to `DJANGO_ALLOWED_HOSTS`.
+  Otherwise the proxy returns 502 after the upgrade.
+- With `OPENOPTIMIZE_VERSION` unset, `compose.yaml` now uses the `latest`
+  published release instead of a local `dev` image. A plain
+  `docker compose up` keeps whichever `latest` it already has; run
+  `docker compose pull` to move to a newer release. If you build from a
+  checkout, set `OPENOPTIMIZE_VERSION=dev` in `.env` so your build is never
+  tagged `latest`.
+- An optional Cloudflare Tunnel service under the `tunnel` profile
+  (`docker compose --profile tunnel up -d`) serves OpenOptimize over https
+  without opening inbound ports. The install guide has an https walkthrough.
 
 ### Google Docs sidebar
 
-- Added the Google Docs Editor Add-on (`packages/google-docs`) to score an
-  open Google Doc locally beside a brief using a share link and sync drafts
-  back to OpenOptimize, with targeted CORS for Google Apps Script origins on
-  `/api/shared/*` and a page in the user guide.
-
+- A Google Docs add-on (`packages/google-docs`) scores the open Google Doc
+  against a brief, using a share link, and syncs the draft back to
+  OpenOptimize. There is a page for it in the user guide.
 
 ## 1.0.0
 

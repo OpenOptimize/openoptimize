@@ -40,7 +40,8 @@ re-run there with the same TypeScript the browser runs
   mostly Django, numpy, spaCy and its English model), the Node binary (about
   120 MB) and the Debian base. Going further means changing what is
   installed, not how.
-- The first `docker compose up` builds locally. Tagged releases publish the
+- With no version set, `docker compose up` pulls the latest release
+  ([0032](0032-compose-defaults.md)); `--build` builds locally. Tagged releases publish the
   image to `ghcr.io/openoptimize/openoptimize`
   ([0015](0015-publishing-the-image.md)).
 - Serving over https is left to whatever sits in front (Caddy, a tunnel, a

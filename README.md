@@ -66,7 +66,9 @@ The first `docker compose up` pulls the latest published release from
 survive restarts. The app listens on `127.0.0.1` only by default so it is not
 exposed to other machines on your network. To use another port, set
 `OPENOPTIMIZE_PORT` in `.env`; to listen on another interface (for example on a
-LAN), set `OPENOPTIMIZE_BIND=0.0.0.0` (or the interface address) in `.env`.
+LAN), set `OPENOPTIMIZE_BIND=0.0.0.0` (or the interface address, or `::` for
+IPv6 as well) in `.env`, and add the address people use to
+`DJANGO_ALLOWED_HOSTS`.
 
 ### Running a published image
 
@@ -80,11 +82,14 @@ one from the
 
 ```bash
 docker compose pull
-docker compose up -d
+docker compose up -d --no-build
 ```
 
-You still need `compose.yaml` and `.env` from the repository. To build from a
-local checkout instead of pulling, run `docker compose up --build`.
+`--no-build` makes a mistyped version fail loudly instead of quietly building
+from your checkout. You still need `compose.yaml` and `.env` from the
+repository. To build from a local checkout instead of pulling, set
+`OPENOPTIMIZE_VERSION=dev` in `.env` and run `docker compose up --build`, so
+your build is never tagged `latest`.
 
 ### Upgrading
 
@@ -174,7 +179,8 @@ certificates):
 keep starting OpenOptimize without `--profile tunnel` (`docker compose up -d`),
 proxy to `http://127.0.0.1:8000`, and set the four https settings above in
 `.env` (matching `OPENOPTIMIZE_TRUSTED_PROXIES` to the number of proxies in
-front). If your reverse proxy runs on another machine, set
+front). If your reverse proxy runs on another machine, or in its own container
+(proxying to `172.17.0.1:8000` or `host.docker.internal:8000`), set
 `OPENOPTIMIZE_BIND` in `.env` (for example `0.0.0.0` or the server's private
 address) so it can reach port 8000.
 

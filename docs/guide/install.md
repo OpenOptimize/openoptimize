@@ -29,7 +29,8 @@ restarts.
 By default the web port listens on `127.0.0.1` only, so other machines on your
 network cannot reach it. To use another port, set `OPENOPTIMIZE_PORT` in
 `.env`. To listen on another network interface, set `OPENOPTIMIZE_BIND=0.0.0.0`
-(or a specific address) in `.env`. To pin a specific release instead of
+(or a specific address, or `::` for IPv6 as well) in `.env`, and add the address
+people use to `DJANGO_ALLOWED_HOSTS`. To pin a specific release instead of
 following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 
 ## Keys it needs
@@ -125,7 +126,9 @@ proxy to `http://127.0.0.1:8000`, and set the four https settings in `.env`
 `OPENOPTIMIZE_TRUSTED_PROXIES` to the number of proxies in front of the app. If
 your reverse proxy runs on a different machine, set `OPENOPTIMIZE_BIND` in
 `.env` (for example `0.0.0.0` or the server's private address) so it can reach
-port 8000.
+port 8000. Do the same if the proxy runs in its own container and reaches the
+app at `172.17.0.1:8000` or `host.docker.internal:8000`: a container can't reach
+the host's `127.0.0.1`.
 
 The project's
 [security notes](https://github.com/OpenOptimize/openoptimize/blob/main/SECURITY.md)
@@ -177,10 +180,16 @@ restart:
 
 ```bash
 docker compose pull
-docker compose up -d
+docker compose up -d --no-build
 ```
 
-If you build from a local checkout instead of using the published image:
+`docker compose up` on its own keeps the image you already have, so run `pull`
+first. `--no-build` makes a mistyped version fail instead of quietly building
+from your checkout.
+
+If you build from a local checkout instead of using the published image, set
+`OPENOPTIMIZE_VERSION=dev` in `.env` so your build is never tagged `latest`,
+then:
 
 ```bash
 git pull
