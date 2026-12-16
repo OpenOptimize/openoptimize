@@ -503,8 +503,41 @@ class Chosen:
     added: bool = False  # asked for by the person, not chosen from the pages
     keyword: bool = False  # the keyword: always kept
     keyword_part: bool = False  # the longest part of a keyword over four words: always kept
-    # No page has it as a candidate: its prevalence and headings come from the scorer's count.
+    # Candidate evidence is missing or split across spellings. Use the scorer's counts instead.
     counted_later: bool = False
+
+
+def _merge_equivalent(picked: list[Chosen], match_keys: dict[str, str]) -> list[Chosen]:
+    """Keep the first term in each group of candidates that share scorer keys."""
+    owners: dict[str, int] = {}
+    parents = list(range(len(picked)))
+
+    def root(i: int) -> int:
+        while parents[i] != i:
+            i = parents[i]
+        return i
+
+    # A term can link two earlier terms through different variants. Find all
+    # groups before merging so the earliest term always supplies the name.
+    for i, term in enumerate(picked):
+        for variant in term.variants:
+            if key := match_keys[variant]:
+                first, last = sorted((root(i), root(owners.setdefault(key, i))))
+                parents[last] = first
+
+    out: list[Chosen] = []
+    for i, term in enumerate(picked):
+        first = root(i)
+        if first == i:
+            out.append(term)
+            continue
+        kept = picked[first]
+        kept.variants = list(dict.fromkeys([*kept.variants, *term.variants]))
+        kept.keyword |= term.keyword
+        kept.keyword_part |= term.keyword_part
+        kept.added |= term.added
+        kept.counted_later = True
+    return out
 
 
 def clean_also(also: list[str] | None, keyword: str) -> list[str]:
@@ -691,29 +724,41 @@ def choose(
             if len(words) > MAX_N
             else []
         )
-        # The scorer says which spellings are one term ("computer repairs" and
-        # "computer repair", "hot-water system" and "hot water system"), so a
-        # phrase is found under whichever of them the pages use, and is never
-        # kept twice for the same uses.
-        asked = [main, *parts, *requested]
-        owned = [(f, c) for c in ordered for f in c.forms]
-        keys = scorer.keys([*asked, *(f for f, _ in owned)])
-        by_match: dict[str, Candidate] = {}
-        for (_, c), k in zip(owned, keys[len(asked) :], strict=True):
-            by_match.setdefault(k, c)
-        asked_key = dict(zip(asked, keys[: len(asked)], strict=True))
+        # Use the scorer's keys for observed forms and for requested terms,
+        # including the guessed forms of terms with no candidate on the pages.
+        guesses = {text: _other_number(text) for text in [main, *requested]}
+        texts = list(
+            dict.fromkeys([main, *parts, *requested, *by_form, *(v for vs in guesses.values() for v in vs)])
+        )
+        match_keys = dict(zip(texts, scorer.keys(texts), strict=True))
+        by_match: dict[str, dict[tuple[str, ...], Candidate]] = defaultdict(dict)
+        for c in ordered:
+            for form in c.forms:
+                by_match[match_keys[form]][c.key] = c
 
-        def find(text: str) -> Candidate | None:
-            return by_form.get(text) or by_match.get(asked_key[text]) or cands.get(tuple(text.split()))
+        def find(text: str) -> list[Candidate]:
+            matches = by_match[match_keys[text]]
+            exact = by_form.get(text)
+            if exact is not None:
+                return [exact, *(c for c in matches.values() if c is not exact)]
+            if matches:
+                return list(matches.values())
+            candidate = cands.get(tuple(text.split()))
+            return [candidate] if candidate is not None else []
 
         pinned = [main]
-        found = [(p, c) for p in parts if (c := find(p)) is not None and c.df >= MIN_PART_PAGES]
+        found = []
+        for part in parts:
+            matches = find(part)
+            df = len({page for c in matches for page in c.pages})
+            if df >= MIN_PART_PAGES:
+                found.append((-len(part.split()), -df, -sum(c.uses for c in matches), part))
         if found:
-            pinned.append(min(found, key=lambda pc: (-len(pc[0].split()), -pc[1].df, -pc[1].uses, pc[0]))[0])
+            pinned.append(min(found)[-1])
         added: list[Chosen] = []
         for text in [*pinned, *requested]:
-            c = find(text)
-            if c is None:
+            matches = find(text)
+            if not matches:
                 key = tuple(text.split())
                 lemmas = [t.lemma_.lower() for t in _nlp()(text) if not t.is_punct]
                 content = [w for w in lemmas if w not in _STOPISH] or lemmas
@@ -726,8 +771,9 @@ def choose(
                     "relevance": sum(1 for w in content if w in kw_lemmas) / len(content),
                 }
                 raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
-                chosen = Chosen(key, text, [text, *_other_number(text)], raw, signals, counted_later=True)
+                chosen = Chosen(key, text, [text, *guesses[text]], raw, signals, counted_later=True)
             else:
+                c = matches[0]
                 content = [w for w in c.key if w not in _STOPISH] or list(c.key)
                 signals = {
                     "prevalence": c.df / n_pages,
@@ -736,19 +782,18 @@ def choose(
                     "relevance": sum(1 for w in content if w in kw_lemmas) / len(content),
                 }
                 raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
-                forms = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0])) if f != text]
-                chosen = Chosen(c.key, text, [text, *forms[:7]], raw, signals)
-            same = next((a for a in added if a.key == chosen.key), None)
-            if same is None:
-                added.append(chosen)
-                same = chosen
-            # One term can be the keyword, its longest part and a keyword the
-            # person asked for all at once; it keeps every one of those marks.
-            same.keyword |= text == main
-            same.keyword_part |= text in pinned[1:]
-            same.added |= text in requested
-        taken = {a.key for a in added}
-        return added + [p for p in picked if p.key not in taken]
+                seen_forms: Counter = Counter()
+                for match in matches:
+                    seen_forms.update(match.forms)
+                forms = [
+                    f for f, _ in sorted(seen_forms.items(), key=lambda kv: (-kv[1], kv[0])) if f != text
+                ]
+                chosen = Chosen(c.key, text, [text, *forms[:7]], raw, signals, counted_later=len(matches) > 1)
+            chosen.keyword = text == main
+            chosen.keyword_part = text in pinned[1:]
+            chosen.added = text in requested
+            added.append(chosen)
+        return _merge_equivalent(added + picked, match_keys)
 
     ranked = sorted(by_key.values(), key=lambda s: (-s.raw, s.key))[:limit]
     if min_df <= LONG_TAIL_PAGES:
