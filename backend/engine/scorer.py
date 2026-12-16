@@ -56,6 +56,11 @@ def chars(texts: list[str]) -> list[int]:
     return call({"op": "chars", "texts": texts})
 
 
+def keys(texts: list[str]) -> list[str]:
+    """Each text as the scorer matches it. Two texts with the same key count the same uses."""
+    return call({"op": "keys", "texts": texts})
+
+
 def score_blocks(brief: dict, blocks: list[dict], title: str = "", description: str = "") -> dict:
     """Score a page's blocks, with the title and description a search showed for it."""
     return call(

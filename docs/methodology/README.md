@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.6.0`.
+`backend/engine`, in Python. Builder version `0.7.0`.
 
 ### 1. Find the pages
 
@@ -114,6 +114,19 @@ lost from the page's word count and from its terms. A candidate term does not
 run across a line break. A brief built again with `0.5.2` can show slightly
 different counts and ranges where the ranking pages use line breaks.
 
+**Pages read thinly.** Each page's visible words are counted as well: all the
+text a reader sees, without scripts, styles, the document head and anything
+the page marks as hidden (the `hidden` attribute, `aria-hidden="true"`, or an
+inline `display: none` or `visibility: hidden`). When the
+extracted main content is under a tenth of that, the page is marked as read
+thinly in the list of pages (`thin` on the brief's page entry), and nothing
+else changes. The case behind this rule was a computer repair page with about
+9,600 visible words, of which the extractor kept 318. About 8,000 were a
+reviews widget, which the extractor is right to leave out; most of the rest
+was a list of suburbs. So the extractor is not changed: the mark tells the
+writer that the page's terms and counts may be missing much of what it says,
+and they can untick it (builder `0.7.0`).
+
 ### 3. Collect candidate terms
 
 Each page is tagged with spaCy's small English model. A candidate is a run of
@@ -133,6 +146,24 @@ on short text such as headings, each word takes the part of speech it has most
 often across all the pages. It also reads a capitalised plural in a heading
 ("Repairs") as a name and leaves it plural, so a plural is folded into its
 singular when both are candidates.
+
+The tagger also reads many "-ing" and "-ed" words as verbs where they name or
+describe a thing, so how the pages use each word settles it (builder `0.7.0`).
+A word needs three uses for this:
+
+- An "-ing" word that follows a singular noun, with no object after it ("the",
+  "a", a pronoun or a number), on at least 40 per cent of its uses ends a
+  name there: "floor sanding", "pipe relining". A plural noun in front is
+  doing the verb ("wasps flying") and does not count.
+- An "-ing" or "-ed" word that sits right before a noun or adjective on at
+  least 60 per cent of its uses describes the noun there: "existing pipe",
+  "damaged pipes", and past other describing words, "damaged old pipes". On
+  its own it is not a term.
+- Words that work as prepositions ("including", "depending", "following" and
+  a few more) are never re-read.
+
+Such a word keeps its own spelling as its lemma, so "existing pipe" is not
+folded into "exist".
 
 ### 4. Keep the terms pages agree on
 
@@ -169,7 +200,13 @@ Then noise is removed:
   is a piece of something longer when it is mostly the *same* neighbour:
   "water system" nearly always follows "hot", so it is dropped. "Pest
   control" is followed by company, service, expert and so on, which makes it
-  a term in its own right, so it stays.
+  a term in its own right, so it stays. Since builder `0.7.0` a piece is kept
+  when more than half the pages also use it on its own, neither followed nor
+  preceded by such a word, or when it is part of a keyword and enough pages
+  (three, or two for a small set) use it on its own. "hot water" is followed
+  by "system" in most of its uses, but every page also uses it alone, so it
+  stays for "hot water system installation cost". "water system" is part of
+  that keyword too, but it never appears without "hot", so it is dropped.
 - **Parts of longer terms.** A shorter term survives only if enough pages use
   it outside the longer terms that contain it (the idea behind
   [C-value](literature.md#3-automatic-term-recognition-and-nested-n-grams)).
@@ -207,6 +244,31 @@ term or a main term with a word added. Long-tail terms always carry the
 lowest weight, 0.5, whatever their signals, so they prompt the writer without
 steering the score. Their range runs from one use to the page that uses the
 phrase most.
+
+**The keyword as a term.** The keyword is always kept, first in the list, as
+an essential term with the usual weight or 2.0, whichever is higher, whatever
+the pages say (builder `0.7.0`). Few pages repeat a keyword word for word
+("computer repair cost" was on one page of ten), so its range starts at one
+use. A keyword over four words can never be a candidate of its own, so its
+longest part that three or more pages use is kept the same way, with its
+usual range: for "hot water system installation cost", "hot water system
+installation". Since such a keyword is never a candidate, its prevalence and
+headings signals come from the scorer's count of it on the pages, like its
+uses.
+
+Both are found under any spelling the scorer counts as the same, so a keyword
+the pages only use in the plural, or with a hyphen, still takes their
+evidence ("hot water system installations" for "hot water system
+installation"). The scorer says which spellings those are, so the keyword is
+never kept twice, as "computer repairs" and "computer repair", for the same
+uses. One term can be the keyword's part and an "also cover" keyword at once;
+it keeps both marks. Before `0.7.0` the keyword was a term only when it passed
+the same tests as any other phrase.
+
+The top 60 can leave out a term that passes every test. "continuous flow"
+was on five of ten pages for "hot water system installation cost" and was
+never marked as a piece of a longer name; it ranked 69th, because both of its
+words are common in everyday English and so its specificity is low.
 
 **"Also cover" keywords as terms.** Each extra keyword (step 1) is also kept
 as a term at the head of the list, whatever the pages say, and is marked as

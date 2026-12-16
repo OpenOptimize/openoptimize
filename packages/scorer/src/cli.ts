@@ -6,11 +6,12 @@
 //   { "op": "count", "terms": [{variants}], "docs": Block[][] } -> { counts: number[][], words: number[] }
 //   { "op": "shape", "docs": Block[][] }                     -> Shape[]
 //   { "op": "chars", "texts": string[] }                     -> number[]
+//   { "op": "keys", "texts": string[] }                      -> string[] (texts with equal keys match the same uses)
 //   { "op": "version" }                                      -> { scorer, schema }
 import { compile, countTokens, tokenizeBlocks } from './match.ts'
 import { SCORER_VERSION, chars, score, shape } from './score.ts'
 import { blocksFromDoc } from './tiptap.ts'
-import { BREAK } from './tokenize.ts'
+import { BREAK, tokenize } from './tokenize.ts'
 import { SCHEMA_VERSION, type Block, type Brief, type PageMeta } from './types.ts'
 
 type Request =
@@ -19,6 +20,7 @@ type Request =
   | { op: 'count'; terms: { variants: string[] }[]; docs: Block[][] }
   | { op: 'shape'; docs: Block[][] }
   | { op: 'chars'; texts: string[] }
+  | { op: 'keys'; texts: string[] }
 
 function handle(req: Request): unknown {
   switch (req.op) {
@@ -44,6 +46,8 @@ function handle(req: Request): unknown {
       return req.docs.map(shape)
     case 'chars':
       return req.texts.map(chars)
+    case 'keys':
+      return req.texts.map((t) => tokenize(t).filter((x) => x !== BREAK).join(' '))
     default:
       throw new Error(`Unknown op: ${(req as { op: string }).op}`)
   }
