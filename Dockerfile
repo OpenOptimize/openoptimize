@@ -1,7 +1,7 @@
 # One image runs both the web app and the worker. See compose.yaml.
 
 # --- build the frontend -------------------------------------------------------
-FROM node:22-slim AS frontend
+FROM public.ecr.aws/docker/library/node:22-slim AS frontend
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/scorer/package.json packages/scorer/package.json
@@ -15,7 +15,7 @@ RUN npm run build --workspace @openoptimize/frontend
 # --- install the Python dependencies -----------------------------------------
 # Same base as the final stage, so the virtual environment can be copied across.
 # uv and its download cache stay behind in this stage.
-FROM python:3.13-slim AS python-deps
+FROM public.ecr.aws/docker/library/python:3.13-slim AS python-deps
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
 # --- the app ------------------------------------------------------------------
-FROM python:3.13-slim
+FROM public.ecr.aws/docker/library/python:3.13-slim
 # Node runs the scorer on the server; it is the same TypeScript the browser runs.
 COPY --from=frontend /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /opt/venv /opt/venv

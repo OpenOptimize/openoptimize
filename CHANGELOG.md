@@ -71,6 +71,14 @@ once before its first Sync replaces a draft that has content.
   is marked in the list of pages, so you can untick it. Parts of a page marked
   as hidden do not count towards what it shows.
 
+### Running it
+
+- The Postgres, Node and Python base images now come from Amazon's public
+  copy of Docker Hub's official images (`public.ecr.aws/docker/library/`).
+  They are the same images. Docker Hub's anonymous download limit kept
+  failing builds. Your next `docker compose pull` downloads Postgres once
+  under the new address; your data is unchanged. See decision 0035.
+
 ## 1.0.0
 
 The first public release. Builder 0.5.2, scorer 0.3.2.

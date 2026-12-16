@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import { brief } from '../../packages/scorer/test/fixture'
 import { api, ApiError } from '../src/lib/api'
@@ -37,11 +37,8 @@ it('imports a page into a new draft, saves its structure and opens it in the edi
   const root = createRoot(host)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   try {
-    await act(async () => root.render(
-      <MemoryRouter initialEntries={['/briefs/sample']}>
-        <Routes><Route path="/briefs/:id" element={<BriefEditor />} /></Routes>
-      </MemoryRouter>,
-    ))
+    const router = createMemoryRouter([{ path: '/briefs/:id', element: <BriefEditor /> }], { initialEntries: ['/briefs/sample'] })
+    await act(async () => root.render(<RouterProvider router={router} />))
     const trigger = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Import from URL')
     expect(trigger, host.textContent ?? '').toBeDefined()
     await act(async () => trigger?.click())
