@@ -957,7 +957,7 @@ describe('Google Docs sidebar first connection', () => {
     expect(container.textContent).toContain('Synced')
   })
 
-  it('remembers a save that returns after the sidebar was closed', async () => {
+  it('remembers a save that returns after the sidebar unmounted', async () => {
     let revision = 1
     const saving = deferredResponse()
     vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
@@ -998,8 +998,22 @@ describe('Google Docs sidebar SEO title and meta description', () => {
     return { ...response, data, draft: { ...response.draft, ...meta } }
   }
 
+  // makeSnapshot(2) as the web editor stores it, built by hand so the expected score does not share
+  // the sidebar's own conversion.
+  const editorDoc: TiptapNode = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to make sourdough starter' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Start your sourdough starter with flour.' }] },
+      { type: 'image' },
+      { type: 'image' },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Feeding your sourdough starter' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Daily feeding schedule' }] },
+    ],
+  }
+
   function editorScore(data: Brief, meta: { title: string; description: string }) {
-    return String(score(data, blocksFromDoc(snapshotToDoc(makeSnapshot(2), { includeImages: true })), meta).score)
+    return String(score(data, blocksFromDoc(editorDoc), meta).score)
   }
 
   async function type(container: HTMLElement, label: string, value: string) {
@@ -1039,6 +1053,55 @@ describe('Google Docs sidebar SEO title and meta description', () => {
 
     await click(container, 'Sync to OpenOptimize')
     expect(bodies).toEqual([expect.objectContaining({ seo_title: title, description })])
+  })
+
+  it('keeps a newer web description when only the title was edited here', async () => {
+    const editedTitle = 'Sourdough starter: a seven day guide for beginners'
+    const webDescription = 'Written on the web after this Doc connected, and it must survive an Overwrite from the Doc.'
+    let server = withMeta(metaBrief, { seo_title: title, description })
+    const bodies: Array<{ seo_title?: string; description?: string }> = []
+    let puts = 0
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return serverBrief(server)
+      puts += 1
+      if (puts === 1) return Response.json({ detail: 'This draft changed.' }, { status: 409 })
+      bodies.push(JSON.parse(String(init.body)) as { seo_title?: string; description?: string })
+      return savedDraft(3)
+    })
+    const { container } = await mountSidebar()
+
+    await click(container, 'SEO title and description')
+    await type(container, 'SEO title', editedTitle)
+    await click(container, 'Back')
+    server = { ...server, draft: { ...server.draft, revision: 2, description: webDescription } }
+
+    await click(container, 'Sync to OpenOptimize')
+    expect(container.textContent).toContain('OpenOptimize has a newer draft')
+    await click(container, 'View newer draft')
+    expect(container.textContent).toContain(webDescription)
+    await click(container, 'Back')
+
+    await click(container, 'SEO title and description')
+    const field = container.querySelector<HTMLTextAreaElement>('[aria-label="Meta description"]')
+    expect(field?.value).toBe(webDescription)
+    await click(container, 'Back')
+
+    await click(container, 'Overwrite with this Doc')
+    expect(bodies).toEqual([expect.objectContaining({ seo_title: editedTitle, description: webDescription })])
+  })
+
+  it('stops showing Synced once the title changes again', async () => {
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? savedDraft(2) : serverBrief(withMeta(metaBrief)),
+    )
+    const { container } = await mountSidebar()
+
+    await click(container, 'Sync to OpenOptimize')
+    expect(container.textContent).toContain('Synced')
+    await click(container, 'SEO title and description')
+    await type(container, 'SEO title', `${title}!`)
+    await click(container, 'Back')
+    expect(container.textContent).not.toContain('Synced')
   })
 
   it('leaves the score of an older brief as it was', async () => {

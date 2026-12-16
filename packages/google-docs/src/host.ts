@@ -15,6 +15,16 @@ declare global {
   }
 }
 
+/**
+ * The contract between this sidebar and Code.gs. Bump it, and Code.gs's hostVersion(), together
+ * whenever either side changes what it sends or expects. An older Code.gs can still have every
+ * function the sidebar calls and return answers the sidebar would misread.
+ */
+export const HOST_VERSION = 2
+
+const MISMATCH =
+  'This sidebar and Code.gs come from different releases. Replace Code.gs, appsscript.json and sidebar.html together.'
+
 function callAppsScript<T>(name: string, ...args: unknown[]): Promise<T> {
   return new Promise((resolve, reject) => {
     const runner = window.google?.script?.run
@@ -30,8 +40,7 @@ function callAppsScript<T>(name: string, ...args: unknown[]): Promise<T> {
       })
     const fn = (call as unknown as Record<string, ((...fnArgs: unknown[]) => void) | undefined>)[name]
     if (typeof fn !== 'function') {
-      // A sidebar.html newer than Code.gs calls functions the old Code.gs lacks.
-      reject(new Error(`Code.gs has no ${name}. Update Code.gs and sidebar.html from the same release.`))
+      reject(new Error(MISMATCH))
       return
     }
     fn(...args)
@@ -108,19 +117,37 @@ export function setPreviewText(text: string): void {
   window.dispatchEvent(new Event(PREVIEW_CHANGE_EVENT))
 }
 
-export function createHostBridge(): HostBridge {
-  if (window.google?.script?.run) {
-    return {
-      isAppsScript: true,
-      readDocument: () => callAppsScript<DocSnapshot>('readDocument'),
-      insertHeading: (level, text) => callAppsScript<void>('insertHeading', level, text),
-      getLinkedBriefUrl: () => callAppsScript<string | null>('getLinkedBriefUrl'),
-      setLinkedBriefUrl: (url) => callAppsScript<void>('setLinkedBriefUrl', url),
-      clearLinkedBriefUrl: () => callAppsScript<void>('clearLinkedBriefUrl'),
-      rememberDraftRevision: (docId, url, revision, afterSave) =>
-        callAppsScript<number | null>('rememberDraftRevision', docId, url, revision, afterSave),
-    }
+function createAppsScriptBridge(): HostBridge {
+  // Checked once per sidebar; a failed check is retried, since it may only have been the network.
+  let compatible: Promise<void> | null = null
+  const ensureCompatible = () => {
+    compatible ??= callAppsScript<number>('hostVersion').then((version) => {
+      if (version !== HOST_VERSION) throw new Error(MISMATCH)
+    })
+    compatible.catch(() => {
+      compatible = null
+    })
+    return compatible
   }
+  const call = async <T>(name: string, ...args: unknown[]): Promise<T> => {
+    await ensureCompatible()
+    return callAppsScript<T>(name, ...args)
+  }
+
+  return {
+    isAppsScript: true,
+    readDocument: () => call<DocSnapshot>('readDocument'),
+    insertHeading: (level, text) => call<void>('insertHeading', level, text),
+    getLinkedBriefUrl: () => call<string | null>('getLinkedBriefUrl'),
+    setLinkedBriefUrl: (url) => call<void>('setLinkedBriefUrl', url),
+    clearLinkedBriefUrl: () => call<void>('clearLinkedBriefUrl'),
+    rememberDraftRevision: (docId, url, revision, afterSave) =>
+      call<number | null>('rememberDraftRevision', docId, url, revision, afterSave),
+  }
+}
+
+export function createHostBridge(): HostBridge {
+  if (window.google?.script?.run) return createAppsScriptBridge()
 
   return {
     isAppsScript: false,
