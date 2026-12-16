@@ -1,3 +1,4 @@
+import { BREAK, tokenize } from '@openoptimize/scorer'
 const rtf = new Intl.RelativeTimeFormat('en-AU', { numeric: 'auto' })
 const day = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short' })
 const dayYear = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -31,4 +32,22 @@ export function termHint(t: { min: number; max: number; count: number }): string
   const range = t.min === t.max ? `${t.min}` : `${t.min}–${t.max}`
   const now = t.count === 0 ? 'Not used yet.' : `Currently used ${t.count} ${times(t.count)}.`
   return `Use ${range} ${times(t.max)}. ${now}`
+}
+
+/** The scorer's key for a text: texts with the same key count the same uses,
+ *  and the builder merges terms by it (builder 0.7.1). */
+const scorerKey = (text: string) => tokenize(text).filter((x) => x !== BREAK).join(' ')
+
+/** The texts you added that ended up in this term. An added term can merge with
+ *  another that the scorer counts as the same, and take its name, so match on
+ *  the scorer's key for the name and every variant. */
+export function addedIn(term: { term: string; variants: string[] }, added: string[]): string[] {
+  const keys = new Set([term.term, ...term.variants].map(scorerKey))
+  return added.filter((a) => keys.has(scorerKey(a)))
+}
+
+/** Your added texts with this term's removed: what "Remove added term" sends. */
+export function withoutAdded(term: { term: string; variants: string[] }, added: string[]): string[] {
+  const mine = new Set(addedIn(term, added))
+  return added.filter((a) => !mine.has(a))
 }

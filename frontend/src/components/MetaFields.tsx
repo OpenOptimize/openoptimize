@@ -32,14 +32,14 @@ export function MetaFields({ brief, meta, editable, onChange }: { brief: Brief; 
   return (
     <section aria-label="SEO title and meta description" className="mx-auto mb-10 grid max-w-(--prose-width) gap-3">
       <div className="grid gap-1.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <label htmlFor={`${ids}-title`} className="text-[12.5px] font-semibold text-muted-foreground">SEO title</label>
           <Length text={meta.title} guide={title} scored={scored} id={`${ids}-title-length`} />
         </div>
         <input id={`${ids}-title`} aria-describedby={`${ids}-title-length`} className={field} value={meta.title} maxLength={TITLE_MAX} disabled={!editable} placeholder="The title search results show for this page" onChange={(e) => onChange({ ...meta, title: e.target.value })} />
       </div>
       <div className="grid gap-1.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <label htmlFor={`${ids}-description`} className="text-[12.5px] font-semibold text-muted-foreground">Meta description</label>
           <Length text={meta.description} guide={description} scored={scored} id={`${ids}-description-length`} />
         </div>

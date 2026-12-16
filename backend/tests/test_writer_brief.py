@@ -206,3 +206,21 @@ def test_a_link_never_reaches_a_brief_in_another_workspace():
     assert put.status_code == 404
     theirs.refresh_from_db()
     assert theirs.writer_brief == INSTRUCTIONS
+
+
+def test_a_link_never_hands_out_a_draft_from_another_workspace():
+    # The link and its brief agree, but the brief's draft row says another workspace. That draft stays hidden.
+    mine = Workspace.objects.create(organisation=Organisation.objects.create(name="Mine"), name="Mine")
+    other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
+    brief = Brief.objects.create(workspace=mine, keyword="mine", country="AU", writer_brief=INSTRUCTIONS)
+    Draft.objects.create(workspace=other, brief=brief, doc=DOC)
+    link = ShareLink.objects.create(workspace=mine, brief=brief, can_edit=True, can_edit_brief=True)
+
+    stranger = Client()
+    assert stranger.get(f"/api/shared/{link.token}").status_code == 404
+    put = stranger.put(
+        f"/api/shared/{link.token}/draft",
+        data=json.dumps({"doc": DOC, "revision": 0}),
+        content_type="application/json",
+    )
+    assert put.status_code == 404

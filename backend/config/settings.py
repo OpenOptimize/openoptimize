@@ -98,6 +98,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "accounts",
     "briefs",
+    "publicapi",
 ]
 
 MIDDLEWARE = [
@@ -189,6 +190,9 @@ MAX_UPLOAD_BYTES_PER_BRIEF = (
 )
 # Briefs one workspace may have queued or building at once. Each costs a search.
 MAX_BRIEFS_IN_FLIGHT = 5
+# Let webhooks reach plain http and addresses inside private networks, for a receiver on
+# the same network as the server. Off unless set, or in development (docs/decisions/0033).
+WEBHOOKS_ALLOW_PRIVATE = _flag("OPENOPTIMIZE_WEBHOOKS_ALLOW_PRIVATE", DEBUG)
 
 LOGGING = {
     "version": 1,

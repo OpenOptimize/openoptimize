@@ -8,7 +8,7 @@ import { ago, initials } from '@/lib/format'
 import type { MadeInvite, MadeLink, People as PeopleData, Person, Role } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
-const primary = 'flex h-8 items-center gap-2 rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
+const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 
 function until(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -112,7 +112,7 @@ function InviteDialog({ open, onOpenChange, onMade, canEmail }: { open: boolean;
               <span className="font-medium">Email</span>
               <Input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} className="h-9" />
             </label>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <RolePicker value={role} onChange={setRole} />
               <button disabled={busy} className={`ml-auto ${primary}`}>Make invite link</button>
             </div>
@@ -181,61 +181,64 @@ export function People() {
       <Head title="People" sub={manage ? 'Everyone in this workspace. Owners manage people; members do everything else.' : 'Everyone in this workspace. Ask an owner to invite someone or change a role.'}>
         {manage && <button className={primary} onClick={() => setInviting(true)}><UserPlus className="size-4" />Invite</button>}
       </Head>
-      {(error || problem) && <div className="mx-6 mb-3"><Notice tone="over">{problem || error?.message}</Notice></div>}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-        <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-          <span className="flex-1">Person</span><span className="w-[170px]">Role</span><span className="w-[120px]">Joined</span>{manage && <span className="w-[230px]" />}
-        </div>
-        {data?.members.map((p) => {
-          const me = p.id === data.me
-          return (
-            <div key={p.id} className="flex h-14 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
-              <span className="flex min-w-0 flex-1 items-center gap-3">
-                <span className="grid size-8 flex-none place-items-center rounded-full bg-accent text-[12px] font-semibold">{initials(p.name || p.email)}</span>
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{p.name || p.email}{me && <span className="font-normal text-muted-foreground"> (you)</span>}</span>
-                  <span className="block truncate text-[12.5px] text-muted-foreground">{p.email}</span>
+      {(error || problem) && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{problem || error?.message}</Notice></div>}
+      {/* Keep column widths readable and scroll sideways on narrow windows, matching the briefs list. */}
+      <div tabIndex={0} role="region" aria-label="Workspace people" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+        <div className={manage ? 'min-w-[780px]' : 'min-w-[540px]'}>
+          <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
+            <span className="flex-1">Person</span><span className="w-[170px] flex-none">Role</span><span className="w-[120px] flex-none">Joined</span>{manage && <span className="w-[230px] flex-none" />}
+          </div>
+          {data?.members.map((p) => {
+            const me = p.id === data.me
+            return (
+              <div key={p.id} className="flex h-14 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
+                <span className="flex min-w-0 flex-1 items-center gap-3">
+                  <span className="grid size-8 flex-none place-items-center rounded-full bg-accent text-[12px] font-semibold">{initials(p.name || p.email)}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{p.name || p.email}{me && <span className="font-normal text-muted-foreground"> (you)</span>}</span>
+                    <span className="block truncate text-[12.5px] text-muted-foreground">{p.email}</span>
+                  </span>
                 </span>
-              </span>
-              <span className="w-[170px]">
-                {manage ? <RolePicker value={p.role} onChange={(role) => { if (role !== p.role) void act(() => api.patch(`/people/${p.id}`, { role })) }} />
-                  : <span className="tag">{p.role === 'owner' ? 'Owner' : 'Member'}</span>}
-              </span>
-              <span className="w-[120px] text-muted-foreground">{ago(p.joined)}</span>
-              {manage && (
-                <span className="flex w-[230px] items-center justify-end gap-1.5">
-                  {!me && (removing === p.id ? (
-                    <>
-                      <button className="btn" onClick={() => setRemoving(null)}>Keep</button>
-                      <button className="btn text-(--over-fg)" onClick={() => { setRemoving(null); void act(() => api.delete(`/people/${p.id}`)) }}>Remove {p.name || 'them'}</button>
-                    </>
-                  ) : (
-                    <>
-                      <button className="btn" onClick={() => setResetting(p)}>Reset password</button>
-                      <button className="btn" onClick={() => setRemoving(p.id)}>Remove</button>
-                    </>
-                  ))}
+                <span className="w-[170px] flex-none">
+                  {manage ? <RolePicker value={p.role} onChange={(role) => { if (role !== p.role) void act(() => api.patch(`/people/${p.id}`, { role })) }} />
+                    : <span className="tag">{p.role === 'owner' ? 'Owner' : 'Member'}</span>}
                 </span>
-              )}
-            </div>
-          )
-        })}
-
-        {manage && data && data.invites.length > 0 && (
-          <>
-            <div className="mt-6 flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-              <span className="flex-1">Invited, not joined yet</span><span className="w-[170px]">Role</span><span className="w-[120px]">Link works until</span><span className="w-[230px]" />
-            </div>
-            {data.invites.map((i) => (
-              <div key={i.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
-                <span className="min-w-0 flex-1 truncate">{i.email}</span>
-                <span className="w-[170px]"><span className="tag">{i.role === 'owner' ? 'Owner' : 'Member'}</span></span>
-                <span className="w-[120px] text-muted-foreground">{until(i.expires)}</span>
-                <span className="flex w-[230px] justify-end"><button className="btn" onClick={() => void act(() => api.delete(`/invites/${i.id}`))}>Cancel invite</button></span>
+                <span className="w-[120px] flex-none text-muted-foreground">{ago(p.joined)}</span>
+                {manage && (
+                  <span className="flex w-[230px] flex-none items-center justify-end gap-1.5">
+                    {!me && (removing === p.id ? (
+                      <>
+                        <button className="btn" onClick={() => setRemoving(null)}>Keep</button>
+                        <button className="btn text-(--over-fg)" onClick={() => { setRemoving(null); void act(() => api.delete(`/people/${p.id}`)) }}>Remove {p.name || 'them'}</button>
+                      </>
+                    ) : (
+                      <>
+                        <button className="btn" onClick={() => setResetting(p)}>Reset password</button>
+                        <button className="btn" onClick={() => setRemoving(p.id)}>Remove</button>
+                      </>
+                    ))}
+                  </span>
+                )}
               </div>
-            ))}
-          </>
-        )}
+            )
+          })}
+
+          {manage && data && data.invites.length > 0 && (
+            <>
+              <div className="mt-6 flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
+                <span className="flex-1">Invited, not joined yet</span><span className="w-[170px] flex-none">Role</span><span className="w-[120px] flex-none">Link works until</span><span className="w-[230px] flex-none" />
+              </div>
+              {data.invites.map((i) => (
+                <div key={i.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
+                  <span className="min-w-0 flex-1 truncate">{i.email}</span>
+                  <span className="w-[170px] flex-none"><span className="tag">{i.role === 'owner' ? 'Owner' : 'Member'}</span></span>
+                  <span className="w-[120px] flex-none text-muted-foreground">{until(i.expires)}</span>
+                  <span className="flex w-[230px] flex-none justify-end"><button className="btn" onClick={() => void act(() => api.delete(`/invites/${i.id}`))}>Cancel invite</button></span>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
         {!loading && !data && !error && <p className="px-6 py-16 text-center text-muted-foreground">Loading…</p>}
       </div>
       {manage && <InviteDialog open={inviting} onOpenChange={setInviting} onMade={() => void reload()} canEmail={data?.can_email ?? false} />}

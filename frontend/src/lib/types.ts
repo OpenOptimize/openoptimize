@@ -87,3 +87,23 @@ export type SharedBrief = {
   writer_brief: WriterBrief
   max_upload_bytes: number
 }
+
+/** API tokens and webhooks, managed by workspace owners. Secrets come back once, when made. */
+export type ApiToken = { id: string; name: string; prefix: string; created: string; created_by: string; last_used: string | null; revoked: string | null }
+export type WebhookEvent = 'brief.ready' | 'brief.failed' | 'brief.choosing'
+export type Delivery = {
+  id: string
+  event: string
+  brief_id: string | null
+  status: 'pending' | 'delivered' | 'failed'
+  attempts: number
+  response_code: number | null
+  error: string
+  created: string
+  last_attempt: string | null
+  next_attempt: string | null
+}
+export type Webhook = { id: string; url: string; events: string[]; created: string; revoked: string | null; last_delivery: Delivery | null }
+export type Automation = { can_manage: boolean; base_url: string; tokens: ApiToken[]; webhooks: Webhook[] }
+export type MadeToken = { token: ApiToken; secret: string }
+export type MadeWebhook = { webhook: Webhook; secret: string }
