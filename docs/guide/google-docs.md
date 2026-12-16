@@ -87,7 +87,7 @@ The sidebar scores the first tab that is not named **Brief**, whichever tab you
 have open, and says which tab it scores. Keep instructions in a tab named
 **Brief**: it is never scored or synced. Outline headings go into the scored
 tab. A Doc whose only tab is **Brief** needs a tab for the article before it can
-be scored.
+be scored. If you remove the article tab, the score clears until you add one.
 
 Use the refresh icon to re-read the document at any time, or the moon/sun icon
 to switch between light and dark themes.

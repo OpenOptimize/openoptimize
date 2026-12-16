@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { HOST_VERSION } from '../src/host'
+import { HOST_VERSION, NO_ARTICLE_TAB } from '../src/host'
 
 type RememberDraftRevision = (docId: string, url: string, revision: number, afterSave: boolean) => number | null
 
@@ -179,6 +179,16 @@ describe('Code.gs with tabs', () => {
   it('refuses to read a Doc whose only tab is the Brief', () => {
     const doc = fakeDoc([{ id: 'b', title: 'Brief', paragraphs: [para('Tone: friendly')] }], 'b')
     expect(() => loadCodeGs('doc-1', doc).read()).toThrow('has no tab to score')
+  })
+
+  it('refuses to read a Doc when it cannot tell which tab is which', () => {
+    const { getTabs: _omitted, ...doc } = fakeDoc([{ id: 't', title: 'Brief', paragraphs: [para('Tone')] }], 't')
+    expect(() => loadCodeGs('doc-1', doc).read()).toThrow()
+  })
+
+  it('says the same thing as the sidebar when only a Brief tab is left', () => {
+    const doc = fakeDoc([{ id: 'b', title: 'Brief', paragraphs: [para('Tone: friendly')] }], 'b')
+    expect(() => loadCodeGs('doc-1', doc).read()).toThrow(NO_ARTICLE_TAB)
   })
 
   it('reads a Doc with one tab as before', () => {

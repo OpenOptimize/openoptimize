@@ -17,7 +17,7 @@ function showSidebar() {
 // The contract with the sidebar. It must equal HOST_VERSION in src/host.ts: the sidebar refuses
 // to work with a Code.gs from another release.
 function hostVersion() {
-  return 2;
+  return 3;
 }
 
 function getLinkedBriefUrl() {
@@ -120,7 +120,8 @@ function countTabs_(tabs) {
 }
 
 function articleTab_(doc) {
-  if (typeof doc.getTabs !== 'function') return { tab: null, body: doc.getBody(), title: null };
+  // Without the tabs API there is no telling the open tab from the Brief, so read nothing.
+  if (typeof doc.getTabs !== 'function') throw new Error('This Google Doc cannot list its tabs, so OpenOptimize cannot tell the article from the Brief.');
   var tabs = doc.getTabs();
   var tab = firstArticleTab_(tabs);
   if (!tab) throw new Error('This Doc has no tab to score besides "Brief". Add a tab for the article.');
@@ -133,7 +134,8 @@ function articleTab_(doc) {
 }
 
 function articleIsOpen_(doc, article) {
-  if (!article.tab || typeof doc.getActiveTab !== 'function') return true;
+  // When the open tab cannot be told apart, the heading goes at the end of the article instead.
+  if (typeof doc.getActiveTab !== 'function') return false;
   return doc.getActiveTab().getId() === article.tab.getId();
 }
 

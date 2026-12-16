@@ -7,7 +7,7 @@ import { OutlinePanel, ScoreEvidence, ServerDraftPanel, TermEvidence } from './E
 import { MetaPanel, metaSummary } from './MetaFields'
 import { WriterBrief } from './WriterBrief'
 import { LOOP_SMALL, pct, pts, rangeText, shortDateTime, termHint, tierLabel, tiers, type ScoredTerm } from './format'
-import { createHostBridge, getPreviewText, PREVIEW_CHANGE_EVENT, setPreviewText } from './host'
+import { createHostBridge, getPreviewText, NO_ARTICLE_TAB, PREVIEW_CHANGE_EVENT, setPreviewText } from './host'
 import { outlineOf } from './outline'
 import { parseShareLink, type ParsedShareLink } from './share-link'
 import type { DocSnapshot, DraftSnapshot, HostBridge, SharedBriefResponse } from './types'
@@ -70,6 +70,8 @@ export function Sidebar({ host }: { host: HostBridge }) {
   const [filter, setFilter] = useState<'all' | 'todo'>('all')
   const [syncState, setSyncState] = useState<SyncState>({ kind: 'idle' })
   const [meta, setMeta] = useState<PageMeta>(NO_META)
+  // Set when the Doc has nothing to score, such as when its article tab was removed.
+  const [docError, setDocError] = useState<string | null>(null)
 
   const activeConnection = useRef<Connection | null>(null)
   const lastFingerprint = useRef('')
@@ -90,6 +92,7 @@ export function Sidebar({ host }: { host: HostBridge }) {
     if (snap.docId !== connection.docId) throw new Error('The active Google Doc changed.')
     if (activeConnection.current === connection && seq > appliedReadSeq.current) {
       appliedReadSeq.current = seq
+      setDocError(null)
       const fingerprint = snapshotFingerprint(snap)
       if (fingerprint !== lastFingerprint.current) {
         lastFingerprint.current = fingerprint
@@ -104,8 +107,13 @@ export function Sidebar({ host }: { host: HostBridge }) {
     if (!connection) return
     try {
       await readDocument(connection)
-    } catch {
-      // Keep the last score if a background read of the active document fails.
+    } catch (err) {
+      // Keep the last score if a background read fails, unless the Doc no longer has an article.
+      if (activeConnection.current === connection && err instanceof Error && err.message === NO_ARTICLE_TAB) {
+        lastFingerprint.current = ''
+        setSnapshot(null)
+        setDocError(err.message)
+      }
     }
   }, [readDocument])
 
@@ -262,6 +270,7 @@ export function Sidebar({ host }: { host: HostBridge }) {
     setActiveLink(null)
     setBriefResponse(null)
     setSnapshot(null)
+    setDocError(null)
     setLoadingBrief(false)
     setConflict(null)
     setOpenView(null)
@@ -574,7 +583,9 @@ export function Sidebar({ host }: { host: HostBridge }) {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {!result ? (
-            <div className="grid flex-1 place-items-center text-(--muted-foreground)">Scoring…</div>
+            <div className="grid flex-1 place-items-center px-4 text-center text-(--muted-foreground)">
+              {docError ?? 'Scoring…'}
+            </div>
           ) : (
             <>
               <WriterBrief doc={briefResponse.writer_brief?.doc} />

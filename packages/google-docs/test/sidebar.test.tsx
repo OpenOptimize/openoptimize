@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brief as fixtureBrief } from '../../scorer/test/fixture'
 import { App } from '../src/App'
+import { NO_ARTICLE_TAB } from '../src/host'
 import { blocksFromDoc, score, type Brief } from '@openoptimize/scorer'
 import { snapshotToDoc } from '../src/convert'
 import type { DocSnapshot, HostBridge, SharedBriefResponse, TiptapNode } from '../src/types'
@@ -1158,6 +1159,21 @@ describe('Google Docs sidebar writer’s brief and tabs', () => {
     )
   })
 
+  it('never sends the writer’s brief with the draft', async () => {
+    const bodies: string[] = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return serverBrief({ ...makeResponse(), writer_brief: { doc: writerBrief, revision: 3 } })
+      bodies.push(String(init.body))
+      return savedDraft(2)
+    })
+    const { container } = await mountSidebar()
+
+    await click(container, 'Sync to OpenOptimize')
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toContain('Start your sourdough starter with flour.')
+    expect(bodies[0]).not.toContain('Home bakers')
+  })
+
   it('shows nothing for an empty writer’s brief or an install without one', async () => {
     vi.stubGlobal('fetch', () =>
       serverBrief({ ...makeResponse(), writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 } }),
@@ -1172,6 +1188,22 @@ describe('Google Docs sidebar writer’s brief and tabs', () => {
     host.readDocument = vi.fn().mockResolvedValue({ ...makeSnapshot(), articleTab: 'Article' })
     const { container } = await mountSidebar(host)
     expect(container.textContent).toContain('Scoring the “Article” tab')
+  })
+
+  it('drops the score when the article tab goes away after connecting', async () => {
+    vi.stubGlobal('fetch', () => serverBrief())
+    const host = makeHost(SHARE_URL)
+    host.readDocument = vi
+      .fn()
+      .mockResolvedValueOnce({ ...makeSnapshot(), articleTab: 'Article' })
+      .mockRejectedValue(new Error(NO_ARTICLE_TAB))
+    const { container } = await mountSidebar(host)
+    expect(liveScore(container)).toBeTruthy()
+
+    await click(container, 'Re-read Google Doc')
+    expect(container.textContent).toContain('Add a tab for the article.')
+    expect(container.textContent).not.toContain('Scoring the “Article” tab')
+    expect(liveScore(container)).toBeUndefined()
   })
 
   it('explains when the Doc has no tab to score besides the Brief', async () => {
