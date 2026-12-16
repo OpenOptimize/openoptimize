@@ -21,7 +21,7 @@ export default defineConfig({
       sidebar: [
         { label: 'Start here', items: ['index', 'install'] },
         { label: 'Briefs', items: ['create-a-brief', 'read-a-brief', 'manage-briefs'] },
-        { label: 'Writing', items: ['write', 'paste-and-export', 'share'] },
+        { label: 'Writing', items: ['write', 'paste-and-export', 'share', 'google-docs'] },
         { label: 'Your team', items: ['people'] },
         { label: 'The score', items: ['score'] },
       ],
