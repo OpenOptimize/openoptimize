@@ -3,9 +3,10 @@ title: Share a draft
 description: Send a writer a link to a brief and its draft. They need no account.
 ---
 
-A shared link opens one brief and its draft in the browser. The person needs no
-account and sees nothing else in your workspace. To send links to writers
-outside your own computer or network, serve OpenOptimize over https first — see
+A shared link opens one brief and its draft in the browser, or connects the
+[Google Docs sidebar](google-docs.md). The person needs no account and sees
+nothing else in your workspace. To send links to writers outside your own
+computer or network, serve OpenOptimize over https first — see
 [Running it on a server](install.md#running-it-on-a-server).
 
 ## Create a link
@@ -39,4 +40,4 @@ Anyone who has the link can open it, so send it only to the person it is
 for. A link does not expire by itself: end it when the work is done. It keeps
 working if the person who made it leaves the workspace.
 
-Next: [People and accounts](people.md).
+Next: [Write in Google Docs](google-docs.md).
