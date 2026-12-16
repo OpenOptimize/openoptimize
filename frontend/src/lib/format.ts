@@ -32,3 +32,10 @@ export function termHint(t: { min: number; max: number; count: number }): string
   const now = t.count === 0 ? 'Not used yet.' : `Currently used ${t.count} ${times(t.count)}.`
   return `Use ${range} ${times(t.max)}. ${now}`
 }
+
+/** The texts you added that ended up in this term. An added term can merge with
+ *  another of the same spelling and take its name, so match on every variant. */
+export function addedIn(term: { term: string; variants: string[] }, added: string[]): string[] {
+  const forms = new Set([term.term, ...term.variants].map((v) => v.trim().toLowerCase()))
+  return added.filter((a) => forms.has(a.trim().toLowerCase()))
+}
