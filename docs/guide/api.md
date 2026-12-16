@@ -24,6 +24,10 @@ Only an owner can make tokens. See [People and accounts](people.md).
 The list shows each token's name, the first few characters, who made it and
 when it was last used. **Revoke** stops a token at once.
 
+When someone is removed from the workspace, every token they made is revoked
+too, so a script using one of them stops. Make a new token for it, made by
+someone who is staying.
+
 Treat a token like a password. Anyone who has it can read and create briefs in
 your workspace, and creating a brief runs searches that
 [cost money](install.md#what-searches-cost).

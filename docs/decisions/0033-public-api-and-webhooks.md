@@ -20,9 +20,11 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   it and when it was last used (noted at most once a minute). Revoking keeps
   the row and refuses the token from then on. A token acts inside its own
   workspace only and has the same reach as a member there: it can read and
-  create briefs, never manage people, tokens or webhooks. It is not tied to
-  the person who made it, so it keeps working if they leave: revoke it when
-  that matters.
+  create briefs, never manage people, tokens or webhooks. When the person who
+  made a token is removed from the workspace, their tokens are revoked at
+  once: they saw each secret and may still hold a copy. A script that used one
+  stops, and the list shows it as revoked so an owner can make a new one.
+  Changing someone from owner to member leaves their tokens alone.
 
 - **A versioned API at `/api/v1`, apart from the app's own API.** The app's
   routes change whenever the screens do; `/api/v1` changes only by adding
@@ -73,6 +75,9 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
 ## Consequences
 
 - Scripts and agents can do what a member can, without a browser.
+- A script stops when the person who made its token leaves. Teams that want
+  a script to outlast one person should have an owner who is staying make its
+  token.
 - `/api/v1` is a promise. Removing or renaming a field in it needs `/api/v2`.
 - Webhook receivers must check the signature and the timestamp, and should
   treat a repeat of the same `OpenOptimize-Delivery` id as one event.
