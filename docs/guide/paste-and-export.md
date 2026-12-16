@@ -10,6 +10,11 @@ full address of the public page and choose **Import page**. OpenOptimize
 brings in the main content, keeps headings, lists, tables, links and pictures,
 and scores the saved draft against the brief.
 
+If OpenOptimize can't read the page directly, it tries the configured
+page-fetch service. The import cache keeps results for 24 hours. If the
+service returned an unreadable page, you can retry the direct read during
+that time.
+
 To score a page against a brief that already has a draft, [duplicate the
 brief](manage-briefs.md#duplicate) and import into the copy.
 

@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import time
-from fcntl import LOCK_EX, flock
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -49,15 +48,23 @@ def put(kind: str, key: str, value: Any, *, max_age: float | None = None) -> Non
         if max_age is None:
             tmp.replace(path)
         else:
+            from fcntl import LOCK_EX, flock
+
             # Match the saved timestamp so pruning can use file metadata without reading HTML.
             os.utime(tmp, (saved, saved))
             with (path.parent / ".lock").open("a") as lock:
                 # Another writer must not replace an expired entry between stat and unlink.
                 flock(lock, LOCK_EX)
                 cutoff = time.time() - max_age
-                for entry in path.parent.glob("*.json"):
-                    if entry.stat().st_mtime <= cutoff:
-                        entry.unlink()
+                for entry in path.parent.iterdir():
+                    if entry.suffix not in (".json", ".tmp"):
+                        continue
+                    try:
+                        if entry.stat().st_mtime <= cutoff:
+                            entry.unlink(missing_ok=True)
+                    except FileNotFoundError:
+                        # Another writer can remove its temporary file before taking the lock.
+                        continue
                 tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)

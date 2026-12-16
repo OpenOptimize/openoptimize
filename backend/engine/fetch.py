@@ -11,6 +11,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import partial
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 
@@ -23,6 +24,7 @@ IMPORT_CACHE = "page-import"
 IMPORT_MAX_AGE = 24 * 60 * 60
 IMPORT_DIRECT_TIMEOUT = 8
 IMPORT_FALLBACK_TIMEOUT = 12
+_FALLBACK_RESPONSE_SECONDS = 2
 # This Azure platform endpoint looks like a globally routable IPv4 address.
 _AZURE_WIRESERVER = ipaddress.IPv4Address("168.63.129.16")
 # asyncio.run waits for its default executor at shutdown. A timed-out system
@@ -44,6 +46,10 @@ class Fetched:
 
 
 class Blocked(ValueError):
+    pass
+
+
+class _PageTooLarge(httpx.HTTPError):
     pass
 
 
@@ -78,22 +84,32 @@ def check_public(url: str, *, standard_ports: bool = False) -> list[str]:
     one of these and not look the name up again: a name can be made to answer with
     a public address for the check and a private one a moment later.
     """
-    parts = web_url(url, standard_ports=standard_ports)
-    host = parts.raw_host.decode("ascii").lower().rstrip(".")
-    if ("." not in host and ":" not in host) or host.endswith(
-        (".localhost", ".local", ".internal", ".home.arpa")
-    ):
-        raise Blocked("Address is not public")
+    if standard_ports:
+        address = web_url(url, standard_ports=True)
+        hostname = address.raw_host.decode("ascii")
+        host = hostname.lower().rstrip(".")
+        if ("." not in host and ":" not in host) or host.endswith(
+            (".localhost", ".local", ".internal", ".home.arpa")
+        ):
+            raise Blocked("Address is not public")
+        scheme, port = address.scheme, address.port
+    else:
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise Blocked("Not an http(s) address")
+        hostname, scheme, port = parts.hostname, parts.scheme, parts.port
     try:
         infos = socket.getaddrinfo(
-            parts.raw_host.decode("ascii"),
-            parts.port or (443 if parts.scheme == "https" else 80),
-            type=socket.SOCK_STREAM,
+            hostname, port or (443 if scheme == "https" else 80), type=socket.SOCK_STREAM
         )
     except (socket.gaierror, UnicodeError) as e:
         raise Blocked("Host does not resolve") from e
     addresses = list(dict.fromkeys(info[4][0] for info in infos))
-    if not addresses or not all(map(_is_public, addresses)):
+    if standard_ports:
+        allowed = bool(addresses) and all(map(_is_public, addresses))
+    else:
+        allowed = all(ipaddress.ip_address(address).is_global for address in addresses)
+    if not allowed:
         raise Blocked("Address is not public")
     return sorted(addresses, key=lambda address: ":" in address)
 
@@ -117,17 +133,16 @@ def _pinned(url: str, address: str) -> tuple[httpx.URL, dict[str, str], dict[str
     )
 
 
-async def _open(
+async def _send_pinned(
     client: httpx.AsyncClient,
     url: str,
+    addresses: list[str],
     *,
-    standard_ports: bool,
     method: str = "GET",
     headers: dict[str, str] | None = None,
     payload: dict[str, object] | None = None,
 ) -> httpx.Response:
     """Send the request to the first checked address that accepts a connection."""
-    addresses = await _resolve(url, standard_ports)
     for i, address in enumerate(addresses):
         target, host, extensions = _pinned(url, address)
         request = client.build_request(
@@ -148,7 +163,7 @@ async def _body(response: httpx.Response, limit: int, *, identity_only: bool) ->
     chunks = response.aiter_raw() if identity_only else response.aiter_bytes()
     async for chunk in chunks:
         if len(body) + len(chunk) > limit:
-            raise httpx.HTTPError("Page too large")
+            raise _PageTooLarge("Page too large")
         body.extend(chunk)
     return body
 
@@ -159,28 +174,34 @@ async def _direct(url: str, *, for_import: bool = False) -> tuple[str, str]:
         "Accept": "text/html,application/xhtml+xml",
         "Accept-Language": "en",
     }
+    options = {}
     if for_import:
         headers["Accept-Encoding"] = "identity"
+        # Two hosts on the same checked IP may need different TLS connections.
+        options["limits"] = httpx.Limits(max_keepalive_connections=0)
     async with httpx.AsyncClient(
         follow_redirects=False,
-        trust_env=False,
-        # Two hosts on the same checked IP may need different TLS connections.
-        limits=httpx.Limits(max_keepalive_connections=0),
+        trust_env=not for_import,
         timeout=httpx.Timeout(IMPORT_DIRECT_TIMEOUT / 2) if for_import else httpx.Timeout(20, connect=10),
         headers=headers,
+        **options,
     ) as client:
         for hop in range(MAX_REDIRECTS + 1):
-            response = await _open(client, url, standard_ports=for_import)
+            response = await _send_pinned(client, url, await _resolve(url, for_import))
             try:
                 if response.is_redirect and response.headers.get("location"):
-                    try:
-                        destination = web_url(url).join(response.headers["location"])
-                    except (httpx.InvalidURL, ValueError) as e:
-                        raise Blocked("Invalid redirect address") from e
-                    url = str(destination.copy_with(username=None, password=None, fragment=None))
-                    # Even a redirect beyond the hop limit must pass validation before fallback.
-                    if for_import and hop == MAX_REDIRECTS:
-                        await _resolve(url, for_import)
+                    location = response.headers["location"]
+                    if for_import:
+                        try:
+                            destination = web_url(url).join(location)
+                        except (httpx.InvalidURL, ValueError) as e:
+                            raise Blocked("Invalid redirect address") from e
+                        url = str(destination.copy_with(username=None, password=None, fragment=None))
+                        # Even a redirect beyond the hop limit must pass validation before fallback.
+                        if hop == MAX_REDIRECTS:
+                            await _resolve(url, True)
+                    else:
+                        url = urljoin(url, location)
                     continue
                 if response.status_code != 200:
                     raise httpx.HTTPError(f"HTTP {response.status_code}")
@@ -193,27 +214,37 @@ async def _direct(url: str, *, for_import: bool = False) -> tuple[str, str]:
         raise httpx.HTTPError("Too many redirects")
 
 
-async def _firecrawl(url: str, *, timeout: float, for_import: bool) -> tuple[str, str]:
+async def _firecrawl(url: str, *, deadline: float | None) -> tuple[str, str]:
     key = os.environ.get("FIRECRAWL_API_KEY")
     if not key:
         raise httpx.HTTPError("No Firecrawl key set")
     endpoint = "https://api.firecrawl.dev/v2/scrape"
     headers = {"Authorization": f"Bearer {key}"}
     payload: dict[str, object] = {"url": url, "formats": ["rawHtml"], "onlyMainContent": False}
-    async with httpx.AsyncClient(timeout=timeout, trust_env=not for_import) as client:
-        if for_import:
+    timeout = IMPORT_FALLBACK_TIMEOUT if deadline is not None else 90
+    async with httpx.AsyncClient(timeout=timeout, trust_env=deadline is None) as client:
+        if deadline is not None:
             await _resolve(url, True)
+            addresses = await _resolve(endpoint, True)
+            remaining = deadline - asyncio.get_running_loop().time()
+            timeout_ms = int((remaining - _FALLBACK_RESPONSE_SECONDS) * 1000)
+            if timeout_ms <= 0:
+                raise TimeoutError("Too little time left for the page-fetch service")
             payload["url"] = str(web_url(url).copy_with(username=None, password=None, fragment=None))
-            payload["timeout"] = int(timeout * 1000)
+            payload["timeout"] = timeout_ms
             headers["Accept-Encoding"] = "identity"
-            response = await _open(
-                client, endpoint, standard_ports=True, method="POST", headers=headers, payload=payload
+            response = await _send_pinned(
+                client, endpoint, addresses, method="POST", headers=headers, payload=payload
             )
             try:
                 if response.status_code != 200:
                     raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
                 # JSON can escape each byte of HTML as six characters.
                 data = json.loads(await _body(response, 6 * MAX_BYTES + 65_536, identity_only=True))
+            except _PageTooLarge:
+                # A successful response may already have cost a credit. Its metadata is unavailable.
+                cache.record_spend("firecrawl", FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)")
+                raise
             finally:
                 await response.aclose()
         else:
@@ -249,13 +280,14 @@ def _save_import(url: str, html: str, via: str, final_url: str) -> None:
     )
 
 
-async def _cached_import(url: str, usable: Callable[[str, str], bool]) -> Fetched | None:
+async def _cached_import(url: str, usable: Callable[[str, str], bool]) -> tuple[Fetched | None, bool]:
+    """Return a cached result and whether a paid fallback has already been used."""
     hit = cache.get(IMPORT_CACHE, url, max_age=IMPORT_MAX_AGE)
     from_builder = hit is None
     if from_builder:
         hit = cache.get("page", url)
     if hit is None or (from_builder and not hit["html"]):
-        return None
+        return None, False
     final_url = hit.get("final_url") or url
     try:
         async with asyncio.timeout(IMPORT_DIRECT_TIMEOUT):
@@ -263,21 +295,24 @@ async def _cached_import(url: str, usable: Callable[[str, str], bool]) -> Fetche
             if final_url != url:
                 await _resolve(final_url, True)
     except Blocked as e:
-        return Fetched(url, None, "none", str(e), cached=True)
+        return Fetched(url, None, "none", str(e), cached=True), False
     except TimeoutError:
-        return Fetched(url, None, "none", "Page took too long to read", cached=True)
+        return Fetched(url, None, "none", "Page took too long to read", cached=True), False
     html = hit["html"]
     capped = from_builder or hit["via"] == "firecrawl"
     if html and (not capped or len(html.encode("utf-8")) <= MAX_BYTES) and usable(html, final_url):
-        return Fetched(url, html, hit["via"], None, cached=True, final_url=final_url)
+        return Fetched(url, html, hit["via"], None, cached=True, final_url=final_url), False
     if from_builder:
-        return None
-    return Fetched(url, None, "none", "Too little readable text", cached=True)
+        return None, False
+    if hit["via"] == "firecrawl":
+        return None, True
+    return Fetched(url, None, "none", "Too little readable text", cached=True), False
 
 
 async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bool) -> Fetched:
+    skip_fallback = False
     if for_import:
-        imported = await _cached_import(url, usable)
+        imported, skip_fallback = await _cached_import(url, usable)
         if imported is not None:
             return imported
     else:
@@ -289,6 +324,8 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
     html, via, error = None, "none", None
     final_url = url
     try:
+        if not for_import:
+            await _resolve(url, False)
         async with asyncio.timeout(IMPORT_DIRECT_TIMEOUT if for_import else None):
             html, final_url = await _direct(url, for_import=for_import)
         via = "direct"
@@ -304,13 +341,10 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
         error = str(e) or type(e).__name__
     # A page that does not exist will not exist for Firecrawl either.
     gone = error in ("HTTP 404", "HTTP 410")
-    if html is None and not gone:
-        fallback_timeout = IMPORT_FALLBACK_TIMEOUT if for_import else 90
+    if html is None and not gone and not skip_fallback:
         try:
-            async with asyncio.timeout(fallback_timeout if for_import else None):
-                candidate, destination = await _firecrawl(
-                    url, timeout=fallback_timeout, for_import=for_import
-                )
+            async with asyncio.timeout(IMPORT_FALLBACK_TIMEOUT if for_import else None) as budget:
+                candidate, destination = await _firecrawl(url, deadline=budget.when())
                 if for_import:
                     # Keep the paid result even if the destination or content fails import checks.
                     _save_import(url, candidate, "firecrawl", destination)

@@ -19,16 +19,22 @@ recreate nested lists, links or tables.
   HTML already in the brief builder's cache. The separate import cache
   keeps successful direct reads and raw results paid for through the
   page-fetch service for 24 hours, even if the latter fail import checks.
-  Each import cache write removes expired import entries. Direct failures
-  can be retried immediately if no paid result was returned. Cache the final
-  URL so relative links and images resolve against the page that supplied the
-  content. Pictures stay at their original addresses.
+  Each import cache write removes expired entries and abandoned temporary
+  files older than 24 hours. An unreadable cached fallback still allows a
+  fresh direct read and prevents another paid request until it expires.
+  Cache the final URL so relative links and images resolve against the
+  page that supplied the content. Pictures stay at their original addresses.
 - Imports allow ports 80 and 443. They have an eight-second deadline for
   direct I/O and a twelve-second deadline for fallback I/O, including DNS,
   redirects, headers and the body. Direct requests connect to checked public
   addresses at each hop. Cached addresses and the destination reported by the
   fallback are also checked. The hosted service controls its own connections
-  and redirects from its separate network.
+  and redirects from its separate network. Its scrape gets two seconds less
+  than the remaining fallback budget to leave time for the response.
+- Import-specific address checks, redirect handling, connection limits and
+  disabling environment proxy and certificate settings apply only to imports.
+  Brief building keeps its existing fetch policy and honours the install's
+  proxy and certificate settings.
 - Request uncompressed responses and enforce size limits on the raw body.
 
 ## Consequences
