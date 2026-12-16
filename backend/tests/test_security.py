@@ -3,6 +3,7 @@ check or the workspace. See SECURITY.md and docs/decisions/0024."""
 
 import asyncio
 import importlib.util
+import json
 import logging
 import re
 from pathlib import Path
@@ -18,6 +19,8 @@ from briefs.models import Brief, Draft, ShareLink, Upload
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
+from publicapi.api import automation, v1
+from publicapi.models import ApiToken, Webhook
 
 from .helpers import DOC, send
 
@@ -43,15 +46,18 @@ NOBODY = "00000000-0000-4000-8000-000000000000"
 
 def routes() -> list[tuple[str, str]]:
     found = []
-    for prefix, router in api._routers:
-        for path, view in router.path_operations.items():
-            for operation in view.operations:
-                found += [(method, "/api" + prefix + path) for method in operation.methods]
+    for mount, application in (("/api", api), ("/api/automation", automation), ("/api/v1", v1)):
+        for prefix, router in application._routers:
+            for path, view in router.path_operations.items():
+                address = mount + prefix + (path or "/")
+                for operation in view.operations:
+                    found.extend((method, address) for method in operation.methods)
     return sorted(set(found))
 
 
-PRIVATE = [route for route in routes() if route not in OPEN]
-# What each private route needs in its body to get past validation and reach the lookup.
+BEARER = [route for route in routes() if route[1].startswith("/api/v1/")]
+PRIVATE = [route for route in routes() if route not in OPEN and route not in BEARER]
+# What each route needs in its body to get past validation and reach the lookup.
 BODIES = {
     ("PATCH", "/api/briefs/{brief_id}"): {"title": "mine now"},
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
@@ -61,6 +67,13 @@ BODIES = {
     ("PUT", "/api/briefs/{brief_id}/writer-brief"): {"doc": DOC, "revision": 0},
     ("POST", "/api/briefs/{brief_id}/links"): {},
     ("PATCH", "/api/people/{user_id}"): {"role": "member"},
+    ("POST", "/api/automation/tokens"): {"name": "test"},
+    ("POST", "/api/automation/webhooks"): {"url": "https://receiver.example/"},
+    ("POST", "/api/v1/briefs"): {"keyword": "test"},
+    ("POST", "/api/v1/briefs/{brief_id}/pages"): {"urls": []},
+    ("POST", "/api/v1/briefs/{brief_id}/score"): {"doc": DOC},
+    ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
+    ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
 }
 
 
@@ -78,13 +91,29 @@ def test_every_other_route_needs_a_session(client, method, path):
     assert send(client, method.lower(), fill(path), BODIES.get((method, path))).status_code == 401
 
 
+@pytest.mark.parametrize(("method", "path"), BEARER)
+def test_every_public_route_needs_a_bearer_token_even_with_a_session(owner, method, path):
+    address = fill(path)
+    body = BODIES.get((method, path))
+    assert send(owner, method.lower(), address, body).status_code == 401
+    _, secret = ApiToken.issue(Workspace.objects.get(), "test")
+    response = Client(enforce_csrf_checks=True).generic(
+        method,
+        address,
+        data=json.dumps(body) if body is not None else "",
+        content_type="application/json",
+        headers={"Authorization": f"Bearer {secret}"},
+    )
+    assert response.status_code in (200, 201, 404)
+
+
 @pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET"])
 def test_every_route_that_changes_something_needs_the_csrf_token(owner, method, path):
     blocked = getattr(owner, method.lower())(fill(path), data="{}", content_type="application/json")
     assert blocked.status_code == 403
 
 
-@pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if "{" in r[1]])
+@pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE + BEARER if "{" in r[1]])
 def test_no_route_reaches_into_another_workspace(owner, method, path):
     organisation = Organisation.objects.create(name="Other")
     other = Workspace.objects.create(organisation=organisation, name="Other")
@@ -100,14 +129,38 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         token_hash=new_link_token()[1],
         expires="2999-01-01T00:00:00Z",
     )
-    address = fill(path, brief_id=theirs.id, link_id=link.id, user_id=stranger.id, invite_id=invite.id)
-
-    assert send(owner, method.lower(), address, BODIES.get((method, path))).status_code == 404
+    token, _ = ApiToken.issue(other, "theirs", stranger)
+    hook = Webhook.objects.create(workspace=other, url="https://receiver.example/", secret="test")
+    address = fill(
+        path,
+        brief_id=theirs.id,
+        link_id=link.id,
+        user_id=stranger.id,
+        invite_id=invite.id,
+        token_id=token.id,
+        hook_id=hook.id,
+    )
+    body = BODIES.get((method, path))
+    if (method, path) in BEARER:
+        _, secret = ApiToken.issue(Workspace.objects.get(name="My workspace"), "ours")
+        response = Client().generic(
+            method,
+            address,
+            data=json.dumps(body) if body is not None else "",
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+    else:
+        response = send(owner, method.lower(), address, body)
+    assert response.status_code == 404
     theirs.refresh_from_db()
     assert (theirs.keyword, theirs.title) == ("theirs", "")
     assert Membership.objects.get(user=stranger).role == Membership.Role.MEMBER
     assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1
+    token.refresh_from_db()
+    hook.refresh_from_db()
+    assert token.revoked is None and hook.revoked is None and not hook.deliveries.exists()
 
 
 def test_a_share_link_reaches_one_brief_and_nothing_else(owner):
@@ -341,3 +394,22 @@ def test_configured_addon_cors_origins_are_allowed(owner, monkeypatch):
     got = Client().get(f"/api/shared/{link['token']}", HTTP_ORIGIN="https://preview.openoptimize.test")
     assert got.status_code == 200
     assert got.headers["Access-Control-Allow-Origin"] == "https://preview.openoptimize.test"
+
+
+def test_route_walk_covers_public_and_automation_apis():
+    assert {route for route in routes() if route[1].startswith(("/api/v1/", "/api/automation/"))} == {
+        ("GET", "/api/v1/me"),
+        ("GET", "/api/v1/meta"),
+        ("GET", "/api/v1/briefs"),
+        ("POST", "/api/v1/briefs"),
+        ("GET", "/api/v1/briefs/{brief_id}"),
+        ("POST", "/api/v1/briefs/{brief_id}/pages"),
+        ("POST", "/api/v1/briefs/{brief_id}/score"),
+        ("GET", "/api/automation/"),
+        ("POST", "/api/automation/tokens"),
+        ("DELETE", "/api/automation/tokens/{token_id}"),
+        ("POST", "/api/automation/webhooks"),
+        ("DELETE", "/api/automation/webhooks/{hook_id}"),
+        ("POST", "/api/automation/webhooks/{hook_id}/test"),
+        ("GET", "/api/automation/webhooks/{hook_id}/deliveries"),
+    }

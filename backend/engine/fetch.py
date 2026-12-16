@@ -120,7 +120,7 @@ async def _resolve(url: str, standard_ports: bool) -> list[str]:
     )
 
 
-def _pinned(url: str, address: str) -> tuple[httpx.URL, dict[str, str], dict[str, str]]:
+def pinned_request(url: str, address: str) -> tuple[httpx.URL, dict[str, str], dict[str, str]]:
     """The same request aimed at one checked address: where to send it, the Host
     header, and the name the certificate must still match."""
     named = httpx.URL(url)
@@ -144,7 +144,7 @@ async def _send_pinned(
 ) -> httpx.Response:
     """Send the request to the first checked address that accepts a connection."""
     for i, address in enumerate(addresses):
-        target, host, extensions = _pinned(url, address)
+        target, host, extensions = pinned_request(url, address)
         request = client.build_request(
             method, target, headers={**(headers or {}), **host}, extensions=extensions, json=payload
         )

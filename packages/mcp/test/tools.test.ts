@@ -213,3 +213,31 @@ describe('the tools', () => {
     expect(text(r)).toContain('1. https://example.com/c — C')
   })
 })
+
+describe('bearer token transport', () => {
+  it('rejects remote HTTP before handing a token to fetch', () => {
+    const baseUrl = 'http://openoptimize.example.test'
+    const { calls, fetchImpl } = stubFetch([])
+    expect(() => new OpenOptimizeApi({ baseUrl, token: TOKEN }, fetchImpl)).toThrow(/HTTPS/)
+    expect(calls).toEqual([])
+    expect(readConfig({ OPENOPTIMIZE_URL: baseUrl, OPENOPTIMIZE_TOKEN: TOKEN })).toHaveProperty('problems')
+  })
+
+  it.each(['http://localhost:8000', 'http://127.0.0.1:8000', 'http://[::1]:8000'])(
+    'allows loopback HTTP at %s', async (baseUrl) => {
+      const { calls, fetchImpl } = stubFetch([{ body: { items: [] } }])
+      await new OpenOptimizeApi({ baseUrl, token: TOKEN }, fetchImpl).listBriefs()
+      expect(calls[0]?.headers.Authorization).toBe(`Bearer ${TOKEN}`)
+    },
+  )
+
+  it('does not follow redirects when sending a bearer token', async () => {
+    let redirect: RequestRedirect | undefined
+    const api = new OpenOptimizeApi({ baseUrl: 'https://oo.example.test', token: TOKEN }, async (_, init) => {
+      redirect = init?.redirect
+      return new Response(null, { status: 302, headers: { Location: 'http://oo.example.test' } })
+    })
+    await expect(api.listBriefs()).rejects.toThrow(/302/)
+    expect(redirect).toBe('error')
+  })
+})

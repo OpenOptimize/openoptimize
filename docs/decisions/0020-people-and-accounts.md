@@ -1,6 +1,6 @@
 # 0020: People, roles and links instead of email
 
-**Status:** accepted (2026-12-15)
+**Status:** accepted (2026-12-15); email made optional (2026-12-17, #151)
 
 ## Context
 
@@ -21,11 +21,32 @@ sending, no audit log, no per-brief permissions.
   removed. The check runs with every membership in the organisation locked,
   so two owners demoting each other at once cannot both succeed. An owner
   cannot remove themselves; another owner does it.
-- **No email.** OpenOptimize sends no mail. An invite or reset produces a link
-  that the owner copies and sends however they like. Email needs a provider,
-  credentials, deliverability and bounce handling, which is a lot of setup
-  for a self-hosted tool used by a small team that already talks to each
-  other. Mail can be added later on top of the same links.
+- **Email is optional.** An invite or reset produces a link that the owner
+  copies and sends however they like. Email needs a provider, credentials,
+  deliverability and bounce handling, which is a lot of setup for a
+  self-hosted tool used by a small team that already talks to each other, so
+  an install without mail settings sends nothing and works exactly as before.
+- **When mail is set up, it is a second way to send the same link.** The
+  SMTP settings (`OPENOPTIMIZE_MAIL_*`) live only in `.env`, and go through
+  Django's own SMTP backend, so there is no new dependency. "Send by email"
+  appears beside the link only for owners and only when a host and a from
+  address are set. The link is still shown to copy.
+- **An email holds the link, the sending owner's name and the install's
+  address**, in one sentence, and nothing else: not how long the link works
+  (a link emailed hours after it was made would say the wrong thing), and
+  nothing about the workspace or its briefs. The owner's name is put on one
+  line, so a name with line breaks cannot add lines to the email. It goes only to the invited email or the account
+  being reset. The install's address is the first `DJANGO_CSRF_TRUSTED_ORIGINS`
+  entry (the https address behind a proxy), else the request's own host, which
+  `DJANGO_ALLOWED_HOSTS` already checks. The server command uses the same rule.
+- **Sending needs the token, which only the owner's browser has**, because
+  only the hash is stored. The browser sends it back and the server checks it
+  against the live invite or reset link before mailing it, so a replaced, used
+  or cancelled link cannot be sent.
+- **A send is tried once.** A failure is shown to the owner in plain words and
+  never retried behind their back; they can copy the link or choose to send
+  again. The log records only that a send failed and the error's type: never
+  the link, the server's reply or the mail password.
 - **Links are single use and expire.** An invite works for 7 days, a reset
   link for 24 hours (constants in `config/settings.py`). A token is 32 random
   bytes; only its SHA-256 hash is stored, so a copy of the database does not
@@ -59,8 +80,10 @@ sending, no audit log, no per-brief permissions.
 
 ## Consequences
 
-- Adding someone takes one copy and paste. An install with no way to send
-  mail works the same as one with it.
+- Adding someone takes one copy and paste, or one click where mail is set up.
+  An install with no way to send mail works as it did before.
+- An emailed link is as safe as the mailbox it lands in, the same as a link
+  sent any other way.
 - A link sent over an insecure channel is as good as a password until it is
   used or expires. The short reset window and single use keep that small.
 - There is no record of who invited or removed whom beyond `created_by` on
