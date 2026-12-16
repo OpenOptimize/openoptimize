@@ -35,6 +35,8 @@ Builder 0.7.1, scorer 0.4.0.
 - The first Sync from a Doc that has never synced with a brief no longer
   replaces a draft written in OpenOptimize. The sidebar shows the draft and
   asks before overwriting it.
+- Write the SEO title and meta description in the sidebar. They score as in
+  the web editor and are saved with the draft when you sync.
 - A sync that finishes after you close the sidebar is still remembered, so it
   is no longer reported later as someone else's save.
 

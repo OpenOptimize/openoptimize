@@ -62,6 +62,9 @@ export type TiptapNode = {
 
 export type DraftSnapshot = {
   doc: TiptapNode
+  // Missing from installs older than the SEO title and description checks.
+  seo_title?: string
+  description?: string
   revision: number
   score: number | null
   words: number

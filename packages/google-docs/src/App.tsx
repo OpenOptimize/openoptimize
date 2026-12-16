@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { blocksFromDoc, score } from '@openoptimize/scorer'
+import { blocksFromDoc, score, type PageMeta } from '@openoptimize/scorer'
 import { ArrowLeft, ExternalLink, Moon, RefreshCw, Sun, Unlink } from 'lucide-react'
 import { AddonApiError, fetchSharedBrief, syncSharedDraft } from './api'
 import { draftHasContent, snapshotFingerprint, snapshotToDoc } from './convert'
 import { OutlinePanel, ScoreEvidence, ServerDraftPanel, TermEvidence } from './Evidence'
+import { MetaPanel, metaSummary } from './MetaFields'
 import { LOOP_SMALL, pct, pts, rangeText, shortDateTime, termHint, tierLabel, tiers, type ScoredTerm } from './format'
 import { createHostBridge, getPreviewText, PREVIEW_CHANGE_EVENT, setPreviewText } from './host'
 import { outlineOf } from './outline'
@@ -33,6 +34,12 @@ type SyncState =
   | { kind: 'saved'; score: number | null; imagesLeft: number }
   | { kind: 'error'; message: string }
 
+const NO_META: PageMeta = { title: '', description: '' }
+
+function metaOf(draft: DraftSnapshot): PageMeta {
+  return { title: draft.seo_title ?? '', description: draft.description ?? '' }
+}
+
 function readFailureMessage(err: unknown): string {
   const detail = err instanceof Error && err.message.trim() ? ` (${err.message.trim()})` : ''
   return `Could not read this Google Doc${detail}, so nothing was saved. Try again.`
@@ -61,11 +68,15 @@ export function Sidebar({ host }: { host: HostBridge }) {
   const [openView, setOpenView] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | 'todo'>('all')
   const [syncState, setSyncState] = useState<SyncState>({ kind: 'idle' })
+  const [meta, setMeta] = useState<PageMeta>(NO_META)
 
   const activeConnection = useRef<Connection | null>(null)
   const lastFingerprint = useRef('')
   const readSeq = useRef(0)
   const appliedReadSeq = useRef(0)
+  // Until the writer edits them here, the fields follow what OpenOptimize last saved.
+  const metaEdited = useRef(false)
+  const currentMeta = useRef<PageMeta>(NO_META)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -123,6 +134,9 @@ export function Sidebar({ host }: { host: HostBridge }) {
         setActiveLink(link)
         setSnapshot(snap)
         setBriefResponse(shared)
+        metaEdited.current = false
+        currentMeta.current = metaOf(shared.draft)
+        setMeta(currentMeta.current)
         setConflict(
           firstConnection
             ? { serverDraft: shared.draft, firstConnection: true }
@@ -147,6 +161,10 @@ export function Sidebar({ host }: { host: HostBridge }) {
     connection.latestRevision = shared.draft.revision
     const hasNewerDraft = shared.draft.revision !== connection.syncedRevision
     setBriefResponse(shared)
+    if (!metaEdited.current) {
+      currentMeta.current = metaOf(shared.draft)
+      setMeta(currentMeta.current)
+    }
     setConflict((prev) =>
       conflicted || prev !== null || hasNewerDraft
         ? { serverDraft: shared.draft, firstConnection: !conflicted && !hasNewerDraft && prev?.firstConnection }
@@ -241,6 +259,15 @@ export function Sidebar({ host }: { host: HostBridge }) {
     setOpenView(null)
     setSyncState({ kind: 'idle' })
     setLinkError('')
+    metaEdited.current = false
+    currentMeta.current = NO_META
+    setMeta(NO_META)
+  }
+
+  const handleMetaChange = (next: PageMeta) => {
+    metaEdited.current = true
+    currentMeta.current = next
+    setMeta(next)
   }
 
   const handleInsertHeading = async (level: 2 | 3, text: string) => {
@@ -285,7 +312,8 @@ export function Sidebar({ host }: { host: HostBridge }) {
       if (activeConnection.current !== connection) return
 
       const doc = snapshotToDoc(freshSnapshot, { includeImages: false })
-      const saved = await syncSharedDraft(connection.link, doc, targetRevision)
+      const sentMeta = currentMeta.current
+      const saved = await syncSharedDraft(connection.link, doc, targetRevision, sentMeta)
       // Remember the save even if the sidebar closed or changed link meanwhile: it is keyed by Doc
       // and link, and forgetting it would later report the writer's own save as someone else's.
       let remembered = true
@@ -300,6 +328,8 @@ export function Sidebar({ host }: { host: HostBridge }) {
       connection.latestRevision = Math.max(connection.latestRevision, saved.revision)
       setConflict((prev) => prev?.serverDraft && prev.serverDraft.revision > saved.revision ? prev : null)
       setOpenView((prev) => (prev === 'server-draft' ? null : prev))
+      // Saved as written, so later changes in OpenOptimize can show here again.
+      if (currentMeta.current === sentMeta) metaEdited.current = false
       if (!remembered) {
         setSyncState({ kind: 'error', message: 'Draft synced, but this sidebar could not remember its revision.' })
         return
@@ -328,8 +358,8 @@ export function Sidebar({ host }: { host: HostBridge }) {
   const brief = briefResponse?.status === 'ready' ? briefResponse.data : null
   const result = useMemo(() => {
     if (!snapshot || !brief) return null
-    return score(brief, blocksFromDoc(snapshotToDoc(snapshot, { includeImages: true })))
-  }, [snapshot, brief])
+    return score(brief, blocksFromDoc(snapshotToDoc(snapshot, { includeImages: true })), meta)
+  }, [snapshot, brief, meta])
   const outline = useMemo(() => (brief ? outlineOf(brief) : null), [brief])
 
   const terms = useMemo<ScoredTerm[]>(() => {
@@ -503,7 +533,9 @@ export function Sidebar({ host }: { host: HostBridge }) {
                   ? 'Outline'
                   : openView === 'server-draft'
                     ? 'OpenOptimize draft'
-                    : 'How the score adds up'}
+                    : openView === 'meta'
+                      ? 'SEO title and description'
+                      : 'How the score adds up'}
             </span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -511,6 +543,8 @@ export function Sidebar({ host }: { host: HostBridge }) {
               <TermEvidence brief={brief} term={openTerm} />
             ) : openView === 'outline' ? (
               <OutlinePanel brief={brief} onInsertHeading={handleInsertHeading} />
+            ) : openView === 'meta' ? (
+              <MetaPanel brief={brief} meta={meta} editable={briefResponse.can_edit} onChange={handleMetaChange} />
             ) : openView === 'server-draft' && conflict?.serverDraft ? (
               <ServerDraftPanel draft={conflict.serverDraft} openUrl={activeLink.canonicalUrl} />
             ) : (
@@ -588,6 +622,21 @@ export function Sidebar({ host }: { host: HostBridge }) {
                   <span className="rounded-full border px-2 py-0.5 text-[11px] text-(--muted-foreground)">View</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                aria-label="SEO title and description"
+                onClick={() => setOpenView('meta')}
+                className="mx-2 flex h-8 flex-none items-center gap-1.5 rounded-lg px-2.5 text-left hover:bg-(--muted)"
+              >
+                <span className="font-medium text-[12px]">SEO title</span>
+                <span className="min-w-0 flex-1 truncate text-[11.5px] text-(--muted-foreground)">
+                  {metaSummary(meta)}
+                </span>
+                <span className="rounded-full border px-2 py-0.5 text-[11px] text-(--muted-foreground)">
+                  {briefResponse.can_edit ? 'Edit' : 'View'}
+                </span>
+              </button>
 
               {result.actions.length > 0 && (
                 <div className="flex-none px-3 pt-1.5 pb-2">

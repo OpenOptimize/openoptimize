@@ -69,9 +69,13 @@ so other people who open the same Google Doc never see your link.
 2. Write in Google Docs as normal. The sidebar re-reads the document every few
    seconds and updates the score, structure checks, **Do next** actions and term
    chips.
-3. Choose **Explain** on the score or click any term chip to see the ranking
+3. Choose **SEO title** to write the page's SEO title and meta description,
+   with the length to aim for beside each. Briefs that check them score them
+   as the web editor does. They are saved to OpenOptimize with the draft when
+   you sync.
+4. Choose **Explain** on the score or click any term chip to see the ranking
    pages' numbers.
-4. Choose **Outline** to see searcher questions and competitor headings. Choose
+5. Choose **Outline** to see searcher questions and competitor headings. Choose
    **+** beside any heading to insert it at your cursor as a subheading.
 
 Use the refresh icon to re-read the document at any time, or the moon/sun icon

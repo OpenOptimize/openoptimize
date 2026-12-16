@@ -976,3 +976,77 @@ describe('Google Docs sidebar first connection', () => {
     expect(button(container, 'Sync to OpenOptimize').disabled).toBe(false)
   })
 })
+
+describe('Google Docs sidebar SEO title and meta description', () => {
+  // Shaped as builder 0.6 and later make briefs: the SEO title and description are checked.
+  const metaBrief: Brief = {
+    ...richBrief,
+    checks: [
+      ...richBrief.checks,
+      { id: 'seo-title', kind: 'keyword_in_seo_title', weight: 6 },
+      { id: 'seo-title-length', kind: 'seo_title_length', min: 40, max: 60, weight: 3 },
+      { id: 'description', kind: 'keyword_in_description', weight: 3 },
+      { id: 'description-length', kind: 'description_length', min: 120, max: 160, weight: 3 },
+    ],
+  }
+  const title = 'How to make a sourdough starter in seven days'
+  const description =
+    'A sourdough starter needs flour, water and a week of daily feeds. Here is what to feed it, when, and how to tell it is ready.'
+
+  function withMeta(data: Brief, meta = { seo_title: title, description }): SharedBriefResponse {
+    const response = makeResponse()
+    return { ...response, data, draft: { ...response.draft, ...meta } }
+  }
+
+  function editorScore(data: Brief, meta: { title: string; description: string }) {
+    return String(score(data, blocksFromDoc(snapshotToDoc(makeSnapshot(2), { includeImages: true })), meta).score)
+  }
+
+  async function type(container: HTMLElement, label: string, value: string) {
+    const field = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${label}"]`)
+    expect(field, label).not.toBeNull()
+    const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value)
+      field!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  it('scores the saved SEO title and description as the editor does', async () => {
+    vi.stubGlobal('fetch', () => serverBrief(withMeta(metaBrief)))
+    const { container } = await mountSidebar()
+
+    const withFields = editorScore(metaBrief, { title, description })
+    expect(withFields).not.toBe(editorScore(metaBrief, { title: '', description: '' }))
+    expect(liveScore(container)).toBe(withFields)
+  })
+
+  it('scores and syncs a title and description written in the sidebar', async () => {
+    const bodies: Array<{ seo_title?: string; description?: string }> = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return serverBrief(withMeta(metaBrief, { seo_title: '', description: '' }))
+      bodies.push(JSON.parse(String(init.body)) as { seo_title?: string; description?: string })
+      return savedDraft(2)
+    })
+    const { container } = await mountSidebar()
+
+    await click(container, 'SEO title and description')
+    await type(container, 'SEO title', title)
+    await type(container, 'Meta description', description)
+    expect(container.textContent).toContain(`${title.length} of 40 to 60 characters`)
+    await click(container, 'Back')
+    expect(liveScore(container)).toBe(editorScore(metaBrief, { title, description }))
+
+    await click(container, 'Sync to OpenOptimize')
+    expect(bodies).toEqual([expect.objectContaining({ seo_title: title, description })])
+  })
+
+  it('leaves the score of an older brief as it was', async () => {
+    vi.stubGlobal('fetch', () => serverBrief(withMeta(richBrief)))
+    const { container } = await mountSidebar()
+
+    expect(liveScore(container)).toBe(editorScore(richBrief, { title: '', description: '' }))
+    await click(container, 'SEO title and description')
+    expect(container.textContent).toContain('A guide only')
+  })
+})
