@@ -1,0 +1,73 @@
+import type { Brief, BriefSummary, ScoreOut } from '../src/api.ts'
+
+export const TOKEN = 'oo_test_secret_value'
+export const BASE = 'http://localhost:8000'
+
+export const summary: BriefSummary = {
+  id: 'b1',
+  keyword: 'dog grooming',
+  title: 'Dog grooming',
+  country: 'AU',
+  language: 'en',
+  device: 'desktop',
+  status: 'ready',
+  progress: '',
+  error: '',
+  target: 80,
+  score: 42,
+  words: 900,
+  created: '2026-12-01T00:00:00Z',
+  updated: '2026-12-01T00:00:00Z',
+}
+
+export const brief: Brief = {
+  ...summary,
+  also: ['dog grooming tips'],
+  pages: ['https://example.com/a'],
+  found: [],
+  terms: [
+    { id: 't1', term: 'slicker brush', variants: ['slicker brush', 'slicker brushes'], tier: 'essential', weight: 2.5, min: 2, max: 5 },
+    { id: 't2', term: 'shampoo', variants: ['shampoo'], tier: 'important', weight: 1.5, min: 1, max: 1 },
+  ],
+  questions: ['How often should I groom my dog?'],
+  words_guide: { min: 1200, max: 1800, median: 1500 },
+  data: { huge: 'raw brief that should not be sent to the agent' },
+}
+
+export const scoreOut: ScoreOut = {
+  brief_id: 'b1',
+  score: 57,
+  scorer: '1.4.0',
+  words: 320,
+  coverage: 0.5,
+  usage: 0.6,
+  structure: 0.75,
+  terms: [
+    { id: 't1', term: 'slicker brush', count: 0, status: 'missing', min: 2, max: 5 },
+    { id: 't2', term: 'shampoo', count: 1, status: 'ok', min: 1, max: 1 },
+  ],
+  checks: [{ id: 'c1', label: 'Keyword in the title', fix: 'Put dog grooming in the H1.', pass: false, gain: 3 }],
+  actions: [
+    { id: 'a1', text: 'Use slicker brush', detail: '2 to 5 times', gain: 6.25, termId: 't1' },
+    { id: 'a2', text: 'Add a subheading', detail: '', gain: 1 },
+  ],
+}
+
+export type Call = { url: string; method: string; headers: Record<string, string>; body: unknown }
+
+/** A fetch that records each request and answers from a list, one answer per call. */
+export function stubFetch(answers: { status?: number; body: unknown }[]) {
+  const calls: Call[] = []
+  const fetchImpl = async (url: string, init?: RequestInit): Promise<Response> => {
+    calls.push({
+      url,
+      method: init?.method ?? 'GET',
+      headers: (init?.headers ?? {}) as Record<string, string>,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+    })
+    const answer = answers.shift()
+    if (!answer) throw new Error(`Unexpected request to ${url}`)
+    return new Response(JSON.stringify(answer.body), { status: answer.status ?? 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  return { calls, fetchImpl }
+}
