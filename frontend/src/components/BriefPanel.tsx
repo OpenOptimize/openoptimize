@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Brief, Result } from '@openoptimize/scorer'
 import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/lib/api'
-import { addedIn, pct, pts, termHint } from '@/lib/format'
+import { addedIn, pct, pts, termHint, withoutAdded } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTicker } from '@/score/useScore'
 import { outlineOf } from '@/lib/outline'
@@ -93,7 +93,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
             {term && edit && (
               <div className="mb-4 flex flex-wrap items-center gap-2">
                 <button className="btn" disabled={busy} onClick={() => void change([...off, term.term], edit.added)}>Leave this term out</button>
-                {addedIn(term, edit.added).length > 0 && <button className="btn" disabled={busy} title="Rebuilds the brief without it" onClick={() => { const mine = addedIn(term, edit.added); void change(off, edit.added.filter((a) => !mine.includes(a))) }}>Remove added term</button>}
+                {addedIn(term, edit.added).length > 0 && <button className="btn" disabled={busy} title="Rebuilds the brief without it" onClick={() => void change(off, withoutAdded(term, edit.added))}>Remove added term</button>}
                 {failed && <span className="text-[12.5px] text-over" role="alert">{failed}</span>}
               </div>
             )}
