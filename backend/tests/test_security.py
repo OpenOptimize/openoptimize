@@ -228,3 +228,108 @@ def test_names_that_resolve_to_private_addresses_are_refused(monkeypatch, addres
     )
     with pytest.raises(fetch.Blocked):
         fetch.check_public("http://looks-public.example/")
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://n-abc123-0lu-script.googleusercontent.com",
+        "https://abc-dot-googledocs.usercontent.google.com",
+    ],
+)
+def test_shared_routes_allow_google_addon_cors_without_credentials(owner, origin):
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
+    link = send(owner, "post", f"/api/briefs/{made['id']}/links", {"can_edit": True}).json()
+    token = link["token"]
+
+    writer = Client()
+    preflight = writer.options(
+        f"/api/shared/{token}/draft",
+        HTTP_ORIGIN=origin,
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="PUT",
+        HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type",
+        HTTP_ACCESS_CONTROL_REQUEST_PRIVATE_NETWORK="true",
+    )
+    assert preflight.status_code == 204
+    assert preflight.headers["Access-Control-Allow-Origin"] == origin
+    assert preflight.headers["Access-Control-Allow-Methods"] == "GET, PUT, OPTIONS"
+    assert preflight.headers["Access-Control-Allow-Headers"] == "Content-Type"
+    assert preflight.headers["Access-Control-Allow-Private-Network"] == "true"
+    assert "Access-Control-Allow-Credentials" not in preflight.headers
+    assert "Origin" in preflight.headers["Vary"]
+
+    got = writer.get(f"/api/shared/{token}", HTTP_ORIGIN=origin)
+    assert got.status_code == 200
+    assert got.headers["Access-Control-Allow-Origin"] == origin
+    assert "Access-Control-Allow-Credentials" not in got.headers
+    assert "Origin" in got.headers["Vary"]
+
+    saved = writer.put(
+        f"/api/shared/{token}/draft",
+        data='{"doc": {"type": "doc", "content": [{"type": "paragraph"}]}, "revision": 0}',
+        content_type="application/json",
+        HTTP_ORIGIN=origin,
+    )
+    assert saved.status_code == 200
+    assert saved.headers["Access-Control-Allow-Origin"] == origin
+    assert "Access-Control-Allow-Credentials" not in saved.headers
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://evil.example",
+        "https://googleusercontent.com.evil.example",
+        "http://n-abc123-0lu-script.googleusercontent.com",
+    ],
+)
+def test_shared_routes_refuse_other_origins_on_cors(owner, origin):
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
+    link = send(owner, "post", f"/api/briefs/{made['id']}/links", {"can_edit": True}).json()
+    token = link["token"]
+
+    writer = Client()
+    preflight = writer.options(
+        f"/api/shared/{token}/draft",
+        HTTP_ORIGIN=origin,
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="PUT",
+        HTTP_ACCESS_CONTROL_REQUEST_PRIVATE_NETWORK="true",
+    )
+    assert preflight.status_code == 403
+    assert "Access-Control-Allow-Origin" not in preflight.headers
+    assert "Access-Control-Allow-Private-Network" not in preflight.headers
+
+    got = writer.get(f"/api/shared/{token}", HTTP_ORIGIN=origin)
+    assert got.status_code == 200
+    assert "Access-Control-Allow-Origin" not in got.headers
+
+    saved = writer.put(
+        f"/api/shared/{token}/draft",
+        data='{"doc": {"type": "doc", "content": [{"type": "paragraph"}]}, "revision": 0}',
+        content_type="application/json",
+        HTTP_ORIGIN=origin,
+    )
+    assert saved.status_code == 200
+    assert "Access-Control-Allow-Origin" not in saved.headers
+
+
+def test_non_shared_and_upload_routes_never_send_cors_headers(owner):
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
+    link = send(owner, "post", f"/api/briefs/{made['id']}/links", {"can_edit": True}).json()
+    origin = "https://n-abc123-0lu-script.googleusercontent.com"
+
+    for path in ("/api/session", "/api/briefs", f"/api/shared/{link['token']}/uploads"):
+        response = owner.options(path, HTTP_ORIGIN=origin, HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET")
+        assert "Access-Control-Allow-Origin" not in response.headers
+        get_response = owner.get(path, HTTP_ORIGIN=origin)
+        assert "Access-Control-Allow-Origin" not in get_response.headers
+
+
+def test_configured_addon_cors_origins_are_allowed(owner, monkeypatch):
+    monkeypatch.setattr(settings, "ADDON_CORS_ORIGINS", ["https://preview.openoptimize.test"])
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
+    link = send(owner, "post", f"/api/briefs/{made['id']}/links", {"can_edit": False}).json()
+
+    got = Client().get(f"/api/shared/{link['token']}", HTTP_ORIGIN="https://preview.openoptimize.test")
+    assert got.status_code == 200
+    assert got.headers["Access-Control-Allow-Origin"] == "https://preview.openoptimize.test"

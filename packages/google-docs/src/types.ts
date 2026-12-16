@@ -1,0 +1,99 @@
+import type { Brief } from '@openoptimize/scorer'
+
+export type DocRun = {
+  text: string
+  bold?: boolean
+  italic?: boolean
+  strike?: boolean
+  link?: string
+}
+
+export type DocTableCell = {
+  paragraphs: DocRun[][]
+  images?: number
+}
+
+export type DocTableRow = {
+  cells: DocTableCell[]
+}
+
+export type DocElement =
+  | {
+      kind: 'paragraph'
+      heading: 0 | 1 | 2 | 3 | 4 | 5 | 6
+      runs: DocRun[]
+      images?: number
+    }
+  | {
+      kind: 'listItem'
+      ordered: boolean
+      nesting: number
+      runs: DocRun[]
+      images?: number
+    }
+  | {
+      kind: 'table'
+      rows: DocTableRow[]
+    }
+  | {
+      kind: 'hr'
+    }
+
+export type DocSnapshot = {
+  docId: string
+  title: string
+  elements: DocElement[]
+  imageCount: number
+}
+
+export type TiptapMark =
+  | { type: 'bold' }
+  | { type: 'italic' }
+  | { type: 'strike' }
+  | { type: 'link'; attrs: { href: string } }
+
+export type TiptapNode = {
+  type: string
+  text?: string
+  attrs?: { level?: number; [key: string]: unknown } | null
+  marks?: TiptapMark[]
+  content?: TiptapNode[]
+}
+
+export type DraftSnapshot = {
+  doc: TiptapNode
+  revision: number
+  score: number | null
+  words: number
+  scorer: string
+  updated: string
+}
+
+export type SharedBriefResponse = {
+  keyword: string
+  country: string
+  status: string
+  target: number
+  can_edit: boolean
+  label: string
+  data: Brief | null
+  draft: DraftSnapshot
+  max_upload_bytes: number
+}
+
+export type SavedDraftResponse = {
+  revision: number
+  score: number | null
+  words: number
+  scorer: string
+  updated: string
+}
+
+export type HostBridge = {
+  isAppsScript: boolean
+  readDocument: () => Promise<DocSnapshot>
+  insertHeading: (level: 2 | 3, text: string) => Promise<void>
+  getLinkedBriefUrl: () => Promise<string | null>
+  setLinkedBriefUrl: (url: string) => Promise<void>
+  clearLinkedBriefUrl: () => Promise<void>
+}

@@ -1,0 +1,76 @@
+# 0028: Google Docs sidebar add-on
+
+**Status:** accepted (2026-12-16)
+
+## Context
+
+Many teams draft in Google Docs rather than in OpenOptimize's browser editor.
+Writers still want the live score, next actions, term targets and outline
+beside the document as they type, without exporting or pasting back and forth.
+
+Any integration must keep one scorer (`packages/scorer`, unchanged) and work
+with self-hosted installs as well as future hosted ones, without forcing
+writers to create an account.
+
+## Decision
+
+- **A Google Docs Editor Add-on (`Apps Script` + `HtmlService` sidebar).**
+  Google Workspace Add-ons built with CardService cannot render a custom React
+  sidebar or run `packages/scorer` locally, and Chrome extensions exclude
+  Safari and Firefox while having to work around Google Docs' canvas editor.
+  An Editor Add-on uses `DocumentApp` to read the active document's headings,
+  lists, tables and text directly, and renders the sidebar in `HtmlService`.
+
+- **Minimal scopes, no server proxy for document text.** The Apps Script
+  manifest asks only for `https://www.googleapis.com/auth/documents.currentonly`
+  and `https://www.googleapis.com/auth/script.container.ui`. It does not ask
+  for `script.external_request`. Live scoring runs in the sidebar using
+  `@openoptimize/scorer`, so Google Doc text never leaves the browser unless the
+  writer explicitly clicks **Sync to OpenOptimize**. Limiting scopes to the
+  active document and avoiding continuous external transmission keeps data
+  exposure small and avoids third-party CASA security audits on Marketplace
+  review.
+
+- **Connect by pasting a share link.** A writer connects a document by pasting
+  any install's share link (`/s/<token>`). One URL carries both the install's
+  origin and a revocable, per-brief credential (decision 0020), so no writer
+  account or cookie is needed. The link is stored per document in Apps Script's
+  `PropertiesService.getUserProperties()`, never in `DocumentProperties`, so a
+  writable share token is not shared with other editors of the same Google Doc.
+
+- **Targeted CORS on `/api/shared/*` only.** `SharedLinkCors` in
+  `backend/config/middleware.py` allows `GET`, `PUT` and `OPTIONS` on
+  `/api/shared/{token}` and `/api/shared/{token}/draft` from Google Apps Script
+  sandbox origins (`https://*.googleusercontent.com` and
+  `https://*.usercontent.google.com`) plus any origin listed in
+  `OPENOPTIMIZE_ADDON_ORIGINS`. It never sets `Access-Control-Allow-Credentials`,
+  and answers `Access-Control-Request-Private-Network: true` for allowed origins
+  so an HTTPS sidebar can reach a self-hosted `localhost` or private-network
+  install. Authenticated routes and upload routes never receive CORS headers.
+
+- **One conversion path (`DocSnapshot` to Tiptap `PMNode`).** `Code.gs` reads
+  the active document into a compact JSON snapshot (title, paragraphs and
+  headings 1–6, bullet and numbered list items with nesting, tables, horizontal
+  rules, inline marks and image counts). `packages/google-docs` converts that
+  snapshot into Tiptap `PMNode` so live scoring calls
+  `score(brief, blocksFromDoc(doc))` unchanged. On explicit sync, the same
+  converter writes Tiptap JSON to `PUT /api/shared/{token}/draft` with
+  unhosted Google Docs images omitted so the web editor never shows broken
+  image tags, noting how many images remain in Google Docs. Revision conflicts
+  (`409`) present explicit Reload and Overwrite choices.
+
+- **Self-contained sidebar build.** `packages/google-docs` compiles with Vite as
+  a single-file IIFE bundle (`dist/sidebar.html`) alongside `dist/Code.gs` and
+  `dist/appsscript.json`, using the Inset design tokens without bundling large
+  webfont files.
+
+## Consequences
+
+- Google Docs' sidebar is fixed at 300 px wide and Apps Script offers no
+  keystroke event, so the sidebar is tailored for 300 px and polls
+  `readDocument()` on a short interval while visible.
+- Self-hosters can paste the built `dist/` files into any document's Apps Script
+  project (or push with `clasp`) immediately, pointing at their own install.
+- Publishing the official add-on to the Google Workspace Marketplace still
+  requires the maintainer's Google Cloud project, OAuth consent verification,
+  privacy policy and demo video.
