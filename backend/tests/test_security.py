@@ -59,6 +59,8 @@ BODIES = {
     ("PUT", "/api/briefs/{brief_id}/writer-brief"): {"doc": DOC, "revision": 0},
     ("POST", "/api/briefs/{brief_id}/links"): {},
     ("PATCH", "/api/people/{user_id}"): {"role": "member"},
+    ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
+    ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
 }
 
 

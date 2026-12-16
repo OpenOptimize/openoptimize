@@ -140,6 +140,31 @@ SIGN_IN_ATTEMPTS_PER_ADDRESS = 20
 # How long an invite link and a password reset link work, unused (docs/decisions/0020).
 INVITE_DAYS = 7
 RESET_LINK_HOURS = 24
+# Optional mail for invite and reset links (docs/decisions/0020). With no host or no
+# from address, nothing is ever sent and owners copy the links as before.
+_mail_host = os.environ.get("OPENOPTIMIZE_MAIL_HOST", "").strip()
+DEFAULT_FROM_EMAIL = os.environ.get("OPENOPTIMIZE_MAIL_FROM", "").strip()
+MAIL_CONFIGURED = bool(_mail_host and DEFAULT_FROM_EMAIL)
+_mail_tls = os.environ.get("OPENOPTIMIZE_MAIL_TLS", "starttls").strip().lower()
+if _mail_tls not in {"starttls", "ssl", "off"}:
+    raise ValueError("OPENOPTIMIZE_MAIL_TLS must be starttls, ssl or off")
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "OPTIONS": {
+            "host": _mail_host,
+            "port": int(os.environ.get("OPENOPTIMIZE_MAIL_PORT") or 587),
+            "username": os.environ.get("OPENOPTIMIZE_MAIL_USER", ""),
+            "password": os.environ.get("OPENOPTIMIZE_MAIL_PASSWORD", ""),
+            "use_tls": _mail_tls == "starttls",
+            "use_ssl": _mail_tls == "ssl",
+            # A mail server that does not answer fails the send instead of holding the request.
+            "timeout": 15,
+        },
+    }
+    if MAIL_CONFIGURED
+    else {"BACKEND": "django.core.mail.backends.dummy.EmailBackend"}
+}
 # Reverse proxies of your own in front of the app. 0 means none: the address is the
 # one that connected, and X-Forwarded-For is ignored because anyone can send it.
 TRUSTED_PROXIES = max(0, int(os.environ.get("OPENOPTIMIZE_TRUSTED_PROXIES") or 0))

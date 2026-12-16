@@ -30,6 +30,12 @@ Builder 0.7.0, scorer 0.4.0.
   it. Pasting a table headed "Brief" offers to move it there. See decision
   0030.
 
+### People
+
+- Email an invite or a password reset link, as well as copying it, when the
+  install has mail settings in `.env`. Without them nothing changes. See
+  decision 0020 and the People guide.
+
 ### Briefs
 
 - The keyword is always an essential term, from once upwards, even when few

@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Check, Copy, UserPlus } from 'lucide-react'
+import { Check, Copy, Mail, UserPlus } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, ApiError } from '@/lib/api'
 import { ago, initials } from '@/lib/format'
-import type { MadeLink, People as PeopleData, Person, Role } from '@/lib/types'
+import type { MadeInvite, MadeLink, People as PeopleData, Person, Role } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const primary = 'flex h-8 items-center gap-2 rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
@@ -14,21 +14,43 @@ function until(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 }
 
+/** Sends the link by email once per click. A failure is shown, never retried behind the owner's back. */
+type Emailer = () => Promise<{ to: string }>
+
 /** A link shown once, ready to copy and send by whatever means the owner likes. */
-function OneTimeLink({ url, expires, what }: { url: string; expires: string; what: string }) {
+function OneTimeLink({ url, expires, what, email }: { url: string; expires: string; what: string; email?: Emailer }) {
   const [copied, setCopied] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [sentTo, setSentTo] = useState('')
+  const [failed, setFailed] = useState('')
   const copy = async () => {
     await navigator.clipboard.writeText(url)
     setCopied(true)
     window.setTimeout(() => setCopied(false), 1800)
+  }
+  const send = async () => {
+    if (!email) return
+    setSending(true)
+    setFailed('')
+    try {
+      setSentTo((await email()).to)
+    } catch (err) {
+      setFailed(err instanceof ApiError ? err.message : 'The email could not be sent. Copy the link and send it yourself.')
+    }
+    setSending(false)
   }
   return (
     <div className="grid gap-2">
       <div className="flex items-center gap-2">
         <Input readOnly value={url} aria-label={what} onFocus={(e) => e.currentTarget.select()} className="h-9 font-mono text-[12.5px]" />
         <button type="button" className="btn" onClick={() => void copy()}>{copied ? <><Check className="size-4 text-good" />Copied</> : <><Copy className="size-4" />Copy</>}</button>
+        {email && <button type="button" className="btn whitespace-nowrap" disabled={sending || sentTo !== ''} onClick={() => void send()}>{sentTo ? <><Check className="size-4 text-good" />Sent</> : <><Mail className="size-4" />{sending ? 'Sending…' : 'Send by email'}</>}</button>}
       </div>
-      <p className="text-[12.5px] text-muted-foreground">Works once, until {until(expires)}. Send it yourself: OpenOptimize does not send email. You will not see this link again.</p>
+      {sentTo && <p className="text-[12.5px]" role="status">Emailed to {sentTo}.</p>}
+      {failed && <Notice tone="over">{failed}</Notice>}
+      <p className="text-[12.5px] text-muted-foreground">{email
+        ? <>Works once, until {until(expires)}. Copy it and send it yourself, or send it by email. You will not see this link again.</>
+        : <>Works once, until {until(expires)}. Send it yourself: OpenOptimize does not send email. You will not see this link again.</>}</p>
     </div>
   )
 }
@@ -42,10 +64,10 @@ function RolePicker({ value, onChange, disabled }: { value: Role; onChange: (r: 
   )
 }
 
-function InviteDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenChange: (o: boolean) => void; onMade: () => void }) {
+function InviteDialog({ open, onOpenChange, onMade, canEmail }: { open: boolean; onOpenChange: (o: boolean) => void; onMade: () => void; canEmail: boolean }) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('member')
-  const [made, setMade] = useState<MadeLink | null>(null)
+  const [made, setMade] = useState<MadeInvite | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -58,7 +80,7 @@ function InviteDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenCha
     setBusy(true)
     setError('')
     try {
-      setMade(await api.post<MadeLink>('/invites', { email, role }))
+      setMade(await api.post<MadeInvite>('/invites', { email, role }))
       onMade()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
@@ -75,7 +97,8 @@ function InviteDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenCha
         </DialogHeader>
         {made ? (
           <>
-            <OneTimeLink url={`${window.location.origin}/invite/${made.token}`} expires={made.expires} what="Invite link" />
+            <OneTimeLink url={`${window.location.origin}/invite/${made.token}`} expires={made.expires} what="Invite link"
+              email={canEmail ? () => api.post<{ to: string }>(`/invites/${made.invite.id}/email`, { token: made.token }) : undefined} />
             <button type="button" className="btn ml-auto" onClick={() => reset(false)}>Done</button>
           </>
         ) : (
@@ -97,7 +120,7 @@ function InviteDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenCha
   )
 }
 
-function ResetDialog({ person, onClose }: { person: Person | null; onClose: () => void }) {
+function ResetDialog({ person, onClose, canEmail }: { person: Person | null; onClose: () => void; canEmail: boolean }) {
   const [made, setMade] = useState<MadeLink | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -120,7 +143,8 @@ function ResetDialog({ person, onClose }: { person: Person | null; onClose: () =
           <DialogTitle className="text-[16px] font-semibold">Reset {person?.name || person?.email}'s password</DialogTitle>
           <DialogDescription className="text-[13.5px]">Make a link that lets them set a new password. Their current password keeps working until they use it.</DialogDescription>
         </DialogHeader>
-        {made ? <OneTimeLink url={`${window.location.origin}/reset/${made.token}`} expires={made.expires} what="Reset link" />
+        {made && person ? <OneTimeLink url={`${window.location.origin}/reset/${made.token}`} expires={made.expires} what="Reset link"
+          email={canEmail ? () => api.post<{ to: string }>(`/people/${person.id}/reset-link/email`, { token: made.token }) : undefined} />
           : <button type="button" disabled={busy} className={`ml-auto ${primary}`} onClick={() => void make()}>Make reset link</button>}
         {error && <Notice tone="over">{error}</Notice>}
       </DialogContent>
@@ -208,8 +232,8 @@ export function People() {
         )}
         {!loading && !data && !error && <p className="px-6 py-16 text-center text-muted-foreground">Loading…</p>}
       </div>
-      {manage && <InviteDialog open={inviting} onOpenChange={setInviting} onMade={() => void reload()} />}
-      {manage && <ResetDialog person={resetting} onClose={() => setResetting(null)} />}
+      {manage && <InviteDialog open={inviting} onOpenChange={setInviting} onMade={() => void reload()} canEmail={data?.can_email ?? false} />}
+      {manage && <ResetDialog person={resetting} onClose={() => setResetting(null)} canEmail={data?.can_email ?? false} />}
     </div>
   )
 }
