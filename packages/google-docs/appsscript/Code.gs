@@ -32,6 +32,28 @@ function clearLinkedBriefUrl() {
   PropertiesService.getUserProperties().deleteProperty('oo.brief.' + doc.getId());
 }
 
+function rememberDraftRevision(docId, url, revision, afterSave) {
+  if (DocumentApp.getActiveDocument().getId() !== docId) {
+    throw new Error('The active Google Doc changed.');
+  }
+  // Keep the revision when a writer disconnects, without retaining the old share token.
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, url);
+  var key = 'oo.revision.' + docId + '.' + Utilities.base64EncodeWebSafe(digest);
+  var properties = PropertiesService.getUserProperties();
+  var lock = LockService.getUserLock();
+  lock.waitLock(5000);
+  try {
+    var stored = properties.getProperty(key);
+    if (stored === null || (afterSave && revision > Number(stored))) {
+      properties.setProperty(key, String(revision));
+      return revision;
+    }
+    return Number(stored);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function insertHeading(level, text) {
   if (level !== 2 && level !== 3) {
     throw new Error('Heading level must be 2 or 3');
