@@ -31,7 +31,8 @@ The full list is in the [changelog](CHANGELOG.md).
 - A score for AI search.
 - Keyword research, Search Console and rank tracking.
 - Pages in languages other than English.
-- Email of any kind. Invites and password resets are links you send yourself.
+- Email beyond invite and reset links, which can be emailed if you add mail
+  settings.
 - Single sign-on, and https without a reverse proxy of your own.
 
 These are planned in the
@@ -54,7 +55,8 @@ that owns the install. Then choose **New brief**, enter a keyword and wait a
 couple of minutes while the ranking pages are read.
 
 To add colleagues, open **People** and choose **Invite**: you get a link to
-send them (OpenOptimize sends no email). If the only owner forgets their
+send them, or email it if you have added mail settings (see
+[People and accounts](docs/guide/people.md)). If the only owner forgets their
 password, make a reset link from the server:
 
 ```bash
