@@ -50,9 +50,11 @@ export type BriefPage = {
   stats: { briefs: number; at_target: number; with_writer: number; average_score: number | null }
 }
 
-export type DraftState = { doc: JSONContent; revision: number; score: number | null; words: number; scorer: string; updated: string }
+export type DraftState = { doc: JSONContent; seo_title: string; description: string; revision: number; score: number | null; words: number; scorer: string; updated: string }
+/** What a save sends: the draft and the SEO title and meta description written beside it. */
+export type DraftBody = { doc: JSONContent; seo_title: string; description: string }
 export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number }
-export type Saved = Omit<DraftState, 'doc'>
+export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description'>
 
 export type ShareLink = {
   id: string

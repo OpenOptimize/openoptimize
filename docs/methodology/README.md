@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.5.2`.
+`backend/engine`, in Python. Builder version `0.6.0`.
 
 ### 1. Find the pages
 
@@ -63,7 +63,8 @@ Terms are then chosen across every page read (steps 3 to 6), so a term's
 share of pages is its share of all of them. The main keyword's own pages
 alone set the word range, the typical length that ranges are scaled to, and
 the structure checks, so the brief stays a brief for the main keyword. The
-keyword checks (title, opening) look for the main keyword only.
+keyword checks (title, opening, SEO title, meta description) look for the main
+keyword only.
 
 **Choosing the pages yourself.** With "Choose pages" switched on, the build
 stops after the searches and lists each keyword's results, with the ones
@@ -254,7 +255,8 @@ grows; a moving target is hard to write against.
 
 ### 7. Structure checks
 
-Up to six checks, each derived from the main keyword's pages:
+Up to ten checks, each derived from the main keyword's pages. Six are on the
+draft:
 
 - the keyword's content words appear in the title;
 - and in the first 100 words;
@@ -262,6 +264,14 @@ Up to six checks, each derived from the main keyword's pages:
 - at least as many brief terms in subheadings as the first quartile;
 - the number of paragraphs is in range;
 - the number of images is in range.
+
+Four are on the SEO title and meta description the writer enters beside the
+draft:
+
+- the keyword's content words appear in the SEO title;
+- the SEO title's length in characters is in range;
+- the keyword's content words appear in the meta description;
+- the meta description's length is in range.
 
 The three ranges are set the same way as a term's range (step 6): the bottom
 is the first quartile of the pages and the top is the second-highest page.
@@ -281,16 +291,39 @@ A range whose top is nought is left out: when the ranking pages have no images
 to speak of, a brief does not check images. A range that starts at nought
 reads "up to" its top, and only going over fails it.
 
-The title check counts as much as the other checks together, so it is half of
-the structure part. Every other check counts 1. At the default split that is
-5 points for the title and 1 point for each of the other five.
+The two length ranges come from the titles and descriptions the search
+results showed for the main keyword's pages that were read, by the same rule:
+first quartile to second-highest. The scorer measures them, as it measures the
+draft's fields: outer space dropped, a run of space counted once, each
+character once. With fewer than three to go by, as in a brief read from
+addresses, the ranges are the general guides of 30 to 60 characters for a
+title and 120 to 160 for a description. The fields are not the draft's text:
+no term is counted in them, and an empty field fails its checks rather than
+borrowing the draft's title.
+
+A check's weight is the points it is worth at the default split:
+
+| Check | Points |
+| --- | --- |
+| Keyword in the title | 5 |
+| The other checks on the draft | 5 shared: 1 each, or 1.25 each without an image check |
+| Keyword in the SEO title | 6 |
+| SEO title length | 3 |
+| Keyword in the meta description | 3 |
+| Meta description length | 3 |
+
+So the draft's own checks are worth 10 points and the SEO title and meta
+description 15 ([decision 0029](../decisions/0029-seo-title-and-description.md)).
 
 Each check says its target and where the draft stands, for example
 "Paragraphs: 18 to 41 (this draft has 12)".
 
-A brief built before 0.5.0 has four checks (title at three times the others,
-opening, a least number of subheadings, terms in subheadings). It keeps them
-and scores exactly as it did.
+A brief built before 0.6.0 has no checks on the SEO title or description, and
+the 70/20/10 split. Its title counts as much as its other checks together, and
+each other check 1. A brief built before 0.5.0 has four checks (title at three
+times the others, opening, a least number of subheadings, terms in
+subheadings). Each keeps what it was built with and scores exactly as it did,
+whatever is in the fields.
 
 Word count is reported as a range and a median. **It carries no weight.**
 Google says it has no preferred word count, and length targets reward padding.
@@ -309,7 +342,7 @@ wrote them, so the odd one that is not about the topic comes through. See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.3.2`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.4.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -371,22 +404,24 @@ range starting at 7, one use earns 43 per cent, three earn 77 per cent.
 coverage  = Σ weight × credit  / Σ weight
 usage     = Σ weight × inRange / Σ weight
 structure = Σ check weight for passed checks / Σ check weight
-score     = round(100 × (0.70 × coverage + 0.20 × usage + 0.10 × structure))
+score     = round(100 × (0.60 × coverage + 0.15 × usage + 0.25 × structure))
 ```
 
 A check passes or fails; there is no part credit. A range check passes when
 `min <= count <= max`, where `count` is the draft's number of subheadings,
-paragraphs or images. Each check is worth
+paragraphs or images, or the length of the SEO title or meta description.
+Each check is worth
 
 ```
-points = 100 × 0.10 × check weight / Σ check weight
+points = 100 × 0.25 × check weight / Σ check weight
 ```
 
-so with the six checks of a new brief (title 5, the rest 1 each) the title is
-worth 5 points and each other check 1. A brief lists its own checks and
-weights, and the scorer scores whatever the brief lists.
+and a new brief's weights add up to 25, so each weight is its points. A brief
+lists its own checks and weights, and the scorer scores whatever the brief
+lists.
 
-The 70/20/10 split is a default and is stored in each brief. Going over a
+The 60/15/25 split is a default and is stored in each brief. Briefs built
+before 0.6.0 keep 70/20/10. Going over a
 range costs half of that term's usage share and nothing else: a warning, not
 a punishment.
 
@@ -406,9 +441,10 @@ list sorted by gain.
 | Corpus | The top 10 to 30 results | Same: the first ten readable results |
 | Term importance | Agreement across pages | Same, plus specificity against general English |
 | Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalised: robust to one outlier |
-| Score family | Either range-matching or capped coverage | Mostly capped coverage (70), some range-matching (20) |
+| Score family | Either range-matching or capped coverage | Mostly capped coverage (60), some range-matching (15) |
 | Word count | Often scored | Shown, never scored |
-| Headings, paragraphs, images | Benchmarks, a minor score input | Each a pass or fail range inside the structure tenth, about a point apiece |
+| Headings, paragraphs, images | Benchmarks, a minor score input | Each a pass or fail range inside the structure part, about a point apiece |
+| Title and meta description | Often checked with the headings; where a weight is disclosed, placement is about 15% | The keyword and the length of each, 15 points |
 | Formula | Secret, with two exceptions | Published here and in the explorer |
 | Determinism | Not stated; some use model calls | Guaranteed |
 | Competitor selection | Often auto-picks the best-scoring pages | Reads in rank order; picking by score is circular |
@@ -445,7 +481,8 @@ research or the first real briefs disagreed with it, the method changed:
    determinism, and evaluations find simple statistics a strong baseline for
    term extraction ([Hasan and Ng 2010](literature.md#4-keyphrase-extraction)).
 7. **Kept from the note:** equal weighting of competitors, zero weight for
-   word count, the 70/20/10 split, a pinned and versioned brief, one scorer
+   word count, the 70/20/10 split (until builder 0.6.0, which moved to
+   60/15/25 to score the SEO title and meta description), a pinned and versioned brief, one scorer
    shared by browser and server, and the claim boundary: coverage, not rank.
 
 ## Versions

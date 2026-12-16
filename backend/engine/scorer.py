@@ -51,9 +51,17 @@ def shapes(docs: list[list[dict]]) -> list[dict[str, int]]:
     return call({"op": "shape", "docs": docs})
 
 
+def chars(texts: list[str]) -> list[int]:
+    """The length of each title or description, as the scorer counts the draft's."""
+    return call({"op": "chars", "texts": texts})
+
+
 def score_blocks(brief: dict, blocks: list[dict]) -> dict:
     return call({"op": "score", "brief": brief, "blocks": blocks})
 
 
-def score_doc(brief: dict, doc: dict) -> dict:
-    return call({"op": "score", "brief": brief, "doc": doc})
+def score_doc(brief: dict, doc: dict, title: str = "", description: str = "") -> dict:
+    """Score a draft and its SEO title and meta description."""
+    return call(
+        {"op": "score", "brief": brief, "doc": doc, "meta": {"title": title, "description": description}}
+    )

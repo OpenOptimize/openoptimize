@@ -34,7 +34,7 @@ from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
 from . import jobs, uploads
-from .models import Brief, Draft, ShareLink
+from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, ShareLink
 
 api = NinjaAPI(title="OpenOptimize", version="1.0.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
@@ -123,6 +123,8 @@ class BriefRow(Schema):
 
 class DraftOut(Schema):
     doc: dict
+    seo_title: str
+    description: str
     revision: int
     score: int | None
     words: int
@@ -173,6 +175,9 @@ class UploadOut(Schema):
 class DraftIn(Schema):
     doc: dict
     revision: int
+    # Left out, they stay as they are: a client that only edits the text keeps them.
+    seo_title: str | None = Field(default=None, max_length=SEO_TITLE_MAX)
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
 
 
 class SavedOut(Schema):
@@ -323,10 +328,14 @@ def _save_draft(brief: Brief, payload: DraftIn) -> Draft:
         if payload.revision != draft.revision:
             raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
         draft.doc = payload.doc
+        if payload.seo_title is not None:
+            draft.seo_title = payload.seo_title
+        if payload.description is not None:
+            draft.description = payload.description
         draft.revision += 1
         if brief.status == Brief.Status.READY and brief.data:
             try:
-                result = scorer.score_doc(brief.data, payload.doc)
+                result = scorer.score_doc(brief.data, payload.doc, draft.seo_title, draft.description)
             except scorer.ScorerError:
                 # Keep the words. The score stays as it was and is refreshed on the next save.
                 pass
