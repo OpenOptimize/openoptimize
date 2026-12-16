@@ -78,7 +78,7 @@ function useAutosave(initialRevision: number, save: (doc: JSONContent, revision:
   return { state, changed }
 }
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, crumb, actions, footer, pages, edit }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, crumb, actions, footer, pages, edit, startDraft }: {
   brief: Brief
   keyword: string
   target: number
@@ -90,12 +90,14 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
+  startDraft?: ReactNode
   /** Set for the brief's owner: lets them change which pages the brief reads. */
   pages?: PagesControl
   /** Set for the brief's owner: lets them leave terms out and add their own. */
   edit?: TermsControl
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
+  const initialDoc = useRef(draft.doc)
   const [panel, setPanel] = useState(true)
   // Under 1024px there is no room for the brief beside the page: it slides over it instead, and starts closed.
   const narrow = useNarrow(1024)
@@ -209,7 +211,10 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => setImageError(null)}>Dismiss</button>
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8"><Draft editor={editor} /></div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
+          {startDraft && doc === initialDoc.current && <div className="mb-4">{startDraft}</div>}
+          <Draft editor={editor} />
+        </div>
       </div>
 
       {shown && narrow && <div className="fixed inset-0 z-30 bg-black/50" onClick={closeDrawer} aria-hidden="true" />}

@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { expect, it, vi } from 'vitest'
+import { brief } from '../../packages/scorer/test/fixture'
+import { api, ApiError } from '../src/lib/api'
+import type { BriefFull } from '../src/lib/types'
+import { BriefEditor } from '../src/screens/BriefEditor'
+
+vi.mock('../src/score/useScore', async (load) => ({
+  ...await load<typeof import('../src/score/useScore')>(),
+  useScore: () => null,
+}))
+
+it('imports a page into a new draft, saves its structure and opens it in the editor', async () => {
+  const updated = brief.fetchedAt
+  const sample: BriefFull = {
+    id: 'sample', keyword: brief.keyword, title: '', country: 'AU', language: 'en', device: 'desktop',
+    status: 'ready', progress: '', error: '', target: 70, score: null, words: 0, shared_with: null,
+    created: updated, updated, data: brief, also: [], found: [], pages: [], terms_added: [], max_upload_bytes: 0,
+    draft: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0, score: null, words: 0, scorer: '', updated },
+  }
+  const get = vi.spyOn(api, 'get').mockResolvedValue(sample)
+  const post = vi.spyOn(api, 'post')
+    .mockRejectedValueOnce(new ApiError(422, 'We couldn’t read that page.'))
+    .mockResolvedValueOnce({
+      html: '<h1>Refreshing a sourdough starter</h1><h2>How to feed it</h2>'
+        + '<p>Open the <a href="https://article.example/guide">guide</a>.</p><ul><li>Flour</li></ul>'
+        + '<table><tr><th>Ingredient</th></tr><tr><td>Flour</td></tr></table>'
+        + '<img src="https://article.example/starter.jpg" alt="A jar of sourdough starter">',
+    })
+  const save = vi.spyOn(api, 'put').mockResolvedValue({ revision: 1, score: 12, words: 19, scorer: 'test', updated })
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  try {
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={['/briefs/sample']}>
+        <Routes><Route path="/briefs/:id" element={<BriefEditor />} /></Routes>
+      </MemoryRouter>,
+    ))
+    const trigger = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Import from URL')
+    expect(trigger, host.textContent ?? '').toBeDefined()
+    await act(async () => trigger?.click())
+    const dialog = document.querySelector('[role="dialog"]')
+    const input = dialog!.querySelector('input')!
+    const url = 'https://article.example/starter'
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, url)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const submit = () => dialog!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await act(async () => submit())
+    expect(dialog!.querySelector('[role="alert"]')?.textContent).toBe('We couldn’t read that page.')
+    expect(save).not.toHaveBeenCalled()
+
+    await act(async () => submit())
+    expect(post).toHaveBeenLastCalledWith('/briefs/sample/draft/import', { url })
+    expect(save).toHaveBeenCalledWith('/briefs/sample/draft', expect.objectContaining({
+      revision: 0,
+      doc: expect.objectContaining({
+        type: 'doc',
+        content: ['heading', 'heading', 'paragraph', 'bulletList', 'table', 'image']
+          .map((type) => expect.objectContaining({ type })),
+      }),
+    }))
+    const draft = host.querySelector('.tiptap')
+    expect(draft?.querySelector('h1')?.textContent).toBe('Refreshing a sourdough starter')
+    expect(draft?.querySelector('a')?.getAttribute('href')).toBe('https://article.example/guide')
+    expect(draft?.querySelector('img')?.getAttribute('src')).toBe('https://article.example/starter.jpg')
+    expect(host.textContent).not.toContain('Import from URL')
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    get.mockRestore()
+    post.mockRestore()
+    save.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})

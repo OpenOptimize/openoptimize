@@ -11,6 +11,8 @@ If the same draft is changed somewhere else, your copy turns read only and a
 bar offers **Reload the latest**.
 
 The score on the right updates as you type, so you see each change at once.
+From an empty draft, choose **Import from URL** to
+[score an existing page](paste-and-export.md#import-a-published-page).
 
 ## Formatting
 

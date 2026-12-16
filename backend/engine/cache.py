@@ -7,6 +7,7 @@ import json
 import os
 import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 
@@ -33,9 +34,11 @@ def get(kind: str, key: str) -> Any | None:
 
 def put(kind: str, key: str, value: Any) -> None:
     path = _path(kind, key)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"key": key, "saved": time.time(), "value": value}), "utf-8")
-    tmp.replace(path)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent) as tmp:
+        json.dump({"key": key, "saved": time.time(), "value": value}, tmp)
+        tmp.flush()
+        # A worker and a web request can write the same entry at the same time.
+        Path(tmp.name).replace(path)
 
 
 def record_spend(provider: str, usd: float, what: str, units: float = 1) -> None:

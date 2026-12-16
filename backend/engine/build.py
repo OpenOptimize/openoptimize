@@ -155,7 +155,7 @@ def read_pages(
         progress(f"Reading {src.domain}")
         src.fetched = True
         fetches += 1
-        got = fetch(src.url, usable=lambda html, u=src.url: extract(html, u).words >= MIN_WORDS)
+        got = fetch(src.url, usable=lambda html, _url, u=src.url: extract(html, u).words >= MIN_WORDS)
         if got.html is None:
             src.excluded = f"Could not be read ({got.error or 'unknown error'})"
             continue

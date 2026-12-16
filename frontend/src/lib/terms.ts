@@ -26,7 +26,9 @@ type Change = Partial<Pick<TermsState, 'brief' | 'status' | 'all' | 'focus' | 'i
 const empty: TermsState = { brief: null, status: [], all: false, focus: null, index: 0, uses: [], marks: DecorationSet.empty }
 export const termsKey = new PluginKey<TermsState>('terms')
 export const termsOf = (state: EditorState): TermsState => termsKey.getState(state) ?? empty
-export const setTerms = (tr: Transaction, change: Change) => tr.setMeta(termsKey, change)
+// Setting decorations must not make Tiptap append a paragraph and save a new draft.
+export const setTerms = (tr: Transaction, change: Change) =>
+  tr.setMeta(termsKey, change).setMeta('skipTrailingNode', true)
 
 // Typing moves the marks along with the text at once; the terms are looked for again after this pause.
 const LOOK_AGAIN_AFTER = 150

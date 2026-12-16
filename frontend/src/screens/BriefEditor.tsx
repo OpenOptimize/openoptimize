@@ -2,14 +2,16 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
+import { ImportPageDialog } from '@/components/ImportPageDialog'
 import { ChoosePages } from '@/screens/ChoosePages'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
+import { draftExtensions } from '@/lib/draft-schema'
 import { Centered } from '@/lib/session'
 import type { BriefFull, Saved } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
-import type { JSONContent } from '@tiptap/react'
+import { generateJSON, type JSONContent } from '@tiptap/react'
 
 function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (target: number) => void; onDelete: () => void }) {
   const [confirm, setConfirm] = useState(false)
@@ -38,6 +40,7 @@ export function BriefEditor() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const [waiting, setWaiting] = useState(true)
+  const [imported, setImported] = useState(0)
   const { data: brief, error, set } = useLoad(async () => {
     const b = await api.get<BriefFull>(`/briefs/${id}`)
     setWaiting(b.status === 'queued' || b.status === 'building')
@@ -66,15 +69,27 @@ export function BriefEditor() {
     )
   }
 
+  const importPage = async (url: string) => {
+    const { html } = await api.post<{ html: string }>(`/briefs/${id}/draft/import`, { url })
+    const doc = generateJSON(html, draftExtensions())
+    const saved = await save(doc, brief.draft.revision)
+    set({ ...brief, draft: { ...saved, doc } })
+    setImported(saved.revision)
+  }
+  const blank = (brief.draft.doc.content ?? []).every(
+    (node) => (node.type === 'heading' || node.type === 'paragraph') && !node.content?.length,
+  )
+
   return (
     <Workbench
-      key={brief.id}
+      key={`${brief.id}:${imported}`}
       brief={brief.data}
       keyword={brief.keyword}
       target={brief.target}
       draft={brief.draft}
       canEdit
       save={save}
+      startDraft={blank ? <ImportPageDialog onImport={importPage} /> : undefined}
       upload={upload}
       pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
       edit={{

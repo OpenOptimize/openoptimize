@@ -55,6 +55,7 @@ BODIES = {
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
     ("POST", "/api/briefs/{brief_id}/pages"): {"urls": []},
     ("PUT", "/api/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},
+    ("POST", "/api/briefs/{brief_id}/draft/import"): {"url": "https://outside.example/"},
     ("POST", "/api/briefs/{brief_id}/links"): {},
     ("PATCH", "/api/people/{user_id}"): {"role": "member"},
 }
@@ -187,7 +188,8 @@ def test_a_page_is_fetched_from_the_address_that_was_checked(monkeypatch):
     monkeypatch.setattr(
         fetch.httpx, "Client", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs)
     )
-    assert fetch._direct("https://user:secret@rebind.example:8443/page?x=1") == "<p>hello</p>"
+    html, _ = fetch._direct("https://user:secret@rebind.example:8443/page?x=1")
+    assert html == "<p>hello</p>"
     assert lookups == ["rebind.example"]
     assert seen == [("https://93.184.216.34:8443/page?x=1", "rebind.example:8443", "rebind.example")]
 

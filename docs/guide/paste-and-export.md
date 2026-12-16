@@ -1,7 +1,21 @@
 ---
 title: Paste and export
-description: Bring a draft in from a word processor and take it out as rich text, Markdown, HTML or Word.
+description: Import a published page, paste from a word processor, or take a draft out as rich text, Markdown, HTML or Word.
 ---
+
+## Import a published page
+
+Open a ready brief with an empty draft and choose **Import from URL**. Paste the
+full address of the public page and choose **Import page**. OpenOptimize
+brings in the main content, keeps headings, lists, tables, links and pictures,
+and scores the saved draft against the brief.
+
+To score a page against a brief that already has a draft, [duplicate the
+brief](manage-briefs.md#duplicate) and import into the copy.
+
+The draft is an editable copy. Pictures load from their original addresses.
+If the page cannot be read, check that it opens without signing in. You can
+also copy its content and paste it into the draft.
 
 ## Paste in
 
