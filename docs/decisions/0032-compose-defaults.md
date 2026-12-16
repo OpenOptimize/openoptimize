@@ -1,4 +1,4 @@
-# 0032: Compose defaults to the latest published image and localhost
+# 0032: Compose defaults to the latest published image; new installs listen on localhost
 
 **Status:** accepted (2026-12-16)
 
@@ -33,9 +33,13 @@ the network before a tunnel or reverse proxy was put in front.
   `build: .` on both `web` and `worker` means `docker compose up` pulls when
   the image is absent, while `docker compose up --build` still builds from the
   local checkout without pulling from ghcr.io first.
-- **Bind the web port to `127.0.0.1` by default, with `OPENOPTIMIZE_BIND` to
-  open it.** `compose.yaml` publishes
-  `${OPENOPTIMIZE_BIND:-127.0.0.1}:${OPENOPTIMIZE_PORT:-8000}:8000`. Local
+- **New installs bind the web port to `127.0.0.1`; existing installs keep
+  theirs.** `compose.yaml` publishes
+  `${OPENOPTIMIZE_BIND:+${OPENOPTIMIZE_BIND}:}${OPENOPTIMIZE_PORT:-8000}:8000`,
+  and `.env.example` sets `OPENOPTIMIZE_BIND=127.0.0.1`. A new install copies
+  that line; an install whose `.env` predates it keeps listening on every
+  interface, as in 1.0, so nobody's proxy breaks on upgrade and the change
+  does not need a major version. Local
   browser access (`http://localhost:8000`), a reverse proxy on the same host
   (`http://127.0.0.1:8000`), and the `tunnel` profile (`cloudflared` connecting
   to `http://web:8000` over Docker's internal network) all keep working without
@@ -53,8 +57,8 @@ the network before a tunnel or reverse proxy was put in front.
 - Contributors testing local changes in Docker pass `--build`
   (`docker compose up --build`, optionally with `OPENOPTIMIZE_VERSION=dev` so a
   local build does not overwrite the local `latest` tag).
-- A fresh install is not reachable from other machines on the network by
-  default, protecting first-owner setup until a tunnel, reverse proxy or
+- A fresh install made from `.env.example` is not reachable from other machines
+  on the network, protecting first-owner setup until a tunnel, reverse proxy or
   explicit `OPENOPTIMIZE_BIND` is set.
 - Updates the unset `OPENOPTIMIZE_VERSION` default in
   [decision 0015](0015-publishing-the-image.md).

@@ -26,8 +26,8 @@ The first start pulls the latest published image from
 `http://localhost:8000`. Your briefs live in a Docker volume and survive
 restarts.
 
-By default the web port listens on `127.0.0.1` only, so other machines on your
-network cannot reach it. To use another port, set `OPENOPTIMIZE_PORT` in
+The `.env` you copied sets `OPENOPTIMIZE_BIND=127.0.0.1`, so the web port
+listens on this machine only and other machines on your network cannot reach it. To use another port, set `OPENOPTIMIZE_PORT` in
 `.env`. To listen on another network interface, set `OPENOPTIMIZE_BIND=0.0.0.0`
 (or a specific address, or `::` for IPv6 as well) in `.env`, and add the address
 people use to `DJANGO_ALLOWED_HOSTS`. To pin a specific release instead of

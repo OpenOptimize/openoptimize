@@ -30,7 +30,7 @@ services:
     environment:
       DATABASE_URL: postgres://openoptimize:openoptimize@db:5432/openoptimize
     ports:
-      - "${OPENOPTIMIZE_BIND:-127.0.0.1}:${OPENOPTIMIZE_PORT:-8000}:8000"
+      - "${OPENOPTIMIZE_BIND:+${OPENOPTIMIZE_BIND}:}${OPENOPTIMIZE_PORT:-8000}:8000"
     volumes:
       - data:/data
     depends_on:

@@ -28,13 +28,13 @@ Builder 0.6.0, scorer 0.4.0.
 
 ### Running it
 
-- **Check this before upgrading.** The web port is now published on
-  `127.0.0.1` only, so a fresh install can't be reached from other machines.
-  If you reach OpenOptimize from another machine, or through a reverse proxy
-  running in its own container (one that proxies to `172.17.0.1:8000` or
-  `host.docker.internal:8000`), set `OPENOPTIMIZE_BIND=0.0.0.0` in `.env` before
-  you upgrade, and add the address people use to `DJANGO_ALLOWED_HOSTS`.
-  Otherwise the proxy returns 502 after the upgrade.
+- New installs listen on this machine only: `.env.example` now sets
+  `OPENOPTIMIZE_BIND=127.0.0.1`, so a fresh install can't be reached from other
+  machines until you put a tunnel or reverse proxy in front. An existing install
+  whose `.env` has no `OPENOPTIMIZE_BIND` keeps listening as before. To close
+  yours, add `OPENOPTIMIZE_BIND=127.0.0.1` to `.env`; leave it out if people
+  reach the app from another machine or through a reverse proxy in its own
+  container.
 - With `OPENOPTIMIZE_VERSION` unset, `compose.yaml` now uses the `latest`
   published release instead of a local `dev` image. A plain
   `docker compose up` keeps whichever `latest` it already has; run

@@ -63,8 +63,9 @@ docker compose exec web python manage.py reset_link you@example.com
 
 The first `docker compose up` pulls the latest published release from
 `ghcr.io/openoptimize/openoptimize`. Your briefs live in a Docker volume and
-survive restarts. The app listens on `127.0.0.1` only by default so it is not
-exposed to other machines on your network. To use another port, set
+survive restarts. The `.env` you copied sets `OPENOPTIMIZE_BIND=127.0.0.1`, so
+the app listens on this machine only and is not exposed to other machines on
+your network. To use another port, set
 `OPENOPTIMIZE_PORT` in `.env`; to listen on another interface (for example on a
 LAN), set `OPENOPTIMIZE_BIND=0.0.0.0` (or the interface address, or `::` for
 IPv6 as well) in `.env`, and add the address people use to
@@ -195,7 +196,7 @@ full walkthrough.
   proxy — and set `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
   `OPENOPTIMIZE_SECURE_COOKIES` and `OPENOPTIMIZE_TRUSTED_PROXIES` as
   `.env.example` describes.
-- The web port is bound to `127.0.0.1` by default, so a fresh install is not
+- `.env.example` binds the web port to `127.0.0.1`, so a fresh install is not
   reachable from other machines until you put a tunnel or reverse proxy in
   front, or set `OPENOPTIMIZE_BIND`.
 - The database is not published outside Docker. If you change that, change

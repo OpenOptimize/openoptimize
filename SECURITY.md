@@ -52,7 +52,7 @@ otherwise.
   `python manage.py reset_link <email>`. The reasoning is in
   [`docs/decisions/0020`](docs/decisions/0020-people-and-accounts.md).
 
-- `compose.yaml` binds the web port to `127.0.0.1` by default, keeping a fresh
+- `.env.example` binds the web port to `127.0.0.1`, keeping a fresh
   install off the network until you put a Cloudflare Tunnel or reverse proxy in
   front (or explicitly set `OPENOPTIMIZE_BIND` in `.env`).
 - Every response carries a content security policy: scripts load from the
