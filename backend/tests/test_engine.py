@@ -1029,6 +1029,47 @@ def test_the_keyword_is_not_kept_twice_under_another_spelling():
         assert chosen[0].keyword, [c.term for c in chosen]
 
 
+@pytest.fixture
+def mixed_installation_pages(monkeypatch):
+    bodies = ["Hot Water System Installation is expensive."] + [
+        "Hot Water Systems Installation is expensive."
+    ] * 3
+    by_url = dict(zip(URLS, pages_from(bodies), strict=True))
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
+    return bodies
+
+
+def test_keyword_with_mixed_spellings_earns_credit_once(mixed_installation_pages):
+    keyword = "hot water system installation"
+    brief = build_mod.build(keyword, urls=URLS)
+    draft = [{"type": "p", "text": keyword}]
+    counts, _ = scorer.count(brief["terms"], [draft])
+    matched = [t["term"] for t, count in zip(brief["terms"], counts[0], strict=True) if count]
+    assert matched == [keyword]
+    assert brief["terms"][0]["usedBy"] == 4
+    assert brief["terms"][0]["signals"]["prevalence"] == 1.0
+
+
+def test_adding_an_equivalent_long_keyword_keeps_one_essential_term(mixed_installation_pages):
+    keyword = "hot water system installation cost"
+    plain = build_mod.build(keyword, urls=URLS)
+    brief = build_mod.build(keyword, urls=URLS, add=["hot water system installation costs"])
+    equivalent = [t for t in brief["terms"] if t["term"] in {keyword, "hot water system installation costs"}]
+    assert [t["term"] for t in equivalent] == [keyword]
+    assert equivalent[0]["added"] and equivalent[0]["tier"] == "essential"
+    draft = [{"type": "p", "text": "hot water system installation"}]
+    assert scorer.score_blocks(brief, draft)["score"] == scorer.score_blocks(plain, draft)["score"]
+
+
+def test_longest_keyword_part_combines_evidence_across_spellings(mixed_installation_pages):
+    chosen = _choose(mixed_installation_pages, "hot water system installation cost")
+    parts = [c.term for c in chosen if c.keyword_part]
+    assert parts == ["hot water system installation"]
+
+
 def test_the_longest_part_of_a_long_keyword_needs_three_pages():
     bodies = [
         "Hot water system installation is quick. The hot water system sits outside.",

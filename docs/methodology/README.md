@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.7.0`.
+`backend/engine`, in Python. Builder version `0.7.1`.
 
 ### 1. Find the pages
 
@@ -256,14 +256,15 @@ installation". Since such a keyword is never a candidate, its prevalence and
 headings signals come from the scorer's count of it on the pages, like its
 uses.
 
-Both are found under any spelling the scorer counts as the same, so a keyword
-the pages only use in the plural, or with a hyphen, still takes their
-evidence ("hot water system installations" for "hot water system
-installation"). The scorer says which spellings those are, so the keyword is
-never kept twice, as "computer repairs" and "computer repair", for the same
-uses. One term can be the keyword's part and an "also cover" keyword at once;
-it keeps both marks. Before `0.7.0` the keyword was a term only when it passed
-the same tests as any other phrase.
+Both are found under any spelling the scorer counts as the same. Since
+builder `0.7.1`, the three-page minimum for a long keyword's part counts pages
+across equivalent spellings, such as "hot water system installation" and
+"hot water systems installation". The final list combines terms that share a
+scorer key, including requested phrases with no candidate on the pages. It
+keeps the first name, the variants and any keyword or added status. The
+scorer's counts supply the prevalence and headings signals for a combined
+term. Before `0.7.0` the keyword was a term only when it passed the same
+tests as any other phrase.
 
 The top 60 can leave out a term that passes every test. "continuous flow"
 was on five of ten pages for "hot water system installation cost" and was

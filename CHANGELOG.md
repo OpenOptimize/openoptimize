@@ -14,7 +14,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-Builder 0.7.0, scorer 0.4.0.
+Builder 0.7.1, scorer 0.4.0.
 
 ### Writing
 
@@ -34,8 +34,9 @@ Builder 0.7.0, scorer 0.4.0.
 
 - The keyword is always an essential term, from once upwards, even when few
   pages use it word for word. A keyword over four words also keeps its
-  longest part that three or more pages use. Either is found in any spelling
-  the scorer counts as the same, and is never listed twice.
+  longest part that three or more pages use across equivalent spellings.
+- Equivalent terms earn credit once per use, including terms that were added
+  by hand. The combined term keeps its added status and keyword tier.
 - Names that end in an "-ing" word ("floor sanding", "pipe relining") and
   names that open with an "-ing" or "-ed" describing word ("existing pipe",
   "damaged old pipes") are now found, where the tagger had read those words as
