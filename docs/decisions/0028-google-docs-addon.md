@@ -59,6 +59,22 @@ writers to create an account.
   image tags, noting how many images remain in Google Docs. Revision conflicts
   (`409`) present explicit Reload and Overwrite choices.
 
+- **An acknowledged revision per Doc and link.** Each save carries the draft
+  revision it replaces, and the server refuses a stale one. The sidebar sends
+  the *acknowledged* revision: the last revision this Doc synced with this
+  link. `Code.gs` keeps it in `UserProperties` under the Doc ID and a hash of
+  the link, so it outlives closing the sidebar and holds no share token. Only
+  a save records it, including a save that returns after the sidebar closed or
+  changed link. When the brief's revision is ahead of it, someone saved in
+  OpenOptimize since, and the sidebar shows Reload and Overwrite instead of
+  syncing.
+
+  On a Doc's first connection to a link there is no acknowledged revision. If
+  the brief has no draft yet, the sidebar adopts the brief's revision and the
+  first Sync writes the Doc. If the draft has content, the sidebar treats it as
+  a conflict: Sync stays off until the writer chooses Overwrite, so a draft
+  written in the web editor is never replaced without asking.
+
 - **Self-contained sidebar build.** `packages/google-docs` compiles with Vite as
   a single-file IIFE bundle (`dist/sidebar.html`) alongside `dist/Code.gs` and
   `dist/appsscript.json`, using the Inset design tokens without bundling large
@@ -71,6 +87,8 @@ writers to create an account.
   `readDocument()` on a short interval while visible.
 - Self-hosters can paste the built `dist/` files into any document's Apps Script
   project (or push with `clasp`) immediately, pointing at their own install.
+  `Code.gs` and `sidebar.html` from the same release must be installed
+  together: a sidebar calls functions its own `Code.gs` provides.
 - Publishing the official add-on to the Google Workspace Marketplace still
   requires the maintainer's Google Cloud project, OAuth consent verification,
   privacy policy and demo video.

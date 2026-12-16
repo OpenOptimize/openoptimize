@@ -167,3 +167,13 @@ export function snapshotFingerprint(snapshot: DocSnapshot): string {
     imageCount: snapshot.imageCount,
   })
 }
+
+const EMPTY_BLOCKS = new Set(['doc', 'paragraph', 'heading', 'hardBreak'])
+
+/** Whether a saved draft has anything a writer would lose if it were replaced. */
+export function draftHasContent(node: TiptapNode | null | undefined): boolean {
+  if (!node) return false
+  if (node.type === 'text') return Boolean(node.text?.trim())
+  if (node.content?.length) return node.content.some(draftHasContent)
+  return !EMPTY_BLOCKS.has(node.type)
+}

@@ -61,7 +61,9 @@ function makeResponse(
   }
 }
 
-function makeHost(savedUrl: string | null = null): HostBridge {
+// Most tests start from a Doc that has synced with this link before. `firstConnection` starts
+// from one that never has, so nothing is acknowledged until its first save.
+function makeHost(savedUrl: string | null = null, { firstConnection = false } = {}): HostBridge {
   let storedUrl = savedUrl
   const revisions = new Map<string, number>()
   return {
@@ -77,10 +79,13 @@ function makeHost(savedUrl: string | null = null): HostBridge {
     }),
     rememberDraftRevision: async (docId, url, revision, afterSave) => {
       const key = `${docId}:${url}`
-      const acknowledged = revisions.get(key) ?? revision
-      const next = afterSave ? Math.max(acknowledged, revision) : acknowledged
-      revisions.set(key, next)
-      return next
+      const stored = revisions.get(key) ?? (firstConnection ? undefined : revision)
+      if (afterSave && (stored === undefined || revision > stored)) {
+        revisions.set(key, revision)
+        return revision
+      }
+      if (stored !== undefined) revisions.set(key, stored)
+      return stored ?? null
     },
   }
 }
@@ -907,5 +912,67 @@ describe('Google Docs sidebar request ordering', () => {
 
     await act(async () => newerDraft.resolve(serverBrief(makeResponse(true, 2))))
     expect(liveScore(container)).toBe(editedScore)
+  })
+})
+
+describe('Google Docs sidebar first connection', () => {
+  function emptyDraft(revision: number): SharedBriefResponse {
+    const response = makeResponse(true, revision)
+    return { ...response, draft: { ...response.draft, doc: { type: 'doc', content: [{ type: 'paragraph' }] }, words: 0 } }
+  }
+
+  it('does not replace a web draft the Doc has never synced with', async () => {
+    const putRevisions: number[] = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return serverBrief(makeResponse(true, 4, 'Written in the web editor'))
+      putRevisions.push((JSON.parse(String(init.body)) as { revision: number }).revision)
+      return savedDraft(5)
+    })
+    const host = makeHost(SHARE_URL, { firstConnection: true })
+    const first = await mountSidebar(host)
+
+    expect(first.container.textContent).toContain('OpenOptimize already has a draft')
+    expect(button(first.container, 'Sync to OpenOptimize').disabled).toBe(true)
+    await click(first.container, 'Sync to OpenOptimize')
+    expect(putRevisions).toEqual([])
+    first.unmount()
+
+    const reopened = await mountSidebar(host)
+    expect(reopened.container.textContent).toContain('OpenOptimize already has a draft')
+    await click(reopened.container, 'Overwrite with this Doc')
+    expect(putRevisions).toEqual([4])
+    expect(button(reopened.container, 'Sync to OpenOptimize').disabled).toBe(false)
+  })
+
+  it('connects straight away when the brief has no draft yet', async () => {
+    const put = vi.fn(() => savedDraft(2))
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? put() : serverBrief(emptyDraft(1)),
+    )
+    const { container } = await mountSidebar(makeHost(SHARE_URL, { firstConnection: true }))
+
+    expect(container.textContent).not.toContain('OpenOptimize already has a draft')
+    await click(container, 'Sync to OpenOptimize')
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(container.textContent).toContain('Synced')
+  })
+
+  it('remembers a save that returns after the sidebar was closed', async () => {
+    let revision = 1
+    const saving = deferredResponse()
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? saving.promise : serverBrief(makeResponse(true, revision)),
+    )
+    const host = makeHost(SHARE_URL)
+    const first = await mountSidebar(host)
+
+    await click(first.container, 'Sync to OpenOptimize')
+    first.unmount()
+    revision = 2
+    await act(async () => saving.resolve(savedDraft(2)))
+
+    const { container } = await mountSidebar(host)
+    expect(container.textContent).not.toContain('OpenOptimize has a newer draft')
+    expect(button(container, 'Sync to OpenOptimize').disabled).toBe(false)
   })
 })

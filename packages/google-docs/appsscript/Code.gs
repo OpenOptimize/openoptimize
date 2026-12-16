@@ -32,6 +32,9 @@ function clearLinkedBriefUrl() {
   PropertiesService.getUserProperties().deleteProperty('oo.brief.' + doc.getId());
 }
 
+// The acknowledged revision is the last draft revision this Doc saw from this link: the one it
+// last synced. A Doc that has never synced with the link has none, and this returns null, so the
+// sidebar can ask before replacing a draft written elsewhere. Only a save records one.
 function rememberDraftRevision(docId, url, revision, afterSave) {
   if (DocumentApp.getActiveDocument().getId() !== docId) {
     throw new Error('The active Google Doc changed.');
@@ -44,11 +47,11 @@ function rememberDraftRevision(docId, url, revision, afterSave) {
   lock.waitLock(5000);
   try {
     var stored = properties.getProperty(key);
-    if (stored === null || (afterSave && revision > Number(stored))) {
+    if (afterSave && (stored === null || revision > Number(stored))) {
       properties.setProperty(key, String(revision));
       return revision;
     }
-    return Number(stored);
+    return stored === null ? null : Number(stored);
   } finally {
     lock.releaseLock();
   }

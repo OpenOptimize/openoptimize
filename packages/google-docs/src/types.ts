@@ -96,5 +96,6 @@ export type HostBridge = {
   getLinkedBriefUrl: () => Promise<string | null>
   setLinkedBriefUrl: (url: string) => Promise<void>
   clearLinkedBriefUrl: () => Promise<void>
-  rememberDraftRevision: (docId: string, url: string, revision: number, afterSave: boolean) => Promise<number>
+  /** The revision this Doc last synced with this link, or null if it never has. */
+  rememberDraftRevision: (docId: string, url: string, revision: number, afterSave: boolean) => Promise<number | null>
 }

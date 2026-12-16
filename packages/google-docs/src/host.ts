@@ -30,7 +30,8 @@ function callAppsScript<T>(name: string, ...args: unknown[]): Promise<T> {
       })
     const fn = (call as unknown as Record<string, ((...fnArgs: unknown[]) => void) | undefined>)[name]
     if (typeof fn !== 'function') {
-      reject(new Error(`Missing Apps Script function: ${name}`))
+      // A sidebar.html newer than Code.gs calls functions the old Code.gs lacks.
+      reject(new Error(`Code.gs has no ${name}. Update Code.gs and sidebar.html from the same release.`))
       return
     }
     fn(...args)
@@ -117,7 +118,7 @@ export function createHostBridge(): HostBridge {
       setLinkedBriefUrl: (url) => callAppsScript<void>('setLinkedBriefUrl', url),
       clearLinkedBriefUrl: () => callAppsScript<void>('clearLinkedBriefUrl'),
       rememberDraftRevision: (docId, url, revision, afterSave) =>
-        callAppsScript<number>('rememberDraftRevision', docId, url, revision, afterSave),
+        callAppsScript<number | null>('rememberDraftRevision', docId, url, revision, afterSave),
     }
   }
 
@@ -139,10 +140,11 @@ export function createHostBridge(): HostBridge {
     rememberDraftRevision: async (docId, url, revision, afterSave) => {
       const key = `oo.gdocs.preview.revision.${docId}.${url}`
       const stored = window.localStorage.getItem(key)
-      const acknowledged = stored === null ? revision : Number(stored)
-      const next = afterSave ? Math.max(acknowledged, revision) : acknowledged
-      window.localStorage.setItem(key, String(next))
-      return next
+      if (afterSave && (stored === null || revision > Number(stored))) {
+        window.localStorage.setItem(key, String(revision))
+        return revision
+      }
+      return stored === null ? null : Number(stored)
     },
   }
 }
