@@ -1,6 +1,6 @@
 import type { DocElement, DocRun, DocSnapshot, TiptapMark, TiptapNode } from './types'
 
-function safeLink(href: string): boolean {
+export function safeLink(href: string): boolean {
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/[\u0000-\u0020]/g, ''))
   return !scheme || ['http', 'https', 'mailto', 'tel'].includes(scheme[1]!.toLowerCase())
 }
@@ -163,6 +163,7 @@ export function snapshotToDoc(
 export function snapshotFingerprint(snapshot: DocSnapshot): string {
   return JSON.stringify({
     docId: snapshot.docId,
+    articleTab: snapshot.articleTab ?? null,
     elements: snapshot.elements,
     imageCount: snapshot.imageCount,
   })

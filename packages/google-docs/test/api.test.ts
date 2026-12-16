@@ -31,20 +31,22 @@ describe('add-on API client', () => {
     await expect(fetchSharedBrief(link)).rejects.toThrow(/Could not reach briefs\.example\.com/)
   })
 
+  const noMeta = { title: '', description: '' }
+
   it('distinguishes 409 conflict and 403 view-only errors when syncing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 409 })))
     await expect(
-      syncSharedDraft(link, { type: 'doc', content: [{ type: 'paragraph' }] }, 2),
+      syncSharedDraft(link, { type: 'doc', content: [{ type: 'paragraph' }] }, 2, noMeta),
     ).rejects.toBeInstanceOf(AddonApiError)
 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 409 })))
     await expect(
-      syncSharedDraft(link, { type: 'doc', content: [{ type: 'paragraph' }] }, 2),
+      syncSharedDraft(link, { type: 'doc', content: [{ type: 'paragraph' }] }, 2, noMeta),
     ).rejects.toMatchObject({ status: 409 })
 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 403 })))
     await expect(
-      syncSharedDraft(link, { type: 'doc', content: [{ type: 'paragraph' }] }, 2),
+      syncSharedDraft(link, { type: 'doc', content: [{ type: 'paragraph' }] }, 2, noMeta),
     ).rejects.toMatchObject({ status: 403 })
   })
 })

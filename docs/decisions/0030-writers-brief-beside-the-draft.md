@@ -46,7 +46,8 @@ marks part of the draft as not scored.
 - Every new export or integration must read the draft only. The tests in
   `frontend/test/writer-brief.test.ts` and `backend/tests/test_writer_brief.py`
   check this for the current ones.
-- The Google Docs sidebar does not show the writer's brief yet, and still
-  scores whichever tab is open. That is part B of #138.
+- The Google Docs sidebar shows the writer's brief read only, above the
+  score. It scores the article tab, never a tab named "Brief" (decision 0028),
+  so a Doc can keep its own brief tab without it being scored or synced.
 - There are no comment-only links yet. When they come, they read the writer's
   brief like a view-only link.
