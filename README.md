@@ -63,36 +63,48 @@ password, make a reset link from the server:
 docker compose exec web python manage.py reset_link you@example.com
 ```
 
-The first `docker compose up` builds the image, which takes a few minutes.
-Your briefs live in a Docker volume and survive restarts. To use another
-port, set `OPENOPTIMIZE_PORT` in `.env`.
+The first `docker compose up` pulls the latest published release from
+`ghcr.io/openoptimize/openoptimize`. Your briefs live in a Docker volume and
+survive restarts. The `.env` you copied sets `OPENOPTIMIZE_BIND=127.0.0.1`, so
+the app listens on this machine only and is not exposed to other machines on
+your network. To use another port, set
+`OPENOPTIMIZE_PORT` in `.env`; to listen on another interface (for example on a
+LAN), set `OPENOPTIMIZE_BIND=0.0.0.0` (or the interface address, or `::` for
+IPv6 as well) in `.env`, and add the address people use to
+`DJANGO_ALLOWED_HOSTS`.
 
 ### Running a published image
 
 Each release publishes the image to `ghcr.io/openoptimize/openoptimize`, for
-amd64 and arm64, so an install can pull it instead of building it. Pick a
-version from the
+amd64 and arm64. With `OPENOPTIMIZE_VERSION` unset, `docker compose up` pulls
+and runs `latest` (the latest full release). To pin a specific version, pick
+one from the
 [releases page](https://github.com/OpenOptimize/openoptimize/releases) and set
-`OPENOPTIMIZE_VERSION` in `.env` to its number without the `v` (or to
-`latest`), then:
+`OPENOPTIMIZE_VERSION` in `.env` to its number without the `v` (for example
+`1.0.0`), then:
 
 ```bash
 docker compose pull
-docker compose up --no-build
+docker compose up -d --no-build
 ```
 
-You still need `compose.yaml` and `.env` from the repository.
+`--no-build` makes a mistyped version fail loudly instead of quietly building
+from your checkout. You still need `compose.yaml` and `.env` from the
+repository. To build from a local checkout instead of pulling, set
+`OPENOPTIMIZE_VERSION=dev` in `.env` and run `docker compose up --build`, so
+your build is never tagged `latest`.
 
 ### Upgrading
 
 1. Read the [changelog](CHANGELOG.md) for the version you are moving to.
 2. Back up the database (see below).
-3. Change `OPENOPTIMIZE_VERSION` in `.env` to the new version.
+3. If you pinned `OPENOPTIMIZE_VERSION` in `.env`, change it to the new version
+   (leaving it unset follows `latest`).
 4. Pull and restart:
 
 ```bash
 docker compose pull
-docker compose up --no-build -d
+docker compose up -d
 ```
 
 The app updates the database itself as it starts. Your briefs, drafts, images
@@ -170,7 +182,10 @@ certificates):
 keep starting OpenOptimize without `--profile tunnel` (`docker compose up -d`),
 proxy to `http://127.0.0.1:8000`, and set the four https settings above in
 `.env` (matching `OPENOPTIMIZE_TRUSTED_PROXIES` to the number of proxies in
-front).
+front). If your reverse proxy runs on another machine, or in its own container
+(proxying to `172.17.0.1:8000` or `host.docker.internal:8000`), set
+`OPENOPTIMIZE_BIND` in `.env` (for example `0.0.0.0` or the server's private
+address) so it can reach port 8000.
 
 See the [install guide](docs/guide/install.md#running-it-on-a-server) for the
 full walkthrough.
@@ -183,6 +198,9 @@ full walkthrough.
   proxy — and set `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
   `OPENOPTIMIZE_SECURE_COOKIES` and `OPENOPTIMIZE_TRUSTED_PROXIES` as
   `.env.example` describes.
+- `.env.example` binds the web port to `127.0.0.1`, so a fresh install is not
+  reachable from other machines until you put a tunnel or reverse proxy in
+  front, or set `OPENOPTIMIZE_BIND`.
 - The database is not published outside Docker. If you change that, change
   its password in `compose.yaml` first.
 - Read [SECURITY.md](SECURITY.md) for what the app protects and what it

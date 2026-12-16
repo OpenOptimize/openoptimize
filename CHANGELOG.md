@@ -78,11 +78,33 @@ once before its first Sync replaces a draft that has content.
 
 ### Running it
 
+- New installs listen on this machine only: `.env.example` now sets
+  `OPENOPTIMIZE_BIND=127.0.0.1`, so a fresh install can't be reached from other
+  machines until you put a tunnel or reverse proxy in front. An existing install
+  whose `.env` has no `OPENOPTIMIZE_BIND` keeps listening as before. To close
+  yours, add `OPENOPTIMIZE_BIND=127.0.0.1` to `.env`; leave it out if people
+  reach the app from another machine or through a reverse proxy in its own
+  container.
+- With `OPENOPTIMIZE_VERSION` unset, `compose.yaml` now uses the `latest`
+  published release instead of a local `dev` image. A plain
+  `docker compose up` keeps whichever `latest` it already has; run
+  `docker compose pull` to move to a newer release. If you build from a
+  checkout, set `OPENOPTIMIZE_VERSION=dev` in `.env` so your build is never
+  tagged `latest`.
+- An optional Cloudflare Tunnel service under the `tunnel` profile
+  (`docker compose --profile tunnel up -d`) serves OpenOptimize over https
+  without opening inbound ports. The install guide has an https walkthrough.
 - The Postgres, Node and Python base images now come from Amazon's public
   copy of Docker Hub's official images (`public.ecr.aws/docker/library/`).
   They are the same images. Docker Hub's anonymous download limit kept
   failing builds. Your next `docker compose pull` downloads Postgres once
   under the new address; your data is unchanged. See decision 0035.
+
+### Google Docs sidebar
+
+- A Google Docs add-on (`packages/google-docs`) scores the open Google Doc
+  against a brief, using a share link, and syncs the draft back to
+  OpenOptimize. There is a page for it in the user guide.
 
 ## 1.0.0
 

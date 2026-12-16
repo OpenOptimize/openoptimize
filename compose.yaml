@@ -21,7 +21,8 @@ services:
 
   web:
     build: .
-    image: ghcr.io/openoptimize/openoptimize:${OPENOPTIMIZE_VERSION:-dev}
+    image: ghcr.io/openoptimize/openoptimize:${OPENOPTIMIZE_VERSION:-latest}
+    pull_policy: missing
     command: web
     env_file:
       - path: .env
@@ -29,7 +30,7 @@ services:
     environment:
       DATABASE_URL: postgres://openoptimize:openoptimize@db:5432/openoptimize
     ports:
-      - "${OPENOPTIMIZE_PORT:-8000}:8000"
+      - "${OPENOPTIMIZE_BIND:+${OPENOPTIMIZE_BIND}:}${OPENOPTIMIZE_PORT:-8000}:8000"
     volumes:
       - data:/data
     depends_on:
@@ -45,7 +46,9 @@ services:
 
   # Builds briefs. Starts once the web service has run the database migrations.
   worker:
-    image: ghcr.io/openoptimize/openoptimize:${OPENOPTIMIZE_VERSION:-dev}
+    build: .
+    image: ghcr.io/openoptimize/openoptimize:${OPENOPTIMIZE_VERSION:-latest}
+    pull_policy: missing
     command: worker
     env_file:
       - path: .env
