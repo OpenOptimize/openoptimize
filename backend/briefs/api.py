@@ -242,9 +242,11 @@ def _workspace(request: HttpRequest) -> Workspace:
 
 
 def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
-    brief = (
-        Brief.objects.in_workspace(_workspace(request)).select_related("draft").filter(id=brief_id).first()
-    )
+    return _workspace_brief(_workspace(request), brief_id)
+
+
+def _workspace_brief(workspace: Workspace, brief_id: UUID) -> Brief:
+    brief = Brief.objects.in_workspace(workspace).select_related("draft").filter(id=brief_id).first()
     if brief is None:
         raise HttpError(404, "Brief not found")
     return brief
@@ -311,6 +313,12 @@ def _full(brief: Brief) -> dict:
 
 def _writer_brief(brief: Brief) -> dict:
     return {"doc": brief.writer_brief, "revision": brief.writer_brief_revision}
+
+
+def _lock_build_queue(workspace: Workspace) -> None:
+    # A slot is reserved until the brief and its job commit. Use a lock
+    # that still allows other transactions to insert workspace-owned rows.
+    Workspace.objects.select_for_update(no_key=True).get(id=workspace.id)
 
 
 def _room_to_build(workspace: Workspace) -> None:
@@ -543,8 +551,9 @@ def create_brief(request: HttpRequest, payload: BriefIn):
     if payload.device not in DEVICES:
         raise HttpError(400, "Choose desktop or mobile")
     also = _also(payload.also, keyword)
-    _room_to_build(workspace)
     with transaction.atomic():
+        _lock_build_queue(workspace)
+        _room_to_build(workspace)
         brief = Brief.objects.create(
             workspace=workspace,
             keyword=keyword,
@@ -623,37 +632,42 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
     Leaving a term out or bringing it back takes effect at once. A change to
     the added terms needs the pages, so the brief is rebuilt.
     """
-    brief = _brief(request, brief_id)
-    if brief.status != Brief.Status.READY or not brief.data:
-        raise HttpError(409, "This brief is not ready for its terms to be changed")
-    if any(len(t) > MAX_TERM_LENGTH for t in [*payload.off, *payload.added]):
-        raise HttpError(400, f"A term can be at most {MAX_TERM_LENGTH} characters")
-    added = clean_also(payload.added, brief.keyword)
-    off = list(dict.fromkeys(payload.off))
-    previous = {"terms_added": brief.terms_added, "terms_off": brief.terms_off}
-    brief.terms_off, brief.error = off, ""
-    if added != brief.terms_added:
-        _room_to_build(brief.workspace)
-        with transaction.atomic():
+    workspace = _workspace(request)
+    with transaction.atomic():
+        _lock_build_queue(workspace)
+        brief = _workspace_brief(workspace, brief_id)
+        if brief.status != Brief.Status.READY or not brief.data:
+            raise HttpError(409, "This brief is not ready for its terms to be changed")
+        if any(len(t) > MAX_TERM_LENGTH for t in [*payload.off, *payload.added]):
+            raise HttpError(400, f"A term can be at most {MAX_TERM_LENGTH} characters")
+        added = clean_also(payload.added, brief.keyword)
+        off = list(dict.fromkeys(payload.off))
+        previous = {"terms_added": brief.terms_added, "terms_off": brief.terms_off}
+        brief.terms_off, brief.error = off, ""
+        if added != brief.terms_added:
+            _room_to_build(workspace)
             brief.terms_added, brief.status = added, Brief.Status.QUEUED
             brief.save(update_fields=["terms_added", "terms_off", "status", "error", "updated"])
-            jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": previous})
-        return _full(brief)
-    brief.data = leave_out(brief.data, off)
-    brief.save(update_fields=["data", "terms_off", "error", "updated"])
+            jobs.enqueue(workspace, "build_brief", {"brief_id": str(brief.id), "previous": previous})
+            return _full(brief)
+        brief.data = leave_out(brief.data, off)
+        brief.save(update_fields=["data", "terms_off", "error", "updated"])
     jobs.rescore(brief)
     return _full(brief)
 
 
 @private.post("/briefs/{brief_id}/retry", response=BriefOut)
 def retry_brief(request: HttpRequest, brief_id: UUID):
-    brief = _brief(request, brief_id)
-    if brief.status != Brief.Status.FAILED:
-        raise HttpError(409, "Only a brief that failed can be tried again")
+    workspace = _workspace(request)
     with transaction.atomic():
+        _lock_build_queue(workspace)
+        brief = _workspace_brief(workspace, brief_id)
+        if brief.status != Brief.Status.FAILED:
+            raise HttpError(409, "Only a brief that failed can be tried again")
+        _room_to_build(workspace)
         brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
         brief.save(update_fields=["status", "error", "progress", "updated"])
-        jobs.enqueue(brief.workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
+        jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
     return _full(brief)
 
 
@@ -664,28 +678,32 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
     Before the first build the choice is from the search results; on a built
     brief it is from every result the brief lists, and the brief is rebuilt.
     """
-    brief = _brief(request, brief_id)
+    workspace = _workspace(request)
+    with transaction.atomic():
+        _lock_build_queue(workspace)
+        brief = _workspace_brief(workspace, brief_id)
+        _queue_selected_pages(brief, payload.urls)
+    return _full(brief)
+
+
+def _queue_selected_pages(brief: Brief, selected_urls: list[str]) -> None:
     if brief.status == Brief.Status.CHOOSING:
         offered = {f["url"] for f in brief.found if f["choosable"]}
     elif brief.status == Brief.Status.READY and brief.data:
         offered = {c["url"] for c in brief.data["competitors"] if c["excluded"] != UNRESOLVED}
-        _room_to_build(brief.workspace)
     else:
         raise HttpError(409, "This brief is not ready for its pages to be chosen")
-    urls = list(dict.fromkeys(payload.urls))
+    urls = list(dict.fromkeys(selected_urls))
     if any(u not in offered for u in urls):
         raise HttpError(400, "Choose from the pages in the list")
     if len(urls) < jobs.MIN_PAGES:
         raise HttpError(400, f"Choose at least {jobs.MIN_PAGES} pages")
-    with transaction.atomic():
-        # If the rebuild fails, the brief keeps what it had and these go back.
-        previous = brief.pages
-        brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
-        brief.save(update_fields=["pages", "status", "found", "error", "updated"])
-        jobs.enqueue(
-            brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": {"pages": previous}}
-        )
-    return _full(brief)
+    _room_to_build(brief.workspace)
+    # If the rebuild fails, the brief keeps what it had and these go back.
+    previous = brief.pages
+    brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
+    brief.save(update_fields=["pages", "status", "found", "error", "updated"])
+    jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": {"pages": previous}})
 
 
 @private.put("/briefs/{brief_id}/draft", response=SavedOut)

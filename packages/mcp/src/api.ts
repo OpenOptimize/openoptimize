@@ -99,15 +99,35 @@ export function readConfig(env: Record<string, string | undefined>): Config | { 
   const url = env.OPENOPTIMIZE_URL?.trim() ?? ''
   const token = env.OPENOPTIMIZE_TOKEN?.trim() ?? ''
   if (!url) problems.push('Set OPENOPTIMIZE_URL to your OpenOptimize address, for example http://localhost:8000.')
-  else if (!/^https?:\/\//.test(url)) problems.push('OPENOPTIMIZE_URL must start with http:// or https://.')
+  let baseUrl = ''
+  if (url) {
+    try {
+      baseUrl = checkedBaseUrl(url)
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
+      problems.push(error.message)
+    }
+  }
   if (!token) problems.push('Set OPENOPTIMIZE_TOKEN to an API token (it starts with oo_). A workspace owner can make one under API and webhooks.')
   if (problems.length) return { problems }
-  return { baseUrl: normaliseBaseUrl(url), token }
+  return { baseUrl, token }
 }
 
 /** People paste the address with a trailing slash or with /api on the end; both mean the same site. */
 export function normaliseBaseUrl(url: string): string {
   return url.replace(/\/+$/, '').replace(/\/api(\/v1)?$/, '')
+}
+
+function checkedBaseUrl(value: string): string {
+  const url = URL.parse(value)
+  if (!url || url.username || url.password || url.search || url.hash) {
+    throw new Error('Set OPENOPTIMIZE_URL to a full OpenOptimize address.')
+  }
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+    throw new Error('OPENOPTIMIZE_URL must use HTTPS, except on localhost.')
+  }
+  return normaliseBaseUrl(url.href)
 }
 
 export class OpenOptimizeApi {
@@ -116,7 +136,7 @@ export class OpenOptimizeApi {
   readonly #fetch: Fetch
 
   constructor(config: Config, fetchImpl: Fetch = fetch) {
-    this.#baseUrl = normaliseBaseUrl(config.baseUrl)
+    this.#baseUrl = checkedBaseUrl(config.baseUrl)
     this.#token = config.token
     this.#fetch = fetchImpl
   }
@@ -156,6 +176,7 @@ export class OpenOptimizeApi {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
+        redirect: 'error',
       })
     } catch (err) {
       // The cause can carry request details; the message alone is enough to act on.

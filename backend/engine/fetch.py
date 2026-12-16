@@ -55,7 +55,7 @@ def check_public(url: str) -> list[str]:
     return sorted(addresses, key=lambda address: ":" in address)
 
 
-def _pinned(url: str, address: str) -> tuple[httpx.URL, dict[str, str], dict[str, str]]:
+def pinned_request(url: str, address: str) -> tuple[httpx.URL, dict[str, str], dict[str, str]]:
     """The same request aimed at one checked address: where to send it, the Host
     header, and the name the certificate must still match."""
     named = httpx.URL(url)
@@ -72,7 +72,7 @@ def _open(client: httpx.Client, url: str):
     """Start a GET to the first checked address that accepts a connection."""
     addresses = check_public(url)
     for i, address in enumerate(addresses):
-        target, headers, extensions = _pinned(url, address)
+        target, headers, extensions = pinned_request(url, address)
         request = client.build_request("GET", target, headers=headers, extensions=extensions)
         try:
             return client.send(request, stream=True)

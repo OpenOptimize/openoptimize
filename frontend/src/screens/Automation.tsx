@@ -176,16 +176,32 @@ function Deliveries({ hookId }: { hookId: string }) {
         <span className="flex-1">Event</span><span className="w-[100px]">Status</span><span className="w-[80px]">Response</span><span className="w-[70px]">Attempts</span><span className="w-[120px]">When</span><span className="w-[120px]">Next try</span>
       </div>
       {data.map((d) => (
-        <div key={d.id} className="flex min-h-10 items-center gap-4 rounded-[8px] px-3 py-1 hover:bg-muted">
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-mono text-[12.5px]">{d.event}</span>
-            {d.error && <span className="block truncate text-[12px] text-muted-foreground" title={d.error}>{d.error}</span>}
-          </span>
-          <span className="w-[100px]"><DeliveryTag d={d} /></span>
-          <span className="w-[80px] tabular-nums text-muted-foreground">{d.response_code ?? '—'}</span>
-          <span className="w-[70px] tabular-nums text-muted-foreground">{d.attempts}</span>
-          <span className="w-[120px] text-muted-foreground">{ago(d.last_attempt ?? d.created)}</span>
-          <span className="w-[120px] text-muted-foreground">{d.status === 'pending' && d.next_attempt ? ago(d.next_attempt) : '—'}</span>
+        <div key={d.id} className="rounded-[8px] px-3 py-1 hover:bg-muted">
+          <div className="flex min-h-8 items-center gap-4">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-mono text-[12.5px]">{d.event}</span>
+              {d.error && <span className="block truncate text-[12px] text-muted-foreground" title={d.error}>{d.error}</span>}
+            </span>
+            <span className="w-[100px]"><DeliveryTag d={d} /></span>
+            <span className="w-[80px] tabular-nums text-muted-foreground">{d.response_code ?? '—'}</span>
+            <span className="w-[70px] tabular-nums text-muted-foreground">{d.attempts}</span>
+            <span className="w-[120px] text-muted-foreground">{ago(d.last_attempt ?? d.created)}</span>
+            <span className="w-[120px] text-muted-foreground">{d.status === 'pending' && d.next_attempt ? ago(d.next_attempt) : '—'}</span>
+          </div>
+          {d.history.length > 0 && (
+            <details className="py-1 text-[12px] text-muted-foreground">
+              <summary className="cursor-pointer">Attempt history</summary>
+              <ul className="mt-1 space-y-1 pl-4">
+                {d.history.map((attempt) => (
+                  <li key={attempt.number}>
+                    Attempt {attempt.number} · <time dateTime={attempt.at} title={new Date(attempt.at).toLocaleString()}>{ago(attempt.at)}</time>
+                    {attempt.response_code !== null && <> · HTTP {attempt.response_code}</>}
+                    {attempt.error && <> · {attempt.error}</>}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       ))}
     </div>

@@ -263,6 +263,7 @@ def test_a_failed_delivery_is_retried_later_then_given_up(two, sent, monkeypatch
     # Run the remaining attempts without waiting for them.
     for _ in range(webhooks.MAX_ATTEMPTS):
         Job.objects.filter(status="queued").update(run_after="2000-01-01T00:00Z")
+        WebhookDelivery.objects.filter(id=delivery.id).update(next_attempt="2000-01-01T00:00Z")
         call_command("runworker", "--once")
     delivery.refresh_from_db()
     assert delivery.status == "failed"

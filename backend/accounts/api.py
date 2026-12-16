@@ -135,16 +135,18 @@ class NewPasswordIn(Schema):
 # --- helpers ----------------------------------------------------------------
 
 
-def _membership(request: HttpRequest) -> tuple[Workspace, Membership]:
+def _membership(request: HttpRequest, *, lock: bool = False) -> tuple[Workspace, Membership]:
     workspace = workspace_for(request.user)
-    if workspace is None:
-        raise HttpError(403, "This account has no workspace")
-    membership = Membership.objects.get(user=request.user, organisation_id=workspace.organisation_id)
-    return workspace, membership
+    if workspace is not None:
+        memberships = Membership.objects.select_for_update() if lock else Membership.objects.all()
+        membership = memberships.filter(user=request.user, organisation_id=workspace.organisation_id).first()
+        if membership is not None:
+            return workspace, membership
+    raise HttpError(403, "This account has no workspace")
 
 
-def _owner(request: HttpRequest) -> Workspace:
-    workspace, membership = _membership(request)
+def _owner(request: HttpRequest, *, lock: bool = False) -> Workspace:
+    workspace, membership = _membership(request, lock=lock)
     if membership.role != Membership.Role.OWNER:
         raise HttpError(403, "Only an owner can do that")
     return workspace

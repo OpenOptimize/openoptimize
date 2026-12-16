@@ -95,11 +95,15 @@ def run_next() -> bool:
     return True
 
 
+@transaction.atomic
 def _fail(job: Job, message: str) -> None:
     job.status = Job.Status.FAILED
     job.error = message[:500]
     job.finished = timezone.now()
     job.save(update_fields=["status", "error", "finished"])
+    handler = FAILURE_HANDLERS.get(job.kind)
+    if handler is not None:
+        handler(job)
     if job.kind in ("build_brief", "find_pages"):
         waiting = Brief.objects.in_workspace(job.workspace).filter(
             id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
@@ -218,3 +222,4 @@ def build_brief(job: Job) -> None:
 
 
 HANDLERS: dict[str, Callable[[Job], None]] = {"build_brief": build_brief, "find_pages": find_pages}
+FAILURE_HANDLERS: dict[str, Callable[[Job], None]] = {}
