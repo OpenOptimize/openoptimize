@@ -507,6 +507,14 @@ def build(
         top = scaled[-2] if len(scaled) >= 3 else scaled[-1] if scaled else 2
         high = max(low, round(top))
         rank_share = t_i / max(1, n_terms)
+        used_by = sum(1 for u in uses if u > 0)
+        in_headings = sum(1 for d in range(len(pages)) if heading_counts[d][t_i] > 0)
+        signals, raw = c.signals, c.raw
+        if c.counted_later:
+            # A term no page had as a candidate (a keyword over four words) takes
+            # its evidence from the scorer's count, so the reasons match the uses.
+            signals = {**signals, "prevalence": used_by / len(pages), "headings": in_headings / len(pages)}
+            raw = sum(terms.SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
         if c.long_tail:
             tier = "longtail"
         elif c.keyword or c.keyword_part:
@@ -524,14 +532,14 @@ def build(
                 if c.long_tail
                 else max(
                     ADDED_WEIGHT if c.added or c.keyword or c.keyword_part else 0.0,
-                    round(MIN_WEIGHT + 2.5 * c.raw, 1),
+                    round(MIN_WEIGHT + 2.5 * raw, 1),
                 ),
                 "min": low,
                 "max": high,
                 "uses": uses,
-                "usedBy": sum(1 for u in uses if u > 0),
-                "inHeadings": sum(1 for d in range(len(pages)) if heading_counts[d][t_i] > 0),
-                "signals": {k: round(v, 3) for k, v in c.signals.items()},
+                "usedBy": used_by,
+                "inHeadings": in_headings,
+                "signals": {k: round(v, 3) for k, v in signals.items()},
                 **({"added": True} if c.added else {}),
             }
         )

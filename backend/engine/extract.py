@@ -87,6 +87,17 @@ def _text(el) -> str:
 _UNSEEN = ("script", "style", "noscript", "template", "svg", "head")
 
 
+_HIDDEN_STYLE = re.compile(r"(display\s*:\s*none|visibility\s*:\s*hidden)", re.I)
+
+
+def _hidden(el: lxml_html.HtmlElement) -> bool:
+    return (
+        el.get("hidden") is not None
+        or (el.get("aria-hidden") or "").strip().lower() == "true"
+        or bool(_HIDDEN_STYLE.search(el.get("style") or ""))
+    )
+
+
 def _visible_words(doc_html: str) -> int:
     """Words in the page's text outside scripts, styles and other parts a reader never sees."""
     try:
@@ -95,6 +106,11 @@ def _visible_words(doc_html: str) -> int:
         return 0
     for el in list(tree.iter(*_UNSEEN)):
         if el.getparent() is not None:
+            el.drop_tree()
+    # Parts the page marks as hidden are not seen either, so they cannot make
+    # the page look as if most of it went unread.
+    for el in list(tree.iter()):
+        if isinstance(el.tag, str) and el.getparent() is not None and _hidden(el):
             el.drop_tree()
     # Each piece of text on its own: joined as they stand, the last word of a
     # heading runs into the first word of the next paragraph.

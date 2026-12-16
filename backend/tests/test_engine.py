@@ -1012,3 +1012,82 @@ def test_a_plural_noun_and_an_ing_verb_is_not_a_name():
     chosen = _chosen(bodies, "how to get rid of a wasp nest")
     assert "wasp nest" in chosen, chosen
     assert "wasps flying" not in chosen, chosen
+
+
+def _choose(bodies, keyword, **kw):
+    urls = [f"https://site{i}.example/p" for i in range(len(bodies))]
+    return terms.choose(pages_from(bodies), urls, keyword, **kw)
+
+
+def test_the_keyword_is_not_kept_twice_under_another_spelling():
+    bodies = ["Computer repair is expensive. Call us."] * 4
+    for keyword, other in [("computer repairs", "computer repair"), ("hot-water system", "hot water system")]:
+        chosen = _choose([b.replace("Computer repair", other.capitalize()) for b in bodies], keyword)
+        probes = [{"variants": c.variants} for c in chosen]
+        found = scorer.count(probes, [[{"type": "p", "text": other}]])[0][0]
+        assert sum(1 for n in found if n) == 1, [c.term for c in chosen]
+        assert chosen[0].keyword, [c.term for c in chosen]
+
+
+def test_the_longest_part_of_a_long_keyword_needs_three_pages():
+    bodies = [
+        "Hot water system installation is quick. The hot water system sits outside.",
+        "Book hot water system installation early. Every hot water system has a valve.",
+        "A hot water system heats fast. The hot water system lasts ten years.",
+        "Your hot water system needs a valve. Service the hot water system yearly.",
+    ]
+    chosen = _choose(bodies, "how much does hot water system installation cost")
+    parts = [c.term for c in chosen if c.keyword_part]
+    assert parts == ["hot water system"], parts
+
+
+def test_the_longest_part_of_a_long_keyword_is_found_in_its_plural():
+    bodies = ["We supply hot water system installations. Call today for a quote."] * 6
+    chosen = _choose(bodies, "hot water system installation cost")
+    parts = [c for c in chosen if c.keyword_part]
+    assert len(parts) == 1 and len(parts[0].key) == 4, [c.term for c in parts]
+
+
+def test_a_long_keyword_shows_the_evidence_for_it(monkeypatch):
+    bodies = ["Hot water system installation cost depends on the tank. Ask a plumber."] * 6
+    made = pages_from(bodies)
+    urls = [f"https://site{i}.example/p" for i in range(6)]
+    by_url = dict(zip(urls, made, strict=True))
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 5)
+    monkeypatch.setattr(
+        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+    )
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
+    brief = build_mod.build("hot water system installation cost", urls=urls)
+    keyword = brief["terms"][0]
+    assert keyword["term"] == "hot water system installation cost" and keyword["usedBy"] == 6
+    assert keyword["signals"]["prevalence"] == 1.0, keyword["signals"]
+    assert keyword["signals"]["relevance"] == 1.0, keyword["signals"]
+    assert keyword["signals"]["specificity"] > 0, keyword["signals"]
+
+
+def test_a_describing_word_before_another_describing_word_still_opens_a_name():
+    bodies = [
+        "We repair damaged old pipes. Damaged old pipes leak.",
+        "Damaged old pipes crack in winter. Call about damaged old pipes.",
+        "Most damaged old pipes can be relined. We fix damaged old pipes.",
+        "Replace damaged old pipes early. Damaged old pipes cost more.",
+    ]
+    assert "damaged old pipes" in _chosen(bodies, "pipe relining")
+
+
+def test_hidden_parts_of_a_page_are_not_counted_as_visible_words():
+    article = " ".join(["Gutter cleaning keeps water away from the walls and stops damp getting in."] * 8)
+    hidden = " ".join(["Great service, five stars, would book again."] * 100)
+    page = extract(
+        f"<html><body><article><h1>Gutter cleaning</h1><p>{article}</p></article>"
+        f"<footer><div hidden>{hidden}</div><div style='display: none'>{hidden}</div>"
+        f"<div aria-hidden='true'>{hidden}</div></footer></body></html>"
+    )
+    assert page.visible_words == 2 + 8 * 13
+
+
+def test_an_asked_for_term_stays_marked_as_added_when_it_is_also_the_keyword_part():
+    chosen = terms.choose(pages(), URLS, "how to make sourdough starter", also=["sourdough starter"])
+    starter = next(c for c in chosen if c.term == "sourdough starter")
+    assert starter.added and starter.keyword_part

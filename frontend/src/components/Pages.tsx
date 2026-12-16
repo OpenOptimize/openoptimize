@@ -61,8 +61,9 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
                     <span className="min-w-0 flex-1">
                       <a className="block truncate font-medium hover:underline" href={c.url} target="_blank" rel="noreferrer noopener" title={c.title} onClick={(e) => e.stopPropagation()}>{c.domain}</a>
                       <span className="block truncate text-[12.5px] text-muted-foreground">
-                        {c.excluded ?? `${c.words.toLocaleString('en-AU')} words · scores ${c.score ?? 0}${c.thin ? ' · most of the page could not be read' : ''}`}
+                        {c.excluded ?? `${c.words.toLocaleString('en-AU')} words · scores ${c.score ?? 0}`}
                       </span>
+                      {!c.excluded && c.thin && <span className="block text-[12.5px] text-muted-foreground">Most of the page could not be read</span>}
                     </span>
                   </label>
                 </li>

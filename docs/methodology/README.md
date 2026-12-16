@@ -115,7 +115,9 @@ run across a line break. A brief built again with `0.5.2` can show slightly
 different counts and ranges where the ranking pages use line breaks.
 
 **Pages read thinly.** Each page's visible words are counted as well: all the
-text a reader sees, without scripts, styles and the document head. When the
+text a reader sees, without scripts, styles, the document head and anything
+the page marks as hidden (the `hidden` attribute, `aria-hidden="true"`, or an
+inline `display: none` or `visibility: hidden`). When the
 extracted main content is under a tenth of that, the page is marked as read
 thinly in the list of pages (`thin` on the brief's page entry), and nothing
 else changes. The case behind this rule was a computer repair page with about
@@ -155,7 +157,8 @@ A word needs three uses for this:
   doing the verb ("wasps flying") and does not count.
 - An "-ing" or "-ed" word that sits right before a noun or adjective on at
   least 60 per cent of its uses describes the noun there: "existing pipe",
-  "damaged pipes". On its own it is not a term.
+  "damaged pipes", and past other describing words, "damaged old pipes". On
+  its own it is not a term.
 - Words that work as prepositions ("including", "depending", "following" and
   a few more) are never re-read.
 
@@ -247,10 +250,20 @@ an essential term with the usual weight or 2.0, whichever is higher, whatever
 the pages say (builder `0.7.0`). Few pages repeat a keyword word for word
 ("computer repair cost" was on one page of ten), so its range starts at one
 use. A keyword over four words can never be a candidate of its own, so its
-longest part that enough pages use (three, or two for a small set) is kept the
-same way, with its usual range: for "hot water system installation cost",
-"hot water system installation". Before `0.7.0` the keyword was a term only
-when it passed the same tests as any other phrase.
+longest part that three or more pages use is kept the same way, with its
+usual range: for "hot water system installation cost", "hot water system
+installation". Since such a keyword is never a candidate, its prevalence and
+headings signals come from the scorer's count of it on the pages, like its
+uses.
+
+Both are found under any spelling the scorer counts as the same, so a keyword
+the pages only use in the plural, or with a hyphen, still takes their
+evidence ("hot water system installations" for "hot water system
+installation"). The scorer says which spellings those are, so the keyword is
+never kept twice, as "computer repairs" and "computer repair", for the same
+uses. One term can be the keyword's part and an "also cover" keyword at once;
+it keeps both marks. Before `0.7.0` the keyword was a term only when it passed
+the same tests as any other phrase.
 
 The top 60 can leave out a term that passes every test. "continuous flow"
 was on five of ten pages for "hot water system installation cost" and was

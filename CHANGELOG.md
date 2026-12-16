@@ -30,16 +30,18 @@ Builder 0.7.0, scorer 0.4.0.
 
 - The keyword is always an essential term, from once upwards, even when few
   pages use it word for word. A keyword over four words also keeps its
-  longest part that three or more pages use.
+  longest part that three or more pages use. Either is found in any spelling
+  the scorer counts as the same, and is never listed twice.
 - Names that end in an "-ing" word ("floor sanding", "pipe relining") and
   names that open with an "-ing" or "-ed" describing word ("existing pipe",
-  "damaged pipes") are now found, where the tagger had read those words as
+  "damaged old pipes") are now found, where the tagger had read those words as
   verbs.
 - A phrase that is part of the keyword, or that most pages use on its own, is
   no longer dropped as a piece of a longer name ("hot water" beside "hot
   water system").
 - A ranking page whose readable text is under a tenth of what the page shows
-  is marked in the list of pages, so you can untick it.
+  is marked in the list of pages, so you can untick it. Parts of a page marked
+  as hidden do not count towards what it shows.
 
 ## 1.0.0
 

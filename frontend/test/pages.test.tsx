@@ -11,7 +11,8 @@ describe('PagesPanel', () => {
   it('marks a page that was read thinly', () => {
     const brief = { keyword: 'computer repair cost', competitors: [page(1), page(2, { words: 318, thin: true })] } as Brief
     const html = renderToStaticMarkup(<PagesPanel brief={brief} error="" rebuild={async () => {}} />)
-    expect(html.match(/most of the page could not be read/g)).toHaveLength(1)
-    expect(html).toMatch(/318 words · scores 60 · most of the page could not be read/)
+    expect(html.match(/Most of the page could not be read/g)).toHaveLength(1)
+    // On its own line that wraps, so a narrow panel cannot cut it off.
+    expect(html).toMatch(/318 words · scores 60<\/span><span class="block text-\[12.5px\] text-muted-foreground">Most of the page could not be read<\/span>/)
   })
 })

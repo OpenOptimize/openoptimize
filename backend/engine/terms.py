@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 import spacy
 
+from . import scorer
 from .extract import Page
 
 MAX_N = 4
@@ -84,6 +85,8 @@ OBJECT_POS = {"DET", "PRON", "NUM"}
 # A phrase from the pieces-of-a-longer-name rule is kept when more than this
 # share of the pages use it on its own ("hot water" beside "hot water system").
 MIN_ALONE_PAGES = 0.5
+# The longest part of a keyword over four words is kept when this many pages use it.
+MIN_PART_PAGES = 3
 _WORDLIKE = re.compile(r"^[a-z0-9][a-z0-9'’-]*$")
 
 
@@ -341,6 +344,14 @@ def _read_participles(blocks: list[list[Tok | None]]) -> None:
     def describes(after: Tok | None) -> bool:
         return after is not None and after.pos in HEAD_POS | {"ADJ"} and not after.joined
 
+    def names_a_thing(toks: list[Tok | None], i: int) -> bool:
+        # Other describing words may stand between it and the noun ("damaged old pipes").
+        j = i + 1
+        while j < len(toks) and toks[j] is not None and toks[j].pos == "ADJ" and not toks[j].joined:
+            j += 1
+        nxt = toks[j] if j < len(toks) else None
+        return nxt is not None and nxt.pos in HEAD_POS
+
     def participle(t: Tok | None) -> bool:
         return (
             t is not None
@@ -371,7 +382,7 @@ def _read_participles(blocks: list[list[Tok | None]]) -> None:
             if not participle(t):
                 continue
             before, after = around(toks, i)
-            if t.text in describers and describes(after) and after.pos in HEAD_POS:
+            if t.text in describers and names_a_thing(toks, i):
                 t.pos, t.lemma, t.describing = "ADJ", t.text, True
             elif t.text in names and ends_name(before, after):
                 t.pos, t.lemma = "NOUN", t.text
@@ -492,6 +503,8 @@ class Chosen:
     added: bool = False  # asked for by the person, not chosen from the pages
     keyword: bool = False  # the keyword: always kept
     keyword_part: bool = False  # the longest part of a keyword over four words: always kept
+    # No page has it as a candidate: its prevalence and headings come from the scorer's count.
+    counted_later: bool = False
 
 
 def clean_also(also: list[str] | None, keyword: str) -> list[str]:
@@ -663,31 +676,57 @@ def choose(
     def with_added(picked: list[Chosen]) -> list[Chosen]:
         # A term the person asked for is kept whatever the pages say. When the
         # pages do use it, its forms and signals come from them as usual.
+        ordered = sorted(cands.values(), key=lambda c: (-c.uses, c.key))
         by_form: dict[str, Candidate] = {}
-        for c in sorted(cands.values(), key=lambda c: (-c.uses, c.key)):
+        for c in ordered:
             for form in c.forms:
                 by_form.setdefault(form, c)
-        added: list[Chosen] = []
         main = " ".join(keyword.lower().split())
-        pinned = [main]
+        requested = clean_also([*(also or []), *(add or [])], keyword)
         words = main.split()
-        if len(words) > MAX_N:
-            # A keyword this long can never be a candidate of its own, so its
-            # longest part that enough pages use is kept as well.
-            parts = [
-                " ".join(words[i : i + n]) for n in range(MAX_N, 1, -1) for i in range(len(words) - n + 1)
-            ]
-            found = [(p, by_form[p]) for p in parts if p in by_form and by_form[p].df >= min_df]
-            if found:
-                pinned.append(
-                    min(found, key=lambda pc: (-len(pc[0].split()), -pc[1].df, -pc[1].uses, pc[0]))[0]
-                )
-        for text in [*pinned, *clean_also([*(also or []), *(add or [])], keyword)]:
-            c = by_form.get(text) or cands.get(tuple(text.split()))
+        # A keyword this long can never be a candidate of its own, so its
+        # longest part that enough pages use is kept as well.
+        parts = (
+            [" ".join(words[i : i + n]) for n in range(MAX_N, 1, -1) for i in range(len(words) - n + 1)]
+            if len(words) > MAX_N
+            else []
+        )
+        # The scorer says which spellings are one term ("computer repairs" and
+        # "computer repair", "hot-water system" and "hot water system"), so a
+        # phrase is found under whichever of them the pages use, and is never
+        # kept twice for the same uses.
+        asked = [main, *parts, *requested]
+        owned = [(f, c) for c in ordered for f in c.forms]
+        keys = scorer.keys([*asked, *(f for f, _ in owned)])
+        by_match: dict[str, Candidate] = {}
+        for (_, c), k in zip(owned, keys[len(asked) :], strict=True):
+            by_match.setdefault(k, c)
+        asked_key = dict(zip(asked, keys[: len(asked)], strict=True))
+
+        def find(text: str) -> Candidate | None:
+            return by_form.get(text) or by_match.get(asked_key[text]) or cands.get(tuple(text.split()))
+
+        pinned = [main]
+        found = [(p, c) for p in parts if (c := find(p)) is not None and c.df >= MIN_PART_PAGES]
+        if found:
+            pinned.append(min(found, key=lambda pc: (-len(pc[0].split()), -pc[1].df, -pc[1].uses, pc[0]))[0])
+        added: list[Chosen] = []
+        for text in [*pinned, *requested]:
+            c = find(text)
             if c is None:
                 key = tuple(text.split())
-                zero = dict.fromkeys(SIGNAL_WEIGHTS, 0.0)
-                chosen = Chosen(key, text, [text, *_other_number(text)], 0.0, zero, added=text not in pinned)
+                lemmas = [t.lemma_.lower() for t in _nlp()(text) if not t.is_punct]
+                content = [w for w in lemmas if w not in _STOPISH] or lemmas
+                # No page uses it as a candidate: its prevalence and headings
+                # are filled in once the scorer has counted it.
+                signals = {
+                    "prevalence": 0.0,
+                    "specificity": min(1.0, max(word_spec(w) for w in content) + 0.1 * (len(key) - 1)),
+                    "headings": 0.0,
+                    "relevance": sum(1 for w in content if w in kw_lemmas) / len(content),
+                }
+                raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
+                chosen = Chosen(key, text, [text, *_other_number(text)], raw, signals, counted_later=True)
             else:
                 content = [w for w in c.key if w not in _STOPISH] or list(c.key)
                 signals = {
@@ -698,13 +737,18 @@ def choose(
                 }
                 raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
                 forms = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0])) if f != text]
-                chosen = Chosen(c.key, text, [text, *forms[:7]], raw, signals, added=text not in pinned)
-            chosen.keyword = text == main
-            chosen.keyword_part = text in pinned[1:]
-            if all(chosen.key != a.key for a in added):
+                chosen = Chosen(c.key, text, [text, *forms[:7]], raw, signals)
+            same = next((a for a in added if a.key == chosen.key), None)
+            if same is None:
                 added.append(chosen)
-        keys = {a.key for a in added}
-        return added + [p for p in picked if p.key not in keys]
+                same = chosen
+            # One term can be the keyword, its longest part and a keyword the
+            # person asked for all at once; it keeps every one of those marks.
+            same.keyword |= text == main
+            same.keyword_part |= text in pinned[1:]
+            same.added |= text in requested
+        taken = {a.key for a in added}
+        return added + [p for p in picked if p.key not in taken]
 
     ranked = sorted(by_key.values(), key=lambda s: (-s.raw, s.key))[:limit]
     if min_df <= LONG_TAIL_PAGES:
