@@ -36,7 +36,7 @@ from engine.terms import clean_also
 from . import jobs, uploads
 from .models import Brief, Draft, ShareLink
 
-api = NinjaAPI(title="OpenOptimize", version="1.0.0", docs_url=None, openapi_url=None)
+api = NinjaAPI(title="OpenOptimize", version="1.0.1", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
 shared = Router()
 

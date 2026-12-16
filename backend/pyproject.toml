@@ -1,6 +1,6 @@
 [project]
 name = "openoptimize-backend"
-version = "1.0.0"
+version = "1.0.1"
 description = "OpenOptimize backend: API, jobs and the brief builder"
 license = "MIT"
 requires-python = ">=3.13,<3.14"

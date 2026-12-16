@@ -1,0 +1,60 @@
+# 0029: Compose defaults to the latest published image and localhost
+
+**Status:** accepted (2026-12-16)
+
+## Context
+
+Decision 0015 left `OPENOPTIMIZE_VERSION` defaulting to `dev`, a locally built
+image tag. Once tagged releases are published to
+`ghcr.io/openoptimize/openoptimize`, that default trips up installs in two ways:
+
+- On a fresh checkout, `docker compose up` spends minutes building the image
+  locally instead of pulling the published release.
+- Once a local `dev` image exists, later `docker compose up` runs silently keep
+  using that stale local image even after `git pull`, and `docker compose pull`
+  fails because `dev` is never published.
+
+At the same time, `compose.yaml` published port 8000 on every network interface
+(`0.0.0.0`). On a laptop or server without a firewall, a fresh install —
+including first-owner setup — was immediately reachable from other machines on
+the network before a tunnel or reverse proxy was put in front.
+
+## Decision
+
+- **Default `OPENOPTIMIZE_VERSION` to `latest`, with `pull_policy: missing` on
+  `web` and `worker`.** We considered making `OPENOPTIMIZE_VERSION` mandatory
+  so compose would refuse to start when unset (`${OPENOPTIMIZE_VERSION:?...}`),
+  which makes the version choice explicit. That breaks the one-command start
+  promise (`docker compose up` with `.env` optional, decision 0008), as well as
+  `docker compose config` and CI's compose check. Defaulting to `latest` —
+  which decision 0015 updates only for full releases, never pre-releases — lets
+  `docker compose up` pull the latest published release straight away and
+  ignores any stale local `dev` image. Setting `pull_policy: missing` alongside
+  `build: .` on both `web` and `worker` means `docker compose up` pulls when
+  the image is absent, while `docker compose up --build` still builds from the
+  local checkout without pulling from ghcr.io first.
+- **Bind the web port to `127.0.0.1` by default, with `OPENOPTIMIZE_BIND` to
+  open it.** `compose.yaml` publishes
+  `${OPENOPTIMIZE_BIND:-127.0.0.1}:${OPENOPTIMIZE_PORT:-8000}:8000`. Local
+  browser access (`http://localhost:8000`), a reverse proxy on the same host
+  (`http://127.0.0.1:8000`), and the `tunnel` profile (`cloudflared` connecting
+  to `http://web:8000` over Docker's internal network) all keep working without
+  changes. Installs that need direct access from another machine set
+  `OPENOPTIMIZE_BIND=0.0.0.0` (or a specific interface address) in `.env`.
+
+## Consequences
+
+- A first `docker compose up` pulls a published release in seconds instead of
+  building locally, and `docker compose pull && docker compose up -d` upgrades
+  an install without needing to set `OPENOPTIMIZE_VERSION` first.
+- Installs that want controlled upgrades pin `OPENOPTIMIZE_VERSION` in `.env`
+  (for example `1.0.1`). Without pinning, `docker compose pull` moves to the
+  latest full release; a plain restart keeps the image already pulled.
+- Contributors testing local changes in Docker pass `--build`
+  (`docker compose up --build`, optionally with `OPENOPTIMIZE_VERSION=dev` so a
+  local build does not overwrite the local `latest` tag).
+- A fresh install is not reachable from other machines on the network by
+  default, protecting first-owner setup until a tunnel, reverse proxy or
+  explicit `OPENOPTIMIZE_BIND` is set.
+- Updates the unset `OPENOPTIMIZE_VERSION` default in
+  [decision 0015](0015-publishing-the-image.md).

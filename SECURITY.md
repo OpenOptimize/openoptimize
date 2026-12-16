@@ -52,6 +52,9 @@ otherwise.
   `python manage.py reset_link <email>`. The reasoning is in
   [`docs/decisions/0020`](docs/decisions/0020-people-and-accounts.md).
 
+- `compose.yaml` binds the web port to `127.0.0.1` by default, keeping a fresh
+  install off the network until you put a Cloudflare Tunnel or reverse proxy in
+  front (or explicitly set `OPENOPTIMIZE_BIND` in `.env`).
 - Every response carries a content security policy: scripts load from the
   install only and nothing may frame the app.
 - The page fetcher refuses private and local addresses, checks every
@@ -103,4 +106,4 @@ Known and accepted, so you can plan around them:
 
 ## Supported versions
 
-OpenOptimize is pre-1.0. Only the latest release receives security fixes.
+Only the latest release receives security fixes.

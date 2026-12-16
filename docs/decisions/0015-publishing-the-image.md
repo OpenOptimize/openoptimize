@@ -26,8 +26,9 @@ workflow is allowed to do.
 - **Pull requests that touch the image build it for both architectures and
   push nothing**, so a broken Dockerfile is caught before a release.
 - **`compose.yaml` stays one file.** `OPENOPTIMIZE_VERSION` picks the image
-  tag; unset, it is `dev`, the locally built image. `docker compose pull`
-  followed by `docker compose up --no-build` runs a release.
+  tag; originally unset defaulted to `dev`, the locally built image
+  ([decision 0029](0029-compose-defaults.md) changes the unset default to
+  `latest` with `pull_policy: missing`).
 
 ## Consequences
 

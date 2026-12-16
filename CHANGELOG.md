@@ -12,6 +12,31 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
+## 1.0.1
+
+Builder 0.5.2, scorer 0.3.2 (unchanged).
+
+### Running it
+
+- `compose.yaml` defaults `OPENOPTIMIZE_VERSION` to `latest` (with
+  `pull_policy: missing`), so `docker compose up` pulls the latest published
+  release instead of silently reusing a stale local `dev` image. Build from a
+  local checkout with `docker compose up --build`.
+- `compose.yaml` binds the web port to `127.0.0.1` by default so a fresh
+  install is not reachable from other machines on the network. Set
+  `OPENOPTIMIZE_BIND` in `.env` (for example `0.0.0.0`) to listen on another
+  interface.
+- Optional Cloudflare Tunnel service (`cloudflared`) under the `tunnel`
+  profile (`docker compose --profile tunnel up -d`) for serving over https
+  without opening inbound ports, with an HTTPS self-hosting guide.
+
+### Google Docs sidebar
+
+- Added the Google Docs Editor Add-on (`packages/google-docs`) to score an
+  open Google Doc locally beside a brief using a share link and sync drafts
+  back to OpenOptimize, with targeted CORS for Google Apps Script origins on
+  `/api/shared/*` and a page in the user guide.
+
 ## 1.0.0
 
 The first public release. Builder 0.5.2, scorer 0.3.2.
