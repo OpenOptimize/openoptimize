@@ -1,10 +1,18 @@
 # @openoptimize/scorer
 
 The OpenOptimize score. One deterministic implementation with no runtime
-dependencies. The editor runs it in a Web Worker while you type; the backend
-runs the same code under Node when a draft is saved; the brief builder calls
-it to count terms in competitor pages, so target ranges and draft counts can
-never disagree about what counts as a use.
+dependencies. Pass a brief built from the top-ranking pages and a draft; get a
+score out of 100 with every term, check and action explained.
+
+## Install
+
+```bash
+npm install @openoptimize/scorer
+```
+
+Requires Node 22.18 or newer.
+
+## Use
 
 ```ts
 import { score, blocksFromDoc } from '@openoptimize/scorer'
@@ -13,13 +21,28 @@ const result = score(brief, blocksFromDoc(editor.getJSON()))
 result.score // 0 to 100
 ```
 
-The method is documented in [`docs/methodology`](../../docs/methodology).
-`src/cli.ts` is the server entry point (JSON on stdin, JSON on stdout). Node 22.18 or
-newer runs it directly, so there is no build step: `node src/cli.ts`.
+The brief JSON shape matches what the OpenOptimize brief builder produces. For
+a Tiptap document, turn it into blocks with `blocksFromDoc` before scoring.
 
-Rules for changes:
+The method is written down in the
+[OpenOptimize methodology](https://github.com/OpenOptimize/openoptimize/tree/main/docs/methodology).
+
+### Command line
+
+The package also ships a small CLI for servers (`openoptimize-scorer`): JSON on
+stdin, JSON on stdout. Operations include `score`, `count`, `shape`, `chars`,
+`keys` and `version`.
+
+## Development in this repository
+
+The monorepo resolves this package from the built `dist/` output. Run
+`npm run build` here after changing source, or rely on `prepare` after
+`npm install`.
+
+Rules for changes to the score itself:
 
 - Only `+ - * /` and comparisons in anything that feeds the score, so every
   JavaScript engine returns identical results. No `Math.log`, no locale-aware
   string functions, no dates, no randomness.
-- Bump `SCORER_VERSION` when a draft could score differently than before.
+- Bump `SCORER_VERSION` and `package.json` `version` together when a draft could
+  score differently than before.

@@ -1,0 +1,68 @@
+name: Scorer
+
+# A scorer-v* tag publishes @openoptimize/scorer to npm with provenance.
+# Pull requests that touch the scorer run npm publish --dry-run to prove the
+# tarball still packs.
+on:
+  push:
+    tags: ["scorer-v*"]
+  pull_request:
+    paths:
+      - packages/scorer/**
+      - .github/workflows/scorer.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scorer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    name: Pack without publishing
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/scorer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc4b40fc9f834401b438594ecd390882005 # v6.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        working-directory: .
+      - run: npm publish --dry-run
+
+  publish:
+    name: Publish to npm
+    if: github.event_name == 'push' && github.repository == 'OpenOptimize/openoptimize'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/scorer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc4b40fc9f834401b438594ecd390882005 # v6.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+        working-directory: .
+      - name: Set the version from the tag
+        run: npm version --no-git-tag-version "${GITHUB_REF#refs/tags/scorer-v}"
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
