@@ -14,6 +14,12 @@ function showSidebar() {
   DocumentApp.getUi().showSidebar(output);
 }
 
+// The contract with the sidebar. It must equal HOST_VERSION in src/host.ts: the sidebar refuses
+// to work with a Code.gs from another release.
+function hostVersion() {
+  return 2;
+}
+
 function getLinkedBriefUrl() {
   var doc = DocumentApp.getActiveDocument();
   return PropertiesService.getUserProperties().getProperty('oo.brief.' + doc.getId()) || null;
@@ -35,13 +41,15 @@ function clearLinkedBriefUrl() {
 // The acknowledged revision is the last draft revision this Doc saw from this link: the one it
 // last synced. A Doc that has never synced with the link has none, and this returns null, so the
 // sidebar can ask before replacing a draft written elsewhere. Only a save records one.
+// Releases before host version 2 recorded the brief's revision on connect too, under
+// 'oo.revision.'. Those may never have been synced, so they are not read.
 function rememberDraftRevision(docId, url, revision, afterSave) {
   if (DocumentApp.getActiveDocument().getId() !== docId) {
     throw new Error('The active Google Doc changed.');
   }
   // Keep the revision when a writer disconnects, without retaining the old share token.
   var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, url);
-  var key = 'oo.revision.' + docId + '.' + Utilities.base64EncodeWebSafe(digest);
+  var key = 'oo.ack.' + docId + '.' + Utilities.base64EncodeWebSafe(digest);
   var properties = PropertiesService.getUserProperties();
   var lock = LockService.getUserLock();
   lock.waitLock(5000);

@@ -957,7 +957,7 @@ describe('Google Docs sidebar first connection', () => {
     expect(container.textContent).toContain('Synced')
   })
 
-  it('remembers a save that returns after the sidebar was closed', async () => {
+  it('remembers a save that returns after the sidebar unmounted', async () => {
     let revision = 1
     const saving = deferredResponse()
     vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>

@@ -64,8 +64,14 @@ writers to create an account.
   the *acknowledged* revision: the last revision this Doc synced with this
   link. `Code.gs` keeps it in `UserProperties` under the Doc ID and a hash of
   the link, so it outlives closing the sidebar and holds no share token. Only
-  a save records it, including a save that returns after the sidebar closed or
-  changed link. When the brief's revision is ahead of it, someone saved in
+  a save records it, including a save that returns after the writer
+  disconnected or changed link. A save cut off by closing the sidebar may
+  never record its revision; the next connection then reports a newer draft
+  and asks, which is safe if not ideal.
+
+  The key starts `oo.ack.`. Releases before host version 2 also recorded a
+  revision on connect, under `oo.revision.`; that may never have been synced,
+  so it is not read. When the brief's revision is ahead of it, someone saved in
   OpenOptimize since, and the sidebar shows Reload and Overwrite instead of
   syncing.
 
@@ -88,7 +94,11 @@ writers to create an account.
 - Self-hosters can paste the built `dist/` files into any document's Apps Script
   project (or push with `clasp`) immediately, pointing at their own install.
   `Code.gs` and `sidebar.html` from the same release must be installed
-  together: a sidebar calls functions its own `Code.gs` provides.
+  together. Both carry a host version (`hostVersion()` in `Code.gs`,
+  `HOST_VERSION` in `src/host.ts`), bumped together whenever their contract
+  changes. The sidebar checks it before any other call and refuses a
+  mismatch, since an older `Code.gs` can have every function the sidebar
+  calls and still answer differently.
 - Publishing the official add-on to the Google Workspace Marketplace still
   requires the maintainer's Google Cloud project, OAuth consent verification,
   privacy policy and demo video.
