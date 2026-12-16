@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brief as fixtureBrief } from '../../scorer/test/fixture'
 import { App } from '../src/App'
-import type { Brief } from '@openoptimize/scorer'
+import { blocksFromDoc, score, type Brief } from '@openoptimize/scorer'
+import { snapshotToDoc } from '../src/convert'
 import type { DocSnapshot, HostBridge, SharedBriefResponse } from '../src/types'
 
 const TOKEN = 'qUlndL4nTaJ5P55hlCgXL5Ocea8BNntN'
@@ -62,6 +63,7 @@ function makeResponse(
 
 function makeHost(savedUrl: string | null = null): HostBridge {
   let storedUrl = savedUrl
+  const revisions = new Map<string, number>()
   return {
     isAppsScript: true,
     readDocument: vi.fn().mockResolvedValue(makeSnapshot(2)),
@@ -73,6 +75,13 @@ function makeHost(savedUrl: string | null = null): HostBridge {
     clearLinkedBriefUrl: vi.fn().mockImplementation(async () => {
       storedUrl = null
     }),
+    rememberDraftRevision: async (docId, url, revision, afterSave) => {
+      const key = `${docId}:${url}`
+      const acknowledged = revisions.get(key) ?? revision
+      const next = afterSave ? Math.max(acknowledged, revision) : acknowledged
+      revisions.set(key, next)
+      return next
+    },
   }
 }
 
@@ -83,7 +92,61 @@ async function flush() {
   })
 }
 
+const mountedRoots = new Set<Root>()
+
+async function mountSidebar(host = makeHost(SHARE_URL)) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  mountedRoots.add(root)
+  await act(async () => root.render(<App host={host} />))
+  return {
+    container,
+    unmount() {
+      act(() => root.unmount())
+      mountedRoots.delete(root)
+    },
+  }
+}
+
+function button(container: HTMLElement, label: string): HTMLButtonElement {
+  const found = Array.from(container.querySelectorAll('button')).find(
+    (b) => b.textContent === label || b.getAttribute('aria-label') === label,
+  )
+  expect(found, label).toBeDefined()
+  return found!
+}
+
+async function click(container: HTMLElement, label: string) {
+  await act(async () => button(container, label).click())
+}
+
+function liveScore(container: HTMLElement) {
+  return container.querySelector('[aria-label^="Score "][aria-label$=" of 100"]')?.textContent
+}
+
+function serverBrief(response = makeResponse()) {
+  return Response.json(response)
+}
+
+function savedDraft(revision: number) {
+  return Response.json({ ...makeResponse().draft, revision })
+}
+
+function deferredResponse() {
+  let resolve!: (response: Response) => void
+  const promise = new Promise<Response>((finish) => {
+    resolve = finish
+  })
+  return { promise, resolve }
+}
+
 afterEach(() => {
+  for (const root of mountedRoots) act(() => root.unmount())
+  mountedRoots.clear()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
@@ -385,12 +448,11 @@ describe('Google Docs sidebar', () => {
     const syncBtn = Array.from(container.querySelectorAll('button')).find(
       (b) => b.textContent === 'Sync to OpenOptimize',
     ) as HTMLButtonElement
+    expect(syncBtn.disabled).toBe(true)
     await act(async () => {
       syncBtn.click()
     })
-    await flush()
-
-    expect(putRevisions).not.toContain(2)
+    expect(putRevisions).toEqual([])
     expect(container.textContent).toContain('Overwrite with this Doc')
 
     act(() => {
@@ -648,5 +710,202 @@ describe('Google Docs sidebar', () => {
     act(() => {
       root.unmount()
     })
+  })
+})
+
+describe('Google Docs sidebar request ordering', () => {
+  it('keeps Sync blocked after Check again on a rebuilding brief with a conflict', async () => {
+    let shared = makeResponse()
+    const put = vi.fn(async () => new Response('', { status: 409 }))
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? put() : serverBrief(shared),
+    )
+    const { container } = await mountSidebar()
+
+    shared = makeResponse(true, 2)
+    await click(container, 'Sync to OpenOptimize')
+    shared = { ...shared, status: 'building', data: null }
+    await click(container, 'Reload brief')
+
+    shared = makeResponse(true, 2)
+    await click(container, 'Check again')
+    expect(button(container, 'Sync to OpenOptimize').disabled).toBe(true)
+    await click(container, 'Sync to OpenOptimize')
+    expect(put).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores the acknowledged revision on reopen and remembers a successful Overwrite', async () => {
+    let revision = 1
+    const putRevisions: number[] = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return serverBrief(makeResponse(true, revision))
+      const body = JSON.parse(String(init.body)) as { revision: number }
+      putRevisions.push(body.revision)
+      return body.revision === revision ? savedDraft(++revision) : new Response('', { status: 409 })
+    })
+    const host = makeHost(SHARE_URL)
+    const first = await mountSidebar(host)
+
+    revision = 2
+    await click(first.container, 'Sync to OpenOptimize')
+    first.unmount()
+
+    const reopened = await mountSidebar(host)
+    expect(button(reopened.container, 'Sync to OpenOptimize').disabled).toBe(true)
+    await click(reopened.container, 'Sync to OpenOptimize')
+    expect(putRevisions).toEqual([1])
+    await click(reopened.container, 'Overwrite with this Doc')
+    expect(putRevisions).toEqual([1, 2])
+    reopened.unmount()
+
+    const { container } = await mountSidebar(host)
+    expect(button(container, 'Sync to OpenOptimize').disabled).toBe(false)
+    await click(container, 'Sync to OpenOptimize')
+    expect(putRevisions).toEqual([1, 2, 3])
+  })
+
+  it('ignores a late Overwrite response after switching to a different brief', async () => {
+    const otherToken = 'token-for-another-brief'
+    const otherUrl = `https://briefs.example.com/s/${otherToken}`
+    let revisionA = 1
+    let revisionB = 2
+    const overwriteA = deferredResponse()
+    const put = vi.fn((url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { revision: number }
+      if (url.includes(otherToken) || body.revision !== revisionA) {
+        return new Response('', { status: 409 })
+      }
+      return overwriteA.promise
+    })
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+      init.method === 'PUT' ? put(url, init) : serverBrief(makeResponse(true, url.includes(otherToken) ? revisionB : revisionA)),
+    )
+    const { container } = await mountSidebar()
+
+    revisionA = 2
+    await click(container, 'Sync to OpenOptimize')
+    await click(container, 'Overwrite with this Doc')
+    await click(container, 'Change share link')
+
+    await act(async () => {
+      const input = container.querySelector('input[type="url"]')!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, otherUrl)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(container, 'Connect brief')
+    revisionB = 3
+    await click(container, 'Sync to OpenOptimize')
+    expect(container.textContent).toContain('OpenOptimize has a newer draft')
+
+    await act(async () => overwriteA.resolve(savedDraft(3)))
+    expect(container.textContent).toContain('OpenOptimize has a newer draft')
+    expect(button(container, 'Sync to OpenOptimize').disabled).toBe(true)
+    await click(container, 'Sync to OpenOptimize')
+    expect(put).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the save guard up until the conflict draft has loaded', async () => {
+    const newerDraft = deferredResponse()
+    const put = vi.fn(() => new Response('', { status: 409 }))
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return put()
+      return put.mock.calls.length === 0 ? serverBrief() : newerDraft.promise
+    })
+    const { container } = await mountSidebar()
+
+    await click(container, 'Sync to OpenOptimize')
+    const sync = button(container, 'Syncing…')
+    expect(sync.disabled).toBe(true)
+    await act(async () => sync.click())
+    expect(put).toHaveBeenCalledTimes(1)
+
+    await act(async () => newerDraft.resolve(serverBrief(makeResponse(true, 2))))
+    expect(button(container, 'Sync to OpenOptimize').disabled).toBe(true)
+    expect(button(container, 'Overwrite with this Doc').disabled).toBe(false)
+  })
+
+  it('keeps Overwrite disabled when header Refresh fails during a save', async () => {
+    const saving = deferredResponse()
+    let failRefresh = false
+    const put = vi.fn(() => put.mock.calls.length === 1 ? new Response('', { status: 409 }) : saving.promise)
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return put()
+      if (failRefresh) throw new Error('Refresh failed')
+      return serverBrief(makeResponse(true, put.mock.calls.length === 0 ? 1 : 2))
+    })
+    const { container } = await mountSidebar()
+
+    await click(container, 'Sync to OpenOptimize')
+    await click(container, 'Overwrite with this Doc')
+    failRefresh = true
+    await click(container, 'Refresh brief and Doc')
+
+    expect(button(container, 'Overwrite with this Doc').disabled).toBe(true)
+    await click(container, 'Overwrite with this Doc')
+    expect(put).toHaveBeenCalledTimes(2)
+
+    await act(async () => saving.resolve(savedDraft(3)))
+    expect(button(container, 'Sync to OpenOptimize').disabled).toBe(false)
+  })
+
+  it('keeps a conflict resolved when header Refresh returns after Overwrite', async () => {
+    const saving = deferredResponse()
+    const refreshing = deferredResponse()
+    let revision = 1
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return revision === 2 ? new Response('', { status: 409 }) : saving.promise
+      return revision === 3 ? refreshing.promise : serverBrief(makeResponse(true, revision))
+    })
+    const { container } = await mountSidebar()
+
+    revision = 2
+    await click(container, 'Sync to OpenOptimize')
+    revision = 3
+    await click(container, 'Overwrite with this Doc')
+    await click(container, 'Refresh brief and Doc')
+
+    await act(async () => saving.resolve(savedDraft(3)))
+    await act(async () => refreshing.resolve(serverBrief(makeResponse(true, 3))))
+    expect(button(container, 'Sync to OpenOptimize').disabled).toBe(false)
+    expect(container.textContent).toContain('Synced')
+    expect(container.textContent).not.toContain('OpenOptimize has a newer draft')
+  })
+
+  const edited = makeSnapshot(0, 'Water and flour feed a sourdough starter. Add water and flour after discarding the rest.')
+  const editedScore = String(score(richBrief, blocksFromDoc(snapshotToDoc(edited, { includeImages: true }))).score)
+
+  it('updates the live score when a document read takes longer than the poll interval', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    vi.stubGlobal('fetch', () => serverBrief())
+    const host = makeHost(SHARE_URL)
+    host.readDocument = vi.fn().mockResolvedValueOnce(makeSnapshot()).mockImplementation(
+      () => new Promise<DocSnapshot>((resolve) => setTimeout(() => resolve(edited), 3000)),
+    )
+    const { container } = await mountSidebar(host)
+    expect(liveScore(container)).not.toBe(editedScore)
+
+    await act(async () => vi.advanceTimersByTimeAsync(5500))
+    expect(liveScore(container)).toBe(editedScore)
+  })
+
+  it('keeps the latest live score when conflict recovery finishes after a document read', async () => {
+    const newerDraft = deferredResponse()
+    const put = vi.fn(() => new Response('', { status: 409 }))
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return put()
+      return put.mock.calls.length === 0 ? serverBrief() : newerDraft.promise
+    })
+    const host = makeHost(SHARE_URL)
+    host.readDocument = vi.fn().mockResolvedValue(makeSnapshot())
+    const { container } = await mountSidebar(host)
+
+    await click(container, 'Sync to OpenOptimize')
+    vi.mocked(host.readDocument).mockResolvedValue(edited)
+    await click(container, 'Re-read Google Doc')
+    expect(liveScore(container)).toBe(editedScore)
+
+    await act(async () => newerDraft.resolve(serverBrief(makeResponse(true, 2))))
+    expect(liveScore(container)).toBe(editedScore)
   })
 })
