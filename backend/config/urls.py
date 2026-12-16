@@ -3,6 +3,7 @@ from django.http import FileResponse, Http404, HttpRequest
 from django.urls import path, re_path
 
 from briefs.api import api
+from publicapi.api import automation, v1
 
 
 def app_shell(request: HttpRequest, path: str = "") -> FileResponse:
@@ -16,6 +17,8 @@ def app_shell(request: HttpRequest, path: str = "") -> FileResponse:
 
 
 urlpatterns = [
+    path("api/v1/", v1.urls),
+    path("api/automation/", automation.urls),
     path("api/", api.urls),
     re_path(r"^(?!api/)(?P<path>.*)$", app_shell),
 ]

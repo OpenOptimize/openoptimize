@@ -2,16 +2,15 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
-import { ImportPageDialog } from '@/components/ImportPageDialog'
 import { ChoosePages } from '@/screens/ChoosePages'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
 import { draftExtensions } from '@/lib/draft-schema'
 import { Centered } from '@/lib/session'
-import type { BriefFull, Saved } from '@/lib/types'
-import { useLoad } from '@/lib/useLoad'
 import { generateJSON, type JSONContent } from '@tiptap/react'
+import type { BriefFull, DraftBody, Saved } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
 
 function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (target: number) => void; onDelete: () => void }) {
   const [confirm, setConfirm] = useState(false)
@@ -40,14 +39,14 @@ export function BriefEditor() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const [waiting, setWaiting] = useState(true)
-  const [imported, setImported] = useState(0)
   const { data: brief, error, set } = useLoad(async () => {
     const b = await api.get<BriefFull>(`/briefs/${id}`)
     setWaiting(b.status === 'queued' || b.status === 'building')
     return b
   }, [id], waiting ? 2000 : null)
 
-  const save = useCallback((doc: JSONContent, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { doc, revision }), [id])
+  const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
+  const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   const sendImage = useCallback(async (file: File) => (await api.upload<{ url: string }>(`/briefs/${id}/uploads`, file)).url, [id])
   const maxUpload = brief?.max_upload_bytes
   const upload = useMemo(() => (maxUpload ? { send: sendImage, maxBytes: maxUpload } : undefined), [sendImage, maxUpload])
@@ -69,12 +68,9 @@ export function BriefEditor() {
     )
   }
 
-  const importPage = async (url: string) => {
+  const readImport = async (url: string) => {
     const { html } = await api.post<{ html: string }>(`/briefs/${id}/draft/import`, { url })
-    const doc = generateJSON(html, draftExtensions())
-    const saved = await save(doc, brief.draft.revision)
-    set({ ...brief, draft: { ...saved, doc } })
-    setImported(saved.revision)
+    return generateJSON(html, draftExtensions())
   }
   const blank = (brief.draft.doc.content ?? []).every(
     (node) => (node.type === 'heading' || node.type === 'paragraph') && !node.content?.length,
@@ -82,15 +78,16 @@ export function BriefEditor() {
 
   return (
     <Workbench
-      key={`${brief.id}:${imported}`}
+      key={brief.id}
       brief={brief.data}
       keyword={brief.keyword}
       target={brief.target}
       draft={brief.draft}
       canEdit
       save={save}
-      startDraft={blank ? <ImportPageDialog onImport={importPage} /> : undefined}
+      readImport={blank ? readImport : undefined}
       upload={upload}
+      writerBrief={{ ...brief.writer_brief, canEdit: true, save: saveWriterBrief }}
       pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
       edit={{
         added: brief.terms_added,

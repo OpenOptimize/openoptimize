@@ -51,9 +51,30 @@ def shapes(docs: list[list[dict]]) -> list[dict[str, int]]:
     return call({"op": "shape", "docs": docs})
 
 
-def score_blocks(brief: dict, blocks: list[dict]) -> dict:
-    return call({"op": "score", "brief": brief, "blocks": blocks})
+def chars(texts: list[str]) -> list[int]:
+    """The length of each title or description, as the scorer counts the draft's."""
+    return call({"op": "chars", "texts": texts})
 
 
-def score_doc(brief: dict, doc: dict) -> dict:
-    return call({"op": "score", "brief": brief, "doc": doc})
+def keys(texts: list[str]) -> list[str]:
+    """Each text as the scorer matches it. Two texts with the same key count the same uses."""
+    return call({"op": "keys", "texts": texts})
+
+
+def score_blocks(brief: dict, blocks: list[dict], title: str = "", description: str = "") -> dict:
+    """Score a page's blocks, with the title and description a search showed for it."""
+    return call(
+        {
+            "op": "score",
+            "brief": brief,
+            "blocks": blocks,
+            "meta": {"title": title, "description": description},
+        }
+    )
+
+
+def score_doc(brief: dict, doc: dict, title: str = "", description: str = "") -> dict:
+    """Score a draft and its SEO title and meta description."""
+    return call(
+        {"op": "score", "brief": brief, "doc": doc, "meta": {"title": title, "description": description}}
+    )

@@ -12,6 +12,42 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
+## Unreleased
+
+Builder 0.7.1, scorer 0.4.0.
+
+### Writing
+
+- Write the SEO title and meta description above the draft, with the length
+  to aim for beside each. Downloads carry them: front matter in Markdown, the
+  title and description tags in HTML, and the file's properties in Word.
+- New briefs score them: the keyword in each and the length of each, worth 15
+  points of 100. Structure is now a quarter of the score (65/10/25). Briefs
+  built earlier keep their split and checks and score as they did. See
+  decision 0029.
+- Keep instructions for the writer in a writer's brief beside the draft. It
+  is never scored and never exported. A share link can let the writer change
+  it. Pasting a table headed "Brief" offers to move it there. See decision
+  0030.
+
+### Briefs
+
+- The keyword is always an essential term, from once upwards, even when few
+  pages use it word for word. A keyword over four words also keeps its
+  longest part that three or more pages use across equivalent spellings.
+- Equivalent terms earn credit once per use, including terms that were added
+  by hand. The combined term keeps its added status and keyword tier.
+- Names that end in an "-ing" word ("floor sanding", "pipe relining") and
+  names that open with an "-ing" or "-ed" describing word ("existing pipe",
+  "damaged old pipes") are now found, where the tagger had read those words as
+  verbs.
+- A phrase that is part of the keyword, or that most pages use on its own, is
+  no longer dropped as a piece of a longer name ("hot water" beside "hot
+  water system").
+- A ranking page whose readable text is under a tenth of what the page shows
+  is marked in the list of pages, so you can untick it. Parts of a page marked
+  as hidden do not count towards what it shows.
+
 ## 1.0.0
 
 The first public release. Builder 0.5.2, scorer 0.3.2.

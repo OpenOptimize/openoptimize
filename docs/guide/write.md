@@ -1,6 +1,6 @@
 ---
 title: Write in the editor
-description: Formatting, headings, links, lists, tables, images, terms marked in the draft, highlighter, find and replace, and the light or dark page.
+description: The SEO title and meta description, formatting, headings, links, lists, tables, images, terms marked in the draft, highlighter, find and replace, and the light or dark page.
 ---
 
 Write in the page on the left. Your draft saves by itself a moment after you
@@ -13,6 +13,23 @@ bar offers **Reload the latest**.
 The score on the right updates as you type, so you see each change at once.
 From an empty draft, choose **Import from URL** to
 [score an existing page](paste-and-export.md#import-a-published-page).
+
+## SEO title and meta description
+
+Above the draft are two fields: the **SEO title**, which search results show
+as the link, and the **meta description**, the summary under it. They save
+with the draft.
+
+Beside each is its length in characters and the range to aim for. The range
+comes from the titles and descriptions the search results showed for the
+ranking pages. Where there were too few to go by, it is a general guide: 30
+to 60 characters for a title, 120 to 160 for a description. The length turns
+green inside the range, yellow when short and orange when long.
+
+In briefs built from version 0.6, both fields are scored: the keyword in
+each, and the length of each, worth 15 points of 100 together. In an older
+brief the lengths are a guide only, and hovering one says so. The fields do
+not count towards terms, and the draft's own title is still its heading 1.
 
 ## Formatting
 

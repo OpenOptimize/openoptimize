@@ -9,7 +9,7 @@ const primary = 'flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-sem
 
 function Section({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
   return (
-    <section className="box p-5">
+    <section className="box p-5 max-sm:p-4">
       <h2 className="text-[15px] font-semibold">{title}</h2>
       <p className="mt-0.5 text-muted-foreground">{sub}</p>
       {children}
@@ -103,7 +103,7 @@ export function Account() {
   return (
     <div className="card flex h-full flex-col overflow-hidden">
       <Head title="Account" sub={`Signed in as ${user.email} in ${workspace.name}.`} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 max-sm:px-4 max-sm:pb-4">
         <div className="grid max-w-[520px] gap-4">
           <NameForm />
           <PasswordForm />

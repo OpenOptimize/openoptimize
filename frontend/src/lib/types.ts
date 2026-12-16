@@ -50,15 +50,21 @@ export type BriefPage = {
   stats: { briefs: number; at_target: number; with_writer: number; average_score: number | null }
 }
 
-export type DraftState = { doc: JSONContent; revision: number; score: number | null; words: number; scorer: string; updated: string }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number }
-export type Saved = Omit<DraftState, 'doc'>
+export type DraftState = { doc: JSONContent; seo_title: string; description: string; revision: number; score: number | null; words: number; scorer: string; updated: string }
+/** What a save sends: the draft and the SEO title and meta description written beside it. */
+export type DraftBody = { doc: JSONContent; seo_title: string; description: string }
+/** Instructions for the writer, kept beside the draft. Never scored, never exported. */
+export type WriterBrief = { doc: JSONContent; revision: number }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief }
+export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description'>
 
 export type ShareLink = {
   id: string
   token: string
   label: string
   can_edit: boolean
+  /** Can also change the writer's brief. Only ever true with `can_edit`. */
+  can_edit_brief: boolean
   created: string
   revoked: string | null
   last_used: string | null
@@ -72,8 +78,30 @@ export type SharedBrief = {
   status: BriefStatus
   target: number
   can_edit: boolean
+  can_edit_brief: boolean
   label: string
   data: Brief | null
   draft: DraftState
+  writer_brief: WriterBrief
   max_upload_bytes: number
 }
+
+/** API tokens and webhooks, managed by workspace owners. Secrets come back once, when made. */
+export type ApiToken = { id: string; name: string; prefix: string; created: string; created_by: string; last_used: string | null; revoked: string | null }
+export type WebhookEvent = 'brief.ready' | 'brief.failed' | 'brief.choosing'
+export type Delivery = {
+  id: string
+  event: string
+  brief_id: string | null
+  status: 'pending' | 'delivered' | 'failed'
+  attempts: number
+  response_code: number | null
+  error: string
+  created: string
+  last_attempt: string | null
+  next_attempt: string | null
+}
+export type Webhook = { id: string; url: string; events: string[]; created: string; revoked: string | null; last_delivery: Delivery | null }
+export type Automation = { can_manage: boolean; base_url: string; tokens: ApiToken[]; webhooks: Webhook[] }
+export type MadeToken = { token: ApiToken; secret: string }
+export type MadeWebhook = { webhook: Webhook; secret: string }

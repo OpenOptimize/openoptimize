@@ -1,29 +1,36 @@
 // Server entry point: JSON on stdin, JSON on stdout. The backend and the brief
 // builder call this so that nothing outside this package ever counts or scores.
 //
-//   { "op": "score", "brief": Brief, "doc": TiptapDoc }      -> Result
-//   { "op": "score", "brief": Brief, "blocks": Block[] }     -> Result
+//   { "op": "score", "brief": Brief, "doc": TiptapDoc, "meta"?: PageMeta }  -> Result
+//   { "op": "score", "brief": Brief, "blocks": Block[], "meta"?: PageMeta } -> Result
 //   { "op": "count", "terms": [{variants}], "docs": Block[][] } -> { counts: number[][], words: number[] }
 //   { "op": "shape", "docs": Block[][] }                     -> Shape[]
+//   { "op": "chars", "texts": string[] }                     -> number[]
+//   { "op": "keys", "texts": string[] }                      -> string[] (texts with equal keys match the same uses)
 //   { "op": "version" }                                      -> { scorer, schema }
 import { compile, countTokens, tokenizeBlocks } from './match.ts'
-import { SCORER_VERSION, score, shape } from './score.ts'
+import { SCORER_VERSION, chars, score, shape } from './score.ts'
 import { blocksFromDoc } from './tiptap.ts'
-import { BREAK } from './tokenize.ts'
-import { SCHEMA_VERSION, type Block, type Brief } from './types.ts'
+import { BREAK, tokenize } from './tokenize.ts'
+import { SCHEMA_VERSION, type Block, type Brief, type PageMeta } from './types.ts'
 
 type Request =
   | { op: 'version' }
-  | { op: 'score'; brief: Brief; doc?: unknown; blocks?: Block[] }
+  | { op: 'score'; brief: Brief; doc?: unknown; blocks?: Block[]; meta?: Partial<PageMeta> }
   | { op: 'count'; terms: { variants: string[] }[]; docs: Block[][] }
   | { op: 'shape'; docs: Block[][] }
+  | { op: 'chars'; texts: string[] }
+  | { op: 'keys'; texts: string[] }
 
 function handle(req: Request): unknown {
   switch (req.op) {
     case 'version':
       return { scorer: SCORER_VERSION, schema: SCHEMA_VERSION }
     case 'score':
-      return score(req.brief, req.blocks ?? blocksFromDoc((req.doc ?? {}) as never))
+      return score(req.brief, req.blocks ?? blocksFromDoc((req.doc ?? {}) as never), {
+        title: req.meta?.title ?? '',
+        description: req.meta?.description ?? '',
+      })
     case 'count': {
       const m = compile(req.terms)
       const counts: number[][] = []
@@ -37,6 +44,10 @@ function handle(req: Request): unknown {
     }
     case 'shape':
       return req.docs.map(shape)
+    case 'chars':
+      return req.texts.map(chars)
+    case 'keys':
+      return req.texts.map((t) => tokenize(t).filter((x) => x !== BREAK).join(' '))
     default:
       throw new Error(`Unknown op: ${(req as { op: string }).op}`)
   }

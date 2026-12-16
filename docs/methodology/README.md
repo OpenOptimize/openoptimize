@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.5.2`.
+`backend/engine`, in Python. Builder version `0.7.1`.
 
 ### 1. Find the pages
 
@@ -63,7 +63,8 @@ Terms are then chosen across every page read (steps 3 to 6), so a term's
 share of pages is its share of all of them. The main keyword's own pages
 alone set the word range, the typical length that ranges are scaled to, and
 the structure checks, so the brief stays a brief for the main keyword. The
-keyword checks (title, opening) look for the main keyword only.
+keyword checks (title, opening, SEO title, meta description) look for the main
+keyword only.
 
 **Choosing the pages yourself.** With "Choose pages" switched on, the build
 stops after the searches and lists each keyword's results, with the ones
@@ -113,6 +114,19 @@ lost from the page's word count and from its terms. A candidate term does not
 run across a line break. A brief built again with `0.5.2` can show slightly
 different counts and ranges where the ranking pages use line breaks.
 
+**Pages read thinly.** Each page's visible words are counted as well: all the
+text a reader sees, without scripts, styles, the document head and anything
+the page marks as hidden (the `hidden` attribute, `aria-hidden="true"`, or an
+inline `display: none` or `visibility: hidden`). When the
+extracted main content is under a tenth of that, the page is marked as read
+thinly in the list of pages (`thin` on the brief's page entry), and nothing
+else changes. The case behind this rule was a computer repair page with about
+9,600 visible words, of which the extractor kept 318. About 8,000 were a
+reviews widget, which the extractor is right to leave out; most of the rest
+was a list of suburbs. So the extractor is not changed: the mark tells the
+writer that the page's terms and counts may be missing much of what it says,
+and they can untick it (builder `0.7.0`).
+
 ### 3. Collect candidate terms
 
 Each page is tagged with spaCy's small English model. A candidate is a run of
@@ -132,6 +146,24 @@ on short text such as headings, each word takes the part of speech it has most
 often across all the pages. It also reads a capitalised plural in a heading
 ("Repairs") as a name and leaves it plural, so a plural is folded into its
 singular when both are candidates.
+
+The tagger also reads many "-ing" and "-ed" words as verbs where they name or
+describe a thing, so how the pages use each word settles it (builder `0.7.0`).
+A word needs three uses for this:
+
+- An "-ing" word that follows a singular noun, with no object after it ("the",
+  "a", a pronoun or a number), on at least 40 per cent of its uses ends a
+  name there: "floor sanding", "pipe relining". A plural noun in front is
+  doing the verb ("wasps flying") and does not count.
+- An "-ing" or "-ed" word that sits right before a noun or adjective on at
+  least 60 per cent of its uses describes the noun there: "existing pipe",
+  "damaged pipes", and past other describing words, "damaged old pipes". On
+  its own it is not a term.
+- Words that work as prepositions ("including", "depending", "following" and
+  a few more) are never re-read.
+
+Such a word keeps its own spelling as its lemma, so "existing pipe" is not
+folded into "exist".
 
 ### 4. Keep the terms pages agree on
 
@@ -168,7 +200,13 @@ Then noise is removed:
   is a piece of something longer when it is mostly the *same* neighbour:
   "water system" nearly always follows "hot", so it is dropped. "Pest
   control" is followed by company, service, expert and so on, which makes it
-  a term in its own right, so it stays.
+  a term in its own right, so it stays. Since builder `0.7.0` a piece is kept
+  when more than half the pages also use it on its own, neither followed nor
+  preceded by such a word, or when it is part of a keyword and enough pages
+  (three, or two for a small set) use it on its own. "hot water" is followed
+  by "system" in most of its uses, but every page also uses it alone, so it
+  stays for "hot water system installation cost". "water system" is part of
+  that keyword too, but it never appears without "hot", so it is dropped.
 - **Parts of longer terms.** A shorter term survives only if enough pages use
   it outside the longer terms that contain it (the idea behind
   [C-value](literature.md#3-automatic-term-recognition-and-nested-n-grams)).
@@ -206,6 +244,32 @@ term or a main term with a word added. Long-tail terms always carry the
 lowest weight, 0.5, whatever their signals, so they prompt the writer without
 steering the score. Their range runs from one use to the page that uses the
 phrase most.
+
+**The keyword as a term.** The keyword is always kept, first in the list, as
+an essential term with the usual weight or 2.0, whichever is higher, whatever
+the pages say (builder `0.7.0`). Few pages repeat a keyword word for word
+("computer repair cost" was on one page of ten), so its range starts at one
+use. A keyword over four words can never be a candidate of its own, so its
+longest part that three or more pages use is kept the same way, with its
+usual range: for "hot water system installation cost", "hot water system
+installation". Since such a keyword is never a candidate, its prevalence and
+headings signals come from the scorer's count of it on the pages, like its
+uses.
+
+Both are found under any spelling the scorer counts as the same. Since
+builder `0.7.1`, the three-page minimum for a long keyword's part counts pages
+across equivalent spellings, such as "hot water system installation" and
+"hot water systems installation". The final list combines terms that share a
+scorer key, including requested phrases with no candidate on the pages. It
+keeps the first name, the variants and any keyword or added status. The
+scorer's counts supply the prevalence and headings signals for a combined
+term. Before `0.7.0` the keyword was a term only when it passed the same
+tests as any other phrase.
+
+The top 60 can leave out a term that passes every test. "continuous flow"
+was on five of ten pages for "hot water system installation cost" and was
+never marked as a piece of a longer name; it ranked 69th, because both of its
+words are common in everyday English and so its specificity is low.
 
 **"Also cover" keywords as terms.** Each extra keyword (step 1) is also kept
 as a term at the head of the list, whatever the pages say, and is marked as
@@ -254,7 +318,8 @@ grows; a moving target is hard to write against.
 
 ### 7. Structure checks
 
-Up to six checks, each derived from the main keyword's pages:
+Up to ten checks, each derived from the main keyword's pages. Six are on the
+draft:
 
 - the keyword's content words appear in the title;
 - and in the first 100 words;
@@ -262,6 +327,14 @@ Up to six checks, each derived from the main keyword's pages:
 - at least as many brief terms in subheadings as the first quartile;
 - the number of paragraphs is in range;
 - the number of images is in range.
+
+Four are on the SEO title and meta description the writer enters beside the
+draft:
+
+- the keyword's content words appear in the SEO title;
+- the SEO title's length in characters is in range;
+- the keyword's content words appear in the meta description;
+- the meta description's length is in range.
 
 The three ranges are set the same way as a term's range (step 6): the bottom
 is the first quartile of the pages and the top is the second-highest page.
@@ -281,16 +354,49 @@ A range whose top is nought is left out: when the ranking pages have no images
 to speak of, a brief does not check images. A range that starts at nought
 reads "up to" its top, and only going over fails it.
 
-The title check counts as much as the other checks together, so it is half of
-the structure part. Every other check counts 1. At the default split that is
-5 points for the title and 1 point for each of the other five.
+The two length ranges come from the titles and descriptions the search
+results showed for the main keyword's pages that were read, by the same rule:
+first quartile to second-highest. The scorer measures them, as it measures the
+draft's fields: outer space dropped, a run of space counted once, each
+character once, with accents composed (NFC) so an "é" counts once however it
+is typed. Only the main keyword's results count; an "also cover" keyword's
+never set them. With fewer than three to go by, as in a brief read from
+addresses, the ranges are the general guides of 30 to 60 characters for a
+title and 120 to 160 for a description, and the brief marks them `general` so
+the editor says where they came from. A rebuild keeps the title and
+description of a chosen page from deeper in the results by reading the deeper
+search from the cache; it never searches again to get them. The fields are
+not the draft's text: no term is counted in them, and an empty field fails its
+checks rather than borrowing the draft's title. Where the keyword leaves the
+scorer no word to look for (a keyword token such as "$"), the keyword's own
+words stand in, so an empty field never passes.
+
+Each ranking page is scored with the title and description its search result
+showed, as a draft is scored with its fields.
+
+A check's weight is the points it is worth at the default split:
+
+| Check | Points |
+| --- | --- |
+| Keyword in the title | 5 |
+| The other checks on the draft | 5 shared: 1 each, or 1.25 each without an image check |
+| Keyword in the SEO title | 6 |
+| SEO title length | 3 |
+| Keyword in the meta description | 3 |
+| Meta description length | 3 |
+
+So the draft's own checks are worth 10 points and the SEO title and meta
+description 15 ([decision 0029](../decisions/0029-seo-title-and-description.md)).
 
 Each check says its target and where the draft stands, for example
 "Paragraphs: 18 to 41 (this draft has 12)".
 
-A brief built before 0.5.0 has four checks (title at three times the others,
-opening, a least number of subheadings, terms in subheadings). It keeps them
-and scores exactly as it did.
+A brief built before 0.6.0 has no checks on the SEO title or description, and
+the 70/20/10 split. Its title counts as much as its other checks together, and
+each other check 1. A brief built before 0.5.0 has four checks (title at three
+times the others, opening, a least number of subheadings, terms in
+subheadings). Each keeps what it was built with and scores exactly as it did,
+whatever is in the fields.
 
 Word count is reported as a range and a median. **It carries no weight.**
 Google says it has no preferred word count, and length targets reward padding.
@@ -309,7 +415,7 @@ wrote them, so the odd one that is not about the topic comes through. See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.3.2`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.4.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -371,22 +477,24 @@ range starting at 7, one use earns 43 per cent, three earn 77 per cent.
 coverage  = Σ weight × credit  / Σ weight
 usage     = Σ weight × inRange / Σ weight
 structure = Σ check weight for passed checks / Σ check weight
-score     = round(100 × (0.70 × coverage + 0.20 × usage + 0.10 × structure))
+score     = round(100 × (0.65 × coverage + 0.10 × usage + 0.25 × structure))
 ```
 
 A check passes or fails; there is no part credit. A range check passes when
 `min <= count <= max`, where `count` is the draft's number of subheadings,
-paragraphs or images. Each check is worth
+paragraphs or images, or the length of the SEO title or meta description.
+Each check is worth
 
 ```
-points = 100 × 0.10 × check weight / Σ check weight
+points = 100 × 0.25 × check weight / Σ check weight
 ```
 
-so with the six checks of a new brief (title 5, the rest 1 each) the title is
-worth 5 points and each other check 1. A brief lists its own checks and
-weights, and the scorer scores whatever the brief lists.
+and a new brief's weights add up to 25, so each weight is its points. A brief
+lists its own checks and weights, and the scorer scores whatever the brief
+lists.
 
-The 70/20/10 split is a default and is stored in each brief. Going over a
+The 65/10/25 split is a default and is stored in each brief. Briefs built
+before 0.6.0 keep 70/20/10. Going over a
 range costs half of that term's usage share and nothing else: a warning, not
 a punishment.
 
@@ -406,9 +514,10 @@ list sorted by gain.
 | Corpus | The top 10 to 30 results | Same: the first ten readable results |
 | Term importance | Agreement across pages | Same, plus specificity against general English |
 | Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalised: robust to one outlier |
-| Score family | Either range-matching or capped coverage | Mostly capped coverage (70), some range-matching (20) |
+| Score family | Either range-matching or capped coverage | Mostly capped coverage (65), some range-matching (10) |
 | Word count | Often scored | Shown, never scored |
-| Headings, paragraphs, images | Benchmarks, a minor score input | Each a pass or fail range inside the structure tenth, about a point apiece |
+| Headings, paragraphs, images | Benchmarks, a minor score input | Each a pass or fail range inside the structure part, about a point apiece |
+| Title and meta description | Often checked with the headings; where a weight is disclosed, placement is about 15% | The keyword and the length of each, 15 points |
 | Formula | Secret, with two exceptions | Published here and in the explorer |
 | Determinism | Not stated; some use model calls | Guaranteed |
 | Competitor selection | Often auto-picks the best-scoring pages | Reads in rank order; picking by score is circular |
@@ -445,7 +554,8 @@ research or the first real briefs disagreed with it, the method changed:
    determinism, and evaluations find simple statistics a strong baseline for
    term extraction ([Hasan and Ng 2010](literature.md#4-keyphrase-extraction)).
 7. **Kept from the note:** equal weighting of competitors, zero weight for
-   word count, the 70/20/10 split, a pinned and versioned brief, one scorer
+   word count, the 70/20/10 split (until builder 0.6.0, which moved to
+   65/10/25 to score the SEO title and meta description), a pinned and versioned brief, one scorer
    shared by browser and server, and the claim boundary: coverage, not rank.
 
 ## Versions

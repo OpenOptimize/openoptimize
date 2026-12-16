@@ -15,7 +15,21 @@ from .extract import Page, extract
 from .fetch import fetch
 
 SCHEMA_VERSION = 1
-DEFAULT_WEIGHTS = {"coverage": 0.7, "usage": 0.2, "structure": 0.1}
+# Structure is a quarter of the score: 10 points for the draft's own shape and
+# 15 for its SEO title and meta description. See docs/decisions/0029.
+DEFAULT_WEIGHTS = {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+# Check weights in a new brief, as points at the default split. The draft's
+# title is worth as much as its other checks together.
+TITLE_POINTS = 5
+BODY_POINTS = 5
+SEO_TITLE_POINTS = 6
+SEO_TITLE_LENGTH_POINTS = 3
+DESCRIPTION_POINTS = 3
+DESCRIPTION_LENGTH_POINTS = 3
+# Length ranges, in characters, when the search gave too few titles or
+# descriptions to set one. The scorer's TITLE_GUIDE and DESCRIPTION_GUIDE.
+TITLE_GUIDE = (30, 60)
+DESCRIPTION_GUIDE = (120, 160)
 PAGES_WANTED = 10
 # Fetches per brief, so a run of unreadable pages cannot go on for ever.
 MAX_FETCHES = 24
@@ -26,6 +40,9 @@ FIRST_DEPTH = 20
 DEEPER_DEPTH = 50
 DEEPER_BELOW = 8
 MIN_WORDS = 200
+# A page whose main content is under this share of its visible words is
+# flagged as read thinly (a reviews widget, a list the extractor left out).
+THIN_SHARE = 0.1
 MIN_WEIGHT = 0.5
 # A term the person asked for counts at least this much, however rare it is on the pages.
 ADDED_WEIGHT = 2.0
@@ -75,6 +92,9 @@ class Source:
     fetched: bool = False
     chosen: bool = False  # picked by the person, so read whatever the usual rules say
     keyword: str = ""  # the search that found it
+    # The title and description the search results showed, if they came from a search.
+    serp_title: str = ""
+    description: str = ""
 
 
 def quantile(values: list[float], q: float) -> float:
@@ -100,6 +120,64 @@ def count_range(values: list[float]) -> tuple[int, int]:
     low = round(quantile(xs, 0.25))
     top = xs[-2] if len(xs) >= 3 else xs[-1]
     return low, max(low, round(top))
+
+
+def _points(value: float) -> float | int:
+    """A weight as a whole number when it is one, so a brief reads 1 rather than 1.0."""
+    return int(value) if value == int(value) else value
+
+
+def _length_range(texts: list[str], fallback: tuple[int, int]) -> tuple[int, int] | None:
+    """The length in characters to aim for, from the titles or descriptions the search showed.
+
+    The scorer measures them, as it measures the draft's. With fewer than three
+    to go by, None: the caller uses the general guide.
+    """
+    texts = [t for t in texts if t.strip()]
+    if len(texts) < 3:
+        return None
+    low, high = count_range([float(n) for n in scorer.chars(texts)])
+    return max(1, low), max(1, high)
+
+
+def _meta_checks(pages: list[Source]) -> list[dict]:
+    """The SEO title and meta description checks, with lengths from the main keyword's pages."""
+
+    def length(check_id: str, kind: str, texts: list[str], guide: tuple[int, int], weight: int) -> dict:
+        found = _length_range(texts, guide)
+        low, high = found or guide
+        # `general` tells the editor the range is the general guide, not the search results'.
+        return {
+            "id": check_id,
+            "kind": kind,
+            "min": low,
+            "max": high,
+            "weight": weight,
+            **({} if found else {"general": True}),
+        }
+
+    return [
+        {"id": "seo-title", "kind": "keyword_in_seo_title", "weight": SEO_TITLE_POINTS},
+        length(
+            "seo-title-length",
+            "seo_title_length",
+            [s.serp_title for s in pages],
+            TITLE_GUIDE,
+            SEO_TITLE_LENGTH_POINTS,
+        ),
+        {"id": "description", "kind": "keyword_in_description", "weight": DESCRIPTION_POINTS},
+        length(
+            "description-length",
+            "description_length",
+            [s.description for s in pages],
+            DESCRIPTION_GUIDE,
+            DESCRIPTION_LENGTH_POINTS,
+        ),
+    ]
+
+
+def _thin(page: Page) -> bool:
+    return page.visible_words > 0 and page.words < THIN_SHARE * page.visible_words
 
 
 def _domain(url: str) -> str:
@@ -179,6 +257,8 @@ def _sources(found: serp.Serp, known: set[str], keyword: str) -> list[Source]:
             r.domain,
             excluded=UNRESOLVED if r.unresolved else None,
             keyword=keyword,
+            serp_title=r.title,
+            description=r.description,
         )
         for r in found.results
         if r.url not in known
@@ -342,9 +422,21 @@ def build(
             for s in sources:
                 s.chosen = s.url in only and not s.excluded
             listed = {s.url for s in sources}
+            missing = [u for u in dict.fromkeys(only) if u not in listed]
+            if missing:
+                # A page chosen from deeper down the results was found by the
+                # deeper search. Its cached copy keeps the page's rank, title
+                # and description; a rebuild never pays for it again.
+                deeper = serp.search(keyword, country, language, device, depth=DEEPER_DEPTH, cache_only=True)
+                if deeper is not None:
+                    more = [s for s in _sources(deeper, listed, keyword) if s.url in missing]
+                    for s in more:
+                        s.chosen = not s.excluded
+                    sources += more
+                    missing = [u for u in missing if u not in {s.url for s in more}]
             sources += [
                 Source(len(found[0].results) + i + 1, u, "", _domain(u), chosen=True, keyword=keyword)
-                for i, u in enumerate(dict.fromkeys(u for u in only if u not in listed))
+                for i, u in enumerate(missing)
             ]
             read_pages(sources, progress)
         else:
@@ -397,18 +489,36 @@ def build(
         # The scorer has the last word on what counts as a use. If it finds
         # the term on too few pages, the term is not kept.
         # A term the person asked for is kept even when no page uses it.
-        needed = 0 if c.added else terms.LONG_TAIL_PAGES if c.long_tail else min(3, len(pages))
+        # So are the keyword and the longest part of a long one.
+        needed = (
+            0
+            if c.added or c.keyword or c.keyword_part
+            else terms.LONG_TAIL_PAGES
+            if c.long_tail
+            else min(3, len(pages))
+        )
         if len(scaled) < needed:
             continue
-        low = max(1, round(quantile(scaled, 0.25)))
+        # The keyword's range starts at once: few pages repeat it word for word.
+        low = 1 if c.keyword else max(1, round(quantile(scaled, 0.25)))
         # The top of the range is the second-highest page, so one heavy user
         # cannot set it and most ranking pages are not flagged as overusing.
         # With no page to go by, the range is once or twice.
         top = scaled[-2] if len(scaled) >= 3 else scaled[-1] if scaled else 2
         high = max(low, round(top))
         rank_share = t_i / max(1, n_terms)
+        used_by = sum(1 for u in uses if u > 0)
+        in_headings = sum(1 for d in range(len(pages)) if heading_counts[d][t_i] > 0)
+        signals, raw = c.signals, c.raw
+        if c.counted_later:
+            # Use the scorer's counts when candidate evidence is missing or
+            # split across spellings, so the reasons match the uses.
+            signals = {**signals, "prevalence": used_by / len(pages), "headings": in_headings / len(pages)}
+            raw = sum(terms.SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
         if c.long_tail:
             tier = "longtail"
+        elif c.keyword or c.keyword_part:
+            tier = "essential"
         else:
             tier = "essential" if rank_share < 0.25 else "important" if rank_share < 0.65 else "nice"
         out_terms.append(
@@ -420,13 +530,16 @@ def build(
                 # Long-tail terms sit at the lowest weight whatever their signals.
                 "weight": MIN_WEIGHT
                 if c.long_tail
-                else max(ADDED_WEIGHT if c.added else 0.0, round(MIN_WEIGHT + 2.5 * c.raw, 1)),
+                else max(
+                    ADDED_WEIGHT if c.added or c.keyword or c.keyword_part else 0.0,
+                    round(MIN_WEIGHT + 2.5 * raw, 1),
+                ),
                 "min": low,
                 "max": high,
                 "uses": uses,
-                "usedBy": sum(1 for u in uses if u > 0),
-                "inHeadings": sum(1 for d in range(len(pages)) if heading_counts[d][t_i] > 0),
-                "signals": {k: round(v, 3) for k, v in c.signals.items()},
+                "usedBy": used_by,
+                "inHeadings": in_headings,
+                "signals": {k: round(v, 3) for k, v in signals.items()},
                 **({"added": True} if c.added else {}),
             }
         )
@@ -455,9 +568,14 @@ def build(
     # A range of nought to nought asks for nothing a writer can act on: when
     # the ranking pages have no images to speak of, images are not checked.
     checks = [c for c in checks if c.get("max", 1) > 0]
-    # The title is the strongest placement, so it counts as much as the other
-    # checks together: half of the structure part. See docs/decisions/0016.
-    checks.insert(0, {"id": "title", "kind": "keyword_in_title", "weight": len(checks)})
+    # The title is the strongest placement in the draft, so it counts as much
+    # as the other checks on the draft together. See docs/decisions/0016.
+    for c in checks:
+        c["weight"] = _points(BODY_POINTS / len(checks))
+    checks.insert(0, {"id": "title", "kind": "keyword_in_title", "weight": TITLE_POINTS})
+    # Only the main keyword's results set the lengths: with fewer than three,
+    # the general guides (decision 0029), never another keyword's results.
+    checks += _meta_checks([used[d] for d in main_pages])
     brief = {
         "schema": SCHEMA_VERSION,
         "builder": BUILDER_VERSION,
@@ -483,12 +601,16 @@ def build(
             "url": s.url,
             "domain": s.domain,
             "title": s.title or (s.page.title if s.page else ""),
+            **({"description": s.description} if s.description else {}),
             "words": 0,
             "subheadings": s.page.subheadings if s.page else 0,
             "paragraphs": 0,
             "images": 0,
             "excluded": s.excluded,
             "score": None,
+            # The extractor kept a small share of the words on the page: its
+            # terms and counts may be missing much of what the page says.
+            **({"thin": True} if s.page is not None and _thin(s.page) else {}),
             **({"keyword": s.keyword} if also else {}),
         }
         for s in sources
@@ -497,11 +619,12 @@ def build(
     leave_out(brief, off or [])
     # `uses` lists follow the order of the pages that were read.
     progress("Scoring the ranking pages")
-    read = [c for c in brief["competitors"] if c["excluded"] is None]
-    for comp, page, w, shape in zip(read, pages, words, shapes, strict=True):
+    read = [(c, s) for c, s in zip(brief["competitors"], sources, strict=True) if c["excluded"] is None]
+    for (comp, src), page, w, shape in zip(read, pages, words, shapes, strict=True):
         comp["words"] = w
         comp["paragraphs"], comp["images"] = shape["paragraphs"], shape["images"]
         # Evidence for the outline view. Nothing reads these to score.
         comp["headings"] = page.outline
-        comp["score"] = scorer.score_blocks(brief, page.blocks)["score"]
+        # Scored with what the search showed for it, as a draft is with its fields.
+        comp["score"] = scorer.score_blocks(brief, page.blocks, src.serp_title, src.description)["score"]
     return brief

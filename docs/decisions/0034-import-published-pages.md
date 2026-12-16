@@ -1,4 +1,4 @@
-# 0029: Import a published page into a new draft
+# 0034: Import a published page into a new draft
 
 **Status:** accepted (2026-12-16)
 

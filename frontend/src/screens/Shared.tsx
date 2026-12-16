@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useParams } from 'react-router'
-import type { JSONContent } from '@tiptap/react'
 import { Logo } from '@/components/Shell'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
 import { Centered } from '@/lib/session'
-import type { Saved, SharedBrief } from '@/lib/types'
+import type { JSONContent } from '@tiptap/react'
+import type { DraftBody, Saved, SharedBrief } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 /** What a writer sees from a shared link: one brief and its draft, nothing else. */
@@ -17,7 +17,8 @@ export function Shared() {
     setWaiting(shared.status === 'queued' || shared.status === 'building')
     return shared
   }, [token], waiting ? 2000 : null)
-  const save = useCallback((doc: JSONContent, revision: number) => api.put<Saved>(`/shared/${token}/draft`, { doc, revision }), [token])
+  const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/shared/${token}/draft`, { ...draft, revision }), [token])
+  const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/shared/${token}/writer-brief`, { doc, revision }), [token])
   const maxUpload = data?.max_upload_bytes
   // A link that can write can add images to this brief, and to no other.
   const upload = useMemo(() => (maxUpload ? { send: async (file: File) => (await api.upload<{ url: string }>(`/shared/${token}/uploads`, file)).url, maxBytes: maxUpload } : undefined), [token, maxUpload])
@@ -32,7 +33,7 @@ export function Shared() {
         {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message}</Centered></div>
           : !data ? <div className="card h-full"><Centered>Loading…</Centered></div>
           : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress="" error="This brief is not ready. Ask the person who sent it to check it." />
-          : <Workbench brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} />}
+          : <Workbench brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief }} />}
       </main>
     </div>
   )

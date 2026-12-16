@@ -10,6 +10,10 @@ from django.db import models
 
 from accounts.models import Workspace
 
+# Far longer than any search result shows: a guard against pasting a page in, not a target.
+SEO_TITLE_MAX = 300
+DESCRIPTION_MAX = 1000
+
 
 def empty_doc() -> dict:
     return {"type": "doc", "content": [{"type": "paragraph"}]}
@@ -69,6 +73,10 @@ class Brief(WorkspaceOwned):
     terms_off = models.JSONField(default=list, blank=True)
     # The score a draft should reach before it is published. A goal for people, not part of the score.
     target = models.PositiveSmallIntegerField(default=80)
+    # Instructions for the writer, kept beside the draft and never in it: never scored, never exported.
+    writer_brief = models.JSONField(default=empty_doc)
+    # Goes up by one on every save, like the draft's, so a stale tab cannot overwrite newer instructions.
+    writer_brief_revision = models.PositiveIntegerField(default=0)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -83,6 +91,9 @@ class Brief(WorkspaceOwned):
 class Draft(WorkspaceOwned):
     brief = models.OneToOneField(Brief, on_delete=models.CASCADE, related_name="draft")
     doc = models.JSONField(default=empty_doc)
+    # The page's SEO title and meta description, written beside the draft and scored with it.
+    seo_title = models.CharField(max_length=SEO_TITLE_MAX, blank=True)
+    description = models.CharField(max_length=DESCRIPTION_MAX, blank=True)
     # Goes up by one on every save, so a stale tab cannot overwrite newer work.
     revision = models.PositiveIntegerField(default=0)
     # The server's own score of the stored draft, and the scorer version that made it.
@@ -117,6 +128,8 @@ class ShareLink(WorkspaceOwned):
     token = models.CharField(max_length=64, unique=True, default=new_token)
     label = models.CharField(max_length=120, blank=True)
     can_edit = models.BooleanField(default=True)
+    # Lets the writer change the writer's brief as well as the draft. Only with `can_edit`.
+    can_edit_brief = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )

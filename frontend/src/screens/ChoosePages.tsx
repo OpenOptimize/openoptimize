@@ -38,7 +38,7 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
 
   return (
     <div className="card h-full overflow-y-auto">
-      <div className="mx-auto max-w-[780px] px-8 pb-16 pt-10">
+      <div className="mx-auto max-w-[780px] px-8 pb-16 pt-10 max-sm:px-4 max-sm:pb-10 max-sm:pt-5">
         <Link to="/briefs" className="-ml-2 inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-accent hover:text-foreground"><ArrowLeft className="size-4" />Briefs</Link>
         <h1 className="mt-4 text-[20px] font-bold tracking-[-0.02em]">{brief.keyword}</h1>
         <p className="mt-1 text-muted-foreground">Tick the pages this brief should read. The ones already ticked are what a build reads by default.</p>
@@ -49,14 +49,14 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
             <ol className="box divide-y">
               {brief.found.filter((f) => f.keyword === keyword).map((f) => (
                 <li key={f.url}>
-                  <label className={`flex items-center gap-4 px-4 py-2.5 ${f.choosable ? 'cursor-pointer hover:bg-accent' : 'opacity-50'}`}>
+                  <label className={`flex items-center gap-4 px-4 py-2.5 max-sm:gap-2.5 max-sm:px-3 ${f.choosable ? 'cursor-pointer hover:bg-accent' : 'opacity-50'}`}>
                     <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable} onChange={() => flip(f.url)} />
                     <span className="w-5 flex-none text-right text-[12px] tabular-nums text-muted-foreground">{f.rank}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{f.title || f.domain}</span>
                       <span className="block truncate text-[12.5px] text-muted-foreground">{f.domain}{f.note && ` · ${f.note}`}</span>
                     </span>
-                    {f.choosable && <a href={f.url} target="_blank" rel="noreferrer noopener" className="flex-none text-[12.5px] text-muted-foreground hover:text-foreground hover:underline" onClick={(e) => e.stopPropagation()}>Open</a>}
+                    {f.choosable && <a href={f.url} target="_blank" rel="noreferrer noopener" className="-mr-2 flex-none rounded-md px-2 py-1.5 text-[12.5px] text-muted-foreground hover:text-foreground hover:underline" onClick={(e) => e.stopPropagation()}>Open</a>}
                   </label>
                 </li>
               ))}
@@ -65,10 +65,10 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
         ))}
 
         {error && <div className="mt-4"><Notice tone="over">{error}</Notice></div>}
-        <div className="mt-5 flex items-center gap-2">
-          <button className="flex h-9 items-center rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={!ready || busy} onClick={() => void build()}>{busy ? 'Starting…' : 'Build brief'}</button>
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <button className="flex h-9 flex-none items-center whitespace-nowrap rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={!ready || busy} onClick={() => void build()}>{busy ? 'Starting…' : 'Build brief'}</button>
           <button className="btn" onClick={onDelete}>Delete</button>
-          <span className="ml-auto text-[12.5px] text-muted-foreground" role="status">{picked.size} chosen. Pick at least {MIN}.</span>
+          <span className="ml-auto text-[12.5px] text-muted-foreground max-sm:ml-0 max-sm:basis-full" role="status">{picked.size} chosen. Pick at least {MIN}.</span>
         </div>
       </div>
     </div>

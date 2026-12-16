@@ -37,7 +37,7 @@ from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
 from . import jobs, uploads
-from .models import Brief, Draft, ShareLink
+from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, ShareLink
 
 api = NinjaAPI(title="OpenOptimize", version="1.0.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
@@ -126,6 +126,8 @@ class BriefRow(Schema):
 
 class DraftOut(Schema):
     doc: dict
+    seo_title: str
+    description: str
     revision: int
     score: int | None
     words: int
@@ -133,8 +135,14 @@ class DraftOut(Schema):
     updated: datetime
 
 
+class WriterBriefOut(Schema):
+    doc: dict
+    revision: int
+
+
 class BriefOut(BriefRow):
     max_upload_bytes: int
+    writer_brief: WriterBriefOut
     data: dict | None
     also: list[str]
     found: list[dict]
@@ -176,6 +184,13 @@ class UploadOut(Schema):
 class DraftIn(Schema):
     doc: dict
     revision: int
+    # Left out, they stay as they are: a client that only edits the text keeps them.
+    seo_title: str | None = Field(default=None, max_length=SEO_TITLE_MAX)
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+
+
+class WriterBriefSaved(Schema):
+    revision: int
 
 
 class ImportIn(Schema):
@@ -197,6 +212,7 @@ class SavedOut(Schema):
 class LinkIn(Schema):
     label: str = Field(default="", max_length=120)
     can_edit: bool = True
+    can_edit_brief: bool = False
 
 
 class LinkOut(Schema):
@@ -204,6 +220,7 @@ class LinkOut(Schema):
     token: str
     label: str
     can_edit: bool
+    can_edit_brief: bool
     created: datetime
     revoked: datetime | None
     last_used: datetime | None
@@ -217,9 +234,11 @@ class SharedOut(Schema):
     status: str
     target: int
     can_edit: bool
+    can_edit_brief: bool
     label: str
     data: dict | None
     draft: DraftOut
+    writer_brief: WriterBriefOut
     max_upload_bytes: int
 
 
@@ -256,6 +275,7 @@ def _link_out(link: ShareLink) -> dict:
         "token": link.token,
         "label": link.label,
         "can_edit": link.can_edit,
+        "can_edit_brief": link.can_edit_brief,
         "created": link.created,
         "revoked": link.revoked,
         "last_used": link.last_used,
@@ -296,7 +316,12 @@ def _full(brief: Brief) -> dict:
         "pages": brief.pages,
         "terms_added": brief.terms_added,
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
+        "writer_brief": _writer_brief(brief),
     }
+
+
+def _writer_brief(brief: Brief) -> dict:
+    return {"doc": brief.writer_brief, "revision": brief.writer_brief_revision}
 
 
 def _room_to_build(workspace: Workspace) -> None:
@@ -323,21 +348,29 @@ def _require_csrf(request: HttpRequest) -> None:
         raise HttpError(403, "The page is out of date. Reload and try again.")
 
 
+def _check_doc(doc: dict, what: str) -> None:
+    if doc.get("type") != "doc":
+        raise HttpError(400, "That is not a document")
+    if len(json.dumps(doc, separators=(",", ":")).encode()) > settings.MAX_DRAFT_BYTES:
+        raise HttpError(413, f"The {what} is too long to save")
+
+
 def _save_draft(brief: Brief, payload: DraftIn) -> Draft:
     """Store the draft and score it here, with the same scorer the browser runs."""
-    if payload.doc.get("type") != "doc":
-        raise HttpError(400, "That is not a document")
-    if len(json.dumps(payload.doc, separators=(",", ":")).encode()) > settings.MAX_DRAFT_BYTES:
-        raise HttpError(413, "The draft is too long to save")
+    _check_doc(payload.doc, "draft")
     with transaction.atomic():
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().get(brief=brief)
         if payload.revision != draft.revision:
             raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
         draft.doc = payload.doc
+        if payload.seo_title is not None:
+            draft.seo_title = payload.seo_title
+        if payload.description is not None:
+            draft.description = payload.description
         draft.revision += 1
         if brief.status == Brief.Status.READY and brief.data:
             try:
-                result = scorer.score_doc(brief.data, payload.doc)
+                result = scorer.score_doc(brief.data, payload.doc, draft.seo_title, draft.description)
             except scorer.ScorerError:
                 # Keep the words. The score stays as it was and is refreshed on the next save.
                 pass
@@ -347,6 +380,19 @@ def _save_draft(brief: Brief, payload: DraftIn) -> Draft:
                 draft.scorer = result["scorer"]
         draft.save()
     return draft
+
+
+def _save_writer_brief(brief: Brief, payload: DraftIn) -> dict:
+    """Store the writer's brief. It is instructions, not content: it is never scored."""
+    _check_doc(payload.doc, "writer's brief")
+    with transaction.atomic():
+        locked = Brief.objects.in_workspace(brief.workspace).select_for_update().get(id=brief.id)
+        if payload.revision != locked.writer_brief_revision:
+            raise HttpError(409, "The writer's brief was changed somewhere else. Reload to get the latest.")
+        locked.writer_brief = payload.doc
+        locked.writer_brief_revision += 1
+        locked.save(update_fields=["writer_brief", "writer_brief_revision", "updated"])
+    return {"revision": locked.writer_brief_revision}
 
 
 # --- session ----------------------------------------------------------------
@@ -467,7 +513,7 @@ def list_briefs(
     rows = (
         filtered.select_related("draft")
         .prefetch_related("links")
-        .defer("data", "found", "draft__doc")
+        .defer("data", "found", "writer_brief", "draft__doc")
         .order_by(order, "-created", "id")[start : start + page_size]
     )
 
@@ -568,6 +614,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             terms_added=source.terms_added,
             terms_off=source.terms_off,
             target=source.target,
+            writer_brief=source.writer_brief,
             created_by=request.user,
         )
         Draft.objects.create(workspace=source.workspace, brief=copy)
@@ -694,6 +741,11 @@ def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
     return {"html": html}
 
 
+@private.put("/briefs/{brief_id}/writer-brief", response=WriterBriefSaved)
+def save_writer_brief(request: HttpRequest, brief_id: UUID, payload: DraftIn):
+    return _save_writer_brief(_brief(request, brief_id), payload)
+
+
 # --- images -----------------------------------------------------------------
 
 
@@ -725,6 +777,8 @@ def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
         brief=brief,
         label=payload.label.strip(),
         can_edit=payload.can_edit,
+        # Changing the instructions is a step past writing the draft, never instead of it.
+        can_edit_brief=payload.can_edit and payload.can_edit_brief,
         created_by=request.user,
     )
     return Status(201, _link_out(link))
@@ -752,7 +806,8 @@ def _link(token: str) -> ShareLink:
     """A share link is its own proof of access, to one brief, until it is revoked."""
     link = (
         ShareLink.objects.select_related("brief", "brief__draft", "workspace")
-        .filter(token=token, revoked__isnull=True)
+        # A link and its brief share a workspace. A row that disagrees opens nothing.
+        .filter(token=token, revoked__isnull=True, brief__workspace=F("workspace"))
         .first()
     )
     if link is None:
@@ -773,9 +828,11 @@ def get_shared(request: HttpRequest, token: str):
         "status": brief.status,
         "target": brief.target,
         "can_edit": link.can_edit,
+        "can_edit_brief": link.can_edit_brief,
         "label": link.label,
         "data": brief.data,
         "draft": brief.draft,
+        "writer_brief": _writer_brief(brief),
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
     }
 
@@ -786,6 +843,14 @@ def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
     return _save_draft(link.brief, payload)
+
+
+@shared.put("/{token}/writer-brief", response=WriterBriefSaved)
+def save_shared_writer_brief(request: HttpRequest, token: str, payload: DraftIn):
+    link = _link(token)
+    if not (link.can_edit and link.can_edit_brief):
+        raise HttpError(403, "This link cannot change the writer's brief")
+    return _save_writer_brief(link.brief, payload)
 
 
 @shared.post("/{token}/uploads", response={201: UploadOut})

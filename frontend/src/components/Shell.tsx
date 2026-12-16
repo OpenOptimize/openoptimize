@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CircleHelp, FileText, Link2, LogOut, Plus, Search, SlidersHorizontal, UserRound, Users } from 'lucide-react'
+import { CircleHelp, FileText, Link2, LogOut, Plus, Search, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { initials } from '@/lib/format'
 import { useLook } from '@/lib/look'
@@ -19,6 +19,7 @@ const menu = [
   ] },
   { group: 'Workspace', items: [
     { to: '/people', label: 'People', icon: Users },
+    { to: '/automation', label: 'API and webhooks', icon: Webhook },
   ] },
 ]
 
@@ -57,7 +58,7 @@ function BriefSearch() {
   }, [onList])
 
   return (
-    <label className="search mx-auto flex h-9 w-[340px] min-w-0 shrink items-center gap-2.5 rounded-full border bg-muted px-3.5 text-muted-foreground focus-within:text-foreground hover:text-foreground">
+    <label className="search mx-auto flex h-9 w-[340px] min-w-0 shrink items-center gap-2.5 rounded-full border bg-muted px-3.5 text-muted-foreground focus-within:text-foreground hover:text-foreground max-sm:w-auto max-sm:flex-1 max-sm:gap-1.5 max-sm:px-2.5">
       <Search className="size-4 flex-none" />
       <input
         ref={input}
@@ -70,7 +71,7 @@ function BriefSearch() {
         aria-label="Search briefs and keywords"
         className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
       />
-      <kbd className="ml-auto">⌘K</kbd>
+      <kbd className="ml-auto max-sm:hidden">⌘K</kbd>
     </label>
   )
 }
@@ -111,8 +112,8 @@ export function Shell() {
   return (
     <div className="flex h-full flex-col text-[13.5px]">
       <a href="#main" className="skip-link">Skip to content</a>
-      <header className="flex h-[52px] flex-none items-center gap-2 px-3">
-        <NavLink to="/briefs" aria-label="OpenOptimize: briefs" className="flex h-9 w-[220px] flex-none items-center rounded-lg px-2 hover:bg-accent max-xl:w-auto"><Logo /></NavLink>
+      <header className="flex h-[52px] flex-none items-center gap-2 px-3 max-sm:gap-1.5 max-sm:px-2">
+        <NavLink to="/briefs" aria-label="OpenOptimize: briefs" className="flex h-9 w-[220px] flex-none items-center rounded-lg px-2 hover:bg-accent max-xl:w-auto max-sm:px-1"><Logo /></NavLink>
         <BriefSearch />
         <div className="flex w-[220px] flex-none items-center justify-end gap-1 max-xl:w-auto">
           <a href={GUIDE} target="_blank" rel="noreferrer" aria-label="User guide" title="User guide" className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><CircleHelp className="size-[18px]" /></a>

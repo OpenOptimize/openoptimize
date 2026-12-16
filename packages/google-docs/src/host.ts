@@ -116,6 +116,8 @@ export function createHostBridge(): HostBridge {
       getLinkedBriefUrl: () => callAppsScript<string | null>('getLinkedBriefUrl'),
       setLinkedBriefUrl: (url) => callAppsScript<void>('setLinkedBriefUrl', url),
       clearLinkedBriefUrl: () => callAppsScript<void>('clearLinkedBriefUrl'),
+      rememberDraftRevision: (docId, url, revision, afterSave) =>
+        callAppsScript<number>('rememberDraftRevision', docId, url, revision, afterSave),
     }
   }
 
@@ -133,6 +135,14 @@ export function createHostBridge(): HostBridge {
     },
     clearLinkedBriefUrl: async () => {
       window.localStorage.removeItem(PREVIEW_LINK_KEY)
+    },
+    rememberDraftRevision: async (docId, url, revision, afterSave) => {
+      const key = `oo.gdocs.preview.revision.${docId}.${url}`
+      const stored = window.localStorage.getItem(key)
+      const acknowledged = stored === null ? revision : Number(stored)
+      const next = afterSave ? Math.max(acknowledged, revision) : acknowledged
+      window.localStorage.setItem(key, String(next))
+      return next
     },
   }
 }

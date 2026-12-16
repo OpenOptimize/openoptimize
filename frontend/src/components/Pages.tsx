@@ -63,6 +63,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
                       <span className="block truncate text-[12.5px] text-muted-foreground">
                         {c.excluded ?? `${c.words.toLocaleString('en-AU')} words · scores ${c.score ?? 0}`}
                       </span>
+                      {!c.excluded && c.thin && <span className="block text-[12.5px] text-muted-foreground">Most of the page could not be read</span>}
                     </span>
                   </label>
                 </li>
@@ -71,8 +72,8 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
           </ol>
         </section>
       ))}
-      <div className="sticky bottom-0 -mx-5 mt-4 flex items-center gap-3 border-t bg-(--panel) px-5 py-3">
-        <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={busy || !changed || picked.size < MIN} onClick={() => void go()}>{busy ? 'Starting…' : 'Rebuild brief'}</button>
+      <div className="sticky bottom-0 -mx-5 mt-4 flex flex-wrap items-center gap-3 border-t bg-(--panel) px-5 py-3">
+        <button className="flex h-8 flex-none items-center whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40" disabled={busy || !changed || picked.size < MIN} onClick={() => void go()}>{busy ? 'Starting…' : 'Rebuild brief'}</button>
         <span className="text-[12.5px] text-muted-foreground">{picked.size < MIN ? `Tick at least ${MIN}.` : changed ? 'No new search. Takes a minute or two.' : 'Nothing changed yet.'}</span>
       </div>
     </div>

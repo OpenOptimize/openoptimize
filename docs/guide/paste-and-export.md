@@ -38,6 +38,16 @@ Pasting an image file on its own uploads it. See
 Check the result before you rely on it, especially lists and tables from
 documents with unusual styling.
 
+If what you paste starts with a table whose first cell or caption says
+"Brief", OpenOptimize offers to move it to the
+[writer's brief](share.md#the-writers-brief), where it is not scored or
+exported. It stays in the draft unless you choose **Move to writer's brief**.
+If the writer's brief cannot be saved, the table stays in the draft and you
+are told why.
+
+Exports carry the draft only. The [writer's brief](share.md#the-writers-brief)
+is never in them.
+
 ## Copy draft
 
 Choose the download button at the top of the page, then **Copy draft**. The
@@ -52,8 +62,13 @@ The same menu has three downloads, named after the keyword:
 | Choice | File | Good for |
 | --- | --- | --- |
 | **Download Markdown** | `.md` | Static sites and developers. |
-| **Download HTML** | `.html` | Pasting into a CMS's code view. |
+| **Download HTML** | `.html` | A whole page, or the body for a CMS's code view. |
 | **Download Word** | `.docx` | Editors and clients who work in Word. |
+
+The downloads carry the SEO title and meta description when you have written
+them: Markdown as `title` and `description` in front matter, HTML as the
+page's `<title>` and description meta tag, and Word as the file's title and
+description. **Copy draft** copies the draft alone.
 
 Word files are made in your browser, so nothing is sent to the server. Tables
 keep a repeating header row. A picture is placed in the file at its size and
