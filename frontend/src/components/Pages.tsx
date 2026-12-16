@@ -63,6 +63,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
                       <span className="block truncate text-[12.5px] text-muted-foreground">
                         {c.excluded ?? `${c.words.toLocaleString('en-AU')} words · scores ${c.score ?? 0}`}
                       </span>
+                      {!c.excluded && c.thin && <span className="block text-[12.5px] text-muted-foreground">Most of the page could not be read</span>}
                     </span>
                   </label>
                 </li>

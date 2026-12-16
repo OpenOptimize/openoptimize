@@ -68,6 +68,8 @@ export type Competitor = {
   score: number | null
   /** Which keyword's search found the page, when the brief has more than one. Evidence only. */
   keyword?: string
+  /** The page's readable text is under a tenth of what it shows, so its counts may miss much of it. Evidence only. */
+  thin?: boolean
 }
 
 export type Weights = { coverage: number; usage: number; structure: number }

@@ -40,6 +40,9 @@ FIRST_DEPTH = 20
 DEEPER_DEPTH = 50
 DEEPER_BELOW = 8
 MIN_WORDS = 200
+# A page whose main content is under this share of its visible words is
+# flagged as read thinly (a reviews widget, a list the extractor left out).
+THIN_SHARE = 0.1
 MIN_WEIGHT = 0.5
 # A term the person asked for counts at least this much, however rare it is on the pages.
 ADDED_WEIGHT = 2.0
@@ -171,6 +174,10 @@ def _meta_checks(pages: list[Source]) -> list[dict]:
             DESCRIPTION_LENGTH_POINTS,
         ),
     ]
+
+
+def _thin(page: Page) -> bool:
+    return page.visible_words > 0 and page.words < THIN_SHARE * page.visible_words
 
 
 def _domain(url: str) -> str:
@@ -482,18 +489,36 @@ def build(
         # The scorer has the last word on what counts as a use. If it finds
         # the term on too few pages, the term is not kept.
         # A term the person asked for is kept even when no page uses it.
-        needed = 0 if c.added else terms.LONG_TAIL_PAGES if c.long_tail else min(3, len(pages))
+        # So are the keyword and the longest part of a long one.
+        needed = (
+            0
+            if c.added or c.keyword or c.keyword_part
+            else terms.LONG_TAIL_PAGES
+            if c.long_tail
+            else min(3, len(pages))
+        )
         if len(scaled) < needed:
             continue
-        low = max(1, round(quantile(scaled, 0.25)))
+        # The keyword's range starts at once: few pages repeat it word for word.
+        low = 1 if c.keyword else max(1, round(quantile(scaled, 0.25)))
         # The top of the range is the second-highest page, so one heavy user
         # cannot set it and most ranking pages are not flagged as overusing.
         # With no page to go by, the range is once or twice.
         top = scaled[-2] if len(scaled) >= 3 else scaled[-1] if scaled else 2
         high = max(low, round(top))
         rank_share = t_i / max(1, n_terms)
+        used_by = sum(1 for u in uses if u > 0)
+        in_headings = sum(1 for d in range(len(pages)) if heading_counts[d][t_i] > 0)
+        signals, raw = c.signals, c.raw
+        if c.counted_later:
+            # A term no page had as a candidate (a keyword over four words) takes
+            # its evidence from the scorer's count, so the reasons match the uses.
+            signals = {**signals, "prevalence": used_by / len(pages), "headings": in_headings / len(pages)}
+            raw = sum(terms.SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
         if c.long_tail:
             tier = "longtail"
+        elif c.keyword or c.keyword_part:
+            tier = "essential"
         else:
             tier = "essential" if rank_share < 0.25 else "important" if rank_share < 0.65 else "nice"
         out_terms.append(
@@ -505,13 +530,16 @@ def build(
                 # Long-tail terms sit at the lowest weight whatever their signals.
                 "weight": MIN_WEIGHT
                 if c.long_tail
-                else max(ADDED_WEIGHT if c.added else 0.0, round(MIN_WEIGHT + 2.5 * c.raw, 1)),
+                else max(
+                    ADDED_WEIGHT if c.added or c.keyword or c.keyword_part else 0.0,
+                    round(MIN_WEIGHT + 2.5 * raw, 1),
+                ),
                 "min": low,
                 "max": high,
                 "uses": uses,
-                "usedBy": sum(1 for u in uses if u > 0),
-                "inHeadings": sum(1 for d in range(len(pages)) if heading_counts[d][t_i] > 0),
-                "signals": {k: round(v, 3) for k, v in c.signals.items()},
+                "usedBy": used_by,
+                "inHeadings": in_headings,
+                "signals": {k: round(v, 3) for k, v in signals.items()},
                 **({"added": True} if c.added else {}),
             }
         )
@@ -580,6 +608,9 @@ def build(
             "images": 0,
             "excluded": s.excluded,
             "score": None,
+            # The extractor kept a small share of the words on the page: its
+            # terms and counts may be missing much of what the page says.
+            **({"thin": True} if s.page is not None and _thin(s.page) else {}),
             **({"keyword": s.keyword} if also else {}),
         }
         for s in sources

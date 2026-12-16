@@ -292,7 +292,9 @@ def test_pages_can_be_chosen_between_the_search_and_the_build(owner, offline_bui
     ready = owner.get(f"/api/briefs/{brief_id}").json()
     assert ready["status"] == "ready", ready["error"]
     assert len([c for c in ready["data"]["competitors"] if c["score"] is not None]) == 3
-    assert ready["data"]["terms"][0]["term"] == "room temperature" and ready["data"]["terms"][0]["added"]
+    # The keyword leads, then the "also cover" keyword.
+    assert ready["data"]["terms"][0]["term"] == "sourdough starter"
+    assert ready["data"]["terms"][1]["term"] == "room temperature" and ready["data"]["terms"][1]["added"]
     assert ready["found"] == []
 
 
