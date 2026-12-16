@@ -20,7 +20,10 @@ declare global {
  * whenever either side changes what it sends or expects. An older Code.gs can still have every
  * function the sidebar calls and return answers the sidebar would misread.
  */
-export const HOST_VERSION = 2
+export const HOST_VERSION = 3
+
+/** What Code.gs throws when every tab is a Brief tab. It must match readDocument() there. */
+export const NO_ARTICLE_TAB = 'This Doc has no tab to score besides "Brief". Add a tab for the article.'
 
 const MISMATCH =
   'This sidebar and Code.gs come from different releases. Replace Code.gs, appsscript.json and sidebar.html together.'
@@ -136,7 +139,12 @@ function createAppsScriptBridge(): HostBridge {
 
   return {
     isAppsScript: true,
-    readDocument: () => call<DocSnapshot>('readDocument'),
+    readDocument: async () => {
+      const snap = await call<DocSnapshot>('readDocument')
+      // A read that cannot say which tab it came from may be the Brief tab: never score or sync it.
+      if (snap?.articleTab === undefined) throw new Error(MISMATCH)
+      return snap
+    },
     insertHeading: (level, text) => call<void>('insertHeading', level, text),
     getLinkedBriefUrl: () => call<string | null>('getLinkedBriefUrl'),
     setLinkedBriefUrl: (url) => call<void>('setLinkedBriefUrl', url),

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brief as fixtureBrief } from '../../scorer/test/fixture'
 import { App } from '../src/App'
+import { NO_ARTICLE_TAB } from '../src/host'
 import { blocksFromDoc, score, type Brief } from '@openoptimize/scorer'
 import { snapshotToDoc } from '../src/convert'
 import type { DocSnapshot, HostBridge, SharedBriefResponse, TiptapNode } from '../src/types'
@@ -1111,5 +1112,105 @@ describe('Google Docs sidebar SEO title and meta description', () => {
     expect(liveScore(container)).toBe(editorScore(richBrief, { title: '', description: '' }))
     await click(container, 'SEO title and description')
     expect(container.textContent).toContain('A guide only')
+  })
+})
+
+describe('Google Docs sidebar writer’s brief and tabs', () => {
+  const writerBrief: TiptapNode = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Audience' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Home bakers starting their first loaf.' }] },
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  { type: 'text', text: 'Link to ' },
+                  { type: 'text', text: 'our flour guide', marks: [{ type: 'link', attrs: { href: 'https://example.com/flour' } }] },
+                  { type: 'text', text: ' and ' },
+                  { type: 'text', text: 'this', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }
+
+  it('shows the writer’s brief from OpenOptimize above the score, without scoring it', async () => {
+    vi.stubGlobal('fetch', () => serverBrief({ ...makeResponse(), writer_brief: { doc: writerBrief, revision: 3 } }))
+    const { container } = await mountSidebar()
+
+    const section = container.querySelector('[aria-label="Writer’s brief"]')
+    expect(section?.textContent).toContain('Home bakers starting their first loaf.')
+    expect(section?.compareDocumentPosition(container.querySelector('[aria-label^="Score "]')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    const links = Array.from(section!.querySelectorAll('a'))
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://example.com/flour'])
+    expect(liveScore(container)).toBe(
+      String(score(richBrief, blocksFromDoc(snapshotToDoc(makeSnapshot(2), { includeImages: true }))).score),
+    )
+  })
+
+  it('never sends the writer’s brief with the draft', async () => {
+    const bodies: string[] = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return serverBrief({ ...makeResponse(), writer_brief: { doc: writerBrief, revision: 3 } })
+      bodies.push(String(init.body))
+      return savedDraft(2)
+    })
+    const { container } = await mountSidebar()
+
+    await click(container, 'Sync to OpenOptimize')
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toContain('Start your sourdough starter with flour.')
+    expect(bodies[0]).not.toContain('Home bakers')
+  })
+
+  it('shows nothing for an empty writer’s brief or an install without one', async () => {
+    vi.stubGlobal('fetch', () =>
+      serverBrief({ ...makeResponse(), writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 } }),
+    )
+    const { container } = await mountSidebar()
+    expect(container.querySelector('[aria-label="Writer’s brief"]')).toBeNull()
+  })
+
+  it('says which tab it scores when the Doc has several', async () => {
+    vi.stubGlobal('fetch', () => serverBrief())
+    const host = makeHost(SHARE_URL)
+    host.readDocument = vi.fn().mockResolvedValue({ ...makeSnapshot(), articleTab: 'Article' })
+    const { container } = await mountSidebar(host)
+    expect(container.textContent).toContain('Scoring the “Article” tab')
+  })
+
+  it('drops the score when the article tab goes away after connecting', async () => {
+    vi.stubGlobal('fetch', () => serverBrief())
+    const host = makeHost(SHARE_URL)
+    host.readDocument = vi
+      .fn()
+      .mockResolvedValueOnce({ ...makeSnapshot(), articleTab: 'Article' })
+      .mockRejectedValue(new Error(NO_ARTICLE_TAB))
+    const { container } = await mountSidebar(host)
+    expect(liveScore(container)).toBeTruthy()
+
+    await click(container, 'Re-read Google Doc')
+    expect(container.textContent).toContain('Add a tab for the article.')
+    expect(container.textContent).not.toContain('Scoring the “Article” tab')
+    expect(liveScore(container)).toBeUndefined()
+  })
+
+  it('explains when the Doc has no tab to score besides the Brief', async () => {
+    vi.stubGlobal('fetch', () => serverBrief())
+    const host = makeHost(SHARE_URL)
+    host.readDocument = vi.fn().mockRejectedValue(new Error('This Doc has no tab to score besides "Brief". Add a tab for the article.'))
+    const { container } = await mountSidebar(host)
+    expect(container.textContent).toContain('Add a tab for the article.')
   })
 })

@@ -39,6 +39,9 @@ Builder 0.7.1, scorer 0.4.0.
   remembered, so it is no longer reported later as someone else's save.
 - Write the SEO title and meta description in the sidebar. They score as in
   the web editor and are saved with the draft when you sync.
+- The sidebar scores and syncs the article tab, whichever tab is open. A tab
+  named "Brief" is never scored or synced. The writer's brief from
+  OpenOptimize shows at the top of the sidebar.
 
 **Upgrading:** replace `Code.gs`, `appsscript.json` and `sidebar.html` in the
 Apps Script project together. The sidebar checks that `Code.gs` comes from
