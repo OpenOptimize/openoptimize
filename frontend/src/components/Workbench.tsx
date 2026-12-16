@@ -21,12 +21,27 @@ import { MetaFields } from './MetaFields'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
+const trouble = (state: SaveState) => state === 'failed' || state === 'conflict'
 
-/** Saves a little after typing stops. A stale tab is told to reload instead of overwriting newer work. */
+/**
+ * The header's save state, for the draft and the writer's brief together: the writer's brief is out
+ * of sight when the side panel is hidden, and a problem with it must not read as Saved.
+ */
+function headerSave(draft: SaveState, writer: SaveState): { text: string; alarm: boolean } {
+  if (trouble(draft)) return { text: saveText[draft], alarm: true }
+  if (writer === 'conflict') return { text: 'Writer’s brief changed somewhere else', alarm: true }
+  if (writer === 'failed') return { text: 'Writer’s brief not saved. Trying again…', alarm: true }
+  return { text: saveText[draft === 'saved' ? writer : draft], alarm: false }
+}
+
+/**
+ * Saves a little after typing stops. A stale tab is told to reload instead of overwriting newer work.
+ * The saver keeps the save it was made with, so it only ever writes to the brief or link it was made
+ * for: a screen showing another one is a new Workbench with savers of its own.
+ */
 function useAutosave<T>(initialRevision: number, save: Save<T>) {
   const [state, setState] = useState<SaveState>('saved')
   const [saver] = useState(() => new Autosave<T>(initialRevision, save, setState))
-  saver.save = save
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (saver.pending) e.preventDefault() }
     window.addEventListener('beforeunload', warn)
@@ -139,6 +154,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   }
   const result = useScore(brief, doc, meta)
   const conflict = autosave.state === 'conflict'
+  const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved')
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
   const addHeading = useCallback((level: 2 | 3, text: string) => {
     editor?.chain().insertContentAt(editor.state.doc.content.size, { type: 'heading', attrs: { level }, content: [{ type: 'text', text }] }).run()
@@ -174,8 +190,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           <FileText className="size-4 flex-none text-muted-foreground" />
           {crumb}
           <span className="truncate font-medium">{keyword}</span>
-          <span className={`ml-auto flex-none text-[12.5px] ${autosave.state === 'failed' || conflict ? 'text-over' : 'text-muted-foreground'}`} role="status">
-            {canEdit ? saveText[autosave.state] : 'View only'}
+          <span className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over' : 'text-muted-foreground'}`} role="status">
+            {canEdit ? header.text : 'View only'}
             {/* On a phone there is room for the save state or the count, and the save state matters more. */}
             <span className="max-sm:hidden"> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
           </span>
@@ -201,7 +217,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             {look.page === 'white' ? <Moon className="size-4" /> : <Sun className="size-4" />}
           </button>
         </div>
-        {finding && editor && <FindBar editor={editor} canReplace={canEdit && !conflict} onClose={() => setFinding(false)} />}
+        {finding && editor && <FindBar editor={editor} canReplace={canEdit && !conflict && !moving} onClose={() => setFinding(false)} />}
         {conflict && (
           <div className="flex flex-none items-center gap-3 bg-(--over-bg) px-4 py-2.5 text-(--over-fg)" role="alert">
             This draft was changed somewhere else, so this copy is now read only.

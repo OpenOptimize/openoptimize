@@ -27,9 +27,9 @@ export class Autosave<T = JSONContent> {
     this.onState = onState
   }
 
-  /** Something is still to be sent, or on its way. */
+  /** Something is still to be sent, or on its way, or was refused as stale and is only on this screen. */
   get pending(): boolean {
-    return this.dirty || this.running !== null
+    return this.dirty || this.running !== null || this.state === 'conflict'
   }
 
   changed = (doc: T) => {

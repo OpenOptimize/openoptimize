@@ -8,18 +8,23 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
   const [state, setState] = useState<State<T>>({ data: null, error: null, loading: true })
   const latest = useRef(load)
   latest.current = load
+  // Bumped when the deps change. An answer to an earlier request is dropped, so it never lands on top of a newer one.
+  const asked = useRef(0)
 
   const reload = useCallback(async () => {
+    const at = asked.current
     try {
       const data = await latest.current()
-      setState({ data, error: null, loading: false })
+      if (at === asked.current) setState({ data, error: null, loading: false })
     } catch (e) {
+      if (at !== asked.current) return
       const error = e instanceof ApiError ? e : new ApiError(0, 'Something went wrong. Try again.')
       setState((s) => ({ data: s.data, error, loading: false }))
     }
   }, [])
 
   useEffect(() => {
+    asked.current++
     setState((s) => ({ ...s, loading: true }))
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps

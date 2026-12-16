@@ -38,11 +38,14 @@ export function BriefEditor() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const [waiting, setWaiting] = useState(true)
-  const { data: brief, error, set } = useLoad(async () => {
+  const { data: loaded, error, set } = useLoad(async () => {
     const b = await api.get<BriefFull>(`/briefs/${id}`)
     setWaiting(b.status === 'queued' || b.status === 'building')
     return b
   }, [id], waiting ? 2000 : null)
+  // Moving to another brief keeps the last one loaded until the new one arrives. It is never shown
+  // under the new address, where its saves, uploads and actions would go to the other brief.
+  const brief = loaded && loaded.id.toLowerCase() === id.toLowerCase() ? loaded : null
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])

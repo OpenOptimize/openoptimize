@@ -37,4 +37,17 @@ describe('useWriterBriefOpen', () => {
     act(() => button.click())
     expect(button.getAttribute('aria-expanded')).toBe('true')
   })
+
+  it('folds when the browser reads a stored choice but will not store a new one', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('open')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    act(() => root?.render(<Toggle />))
+    const button = host.querySelector('button')!
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    act(() => button.click())
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+  })
 })

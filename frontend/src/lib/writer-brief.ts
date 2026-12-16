@@ -45,7 +45,8 @@ export function isBlank(doc: JSONContent): boolean {
   return empty(doc)
 }
 
-type Pending = { from: number; table: number }
+/** The pasted table, and the caption lines just above it that came in the same paste. */
+type Pending = { captions: number[]; table: number }
 const key = new PluginKey<Pending | null>('briefPaste')
 
 /** Where the content of a transaction's steps ended up in its final document. */
@@ -62,26 +63,53 @@ function inserted(tr: Transaction): [number, number] {
   return [start, end]
 }
 
+const filled = (node: PMNode) => node.textContent.trim() !== ''
+/** A caption line, or the empty table some word processors leave where a caption was. */
+const goesWith = (node: PMNode) => (node.type.name === 'table' && !filled(node)) || (node.type.name === 'paragraph' && isBriefLabel(node.textContent))
+
 /**
- * The brief table a paste just put in: the first table with words in it among the blocks that
- * came wholly from the paste. A caption arrives as a line above the table (sometimes after an empty
- * table); those go with it only if they came in the same paste, so nothing already written moves.
+ * The brief table a paste just put in. It has to open the paste: only blank lines, captions and
+ * empty tables may come before it, so an empty table captioned "Brief" never sends a later table,
+ * such as a price list, instead. The captions right above it go with it.
  */
 function locate(tr: Transaction): Pending | null {
   const [start, end] = inserted(tr)
-  const blocks: { node: PMNode; at: number }[] = []
-  tr.doc.forEach((node, at) => { if (at >= start && at + node.nodeSize <= end) blocks.push({ node, at }) })
-  const i = blocks.findIndex(({ node }) => node.type.name === 'table' && node.textContent.trim() !== '')
-  if (i < 0) return null
-  let first = i
-  for (let j = i - 1; j >= 0; j--) {
-    const { node, at } = blocks[j]!
-    const touching = at + node.nodeSize === blocks[j + 1]!.at
-    const goesWith = (node.type.name === 'table' && node.textContent.trim() === '') || (node.type.name === 'paragraph' && isBriefLabel(node.textContent))
-    if (!touching || !goesWith) break
-    first = j
+  const before: { node: PMNode; at: number }[] = []
+  let table = null as number | null
+  let done = false
+  tr.doc.forEach((node, at) => {
+    if (done || at < start || at + node.nodeSize > end) return
+    if (node.type.name === 'table' && filled(node)) table = at
+    else if (goesWith(node) || (node.type.name === 'paragraph' && !filled(node))) before.push({ node, at })
+    else done = true
+    if (table !== null) done = true
+  })
+  if (table === null) return null
+  const captions: number[] = []
+  for (let j = before.length - 1; j >= 0 && goesWith(before[j]!.node); j--) captions.unshift(before[j]!.at)
+  return { captions, table }
+}
+
+/**
+ * Follows the table and its captions through a change to the draft. A caption stays with the table
+ * only while it sits right above it: a line written in between belongs to the article, so it and
+ * everything above it stay in the draft.
+ */
+function follow(tr: Transaction, value: Pending): Pending | null {
+  const table = tr.mapping.mapResult(value.table, 1)
+  if (table.deleted || tr.doc.nodeAt(table.pos)?.type.name !== 'table') return null
+  // The table plugin tidies away the empty table a caption leaves behind; the caption still goes.
+  const kept = value.captions.map((at) => tr.mapping.mapResult(at, 1)).filter((r) => !r.deleted).map((r) => r.pos)
+  const captions: number[] = []
+  let next = table.pos
+  for (let j = kept.length - 1; j >= 0; j--) {
+    const at = kept[j]!
+    const node = tr.doc.resolve(at).depth === 0 ? tr.doc.nodeAt(at) : null
+    if (!node || at + node.nodeSize !== next || !goesWith(node)) break
+    captions.unshift(at)
+    next = at
   }
-  return { from: blocks[first]!.at, table: blocks[i]!.at }
+  return { captions, table: table.pos }
 }
 
 /**
@@ -107,10 +135,7 @@ export const BriefPaste = Extension.create<{ onPending: (on: boolean) => void }>
               return locate(tr)
             }
             if (!value || !tr.docChanged) return value
-            const table = tr.mapping.mapResult(value.table, 1)
-            if (table.deleted || tr.doc.nodeAt(table.pos)?.type.name !== 'table') return null
-            // The table plugin tidies away the empty table a caption leaves behind; the caption still goes.
-            return { from: Math.min(tr.mapping.map(value.from, 1), table.pos), table: table.pos }
+            return follow(tr, value)
           },
         },
         props: {
@@ -134,7 +159,7 @@ export const BriefPaste = Extension.create<{ onPending: (on: boolean) => void }>
 export function pendingBriefTable(state: EditorState): { from: number; to: number } | null {
   const pending = key.getState(state)
   const table = pending && state.doc.nodeAt(pending.table)
-  return pending && table ? { from: pending.from, to: pending.table + table.nodeSize } : null
+  return pending && table ? { from: pending.captions[0] ?? pending.table, to: pending.table + table.nodeSize } : null
 }
 
 /** The person chose to keep the table in the draft. */
@@ -155,24 +180,35 @@ function withContent(writer: JSONContent, content: JSONContent[]): JSONContent {
 export async function moveBriefTable(draft: Editor, writer: Editor, saveNow: (doc: JSONContent) => Promise<SaveResult>): Promise<SaveResult | null> {
   const range = pendingBriefTable(draft.state)
   if (!range) return null
-  const content = draft.state.doc.slice(range.from, range.to).content.toJSON() as JSONContent[]
+  const moving = draft.state.doc.slice(range.from, range.to).content
+  const content = moving.toJSON() as JSONContent[]
+  const written = writer.state.doc
   const next = withContent(writer.getJSON(), content)
-  // Nothing changes in either while the save is on its way.
-  const editable = [draft.isEditable, writer.isEditable] as const
-  draft.setEditable(false, false)
-  writer.setEditable(false, false)
+  // Nothing changes either document while the save is on its way: not typing, and not a command
+  // such as Replace All or adding a link, which would otherwise be lost when the save lands.
+  // Taking the lock off leaves each editor as editable as it was told to be meanwhile.
+  const lock = new PluginKey('moveLock')
+  const locked = new Plugin({ key: lock, filterTransaction: (tr) => !tr.docChanged, props: { editable: () => false } })
+  draft.registerPlugin(locked)
+  writer.registerPlugin(locked)
   let result: SaveResult = { ok: false, status: 0 }
   try {
     result = await saveNow(next)
   } finally {
-    draft.setEditable(editable[0], false)
-    // A writer's brief changed somewhere else stays read only.
-    writer.setEditable(editable[1] && (result.ok || result.status !== 409), false)
+    draft.unregisterPlugin(lock)
+    writer.unregisterPlugin(lock)
   }
-  if (result.ok) {
-    writer.commands.setContent(next, { emitUpdate: false })
-    const moved = pendingBriefTable(draft.state)
-    if (moved) draft.view.dispatch(draft.state.tr.delete(moved.from, moved.to).setMeta(key, null))
-  }
+  if (!result.ok || draft.isDestroyed || writer.isDestroyed) return result
+  // What was saved goes on screen only over the writer's brief it was made from. Anything else
+  // is kept, with the table added to it, and saved as a change of its own.
+  if (writer.state.doc.eq(written)) writer.commands.setContent(next, { emitUpdate: false })
+  else writer.commands.setContent(withContent(writer.getJSON(), content))
+  // Only the table that was saved leaves the draft, and only a draft that can still be saved:
+  // one changed somewhere else meanwhile is read only, and keeps what it shows.
+  const moved = pendingBriefTable(draft.state)
+  const same = moved && draft.state.doc.slice(moved.from, moved.to).content.eq(moving)
+  const tr = draft.state.tr.setMeta(key, null)
+  if (moved && same && draft.isEditable) tr.delete(moved.from, moved.to)
+  draft.view.dispatch(tr)
   return result
 }
