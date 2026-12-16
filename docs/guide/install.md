@@ -72,10 +72,52 @@ dashboard is the authority on what you are billed.
 
 ## Running it on a server
 
-Serve it over https from a reverse proxy such as Caddy or nginx. Four
-settings in `.env` are needed, each explained in `.env.example`:
-`DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
-`OPENOPTIMIZE_SECURE_COOKIES` and `OPENOPTIMIZE_TRUSTED_PROXIES`.
+Local-only installs keep working at `http://localhost:8000` with
+`docker compose up`. When you want to share briefs with writers outside your
+network or connect tools that need an `https://` address, serve OpenOptimize
+over https.
+
+### Cloudflare Tunnel (recommended)
+
+`compose.yaml` includes an optional `cloudflared` service under the `tunnel`
+profile. It serves OpenOptimize over https without opening inbound ports on
+your server or managing TLS certificates by hand.
+
+1. In the Cloudflare Zero Trust dashboard, create a tunnel and add a public
+   hostname (for example `briefs.example.com`) pointing to `http://web:8000`
+   (service type `HTTP`, URL `web:8000`). Copy the tunnel token.
+2. Add the token and the https settings to `.env`:
+
+   ```dotenv
+   CLOUDFLARE_TUNNEL_TOKEN=your-tunnel-token
+   DJANGO_ALLOWED_HOSTS=briefs.example.com,localhost,127.0.0.1
+   DJANGO_CSRF_TRUSTED_ORIGINS=https://briefs.example.com
+   OPENOPTIMIZE_SECURE_COOKIES=true
+   OPENOPTIMIZE_TRUSTED_PROXIES=1
+   ```
+
+   Keep `localhost,127.0.0.1` in `DJANGO_ALLOWED_HOSTS` so Docker's health check
+   can still reach the app.
+
+3. Start the stack with the `tunnel` profile:
+
+   ```bash
+   docker compose --profile tunnel up -d
+   ```
+
+   Open `https://briefs.example.com` and create the first account straight away.
+   If you want `docker compose up -d` and `docker compose pull` upgrades to
+   include the tunnel without passing `--profile tunnel` each time, add
+   `COMPOSE_PROFILES=tunnel` to `.env`.
+
+### Your own reverse proxy
+
+If you already run a reverse proxy such as Caddy or nginx, keep starting
+OpenOptimize without the `tunnel` profile (`docker compose up -d`), proxy to
+`http://127.0.0.1:8000`, and set the four https settings in `.env`
+(`DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
+`OPENOPTIMIZE_SECURE_COOKIES` and `OPENOPTIMIZE_TRUSTED_PROXIES`), setting
+`OPENOPTIMIZE_TRUSTED_PROXIES` to the number of proxies in front of the app.
 
 The project's
 [security notes](https://github.com/OpenOptimize/openoptimize/blob/main/SECURITY.md)
