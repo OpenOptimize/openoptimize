@@ -26,8 +26,9 @@ IMPORT_FALLBACK_TIMEOUT = 12
 # This Azure platform endpoint looks like a globally routable IPv4 address.
 _AZURE_WIRESERVER = ipaddress.IPv4Address("168.63.129.16")
 # asyncio.run waits for its default executor at shutdown. A timed-out system
-# DNS lookup can finish in this bounded pool without holding up the request.
-_DNS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="page-dns")
+# DNS lookup can finish in this pool without holding up the request. Leave room
+# for new imports while the system resolver finishes several slow lookups.
+_IMPORT_DNS = ThreadPoolExecutor(max_workers=16, thread_name_prefix="page-dns")
 # What one Firecrawl credit costs on the entry paid plan, for the spend tally.
 FIRECRAWL_USD_PER_CREDIT = 0.001
 
@@ -99,7 +100,7 @@ def check_public(url: str, *, standard_ports: bool = False) -> list[str]:
 
 async def _resolve(url: str, standard_ports: bool) -> list[str]:
     return await asyncio.get_running_loop().run_in_executor(
-        _DNS, partial(check_public, url, standard_ports=standard_ports)
+        _IMPORT_DNS if standard_ports else None, partial(check_public, url, standard_ports=standard_ports)
     )
 
 
@@ -140,11 +141,12 @@ async def _open(
     raise httpx.ConnectError("No address to connect to")
 
 
-async def _body(response: httpx.Response, limit: int) -> bytearray:
-    if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
+async def _body(response: httpx.Response, limit: int, *, identity_only: bool) -> bytearray:
+    if identity_only and response.headers.get("content-encoding", "identity").strip().lower() != "identity":
         raise httpx.HTTPError("Unsupported content encoding")
     body = bytearray()
-    async for chunk in response.aiter_raw():
+    chunks = response.aiter_raw() if identity_only else response.aiter_bytes()
+    async for chunk in chunks:
         if len(body) + len(chunk) > limit:
             raise httpx.HTTPError("Page too large")
         body.extend(chunk)
@@ -152,18 +154,20 @@ async def _body(response: httpx.Response, limit: int) -> bytearray:
 
 
 async def _direct(url: str, *, for_import: bool = False) -> tuple[str, str]:
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "en",
+    }
+    if for_import:
+        headers["Accept-Encoding"] = "identity"
     async with httpx.AsyncClient(
         follow_redirects=False,
         trust_env=False,
         # Two hosts on the same checked IP may need different TLS connections.
         limits=httpx.Limits(max_keepalive_connections=0),
         timeout=httpx.Timeout(IMPORT_DIRECT_TIMEOUT / 2) if for_import else httpx.Timeout(20, connect=10),
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml",
-            "Accept-Language": "en",
-            "Accept-Encoding": "identity",
-        },
+        headers=headers,
     ) as client:
         for hop in range(MAX_REDIRECTS + 1):
             response = await _open(client, url, standard_ports=for_import)
@@ -175,14 +179,14 @@ async def _direct(url: str, *, for_import: bool = False) -> tuple[str, str]:
                         raise Blocked("Invalid redirect address") from e
                     url = str(destination.copy_with(username=None, password=None, fragment=None))
                     # Even a redirect beyond the hop limit must pass validation before fallback.
-                    if hop == MAX_REDIRECTS:
+                    if for_import and hop == MAX_REDIRECTS:
                         await _resolve(url, for_import)
                     continue
                 if response.status_code != 200:
                     raise httpx.HTTPError(f"HTTP {response.status_code}")
                 if "html" not in response.headers.get("content-type", "html"):
                     raise httpx.HTTPError("Not an HTML page")
-                body = await _body(response, MAX_BYTES)
+                body = await _body(response, MAX_BYTES, identity_only=for_import)
                 return body.decode(response.encoding or "utf-8", errors="replace"), url
             finally:
                 await response.aclose()
@@ -193,36 +197,35 @@ async def _firecrawl(url: str, *, timeout: float, for_import: bool) -> tuple[str
     key = os.environ.get("FIRECRAWL_API_KEY")
     if not key:
         raise httpx.HTTPError("No Firecrawl key set")
-    await _resolve(url, for_import)
-    async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
-        response = await _open(
-            client,
-            "https://api.firecrawl.dev/v2/scrape",
-            standard_ports=True,
-            method="POST",
-            headers={"Authorization": f"Bearer {key}", "Accept-Encoding": "identity"},
-            payload={
-                "url": str(web_url(url).copy_with(username=None, password=None, fragment=None)),
-                "formats": ["rawHtml"],
-                "onlyMainContent": False,
-                "timeout": int(timeout * 1000),
-            },
-        )
-        try:
-            if response.status_code != 200:
-                raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
-            # JSON can escape each byte of HTML as six characters.
-            data = json.loads(await _body(response, 6 * MAX_BYTES + 65_536))
-        finally:
-            await response.aclose()
-    if not data.get("success"):
-        raise httpx.HTTPError("Firecrawl could not read the page")
+    endpoint = "https://api.firecrawl.dev/v2/scrape"
+    headers = {"Authorization": f"Bearer {key}"}
+    payload: dict[str, object] = {"url": url, "formats": ["rawHtml"], "onlyMainContent": False}
+    async with httpx.AsyncClient(timeout=timeout, trust_env=not for_import) as client:
+        if for_import:
+            await _resolve(url, True)
+            payload["url"] = str(web_url(url).copy_with(username=None, password=None, fragment=None))
+            payload["timeout"] = int(timeout * 1000)
+            headers["Accept-Encoding"] = "identity"
+            response = await _open(
+                client, endpoint, standard_ports=True, method="POST", headers=headers, payload=payload
+            )
+            try:
+                if response.status_code != 200:
+                    raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
+                # JSON can escape each byte of HTML as six characters.
+                data = json.loads(await _body(response, 6 * MAX_BYTES + 65_536, identity_only=True))
+            finally:
+                await response.aclose()
+        else:
+            response = await client.post(endpoint, headers=headers, json=payload)
+            data = response.json()
+    if response.status_code != 200 or not data.get("success"):
+        raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
     page = data["data"]
     metadata = page.get("metadata") or {}
     credits = float(metadata.get("creditsUsed") or 1)
     cache.record_spend("firecrawl", credits * FIRECRAWL_USD_PER_CREDIT, f"scrape: {url}", units=credits)
     final_url = metadata.get("url") or metadata.get("sourceURL") or url
-    await _resolve(final_url, for_import)
     return page.get("rawHtml") or "", final_url
 
 
@@ -237,35 +240,63 @@ def fetch(
     return asyncio.run(_fetch(url, usable, for_import=for_import))
 
 
+def _save_import(url: str, html: str, via: str, final_url: str) -> None:
+    cache.put(
+        IMPORT_CACHE,
+        url,
+        {"html": html, "via": via, "error": None, "final_url": final_url},
+        max_age=IMPORT_MAX_AGE,
+    )
+
+
+async def _cached_import(url: str, usable: Callable[[str, str], bool]) -> Fetched | None:
+    hit = cache.get(IMPORT_CACHE, url, max_age=IMPORT_MAX_AGE)
+    from_builder = hit is None
+    if from_builder:
+        hit = cache.get("page", url)
+    if hit is None or (from_builder and not hit["html"]):
+        return None
+    final_url = hit.get("final_url") or url
+    try:
+        async with asyncio.timeout(IMPORT_DIRECT_TIMEOUT):
+            await _resolve(url, True)
+            if final_url != url:
+                await _resolve(final_url, True)
+    except Blocked as e:
+        return Fetched(url, None, "none", str(e), cached=True)
+    except TimeoutError:
+        return Fetched(url, None, "none", "Page took too long to read", cached=True)
+    html = hit["html"]
+    capped = from_builder or hit["via"] == "firecrawl"
+    if html and (not capped or len(html.encode("utf-8")) <= MAX_BYTES) and usable(html, final_url):
+        return Fetched(url, html, hit["via"], None, cached=True, final_url=final_url)
+    if from_builder:
+        return None
+    return Fetched(url, None, "none", "Too little readable text", cached=True)
+
+
 async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bool) -> Fetched:
-    kind = IMPORT_CACHE if for_import else "page"
-    direct_budget = IMPORT_DIRECT_TIMEOUT if for_import else None
-    fallback_timeout = IMPORT_FALLBACK_TIMEOUT if for_import else 90
-    hit = cache.get(kind, url, max_age=IMPORT_MAX_AGE if for_import else None)
-    if hit is not None:
-        final_url = hit.get("final_url") or url
-        if for_import:
-            try:
-                async with asyncio.timeout(direct_budget):
-                    await _resolve(url, True)
-                    if final_url != url:
-                        await _resolve(final_url, True)
-            except Blocked as e:
-                return Fetched(url, None, "none", str(e), cached=True)
-            except TimeoutError:
-                return Fetched(url, None, "none", "Page took too long to read", cached=True)
-        return Fetched(url, hit["html"], hit["via"], hit["error"], cached=True, final_url=final_url)
+    if for_import:
+        imported = await _cached_import(url, usable)
+        if imported is not None:
+            return imported
+    else:
+        hit = cache.get("page", url)
+        if hit is not None:
+            return Fetched(
+                url, hit["html"], hit["via"], hit["error"], cached=True, final_url=hit.get("final_url") or url
+            )
     html, via, error = None, "none", None
     final_url = url
     try:
-        async with asyncio.timeout(direct_budget):
+        async with asyncio.timeout(IMPORT_DIRECT_TIMEOUT if for_import else None):
             html, final_url = await _direct(url, for_import=for_import)
         via = "direct"
         if not usable(html, final_url):
             html, error = None, "Too little readable text"
     except Blocked as e:
         if not for_import:
-            cache.put(kind, url, {"html": None, "via": "none", "error": str(e)})
+            cache.put("page", url, {"html": None, "via": "none", "error": str(e)})
         return Fetched(url, None, "none", str(e))
     except TimeoutError:
         error = "Page took too long to read"
@@ -274,18 +305,30 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
     # A page that does not exist will not exist for Firecrawl either.
     gone = error in ("HTTP 404", "HTTP 410")
     if html is None and not gone:
+        fallback_timeout = IMPORT_FALLBACK_TIMEOUT if for_import else 90
         try:
             async with asyncio.timeout(fallback_timeout if for_import else None):
                 candidate, destination = await _firecrawl(
                     url, timeout=fallback_timeout, for_import=for_import
                 )
-            if len(candidate.encode("utf-8")) <= MAX_BYTES and usable(candidate, destination):
+                if for_import:
+                    # Keep the paid result even if the destination or content fails import checks.
+                    _save_import(url, candidate, "firecrawl", destination)
+                    await _resolve(destination, True)
+            if (not for_import or len(candidate.encode("utf-8")) <= MAX_BYTES) and usable(
+                candidate, destination
+            ):
                 html, via, error, final_url = candidate, "firecrawl", None, destination
             else:
                 error = error or "Too little readable text"
-        except (httpx.HTTPError, TimeoutError, ValueError, KeyError, AttributeError, TypeError):
-            error = error or "The fallback could not read the page"
+        except (httpx.HTTPError, TimeoutError, ValueError, KeyError, AttributeError, TypeError) as e:
+            if for_import:
+                error = error or "The fallback could not read the page"
+            else:
+                error = f"{error}; {e}" if error else str(e)
     via = via if html else "none"
-    if html or not for_import:
-        cache.put(kind, url, {"html": html, "via": via, "error": error, "final_url": final_url})
+    if not for_import:
+        cache.put("page", url, {"html": html, "via": via, "error": error, "final_url": final_url})
+    elif html and via == "direct":
+        _save_import(url, html, via, final_url)
     return Fetched(url, html, via, error, final_url=final_url)

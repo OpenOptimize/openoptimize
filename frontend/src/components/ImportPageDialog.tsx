@@ -30,7 +30,11 @@ export function ImportPageDialog({ onImport }: { onImport: (url: string) => Prom
       <DialogContent showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>Import a published page</DialogTitle>
-          <DialogDescription>Bring the page’s main content into this draft and score it against your brief.</DialogDescription>
+          <DialogDescription>
+            Bring the page’s main content into this draft and score it against your brief.
+            <br />
+            If we can’t read the page directly, we use the configured page-fetch service.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3">
           <label className="grid gap-1.5">

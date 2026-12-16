@@ -15,12 +15,14 @@ recreate nested lists, links or tables.
   extracted HTML. Tiptap reads it with the editor's existing schema, and the
   usual revision-checked save runs the scorer and stores the draft.
 - Use the on-disk cache and Trafilatura's rich main-content extraction,
-  keeping repeated passages as part of the draft. Successful imports have
-  their own cache entries for 24 hours because the brief builder requires
-  more text and has different fetch timeouts. Failed imports can be retried
-  immediately. Cache the final URL so relative links and images resolve
-  against the page that supplied the content. Pictures stay at their original
-  addresses.
+  keeping repeated passages as part of the draft. Imports reuse readable
+  HTML already in the brief builder's cache. The separate import cache
+  keeps successful direct reads and raw results paid for through the
+  page-fetch service for 24 hours, even if the latter fail import checks.
+  Each import cache write removes expired import entries. Direct failures
+  can be retried immediately if no paid result was returned. Cache the final
+  URL so relative links and images resolve against the page that supplied the
+  content. Pictures stay at their original addresses.
 - Imports allow ports 80 and 443. They have an eight-second deadline for
   direct I/O and a twelve-second deadline for fallback I/O, including DNS,
   redirects, headers and the body. Direct requests connect to checked public

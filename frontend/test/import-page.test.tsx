@@ -45,6 +45,10 @@ it('imports a page into a new draft, saves its structure and opens it in the edi
     expect(trigger, host.textContent ?? '').toBeDefined()
     await act(async () => trigger?.click())
     const dialog = document.querySelector('[role="dialog"]')
+    const description = document.getElementById(dialog!.getAttribute('aria-describedby')!)
+    expect(description?.textContent).toContain(
+      'If we can’t read the page directly, we use the configured page-fetch service.',
+    )
     const input = dialog!.querySelector('input')!
     const url = 'https://article.example/starter'
     await act(async () => {
