@@ -79,6 +79,16 @@ describe('terms in the draft', () => {
     expect(written(editor)).toHaveLength(8)
   })
 
+  it('adds a place to type after a trailing block on document edits', () => {
+    const editor = new Editor({ extensions: [...draftExtensions(), TermMarks], content: '<h1>Starter</h1>' })
+    open.push(editor)
+    editor.view.dispatch(setTerms(editor.state.tr, { brief, all: true }))
+    expect(editor.state.doc.lastChild?.type.name).toBe('heading')
+    editor.view.dispatch(setTerms(editor.state.tr.insertText('My ', 1), { status: [] }))
+    expect(editor.state.doc.lastChild?.type.name).toBe('paragraph')
+    expect(editor.state.doc.textContent).toBe('My Starter')
+  })
+
   it('steps through one term, wrapping round, with or without the rest shown', () => {
     const editor = draft()
     editor.view.dispatch(setTerms(editor.state.tr, { brief, status: ['ok', 'low', 'over'] }))

@@ -95,6 +95,14 @@ def test_cache_round_trip_and_spend_tally():
     assert cache.spend_total() == pytest.approx({"dataforseo": 0.002, "firecrawl": 0.001, "total": 0.003})
 
 
+def test_cache_files_follow_the_same_permissions_as_other_new_files(tmp_path):
+    ordinary = tmp_path / "ordinary"
+    ordinary.write_text("test")
+    cache.put("page", "k", {"a": 1})
+    (entry,) = (cache.cache_dir() / "page").glob("*.json")
+    assert entry.stat().st_mode == ordinary.stat().st_mode
+
+
 def test_quantile():
     assert quantile([1, 2, 3, 4], 0.5) == 2.5
     assert quantile([5], 0.25) == 5

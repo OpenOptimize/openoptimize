@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime, timedelta
+from functools import cache
 from uuid import UUID
 
 from django.conf import settings
@@ -30,6 +31,8 @@ from accounts.models import User, Workspace, workspace_for
 from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, scorer
 from engine.build import UNRESOLVED, leave_out
+from engine.extract import extract_draft_html
+from engine.fetch import Blocked, fetch, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
@@ -188,6 +191,14 @@ class DraftIn(Schema):
 
 class WriterBriefSaved(Schema):
     revision: int
+
+
+class ImportIn(Schema):
+    url: str = Field(max_length=2048)
+
+
+class ImportOut(Schema):
+    html: str
 
 
 class SavedOut(Schema):
@@ -711,6 +722,43 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
     return _save_draft(_brief(request, brief_id), payload)
 
 
+@private.post("/briefs/{brief_id}/draft/import", response=ImportOut)
+def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
+    brief = _brief(request, brief_id)
+    nodes = brief.draft.doc.get("content", [])
+    if (
+        brief.status != Brief.Status.READY
+        or not isinstance(nodes, list)
+        or not all(
+            isinstance(node, dict)
+            and node.get("type") in ("heading", "paragraph")
+            and not node.get("content")
+            for node in nodes
+        )
+    ):
+        raise HttpError(409, "Open a ready brief with an empty draft to import a page.")
+    try:
+        address = web_url(payload.url.strip(), standard_ports=True)
+        if address.userinfo:
+            raise Blocked("Address contains credentials")
+    except Blocked as e:
+        raise HttpError(400, "Enter a public web address starting with http:// or https://.") from e
+
+    # Keep the extract used to judge the plain fetch so the editor gets that same content.
+    extract = cache(extract_draft_html)
+    source = fetch(
+        str(address.copy_with(fragment=None)),
+        usable=lambda html, url: bool(extract(html, url)),
+        for_import=True,
+    )
+    html = extract(source.html, source.final_url or source.url) if source.html else None
+    if not html:
+        raise HttpError(422, "We couldn’t read that page. Check that it’s public and try again.")
+    if len(html.encode("utf-8")) > settings.MAX_DRAFT_BYTES:
+        raise HttpError(413, "That page is too long to import.")
+    return {"html": html}
+
+
 @private.put("/briefs/{brief_id}/writer-brief", response=WriterBriefSaved)
 def save_writer_brief(request: HttpRequest, brief_id: UUID, payload: DraftIn):
     return _save_writer_brief(_brief(request, brief_id), payload)
@@ -776,8 +824,9 @@ def _link(token: str) -> ShareLink:
     """A share link is its own proof of access, to one brief, until it is revoked."""
     link = (
         ShareLink.objects.select_related("brief", "brief__draft", "workspace")
-        # A link and its brief share a workspace. A row that disagrees opens nothing.
+        # A link, its brief and the brief's draft share a workspace. A row that disagrees opens nothing.
         .filter(token=token, revoked__isnull=True, brief__workspace=F("workspace"))
+        .filter(Q(brief__draft__isnull=True) | Q(brief__draft__workspace=F("workspace")))
         .first()
     )
     if link is None:

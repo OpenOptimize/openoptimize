@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { Editor, type AnyExtension, type JSONContent } from '@tiptap/react'
+import { EditorState } from '@tiptap/pm/state'
 import { strFromU8, unzipSync } from 'fflate'
 import { afterEach, describe, expect, it } from 'vitest'
 import { draftExtensions } from '../src/lib/draft-schema'
@@ -211,7 +212,108 @@ describe('moveBriefTable', () => {
     })
     expect(draftAtSave).toContain('Home bakers')
   })
+
+  // Typing is not the only way in: Replace All and the link tool change a document by command.
+  it('refuses commands that change either document while the save is on its way, so none is lost', async () => {
+    const { editor: draft } = drafting(article())
+    pasteAtEnd(draft, html.brief)
+    const writer = make({ type: 'doc', content: [p('Tone: friendly.')] })
+    let sent: JSONContent = {}
+    const during = { writer: '', replaced: true }
+    const result = await moveBriefTable(draft, writer, async (doc) => {
+      sent = doc
+      const at = textAt(draft, 'budget')
+      // What Replace All does: one transaction that rewrites the matches.
+      draft.view.dispatch(draft.state.tr.insertText('a tight budget', at.from, at.to))
+      during.replaced = draft.getText().includes('tight')
+      writer.chain().setTextSelection({ from: 1, to: 5 }).setLink({ href: 'https://example.com' }).run()
+      during.writer = JSON.stringify(writer.getJSON())
+      return { ok: true }
+    })
+    expect(result).toEqual({ ok: true })
+    expect(during.replaced).toBe(false)
+    expect(during.writer).not.toContain('example.com')
+    // What is on screen afterwards is what was saved, and the commands work again.
+    expect(JSON.stringify(sent)).toContain('Home bakers')
+    expect(writer.getText()).toContain('Home bakers')
+    expect(JSON.stringify(writer.getJSON())).not.toContain('example.com')
+    writer.chain().setTextSelection({ from: 1, to: 5 }).setLink({ href: 'https://example.com' }).run()
+    expect(JSON.stringify(writer.getJSON())).toContain('example.com')
+  })
+
+  it('keeps a change made to the writer’s brief some other way during the save', async () => {
+    const { editor: draft } = drafting(article())
+    pasteAtEnd(draft, html.brief)
+    const writer = make({ type: 'doc', content: [p('Tone: friendly.')] })
+    await moveBriefTable(draft, writer, async () => {
+      // A new state put straight on the view skips every check a transaction goes through.
+      const changed = writer.schema.nodeFromJSON({ type: 'doc', content: [p('Tone: plain.')] })
+      writer.view.updateState(EditorState.create({ doc: changed, plugins: writer.state.plugins }))
+      return { ok: true }
+    })
+    expect(writer.getText()).toContain('Tone: plain.')
+    expect(writer.getText()).toContain('Home bakers')
+  })
+
+  it('leaves a draft made read only during the save as it is', async () => {
+    const { editor: draft } = drafting(article())
+    pasteAtEnd(draft, html.brief)
+    const result = await moveBriefTable(draft, emptyWriter(), async () => {
+      // The draft's own autosave was refused meanwhile: it was changed somewhere else.
+      draft.setEditable(false, false)
+      return { ok: true }
+    })
+    expect(result).toEqual({ ok: true })
+    expect(draft.isEditable).toBe(false)
+    // A read-only copy is not changed under the warning that says so.
+    expect(draft.getText()).toContain('Home bakers')
+  })
+
+  it('leaves article text written between the caption and its table in the draft', async () => {
+    const { editor: draft } = drafting(article())
+    pasteAtEnd(draft, html.captioned)
+    const caption = blockAt(draft, 'Writer’s brief')
+    draft.commands.insertContentAt(caption.end, p('Our prices start at $150.'))
+    const writer = emptyWriter()
+    await moveBriefTable(draft, writer, saved)
+    expect(draft.getText()).toContain('Our prices start at $150.')
+    expect(writer.getText()).not.toContain('Our prices')
+    expect(writer.getText()).toContain('Plain')
+  })
+
+  it('offers nothing when the table captioned Brief is empty, rather than a later table', async () => {
+    const { editor: draft } = drafting(article())
+    pasteAtEnd(draft, `<table><caption>Brief</caption><tr><td></td><td></td></tr></table><p>Our prices:</p>${html.other}`)
+    expect(pendingBriefTable(draft.state)).toBeNull()
+    expect(await moveBriefTable(draft, emptyWriter(), saved)).toBeNull()
+    expect(tables(draft).some((text) => text.includes('$150'))).toBe(true)
+  })
+
+  for (const [between, gap] of [['right after it', ''], ['after a blank line', '<p></p>']]) {
+    it(`offers nothing when the empty table captioned Brief has a price list ${between}`, async () => {
+      const { editor: draft } = drafting(article())
+      pasteAtEnd(draft, `<table><caption>Brief</caption><tr><td></td><td></td></tr></table>${gap}${html.other}`)
+      expect(pendingBriefTable(draft.state)).toBeNull()
+      expect(await moveBriefTable(draft, emptyWriter(), saved)).toBeNull()
+    })
+  }
 })
+
+/** Where some text sits in a document. */
+function textAt(editor: Editor, text: string) {
+  let found = { from: -1, to: -1 }
+  editor.state.doc.descendants((node, pos) => {
+    const i = node.isText ? node.text!.indexOf(text) : -1
+    if (i >= 0 && found.from < 0) found = { from: pos + i, to: pos + i + text.length }
+  })
+  return found
+}
+/** The top-level block that holds some text. */
+function blockAt(editor: Editor, text: string) {
+  let found = { at: -1, end: -1 }
+  editor.state.doc.forEach((node, at) => { if (found.at < 0 && node.textContent.includes(text)) found = { at, end: at + node.nodeSize } })
+  return found
+}
 
 describe('exports never carry the writer’s brief', () => {
   it('leaves it out of copy, HTML, Markdown and Word', async () => {

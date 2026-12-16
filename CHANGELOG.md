@@ -25,10 +25,27 @@ Builder 0.7.1, scorer 0.4.0.
   points of 100. Structure is now a quarter of the score (65/10/25). Briefs
   built earlier keep their split and checks and score as they did. See
   decision 0029.
+- Score a page that's already live: on a blank draft, import it from its URL
+  and its headings, text, links and images come into the editor. If the page
+  can't be read directly, the configured page-fetch service is used, and the
+  result is kept for 24 hours so a retry doesn't pay twice. See decision 0034.
 - Keep instructions for the writer in a writer's brief beside the draft. It
   is never scored and never exported. A share link can let the writer change
   it. Pasting a table headed "Brief" offers to move it there. See decision
   0030.
+
+### Google Docs
+
+- The first Sync from a Doc that has never synced with a brief no longer
+  replaces a draft written in OpenOptimize. The sidebar shows the draft and
+  asks before overwriting it.
+- A sync that finishes after you disconnect or change the link is still
+  remembered, so it is no longer reported later as someone else's save.
+
+**Upgrading:** replace `Code.gs`, `appsscript.json` and `sidebar.html` in the
+Apps Script project together. The sidebar checks that `Code.gs` comes from
+the same release and shows an error if not. After upgrading, each Doc asks
+once before its first Sync replaces a draft that has content.
 
 ### Briefs
 
