@@ -1,4 +1,5 @@
 import type { ParsedShareLink } from './share-link'
+import type { PageMeta } from '@openoptimize/scorer'
 import type { SavedDraftResponse, SharedBriefResponse, TiptapNode } from './types'
 
 export class AddonApiError extends Error {
@@ -48,6 +49,7 @@ export async function syncSharedDraft(
   link: ParsedShareLink,
   doc: TiptapNode,
   revision: number,
+  meta: PageMeta,
 ): Promise<SavedDraftResponse> {
   let response: Response
   try {
@@ -55,7 +57,7 @@ export async function syncSharedDraft(
       method: 'PUT',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ doc, revision }),
+      body: JSON.stringify({ doc, revision, seo_title: meta.title, description: meta.description }),
     })
   } catch {
     throw new AddonApiError(

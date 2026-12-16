@@ -48,6 +48,20 @@ describe('createHostBridge with Apps Script', () => {
     await expect(createHostBridge().getLinkedBriefUrl()).rejects.toThrow('different releases')
   })
 
+  it('refuses the Code.gs from before article tabs', async () => {
+    // That release reads whichever tab is open, so it would score and sync a Brief tab.
+    installRunner({ hostVersion: () => 2, readDocument: () => ({ docId: 'doc-1', elements: [], imageCount: 0 }) })
+    await expect(createHostBridge().readDocument()).rejects.toThrow('different releases')
+  })
+
+  it('refuses a document read that does not say which tab it is', async () => {
+    installRunner({
+      hostVersion: () => HOST_VERSION,
+      readDocument: () => ({ docId: 'doc-1', title: 'Doc', elements: [], imageCount: 0 }),
+    })
+    await expect(createHostBridge().readDocument()).rejects.toThrow('different releases')
+  })
+
   it('calls through to a Code.gs from the same release', async () => {
     installRunner({ hostVersion: () => HOST_VERSION, getLinkedBriefUrl: () => 'https://x/s/t' })
     await expect(createHostBridge().getLinkedBriefUrl()).resolves.toBe('https://x/s/t')

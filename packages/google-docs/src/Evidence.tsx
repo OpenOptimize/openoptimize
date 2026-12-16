@@ -317,6 +317,22 @@ export function ServerDraftPanel({ draft, openUrl }: { draft: DraftSnapshot; ope
           <ExternalLink className="size-3" aria-hidden="true" />
         </a>
       </p>
+      {(draft.seo_title || draft.description) && (
+        <dl className="oo-box mt-3 space-y-1.5 p-2.5 text-[12px] select-text">
+          {draft.seo_title ? (
+            <div>
+              <dt className="font-medium">SEO title</dt>
+              <dd>{draft.seo_title}</dd>
+            </div>
+          ) : null}
+          {draft.description ? (
+            <div>
+              <dt className="font-medium">Meta description</dt>
+              <dd>{draft.description}</dd>
+            </div>
+          ) : null}
+        </dl>
+      )}
       <div className="oo-box mt-3 space-y-2 p-2.5 select-text">
         {blocks.length === 0 ? (
           <p className="text-[12px] text-(--muted-foreground)">The draft saved in OpenOptimize is empty.</p>
