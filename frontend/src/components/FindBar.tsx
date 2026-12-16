@@ -52,7 +52,7 @@ export function FindBar({ editor, canReplace, onClose }: { editor: Editor; canRe
         aria-label="Find"
         placeholder="Find"
         value={find.query}
-        className="h-[30px] w-52"
+        className="h-[30px] w-52 max-sm:min-w-[140px] max-sm:flex-1"
         onChange={(e) => {
           editor.view.dispatch(setFind(editor.state.tr, { query: e.target.value, index: 0 }))
           show()
@@ -61,13 +61,13 @@ export function FindBar({ editor, canReplace, onClose }: { editor: Editor; canRe
           if (e.key === 'Enter') step(e.shiftKey ? -1 : 1)
         }}
       />
-      <span className="w-[76px] flex-none text-[12.5px] text-muted-foreground" role="status">{count}</span>
+      <span className="w-[76px] flex-none text-[12.5px] text-muted-foreground max-sm:w-auto" role="status">{count}</span>
       <button type="button" className="tool" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!find.found.length} onClick={() => step(-1)}><ChevronUp className="size-4" /></button>
       <button type="button" className="tool" aria-label="Next match" title="Next match (Enter)" disabled={!find.found.length} onClick={() => step(1)}><ChevronDown className="size-4" /></button>
       <button type="button" className="tool" aria-label="Match case" title="Match case" aria-pressed={find.matchCase} onClick={() => editor.view.dispatch(setFind(editor.state.tr, { matchCase: !find.matchCase, index: 0 }))}><CaseSensitive className="size-4" /></button>
       {canReplace && (
         <>
-          <Input aria-label="Replace with" placeholder="Replace with" value={replacement} className="ml-2 h-[30px] w-52" onChange={(e) => setReplacement(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') swap(false) }} />
+          <Input aria-label="Replace with" placeholder="Replace with" value={replacement} className="ml-2 h-[30px] w-52 max-sm:ml-0 max-sm:min-w-[160px] max-sm:flex-1" onChange={(e) => setReplacement(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') swap(false) }} />
           <Button size="sm" variant="outline" disabled={!find.found.length} onClick={() => swap(false)}>Replace</Button>
           <Button size="sm" variant="outline" disabled={!find.found.length} onClick={() => swap(true)}>Replace all</Button>
         </>

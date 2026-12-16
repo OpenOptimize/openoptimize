@@ -54,12 +54,12 @@ function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }
           <span className="font-medium">Who is it for?</span>
           <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="A name, so you can tell links apart" className="h-9" />
         </label>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="seg">
             <button type="button" aria-pressed={canEdit} onClick={() => setCanEdit(true)}>Can write</button>
             <button type="button" aria-pressed={!canEdit} onClick={() => setCanEdit(false)}>View only</button>
           </div>
-          <button disabled={busy} className="ml-auto flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40">Create link</button>
+          <button disabled={busy} className="ml-auto flex h-8 flex-none items-center whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40">Create link</button>
         </div>
         {canEdit && (
           <label className="flex items-center gap-2">
@@ -72,8 +72,8 @@ function Links({ briefId, onChange }: { briefId: string; onChange?: () => void }
       {active.length > 0 && (
         <ul className="box divide-y">
           {active.map((l) => (
-            <li key={l.id} className="flex items-center gap-2 px-3 py-2.5">
-              <div className="min-w-0 flex-1">
+            <li key={l.id} className="flex items-center gap-2 px-3 py-2.5 max-sm:flex-wrap">
+              <div className="min-w-0 flex-1 max-sm:basis-full">
                 <div className="truncate font-medium">{l.label || 'Unnamed link'}</div>
                 <div className="text-[12.5px] text-muted-foreground">{access(l)} · {l.last_used ? `opened ${ago(l.last_used).toLowerCase()}` : 'not opened yet'}</div>
               </div>

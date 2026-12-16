@@ -63,7 +63,7 @@ export function WriterBrief({ editor, canEdit, saving }: { editor: TEditor | nul
           {open ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
           Writer’s brief
         </button>
-        <span className="ml-auto text-[12px] text-muted-foreground" role="status">{canEdit ? saving : 'View only'} · not scored</span>
+        <span className="ml-auto min-w-0 truncate text-[12px] text-muted-foreground" role="status">{canEdit ? saving : 'View only'} · not scored</span>
       </div>
       {open && (
         <>

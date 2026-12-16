@@ -152,7 +152,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
             </div>
           )}
 
-          <div className="flex flex-none items-center border-t px-4 py-2.5">
+          <div className="flex flex-none flex-wrap items-center gap-2 border-t px-4 py-2.5">
             <div className="seg">
               <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All terms</button>
               <button aria-pressed={filter === 'todo'} onClick={() => setFilter('todo')}>To do</button>
