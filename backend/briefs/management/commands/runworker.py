@@ -1,5 +1,6 @@
 import time
 
+from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
@@ -13,6 +14,8 @@ class Command(BaseCommand):
         parser.add_argument("--once", action="store_true", help="Run what is queued, then exit")
 
     def handle(self, *args, **options) -> None:
+        # Pages are fetched here, so older cache entries must be under their new keys first.
+        call_command("normalise_page_cache")
         self.stdout.write("Worker started")
         while True:
             close_old_connections()

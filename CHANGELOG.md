@@ -14,6 +14,14 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+### Writing
+
+- Importing a page the brief builder already paid the page-fetch service for
+  no longer pays for it again. Every payment is kept as its own record,
+  so no reply, retry or race leads to paying twice for a page within a day. A reply
+  from the service that can't be read is now counted in the spend tally, and
+  temporary files a crash leaves in the cache are cleared after a day.
+
 ### API and webhooks
 
 - Turning off a webhook, or removing the person who added it, no longer waits
@@ -23,6 +31,12 @@ A brief keeps the builder version it was built with until you rebuild it.
 - A webhook host that does not exist yet, for example while DNS changes
   spread, is retried for the first four tries before the delivery fails.
 - Webhooks never use a proxy. The API guide and decision 0033 now say so.
+
+### Running it
+
+- Page cache entries are moved to one spelling of each address the first
+  time the web container or the worker starts (`manage.py
+  normalise_page_cache`). It runs once.
 
 ## 1.1.0
 
@@ -58,6 +72,11 @@ GHSA-7vwr-m6qx-vmwh: upgrade if you share links. See **Security** below.
 - New: a Google Docs add-on (`packages/google-docs`) scores the open Google
   Doc against a brief, using a share link, and syncs the draft back to
   OpenOptimize. There is a page for it in the user guide.
+- Sync and Overwrite read the Google Doc at the moment you press them, so
+  text you just deleted is never sent. If the Doc can't be read, nothing is
+  saved. After a conflict, Reload brief keeps Sync off until you choose
+  Overwrite, so a newer draft in OpenOptimize is never replaced without your
+  say.
 - The first Sync from a Doc that has never synced with a brief no longer
   replaces a draft written in OpenOptimize. The sidebar shows the draft and
   asks before overwriting it.
