@@ -94,6 +94,14 @@ def _path(kind: str, key: str) -> Path:
     return folder / f"{digest}.json"
 
 
+def entry(kind: str, key: str) -> dict | None:
+    """The whole entry, with the time it was saved, however old."""
+    try:
+        return json.loads(_path(kind, key).read_text("utf-8"))
+    except FileNotFoundError:
+        return None
+
+
 def get(kind: str, key: str, *, max_age: float | None = None) -> Any | None:
     path = _path(kind, key)
     try:
