@@ -39,17 +39,21 @@ recreate nested lists, links or tables.
   payer that died, and still counts as paid. The builder's own entry never
   expires, so it is only written under the lock, and never replaces one
   another builder kept. It keeps a rejected page only if this build paid
-  for it and it is not empty: a page paid for elsewhere is unusable for
-  that build only, and its record expires as usual. Locks are file locks,
+  for it and it is not empty. A page paid for elsewhere that the build
+  cannot use leaves no builder entry at all: it is unusable for that build
+  only, and once its record expires a later build pays for the page itself. Locks are file locks,
   with a portable fallback on systems that have none.
 - Every cache entry and lock uses one spelling of an address: lower-case
   scheme and host, no default port, a path of at least "/", no fragment.
   `manage.py normalise_page_cache` moves entries written before this to
-  that spelling, keeping a paid page where two spellings meet, and turns
+  that spelling. Where two spellings meet it keeps the newest payment
+  record; among page entries, a paid page, then a readable one, then a
+  failure, the newest of each. It also turns
   the paid pages earlier versions kept in the import cache into payment
   records. It runs once per cache folder: after `migrate` in the web
   container and in `npm run setup`, and when the worker starts. Lookups use
-  only the one spelling. HTML read from the cache has any lone surrogate
+  only the one spelling. An address an import has already checked is not
+  looked up again. HTML read from the cache has any lone surrogate
   replaced, since it cannot be written out as UTF-8.
 - Cache the final URL so relative links and images resolve against the page
   that supplied the content. Pictures stay at their original addresses.

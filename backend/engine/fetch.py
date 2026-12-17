@@ -397,8 +397,11 @@ def _keep_page(url: str, entry: dict) -> None:
         cache.put("page", cache_key(url), entry)
 
 
-async def _cached_import(url: str, usable: Callable[[str, str], bool], deadline: float) -> Fetched | None:
-    """A cached page good enough to import, checked within the import's direct deadline."""
+async def _cached_import(
+    url: str, usable: Callable[[str, str], bool], deadline: float, checked: set[str]
+) -> Fetched | None:
+    """A cached page good enough to import, checked within the import's direct deadline.
+    Adds each address it found safe to `checked`, so none is looked up twice."""
     key = cache_key(url)
     # Each with whether it still has to be held to the import's size cap: only
     # the import's own direct reads were read under it.
@@ -412,7 +415,6 @@ async def _cached_import(url: str, usable: Callable[[str, str], bool], deadline:
     paid = _paid(url, locked=False)
     if paid is not None and paid[0]:
         candidates.append((paid[0], "firecrawl", paid[1], True))
-    checked: set[str] = set()
     for html, via, final_url, capped in candidates:
         try:
             async with asyncio.timeout_at(deadline):
@@ -438,8 +440,9 @@ def _from_builder(url: str, hit: dict) -> Fetched:
 async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bool) -> Fetched:
     # An import's direct reads, cached and fresh, share one deadline (decision 0034).
     deadline = asyncio.get_running_loop().time() + IMPORT_DIRECT_TIMEOUT
+    checked: set[str] = set()
     if for_import:
-        imported = await _cached_import(url, usable, deadline)
+        imported = await _cached_import(url, usable, deadline, checked)
         if imported is not None:
             return imported
     else:
@@ -480,7 +483,7 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
                     if paid is None:
                         paid = await _firecrawl(url, deadline=budget.when())
                     candidate, destination = paid
-                    if for_import:
+                    if for_import and destination not in checked:
                         await _resolve(destination, True)
                     if (not for_import or len(candidate.encode("utf-8")) <= MAX_BYTES) and usable(
                         candidate, destination
@@ -488,6 +491,10 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
                         html, via, error, final_url = candidate, "firecrawl", None, destination
                     else:
                         error = error or "Too little readable text"
+                    if not for_import and html is None and not bought:
+                        # Paid for elsewhere and unusable for this build only: nothing is kept
+                        # for good, so a build after the payment runs out pays for it again.
+                        return Fetched(url, None, "none", error, final_url=final_url)
                     if not for_import:
                         entry: dict[str, str | None] = {
                             "html": html,
@@ -495,9 +502,8 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
                             "error": error,
                             "final_url": final_url,
                         }
-                        if html is None and bought and candidate:
-                            # A page this build paid for and rejected, kept for imports. One paid
-                            # for elsewhere is only unusable for this build: its record expires.
+                        if html is None and candidate:
+                            # A page this build paid for and rejected, kept for imports.
                             entry["fallback_html"], entry["fallback_url"] = candidate, destination
                         _keep_page(url, entry)
                         return Fetched(url, html, via if html else "none", error, final_url=final_url)
@@ -554,17 +560,20 @@ def normalise_cache() -> int:
     return moved
 
 
-def _was_paid(kind: str, value: object) -> bool:
+def _worth(kind: str, value: object, saved: float) -> tuple[int, float]:
+    """Which of two spellings' entries to keep: the newest payment; otherwise a paid page,
+    then a readable one, then a failure, the newest of each."""
     if not isinstance(value, dict):
-        return False
+        return (0, saved)
     if kind == PAID:
-        return bool(value.get("html"))
-    return bool(value.get("fallback_html")) or (value.get("via") == "firecrawl" and bool(value.get("html")))
+        paid_at = value.get("paid_at")
+        return (1, paid_at if isinstance(paid_at, (int, float)) else saved)
+    paid = bool(value.get("fallback_html")) or (value.get("via") == "firecrawl" and bool(value.get("html")))
+    return (2 if paid else 1 if value.get("html") else 0, saved)
 
 
 def _rekey(kind: str, key: str, saved: float, value: object) -> None:
-    """Keep an entry under `key`, unless one there already holds a paid page and this does not."""
-    there = cache.get(kind, key)
-    if there is not None and not (_was_paid(kind, value) and not _was_paid(kind, there)):
+    there = cache.entry(kind, key)
+    if there is not None and _worth(kind, there["value"], there["saved"]) >= _worth(kind, value, saved):
         return
     cache.put_saved(kind, key, value, saved)

@@ -5,6 +5,7 @@ import os
 import runpy
 import socket
 import sys
+import time
 from pathlib import Path
 from threading import Barrier, Event, Thread
 from time import monotonic, sleep
@@ -1186,7 +1187,7 @@ def test_a_builder_never_keeps_an_empty_page_paid_for_by_an_import(web, monkeypa
     replies["/v2/scrape"] = httpx.Response(200, content=b"not json")
     assert fetch.fetch(ORIGINAL, for_import=True).html is None
     assert fetch.fetch(ORIGINAL).html is None
-    assert "fallback_html" not in cache.get("page", ORIGINAL)
+    assert cache.get("page", ORIGINAL) is None
     assert _scrapes(requests) == 1
     # Once the payment record has expired, an import may try the service again.
     record = cache.get(fetch.PAID, ORIGINAL)
@@ -1230,3 +1231,76 @@ def test_an_older_cached_page_with_a_lone_surrogate_still_imports(web):
         "page", ORIGINAL, {"html": "\ud800" + PAGE, "via": "firecrawl", "error": None, "final_url": ORIGINAL}
     )
     assert "Refreshing a sourdough starter" in fetch.fetch(ORIGINAL, for_import=True).html
+
+
+@pytest.mark.parametrize("newer", ["https://article.example/", "https://article.example"])
+def test_normalising_keeps_the_newest_payment_for_a_page(web, monkeypatch, newer):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    paid = {"html": "<p>x</p>", "via": "firecrawl", "error": None, "final_url": "https://article.example/"}
+    hour = 60 * 60
+    for spelling in ("https://article.example/", "https://article.example"):
+        age = hour if spelling == newer else 23 * hour
+        cache.put_saved(fetch.IMPORT_CACHE, spelling, paid, time.time() - age)
+    call_command("normalise_page_cache")
+    assert time.time() - cache.get(fetch.PAID, "https://article.example/")["paid_at"] < 2 * hour
+    # Two more hours on, the older payment would have run out and been paid again.
+    record = cache.get(fetch.PAID, "https://article.example/")
+    cache.put_saved(fetch.PAID, "https://article.example/", record, record["paid_at"] - 2 * hour)
+    replies["/"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    fetch.fetch("https://article.example/", usable=lambda page, _url: page == PAGE, for_import=True)
+    assert _scrapes(requests) == 0
+
+
+def test_normalising_keeps_a_readable_page_over_a_failure(web):
+    _, requests, replies = web
+    cache.put("page", "https://article.example/", {"html": None, "via": "none", "error": "HTTP 404"})
+    cache.put("page", "https://article.example", {"html": PAGE, "via": "direct", "error": None})
+    call_command("normalise_page_cache")
+    replies["/"] = httpx.Response(404)
+    assert fetch.fetch("https://article.example/").html == PAGE
+
+
+def test_a_page_an_import_paid_for_and_could_not_use_is_tried_again_by_a_later_build(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, content=b"not json")
+    assert fetch.fetch(ORIGINAL, for_import=True).html is None
+    # Unusable for this build only: nothing is kept for good.
+    assert fetch.fetch(ORIGINAL).html is None
+    assert cache.get("page", ORIGINAL) is None
+    assert _scrapes(requests) == 1
+    # A day on, the payment has run out and a build pays for the page itself.
+    record = cache.get(fetch.PAID, ORIGINAL)
+    cache.put_saved(fetch.PAID, ORIGINAL, record, record["paid_at"] - fetch.PAID_WINDOW - 60 * 60)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    assert fetch.fetch(ORIGINAL).html == PAGE
+    assert _scrapes(requests) == 2
+
+
+def test_an_import_checks_a_rejected_paid_page_once(web, monkeypatch):
+    _, _, replies = web
+    replies["/old"] = httpx.Response(503)
+    cache.put(
+        fetch.PAID,
+        ORIGINAL,
+        {
+            "paid_at": time.time(),
+            "html": "<p>y</p>",
+            "final_url": "https://article.example/again",
+            "in_flight": False,
+        },
+        max_age=fetch.PAID_WINDOW,
+    )
+    checked = []
+    resolve = fetch._resolve
+
+    async def counting(address, *args):
+        checked.append(address)
+        return await resolve(address, *args)
+
+    monkeypatch.setattr(fetch, "_resolve", counting)
+    fetch.fetch(ORIGINAL, usable=lambda page, _url: len(page) > 100, for_import=True)
+    assert checked.count("https://article.example/again") == 1
