@@ -6,20 +6,26 @@ import importlib.util
 import json
 import logging
 import re
+import sys
+import types
 from pathlib import Path
 
 import httpx
 import pytest
 from django.conf import settings
 from django.test import Client
+from django.test.utils import override_settings
+from django.urls import URLResolver, clear_url_caches, get_resolver
+from django.urls import path as url_path
+from ninja import NinjaAPI
+from ninja.openapi.views import default_home
+from ninja.operation import PathView
 
 from accounts.models import Invite, Membership, Organisation, User, Workspace, new_link_token
-from briefs.api import api
 from briefs.models import Brief, Draft, ShareLink, Upload
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
-from publicapi.api import automation, v1
 from publicapi.models import ApiToken, Webhook
 
 from .helpers import DOC, send
@@ -44,14 +50,39 @@ OPEN = {
 NOBODY = "00000000-0000-4000-8000-000000000000"
 
 
+# The public API publishes its schema without a token. It holds no data.
+SCHEMAS = {"/api/v1/openapi.json"}
+
+
+def _operations(callback) -> PathView | None:
+    """The API operations behind a URL, if Django Ninja made it."""
+    for cell in getattr(callback, "__closure__", None) or ():
+        if isinstance(cell.cell_contents, PathView):
+            return cell.cell_contents
+    return None
+
+
+def _walk(patterns, prefix: str = ""):
+    for pattern in patterns:
+        route = prefix + str(pattern.pattern)
+        if isinstance(pattern, URLResolver):
+            yield from _walk(pattern.url_patterns, route)
+        else:
+            yield "/" + re.sub(r"<(?:\w+:)?(\w+)>", r"{\1}", route), pattern.callback
+
+
 def routes() -> list[tuple[str, str]]:
+    """Every API route in the URL config, so an API mounted later is checked too."""
     found = []
-    for mount, application in (("/api", api), ("/api/automation", automation), ("/api/v1", v1)):
-        for prefix, router in application._routers:
-            for path, view in router.path_operations.items():
-                address = mount + prefix + (path or "/")
-                for operation in view.operations:
-                    found.extend((method, address) for method in operation.methods)
+    for address, callback in _walk(get_resolver().url_patterns):
+        view = _operations(callback)
+        # Each API's home only answers "not found"; the framework adds it to place the API.
+        home = getattr(callback, "func", None) is default_home
+        if not address.startswith("/api/") or (view is None and (home or address in SCHEMAS)):
+            continue
+        assert view is not None, f"{address} is not an API operation; check its access and list it here"
+        for operation in view.operations:
+            found.extend((method, address) for method in operation.methods)
     return sorted(set(found))
 
 
@@ -84,6 +115,22 @@ def fill(path: str, **ids: str) -> str:
 def test_the_list_of_open_routes_is_current():
     assert set(routes()) >= OPEN
     assert len(PRIVATE) >= 20
+    assert {address for address, _ in _walk(get_resolver().url_patterns)} >= SCHEMAS
+
+
+def test_the_route_walk_finds_an_api_mounted_later(monkeypatch):
+    extra = NinjaAPI(urls_namespace="extra-test", docs_url=None, openapi_url=None)
+    extra.get("/report")(lambda request: {})
+    urlconf = types.ModuleType("extra_test_urls")
+    urlconf.urlpatterns = [url_path("api/extra/", extra.urls), *get_resolver().url_patterns]
+    monkeypatch.setitem(sys.modules, urlconf.__name__, urlconf)
+    with override_settings(ROOT_URLCONF=urlconf.__name__):
+        assert ("GET", "/api/extra/report") in routes()
+        urlconf.urlpatterns.insert(0, url_path("api/plain/", lambda request: None))
+        clear_url_caches()
+        with pytest.raises(AssertionError, match="/api/plain/ is not an API operation"):
+            routes()
+    clear_url_caches()
 
 
 @pytest.mark.parametrize(("method", "path"), PRIVATE)

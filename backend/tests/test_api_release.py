@@ -366,3 +366,96 @@ def test_guide_checks_freshness_and_uses_the_signed_delivery_id():
     assert verified("secret", signature, body, "different-id") is None
     assert verified("secret", webhooks.sign("secret", body, now - 301), body, "signed-id") is None
     assert verified("secret", signature, b'{"id":"edited"}', "signed-id") is None
+
+
+def test_turning_a_webhook_off_never_waits_for_a_send_in_flight(delivery, monkeypatch):
+    sending, release = Event(), Event()
+    calls = []
+
+    async def receiver(request):
+        calls.append(request)
+        sending.set()
+        await asyncio.get_running_loop().run_in_executor(None, release.wait, 5)
+        return httpx.Response(204)
+
+    _transport(monkeypatch, lambda request: httpx.Response(204), receiver)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = pool.submit(_in_thread, jobs.run_next)
+        try:
+            assert sending.wait(5)
+            # A second job for the same delivery leaves the attempt in flight alone.
+            jobs.enqueue(delivery.workspace, webhooks.JOB_KIND, {"delivery_id": str(delivery.id)})
+            assert jobs.run_next()
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '2s'")
+            hooks = Webhook.objects.in_workspace(delivery.workspace).filter(id=delivery.webhook_id)
+            webhooks.disable(delivery.workspace, hooks)
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = 0")
+            release.set()
+        assert worker.result(10)
+    delivery.refresh_from_db()
+    assert len(calls) == 1
+    assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
+    assert [(entry["number"], entry["response_code"]) for entry in delivery.history] == [(1, 204)]
+    assert not Job.objects.filter(status="queued").exists()
+
+
+def test_a_webhook_turned_off_during_the_lookup_sends_nothing(delivery, monkeypatch):
+    def lookup(host):
+        Webhook.objects.filter(id=delivery.webhook_id).update(revoked=timezone.now())
+        connection.close()  # This lookup runs on its own thread.
+        return ["93.184.215.14"]
+
+    monkeypatch.setattr(webhooks, "_resolve", lookup)
+    _transport(monkeypatch, lambda request: pytest.fail("Turned-off webhook sent a request"))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
+
+
+def test_webhook_deadline_includes_the_address_lookup(delivery, monkeypatch):
+    def slow(host):
+        sleep(0.5)
+        return ["93.184.215.14"]
+
+    monkeypatch.setattr(webhooks, "_resolve", slow)
+    monkeypatch.setattr(webhooks, "TIMEOUT_SECONDS", 0.05)
+    _transport(monkeypatch, lambda request: pytest.fail("A late lookup still sent"))
+    start = monotonic()
+    assert jobs.run_next()
+    assert monotonic() - start < 0.4
+    delivery.refresh_from_db()
+    assert (delivery.status, delivery.error) == ("pending", "The receiver took too long to answer")
+    assert delivery.next_attempt
+
+
+def test_a_host_not_found_yet_is_retried_a_few_times(delivery, monkeypatch):
+    def missing(*args, **kwargs):
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", missing)
+    _transport(monkeypatch, lambda request: pytest.fail("No address was resolved"))
+    for attempt in range(1, webhooks.NOT_FOUND_ATTEMPTS + 1):
+        past = timezone.now() - timedelta(seconds=1)
+        Job.objects.filter(status="queued").update(run_after=past)
+        WebhookDelivery.objects.filter(id=delivery.id).update(next_attempt=past if attempt > 1 else None)
+        assert jobs.run_next()
+        delivery.refresh_from_db()
+        assert delivery.attempts == attempt
+        assert delivery.error == "The address could not be found"
+        expected = "failed" if attempt == webhooks.NOT_FOUND_ATTEMPTS else "pending"
+        assert delivery.status == expected
+    assert not Job.objects.filter(status="queued").exists()
+
+
+def test_webhooks_connect_directly_even_when_a_proxy_is_set(delivery, monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+    monkeypatch.setenv("ALL_PROXY", "http://proxy.invalid:3128")
+    seen = []
+    _transport(monkeypatch, lambda request: seen.append(request.url.host) or httpx.Response(204))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert delivery.status == "delivered"
+    assert seen == ["93.184.215.14"]

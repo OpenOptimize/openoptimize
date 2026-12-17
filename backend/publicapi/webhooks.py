@@ -10,6 +10,8 @@ import json
 import logging
 import socket
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -35,10 +37,24 @@ BACKOFF = (60, 5 * 60, 30 * 60, 2 * 3600, 6 * 3600, 12 * 3600)
 MAX_ATTEMPTS = len(BACKOFF) + 1
 TIMEOUT_SECONDS = 10
 USER_AGENT = "OpenOptimize-Webhooks/1"
+# A new host can take a while to appear in DNS. Its first tries are retried before giving up.
+NOT_FOUND_ATTEMPTS = 4
+# A pending delivery with no retry time, tried more recently than this, is being sent now.
+IN_FLIGHT = timedelta(seconds=6 * TIMEOUT_SECONDS)
+# asyncio.run waits for its default executor at shutdown, so a stuck lookup gets its own pool.
+_DNS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="webhook-dns")
 
 
 class Refused(ValueError):
     """An address a webhook may not send to. The message is written for the person who set it."""
+
+
+class NotFound(Refused):
+    """A host that does not exist, or not yet."""
+
+
+class TurnedOff(Refused):
+    """The webhook was turned off after the attempt started."""
 
 
 def sign(secret: str, body: bytes, timestamp: int) -> str:
@@ -85,7 +101,7 @@ def check_destination(url: str) -> list[str]:
         addresses = _resolve(host)
     except socket.gaierror as e:
         if e.errno == socket.EAI_NONAME:
-            raise Refused("The address could not be found") from e
+            raise NotFound("The address could not be found") from e
         raise
     if not _private_allowed():
         for address in addresses:
@@ -171,18 +187,31 @@ def on_member_removed(sender, instance: Membership, **kwargs) -> None:
         disable(workspace, Webhook.objects.in_workspace(workspace).filter(created_by_id=instance.user_id))
 
 
-def _post(url: str, body: bytes, headers: dict[str, str]) -> httpx.Response:
-    addresses = check_destination(url)
-    return asyncio.run(_send(url, addresses, body, headers))
+def _post(
+    url: str, body: bytes, headers: dict[str, str], still_active: Callable[[], bool] = lambda: True
+) -> httpx.Response:
+    """Look up, check and send within one deadline. `still_active` is asked between
+    the lookup and the send, so a webhook turned off meanwhile sends nothing."""
+    deadline = time.monotonic() + TIMEOUT_SECONDS
+    addresses = asyncio.run(_within(deadline, _lookup(url)))
+    if not still_active():
+        raise TurnedOff("The webhook was turned off")
+    return asyncio.run(_within(deadline, _send(url, addresses, body, headers)))
+
+
+async def _within(deadline: float, work):
+    async with asyncio.timeout(max(deadline - time.monotonic(), 0)):
+        return await work
+
+
+async def _lookup(url: str) -> list[str]:
+    return await asyncio.get_running_loop().run_in_executor(_DNS, check_destination, url)
 
 
 async def _send(url: str, addresses: list[str], body: bytes, headers: dict[str, str]) -> httpx.Response:
-    # HTTPX's read timeout resets as bytes arrive. Bound the whole exchange
-    # and close the response as soon as there is a status, without reading its body.
-    async with (
-        asyncio.timeout(TIMEOUT_SECONDS),
-        httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=TIMEOUT_SECONDS) as client,
-    ):
+    # HTTPX's read timeout resets as bytes arrive. The caller bounds the whole
+    # exchange; close the response as soon as there is a status, without reading its body.
+    async with httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=TIMEOUT_SECONDS) as client:
         for index, address in enumerate(addresses):
             target, host, extensions = pinned_request(url, address)
             request = client.build_request(
@@ -215,16 +244,58 @@ def fail_delivery(job: Job) -> None:
     )
 
 
-@transaction.atomic
 def deliver(job: Job) -> None:
-    """Claim and record one due attempt, including its retry, in a single transaction."""
+    """Send one due attempt. The delivery is locked to claim the attempt and again to
+    record it, but not while sending, so turning a webhook off never waits for a receiver."""
+    claimed = _claim(job)
+    if claimed is None:
+        return
+    delivery, body, headers = claimed
+    hook = delivery.webhook
+
+    def still_active() -> bool:
+        return (
+            Webhook.objects.in_workspace(delivery.workspace).filter(id=hook.id, revoked__isnull=True).exists()
+            and WebhookDelivery.objects.in_workspace(delivery.workspace)
+            .filter(id=delivery.id, status=WebhookDelivery.Status.PENDING)
+            .exists()
+        )
+
+    code, error, retry = None, "", True
+    try:
+        response = _post(hook.url, body, headers, still_active)
+    except Refused as e:
+        error = str(e)
+        retry = isinstance(e, NotFound) and delivery.attempts < NOT_FOUND_ATTEMPTS
+    except TimeoutError:
+        error = "The receiver took too long to answer"
+    except (httpx.HTTPError, OSError) as e:
+        error = f"Could not connect ({type(e).__name__})"
+    except Exception as e:
+        log.error("Webhook delivery %s failed (%s)", delivery.id, type(e).__name__)
+        error = f"Could not send ({type(e).__name__})"
+    else:
+        code = response.status_code
+        if not 200 <= code < 300:
+            error = f"The receiver answered {code}"
+    _record(delivery, code, error, retry)
+
+
+@transaction.atomic
+def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
     delivery = _pending(job).select_for_update(of=("self",)).select_related("webhook", "workspace").first()
     if delivery is None:
-        return
+        return None
     hook = delivery.webhook
     now = timezone.now()
     if delivery.next_attempt is not None and delivery.next_attempt > now:
-        return
+        return None
+    if (
+        delivery.next_attempt is None
+        and delivery.last_attempt is not None
+        and delivery.last_attempt > now - IN_FLIGHT
+    ):
+        return None  # Another worker is sending this attempt.
     if hook.workspace_id != delivery.workspace_id or hook.revoked is not None:
         delivery.status = WebhookDelivery.Status.FAILED
         delivery.next_attempt = None
@@ -234,13 +305,14 @@ def deliver(job: Job) -> None:
             else "The webhook was turned off"
         )
         delivery.save(update_fields=["status", "next_attempt", "error"])
-        return
+        return None
 
     delivery.attempts += 1
     delivery.last_attempt = now
     delivery.next_attempt = None
     delivery.response_code = None
     delivery.error = ""
+    delivery.save(update_fields=["attempts", "last_attempt", "next_attempt", "response_code", "error"])
 
     body = json.dumps(delivery.payload, separators=(",", ":")).encode()
     headers = {
@@ -250,37 +322,31 @@ def deliver(job: Job) -> None:
         "OpenOptimize-Delivery": str(delivery.id),
         "OpenOptimize-Signature": sign(hook.secret, body, int(time.time())),
     }
-    retry = True
-    try:
-        response = _post(hook.url, body, headers)
-    except Refused as e:
-        delivery.error, retry = str(e), False
-    except TimeoutError:
-        delivery.error = "The receiver took too long to answer"
-    except (httpx.HTTPError, OSError) as e:
-        delivery.error = f"Could not connect ({type(e).__name__})"
-    except Exception as e:
-        log.error("Webhook delivery %s failed (%s)", delivery.id, type(e).__name__)
-        delivery.error = f"Could not send ({type(e).__name__})"
-    else:
-        delivery.response_code = response.status_code
-        if 200 <= response.status_code < 300:
-            delivery.status = WebhookDelivery.Status.DELIVERED
-        else:
-            delivery.error = f"The receiver answered {response.status_code}"
+    return delivery, body, headers
 
-    delivery.history.append(
-        {
-            "number": delivery.attempts,
-            "at": now.isoformat(),
-            "response_code": delivery.response_code,
-            "error": delivery.error,
-        }
+
+@transaction.atomic
+def _record(sent: WebhookDelivery, code: int | None, error: str, retry: bool) -> None:
+    """Record the attempt and schedule the next one, unless the delivery was settled meanwhile."""
+    delivery = (
+        WebhookDelivery.objects.in_workspace(sent.workspace).select_for_update().filter(id=sent.id).first()
     )
-    if delivery.status == WebhookDelivery.Status.PENDING:
-        if retry and delivery.attempts < MAX_ATTEMPTS:
-            delivery.next_attempt = now + timedelta(seconds=BACKOFF[delivery.attempts - 1])
-            _queue(delivery, delivery.next_attempt)
-        else:
-            delivery.status = WebhookDelivery.Status.FAILED
+    if delivery is None:
+        return
+    delivery.history.append(
+        {"number": sent.attempts, "at": sent.last_attempt.isoformat(), "response_code": code, "error": error}
+    )
+    if delivery.status != WebhookDelivery.Status.PENDING or delivery.attempts != sent.attempts:
+        # Turned off, or given up by the queue, while this attempt was sent: keep its outcome.
+        delivery.save(update_fields=["history"])
+        return
+    delivery.response_code = code
+    delivery.error = error
+    if code is not None and 200 <= code < 300:
+        delivery.status = WebhookDelivery.Status.DELIVERED
+    elif retry and delivery.attempts < MAX_ATTEMPTS:
+        delivery.next_attempt = sent.last_attempt + timedelta(seconds=BACKOFF[delivery.attempts - 1])
+        _queue(delivery, delivery.next_attempt)
+    else:
+        delivery.status = WebhookDelivery.Status.FAILED
     delivery.save()

@@ -54,14 +54,20 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   so it is stored, but shown only when it is made. Any 2xx is delivered.
   Other statuses, connection errors and temporary DNS failures are retried
   after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours and 12 hours, seven
-  tries in all. The worker locks the delivery while it sends, records the
-  result and schedules the next try in one transaction. Duplicate jobs respect
+  tries in all. A host that does not exist may be new and not yet in DNS, so
+  it is retried for the first four tries, then fails the delivery. The worker
+  locks the delivery to claim an attempt and again to record its result and
+  schedule the next try, but not while it sends: turning a webhook off never
+  waits for a receiver. Just before sending, after the address lookup, it
+  checks again that the webhook is on and the delivery still pending. While
+  an attempt is in flight, duplicate jobs leave it alone; they also respect
   the delivery's retry time. If the queue gives up on a job, its pending
-  delivery fails too unless a newer retry is scheduled. The receiver's body is
-  discarded and the whole HTTP exchange has a 10-second deadline after DNS.
-  The delivery log keeps the result of each recorded attempt. Redirects are
-  not followed. Removing a member or turning off their webhook cancels
-  pending deliveries and prevents new ones.
+  delivery fails too unless a newer retry is scheduled. The receiver's body
+  is discarded, and the lookup and the whole HTTP exchange share a 10-second
+  deadline. The delivery log keeps the result of each attempt, including one
+  that finished after the webhook was turned off. Redirects are not
+  followed. Removing a member or turning off their webhook cancels pending
+  deliveries and prevents new ones.
 
 - **No webhooks into private networks by default.** An address must be https,
   and must not resolve to a loopback, private, link-local or other non-public
@@ -71,8 +77,13 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   It is on in development. Each attempt resolves the hostname, checks all
   answers and connects directly to a checked address, keeping the original
   hostname for TLS verification and the Host header (decision 0024).
-  A disallowed address or a host that does not exist fails the delivery.
-  HTTP client logs omit receiver URLs.
+  A disallowed address fails the delivery. HTTP client logs omit receiver
+  URLs.
+- **Webhooks do not use a proxy.** Deliveries ignore `HTTPS_PROXY` and the
+  other proxy settings, because the address check only protects a direct
+  connection to the checked address. An install that reaches the internet
+  only through a proxy cannot send webhooks. Brief building and the
+  page-fetch service still honour the install's proxy settings.
 
 - **An MCP server in `packages/mcp`.** A small TypeScript package that speaks
   MCP over stdio and calls `/api/v1` with a token, so an agent can list,

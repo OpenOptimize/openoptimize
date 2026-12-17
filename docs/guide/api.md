@@ -118,11 +118,12 @@ Each delivery is a `POST` with a JSON body:
 ```
 
 Any status from 200 to 299 counts as delivered. OpenOptimize closes the
-response without reading its body. The HTTP request has a total deadline of
-10 seconds after address lookup. Other HTTP statuses, connection errors and
-temporary DNS errors are retried after 1 minute, 5 minutes, 30 minutes,
-2 hours, 6 hours and 12 hours. A disallowed address or a host that does not
-exist fails the delivery straight away. Redirects are not followed.
+response without reading its body. The address lookup and the HTTP request
+share a total deadline of 10 seconds. Other HTTP statuses, connection errors
+and temporary DNS errors are retried after 1 minute, 5 minutes, 30 minutes,
+2 hours, 6 hours and 12 hours. A host that does not exist is retried for the
+first four tries, in case it is new, then fails the delivery. A disallowed
+address fails the delivery straight away. Redirects are not followed.
 **Turn off** cancels pending deliveries. The delivery history stays in the list.
 
 ### Check the signature
@@ -174,6 +175,11 @@ lookup and verifies the TLS certificate against the receiver's hostname. If
 your receiver is on the same network as
 OpenOptimize, the person who runs the server can allow it by setting
 `OPENOPTIMIZE_WEBHOOKS_ALLOW_PRIVATE=1`. This also permits HTTP for those installs.
+
+Webhooks always connect directly to the receiver and ignore `HTTPS_PROXY` and
+other proxy settings, so the address check covers the connection that is made.
+If your server reaches the internet only through a proxy, it can't send
+webhooks.
 
 ## Use it from an AI agent (MCP)
 
