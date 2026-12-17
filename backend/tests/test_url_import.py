@@ -475,7 +475,8 @@ def test_import_checks_redirects_and_cached_destinations(owner, ready_draft, web
         fetch.IMPORT_CACHE, ORIGINAL, {"html": PAGE, "via": "direct", "error": None, "final_url": inside}
     )
     assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
-    assert len(requests) == 1
+    # The cached page is skipped, and reading the page again is refused at the same redirect.
+    assert [request.url.path for request in requests] == ["/old", "/old"]
 
 
 @pytest.mark.parametrize(
@@ -1100,4 +1101,46 @@ def test_an_import_of_a_page_still_down_reuses_the_old_paid_page_without_paying(
     imported = fetch.fetch(ORIGINAL, for_import=True)
     assert imported.html == notice
     assert [request.url.path for request in requests][-1] == "/old"
+    assert _scrapes(requests) == 1
+
+
+def test_an_old_kept_page_is_never_imported_while_its_own_address_cannot_be_checked(web, monkeypatch):
+    answers, requests, replies = web
+    answers["maintenance.example"] = [PUBLIC]
+    _built_during_an_outage(web, monkeypatch, "https://maintenance.example/")
+    resolve = fetch._resolve
+
+    async def stalled_for_the_page(address, *args):
+        if address.startswith("https://article.example"):
+            await asyncio.sleep(5)
+        return await resolve(address, *args)
+
+    monkeypatch.setattr(fetch, "_resolve", stalled_for_the_page)
+    monkeypatch.setattr(fetch, "IMPORT_DIRECT_TIMEOUT", 0.05)
+    monkeypatch.setattr(fetch, "IMPORT_FALLBACK_TIMEOUT", 0.3)
+    imported = fetch.fetch(ORIGINAL, for_import=True)
+    assert imported.html is None
+    assert _scrapes(requests) == 1
+
+
+def test_an_import_reads_a_recovered_page_the_same_day_after_the_maintenance_host_has_gone(web, monkeypatch):
+    answers, requests, replies = web
+    answers["maintenance.example"] = [PUBLIC]
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    notice = "<html><body><p>Back soon.</p></body></html>"
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(
+        200,
+        json={
+            "success": True,
+            "data": {"rawHtml": notice, "metadata": {"url": "https://maintenance.example/"}},
+        },
+    )
+    assert fetch.fetch(ORIGINAL, usable=lambda page, _url: len(page) > len(notice)).html is None
+    del answers["maintenance.example"]
+    # Still down: no import, and no second payment.
+    assert fetch.fetch(ORIGINAL, for_import=True).html is None
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    imported = fetch.fetch(ORIGINAL, for_import=True)
+    assert (imported.html, imported.via, imported.error) == (PAGE, "direct", None)
     assert _scrapes(requests) == 1
