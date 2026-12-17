@@ -8,7 +8,8 @@ any number of workers can run without handing out the same job twice
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from functools import cache
 
@@ -48,6 +49,13 @@ class JobFailed(Exception):
     """A failure whose message is written for the person who started the job."""
 
 
+class LeaseLost(Exception):
+    """The job is no longer this attempt's: it was put back, failed or claimed again.
+
+    The attempt stops without writing anything more.
+    """
+
+
 def enqueue(workspace: Workspace, kind: str, payload: dict) -> Job:
     return Job.objects.create(workspace=workspace, kind=kind, payload=payload)
 
@@ -71,7 +79,7 @@ def claim(kinds: tuple[str, ...] | None = None) -> Job | None:
         return job
 
 
-def requeue_stale() -> int:
+def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
     """Put back jobs whose worker died, or fail them once they are out of attempts."""
     moved = 0
     now = timezone.now()
@@ -80,6 +88,8 @@ def requeue_stale() -> int:
             Q(locked__lt=now - STALE_AFTER) | Q(kind__in=QUICK_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
             status=Job.Status.RUNNING,
         )
+        if kinds is not None:
+            stale = stale.filter(kind__in=kinds)
         for job in stale:
             if job.attempts < MAX_ATTEMPTS:
                 job.status = Job.Status.QUEUED
@@ -96,6 +106,9 @@ def run(job: Job) -> None:
         if handler is None:
             raise ValueError(f"No handler for job kind {job.kind!r}")
         handler(job)
+    except LeaseLost:
+        log.warning("Job %s (%s) attempt %s was replaced; it stops", job.id, job.kind, job.attempts)
+        return
     except JobFailed as e:
         _fail(job, str(e), shown=True)
         return
@@ -103,19 +116,35 @@ def run(job: Job) -> None:
         log.exception("Job %s (%s) failed", job.id, job.kind)
         _fail(job, f"{type(e).__name__}")
         return
-    job.status = Job.Status.DONE
-    job.finished = timezone.now()
-    if _current(job).update(status=job.status, finished=job.finished):
-        _settled(job)
+    try:
+        with leased(job):
+            job.status = Job.Status.DONE
+            job.finished = timezone.now()
+            _current(job).update(status=job.status, finished=job.finished)
+    except LeaseLost:
+        return
+    _settled(job)
 
 
 def _current(job: Job) -> WorkspaceQuerySet:
-    """The job's row, unless a later attempt has claimed it since this one did.
+    """The job's row while this attempt still holds it: running, and not claimed again since."""
+    return Job.objects.in_workspace(job.workspace).filter(
+        id=job.id, attempts=job.attempts, status=Job.Status.RUNNING
+    )
 
-    An attempt that stalled past the stale limit may wake after the job was
-    claimed again, and must not overwrite what the later attempt wrote.
+
+@contextmanager
+def leased(job: Job) -> Iterator[None]:
+    """Write as this attempt, only while it still holds the job.
+
+    An attempt that stalled past the stale limit may wake after the job was put
+    back, failed or claimed again. The job's row stays locked until the writes
+    are done, so it cannot be taken in between.
     """
-    return Job.objects.in_workspace(job.workspace).filter(id=job.id, attempts=job.attempts)
+    with transaction.atomic():
+        if not _current(job).select_for_update().exists():
+            raise LeaseLost
+        yield
 
 
 def run_next(kinds: tuple[str, ...] | None = None) -> bool:
@@ -126,25 +155,27 @@ def run_next(kinds: tuple[str, ...] | None = None) -> bool:
     return True
 
 
-@transaction.atomic
 def _fail(job: Job, message: str, *, shown: bool = False) -> None:
-    job.status = Job.Status.FAILED
-    job.error = message[:500]
-    job.finished = timezone.now()
-    job.progress = ""
-    # Only a message written for the person is shown to them.
-    job.result = {"error": job.error} if shown else None
-    fields = ("status", "error", "finished", "progress", "result")
-    if not _current(job).update(**{field: getattr(job, field) for field in fields}):
+    try:
+        with leased(job):
+            job.status = Job.Status.FAILED
+            job.error = message[:500]
+            job.finished = timezone.now()
+            job.progress = ""
+            # Only a message written for the person is shown to them.
+            job.result = {"error": job.error} if shown else None
+            fields = ("status", "error", "finished", "progress", "result")
+            _current(job).update(**{field: getattr(job, field) for field in fields})
+            handler = FAILURE_HANDLERS.get(job.kind)
+            if handler is not None:
+                handler(job)
+            if job.kind in ("build_brief", "find_pages"):
+                waiting = Brief.objects.in_workspace(job.workspace).filter(
+                    id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
+                )
+                _keep_or_fail(waiting, job, "Something went wrong building this brief. Try again.")
+    except LeaseLost:
         return
-    handler = FAILURE_HANDLERS.get(job.kind)
-    if handler is not None:
-        handler(job)
-    if job.kind in ("build_brief", "find_pages"):
-        waiting = Brief.objects.in_workspace(job.workspace).filter(
-            id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
-        )
-        _keep_or_fail(waiting, job, "Something went wrong building this brief. Try again.")
     _settled(job)
 
 
@@ -197,22 +228,27 @@ def find_pages(job: Job) -> None:
     brief = mine.first()
     if brief is None:
         return  # deleted while it waited
-    mine.update(status=Brief.Status.BUILDING, progress="Searching", error="")
+    # Every write checks first that no newer attempt has taken the job.
+    with leased(job):
+        mine.update(status=Brief.Status.BUILDING, progress="Searching", error="")
     try:
         found = engine_build.find_pages(
             brief.keyword, brief.country, brief.language, brief.device, also=brief.also
         )
     except engine_build.BuildError as e:
-        mine.update(status=Brief.Status.FAILED, error=str(e)[:500], progress="")
+        with leased(job):
+            mine.update(status=Brief.Status.FAILED, error=str(e)[:500], progress="")
         return
     if sum(1 for f in found if f["choosable"]) < MIN_PAGES:
-        mine.update(
-            status=Brief.Status.FAILED,
-            error=f"The search found too few pages. A brief needs at least {MIN_PAGES}.",
-            progress="",
-        )
+        with leased(job):
+            mine.update(
+                status=Brief.Status.FAILED,
+                error=f"The search found too few pages. A brief needs at least {MIN_PAGES}.",
+                progress="",
+            )
         return
-    mine.update(status=Brief.Status.CHOOSING, found=found, progress="", updated=timezone.now())
+    with leased(job):
+        mine.update(status=Brief.Status.CHOOSING, found=found, progress="", updated=timezone.now())
 
 
 def build_brief(job: Job) -> None:
@@ -221,14 +257,17 @@ def build_brief(job: Job) -> None:
         return  # deleted while it waited
 
     def progress(message: str) -> None:
-        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(progress=message[:200])
-        # A brief with many keywords can take longer than STALE_AFTER. Each step
-        # shows the job is alive, so it is not handed to a second worker.
-        Job.objects.in_workspace(job.workspace).filter(id=job.id).update(locked=timezone.now())
+        # Every write checks first that no newer attempt has taken the job.
+        with leased(job):
+            Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(progress=message[:200])
+            # A brief with many keywords can take longer than STALE_AFTER. Each step
+            # shows this attempt is alive, so it is not handed to a second worker.
+            _current(job).update(locked=timezone.now())
 
-    Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
-        status=Brief.Status.BUILDING, progress="Starting", error=""
-    )
+    with leased(job):
+        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
+            status=Brief.Status.BUILDING, progress="Starting", error=""
+        )
     try:
         data = engine_build.build(
             brief.keyword,
@@ -243,18 +282,20 @@ def build_brief(job: Job) -> None:
         )
     except engine_build.BuildError as e:
         # The builder's own messages are written for the person reading them.
-        _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
+        with leased(job):
+            _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
         return
-    Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
-        status=Brief.Status.READY,
-        data=data,
-        builder=data.get("builder", ""),
-        progress="",
-        updated=timezone.now(),
-    )
-    if brief.data:
-        brief.data = data
-        rescore(brief)
+    with leased(job):
+        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
+            status=Brief.Status.READY,
+            data=data,
+            builder=data.get("builder", ""),
+            progress="",
+            updated=timezone.now(),
+        )
+        if brief.data:
+            brief.data = data
+            rescore(brief)
 
 
 NOT_EMPTY = "Open a ready brief with an empty draft to import a page."
@@ -302,10 +343,10 @@ def _still_allowed(job: Job) -> bool:
 
 def import_page(job: Job) -> None:
     """Read a published page and keep its main content for the editor to collect."""
-    mine = _current(job)
 
     def progress(message: str) -> None:
-        mine.update(progress=message, locked=timezone.now())
+        with leased(job):
+            _current(job).update(progress=message, locked=timezone.now())
 
     # Membership may have ended while the job waited; it must not spend on their behalf.
     if not _still_allowed(job):
@@ -334,7 +375,8 @@ def import_page(job: Job) -> None:
         raise JobFailed(UNREADABLE)
     if len(html.encode("utf-8")) > settings.MAX_DRAFT_BYTES:
         raise JobFailed(TOO_LONG)
-    mine.update(result={"html": html}, progress="")
+    with leased(job):
+        _current(job).update(result={"html": html}, progress="")
 
 
 HANDLERS: dict[str, Callable[[Job], None]] = {

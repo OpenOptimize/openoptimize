@@ -29,18 +29,54 @@ it('shows the reason a job failed, so it can be tried again', async () => {
   await expect(runImport('brief', 'https://article.example/', () => {}, noWait)).rejects.toThrow('We couldn’t read that page.')
 })
 
+/** A clock that moves only when the test moves it. */
+const clock = () => {
+  let at = 0
+  return { now: () => at, pass: (ms: number) => { at += ms } }
+}
+
 it('gives up on a job that never starts, rather than waiting for ever', async () => {
+  const time = clock()
   vi.spyOn(api, 'post').mockResolvedValue(job('queued'))
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('queued'))
-  await expect(runImport('brief', 'https://article.example/', () => {}, noWait)).rejects.toThrow('background worker')
+  const wait = async (ms: number) => time.pass(ms)
+  await expect(runImport('brief', 'https://article.example/', () => {}, wait, undefined, time.now)).rejects.toThrow('background worker')
   expect(get).toHaveBeenCalledTimes(IMPORT_START_LIMIT_MS / IMPORT_POLL_MS)
 })
 
 it('gives up on a job left running by a worker that stopped', async () => {
+  const time = clock()
   vi.spyOn(api, 'post').mockResolvedValue(job('running'))
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('running', { progress: 'Reading the page' }))
-  await expect(runImport('brief', 'https://article.example/', () => {}, noWait)).rejects.toThrow('taking too long')
+  const wait = async (ms: number) => time.pass(ms)
+  await expect(runImport('brief', 'https://article.example/', () => {}, wait, undefined, time.now)).rejects.toThrow('taking too long')
   expect(get).toHaveBeenCalledTimes(IMPORT_TIME_LIMIT_MS / IMPORT_POLL_MS)
+})
+
+it('counts the time requests take towards its limits', async () => {
+  const time = clock()
+  vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+  // Each status request takes as long as the pause before it.
+  const get = vi.spyOn(api, 'get').mockImplementation(async () => {
+    time.pass(IMPORT_POLL_MS)
+    return job('running')
+  })
+  const wait = async (ms: number) => time.pass(ms)
+  await expect(runImport('brief', 'https://article.example/', () => {}, wait, undefined, time.now)).rejects.toThrow('taking too long')
+  expect(get).toHaveBeenCalledTimes(IMPORT_TIME_LIMIT_MS / IMPORT_POLL_MS / 2)
+})
+
+it('gives up on a status request that never answers', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+    vi.spyOn(api, 'get').mockReturnValue(new Promise<ImportJob>(() => {}))
+    const outcome = runImport('brief', 'https://article.example/', () => {}, noWait).catch((e: Error) => e.message)
+    await vi.advanceTimersByTimeAsync(IMPORT_TIME_LIMIT_MS)
+    expect(await outcome).toContain('taking too long')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('stops waiting once the import is cancelled', async () => {

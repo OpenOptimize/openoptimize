@@ -199,14 +199,17 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   }
   const importPage = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
     if (!editor || !readImport) return
+    const started = current.current.doc
     const next = await readImport(url, onProgress, signal)
-    if (signal.aborted) return
+    if (signal.aborted || current.current.doc !== started) return
     const saved = await autosave.saveNow({ ...body(), doc: next })
     if (!saved.ok) {
       if (saved.status === 409) throw new Error('This draft was changed somewhere else. Reload to get the latest.')
       if (saved.status === 413) throw new Error('The draft is too long to save.')
       throw new Error('We couldn’t save that draft. Try again.')
     }
+    // Anything typed while it saved stays on screen and is saved over the import.
+    if (current.current.doc !== started) return
     current.current.doc = next
     setDoc(next)
     editor.commands.setContent(next, { emitUpdate: false })

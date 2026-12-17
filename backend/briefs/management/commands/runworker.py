@@ -12,8 +12,9 @@ def work(kinds: tuple[str, ...] | None, once: bool) -> None:
     """Run jobs until stopped, or until none is left when `once` is set."""
     while True:
         close_old_connections()
-        if kinds is None:
-            jobs.requeue_stale()
+        # Import threads put back lost imports themselves, so a retry never waits
+        # for the main thread to finish a long brief build.
+        jobs.requeue_stale(kinds)
         if jobs.run_next(kinds):
             continue
         if once:

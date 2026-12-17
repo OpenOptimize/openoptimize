@@ -20,6 +20,15 @@ export class ImportCancelled extends Error {}
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
+const TOO_LONG = 'The import is taking too long. Check that the background worker is running, then try again.'
+
+/** Give up on a request that has not answered by the deadline, so a stalled one cannot hold the editor. */
+function within<T>(request: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error(TOO_LONG)), Math.max(ms, 0)) })
+  return Promise.race([request, late]).finally(() => clearTimeout(timer))
+}
+
 /** Start an import, report how it is going, and give back the page's main content as HTML. */
 export async function runImport(
   briefId: string,
@@ -27,29 +36,30 @@ export async function runImport(
   onProgress: (text: string) => void,
   wait: (ms: number) => Promise<void> = pause,
   signal?: AbortSignal,
+  now: () => number = Date.now,
 ): Promise<string> {
-  let job = await api.post<ImportJob>(`/briefs/${briefId}/draft/import`, { url })
-  let queuedFor = 0
-  let waited = 0
+  // Limits count real time, requests included, not only the pauses between them.
+  const started = now()
+  let job = await within(api.post<ImportJob>(`/briefs/${briefId}/draft/import`, { url }), IMPORT_TIME_LIMIT_MS)
+  let queuedSince: number | null = null
   while (job.status === 'queued' || job.status === 'running') {
     if (signal?.aborted) throw new ImportCancelled()
     // A worker that stops mid-import leaves the job running; this stops the wait for it.
-    if (waited >= IMPORT_TIME_LIMIT_MS) {
-      throw new Error('The import is taking too long. Check that the background worker is running, then try again.')
-    }
+    if (now() - started >= IMPORT_TIME_LIMIT_MS) throw new Error(TOO_LONG)
     if (job.status === 'queued') {
-      if (queuedFor >= IMPORT_START_LIMIT_MS) {
+      queuedSince ??= now()
+      if (now() - queuedSince >= IMPORT_START_LIMIT_MS) {
         throw new Error('The import hasn’t started. Check that the background worker is running, then try again.')
       }
       onProgress('Waiting to start…')
     } else {
+      queuedSince = null
       onProgress(`${job.progress || 'Reading the page'}…`)
     }
     await wait(IMPORT_POLL_MS)
-    waited += IMPORT_POLL_MS
-    if (job.status === 'queued') queuedFor += IMPORT_POLL_MS
     if (signal?.aborted) throw new ImportCancelled()
-    job = await api.get<ImportJob>(`/briefs/${briefId}/draft/import/${job.id}`)
+    const left = IMPORT_TIME_LIMIT_MS - (now() - started)
+    job = await within(api.get<ImportJob>(`/briefs/${briefId}/draft/import/${job.id}`), left)
   }
   if (job.status === 'failed' || !job.html) throw new Error(job.error || 'We couldn’t import that page. Try again.')
   return job.html

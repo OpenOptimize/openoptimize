@@ -1083,3 +1083,18 @@ def test_a_lone_surrogate_in_a_paid_page_does_not_break_a_later_import(web, monk
     replies["/v2/scrape"] = httpx.Response(200, content=body.encode())
     assert fetch.fetch(ORIGINAL).via == "firecrawl"
     assert "Refreshing a sourdough starter" in fetch.fetch(ORIGINAL, for_import=True).html
+
+
+def test_import_threads_put_back_their_own_lost_imports(owner, ready_draft, web):
+    from briefs.management.commands.runworker import work
+
+    _, _, replies = web
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    lost = jobs.claim(jobs.QUICK_KINDS)
+    jobs.Job.objects.filter(id=lost.id).update(
+        locked=jobs.timezone.now() - jobs.IMPORT_STALE_AFTER - jobs.timedelta(seconds=1)
+    )
+    work(jobs.QUICK_KINDS, True)
+    job = jobs.Job.objects.get(id=started["id"])
+    assert (job.status, job.attempts) == ("done", 2)

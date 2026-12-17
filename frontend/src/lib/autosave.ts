@@ -17,6 +17,7 @@ export class Autosave<T = JSONContent> {
   private revision: number
   private latest: T | null = null
   private dirty = false
+  private changes = 0
   private running: Promise<unknown> | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
   private onState: (state: SaveState) => void
@@ -36,6 +37,7 @@ export class Autosave<T = JSONContent> {
     if (this.state === 'conflict') return
     this.latest = doc
     this.dirty = true
+    this.changes += 1
     this.set('unsaved')
     this.later(SAVE_AFTER)
   }
@@ -59,11 +61,17 @@ export class Autosave<T = JSONContent> {
     clearTimeout(this.timer)
     while (this.running) await this.running
     if (this.state === 'conflict') return { ok: false, status: 409 }
+    const before = this.changes
     const result = await this.send(doc)
     if (result.ok) {
-      this.latest = doc
-      this.dirty = false
-      this.set('saved')
+      if (this.changes === before) {
+        this.latest = doc
+        this.dirty = false
+        this.set('saved')
+      } else {
+        // Writing typed while this was on its way is newer: it is sent next, over this.
+        void this.flush()
+      }
     } else if (result.status !== 409) {
       // Earlier changes that were waiting still go; this document does not.
       if (this.dirty) {

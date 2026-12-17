@@ -36,15 +36,22 @@ answer anyone else.
   builds still run one at a time.
 - An import still marked running after two minutes is assumed lost with its
   worker and queued again once, then failed. A brief build keeps fifteen
-  minutes. A job's final writes only land if no later attempt has claimed
-  it since (its attempt count is unchanged), so an attempt that wakes up
-  late cannot overwrite the one that replaced it. This holds for every job
-  kind.
+  minutes. Each attempt holds the job like a lease: every write it makes,
+  to the job, the brief or the draft's score, and every heartbeat, first
+  locks the job's row and checks it is still running under this attempt's
+  count. An attempt that wakes up after the job was put back, failed or
+  claimed again stops without writing. This holds for every job kind.
+- Each import thread puts back lost imports itself, so a retry never waits
+  for the main thread to finish a brief build.
 - Two workers importing the same page pay for it once: paying holds a lock
   on that address (decision 0034).
 - The editor stops waiting if a job has not started after a minute, or has
   not finished after three, and says to check that the worker is running.
-  The dialog can be closed while an import runs, which stops waiting for it.
+  These limits count real time, requests included, and a request that never
+  answers is given up at the deadline. The dialog can be closed while an
+  import runs, which stops waiting for it. Anything written in the draft
+  after the import started is kept: the imported page does not replace it,
+  and it is saved over the import if that save was already on its way.
 
 ## Consequences
 

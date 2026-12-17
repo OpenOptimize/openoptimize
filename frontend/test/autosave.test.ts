@@ -79,6 +79,22 @@ describe('Autosave', () => {
       expect(saver.state).toBe('saved')
     })
 
+    it('keeps writing typed while it saves, and sends it after', async () => {
+      let release: () => void = () => {}
+      const save = vi.fn((_d: unknown, revision: number) => new Promise<{ revision: number }>((ok) => { release = () => ok({ revision: revision + 1 }) }))
+      const saver = new Autosave(1, save)
+      const now = saver.saveNow(doc('imported'))
+      saver.changed(doc('typed meanwhile'))
+      release()
+      expect(await now).toEqual({ ok: true })
+      expect(saver.pending).toBe(true)
+      await vi.advanceTimersByTimeAsync(0)
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(save).toHaveBeenLastCalledWith(doc('typed meanwhile'), 2)
+      expect(saver.state).toBe('saved')
+    })
+
     it('reports a stale copy as a conflict', async () => {
       const saver = new Autosave(1, async () => { throw new ApiError(409, 'Stale') })
       expect(await saver.saveNow(doc('a'))).toEqual({ ok: false, status: 409 })
