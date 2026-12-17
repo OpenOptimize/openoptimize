@@ -51,3 +51,35 @@ it('includes the row details in the brief link’s accessible name', async () =>
     vi.unstubAllGlobals()
   }
 })
+
+it('says a written draft with no score has its score unavailable, not that it has not started', async () => {
+  const row = (id: string, words: number): BriefPage['items'][number] => ({
+    id, keyword: `keyword ${id}`, title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready',
+    progress: '', error: '', target: 70, score: null, words, shared_with: null,
+    created: new Date().toISOString(), updated: new Date(Date.now() - 3_600_000).toISOString(),
+  })
+  const page: BriefPage = {
+    items: [row('written', 8), row('empty', 0)],
+    total: 2,
+    page: 1,
+    page_size: 50,
+    counts: { all: 2, building: 0, choosing: 0, ready: 2, failed: 0 },
+    stats: { briefs: 2, at_target: 0, with_writer: 0, average_score: null },
+  }
+  const get = vi.spyOn(api, 'get').mockResolvedValue(page)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  try {
+    await act(async () => root.render(<MemoryRouter><Briefs /></MemoryRouter>))
+    const label = (id: string) => host.querySelector(`a[href="/briefs/${id}"]`)?.getAttribute('aria-label') ?? ''
+    expect(label('written')).toContain('8 words, Score unavailable')
+    expect(label('empty')).toContain('0 words, Not started')
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    get.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})

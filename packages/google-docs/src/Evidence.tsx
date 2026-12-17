@@ -298,14 +298,24 @@ export function CustomWeightsTag({ weights, className = '' }: { weights: Weights
   if (!weights || !isCustomWeights(weights)) return null
   const detail = formatWeights(weights)
   return (
-    <span
-      tabIndex={0}
-      className={`oo-tag h-[20px]! px-2! text-[11px]! ${className}`}
-      data-status="low"
-      title={detail}
-      aria-label={`Custom weights: ${detail}`}
-    >
-      Custom weights
+    <span className={`inline-flex flex-wrap items-center gap-x-1.5 align-middle ${className}`}>
+      <span
+        tabIndex={0}
+        className="peer oo-tag h-[20px]! px-2! text-[11px]!"
+        data-status="low"
+        title={detail}
+        aria-label={`Custom weights: ${detail}`}
+      >
+        Custom weights
+      </span>
+      {/* The sidebar has no tooltips, so the split is written out while the tag has focus or the pointer. */}
+      <span
+        aria-hidden="true"
+        data-weights-detail=""
+        className="hidden text-[11px] text-(--muted-foreground) peer-hover:inline peer-focus:inline"
+      >
+        {detail}
+      </span>
     </span>
   )
 }
