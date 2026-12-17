@@ -151,6 +151,33 @@ def put(kind: str, key: str, value: Any, *, max_age: float | None = None) -> Non
         tmp.unlink(missing_ok=True)
 
 
+def entries(kind: str) -> Iterator[tuple[Path, dict]]:
+    """Every entry of one kind, with the key it was written under."""
+    folder = cache_dir() / kind
+    if not folder.is_dir():
+        return
+    for path in sorted(folder.glob("*.json")):
+        try:
+            entry = json.loads(path.read_text("utf-8"))
+        except (FileNotFoundError, ValueError):
+            continue
+        if isinstance(entry, dict) and isinstance(entry.get("key"), str):
+            yield path, entry
+
+
+def put_saved(kind: str, key: str, value: Any, saved: float) -> None:
+    """Write an entry keeping the time it was first saved, so it expires when it would have."""
+    path = _path(kind, key)
+    tmp = path.with_suffix(f".{uuid4().hex}.tmp")
+    try:
+        with tmp.open("x", encoding="utf-8") as file:
+            json.dump({"key": key, "saved": saved, "value": value}, file)
+        os.utime(tmp, (saved, saved))
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def record_spend(provider: str, usd: float, what: str, units: float = 1) -> None:
     """Append one paid call to the tally. Cached calls never reach this."""
     line = {

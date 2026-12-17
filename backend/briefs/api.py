@@ -760,8 +760,6 @@ def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
         str(address.copy_with(fragment=None)),
         usable=lambda html, url: bool(extract(html, url)),
         for_import=True,
-        # The builder kept older entries under the address as the search results spelt it.
-        aliases=(payload.url.strip(),),
     )
     html = extract(source.html, source.final_url or source.url) if source.html else None
     if not html:

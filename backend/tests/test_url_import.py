@@ -10,6 +10,7 @@ from time import monotonic, sleep
 
 import httpx
 import pytest
+from django.core.management import call_command
 from lxml import html
 
 from briefs.models import Brief, Draft
@@ -823,6 +824,7 @@ def test_an_import_finds_a_page_the_builder_kept_under_another_spelling(owner, r
     )
     replies["/old"] = httpx.Response(503)
     replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    call_command("normalise_page_cache")
     imported = send(owner, "post", f"{ready_draft}/import", {"url": spelt})
     assert imported.status_code == 200, imported.content
     assert _scrapes(requests) == 0
@@ -846,4 +848,134 @@ def test_a_lone_surrogate_in_a_paid_page_does_not_break_a_later_import(web, monk
     body = json.dumps({"success": True, "data": {"rawHtml": "\ud800" + PAGE}})
     replies["/v2/scrape"] = httpx.Response(200, content=body.encode())
     assert fetch.fetch(ORIGINAL).via == "firecrawl"
+    assert "Refreshing a sourdough starter" in fetch.fetch(ORIGINAL, for_import=True).html
+
+
+def test_older_cache_entries_move_to_one_spelling_keeping_what_was_paid(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    paid = {"html": PAGE, "via": "firecrawl", "error": None, "final_url": ORIGINAL}
+    # Written by earlier versions, each under the address as it was given.
+    cache.put("page", "https://article.example", {**paid, "html": None, "fallback_html": PAGE, "via": "none"})
+    cache.put("page", ORIGINAL, {"html": None, "via": "none", "error": "HTTP 503", "final_url": ORIGINAL})
+    cache.put("page", "https://Article.example:443/old", paid)
+    cache.put(fetch.IMPORT_CACHE, "https://article.example/other", {**paid, "html": ""})
+    call_command("normalise_page_cache")
+    assert cache.get("page", ORIGINAL)["html"] == PAGE
+    assert cache.get(fetch.PAID, "https://article.example/other")["html"] == ""
+    replies["/"] = replies["/old"] = replies["/other"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    assert fetch.fetch("https://article.example/", for_import=True).html == PAGE
+    assert fetch.fetch(ORIGINAL, for_import=True).html == PAGE
+    assert fetch.fetch("https://article.example/other", for_import=True).html is None
+    assert _scrapes(requests) == 0
+    # It runs once per cache folder.
+    cache.put("page", "https://Article.example/later", paid)
+    call_command("normalise_page_cache")
+    assert cache.get("page", "https://article.example/later") is None
+
+
+def test_a_paying_builder_keeps_its_result_before_another_builder_keeps_a_failure(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    answers = iter([httpx.Response(503), httpx.Response(404)])
+
+    async def direct(_request):
+        return next(answers)
+
+    replies["/old"] = direct
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    judging = Event()
+
+    def slow_to_judge(page, _url):
+        if page == PAGE:
+            judging.set()
+            sleep(0.5)
+        return bool(page)
+
+    paying = Thread(target=lambda: fetch.fetch(ORIGINAL, usable=slow_to_judge))
+    paying.start()
+    assert judging.wait(5)
+    fetch.fetch(ORIGINAL)
+    paying.join(5)
+    assert cache.get("page", ORIGINAL)["html"] == PAGE
+    assert _scrapes(requests) == 1
+
+
+def test_an_import_waits_for_a_payment_still_arriving_instead_of_failing(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    arriving = Event()
+
+    class Slow(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            arriving.set()
+            await asyncio.sleep(0.4)
+            yield json.dumps({"success": True, "data": {"rawHtml": PAGE}}).encode()
+
+    async def service(_request):
+        return httpx.Response(200, stream=Slow())
+
+    replies["/v2/scrape"] = service
+    results = []
+    first = Thread(target=lambda: results.append(fetch.fetch(ORIGINAL, for_import=True)))
+    first.start()
+    assert arriving.wait(5)
+    results.append(fetch.fetch(ORIGINAL, for_import=True))
+    first.join(5)
+    assert [result.html for result in results] == [PAGE, PAGE]
+    assert _scrapes(requests) == 1
+
+
+def test_a_builder_never_keeps_an_empty_page_paid_for_by_an_import(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, content=b"not json")
+    assert fetch.fetch(ORIGINAL, for_import=True).html is None
+    assert fetch.fetch(ORIGINAL).html is None
+    assert "fallback_html" not in cache.get("page", ORIGINAL)
+    assert _scrapes(requests) == 1
+    # Once the payment record has expired, an import may try the service again.
+    record = cache.get(fetch.PAID, ORIGINAL)
+    cache.put_saved(fetch.PAID, ORIGINAL, record, record["paid_at"] - fetch.PAID_WINDOW - 1)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    assert fetch.fetch(ORIGINAL, for_import=True).html == PAGE
+    assert _scrapes(requests) == 2
+
+
+def test_cached_and_fresh_direct_reads_share_one_import_deadline(web, monkeypatch):
+    _, _, replies = web
+    replies["/old"] = httpx.Response(503)
+    resolve = fetch.socket.getaddrinfo
+
+    def slow_lookup(*args, **kwargs):
+        sleep(0.1)
+        return resolve(*args, **kwargs)
+
+    monkeypatch.setattr(fetch.socket, "getaddrinfo", slow_lookup)
+    monkeypatch.setattr(fetch, "IMPORT_DIRECT_TIMEOUT", 0.25)
+    # Two cached pages, each unusable for the import and reached at another address:
+    # each check fits the deadline on its own, but not together with a fresh read.
+    cache.put(
+        "page",
+        ORIGINAL,
+        {"html": "<p>x</p>", "via": "direct", "error": None, "final_url": "https://article.example/moved"},
+    )
+    cache.put(
+        fetch.PAID,
+        ORIGINAL,
+        {"paid_at": 0, "html": "<p>y</p>", "final_url": "https://article.example/again", "in_flight": False},
+        max_age=fetch.PAID_WINDOW,
+    )
+    start = monotonic()
+    fetch.fetch(ORIGINAL, usable=lambda page, _url: len(page) > 100, for_import=True)
+    assert monotonic() - start < 0.4
+
+
+def test_an_older_cached_page_with_a_lone_surrogate_still_imports(web):
+    cache.put(
+        "page", ORIGINAL, {"html": "\ud800" + PAGE, "via": "firecrawl", "error": None, "final_url": ORIGINAL}
+    )
     assert "Refreshing a sourdough starter" in fetch.fetch(ORIGINAL, for_import=True).html
