@@ -1,4 +1,5 @@
-"""Briefs, drafts, share links and the job queue. Every row belongs to a workspace."""
+"""Briefs, drafts, share links and the job queue. Every row belongs to a workspace,
+except the short-lived request counts on shared links."""
 
 from __future__ import annotations
 
@@ -160,3 +161,22 @@ class Job(WorkspaceOwned):
 
     class Meta:
         indexes = [models.Index(fields=["status", "run_after"])]
+
+
+class SharedRequestCount(models.Model):
+    """How many requests one share link, or one address, made in one short window.
+
+    Rows are keyed by link id or by address and belong to no workspace: the address
+    count is taken before the link is looked up. Old windows are deleted as new ones
+    start. See docs/decisions/0031.
+    """
+
+    key = models.CharField(max_length=80)
+    started = models.DateTimeField()
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["key", "started"], name="shared_request_count_key_started")
+        ]
+        indexes = [models.Index(fields=["started"], name="shared_request_count_started")]

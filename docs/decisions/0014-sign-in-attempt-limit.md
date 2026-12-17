@@ -48,6 +48,9 @@ it over https put their own proxy in front.
 - **Shared links have no limit.** A link's token is 24 random bytes (192
   bits). Guessing one is not feasible at any request rate, and a limit would
   add a write to every miss on a route that takes no sign-in.
+  *Superseded by [0031](0031-shared-link-hardening.md):* guessing is still
+  not the concern, but a holder of a valid link could use up the server, so
+  shared routes now have per-link and per-address limits.
 - The limits are constants in `config/settings.py`, not environment settings.
   Nobody has needed to change them yet.
 

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from uuid import UUID
 
 from django.conf import settings
+from django.db import connection, transaction
 from django.db.models import Sum
 from django.http import HttpRequest, HttpResponse
 from ninja.errors import HttpError
@@ -15,6 +17,8 @@ from .models import Brief, Upload
 
 # What a multipart request adds around the file itself.
 _ENVELOPE = 64_000
+# First half of the advisory lock that makes one upload to a brief at a time check its quota.
+_QUOTA_LOCK = 7_061_003
 _UNSAFE = re.compile(r"[^A-Za-z0-9._ -]+")
 _EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 TYPES = "PNG, JPEG, GIF or WebP"
@@ -51,8 +55,17 @@ def out(upload: Upload) -> dict:
     }
 
 
-def store(request: HttpRequest, brief: Brief, user=None) -> Upload:
-    """Keep the one file in the request as an image of this brief."""
+def _held(brief: Brief) -> int:
+    """Bytes of images this brief holds already."""
+    return Upload.objects.in_workspace(brief.workspace).filter(brief=brief).aggregate(n=Sum("size"))["n"] or 0
+
+
+def store(request: HttpRequest, brief: Brief, user=None, hold: Callable[[], None] | None = None) -> Upload:
+    """Keep the one file in the request as an image of this brief.
+
+    `hold` runs inside the transaction that stores the image, after the slow work of
+    reading and cleaning it, so a share link can be locked and checked again there.
+    """
     limit = settings.MAX_UPLOAD_BYTES
     too_big = HttpError(413, f"That image is too big. Images can be up to {_megabytes(limit)}.")
     # Refused on the stated length, before the body is read.
@@ -75,23 +88,30 @@ def store(request: HttpRequest, brief: Brief, user=None) -> Upload:
         data = clean_image(data, kind)
     except ValueError as error:
         raise HttpError(415, f"That file is not an image this draft can hold. Use {TYPES}.") from error
-    held = Upload.objects.in_workspace(brief.workspace).filter(brief=brief).aggregate(n=Sum("size"))["n"] or 0
-    if held + len(data) > settings.MAX_UPLOAD_BYTES_PER_BRIEF:
-        raise HttpError(
-            413,
-            f"This brief already holds {_megabytes(settings.MAX_UPLOAD_BYTES_PER_BRIEF)} of images, "
-            "the most this install allows for one brief.",
-        )
     name = _UNSAFE.sub("-", (file.name or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]).strip(" .-")[:120]
-    return Upload.objects.create(
-        workspace=brief.workspace,
-        brief=brief,
-        name=name,
-        kind=kind,
-        size=len(data),
-        data=data,
-        created_by=user if getattr(user, "is_authenticated", False) else None,
-    )
+    with transaction.atomic():
+        if hold is not None:
+            hold()
+        # One upload to a brief at a time from here to the insert, whichever link or
+        # session it came through, so two cannot both read the old total and both fit.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [_QUOTA_LOCK, str(brief.id)])
+        held = _held(brief)
+        if held + len(data) > settings.MAX_UPLOAD_BYTES_PER_BRIEF:
+            raise HttpError(
+                413,
+                f"This brief already holds {_megabytes(settings.MAX_UPLOAD_BYTES_PER_BRIEF)} of images, "
+                "the most this install allows for one brief.",
+            )
+        return Upload.objects.create(
+            workspace=brief.workspace,
+            brief=brief,
+            name=name,
+            kind=kind,
+            size=len(data),
+            data=data,
+            created_by=user if getattr(user, "is_authenticated", False) else None,
+        )
 
 
 def serve(upload_id: UUID) -> HttpResponse:

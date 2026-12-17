@@ -123,12 +123,16 @@ keep starting OpenOptimize without the `tunnel` profile (`docker compose up -d`)
 proxy to `http://127.0.0.1:8000`, and set the four https settings in `.env`
 (`DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
 `OPENOPTIMIZE_SECURE_COOKIES` and `OPENOPTIMIZE_TRUSTED_PROXIES`), setting
-`OPENOPTIMIZE_TRUSTED_PROXIES` to the number of proxies in front of the app. If
-your reverse proxy runs on a different machine, set `OPENOPTIMIZE_BIND` in
+`OPENOPTIMIZE_TRUSTED_PROXIES` to the number of proxies in front of the app.
+Leave `OPENOPTIMIZE_BIND` at `127.0.0.1`, the value in `.env.example`, so the app
+answers only your proxy and not anyone who connects to the port directly.
+
+If your reverse proxy runs on a different machine, set `OPENOPTIMIZE_BIND` in
 `.env` (for example `0.0.0.0` or the server's private address) so it can reach
-port 8000. Do the same if the proxy runs in its own container and reaches the
-app at `172.17.0.1:8000` or `host.docker.internal:8000`: a container can't reach
-the host's `127.0.0.1`.
+port 8000, and list the proxy's address in `OPENOPTIMIZE_TRUSTED_PROXY_NETWORKS`
+unless it is on a private network. Set `OPENOPTIMIZE_BIND` the same way if the
+proxy runs in its own container and reaches the app at `172.17.0.1:8000` or
+`host.docker.internal:8000`: a container can't reach the host's `127.0.0.1`.
 
 The project's
 [security notes](https://github.com/OpenOptimize/openoptimize/blob/main/SECURITY.md)

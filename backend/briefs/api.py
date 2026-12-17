@@ -36,10 +36,10 @@ from engine.fetch import Blocked, fetch, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
-from . import jobs, uploads
+from . import jobs, limits, uploads
 from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, ShareLink
 
-api = NinjaAPI(title="OpenOptimize", version="1.0.0", docs_url=None, openapi_url=None)
+api = NinjaAPI(title="OpenOptimize", version="1.1.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
 shared = Router()
 
@@ -363,10 +363,15 @@ def _check_doc(doc: dict, what: str) -> None:
         raise HttpError(413, f"The {what} is too long to save")
 
 
-def _save_draft(brief: Brief, payload: DraftIn) -> Draft:
-    """Store the draft and score it here, with the same scorer the browser runs."""
+def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> Draft:
+    """Store the draft and score it here, with the same scorer the browser runs.
+
+    A save through a share link holds the link for the whole write (see `_hold`).
+    """
     _check_doc(payload.doc, "draft")
     with transaction.atomic():
+        if link is not None:
+            _hold(link)
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().get(brief=brief)
         if payload.revision != draft.revision:
             raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
@@ -390,10 +395,15 @@ def _save_draft(brief: Brief, payload: DraftIn) -> Draft:
     return draft
 
 
-def _save_writer_brief(brief: Brief, payload: DraftIn) -> dict:
-    """Store the writer's brief. It is instructions, not content: it is never scored."""
+def _save_writer_brief(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> dict:
+    """Store the writer's brief. It is instructions, not content: it is never scored.
+
+    A save through a share link holds the link for the whole write (see `_hold`).
+    """
     _check_doc(payload.doc, "writer's brief")
     with transaction.atomic():
+        if link is not None:
+            _hold(link)
         locked = Brief.objects.in_workspace(brief.workspace).select_for_update().get(id=brief.id)
         if payload.revision != locked.writer_brief_revision:
             raise HttpError(409, "The writer's brief was changed somewhere else. Reload to get the latest.")
@@ -820,27 +830,66 @@ def revoke_link(request: HttpRequest, link_id: UUID):
     return Status(204, None)
 
 
-def _link(token: str) -> ShareLink:
-    """A share link is its own proof of access, to one brief, until it is revoked."""
-    link = (
-        ShareLink.objects.select_related("brief", "brief__draft", "workspace")
-        # A link, its brief and the brief's draft share a workspace. A row that disagrees opens nothing.
-        .filter(token=token, revoked__isnull=True, brief__workspace=F("workspace"))
-        .filter(Q(brief__draft__isnull=True) | Q(brief__draft__workspace=F("workspace")))
+def _hold(link: ShareLink) -> None:
+    """Lock the link's row and check it again, inside the write's transaction.
+
+    Revoking updates the same row, so it waits for a write already holding the link,
+    and a write that starts after a revoke sees it. Once revoke answers, no request
+    through the link can still land. Locked before the draft, always in that order.
+    """
+    can_edit = (
+        ShareLink.objects.in_workspace(link.workspace)
+        .select_for_update()
+        .filter(id=link.id, revoked__isnull=True)
+        .values_list("can_edit", flat=True)
         .first()
     )
-    if link is None:
+    if can_edit is None:
         raise HttpError(404, "This link is no longer active")
+    if not can_edit:
+        raise HttpError(403, "This link is view only")
+
+
+def _link(request: HttpRequest, token: str, kind: str) -> ShareLink:
+    """A share link is its own proof of access, to one brief, until it is revoked.
+
+    Only the link's own small row is read before its limit is counted, so a refused
+    request never reads the brief or the draft. A token that does not work counts
+    against the address instead.
+    """
+    link = ShareLink.objects.select_related("workspace").filter(token=token, revoked__isnull=True).first()
+    if link is None:
+        limits.miss(request)
+        raise HttpError(404, "This link is no longer active")
+    limits.by_link(link.id, kind)
     now = timezone.now()
     if link.last_used is None or now - link.last_used > timedelta(minutes=1):
         ShareLink.objects.in_workspace(link.workspace).filter(id=link.id).update(last_used=now)
     return link
 
 
+def _linked_brief(link: ShareLink) -> Brief:
+    """The link's brief, read only after the link's limit is counted.
+
+    A link, its brief and the brief's draft share a workspace. A row that disagrees opens nothing.
+    """
+    brief = (
+        Brief.objects.in_workspace(link.workspace)
+        .select_related("draft")
+        .filter(id=link.brief_id)
+        .filter(Q(draft__isnull=True) | Q(draft__workspace=link.workspace))
+        .first()
+    )
+    if brief is None:
+        raise HttpError(404, "This link is no longer active")
+    brief.workspace = link.workspace
+    return brief
+
+
 @shared.get("/{token}", response=SharedOut)
 def get_shared(request: HttpRequest, token: str):
-    link = _link(token)
-    brief = link.brief
+    link = _link(request, token, "read")
+    brief = _linked_brief(link)
     return {
         "keyword": brief.keyword,
         "country": brief.country,
@@ -858,26 +907,33 @@ def get_shared(request: HttpRequest, token: str):
 
 @shared.put("/{token}/draft", response=SavedOut)
 def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
-    link = _link(token)
+    link = _link(request, token, "save")
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
-    return _save_draft(link.brief, payload)
+    return _save_draft(_linked_brief(link), payload, link)
 
 
 @shared.put("/{token}/writer-brief", response=WriterBriefSaved)
 def save_shared_writer_brief(request: HttpRequest, token: str, payload: DraftIn):
-    link = _link(token)
+    link = _link(request, token, "save")
     if not (link.can_edit and link.can_edit_brief):
         raise HttpError(403, "This link cannot change the writer's brief")
-    return _save_writer_brief(link.brief, payload)
+    return _save_writer_brief(_linked_brief(link), payload, link)
 
 
 @shared.post("/{token}/uploads", response={201: UploadOut})
 def upload_shared_image(request: HttpRequest, token: str):
-    link = _link(token)
+    link = _link(request, token, "upload")
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
-    return Status(201, uploads.out(uploads.store(request, link.brief)))
+    return Status(201, uploads.out(uploads.store(request, _linked_brief(link), hold=lambda: _hold(link))))
+
+
+@api.exception_handler(limits.TooManyRequests)
+def too_many_requests(request: HttpRequest, error: limits.TooManyRequests):
+    response = api.create_response(request, {"detail": error.message}, status=429)
+    response["Retry-After"] = str(error.retry_after)
+    return response
 
 
 api.add_router("", private)

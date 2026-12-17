@@ -54,12 +54,13 @@ def client_address(request: HttpRequest) -> str:
     """The address the request came from, as far as it can be trusted.
 
     X-Forwarded-For is written by whoever sends the request, so it is read only when
-    the install says how many proxies of its own sit in front, and then only the entry
-    the outermost of those proxies added.
+    the install says how many proxies of its own sit in front and the request came
+    from where those proxies connect from, and then only the entry the outermost of
+    those proxies added.
     """
     address = request.META.get("REMOTE_ADDR", "")
     hops = settings.TRUSTED_PROXIES
-    if hops > 0:
+    if hops > 0 and _from_proxy(address):
         forwarded = [part.strip() for part in request.headers.get("X-Forwarded-For", "").split(",")]
         forwarded = [part for part in forwarded if part]
         if len(forwarded) >= hops:
@@ -74,6 +75,18 @@ def client_address(request: HttpRequest) -> str:
         # One home or office holds a whole /64, so a single address means little.
         return str(ipaddress.ip_network((int(ip) >> 64 << 64, 64)))
     return str(ip)
+
+
+def _from_proxy(address: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return any(
+        ip in ipaddress.ip_network(network, strict=False) for network in settings.TRUSTED_PROXY_NETWORKS
+    )
 
 
 def _email_key(email: str) -> str:

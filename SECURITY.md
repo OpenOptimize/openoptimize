@@ -24,9 +24,19 @@ otherwise.
 - Failed sign-ins are limited: five per email and twenty per address in 15
   minutes, then a wait. Behind a reverse proxy, set
   `OPENOPTIMIZE_TRUSTED_PROXIES` (see `.env.example`) so the limit sees each
-  person's own address. The reasoning is in
+  person's own address, and keep the app's port on `127.0.0.1` (the default
+  for `OPENOPTIMIZE_BIND`).
+  Forwarded addresses are believed only from the networks in
+  `OPENOPTIMIZE_TRUSTED_PROXY_NETWORKS`. The reasoning is in
   [`docs/decisions/0014`](docs/decisions/0014-sign-in-attempt-limit.md).
 - Shared writer links carry a 192-bit random token and can be revoked.
+  Revoking waits for a save already under way, and nothing sent through the
+  link after that is kept. Each link may make a limited number of requests a
+  minute to the shared routes, and each address a limited number with links
+  that do not work. The Google Docs sidebar
+  may call them from Google's Apps Script sandbox only, and an install can
+  narrow that to its own sidebar. See
+  [decision 0031](docs/decisions/0031-shared-link-hardening.md).
 - An uploaded image is accepted only if its own bytes are a PNG, JPEG, GIF or
   WebP, whatever it is named. The server decodes the image and strips camera
   EXIF fields such as location, capture date and device model before storing

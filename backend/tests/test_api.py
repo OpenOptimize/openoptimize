@@ -485,6 +485,14 @@ def test_forwarded_address_is_only_believed_behind_a_declared_proxy(settings):
     assert address("") == "10.0.0.2"
     settings.TRUSTED_PROXIES = 2
     assert address("1.2.3.4, 198.51.100.7, 10.0.0.1") == "198.51.100.7"
+    settings.TRUSTED_PROXIES = 1
+    # A request that reached the app straight from the internet, past the proxy, is
+    # not believed: the peer is not on a network a proxy of ours sits on.
+    assert address("198.51.100.7", remote="203.0.113.5") == "203.0.113.5"
+    assert address("198.51.100.7", remote="127.0.0.1") == "198.51.100.7"
+    settings.TRUSTED_PROXY_NETWORKS = ["192.0.2.10/32"]
+    assert address("198.51.100.7", remote="10.0.0.2") == "10.0.0.2"
+    assert address("198.51.100.7", remote="192.0.2.10") == "198.51.100.7"
     settings.TRUSTED_PROXIES = 0
     assert address("", remote="2001:db8:1:2:3:4:5:6") == "2001:db8:1:2::/64"
     assert address("", remote="::ffff:192.0.2.1") == "192.0.2.1"
