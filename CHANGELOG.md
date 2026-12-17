@@ -33,6 +33,12 @@ A brief keeps the builder version it was built with until you rebuild it.
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.
 
+### Running it
+
+- Page cache entries are moved to one spelling of each address the first
+  time the web container or the worker starts (`manage.py
+  normalise_page_cache`). It runs once.
+
 ## 1.1.0
 
 Builder 0.7.1, scorer 0.4.0. This release fixes security advisory

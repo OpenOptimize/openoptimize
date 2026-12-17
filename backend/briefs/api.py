@@ -763,9 +763,7 @@ def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
             raise Blocked("Address contains credentials")
     except Blocked as e:
         raise HttpError(400, "Enter a public web address starting with http:// or https://.") from e
-    job = jobs.enqueue_import(
-        brief, str(address.copy_with(fragment=None)), request.user, original=payload.url.strip()
-    )
+    job = jobs.enqueue_import(brief, str(address.copy_with(fragment=None)), request.user)
     return Status(202, _import_out(job))
 
 

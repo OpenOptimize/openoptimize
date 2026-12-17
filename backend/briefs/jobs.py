@@ -319,7 +319,7 @@ def importable(brief: Brief) -> bool:
     )
 
 
-def enqueue_import(brief: Brief, url: str, user: User, *, original: str = "") -> Job:
+def enqueue_import(brief: Brief, url: str, user: User) -> Job:
     # The page each import made is only kept until the editor has had time to collect it.
     # A newer import of the same brief, from another tab, leaves an uncollected one alone.
     Job.objects.in_workspace(brief.workspace).filter(
@@ -330,8 +330,7 @@ def enqueue_import(brief: Brief, url: str, user: User, *, original: str = "") ->
     return enqueue(
         brief.workspace,
         "import_page",
-        # The address as typed: the builder kept older entries under the spelling it was given.
-        {"brief_id": str(brief.id), "url": url, "original": original or url, "user_id": str(user.pk)},
+        {"brief_id": str(brief.id), "url": url, "user_id": str(user.pk)},
     )
 
 
@@ -367,7 +366,6 @@ def import_page(job: Job) -> None:
         job.payload["url"],
         usable=lambda html, url: bool(extract(html, url)),
         for_import=True,
-        aliases=(job.payload.get("original") or job.payload["url"],),
     )
     progress("Taking out the main content")
     html = extract(source.html, source.final_url or source.url) if source.html else None

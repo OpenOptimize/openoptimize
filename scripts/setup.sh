@@ -43,5 +43,6 @@ fi
 
 echo "setup: creating tables"
 (cd backend && uv run python manage.py migrate --no-input)
+(cd backend && uv run python manage.py normalise_page_cache)
 
 echo "setup: done. Run 'npm run check' to check your work."

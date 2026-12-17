@@ -2,6 +2,7 @@ import os
 import threading
 import time
 
+from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections, connection
 
@@ -43,6 +44,8 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options) -> None:
+        # Pages are fetched here, so older cache entries must be under their new keys first.
+        call_command("normalise_page_cache")
         self.stdout.write("Worker started")
         if not options["once"]:
             for n in range(max(options["import_threads"], 0)):
