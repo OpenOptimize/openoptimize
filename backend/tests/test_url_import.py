@@ -267,6 +267,9 @@ def test_regular_cache_works_without_fcntl(monkeypatch):
     module = runpy.run_path(cache.__file__)
     module["put"]("page", ORIGINAL, {"html": PAGE})
     assert module["get"]("page", ORIGINAL) == {"html": PAGE}
+    # Entries that expire take a lock; that must not fail only once a page has been paid for.
+    module["put"](fetch.PAID, ORIGINAL, {"html": PAGE}, max_age=60)
+    assert module["get"](fetch.PAID, ORIGINAL, max_age=60) == {"html": PAGE}
 
 
 @pytest.mark.parametrize("cached", [False, True])
@@ -512,9 +515,8 @@ def test_import_uses_the_cached_fallback_only_after_unreadable_direct_html(
     replies["/v2/scrape"] = provider
     for _ in range(2):
         assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == status
-    entry = cache.get(fetch.IMPORT_CACHE, ORIGINAL)
+    entry = cache.get(fetch.PAID, ORIGINAL)
     assert calls == [ORIGINAL]
-    assert entry["via"] == "firecrawl"
     assert entry["html"] == raw_html
     assert entry["final_url"] == destination
 
@@ -528,12 +530,14 @@ def test_unreadable_cached_fallback_still_allows_direct_recovery(owner, ready_dr
     )
     path = f"{ready_draft}/import"
     assert send(owner, "post", path, {"url": ORIGINAL}).status_code == 422
-    assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["via"] == "firecrawl"
+    assert cache.get(fetch.PAID, ORIGINAL)["html"] == "<html></html>"
     assert send(owner, "post", path, {"url": ORIGINAL}).status_code == 422
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
     assert send(owner, "post", path, {"url": ORIGINAL}).status_code == 200
     assert [request.url.path for request in requests] == ["/old", "/v2/scrape", "/old", "/old"]
     assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["via"] == "direct"
+    # Reading it directly leaves the record that it was paid for.
+    assert cache.get(fetch.PAID, ORIGINAL)["html"] == "<html></html>"
     assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
 
 
@@ -729,3 +733,117 @@ def test_two_imports_of_one_page_at_the_same_time_pay_once(web, monkeypatch):
     assert [result.html for result in results] == [PAGE, PAGE]
     assert _scrapes(requests) == 1
     assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
+
+
+class _CutOff(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        yield b'{"success": true, "da'
+        raise httpx.ReadError("Connection lost")
+
+
+def _cut_off(_request):
+    async def reply():
+        return httpx.Response(200, stream=_CutOff())
+
+    return reply()
+
+
+def _compressed(_request):
+    async def reply():
+        body = json.dumps({"success": True, "data": {"rawHtml": PAGE}}).encode()
+        return httpx.Response(200, headers={"content-encoding": "br"}, stream=httpx.ByteStream(body))
+
+    return reply()
+
+
+@pytest.mark.parametrize(
+    ("reply", "credits"),
+    [
+        (_cut_off, 1),
+        (_compressed, 1),
+        (httpx.Response(200, json={"data": {"metadata": {"creditsUsed": 2}}}), 2),
+    ],
+    ids=["cut-off", "compressed", "no-success"],
+)
+def test_a_paid_reply_lost_on_the_way_is_never_paid_for_again(web, monkeypatch, reply, credits):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = reply
+    for _ in range(2):
+        assert fetch.fetch(ORIGINAL, for_import=True).html is None
+    assert fetch.fetch(ORIGINAL).html is None
+    assert _scrapes(requests) == 1
+    assert cache.spend_total()["firecrawl"] == credits * fetch.FIRECRAWL_USD_PER_CREDIT
+
+
+def test_reading_a_paid_page_directly_keeps_the_record_that_it_was_paid_for(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": ""}})
+    assert fetch.fetch(ORIGINAL, for_import=True).html is None
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    assert fetch.fetch(ORIGINAL, for_import=True).via == "direct"
+    replies["/old"] = httpx.Response(503)
+    assert fetch.fetch(ORIGINAL).html is None
+    assert _scrapes(requests) == 1
+
+
+def test_a_bare_host_and_its_root_path_are_one_page(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    assert fetch.fetch("https://article.example").via == "firecrawl"
+    assert fetch.fetch("https://article.example/", for_import=True).html == PAGE
+    assert _scrapes(requests) == 1
+
+
+def test_a_slower_builder_never_replaces_a_paid_page_another_kept(web, monkeypatch):
+    _, _, replies = web
+
+    async def another_builder_pays_meanwhile(_request):
+        cache.put("page", ORIGINAL, {"html": PAGE, "via": "firecrawl", "error": None, "final_url": ORIGINAL})
+        return httpx.Response(404)
+
+    replies["/old"] = another_builder_pays_meanwhile
+    assert fetch.fetch(ORIGINAL).html is None
+    assert cache.get("page", ORIGINAL)["html"] == PAGE
+
+
+def test_an_import_finds_a_page_the_builder_kept_under_another_spelling(owner, ready_draft, web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    spelt = "https://Article.example:443/old"
+    cache.put(
+        "page",
+        spelt,
+        {"html": None, "via": "none", "error": "HTTP 503", "fallback_html": PAGE, "fallback_url": spelt},
+    )
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    imported = send(owner, "post", f"{ready_draft}/import", {"url": spelt})
+    assert imported.status_code == 200, imported.content
+    assert _scrapes(requests) == 0
+
+
+def test_a_credit_count_too_large_for_a_float_is_recorded_as_one_credit(web, monkeypatch):
+    _, _, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    body = json.dumps({"success": True, "data": {"rawHtml": PAGE, "metadata": {"creditsUsed": 0}}})
+    body = body.replace('"creditsUsed": 0', '"creditsUsed": 1' + "0" * 350)
+    replies["/v2/scrape"] = httpx.Response(200, content=body.encode())
+    assert fetch.fetch(ORIGINAL).html == PAGE
+    assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
+
+
+def test_a_lone_surrogate_in_a_paid_page_does_not_break_a_later_import(web, monkeypatch):
+    _, _, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    body = json.dumps({"success": True, "data": {"rawHtml": "\ud800" + PAGE}})
+    replies["/v2/scrape"] = httpx.Response(200, content=body.encode())
+    assert fetch.fetch(ORIGINAL).via == "firecrawl"
+    assert "Refreshing a sourdough starter" in fetch.fetch(ORIGINAL, for_import=True).html
