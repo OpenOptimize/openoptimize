@@ -83,6 +83,11 @@ GHSA-7vwr-m6qx-vmwh: upgrade if you share links. See **Security** below.
 - New: a Google Docs add-on (`packages/google-docs`) scores the open Google
   Doc against a brief, using a share link, and syncs the draft back to
   OpenOptimize. There is a page for it in the user guide.
+- Sync and Overwrite read the Google Doc at the moment you press them, so
+  text you just deleted is never sent. If the Doc can't be read, nothing is
+  saved. After a conflict, Reload brief keeps Sync off until you choose
+  Overwrite, so a newer draft in OpenOptimize is never replaced without your
+  say.
 - The first Sync from a Doc that has never synced with a brief no longer
   replaces a draft written in OpenOptimize. The sidebar shows the draft and
   asks before overwriting it.
