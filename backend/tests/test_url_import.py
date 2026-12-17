@@ -1304,3 +1304,51 @@ def test_an_import_checks_a_rejected_paid_page_once(web, monkeypatch):
     monkeypatch.setattr(fetch, "_resolve", counting)
     fetch.fetch(ORIGINAL, usable=lambda page, _url: len(page) > 100, for_import=True)
     assert checked.count("https://article.example/again") == 1
+
+
+def _built_during_an_outage(web, monkeypatch, maintenance_url):
+    """A build met a 503, paid for the page and rejected the maintenance notice it got."""
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    notice = "<html><body><p>Back soon.</p></body></html>"
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(
+        200, json={"success": True, "data": {"rawHtml": notice, "metadata": {"url": maintenance_url}}}
+    )
+    assert fetch.fetch(ORIGINAL, usable=lambda page, _url: len(page) > len(notice)).html is None
+    assert cache.get("page", ORIGINAL)["fallback_html"] == notice
+    # A month on.
+    month = 30 * 24 * 60 * 60
+    for kind in ("page", fetch.PAID):
+        old = cache.entry(kind, ORIGINAL)
+        cache.put_saved(kind, ORIGINAL, old["value"], old["saved"] - month)
+    return notice
+
+
+def test_an_import_reads_a_recovered_page_instead_of_a_months_old_maintenance_notice(web, monkeypatch):
+    _, requests, replies = web
+    _built_during_an_outage(web, monkeypatch, DESTINATION)
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    imported = fetch.fetch(ORIGINAL, for_import=True)
+    assert (imported.html, imported.via) == (PAGE, "direct")
+    assert _scrapes(requests) == 1
+
+
+def test_an_import_reads_a_recovered_page_after_the_maintenance_host_has_gone(web, monkeypatch):
+    answers, requests, replies = web
+    answers["maintenance.example"] = [PUBLIC]
+    _built_during_an_outage(web, monkeypatch, "https://maintenance.example/")
+    del answers["maintenance.example"]
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    imported = fetch.fetch(ORIGINAL, for_import=True)
+    assert (imported.html, imported.via, imported.error) == (PAGE, "direct", None)
+    assert _scrapes(requests) == 1
+
+
+def test_an_import_of_a_page_still_down_reuses_the_old_paid_page_without_paying(web, monkeypatch):
+    _, requests, replies = web
+    notice = _built_during_an_outage(web, monkeypatch, DESTINATION)
+    imported = fetch.fetch(ORIGINAL, for_import=True)
+    assert imported.html == notice
+    assert [request.url.path for request in requests][-1] == "/old"
+    assert _scrapes(requests) == 1
