@@ -28,6 +28,7 @@ from .helpers import send
 from .test_publicapi import bearer
 
 pytestmark = pytest.mark.django_db(transaction=True)
+REAL_GETADDRINFO = socket.getaddrinfo
 
 
 def _in_thread(action, pid=None):
@@ -366,3 +367,228 @@ def test_guide_checks_freshness_and_uses_the_signed_delivery_id():
     assert verified("secret", signature, body, "different-id") is None
     assert verified("secret", webhooks.sign("secret", body, now - 301), body, "signed-id") is None
     assert verified("secret", signature, b'{"id":"edited"}', "signed-id") is None
+
+
+def _database_reachable_by_name(monkeypatch):
+    """Threads open their own database connections, which may need a real lookup."""
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", REAL_GETADDRINFO)
+    monkeypatch.setattr(webhooks, "_resolve", lambda host: ["93.184.215.14"])
+
+
+def test_turning_a_webhook_off_never_waits_for_a_send_in_flight(delivery, monkeypatch):
+    _database_reachable_by_name(monkeypatch)
+    sending, release = Event(), Event()
+    calls = []
+
+    async def receiver(request):
+        calls.append(request)
+        sending.set()
+        await asyncio.get_running_loop().run_in_executor(None, release.wait, 5)
+        return httpx.Response(204)
+
+    _transport(monkeypatch, lambda request: httpx.Response(204), receiver)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = pool.submit(_in_thread, jobs.run_next)
+        try:
+            assert sending.wait(5)
+            # A second job for the same delivery leaves the attempt in flight alone.
+            jobs.enqueue(delivery.workspace, webhooks.JOB_KIND, {"delivery_id": str(delivery.id)})
+            assert jobs.run_next()
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = '2s'")
+            hooks = Webhook.objects.in_workspace(delivery.workspace).filter(id=delivery.webhook_id)
+            webhooks.disable(delivery.workspace, hooks)
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("SET lock_timeout = 0")
+            release.set()
+        assert worker.result(10)
+    delivery.refresh_from_db()
+    assert len(calls) == 1
+    assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
+    assert [(entry["number"], entry["response_code"]) for entry in delivery.history] == [(1, 204)]
+    assert not Job.objects.filter(status="queued").exists()
+
+
+def test_a_webhook_turned_off_during_the_lookup_sends_nothing(delivery, monkeypatch):
+    _database_reachable_by_name(monkeypatch)
+
+    def lookup(host):
+        Webhook.objects.filter(id=delivery.webhook_id).update(revoked=timezone.now())
+        connection.close()  # This lookup runs on its own thread.
+        return ["93.184.215.14"]
+
+    monkeypatch.setattr(webhooks, "_resolve", lookup)
+    _transport(monkeypatch, lambda request: pytest.fail("Turned-off webhook sent a request"))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
+
+
+def test_webhook_deadline_includes_the_address_lookup(delivery, monkeypatch):
+    def slow(host):
+        sleep(0.5)
+        return ["93.184.215.14"]
+
+    monkeypatch.setattr(webhooks, "_resolve", slow)
+    monkeypatch.setattr(webhooks, "TIMEOUT_SECONDS", 0.05)
+    _transport(monkeypatch, lambda request: pytest.fail("A late lookup still sent"))
+    start = monotonic()
+    assert jobs.run_next()
+    assert monotonic() - start < 0.4
+    delivery.refresh_from_db()
+    assert (delivery.status, delivery.error) == ("pending", "The receiver took too long to answer")
+    assert delivery.next_attempt
+
+
+def test_a_host_not_found_yet_is_retried_a_few_times(delivery, monkeypatch):
+    def missing(*args, **kwargs):
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", missing)
+    _transport(monkeypatch, lambda request: pytest.fail("No address was resolved"))
+    for attempt in range(1, webhooks.NOT_FOUND_ATTEMPTS + 1):
+        past = timezone.now() - timedelta(seconds=1)
+        Job.objects.filter(status="queued").update(run_after=past)
+        WebhookDelivery.objects.filter(id=delivery.id).update(next_attempt=past if attempt > 1 else None)
+        assert jobs.run_next()
+        delivery.refresh_from_db()
+        assert delivery.attempts == attempt
+        assert delivery.error == "The address could not be found"
+        expected = "failed" if attempt == webhooks.NOT_FOUND_ATTEMPTS else "pending"
+        assert delivery.status == expected
+    assert not Job.objects.filter(status="queued").exists()
+
+
+def test_webhooks_connect_directly_even_when_a_proxy_is_set(delivery, monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+    monkeypatch.setenv("ALL_PROXY", "http://proxy.invalid:3128")
+    seen = []
+    _transport(monkeypatch, lambda request: seen.append(request.url.host) or httpx.Response(204))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert delivery.status == "delivered"
+    assert seen == ["93.184.215.14"]
+
+
+def test_a_webhook_turned_off_between_addresses_sends_nothing_more(delivery, monkeypatch):
+    _database_reachable_by_name(monkeypatch)
+    monkeypatch.setattr(webhooks, "_resolve", lambda host: ["93.184.215.14", "93.184.215.15"])
+    sent = []
+
+    def turn_off():
+        Webhook.objects.filter(id=delivery.webhook_id).update(revoked=timezone.now())
+        connection.close()  # This runs on its own thread.
+
+    async def first_stalls_then_fails(request):
+        if request.url.host == "93.184.215.14":
+            with ThreadPoolExecutor(1) as pool:
+                await asyncio.get_running_loop().run_in_executor(pool, turn_off)
+            raise httpx.ConnectError("Stalled, then refused")
+        sent.append(request)
+        return httpx.Response(200)
+
+    _transport(monkeypatch, lambda request: pytest.fail("Sent synchronously"), first_stalls_then_fails)
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert not sent
+    assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
+
+
+def _crash_after_claiming(attempts_before: int = 0) -> Job:
+    """A worker claims the delivery job and the delivery's next attempt, then dies before sending."""
+    WebhookDelivery.objects.update(attempts=attempts_before)
+    job = jobs.claim()
+    assert webhooks._claim(job) is not None
+    Job.objects.filter(id=job.id).update(locked=timezone.now() - 2 * jobs.STALE_AFTER)
+    return job
+
+
+def test_a_recovered_last_attempt_is_not_sent_again(delivery, monkeypatch):
+    _crash_after_claiming(webhooks.MAX_ATTEMPTS - 1)
+    assert jobs.requeue_stale() == 1
+    _transport(monkeypatch, lambda request: pytest.fail("Sent an attempt past the limit"))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert delivery.attempts == webhooks.MAX_ATTEMPTS
+    assert delivery.status == "failed"
+
+
+def test_a_delivery_whose_worker_died_moments_after_claiming_it_is_sent_again(delivery, monkeypatch):
+    # The worker waited almost the whole stale period for the delivery, so its claim is recent.
+    _crash_after_claiming()
+    assert jobs.requeue_stale() == 1
+    sent = []
+    _transport(monkeypatch, lambda request: sent.append(request) or httpx.Response(200))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert len(sent) == 1
+    assert (delivery.status, delivery.attempts) == ("delivered", 2)
+
+
+def test_a_dead_job_giving_up_never_fails_an_attempt_a_newer_job_owns(delivery, monkeypatch):
+    _transport(monkeypatch, lambda request: httpx.Response(503))
+    # Job A sends, schedules the retry as job B, then dies before marking itself done.
+    first = jobs.claim()
+    webhooks.deliver(first)
+    retry = Job.objects.get(status="queued")
+    WebhookDelivery.objects.update(next_attempt=timezone.now() - timedelta(seconds=1))
+    Job.objects.filter(id=retry.id).update(run_after=timezone.now() - timedelta(seconds=1))
+    second = jobs.claim()
+    assert second.id == retry.id
+    claimed = webhooks._claim(second)
+    assert claimed is not None
+    # A's worker is gone for good: the queue gives up on it while B is sending.
+    Job.objects.filter(id=first.id).update(
+        attempts=jobs.MAX_ATTEMPTS, locked=timezone.now() - 2 * jobs.STALE_AFTER
+    )
+    assert jobs.requeue_stale() == 1
+    webhooks._record(claimed[0], 503, "The receiver answered 503", True)
+    delivery.refresh_from_db()
+    assert (delivery.status, delivery.attempts) == ("pending", 2)
+    assert delivery.next_attempt is not None
+
+
+def test_a_replaced_job_attempt_never_claims_the_delivery(delivery, monkeypatch):
+    # The worker waited so long for the delivery that the queue gave its job to another.
+    WebhookDelivery.objects.update(attempts=webhooks.MAX_ATTEMPTS - 1)
+    stalled = jobs.claim()
+    Job.objects.filter(id=stalled.id).update(locked=timezone.now() - 2 * jobs.STALE_AFTER)
+    assert jobs.requeue_stale() == 1
+    replacement = jobs.claim()
+    assert replacement.id == stalled.id
+    sent = []
+    _transport(monkeypatch, lambda request: sent.append(request) or httpx.Response(200))
+    assert webhooks._claim(stalled) is None
+    webhooks.deliver(replacement)
+    delivery.refresh_from_db()
+    assert len(sent) == 1
+    assert (delivery.status, delivery.attempts) == ("delivered", webhooks.MAX_ATTEMPTS)
+
+
+def test_an_earlier_attempt_of_the_same_job_never_fails_a_delivery_its_replacement_owns(
+    delivery, monkeypatch
+):
+    stalled = jobs.claim()
+    Job.objects.filter(id=stalled.id).update(locked=timezone.now() - 2 * jobs.STALE_AFTER)
+    assert jobs.requeue_stale() == 1
+    replacement = jobs.claim()
+    claimed = webhooks._claim(replacement)
+    assert claimed is not None
+    # The stalled attempt now fails, with the job as it last saw it.
+    webhooks.fail_delivery(stalled)
+    webhooks._record(claimed[0], 503, "The receiver answered 503", True)
+    delivery.refresh_from_db()
+    assert delivery.status == "pending" and delivery.next_attempt is not None
+
+
+def test_a_claim_names_a_job_in_its_own_workspace_only(delivery, monkeypatch):
+    other = Workspace.objects.create(organisation=delivery.workspace.organisation, name="Other")
+    elsewhere = jobs.enqueue(other, "build_brief", {})
+    Job.objects.filter(id=elsewhere.id).update(status="running", attempts=1)
+    WebhookDelivery.objects.update(claimed_by=f"{elsewhere.id}:1", attempts=1)
+    sent = []
+    _transport(monkeypatch, lambda request: sent.append(request) or httpx.Response(200))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert len(sent) == 1 and delivery.status == "delivered"

@@ -10,6 +10,8 @@ Choose **New brief** in the sidebar.
 Type the keyword you want the page to rank for and choose **Build brief**
 (or press ⌘↵ or Ctrl+Enter).
 
+![The New brief screen with a keyword entered, Country, Device and Language settings, an Also cover field for extra keywords, a Choose pages switch, and a Build brief button.](./images/create-brief.webp)
+
 ## Search settings
 
 One set of settings applies to every search in the brief:
@@ -54,8 +56,10 @@ If a build fails, the screen says why. Choose **Try again**, or delete the brief
 ## The Briefs list
 
 **Briefs** lists every brief with its status, who it is shared with, its
-word count and its score. Use the tabs to see all briefs, those with a writer,
-drafts, or those at target. The search box at the top finds a brief by keyword
-(⌘K or Ctrl+K).
+word count and its score. Use the tabs to filter by **All**, **Building**,
+**Choose pages**, **Ready** or **Failed**. The search box at the top finds a
+brief by keyword (⌘K or Ctrl+K).
+
+![The Briefs list showing summary cards, status tabs, a search bar, sort controls, and a sample brief row with its status, word count and score.](./images/briefs-list.webp)
 
 Next: [Read a brief](read-a-brief.md).

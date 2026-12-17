@@ -252,7 +252,12 @@ def find_pages(job: Job) -> None:
 
 
 def build_brief(job: Job) -> None:
-    brief = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"]).first()
+    brief = (
+        Brief.objects.in_workspace(job.workspace)
+        .select_related("workspace")
+        .filter(id=job.payload["brief_id"])
+        .first()
+    )
     if brief is None:
         return  # deleted while it waited
 
@@ -274,6 +279,7 @@ def build_brief(job: Job) -> None:
             brief.country,
             brief.language,
             brief.device,
+            weights=brief.workspace.score_weights(),
             progress=progress,
             only=brief.pages or None,
             also=brief.also,

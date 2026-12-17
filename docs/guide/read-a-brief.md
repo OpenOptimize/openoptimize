@@ -21,6 +21,8 @@ coverage, usage and structure. See [How the score works](score.md).
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.
 
+![The brief panel showing a score of 55 of 100 against a target of 80, Coverage, Usage and Structure percentages, Pages and Outline links, Do next actions, and term chips grouped by tier.](./images/brief-score-panel.webp)
+
 ## Do next
 
 **Do next** lists the three actions that would add the most points. Each shows
@@ -40,6 +42,8 @@ target range, for example `2/4–9`.
 A term is covered once your draft uses it as often as the bottom of its range.
 Going over the top of the range costs a little, so use the range as a guide
 rather than a goal.
+
+![Clicking the term "downpipes" opens the Why this term panel with draft use navigation, Leave this term out, per-page counts and weight breakdown, while highlighting both uses in the draft.](./images/brief-term-evidence.webp)
 
 ### Leave a term out
 
@@ -68,10 +72,12 @@ A check passes or fails. Word count is shown but never scored.
 see every result with a tick on those it read, with each page's word count and
 score.
 
-Tick or untick pages and choose **Rebuild**. The terms and ranges are worked
+Tick or untick pages and choose **Rebuild brief**. The terms and ranges are worked
 out again from exactly those pages. This makes no new search, takes a minute or
 two, and keeps your draft. Top 10, Top 20 and All tick pages in bulk. At least
 three must stay ticked. If a rebuild fails, the brief stays as it was.
+
+![The Pages panel listing five ranking pages with checkboxes, word counts, scores, Top 10, Top 20 and All selection buttons, and a Rebuild brief button.](./images/brief-pages.webp)
 
 ## Outline
 

@@ -52,14 +52,47 @@ class Organisation(models.Model):
         return self.name
 
 
+DEFAULT_SCORE_SPLIT = {"coverage": 65, "usage": 10, "structure": 25}
+
+
 class Workspace(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organisation = models.ForeignKey(Organisation, on_delete=models.CASCADE, related_name="workspaces")
     name = models.CharField(max_length=120)
+    # Split for new and rebuilt briefs. Existing briefs keep what they were built with.
+    score_coverage = models.PositiveSmallIntegerField(default=DEFAULT_SCORE_SPLIT["coverage"])
+    score_usage = models.PositiveSmallIntegerField(default=DEFAULT_SCORE_SPLIT["usage"])
+    score_structure = models.PositiveSmallIntegerField(default=DEFAULT_SCORE_SPLIT["structure"])
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["created"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(score_coverage__gte=0, score_coverage__lte=100)
+                    & models.Q(score_usage__gte=0, score_usage__lte=100)
+                    & models.Q(score_structure__gte=0, score_structure__lte=100)
+                    & models.Q(score_coverage=100 - models.F("score_usage") - models.F("score_structure"))
+                ),
+                name="workspace_score_split_totals_100",
+            )
+        ]
+
+    def score_split(self) -> dict[str, int]:
+        return {
+            "coverage": self.score_coverage,
+            "usage": self.score_usage,
+            "structure": self.score_structure,
+        }
+
+    def score_weights(self) -> dict[str, float]:
+        """The workspace's split as fractions for the brief builder and scorer."""
+        return {
+            "coverage": round(self.score_coverage / 100, 2),
+            "usage": round(self.score_usage / 100, 2),
+            "structure": round(self.score_structure / 100, 2),
+        }
 
     def __str__(self) -> str:
         return self.name

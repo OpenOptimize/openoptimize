@@ -1,4 +1,13 @@
-import type { Term, TermResult } from '@openoptimize/scorer'
+import type { Term, TermResult, Weights } from '@openoptimize/scorer'
+
+export function isCustomWeights(w: Weights | null | undefined): boolean {
+  if (!w) return false
+  return Math.round(w.coverage * 100) !== 65 || Math.round(w.usage * 100) !== 10 || Math.round(w.structure * 100) !== 25
+}
+
+export function formatWeights(w: Weights): string {
+  return `Coverage ${Math.round(w.coverage * 100)}%, usage ${Math.round(w.usage * 100)}%, structure ${Math.round(w.structure * 100)}%`
+}
 
 export type ScoredTerm = Term & TermResult
 

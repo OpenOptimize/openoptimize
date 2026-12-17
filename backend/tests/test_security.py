@@ -6,20 +6,27 @@ import importlib.util
 import json
 import logging
 import re
+import sys
+import types
 from pathlib import Path
 
 import httpx
 import pytest
 from django.conf import settings
 from django.test import Client
+from django.test.utils import override_settings
+from django.urls import URLResolver, clear_url_caches, get_resolver, re_path, resolve
+from django.urls import path as url_path
+from django.utils.regex_helper import normalize
+from ninja import NinjaAPI
+from ninja.openapi.views import default_home
+from ninja.operation import PathView
 
 from accounts.models import Invite, Membership, Organisation, User, Workspace, new_link_token
-from briefs.api import api
 from briefs.models import Brief, Draft, ShareLink, Upload
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
-from publicapi.api import automation, v1
 from publicapi.models import ApiToken, Webhook
 
 from .helpers import DOC, send
@@ -44,14 +51,54 @@ OPEN = {
 NOBODY = "00000000-0000-4000-8000-000000000000"
 
 
+# The public API publishes its schema without a token. It holds no data.
+SCHEMAS = {"/api/v1/openapi.json"}
+
+
+def _operations(callback) -> PathView | None:
+    """The API operations behind a URL, if Django Ninja made it."""
+    for cell in getattr(callback, "__closure__", None) or ():
+        if isinstance(cell.cell_contents, PathView):
+            return cell.cell_contents
+    return None
+
+
+def _walk(patterns, prefix: str = ""):
+    """Each view in the URL config, at the address Django itself would give it."""
+    for pattern in patterns:
+        regex = prefix + pattern.pattern.regex.pattern.removeprefix("^")
+        if isinstance(pattern, URLResolver):
+            yield from _walk(pattern.url_patterns, regex)
+            continue
+        # Django's own reading of the pattern: the shortest address it matches.
+        ((address, params),) = normalize(regex)[:1]
+        address = "/" + address % {name: f"{{{name}}}" for name in params}
+        # Ask the resolver too, so an address read wrongly cannot be checked in place of the real one.
+        # Django Ninja names one address once per operation; any of those names reaches the same view.
+        found = resolve(re.sub(r"\{\w+\}", NOBODY, address))
+        same = found.func is pattern.callback or (
+            _operations(found.func) is not None and _operations(found.func) is _operations(pattern.callback)
+        )
+        # An API's home only answers "not found", and another API mounted first may cover it.
+        home = getattr(pattern.callback, "func", None) is default_home
+        assert same or home, f"{address} does not reach its own view"
+        yield address, pattern.callback
+
+
 def routes() -> list[tuple[str, str]]:
+    """Every API route in the URL config, so an API mounted later is checked too."""
     found = []
-    for mount, application in (("/api", api), ("/api/automation", automation), ("/api/v1", v1)):
-        for prefix, router in application._routers:
-            for path, view in router.path_operations.items():
-                address = mount + prefix + (path or "/")
-                for operation in view.operations:
-                    found.extend((method, address) for method in operation.methods)
+    for address, callback in _walk(get_resolver().url_patterns):
+        view = _operations(callback)
+        # Each API's home only answers "not found"; the framework adds it to place the API.
+        home = getattr(callback, "func", None) is default_home
+        # An API operation is checked wherever it is mounted, even where its address
+        # could leave out "api/". Anything else under /api/ must be one.
+        if view is None and (not address.startswith("/api/") or home or address in SCHEMAS):
+            continue
+        assert view is not None, f"{address} is not an API operation; check its access and list it here"
+        for operation in view.operations:
+            found.extend((method, address) for method in operation.methods)
     return sorted(set(found))
 
 
@@ -84,6 +131,38 @@ def fill(path: str, **ids: str) -> str:
 def test_the_list_of_open_routes_is_current():
     assert set(routes()) >= OPEN
     assert len(PRIVATE) >= 20
+    assert {address for address, _ in _walk(get_resolver().url_patterns)} >= SCHEMAS
+
+
+def test_the_route_walk_finds_an_api_mounted_later(monkeypatch):
+    extra = NinjaAPI(urls_namespace="extra-test", docs_url=None, openapi_url=None)
+    extra.get("/report")(lambda request: {})
+    urlconf = types.ModuleType("extra_test_urls")
+    matched = NinjaAPI(urls_namespace="matched-test", docs_url=None, openapi_url=None)
+    matched.get("/items/{item_id}")(lambda request, item_id: {})
+    optional = NinjaAPI(urls_namespace="optional-test", docs_url=None, openapi_url=None)
+    optional.get("/report")(lambda request: {})
+    prefixless = NinjaAPI(urls_namespace="prefixless-test", docs_url=None, openapi_url=None)
+    prefixless.get("/report")(lambda request: {})
+    urlconf.urlpatterns = [
+        url_path("api/extra/", extra.urls),
+        re_path(r"^api/matched/", matched.urls),
+        re_path(r"^api(?:/v2)?/optional/", optional.urls),
+        re_path(r"^(?:api/)?prefixless/", prefixless.urls),
+        *get_resolver().url_patterns,
+    ]
+    monkeypatch.setitem(sys.modules, urlconf.__name__, urlconf)
+    with override_settings(ROOT_URLCONF=urlconf.__name__):
+        assert ("GET", "/api/extra/report") in routes()
+        assert ("GET", "/api/matched/items/{item_id}") in routes()
+        assert ("GET", "/api/optional/report") in routes()
+        # Reached at /api/prefixless/report too: an API operation is checked wherever it is.
+        assert ("GET", "/prefixless/report") in routes()
+        urlconf.urlpatterns.insert(0, url_path("api/plain/", lambda request: None))
+        clear_url_caches()
+        with pytest.raises(AssertionError, match="/api/plain/ is not an API operation"):
+            routes()
+    clear_url_caches()
 
 
 @pytest.mark.parametrize(("method", "path"), PRIVATE)
@@ -172,8 +251,8 @@ def test_a_share_link_reaches_one_brief_and_nothing_else(owner):
     writer = Client(enforce_csrf_checks=True)
     seen = writer.get(f"/api/shared/{link['token']}").json()
     assert set(seen) == {
-        "keyword", "country", "status", "target", "can_edit", "can_edit_brief", "label", "data", "draft",
-        "writer_brief", "max_upload_bytes",
+        "keyword", "country", "status", "target", "can_edit", "can_edit_brief", "label", "weights", "data",
+        "draft", "writer_brief", "max_upload_bytes",
     }  # fmt: skip
     for method, path in PRIVATE:
         address = fill(path, brief_id=other["id"])

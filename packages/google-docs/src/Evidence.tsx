@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { blocksFromDoc, type Brief, type Result } from '@openoptimize/scorer'
 import { Check, ExternalLink, Plus } from 'lucide-react'
-import { pct, shortDate, shortDateTime, tierLabel, type ScoredTerm } from './format'
+import { formatWeights, isCustomWeights, pct, shortDate, shortDateTime, tierLabel, type ScoredTerm } from './format'
 import { outlineOf, type Heading } from './outline'
 import type { DraftSnapshot } from './types'
 
@@ -115,7 +115,20 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
 
   return (
     <div className="ev">
-      <div className="ev-title">Score {result.score} of 100</div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="ev-title">Score {result.score} of 100</div>
+        {isCustomWeights(result.weights) && (
+          <span
+            tabIndex={0}
+            className="oo-tag h-[20px]! px-2! text-[11px]!"
+            data-status="low"
+            title={formatWeights(result.weights)}
+            aria-label={`Custom weights: ${formatWeights(result.weights)}`}
+          >
+            Custom weights
+          </span>
+        )}
+      </div>
       <div className="ev-sub">
         Target {target}. {result.score >= target ? 'You are there.' : `${target - result.score} to go.`}
       </div>

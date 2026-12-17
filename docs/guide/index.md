@@ -10,6 +10,8 @@ from what they have in common, and scores your draft out of 100 as you write.
 It is open source (MIT) and self-hosted. You run it on your own computer or
 server, and your briefs and drafts stay there.
 
+![The OpenOptimize editor in dark theme, showing a white writing page with SEO title and meta description fields, brief terms underlined in the draft, and the score and terms panel on the right.](./images/editor-dark.webp)
+
 ## What you get
 
 - **A brief.** The terms the ranking pages use, with a target range for each,

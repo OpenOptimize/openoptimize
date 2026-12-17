@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // Server entry point: JSON on stdin, JSON on stdout. The backend and the brief
 // builder call this so that nothing outside this package ever counts or scores.
 //
