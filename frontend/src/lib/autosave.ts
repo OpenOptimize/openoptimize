@@ -59,9 +59,10 @@ export class Autosave<T = JSONContent> {
   /** Sends this document now, after any save under way, and says whether it was kept. Nothing is retried. */
   saveNow = async (doc: T): Promise<SaveResult> => {
     clearTimeout(this.timer)
+    // Counted before waiting: anything changed from here on is newer than this document.
+    const before = this.changes
     while (this.running) await this.running
     if (this.state === 'conflict') return { ok: false, status: 409 }
-    const before = this.changes
     const result = await this.send(doc)
     if (result.ok) {
       if (this.changes === before) {

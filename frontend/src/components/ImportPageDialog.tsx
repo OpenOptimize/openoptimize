@@ -4,13 +4,15 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 
 export function ImportPageDialog({ onImport }: {
-  onImport: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<void>
+  /** Calls `hold` once the page is read and about to be saved: from then on it cannot be stopped. */
+  onImport: (url: string, onProgress: (text: string) => void, signal: AbortSignal, hold: () => void) => Promise<void>
 }) {
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
+  const [saving, setSaving] = useState(false)
   const running = useRef<AbortController | null>(null)
 
   const submit = async (event: FormEvent) => {
@@ -22,11 +24,15 @@ export function ImportPageDialog({ onImport }: {
     const controller = new AbortController()
     running.current = controller
     try {
-      await onImport(url.trim(), setProgress, controller.signal)
+      await onImport(url.trim(), setProgress, controller.signal, () => {
+        setSaving(true)
+        setProgress('Saving the draft…')
+      })
       if (!controller.signal.aborted) setOpen(false)
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'We couldn’t import that page. Try again.')
     } finally {
+      setSaving(false)
       if (running.current === controller) {
         running.current = null
         setBusy(false)
@@ -34,8 +40,10 @@ export function ImportPageDialog({ onImport }: {
     }
   }
 
-  // Closing stops waiting for an import, so a stuck one never holds the editor.
+  // Closing stops waiting for an import, so a stuck one never holds the editor. Once the page is
+  // being saved it stays open: the draft is held still until the save is settled.
   const changeOpen = (next: boolean) => {
+    if (!next && saving) return
     if (!next && running.current) {
       running.current.abort()
       running.current = null

@@ -129,3 +129,55 @@ it('can be closed while an import is still running, and stops it', async () => {
     vi.unstubAllGlobals()
   }
 })
+
+it('stays open, and keeps the draft and its fields still, while the imported page is saved', async () => {
+  const updated = brief.fetchedAt
+  const sample: BriefFull = {
+    id: 'sample', keyword: brief.keyword, title: '', country: 'AU', language: 'en', device: 'desktop',
+    status: 'ready', progress: '', error: '', target: 70, score: null, words: 0, shared_with: null,
+    created: updated, updated, data: brief, also: [], found: [], pages: [], terms_added: [], max_upload_bytes: 0,
+    draft: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, seo_title: '', description: '', revision: 0, score: null, words: 0, scorer: '', updated },
+    writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 },
+  }
+  const get = vi.spyOn(api, 'get').mockResolvedValue(sample)
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'job', progress: '', error: '', status: 'done', html: '<h1>Imported</h1>' })
+  let finish: () => void = () => {}
+  const save = vi.spyOn(api, 'put').mockImplementation(() => new Promise((ok) => {
+    finish = () => ok({ revision: 1, score: 12, words: 1, scorer: 'test', updated })
+  }))
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  try {
+    const router = createMemoryRouter([{ path: '/briefs/:id', element: <BriefEditor /> }], { initialEntries: ['/briefs/sample'] })
+    await act(async () => root.render(<RouterProvider router={router} />))
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Import from URL')!.click())
+    const dialog = document.querySelector('[role="dialog"]')!
+    const input = dialog.querySelector('input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'https://article.example/')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Saving the draft')
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(host.querySelector<HTMLInputElement>('input[maxlength="300"]')!.disabled).toBe(true)
+    expect(host.querySelector('.tiptap')!.getAttribute('contenteditable')).toBe('false')
+    await act(async () => finish())
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(host.querySelector('.tiptap h1')?.textContent).toBe('Imported')
+    expect(host.querySelector<HTMLInputElement>('input[maxlength="300"]')!.disabled).toBe(false)
+    expect(host.querySelector('.tiptap')!.getAttribute('contenteditable')).toBe('true')
+    expect(save).toHaveBeenCalledTimes(1)
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    get.mockRestore()
+    post.mockRestore()
+    save.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})

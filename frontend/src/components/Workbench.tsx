@@ -182,6 +182,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const [moving, setMoving] = useState(false)
   const [moveError, setMoveError] = useState<string | null>(null)
   const onBriefTable = useCallback((on: boolean) => { setBriefTable(on); if (!on) setMoveError(null) }, [])
+  // While an imported page is saved, nothing else in the draft may change: the screen then shows what was saved.
+  const [importSaving, setImportSaving] = useState(false)
   const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads, onBriefTable })
   const moveTable = async () => {
     if (!editor || !writer || moving) return
@@ -197,22 +199,34 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       setMoveError(result.status === 413 ? 'The writer’s brief would be too long with this table, so it is still in the draft.' : 'The table could not be moved, so it is still in the draft. Try again.')
     }
   }
-  const importPage = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
+  const importPage = async (url: string, onProgress: (text: string) => void, signal: AbortSignal, hold: () => void) => {
     if (!editor || !readImport) return
     const started = current.current.doc
     const next = await readImport(url, onProgress, signal)
     if (signal.aborted || current.current.doc !== started) return
-    const saved = await autosave.saveNow({ ...body(), doc: next })
-    if (!saved.ok) {
-      if (saved.status === 409) throw new Error('This draft was changed somewhere else. Reload to get the latest.')
-      if (saved.status === 413) throw new Error('The draft is too long to save.')
-      throw new Error('We couldn’t save that draft. Try again.')
+    hold()
+    setImportSaving(true)
+    editor.setEditable(false, false)
+    let stale = false
+    try {
+      const sent: DraftBody = { ...body(), doc: next }
+      const saved = await autosave.saveNow(sent)
+      if (!saved.ok) {
+        stale = saved.status === 409
+        if (stale) throw new Error('This draft was changed somewhere else. Reload to get the latest.')
+        if (saved.status === 413) throw new Error('The draft is too long to save.')
+        throw new Error('We couldn’t save that draft. Try again.')
+      }
+      // Nothing could change while it saved, so the draft is now exactly what the server kept.
+      current.current = { doc: sent.doc, meta: { title: sent.seo_title, description: sent.description } }
+      setDoc(sent.doc)
+      setMeta(current.current.meta)
+      editor.commands.setContent(sent.doc, { emitUpdate: false })
+    } finally {
+      setImportSaving(false)
+      // A stale copy is frozen instead, and stays so.
+      if (!stale) editor.setEditable(canEdit, false)
     }
-    // Anything typed while it saved stays on screen and is saved over the import.
-    if (current.current.doc !== started) return
-    current.current.doc = next
-    setDoc(next)
-    editor.commands.setContent(next, { emitUpdate: false })
   }
   const result = useScore(brief, doc, meta)
   const conflict = autosave.state === 'conflict'
@@ -305,7 +319,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
-          <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict} onChange={onMeta} />
+          <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict && !importSaving} onChange={onMeta} />
           {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4"><ImportPageDialog onImport={importPage} /></div>}
           <Draft editor={editor} />
         </div>

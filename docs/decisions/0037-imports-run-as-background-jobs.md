@@ -48,10 +48,13 @@ answer anyone else.
 - The editor stops waiting if a job has not started after a minute, or has
   not finished after three, and says to check that the worker is running.
   These limits count real time, requests included, and a request that never
-  answers is given up at the deadline. The dialog can be closed while an
-  import runs, which stops waiting for it. Anything written in the draft
-  after the import started is kept: the imported page does not replace it,
-  and it is saved over the import if that save was already on its way.
+  answers is given up at whichever deadline applies. The dialog can be
+  closed while the page is being read, which stops waiting for it. Once the
+  page is read and being saved, the dialog stays open and the draft and its
+  SEO fields cannot be changed until the save is settled; the screen then
+  shows exactly what was saved. Nothing can race the save, so no writing is
+  lost to it. A save already on its way first is waited for, and anything
+  changed after the import's save was asked for is saved after it.
 
 ## Consequences
 

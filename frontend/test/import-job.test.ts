@@ -79,6 +79,20 @@ it('gives up on a status request that never answers', async () => {
   }
 })
 
+it('gives up on a status request for a job not yet started at the start limit', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.spyOn(api, 'post').mockResolvedValue(job('queued'))
+    vi.spyOn(api, 'get').mockReturnValue(new Promise<ImportJob>(() => {}))
+    let outcome: string | undefined
+    void runImport('brief', 'https://article.example/', () => {}, noWait).catch((e: Error) => { outcome = e.message })
+    await vi.advanceTimersByTimeAsync(IMPORT_START_LIMIT_MS)
+    expect(outcome).toContain('hasn’t started')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('stops waiting once the import is cancelled', async () => {
   vi.spyOn(api, 'post').mockResolvedValue(job('running'))
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('running'))

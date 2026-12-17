@@ -21,11 +21,12 @@ export class ImportCancelled extends Error {}
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 const TOO_LONG = 'The import is taking too long. Check that the background worker is running, then try again.'
+const NOT_STARTED = 'The import hasn’t started. Check that the background worker is running, then try again.'
 
 /** Give up on a request that has not answered by the deadline, so a stalled one cannot hold the editor. */
-function within<T>(request: Promise<T>, ms: number): Promise<T> {
+function within<T>(request: Promise<T>, ms: number, message = TOO_LONG): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error(TOO_LONG)), Math.max(ms, 0)) })
+  const late = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error(message)), Math.max(ms, 0)) })
   return Promise.race([request, late]).finally(() => clearTimeout(timer))
 }
 
@@ -49,7 +50,7 @@ export async function runImport(
     if (job.status === 'queued') {
       queuedSince ??= now()
       if (now() - queuedSince >= IMPORT_START_LIMIT_MS) {
-        throw new Error('The import hasn’t started. Check that the background worker is running, then try again.')
+        throw new Error(NOT_STARTED)
       }
       onProgress('Waiting to start…')
     } else {
@@ -58,8 +59,12 @@ export async function runImport(
     }
     await wait(IMPORT_POLL_MS)
     if (signal?.aborted) throw new ImportCancelled()
-    const left = IMPORT_TIME_LIMIT_MS - (now() - started)
-    job = await within(api.get<ImportJob>(`/briefs/${briefId}/draft/import/${job.id}`), left)
+    // A job not yet started is given up at the start limit, even while its status request stalls.
+    const left = Math.min(
+      IMPORT_TIME_LIMIT_MS - (now() - started),
+      queuedSince === null ? Infinity : IMPORT_START_LIMIT_MS - (now() - queuedSince),
+    )
+    job = await within(api.get<ImportJob>(`/briefs/${briefId}/draft/import/${job.id}`), left, queuedSince === null ? TOO_LONG : NOT_STARTED)
   }
   if (job.status === 'failed' || !job.html) throw new Error(job.error || 'We couldn’t import that page. Try again.')
   return job.html
