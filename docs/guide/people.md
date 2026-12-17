@@ -105,4 +105,4 @@ Open the account menu at the top right and choose **Account**.
 After five wrong passwords for one email, or twenty from one address, within
 15 minutes, sign-in asks you to wait. A session lasts 30 days.
 
-Next: [How the score works](score.md).
+Next: [API, webhooks and agents](api.md).

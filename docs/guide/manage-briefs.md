@@ -4,8 +4,8 @@ description: Search, filter and sort the briefs list, and rename, duplicate or d
 ---
 
 **Briefs** in the sidebar lists every brief in your workspace, 50 to a page.
-The cards at the top count your briefs, how many are at their target, and the
-average score.
+The cards at the top count your briefs, how many are at their target, how many
+are with a writer and the average score.
 
 ![The Briefs list showing summary cards, status filters, sort controls, search bar and a brief row with its status, word count and score.](./images/briefs-list.webp)
 

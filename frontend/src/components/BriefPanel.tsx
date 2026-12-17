@@ -38,6 +38,9 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
   const off = (brief.off ?? []).map((t) => t.term)
   const outline = useMemo(() => outlineOf(brief), [brief])
 
+  const outlineQuestions = outline.searched.length + outline.asked.length
+  const outlineHeadings = outline.pages.reduce((n, p) => n + p.headings.length, 0)
+
   const change = async (nextOff: string[], nextAdded: string[]) => {
     if (!edit || busy) return
     setBusy(true)
@@ -132,7 +135,9 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
 
           <button onClick={() => setOpen('outline')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
             <span className="font-medium">Outline</span>
-            <span className="min-w-0 truncate text-muted-foreground">{outline.searched.length + outline.asked.length} questions · {outline.kept ? `${outline.pages.reduce((n, p) => n + p.headings.length, 0)} headings` : 'rebuild for headings'}</span>
+            <span className="min-w-0 truncate text-muted-foreground">
+              {outlineQuestions} {outlineQuestions === 1 ? 'question' : 'questions'} · {outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}
+            </span>
             <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">View</span>
           </button>
 
