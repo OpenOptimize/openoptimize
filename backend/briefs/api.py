@@ -387,6 +387,9 @@ def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -
     with transaction.atomic():
         if link is not None:
             _hold(link)
+        # The brief as it is now, locked before the draft (the order a rebuild takes), so the
+        # score is never made against a brief a rebuild has since replaced.
+        brief = Brief.objects.in_workspace(brief.workspace).select_for_update().get(id=brief.id)
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().get(brief=brief)
         if payload.revision != draft.revision:
             raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
@@ -697,6 +700,8 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
         brief.data = leave_out(brief.data, off)
         brief.save(update_fields=["data", "terms_off", "error", "updated"])
     jobs.rescore(brief)
+    # `rescore` stores the score on its own copy of the draft; answer with that one.
+    brief.draft.refresh_from_db()
     return _full(brief)
 
 

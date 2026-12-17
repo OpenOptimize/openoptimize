@@ -136,21 +136,29 @@ def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
 
 
 def rescore(brief: Brief) -> None:
-    """Score the stored draft against the brief as it now is, so lists show a score that matches it."""
-    draft = Draft.objects.in_workspace(brief.workspace).filter(brief=brief).first()
-    if draft is None or not brief.data:
-        return
-    try:
-        result = scorer.score_doc(brief.data, draft.doc, draft.seo_title, draft.description)
-    except scorer.ScorerError:
-        # The old score was made against the brief as it was, perhaps with other weights.
-        # No score is better than one that does not match; the next save scores it again.
-        Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(score=None, scorer="")
-        return
-    # Only the score fields: the draft itself may have been saved since it was read.
-    Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(
-        score=result["score"], words=result["words"], scorer=result["scorer"]
-    )
+    """Score the stored draft against the brief as it now is, so lists show a score that matches it.
+
+    Locks the brief and then its draft, the order a draft save takes, and scores the rows as
+    they are under the locks. A save cannot then land a score made against another version of
+    the brief, and the score always belongs to the draft revision it is stored on.
+    """
+    with transaction.atomic():
+        current = Brief.objects.in_workspace(brief.workspace).select_for_update().filter(id=brief.id).first()
+        if current is None or not current.data:
+            return
+        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=current).first()
+        if draft is None:
+            return
+        try:
+            result = scorer.score_doc(current.data, draft.doc, draft.seo_title, draft.description)
+        except scorer.ScorerError:
+            # The old score was made against the brief as it was, perhaps with other weights.
+            # No score is better than one that does not match; the next save scores it again.
+            draft.score, draft.scorer = None, ""
+        else:
+            draft.score, draft.words, draft.scorer = result["score"], result["words"], result["scorer"]
+        # Only the score fields, so the draft's last-changed time stays the writer's.
+        draft.save(update_fields=["score", "words", "scorer"])
 
 
 def kind_for(brief: Brief) -> str:
@@ -220,6 +228,8 @@ def build_brief(job: Job) -> None:
         return
     # One transaction, so nobody reads the new brief beside the old brief's score.
     with transaction.atomic():
+        # Brief first, then draft (in `rescore`): the same order as a draft save.
+        Brief.objects.in_workspace(job.workspace).select_for_update().filter(id=brief.id).first()
         Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
             status=Brief.Status.READY,
             data=data,
@@ -228,7 +238,6 @@ def build_brief(job: Job) -> None:
             updated=timezone.now(),
         )
         if brief.data:
-            brief.data = data
             rescore(brief)
 
 

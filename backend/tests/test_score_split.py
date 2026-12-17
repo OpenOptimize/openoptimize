@@ -1,11 +1,17 @@
 """Workspace score split: permissions, validation, isolation, snapshotting and API responses."""
 
+import threading
+import time
+
 import pytest
 from django.core.management import call_command
+from django.db import connection
 from django.test import Client
 
 from accounts.models import Membership, Organisation, User, Workspace
+from briefs import api as briefs_api
 from briefs import sample
+from briefs.models import Brief, Draft
 from engine import build as build_mod
 from engine import scorer
 from engine.fetch import Fetched
@@ -300,3 +306,100 @@ def test_failed_rescore_after_rebuild_shows_no_score(owner, offline_builder, mon
     resaved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 1})
     assert resaved.status_code == 200, resaved.content
     assert resaved.json()["score"] is not None and resaved.json()["weights"] == coverage_only
+
+
+COVERAGE_ONLY = {"coverage": 100, "usage": 0, "structure": 0}
+SHORT_DOC = {
+    "type": "doc",
+    "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Flour."}]}],
+}
+
+
+def _brief_with_draft_then_coverage_only(owner: Client) -> str:
+    """A ready brief with a scored draft, built at 65/10/25, in a workspace now on coverage only."""
+    brief_id = _make_ready_brief(owner)
+    saved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0})
+    assert saved.status_code == 200 and saved.json()["score"] is not None
+    assert send(owner, "put", "/api/settings", {"score_split": COVERAGE_ONLY}).status_code == 200
+    return brief_id
+
+
+def _rebuild(owner: Client, brief_id: str) -> None:
+    queued = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": ["rye flour"]})
+    assert queued.status_code == 200 and queued.json()["status"] == "queued"
+    call_command("runworker", "--once")
+
+
+def test_save_that_read_the_brief_before_a_rebuild_scores_against_the_rebuilt_brief(owner, offline_builder):
+    brief_id = _brief_with_draft_then_coverage_only(owner)
+    # A save that loaded the brief, then waited while the rebuild published.
+    stale = Brief.objects.select_related("workspace").get(id=brief_id)
+    _rebuild(owner, brief_id)
+
+    rebuilt = Brief.objects.get(id=brief_id)
+    assert rebuilt.data["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    saved = briefs_api._save_draft(stale, briefs_api.DraftIn(doc=DOC, revision=1))
+    expected = scorer.score_doc(rebuilt.data, DOC, rebuilt.draft.seo_title, rebuilt.draft.description)
+    assert saved["score"] == expected["score"]
+    assert saved["weights"] == rebuilt.data["weights"]
+    draft = Draft.objects.get(brief_id=brief_id)
+    assert (draft.score, draft.revision) == (expected["score"], 2)
+
+
+def test_save_during_a_rebuild_waits_and_the_score_matches_the_saved_revision(
+    owner, offline_builder, monkeypatch
+):
+    brief_id = _brief_with_draft_then_coverage_only(owner)
+    real = scorer.score_doc
+    calls: list[str] = []
+    answers: dict[str, object] = {}
+
+    def save_in_another_request() -> None:
+        try:
+            answers["save"] = send(
+                owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": SHORT_DOC, "revision": 1}
+            )
+        finally:
+            connection.close()
+
+    saver = threading.Thread(target=save_in_another_request)
+
+    def score_doc(*args, **kwargs):
+        calls.append("score")
+        if len(calls) == 1:
+            # The rebuild is rescoring revision 1 and holds the brief. A save starts now.
+            saver.start()
+            time.sleep(0.5)
+            answers["waited"] = saver.is_alive()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(scorer, "score_doc", score_doc)
+    _rebuild(owner, brief_id)
+    saver.join(timeout=30)
+
+    assert answers["waited"] is True, "the save went ahead while the rebuild held the brief"
+    saved = answers["save"]
+    assert saved.status_code == 200, saved.content
+    brief = Brief.objects.get(id=brief_id)
+    draft = Draft.objects.get(brief_id=brief_id)
+    expected = real(brief.data, SHORT_DOC, draft.seo_title, draft.description)
+    assert draft.revision == 2 and draft.doc == SHORT_DOC
+    assert (draft.score, draft.words) == (expected["score"], expected["words"])
+    assert saved.json()["score"] == expected["score"]
+    assert saved.json()["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+
+
+def test_leaving_a_term_out_answers_with_no_score_when_the_rescore_fails(owner, offline_builder, monkeypatch):
+    brief_id = _make_ready_brief(owner)
+    assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0}).status_code == 200
+    term = owner.get(f"/api/briefs/{brief_id}").json()["data"]["terms"][0]["id"]
+
+    def times_out(*args, **kwargs):
+        raise scorer.ScorerError("timed out")
+
+    monkeypatch.setattr(scorer, "score_doc", times_out)
+    left_out = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [term], "added": []})
+    assert left_out.status_code == 200, left_out.content
+    assert left_out.json()["score"] is None
+    assert left_out.json()["draft"]["score"] is None
+    assert owner.get(f"/api/briefs/{brief_id}").json()["score"] is None
