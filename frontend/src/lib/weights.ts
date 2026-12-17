@@ -94,10 +94,9 @@ export function matchingPreset(s: ScoreSplit): ScorePreset | null {
   return SCORE_PRESETS.find((p) => sameSplit(p.split, s)) ?? null
 }
 
-export function formatSplit(w: Weights | ScoreSplit): string {
-  const s = w.coverage <= 1 && w.usage <= 1 && w.structure <= 1 && w.coverage + w.usage + w.structure <= 1.01
-    ? splitFromWeights(w)
-    : w
+// Always fractions: guessing from the total misread a split that adds to more than 100 while it is edited.
+export function formatSplit(w: Weights): string {
+  const s = splitFromWeights(w)
   return `Coverage ${s.coverage}%, usage ${s.usage}%, structure ${s.structure}%`
 }
 
