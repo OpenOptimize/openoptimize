@@ -36,6 +36,20 @@ def get(kind: str, key: str, *, max_age: float | None = None) -> Any | None:
     return entry["value"]
 
 
+# A write takes moments, so a temporary file this old was left by a crash.
+ABANDONED_AGE = 24 * 60 * 60
+
+
+def _prune_abandoned(folder: Path) -> None:
+    cutoff = time.time() - ABANDONED_AGE
+    for entry in folder.glob("*.tmp"):
+        try:
+            if entry.stat().st_mtime <= cutoff:
+                entry.unlink(missing_ok=True)
+        except FileNotFoundError:
+            continue
+
+
 def put(kind: str, key: str, value: Any, *, max_age: float | None = None) -> None:
     path = _path(kind, key)
     # A worker and a web request can write the same entry at the same time.
@@ -47,6 +61,7 @@ def put(kind: str, key: str, value: Any, *, max_age: float | None = None) -> Non
             json.dump({"key": key, "saved": saved, "value": value}, file)
         if max_age is None:
             tmp.replace(path)
+            _prune_abandoned(path.parent)
         else:
             from fcntl import LOCK_EX, flock
 

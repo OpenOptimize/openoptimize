@@ -563,3 +563,78 @@ def test_import_records_estimated_spend_when_the_fallback_response_exceeds_the_c
     replies["/v2/scrape"] = httpx.Response(200, stream=httpx.ByteStream(b"x" * 66_000))
     assert fetch.fetch(ORIGINAL, for_import=True).html is None
     assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
+
+
+def test_import_does_not_pay_again_for_a_page_the_builder_paid_for(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    monkeypatch.setattr(fetch, "MAX_BYTES", 64)
+    cache.put("page", ORIGINAL, {"html": PAGE, "via": "firecrawl", "error": None, "final_url": ORIGINAL})
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    assert fetch.fetch(ORIGINAL, for_import=True).html is None
+    assert [request.url.path for request in requests] == ["/old"]
+    assert "firecrawl" not in cache.spend_total()
+
+
+def test_import_uses_a_paid_page_the_builder_rejected_without_paying_again(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(
+        200, json={"success": True, "data": {"rawHtml": PAGE, "metadata": {"url": DESTINATION}}}
+    )
+    built = fetch.fetch(ORIGINAL, usable=lambda content, _: len(content) > len(PAGE))
+    assert built.html is None
+    assert cache.get("page", ORIGINAL)["fallback_html"] == PAGE
+    imported = fetch.fetch(ORIGINAL, for_import=True)
+    assert (imported.html, imported.via, imported.final_url) == (PAGE, "firecrawl", DESTINATION)
+    assert [request.url.path for request in requests] == ["/old", "/v2/scrape"]
+    assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
+
+
+def test_builder_page_fetch_client_honours_the_environment(web, monkeypatch):
+    _, _, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = replies["/other"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    options = []
+    mock_client = fetch.httpx.AsyncClient
+
+    def client(**kwargs):
+        options.append(kwargs)
+        return mock_client(**kwargs)
+
+    monkeypatch.setattr(fetch.httpx, "AsyncClient", client)
+    assert fetch.fetch(ORIGINAL).via == "firecrawl"
+    assert fetch.fetch("https://article.example/other", for_import=True).via == "firecrawl"
+    builder_service, import_service = options[1], options[3]
+    assert builder_service["trust_env"] is True
+    assert import_service["trust_env"] is False
+
+
+@pytest.mark.parametrize("for_import", [False, True])
+@pytest.mark.parametrize("body", [b'{"success": true, "data": null}', b"<html>Bad gateway</html>", b"[]"])
+def test_unreadable_fallback_reply_records_estimated_spend(web, monkeypatch, for_import, body):
+    _, _, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, stream=httpx.ByteStream(body))
+    assert fetch.fetch(ORIGINAL, for_import=for_import).html is None
+    assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
+
+
+def test_builder_cache_writes_prune_abandoned_temporary_files(monkeypatch):
+    now = cache.time.time()
+    monkeypatch.setattr(cache.time, "time", lambda: now)
+    cache.put("page", ORIGINAL, {"html": PAGE})
+    folder = cache.cache_dir() / "page"
+    old = folder / "crashed.tmp"
+    recent = folder / "writing.tmp"
+    for path, age in ((old, cache.ABANDONED_AGE + 1), (recent, 60)):
+        path.touch()
+        os.utime(path, (now - age, now - age))
+    cache.put("page", "https://article.example/next", {"html": PAGE})
+    assert not old.exists()
+    assert recent.exists()
+    assert cache.get("page", ORIGINAL) == {"html": PAGE}

@@ -16,14 +16,19 @@ recreate nested lists, links or tables.
   usual revision-checked save runs the scorer and stores the draft.
 - Use the on-disk cache and Trafilatura's rich main-content extraction,
   keeping repeated passages as part of the draft. Imports reuse readable
-  HTML already in the brief builder's cache. The separate import cache
-  keeps successful direct reads and raw results paid for through the
-  page-fetch service for 24 hours, even if the latter fail import checks.
-  Each import cache write removes expired entries and abandoned temporary
-  files older than 24 hours. An unreadable cached fallback still allows a
-  fresh direct read and prevents another paid request until it expires.
-  Cache the final URL so relative links and images resolve against the
-  page that supplied the content. Pictures stay at their original addresses.
+  HTML already in the brief builder's cache. A page the builder paid the
+  page-fetch service for, including one it rejected and keeps for this
+  reason, counts as a paid fallback: an import never pays for it again.
+  The separate import cache keeps successful direct reads and raw results
+  paid for through the page-fetch service for 24 hours, even if the latter
+  fail import checks. Each import cache write removes expired entries and
+  abandoned temporary files older than 24 hours; each builder cache write
+  removes abandoned temporary files of that age. An unreadable cached
+  fallback still allows a fresh direct read and prevents another paid
+  request until it expires. A reply from the service that does not say what
+  it cost is recorded as one estimated credit. Cache the final URL so
+  relative links and images resolve against the page that supplied the
+  content. Pictures stay at their original addresses.
 - Imports allow ports 80 and 443. They have an eight-second deadline for
   direct I/O and a twelve-second deadline for fallback I/O, including DNS,
   redirects, headers and the body. Direct requests connect to checked public

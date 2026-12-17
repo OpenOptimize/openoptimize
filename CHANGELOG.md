@@ -12,6 +12,15 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
+## Unreleased
+
+### Writing
+
+- Importing a page the brief builder already paid the page-fetch service for
+  no longer pays for it again, even when the builder couldn't use it. A reply
+  from the service that can't be read is now counted in the spend tally, and
+  temporary files a crash leaves in the cache are cleared after a day.
+
 ## 1.1.0
 
 Builder 0.7.1, scorer 0.4.0. This release fixes security advisory

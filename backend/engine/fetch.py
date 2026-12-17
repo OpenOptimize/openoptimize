@@ -214,6 +214,19 @@ async def _direct(url: str, *, for_import: bool = False) -> tuple[str, str]:
         raise httpx.HTTPError("Too many redirects")
 
 
+def _scrape_reply(body: bytes | bytearray, url: str) -> dict:
+    """Read a 200 reply from the page-fetch service. One that does not say what
+    it cost may still have cost a credit, so record an estimate before failing."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not isinstance(data.get("data"), dict):
+        cache.record_spend("firecrawl", FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)")
+        raise httpx.HTTPError("Unreadable reply from the page-fetch service")
+    return data
+
+
 async def _firecrawl(url: str, *, deadline: float | None) -> tuple[str, str]:
     key = os.environ.get("FIRECRAWL_API_KEY")
     if not key:
@@ -240,7 +253,7 @@ async def _firecrawl(url: str, *, deadline: float | None) -> tuple[str, str]:
                 if response.status_code != 200:
                     raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
                 # JSON can escape each byte of HTML as six characters.
-                data = json.loads(await _body(response, 6 * MAX_BYTES + 65_536, identity_only=True))
+                data = _scrape_reply(await _body(response, 6 * MAX_BYTES + 65_536, identity_only=True), url)
             except _PageTooLarge:
                 # A successful response may already have cost a credit. Its metadata is unavailable.
                 cache.record_spend("firecrawl", FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)")
@@ -249,8 +262,10 @@ async def _firecrawl(url: str, *, deadline: float | None) -> tuple[str, str]:
                 await response.aclose()
         else:
             response = await client.post(endpoint, headers=headers, json=payload)
-            data = response.json()
-    if response.status_code != 200 or not data.get("success"):
+            if response.status_code != 200:
+                raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
+            data = _scrape_reply(response.content, url)
+    if not data.get("success"):
         raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
     page = data["data"]
     metadata = page.get("metadata") or {}
@@ -286,6 +301,9 @@ async def _cached_import(url: str, usable: Callable[[str, str], bool]) -> tuple[
     from_builder = hit is None
     if from_builder:
         hit = cache.get("page", url)
+        if hit is not None and not hit["html"] and hit.get("fallback_html") is not None:
+            # The builder paid for this page and then rejected it.
+            hit = {"html": hit["fallback_html"], "via": "firecrawl", "final_url": hit.get("fallback_url")}
     if hit is None or (from_builder and not hit["html"]):
         return None, False
     final_url = hit.get("final_url") or url
@@ -302,10 +320,11 @@ async def _cached_import(url: str, usable: Callable[[str, str], bool]) -> tuple[
     capped = from_builder or hit["via"] == "firecrawl"
     if html and (not capped or len(html.encode("utf-8")) <= MAX_BYTES) and usable(html, final_url):
         return Fetched(url, html, hit["via"], None, cached=True, final_url=final_url), False
-    if from_builder:
-        return None, False
+    # A page already paid for, by the builder or an import, is not paid for again.
     if hit["via"] == "firecrawl":
         return None, True
+    if from_builder:
+        return None, False
     return Fetched(url, None, "none", "Too little readable text", cached=True), False
 
 
@@ -323,6 +342,7 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
             )
     html, via, error = None, "none", None
     final_url = url
+    paid: tuple[str, str] | None = None
     try:
         if not for_import:
             await _resolve(url, False)
@@ -345,6 +365,7 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
         try:
             async with asyncio.timeout(IMPORT_FALLBACK_TIMEOUT if for_import else None) as budget:
                 candidate, destination = await _firecrawl(url, deadline=budget.when())
+                paid = candidate, destination
                 if for_import:
                     # Keep the paid result even if the destination or content fails import checks.
                     _save_import(url, candidate, "firecrawl", destination)
@@ -362,7 +383,11 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
                 error = f"{error}; {e}" if error else str(e)
     via = via if html else "none"
     if not for_import:
-        cache.put("page", url, {"html": html, "via": via, "error": error, "final_url": final_url})
+        entry: dict[str, str | None] = {"html": html, "via": via, "error": error, "final_url": final_url}
+        if html is None and paid is not None:
+            # Keep a paid page the builder rejected, so an import can use it without paying again.
+            entry["fallback_html"], entry["fallback_url"] = paid
+        cache.put("page", url, entry)
     elif html and via == "direct":
         _save_import(url, html, via, final_url)
     return Fetched(url, html, via, error, final_url=final_url)
