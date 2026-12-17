@@ -122,7 +122,8 @@ calls. The tests never need keys either.
 maintainer pushes a tag of the form `scorer-v` followed by the scorer version,
 for example `scorer-v0.4.0`. The tag must match `SCORER_VERSION` in
 `packages/scorer/src/score.ts` and the `version` field in
-`packages/scorer/package.json`. A GitHub Actions workflow builds the package,
+`packages/scorer/package.json`. An app release leaves that version alone: it
+changes only when the score does. A GitHub Actions workflow builds the package,
 runs `npm publish --provenance`, and needs an `NPM_TOKEN` repository secret.
 Nothing is published from a pull request; those runs only execute
 `npm publish --dry-run`.
