@@ -24,15 +24,15 @@ export function SharedLinks() {
       {error && <div className="mx-6 mb-3 max-sm:mx-4"><Notice tone="over">{error.message}</Notice></div>}
       {/* Keep column widths readable and scroll sideways on narrow windows, matching the briefs list. */}
       <div tabIndex={0} role="region" aria-label="Shared links" className="min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <div className="min-w-[920px]">
+        <div className="min-w-[1052px]">
           <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-            <span className="flex-1">Brief</span><span className="w-[150px] flex-none">Shared with</span><span className="w-[90px] flex-none">Access</span><span className="w-[120px] flex-none">Last opened</span><span className="w-[110px] flex-none">Created</span><span className="w-[92px] flex-none">State</span><span className="w-[170px] flex-none" />
+            <span className="min-w-[200px] flex-1">Brief</span><span className="w-[150px] flex-none">Shared with</span><span className="w-[90px] flex-none">Access</span><span className="w-[120px] flex-none">Last opened</span><span className="w-[110px] flex-none">Created</span><span className="w-[92px] flex-none">State</span><span className="w-[170px] flex-none" />
           </div>
           {rows.map((l) => {
             const ended = Boolean(l.revoked)
             return (
               <div key={l.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
-                <Link to={`/briefs/${l.brief_id}`} className={`min-w-0 flex-1 truncate font-medium hover:underline ${ended ? 'text-muted-foreground' : ''}`}>{l.keyword}</Link>
+                <Link to={`/briefs/${l.brief_id}`} className={`min-w-[200px] flex-1 truncate font-medium hover:underline ${ended ? 'text-muted-foreground' : ''}`}>{l.keyword}</Link>
                 <span className="flex w-[150px] flex-none items-center gap-2"><span className="grid size-5 flex-none place-items-center rounded-full bg-accent text-[9.5px] font-semibold">{(l.label || '?')[0]!.toUpperCase()}</span><span className="truncate">{l.label || 'Unnamed link'}</span></span>
                 <span className="w-[90px] flex-none text-muted-foreground" title={l.can_edit_brief ? 'Can write the draft and change the writer’s brief' : undefined}>{l.can_edit ? (l.can_edit_brief ? 'Write + brief' : 'Can write') : 'View only'}</span>
                 <span className="w-[120px] flex-none text-muted-foreground">{l.last_used ? ago(l.last_used) : 'Not yet'}</span>
