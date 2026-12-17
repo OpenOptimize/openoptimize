@@ -25,6 +25,8 @@ server, and your briefs and drafts stay there.
   [Share a draft](share.md).
 - **A team on one install.** Invite colleagues as owners or members. See
   [People and accounts](people.md).
+- **An API and webhooks.** Create briefs and score drafts from scripts and AI
+  agents. See [API, webhooks and agents](api.md).
 
 ## Who it is for
 

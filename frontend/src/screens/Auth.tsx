@@ -9,10 +9,10 @@ import { useTitle } from '@/lib/page'
 export function Frame({ title, sub, children }: { title: string; sub: string; children: ReactNode }) {
   useTitle(title)
   return (
-    <main className="grid h-full place-items-center overflow-y-auto p-6 text-[13.5px]">
+    <main className="grid h-full place-items-center overflow-y-auto p-6 text-[13.5px] max-sm:p-4">
       <div className="w-full max-w-[400px]">
         <div className="mb-6 flex justify-center"><Logo size={26} /></div>
-        <div className="card p-7">
+        <div className="card p-7 max-sm:p-5">
           <h1 className="text-[20px] font-bold tracking-[-0.02em]">{title}</h1>
           <p className="mt-1 text-muted-foreground">{sub}</p>
           {children}

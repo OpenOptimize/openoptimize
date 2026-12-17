@@ -1,0 +1,204 @@
+// A small client for the OpenOptimize public API (/api/v1). It holds the token
+// and puts it in the Authorization header; nothing here ever prints it.
+
+import type { Block } from './markdown.ts'
+
+export type Config = { baseUrl: string; token: string }
+
+export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed'
+
+export type BriefSummary = {
+  id: string
+  keyword: string
+  title: string
+  country: string
+  language: string
+  device: string
+  status: BriefStatus
+  progress: string
+  error: string
+  target: number | null
+  score: number | null
+  words: number
+  created: string
+  updated: string
+}
+
+export type TermOut = {
+  id: string
+  term: string
+  variants: string[]
+  tier: string
+  weight: number
+  min: number
+  max: number
+}
+
+export type Brief = BriefSummary & {
+  also: string[]
+  pages: string[]
+  found: { url: string; title?: string; [key: string]: unknown }[]
+  terms: TermOut[]
+  questions: string[]
+  words_guide: { min: number; max: number; median: number } | null
+  data: Record<string, unknown> | null
+}
+
+export type BriefList = { items: BriefSummary[]; total: number; page: number; page_size: number }
+
+export type ScoreTerm = { id: string; term: string; count: number; status: string; min: number; max: number }
+export type ScoreCheck = { id: string; label: string; fix: string; pass: boolean; gain: number }
+export type ScoreAction = { id: string; text: string; detail: string; gain: number; termId?: string }
+
+export type ScoreOut = {
+  brief_id: string
+  score: number
+  scorer: string
+  words: number
+  coverage: number
+  usage: number
+  structure: number
+  terms: ScoreTerm[]
+  checks: ScoreCheck[]
+  actions: ScoreAction[]
+}
+
+export type CreateBriefInput = {
+  keyword: string
+  country?: string
+  language?: string
+  device?: string
+  also?: string[]
+  choose_pages?: boolean
+}
+
+export type ScoreInput = { doc?: unknown; blocks?: Block[]; seo_title?: string; description?: string }
+
+export type ListBriefsInput = { q?: string; state?: string; page?: number; page_size?: number }
+
+/** The API answered with an error. `detail` is the server's own plain message. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly detail: string
+  constructor(status: number, detail: string) {
+    super(`${detail} (HTTP ${status})`)
+    this.name = 'ApiError'
+    this.status = status
+    this.detail = detail
+  }
+}
+
+export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
+
+/**
+ * Reads OPENOPTIMIZE_URL and OPENOPTIMIZE_TOKEN. Returns the problems instead
+ * of throwing so the entry point can print them and exit.
+ */
+export function readConfig(env: Record<string, string | undefined>): Config | { problems: string[] } {
+  const problems: string[] = []
+  const url = env.OPENOPTIMIZE_URL?.trim() ?? ''
+  const token = env.OPENOPTIMIZE_TOKEN?.trim() ?? ''
+  if (!url) problems.push('Set OPENOPTIMIZE_URL to your OpenOptimize address, for example http://localhost:8000.')
+  let baseUrl = ''
+  if (url) {
+    try {
+      baseUrl = checkedBaseUrl(url)
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
+      problems.push(error.message)
+    }
+  }
+  if (!token) problems.push('Set OPENOPTIMIZE_TOKEN to an API token (it starts with oo_). A workspace owner can make one under API and webhooks.')
+  if (problems.length) return { problems }
+  return { baseUrl, token }
+}
+
+/** People paste the address with a trailing slash or with /api on the end; both mean the same site. */
+export function normaliseBaseUrl(url: string): string {
+  return url.replace(/\/+$/, '').replace(/\/api(\/v1)?$/, '')
+}
+
+function checkedBaseUrl(value: string): string {
+  const url = URL.parse(value)
+  if (!url || url.username || url.password || url.search || url.hash) {
+    throw new Error('Set OPENOPTIMIZE_URL to a full OpenOptimize address.')
+  }
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+    throw new Error('OPENOPTIMIZE_URL must use HTTPS, except on localhost.')
+  }
+  return normaliseBaseUrl(url.href)
+}
+
+export class OpenOptimizeApi {
+  readonly #baseUrl: string
+  readonly #token: string
+  readonly #fetch: Fetch
+
+  constructor(config: Config, fetchImpl: Fetch = fetch) {
+    this.#baseUrl = checkedBaseUrl(config.baseUrl)
+    this.#token = config.token
+    this.#fetch = fetchImpl
+  }
+
+  listBriefs(input: ListBriefsInput = {}): Promise<BriefList> {
+    const params = new URLSearchParams()
+    if (input.q) params.set('q', input.q)
+    if (input.state) params.set('state', input.state)
+    if (input.page !== undefined) params.set('page', String(input.page))
+    if (input.page_size !== undefined) params.set('page_size', String(input.page_size))
+    const query = params.toString()
+    return this.#request('GET', `/briefs${query ? `?${query}` : ''}`)
+  }
+
+  getBrief(id: string): Promise<Brief> {
+    return this.#request('GET', `/briefs/${encodeURIComponent(id)}`)
+  }
+
+  createBrief(input: CreateBriefInput): Promise<Brief> {
+    return this.#request('POST', '/briefs', input)
+  }
+
+  choosePages(id: string, urls: string[]): Promise<Brief> {
+    return this.#request('POST', `/briefs/${encodeURIComponent(id)}/pages`, { urls })
+  }
+
+  score(id: string, input: ScoreInput): Promise<ScoreOut> {
+    return this.#request('POST', `/briefs/${encodeURIComponent(id)}/score`, input)
+  }
+
+  async #request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+    const headers: Record<string, string> = { Accept: 'application/json', Authorization: `Bearer ${this.#token}` }
+    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    let res: Response
+    try {
+      res = await this.#fetch(`${this.#baseUrl}/api/v1${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        redirect: 'error',
+      })
+    } catch (err) {
+      // The cause can carry request details; the message alone is enough to act on.
+      const why = err instanceof Error ? err.message : String(err)
+      throw new Error(`Could not reach OpenOptimize at ${this.#baseUrl}: ${why}`)
+    }
+    const text = await res.text()
+    let parsed: unknown = null
+    if (text) {
+      try {
+        parsed = JSON.parse(text)
+      } catch {
+        parsed = null
+      }
+    }
+    if (!res.ok) {
+      const detail =
+        parsed && typeof parsed === 'object' && 'detail' in parsed && typeof parsed.detail === 'string'
+          ? parsed.detail
+          : res.statusText || 'The request failed.'
+      throw new ApiError(res.status, detail)
+    }
+    return parsed as T
+  }
+}

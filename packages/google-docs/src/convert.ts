@@ -1,6 +1,6 @@
 import type { DocElement, DocRun, DocSnapshot, TiptapMark, TiptapNode } from './types'
 
-function safeLink(href: string): boolean {
+export function safeLink(href: string): boolean {
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/[\u0000-\u0020]/g, ''))
   return !scheme || ['http', 'https', 'mailto', 'tel'].includes(scheme[1]!.toLowerCase())
 }
@@ -163,7 +163,22 @@ export function snapshotToDoc(
 export function snapshotFingerprint(snapshot: DocSnapshot): string {
   return JSON.stringify({
     docId: snapshot.docId,
+    articleTab: snapshot.articleTab ?? null,
     elements: snapshot.elements,
     imageCount: snapshot.imageCount,
   })
+}
+
+const EMPTY_BLOCKS = new Set(['doc', 'paragraph', 'heading', 'hardBreak'])
+
+/**
+ * Whether a saved draft has anything a writer would lose if it were replaced. Blank paragraphs and
+ * headings are nothing; any other structure, such as a table or list with empty cells, is a
+ * template someone made, so it counts even with no text in it.
+ */
+export function draftHasContent(node: TiptapNode | null | undefined): boolean {
+  if (!node) return false
+  if (node.type === 'text') return Boolean(node.text?.trim())
+  if (!EMPTY_BLOCKS.has(node.type)) return true
+  return node.content?.some(draftHasContent) ?? false
 }

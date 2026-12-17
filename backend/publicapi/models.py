@@ -1,0 +1,102 @@
+"""Access tokens and webhooks for the public API. See docs/decisions/0033.
+
+Every row belongs to one workspace, and a token or a webhook never reaches past it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+
+from django.conf import settings
+from django.db import models
+
+from accounts.models import Workspace
+from briefs.models import WorkspaceOwned
+
+TOKEN_START = "oo_"
+SECRET_START = "whsec_"
+
+EVENTS = ("brief.ready", "brief.failed", "brief.choosing")
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class ApiToken(WorkspaceOwned):
+    """A key for scripts and agents. Only its hash is kept, so a copy of the database opens nothing."""
+
+    name = models.CharField(max_length=120)
+    # The first few characters, kept readable so people can tell their tokens apart.
+    prefix = models.CharField(max_length=12)
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+    last_used = models.DateTimeField(null=True, blank=True)
+    revoked = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created"]
+
+    @classmethod
+    def issue(cls, workspace: Workspace, name: str, user=None) -> tuple[ApiToken, str]:
+        """Make a token. The secret is returned this once and never stored."""
+        secret = TOKEN_START + secrets.token_urlsafe(32)
+        row = cls.objects.create(
+            workspace=workspace,
+            name=name,
+            prefix=secret[: len(TOKEN_START) + 6],
+            token_hash=hash_token(secret),
+            created_by=user,
+        )
+        return row, secret
+
+
+class Webhook(WorkspaceOwned):
+    url = models.URLField(max_length=500)
+    events = models.JSONField(default=list)
+    # Kept as written: every delivery is signed with it, so it cannot be a one-way hash.
+    secret = models.CharField(max_length=80)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+    # Turned off. The row stays so its delivery log can still be read.
+    revoked = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created"]
+
+    @staticmethod
+    def new_secret() -> str:
+        return SECRET_START + secrets.token_urlsafe(32)
+
+
+class WebhookDelivery(WorkspaceOwned):
+    """One event for one webhook, and how sending it went. The body is fixed when it is made."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        DELIVERED = "delivered"
+        FAILED = "failed"
+
+    webhook = models.ForeignKey(Webhook, on_delete=models.CASCADE, related_name="deliveries")
+    event = models.CharField(max_length=40)
+    # Not a foreign key: the log outlives a brief that is deleted.
+    brief_id = models.UUIDField(null=True, blank=True)
+    payload = models.JSONField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    history = models.JSONField(default=list)
+    response_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    error = models.CharField(max_length=300, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+    last_attempt = models.DateTimeField(null=True, blank=True)
+    next_attempt = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created"]
+        indexes = [models.Index(fields=["workspace", "webhook", "-created"])]

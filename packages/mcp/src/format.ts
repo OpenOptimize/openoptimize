@@ -1,0 +1,124 @@
+// Turns API answers into what an agent reads: short text plus a compact object.
+// The brief's raw `data` is left out on purpose; it is large and the agent
+// needs the targets, not the evidence behind them.
+
+import type { Brief, BriefList, BriefSummary, ScoreOut } from './api.ts'
+
+const TIERS = ['essential', 'important', 'nice', 'longtail']
+
+const market = (b: BriefSummary) => `${b.country}/${b.language}/${b.device}`
+
+const range = (min: number, max: number) => (min === max ? `${min}` : `${min}–${max}`)
+
+const percent = (part: number) => `${Math.round(part * 100)}%`
+
+export function briefLine(b: BriefSummary): string {
+  const score = b.score === null ? '' : `, score ${b.score}`
+  const note = b.status === 'failed' && b.error ? ` (${b.error})` : ''
+  return `- ${b.keyword} [${b.id}]: ${b.status}${note}, ${market(b)}${score}`
+}
+
+export function formatBriefList(list: BriefList): string {
+  if (list.items.length === 0) return list.total === 0 ? 'No briefs found.' : `No briefs on page ${list.page}.`
+  const pages = Math.max(1, Math.ceil(list.total / list.page_size))
+  return [`${list.total} brief${list.total === 1 ? '' : 's'}, page ${list.page} of ${pages}:`, ...list.items.map(briefLine)].join('\n')
+}
+
+export type BriefDigest = {
+  id: string
+  keyword: string
+  title: string
+  status: BriefSummary['status']
+  progress: string
+  error: string
+  country: string
+  language: string
+  device: string
+  score: number | null
+  also: string[]
+  pages: string[]
+  found: { url: string; title: string }[]
+  words_guide: Brief['words_guide']
+  terms: { id: string; term: string; tier: string; weight: number; min: number; max: number }[]
+  questions: string[]
+}
+
+export function digestBrief(b: Brief): BriefDigest {
+  return {
+    id: b.id,
+    keyword: b.keyword,
+    title: b.title,
+    status: b.status,
+    progress: b.progress,
+    error: b.error,
+    country: b.country,
+    language: b.language,
+    device: b.device,
+    score: b.score,
+    also: b.also ?? [],
+    pages: b.pages ?? [],
+    found: (b.found ?? []).map((f) => ({ url: f.url, title: typeof f.title === 'string' ? f.title : '' })),
+    words_guide: b.words_guide ?? null,
+    terms: (b.terms ?? []).map((t) => ({ id: t.id, term: t.term, tier: t.tier, weight: t.weight, min: t.min, max: t.max })),
+    questions: b.questions ?? [],
+  }
+}
+
+export function formatBrief(d: BriefDigest): string {
+  const out = [`Brief ${d.id}: "${d.keyword}" (${d.country}/${d.language}/${d.device})`, `Status: ${d.status}${d.progress && d.status !== 'ready' ? ` (${d.progress})` : ''}`]
+  if (d.error) out.push(`Error: ${d.error}`)
+  if (d.also.length) out.push(`Also covers: ${d.also.join(', ')}`)
+
+  if (d.status === 'choosing') {
+    out.push('', 'Waiting for pages to be chosen. Call choose_pages with the URLs to build from.')
+    d.found.forEach((f, i) => out.push(`${i + 1}. ${f.url}${f.title ? ` — ${f.title}` : ''}`))
+  }
+
+  if (d.words_guide) out.push('', `Word count: ${d.words_guide.min}–${d.words_guide.max} (median ${d.words_guide.median})`)
+
+  if (d.terms.length) {
+    out.push('', `Terms (${d.terms.length}), with how many times to use each:`)
+    const tiers = [...TIERS, ...new Set(d.terms.map((t) => t.tier).filter((t) => !TIERS.includes(t)))]
+    for (const tier of tiers) {
+      const terms = d.terms.filter((t) => t.tier === tier)
+      if (!terms.length) continue
+      out.push(`${tier}: ${terms.map((t) => `${t.term} ${range(t.min, t.max)}`).join('; ')}`)
+    }
+  }
+
+  if (d.questions.length) {
+    out.push('', 'Questions people ask:')
+    for (const q of d.questions) out.push(`- ${q}`)
+  }
+  return out.join('\n')
+}
+
+export function formatScore(s: ScoreOut): string {
+  const out = [
+    `Score ${s.score}/100 (coverage ${percent(s.coverage)}, usage ${percent(s.usage)}, structure ${percent(s.structure)}). ${s.words} words. Scorer ${s.scorer}.`,
+  ]
+  const byStatus = (status: string) => s.terms.filter((t) => t.status === status)
+  const list = (label: string, status: string) => {
+    const terms = byStatus(status)
+    if (terms.length) out.push(`${label}: ${terms.map((t) => `${t.term} ${t.count} (aim ${range(t.min, t.max)})`).join('; ')}`)
+  }
+  out.push('')
+  list('Missing', 'missing')
+  list('Too few', 'low')
+  list('Too many', 'over')
+  const ok = byStatus('ok').length
+  out.push(`In range: ${ok} of ${s.terms.length} terms`)
+
+  const failed = s.checks.filter((c) => !c.pass)
+  if (failed.length) {
+    out.push('', 'Checks to fix:')
+    for (const c of failed) out.push(`- ${c.label}: ${c.fix}`)
+  }
+  if (s.actions.length) {
+    out.push('', 'Next steps, biggest gain first:')
+    for (const a of [...s.actions].sort((x, y) => y.gain - x.gain).slice(0, 10)) out.push(`- ${a.text}${a.detail ? ` (${a.detail})` : ''} +${round(a.gain)}`)
+  }
+  return out.join('\n')
+}
+
+const round = (n: number) => Math.round(n * 10) / 10

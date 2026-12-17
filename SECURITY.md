@@ -41,8 +41,11 @@ otherwise.
   owner.
 - Invite and reset links carry a 256-bit random token, work once, and expire
   (invites after 7 days, reset links after 24 hours). Only a hash of the token
-  is stored. OpenOptimize sends no email: the owner copies the link and sends
-  it themselves, so send it over a channel you trust.
+  is stored. The owner copies the link and sends it themselves, so send it
+  over a channel you trust. If the install has mail settings, the owner can
+  also email it; the email holds only the link, the owner's name and the
+  install's address, and the mail password stays in `.env` and is never
+  logged.
 - Opening an invite or reset link counts against the same per-address limit
   as sign-in, and every kind of dead link gets the same answer.
 - Removing someone from the workspace ends all of their sessions. Changing
@@ -52,6 +55,9 @@ otherwise.
   `python manage.py reset_link <email>`. The reasoning is in
   [`docs/decisions/0020`](docs/decisions/0020-people-and-accounts.md).
 
+- `.env.example` binds the web port to `127.0.0.1`, keeping a fresh
+  install off the network until you put a Cloudflare Tunnel or reverse proxy in
+  front (or explicitly set `OPENOPTIMIZE_BIND` in `.env`).
 - Every response carries a content security policy: scripts load from the
   install only and nothing may frame the app.
 - The page fetcher refuses private and local addresses, checks every
@@ -103,4 +109,4 @@ Known and accepted, so you can plan around them:
 
 ## Supported versions
 
-OpenOptimize is pre-1.0. Only the latest release receives security fixes.
+Only the latest release receives security fixes.

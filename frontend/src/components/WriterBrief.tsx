@@ -7,21 +7,27 @@ import { Draft, EditLink, ToolButton, type Tool } from './Editor'
 // Open or folded away, remembered per browser like the rest of the look.
 const KEY = 'openoptimize.writer-brief'
 const watchers = new Set<() => void>()
-// Where the browser will not store anything, it is remembered here until the page closes.
-let fallback = true
+// Where the browser will not store a choice, it is remembered here until the page closes, ahead of
+// anything it stored before.
+let unstored: boolean | null = null
 const readOpen = () => {
+  if (unstored !== null) return unstored
   try {
-    const stored = localStorage.getItem(KEY)
-    return stored === null ? fallback : stored !== 'closed'
+    return localStorage.getItem(KEY) !== 'closed'
   } catch {
-    return fallback
+    return true
   }
 }
 export function useWriterBriefOpen(): [boolean, (open: boolean) => void] {
   const open = useSyncExternalStore((tell) => { watchers.add(tell); return () => watchers.delete(tell) }, readOpen)
   const set = (next: boolean) => {
-    fallback = next
-    try { localStorage.setItem(KEY, next ? 'open' : 'closed') } catch { /* private windows can refuse */ }
+    try {
+      localStorage.setItem(KEY, next ? 'open' : 'closed')
+      unstored = null
+    } catch {
+      // Private windows and full storage refuse.
+      unstored = next
+    }
     for (const tell of watchers) tell()
   }
   return [open, set]
@@ -63,7 +69,7 @@ export function WriterBrief({ editor, canEdit, saving }: { editor: TEditor | nul
           {open ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
           Writer’s brief
         </button>
-        <span className="ml-auto text-[12px] text-muted-foreground" role="status">{canEdit ? saving : 'View only'} · not scored</span>
+        <span className="ml-auto min-w-0 truncate text-[12px] text-muted-foreground" role="status">{canEdit ? saving : 'View only'} · not scored</span>
       </div>
       {open && (
         <>

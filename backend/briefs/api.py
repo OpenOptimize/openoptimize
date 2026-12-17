@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime, timedelta
+from functools import cache
 from uuid import UUID
 
 from django.conf import settings
@@ -30,6 +31,8 @@ from accounts.models import User, Workspace, workspace_for
 from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, scorer
 from engine.build import UNRESOLVED, leave_out
+from engine.extract import extract_draft_html
+from engine.fetch import Blocked, fetch, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
@@ -190,6 +193,14 @@ class WriterBriefSaved(Schema):
     revision: int
 
 
+class ImportIn(Schema):
+    url: str = Field(max_length=2048)
+
+
+class ImportOut(Schema):
+    html: str
+
+
 class SavedOut(Schema):
     revision: int
     score: int | None
@@ -242,9 +253,11 @@ def _workspace(request: HttpRequest) -> Workspace:
 
 
 def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
-    brief = (
-        Brief.objects.in_workspace(_workspace(request)).select_related("draft").filter(id=brief_id).first()
-    )
+    return _workspace_brief(_workspace(request), brief_id)
+
+
+def _workspace_brief(workspace: Workspace, brief_id: UUID) -> Brief:
+    brief = Brief.objects.in_workspace(workspace).select_related("draft").filter(id=brief_id).first()
     if brief is None:
         raise HttpError(404, "Brief not found")
     return brief
@@ -311,6 +324,12 @@ def _full(brief: Brief) -> dict:
 
 def _writer_brief(brief: Brief) -> dict:
     return {"doc": brief.writer_brief, "revision": brief.writer_brief_revision}
+
+
+def _lock_build_queue(workspace: Workspace) -> None:
+    # A slot is reserved until the brief and its job commit. Use a lock
+    # that still allows other transactions to insert workspace-owned rows.
+    Workspace.objects.select_for_update(no_key=True).get(id=workspace.id)
 
 
 def _room_to_build(workspace: Workspace) -> None:
@@ -543,8 +562,9 @@ def create_brief(request: HttpRequest, payload: BriefIn):
     if payload.device not in DEVICES:
         raise HttpError(400, "Choose desktop or mobile")
     also = _also(payload.also, keyword)
-    _room_to_build(workspace)
     with transaction.atomic():
+        _lock_build_queue(workspace)
+        _room_to_build(workspace)
         brief = Brief.objects.create(
             workspace=workspace,
             keyword=keyword,
@@ -623,37 +643,42 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
     Leaving a term out or bringing it back takes effect at once. A change to
     the added terms needs the pages, so the brief is rebuilt.
     """
-    brief = _brief(request, brief_id)
-    if brief.status != Brief.Status.READY or not brief.data:
-        raise HttpError(409, "This brief is not ready for its terms to be changed")
-    if any(len(t) > MAX_TERM_LENGTH for t in [*payload.off, *payload.added]):
-        raise HttpError(400, f"A term can be at most {MAX_TERM_LENGTH} characters")
-    added = clean_also(payload.added, brief.keyword)
-    off = list(dict.fromkeys(payload.off))
-    previous = {"terms_added": brief.terms_added, "terms_off": brief.terms_off}
-    brief.terms_off, brief.error = off, ""
-    if added != brief.terms_added:
-        _room_to_build(brief.workspace)
-        with transaction.atomic():
+    workspace = _workspace(request)
+    with transaction.atomic():
+        _lock_build_queue(workspace)
+        brief = _workspace_brief(workspace, brief_id)
+        if brief.status != Brief.Status.READY or not brief.data:
+            raise HttpError(409, "This brief is not ready for its terms to be changed")
+        if any(len(t) > MAX_TERM_LENGTH for t in [*payload.off, *payload.added]):
+            raise HttpError(400, f"A term can be at most {MAX_TERM_LENGTH} characters")
+        added = clean_also(payload.added, brief.keyword)
+        off = list(dict.fromkeys(payload.off))
+        previous = {"terms_added": brief.terms_added, "terms_off": brief.terms_off}
+        brief.terms_off, brief.error = off, ""
+        if added != brief.terms_added:
+            _room_to_build(workspace)
             brief.terms_added, brief.status = added, Brief.Status.QUEUED
             brief.save(update_fields=["terms_added", "terms_off", "status", "error", "updated"])
-            jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": previous})
-        return _full(brief)
-    brief.data = leave_out(brief.data, off)
-    brief.save(update_fields=["data", "terms_off", "error", "updated"])
+            jobs.enqueue(workspace, "build_brief", {"brief_id": str(brief.id), "previous": previous})
+            return _full(brief)
+        brief.data = leave_out(brief.data, off)
+        brief.save(update_fields=["data", "terms_off", "error", "updated"])
     jobs.rescore(brief)
     return _full(brief)
 
 
 @private.post("/briefs/{brief_id}/retry", response=BriefOut)
 def retry_brief(request: HttpRequest, brief_id: UUID):
-    brief = _brief(request, brief_id)
-    if brief.status != Brief.Status.FAILED:
-        raise HttpError(409, "Only a brief that failed can be tried again")
+    workspace = _workspace(request)
     with transaction.atomic():
+        _lock_build_queue(workspace)
+        brief = _workspace_brief(workspace, brief_id)
+        if brief.status != Brief.Status.FAILED:
+            raise HttpError(409, "Only a brief that failed can be tried again")
+        _room_to_build(workspace)
         brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
         brief.save(update_fields=["status", "error", "progress", "updated"])
-        jobs.enqueue(brief.workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
+        jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
     return _full(brief)
 
 
@@ -664,33 +689,74 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
     Before the first build the choice is from the search results; on a built
     brief it is from every result the brief lists, and the brief is rebuilt.
     """
-    brief = _brief(request, brief_id)
+    workspace = _workspace(request)
+    with transaction.atomic():
+        _lock_build_queue(workspace)
+        brief = _workspace_brief(workspace, brief_id)
+        _queue_selected_pages(brief, payload.urls)
+    return _full(brief)
+
+
+def _queue_selected_pages(brief: Brief, selected_urls: list[str]) -> None:
     if brief.status == Brief.Status.CHOOSING:
         offered = {f["url"] for f in brief.found if f["choosable"]}
     elif brief.status == Brief.Status.READY and brief.data:
         offered = {c["url"] for c in brief.data["competitors"] if c["excluded"] != UNRESOLVED}
-        _room_to_build(brief.workspace)
     else:
         raise HttpError(409, "This brief is not ready for its pages to be chosen")
-    urls = list(dict.fromkeys(payload.urls))
+    urls = list(dict.fromkeys(selected_urls))
     if any(u not in offered for u in urls):
         raise HttpError(400, "Choose from the pages in the list")
     if len(urls) < jobs.MIN_PAGES:
         raise HttpError(400, f"Choose at least {jobs.MIN_PAGES} pages")
-    with transaction.atomic():
-        # If the rebuild fails, the brief keeps what it had and these go back.
-        previous = brief.pages
-        brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
-        brief.save(update_fields=["pages", "status", "found", "error", "updated"])
-        jobs.enqueue(
-            brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": {"pages": previous}}
-        )
-    return _full(brief)
+    _room_to_build(brief.workspace)
+    # If the rebuild fails, the brief keeps what it had and these go back.
+    previous = brief.pages
+    brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
+    brief.save(update_fields=["pages", "status", "found", "error", "updated"])
+    jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": {"pages": previous}})
 
 
 @private.put("/briefs/{brief_id}/draft", response=SavedOut)
 def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
     return _save_draft(_brief(request, brief_id), payload)
+
+
+@private.post("/briefs/{brief_id}/draft/import", response=ImportOut)
+def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
+    brief = _brief(request, brief_id)
+    nodes = brief.draft.doc.get("content", [])
+    if (
+        brief.status != Brief.Status.READY
+        or not isinstance(nodes, list)
+        or not all(
+            isinstance(node, dict)
+            and node.get("type") in ("heading", "paragraph")
+            and not node.get("content")
+            for node in nodes
+        )
+    ):
+        raise HttpError(409, "Open a ready brief with an empty draft to import a page.")
+    try:
+        address = web_url(payload.url.strip(), standard_ports=True)
+        if address.userinfo:
+            raise Blocked("Address contains credentials")
+    except Blocked as e:
+        raise HttpError(400, "Enter a public web address starting with http:// or https://.") from e
+
+    # Keep the extract used to judge the plain fetch so the editor gets that same content.
+    extract = cache(extract_draft_html)
+    source = fetch(
+        str(address.copy_with(fragment=None)),
+        usable=lambda html, url: bool(extract(html, url)),
+        for_import=True,
+    )
+    html = extract(source.html, source.final_url or source.url) if source.html else None
+    if not html:
+        raise HttpError(422, "We couldn’t read that page. Check that it’s public and try again.")
+    if len(html.encode("utf-8")) > settings.MAX_DRAFT_BYTES:
+        raise HttpError(413, "That page is too long to import.")
+    return {"html": html}
 
 
 @private.put("/briefs/{brief_id}/writer-brief", response=WriterBriefSaved)
@@ -758,8 +824,9 @@ def _link(token: str) -> ShareLink:
     """A share link is its own proof of access, to one brief, until it is revoked."""
     link = (
         ShareLink.objects.select_related("brief", "brief__draft", "workspace")
-        # A link and its brief share a workspace. A row that disagrees opens nothing.
+        # A link, its brief and the brief's draft share a workspace. A row that disagrees opens nothing.
         .filter(token=token, revoked__isnull=True, brief__workspace=F("workspace"))
+        .filter(Q(brief__draft__isnull=True) | Q(brief__draft__workspace=F("workspace")))
         .first()
     )
     if link is None:

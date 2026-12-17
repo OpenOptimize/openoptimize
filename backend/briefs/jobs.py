@@ -18,6 +18,7 @@ from accounts.models import Workspace
 from engine import build as engine_build
 from engine import scorer
 
+from . import signals
 from .models import Brief, Draft, Job, WorkspaceQuerySet
 
 log = logging.getLogger(__name__)
@@ -83,6 +84,7 @@ def run(job: Job) -> None:
     job.status = Job.Status.DONE
     job.finished = timezone.now()
     job.save(update_fields=["status", "finished"])
+    _settled(job)
 
 
 def run_next() -> bool:
@@ -93,16 +95,34 @@ def run_next() -> bool:
     return True
 
 
+@transaction.atomic
 def _fail(job: Job, message: str) -> None:
     job.status = Job.Status.FAILED
     job.error = message[:500]
     job.finished = timezone.now()
     job.save(update_fields=["status", "error", "finished"])
+    handler = FAILURE_HANDLERS.get(job.kind)
+    if handler is not None:
+        handler(job)
     if job.kind in ("build_brief", "find_pages"):
         waiting = Brief.objects.in_workspace(job.workspace).filter(
             id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
         )
         _keep_or_fail(waiting, job, "Something went wrong building this brief. Try again.")
+    _settled(job)
+
+
+def _settled(job: Job) -> None:
+    """Tell listeners, such as webhooks, how a brief stands now that its job is over."""
+    if job.kind not in ("build_brief", "find_pages"):
+        return
+    brief = Brief.objects.in_workspace(job.workspace).filter(id=job.payload.get("brief_id")).first()
+    if brief is None:
+        return
+    # A listener that breaks must not undo or fail the build it is told about.
+    for receiver, outcome in signals.brief_settled.send_robust(sender=Brief, brief=brief):
+        if isinstance(outcome, Exception):
+            log.error("Listener %r failed for brief %s", receiver, brief.id, exc_info=outcome)
 
 
 def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
@@ -202,3 +222,4 @@ def build_brief(job: Job) -> None:
 
 
 HANDLERS: dict[str, Callable[[Job], None]] = {"build_brief": build_brief, "find_pages": find_pages}
+FAILURE_HANDLERS: dict[str, Callable[[Job], None]] = {}

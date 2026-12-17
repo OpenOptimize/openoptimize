@@ -21,11 +21,17 @@ Open `.env` and fill in the two search keys (see below). Then start it:
 docker compose up
 ```
 
-The first start builds the image, which takes a few minutes. When it is ready,
-open `http://localhost:8000`. Your briefs live in a Docker volume and survive
+The first start pulls the latest published image from
+`ghcr.io/openoptimize/openoptimize`. When it is ready, open
+`http://localhost:8000`. Your briefs live in a Docker volume and survive
 restarts.
 
-To use another port, set `OPENOPTIMIZE_PORT` in `.env`.
+The `.env` you copied sets `OPENOPTIMIZE_BIND=127.0.0.1`, so the web port
+listens on this machine only and other machines on your network cannot reach it. To use another port, set `OPENOPTIMIZE_PORT` in
+`.env`. To listen on another network interface, set `OPENOPTIMIZE_BIND=0.0.0.0`
+(or a specific address, or `::` for IPv6 as well) in `.env`, and add the address
+people use to `DJANGO_ALLOWED_HOSTS`. To pin a specific release instead of
+following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 
 ## Keys it needs
 
@@ -112,12 +118,17 @@ your server or managing TLS certificates by hand.
 
 ### Your own reverse proxy
 
-If you already run a reverse proxy such as Caddy or nginx, keep starting
-OpenOptimize without the `tunnel` profile (`docker compose up -d`), proxy to
-`http://127.0.0.1:8000`, and set the four https settings in `.env`
+If you already run a reverse proxy such as Caddy or nginx on the same server,
+keep starting OpenOptimize without the `tunnel` profile (`docker compose up -d`),
+proxy to `http://127.0.0.1:8000`, and set the four https settings in `.env`
 (`DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
 `OPENOPTIMIZE_SECURE_COOKIES` and `OPENOPTIMIZE_TRUSTED_PROXIES`), setting
-`OPENOPTIMIZE_TRUSTED_PROXIES` to the number of proxies in front of the app.
+`OPENOPTIMIZE_TRUSTED_PROXIES` to the number of proxies in front of the app. If
+your reverse proxy runs on a different machine, set `OPENOPTIMIZE_BIND` in
+`.env` (for example `0.0.0.0` or the server's private address) so it can reach
+port 8000. Do the same if the proxy runs in its own container and reaches the
+app at `172.17.0.1:8000` or `host.docker.internal:8000`: a container can't reach
+the host's `127.0.0.1`.
 
 The project's
 [security notes](https://github.com/OpenOptimize/openoptimize/blob/main/SECURITY.md)
@@ -163,13 +174,29 @@ time a brief is built.
 
 ## Update
 
+Back up the database first. If you pinned `OPENOPTIMIZE_VERSION` in `.env`,
+update it to the new release (leaving it unset follows `latest`), then pull and
+restart:
+
 ```bash
-git pull
-docker compose up --build
+docker compose pull
+docker compose up -d --no-build
 ```
 
-Tagged releases also publish an image you can pull instead of building. The
-[README](https://github.com/OpenOptimize/openoptimize#running-a-published-image)
-has the steps.
+`docker compose up` on its own keeps the image you already have, so run `pull`
+first. `--no-build` makes a mistyped version fail instead of quietly building
+from your checkout.
+
+If you build from a local checkout instead of using the published image, set
+`OPENOPTIMIZE_VERSION=dev` in `.env` so your build is never tagged `latest`,
+then:
+
+```bash
+git pull
+docker compose up --build -d
+```
+
+The [README](https://github.com/OpenOptimize/openoptimize#running-a-published-image)
+has more detail on pinning versions and rolling back.
 
 Next: [Create a brief](create-a-brief.md).

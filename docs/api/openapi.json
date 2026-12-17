@@ -1,0 +1,959 @@
+{
+  "components": {
+    "schemas": {
+      "BlockIn": {
+        "properties": {
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "h1",
+              "h2",
+              "h3",
+              "p",
+              "li",
+              "quote",
+              "other",
+              "image"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "BlockIn",
+        "type": "object"
+      },
+      "BriefIn": {
+        "properties": {
+          "also": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Also",
+            "type": "array"
+          },
+          "choose_pages": {
+            "default": false,
+            "title": "Choose Pages",
+            "type": "boolean"
+          },
+          "country": {
+            "default": "AU",
+            "title": "Country",
+            "type": "string"
+          },
+          "device": {
+            "default": "desktop",
+            "title": "Device",
+            "type": "string"
+          },
+          "keyword": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Keyword",
+            "type": "string"
+          },
+          "language": {
+            "default": "en",
+            "title": "Language",
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyword"
+        ],
+        "title": "BriefIn",
+        "type": "object"
+      },
+      "BriefList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "BriefList",
+        "type": "object"
+      },
+      "BriefOut": {
+        "properties": {
+          "also": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Also",
+            "type": "array"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The whole brief as it was built, as the scorer reads it.",
+            "title": "Data"
+          },
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "found": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Found",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "keyword": {
+            "title": "Keyword",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "pages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "integer"
+          },
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/TermOut"
+            },
+            "title": "Terms",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "title": "Updated",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          },
+          "words_guide": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words Guide"
+          }
+        },
+        "required": [
+          "id",
+          "keyword",
+          "title",
+          "country",
+          "language",
+          "device",
+          "status",
+          "progress",
+          "error",
+          "target",
+          "score",
+          "words",
+          "created",
+          "updated",
+          "also",
+          "pages",
+          "found",
+          "terms",
+          "questions",
+          "words_guide",
+          "data"
+        ],
+        "title": "BriefOut",
+        "type": "object"
+      },
+      "BriefSummary": {
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "device": {
+            "title": "Device",
+            "type": "string"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "keyword": {
+            "title": "Keyword",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "title": "Updated",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "keyword",
+          "title",
+          "country",
+          "language",
+          "device",
+          "status",
+          "progress",
+          "error",
+          "target",
+          "score",
+          "words",
+          "created",
+          "updated"
+        ],
+        "title": "BriefSummary",
+        "type": "object"
+      },
+      "MarketOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "MarketOut",
+        "type": "object"
+      },
+      "MeOut": {
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/TokenRef"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/WorkspaceOut"
+          }
+        },
+        "required": [
+          "workspace",
+          "token"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
+      "MetaOut": {
+        "properties": {
+          "builder": {
+            "title": "Builder",
+            "type": "string"
+          },
+          "markets": {
+            "items": {
+              "$ref": "#/components/schemas/MarketOut"
+            },
+            "title": "Markets",
+            "type": "array"
+          },
+          "scorer": {
+            "title": "Scorer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "builder",
+          "scorer",
+          "markets"
+        ],
+        "title": "MetaOut",
+        "type": "object"
+      },
+      "PagesIn": {
+        "properties": {
+          "urls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Urls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "urls"
+        ],
+        "title": "PagesIn",
+        "type": "object"
+      },
+      "ScoreIn": {
+        "properties": {
+          "blocks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BlockIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A draft as a list of blocks, for text from elsewhere.",
+            "title": "Blocks"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Description",
+            "type": "string"
+          },
+          "doc": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A draft as Tiptap JSON, as the editor saves it.",
+            "title": "Doc"
+          },
+          "seo_title": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Seo Title",
+            "type": "string"
+          }
+        },
+        "title": "ScoreIn",
+        "type": "object"
+      },
+      "ScoreOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "brief_id": {
+            "format": "uuid",
+            "title": "Brief Id",
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          },
+          "scorer": {
+            "title": "Scorer",
+            "type": "string"
+          },
+          "structure": {
+            "title": "Structure",
+            "type": "number"
+          },
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/TermScore"
+            },
+            "title": "Terms",
+            "type": "array"
+          },
+          "usage": {
+            "title": "Usage",
+            "type": "number"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "brief_id",
+          "score",
+          "scorer",
+          "words",
+          "coverage",
+          "usage",
+          "structure",
+          "terms",
+          "checks",
+          "actions"
+        ],
+        "title": "ScoreOut",
+        "type": "object"
+      },
+      "TermOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "min": {
+            "title": "Min",
+            "type": "integer"
+          },
+          "term": {
+            "title": "Term",
+            "type": "string"
+          },
+          "tier": {
+            "title": "Tier",
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Variants",
+            "type": "array"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "term",
+          "variants",
+          "tier",
+          "weight",
+          "min",
+          "max"
+        ],
+        "title": "TermOut",
+        "type": "object"
+      },
+      "TermScore": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "min": {
+            "title": "Min",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "term": {
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "term",
+          "count",
+          "status",
+          "min",
+          "max"
+        ],
+        "title": "TermScore",
+        "type": "object"
+      },
+      "TokenRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "prefix"
+        ],
+        "title": "TokenRef",
+        "type": "object"
+      },
+      "WorkspaceOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "WorkspaceOut",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "TokenAuth": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Create briefs, read them and score drafts against them. Every request carries an access token made by a workspace owner, and acts inside that workspace only.",
+    "title": "OpenOptimize API",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/briefs": {
+      "get": {
+        "operationId": "publicapi_api_list_briefs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefList"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List briefs, newest first"
+      },
+      "post": {
+        "description": "The same as New brief in the app. It searches, so it costs what a brief costs on your keys.\n\nThe brief is built in the background: read it again, or have a webhook tell you, until\nits status is `ready`, `choosing` or `failed`.",
+        "operationId": "publicapi_api_create_brief",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BriefIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefOut"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Start a brief"
+      }
+    },
+    "/api/v1/briefs/{brief_id}": {
+      "get": {
+        "operationId": "publicapi_api_get_brief",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read a brief, its status and its terms"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/pages": {
+      "post": {
+        "description": "While a brief is `choosing`, pick from its `found` pages and start the build.\n\nOn a `ready` brief, pick from its competitors and it is rebuilt. As in the app.",
+        "operationId": "publicapi_api_choose_pages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Choose the pages a brief reads"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/score": {
+      "post": {
+        "description": "Scores the draft you send with the same scorer as the editor. Nothing is saved.",
+        "operationId": "publicapi_api_score_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoreIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Score a draft against a brief"
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "operationId": "publicapi_api_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "The workspace and token in use"
+      }
+    },
+    "/api/v1/meta": {
+      "get": {
+        "operationId": "publicapi_api_meta",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Versions and the countries briefs can be built for"
+      }
+    }
+  },
+  "servers": []
+}

@@ -1,0 +1,565 @@
+import asyncio
+import gzip
+import json
+import os
+import runpy
+import sys
+from pathlib import Path
+from threading import Barrier, Event
+from time import monotonic, sleep
+
+import httpx
+import pytest
+from lxml import html
+
+from briefs.models import Brief, Draft
+from engine import cache, fetch
+
+from .helpers import DOC, send
+from .test_api import make_ready_brief, offline_builder  # noqa: F401
+
+pytestmark = pytest.mark.django_db(transaction=True)
+PAGE = (Path(__file__).parent / "fixtures" / "import-page.html").read_text("utf-8")
+ORIGINAL = "https://article.example/old"
+DESTINATION = "https://article.example/guides/starter/page"
+PUBLIC = "93.184.216.34"
+
+
+@pytest.fixture
+def blank_draft(owner, offline_builder):  # noqa: F811
+    brief_id = make_ready_brief(owner)
+    return f"/api/briefs/{brief_id}/draft"
+
+
+@pytest.fixture
+def ready_draft(owner):
+    workspace = owner.get("/api/session").json()["workspace"]["id"]
+    brief = Brief.objects.create(workspace_id=workspace, status=Brief.Status.READY, keyword="starter")
+    Draft.objects.create(workspace_id=workspace, brief=brief)
+    return f"/api/briefs/{brief.id}/draft"
+
+
+@pytest.fixture
+def web(monkeypatch):
+    """All destination resolution and both transports are replaced before the request."""
+    answers = {"article.example": [PUBLIC], "api.firecrawl.dev": [PUBLIC]}
+    requests = []
+    replies = {}
+
+    def resolve(host, port, **_):
+        return [(None, None, None, "", (address, port)) for address in answers.get(host, [])]
+
+    async def respond(request):
+        requests.append(request)
+        reply = replies[request.url.path]
+        if isinstance(reply, Exception):
+            raise reply
+        if callable(reply):
+            return await reply(request)
+        if reply.is_stream_consumed:
+            return httpx.Response(
+                reply.status_code, headers=reply.headers, stream=httpx.ByteStream(reply.content)
+            )
+        return reply
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(fetch.socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(
+        fetch.httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    return answers, requests, replies
+
+
+def test_import_preserves_main_content_and_reuses_the_page_cache(owner, ready_draft, web):
+    _, requests, replies = web
+    replies["/old"] = httpx.Response(302, headers={"location": DESTINATION})
+    replies["/guides/starter/page"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    payload = {"url": ORIGINAL}
+    imported = send(owner, "post", f"{ready_draft}/import", payload)
+    assert imported.status_code == 200, imported.content
+    fragment = imported.json()["html"]
+    page = html.fromstring(fragment)
+    assert page.findtext(".//h1") == "Refreshing a sourdough starter"
+    assert page.findtext(".//h2") == "How to feed your starter"
+    assert page.find(".//ul/li/ul/li") is not None
+    assert page.find(".//ol/li") is not None
+    assert page.findtext(".//table/tr/th") == "Ingredient"
+    assert page.find(".//a").get("href") == "https://article.example/guides/feeding-guide"
+    image = page.find(".//img")
+    assert image.get("src") == "https://article.example/guides/starter/images/starter.jpg"
+    assert image.get("alt") == "A jar of sourdough starter"
+    assert not any(
+        word in fragment
+        for word in (
+            "Site navigation",
+            "privacy policy",
+            "javascript:",
+            "track()",
+            "discardScript",
+            "<script",
+            "<iframe",
+            "Discard this frame",
+            "<style",
+            "style=",
+            ".advert",
+        )
+    )
+    assert "rise line" in fragment
+    again = send(owner, "post", f"{ready_draft}/import", payload)
+    assert again.json()["html"] == fragment
+    assert [request.url.host for request in requests] == [PUBLIC, PUBLIC]
+    assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["final_url"] == DESTINATION
+
+
+def test_imported_draft_uses_normal_revision_and_score_on_save(owner, blank_draft, web):
+    _, _, replies = web
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    empty = {"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}}, {"type": "paragraph"}]}
+    assert send(owner, "put", blank_draft, {"doc": empty, "revision": 0}).status_code == 200
+    assert send(owner, "post", f"{blank_draft}/import", {"url": ORIGINAL}).status_code == 200
+    # The editor converts the returned HTML using Tiptap before using the normal save route.
+    saved = send(owner, "put", blank_draft, {"doc": DOC, "revision": 1})
+    assert saved.status_code == 200
+    assert 0 < saved.json()["score"] < 100
+    assert saved.json()["revision"] == 2
+    assert send(owner, "put", blank_draft, {"doc": DOC, "revision": 1}).status_code == 409
+    assert send(owner, "post", f"{blank_draft}/import", {"url": ORIGINAL}).status_code == 409
+    assert owner.get(blank_draft.removesuffix("/draft")).json()["draft"]["doc"] == DOC
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "127.0.0.1",
+        "169.254.169.254",
+        "168.63.129.16",
+        "::1",
+        "192.168.1.4",
+        "172.16.0.1",
+        "10.0.0.1",
+        "0.0.0.0",
+        "::ffff:127.0.0.1",
+        "fc00::1",
+        "fe80::1",
+    ],
+)
+def test_import_refuses_private_and_mixed_dns_addresses(owner, ready_draft, web, address):
+    answers, requests, _ = web
+    answers[address] = [address]
+    answers["mixed.example"] = [PUBLIC, address]
+    host = f"[{address}]" if ":" in address else address
+    for url in (f"http://{host}/", "http://mixed.example/"):
+        refused = send(owner, "post", f"{ready_draft}/import", {"url": url})
+        assert refused.status_code == 422
+        assert "couldn’t read" in refused.json()["detail"]
+    assert not requests
+
+
+@pytest.mark.parametrize("host", ["2130706433", "0x7f000001", "127.1"])
+def test_import_refuses_alternate_loopback_spellings(owner, ready_draft, web, host):
+    answers, requests, _ = web
+    answers[host] = ["127.0.0.1"]
+    assert send(owner, "post", f"{ready_draft}/import", {"url": f"http://{host}/"}).status_code == 422
+    assert not requests
+
+
+def test_import_refuses_non_web_ports(owner, ready_draft, web):
+    _, requests, replies = web
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    url = "https://article.example:8443/old"
+    assert send(owner, "post", f"{ready_draft}/import", {"url": url}).status_code == 400
+    assert not requests
+
+
+def test_import_refuses_a_redirect_to_a_non_web_port(owner, ready_draft, web):
+    _, requests, replies = web
+    replies["/old"] = httpx.Response(302, headers={"location": "//article.example:8443/new"})
+    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    assert len(requests) == 1
+
+
+def test_import_retries_a_timeout_without_affecting_the_builder(owner, ready_draft, web):
+    _, requests, replies = web
+    replies["/old"] = httpx.ReadTimeout("Page took too long to read")
+    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    assert cache.get("page", ORIGINAL) is None
+    assert cache.get(fetch.IMPORT_CACHE, ORIGINAL) is None
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
+    assert fetch.fetch(ORIGINAL).html == PAGE
+    assert len(requests) == 3
+
+
+def test_import_uses_the_builders_legacy_page_cache(owner, ready_draft, web):
+    _, requests, replies = web
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    cache.put("page", ORIGINAL, {"html": PAGE, "via": "direct", "error": None})
+    imported = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL})
+    assert imported.status_code == 200
+    assert "Refreshing a sourdough starter" in imported.json()["html"]
+    assert not requests
+
+
+def test_thin_import_does_not_prevent_builder_fallback(owner, ready_draft, web, monkeypatch):
+    _, requests, replies = web
+    replies["/old"] = httpx.Response(
+        200,
+        headers={"content-type": "text/html"},
+        text="<article><h1>Public update</h1><p>Our opening hours have changed for the summer. "
+        "The office is now open from nine until five every weekday.</p></article>",
+    )
+    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    built = fetch.fetch(ORIGINAL, usable=lambda content, _: len(content) >= len(PAGE))
+    assert (built.html, built.via) == (PAGE, "firecrawl")
+    assert [request.url.path for request in requests] == ["/old", "/old", "/v2/scrape"]
+
+
+def test_import_refreshes_after_the_cache_expires(owner, ready_draft, web, monkeypatch):
+    _, requests, replies = web
+    now = cache.time.time()
+    monkeypatch.setattr(cache.time, "time", lambda: now)
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
+    now += 24 * 60 * 60 + 1
+    replies["/old"] = httpx.Response(
+        200, headers={"content-type": "text/html"}, text=PAGE.replace("Wholemeal flour", "White flour")
+    )
+    again = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL})
+    assert "White flour" in again.json()["html"]
+    assert len(requests) == 2
+
+
+def test_writing_an_import_prunes_expired_entries_only(web, monkeypatch):
+    _, _, replies = web
+    now = cache.time.time()
+    monkeypatch.setattr(cache.time, "time", lambda: now)
+    reply = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    replies["/old"] = replies["/fresh"] = replies["/new"] = reply
+    fresh = "https://article.example/fresh"
+    cache.put("page", ORIGINAL, {"html": PAGE, "via": "direct", "error": None})
+    stale = "https://article.example/old?import"
+    assert fetch.fetch(stale, for_import=True).html == PAGE
+    folder = cache.cache_dir() / fetch.IMPORT_CACHE
+    abandoned = folder / "abandoned.tmp"
+    abandoned.touch()
+    os.utime(abandoned, (now, now))
+    now += fetch.IMPORT_MAX_AGE / 2
+    assert fetch.fetch(fresh, for_import=True).html == PAGE
+    recent = folder / "recent.tmp"
+    recent.touch()
+    os.utime(recent, (now, now))
+    now += fetch.IMPORT_MAX_AGE / 2 + 1
+    assert fetch.fetch("https://article.example/new", for_import=True).html == PAGE
+
+    assert cache.get(fetch.IMPORT_CACHE, stale) is None  # No age filter: the file was deleted.
+    assert cache.get(fetch.IMPORT_CACHE, fresh)["html"] == PAGE
+    assert cache.get("page", ORIGINAL)["html"] == PAGE
+    assert not abandoned.exists()
+    assert recent.exists()
+
+
+def test_regular_cache_works_without_fcntl(monkeypatch):
+    monkeypatch.setitem(sys.modules, "fcntl", None)
+    module = runpy.run_path(cache.__file__)
+    module["put"]("page", ORIGINAL, {"html": PAGE})
+    assert module["get"]("page", ORIGINAL) == {"html": PAGE}
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_import_deadline_includes_dns(monkeypatch, web, cached):
+    resolve = fetch.socket.getaddrinfo
+
+    def slow_lookup(*args, **kwargs):
+        sleep(0.4)
+        return resolve(*args, **kwargs)
+
+    monkeypatch.setattr(fetch.socket, "getaddrinfo", slow_lookup)
+    monkeypatch.setattr(fetch, "IMPORT_DIRECT_TIMEOUT", 0.05)
+    if cached:
+        cache.put(fetch.IMPORT_CACHE, ORIGINAL, {"html": PAGE, "via": "direct", "error": None})
+    start = monotonic()
+    got = fetch.fetch(ORIGINAL, for_import=True)
+    assert got.error == "Page took too long to read"
+    assert monotonic() - start < 0.3
+
+
+def test_import_dns_can_resolve_while_four_lookups_are_stalled(monkeypatch, web):
+    answers, _, _ = web
+    answers["slow.example"] = [PUBLIC]
+    resolve = fetch.socket.getaddrinfo
+    started = Event()
+    release = Event()
+    stalled = Barrier(4, action=started.set, timeout=3)
+
+    def lookup(host, *args, **kwargs):
+        if host == "slow.example":
+            stalled.wait()
+            release.wait(5)
+        return resolve(host, *args, **kwargs)
+
+    async def resolve_while_stalled():
+        pending = [asyncio.create_task(fetch._resolve("https://slow.example/", True)) for _ in range(4)]
+        try:
+            assert await asyncio.to_thread(started.wait, 3)
+            assert await asyncio.wait_for(fetch._resolve(ORIGINAL, True), 1) == [PUBLIC]
+        finally:
+            release.set()
+            await asyncio.gather(*pending)
+
+    monkeypatch.setattr(fetch.socket, "getaddrinfo", lookup)
+    asyncio.run(resolve_while_stalled())
+
+
+@pytest.mark.parametrize("phase", ["headers", "body", "fallback"])
+def test_import_deadline_cancels_pending_http(web, monkeypatch, phase):
+    _, _, replies = web
+    closed = []
+
+    async def wait_for_headers(request):
+        try:
+            await asyncio.sleep(1)
+        finally:
+            closed.append("headers")
+        return httpx.Response(200)
+
+    class WaitingBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"<html>"
+            await asyncio.sleep(1)
+
+        async def aclose(self):
+            closed.append("body")
+
+    monkeypatch.setattr(fetch, "IMPORT_DIRECT_TIMEOUT", 0.12)
+    monkeypatch.setattr(fetch, "IMPORT_FALLBACK_TIMEOUT", 0.12)
+    monkeypatch.setattr(fetch, "_FALLBACK_RESPONSE_SECONDS", 0.02)
+    if phase == "fallback":
+        monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+        replies["/old"] = httpx.Response(503)
+        replies["/v2/scrape"] = wait_for_headers
+    elif phase == "body":
+        replies["/old"] = httpx.Response(200, stream=WaitingBody())
+    else:
+        replies["/old"] = wait_for_headers
+    start = monotonic()
+    assert fetch.fetch(ORIGINAL, for_import=True).html is None
+    assert closed == ["body" if phase == "body" else "headers"]
+    assert monotonic() - start < 0.6
+
+
+def test_import_refuses_redirect_beyond_the_hop_limit(owner, ready_draft, web):
+    answers, requests, replies = web
+    answers["inside.example"] = ["10.0.0.2"]
+    for hop in range(fetch.MAX_REDIRECTS):
+        replies["/old" if hop == 0 else f"/{hop}"] = httpx.Response(302, headers={"location": f"/{hop + 1}"})
+    replies[f"/{fetch.MAX_REDIRECTS}"] = httpx.Response(
+        302, headers={"location": "http://inside.example/hidden"}
+    )
+    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    assert len(requests) == fetch.MAX_REDIRECTS + 1
+
+
+@pytest.mark.parametrize("encoding", ["identity", "gzip"])
+def test_import_plain_fetch_bounds_the_body_and_uses_identity_encoding(web, monkeypatch, encoding):
+    _, requests, replies = web
+    monkeypatch.setattr(fetch, "MAX_BYTES", 64)
+    body = b"p" * 65
+    replies["/old"] = httpx.Response(
+        200,
+        stream=httpx.ByteStream(gzip.compress(body) if encoding == "gzip" else body),
+        headers={"content-encoding": encoding},
+    )
+    with pytest.raises(httpx.HTTPError, match="Page too large" if encoding == "identity" else "encoding"):
+        asyncio.run(fetch._direct(ORIGINAL, for_import=True))
+    assert requests[0].headers["accept-encoding"] == "identity"
+
+
+def test_builder_accepts_compressed_direct_html(web):
+    _, requests, replies = web
+    replies["/old"] = httpx.Response(
+        200, headers={"content-encoding": "gzip"}, stream=httpx.ByteStream(gzip.compress(PAGE.encode()))
+    )
+    page = fetch.fetch(ORIGINAL)
+    assert (page.html, page.via) == (PAGE, "direct")
+    assert "gzip" in requests[0].headers["accept-encoding"]
+
+
+def test_direct_client_uses_environment_and_default_pool_only_for_builder(web, monkeypatch):
+    _, _, replies = web
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    options = []
+    mock_client = fetch.httpx.AsyncClient
+
+    def client(**kwargs):
+        options.append(kwargs)
+        return mock_client(**kwargs)
+
+    monkeypatch.setattr(fetch.httpx, "AsyncClient", client)
+    assert fetch.fetch(ORIGINAL).html == PAGE
+    assert asyncio.run(fetch._direct(ORIGINAL, for_import=True))[0] == PAGE
+    assert options[0].get("trust_env", True)
+    assert "limits" not in options[0]
+    assert options[1]["trust_env"] is False
+    assert options[1]["limits"].max_keepalive_connections == 0
+
+
+@pytest.mark.parametrize(
+    ("host", "address"),
+    [
+        ("dotless", PUBLIC),
+        ("site.local", PUBLIC),
+        ("site.internal", PUBLIC),
+        ("article.example", "224.0.0.1"),
+        ("article.example", "168.63.129.16"),
+    ],
+)
+def test_stricter_address_checks_apply_only_to_imports(web, host, address):
+    answers, requests, replies = web
+    answers[host] = [address]
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    url = f"https://{host}/old"
+    assert fetch.fetch(url).html == PAGE
+    assert fetch.fetch(url, for_import=True).html is None
+    assert len(requests) == 1
+
+
+def test_builder_keeps_its_redirect_resolution(web):
+    _, _, replies = web
+    destination = "https://article.example:8443/new#section"
+    replies["/old"] = httpx.Response(302, headers={"location": destination})
+    replies["/new"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    assert fetch.fetch(ORIGINAL).final_url == destination
+    assert fetch.fetch(ORIGINAL, for_import=True).html is None
+
+
+def test_builder_accepts_fallback_html_larger_than_the_direct_limit(web, monkeypatch):
+    _, _, replies = web
+    monkeypatch.setattr(fetch, "MAX_BYTES", 64)
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    page = fetch.fetch(ORIGINAL)
+    assert (page.html, page.via) == (PAGE, "firecrawl")
+
+
+def test_builder_falls_back_without_resolving_the_checked_page_again(web, monkeypatch):
+    answers, _, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+
+    async def unavailable(_request):
+        answers.pop("article.example")
+        return httpx.Response(503)
+
+    replies["/old"] = unavailable
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    page = fetch.fetch(ORIGINAL)
+    assert (page.html, page.via) == (PAGE, "firecrawl")
+
+
+def test_import_checks_redirects_and_cached_destinations(owner, ready_draft, web):
+    answers, requests, replies = web
+    answers["inside.example"] = ["10.0.0.2"]
+    inside = "http://inside.example/hidden"
+    replies["/old"] = httpx.Response(302, headers={"location": inside})
+    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    cache.put(
+        fetch.IMPORT_CACHE, ORIGINAL, {"html": PAGE, "via": "direct", "error": None, "final_url": inside}
+    )
+    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("destination", "raw_html", "status"),
+    [
+        (DESTINATION, PAGE, 200),
+        (DESTINATION, "<html></html>", 422),
+        ("http://inside.example/hidden", PAGE, 422),
+    ],
+)
+def test_import_uses_the_cached_fallback_only_after_unreadable_direct_html(
+    owner, ready_draft, web, monkeypatch, destination, raw_html, status
+):
+    answers, requests, replies = web
+    answers["inside.example"] = ["10.0.0.2"]
+    replies["/old"] = httpx.Response(
+        200, headers={"content-type": "text/html"}, text="<html><body></body></html>"
+    )
+    calls = []
+
+    async def provider(request):
+        assert requests[-2].url.path == "/old"
+        assert request.headers["host"] == "api.firecrawl.dev"
+        assert request.method == "POST"
+        calls.append(json.loads(request.content)["url"])
+        return httpx.Response(
+            200,
+            stream=httpx.ByteStream(
+                json.dumps(
+                    {
+                        "success": True,
+                        "data": {"rawHtml": raw_html, "metadata": {"url": destination}},
+                    }
+                ).encode()
+            ),
+        )
+
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/v2/scrape"] = provider
+    for _ in range(2):
+        assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == status
+    entry = cache.get(fetch.IMPORT_CACHE, ORIGINAL)
+    assert calls == [ORIGINAL]
+    assert entry["via"] == "firecrawl"
+    assert entry["html"] == raw_html
+    assert entry["final_url"] == destination
+
+
+def test_unreadable_cached_fallback_still_allows_direct_recovery(owner, ready_draft, web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(
+        200, json={"success": True, "data": {"rawHtml": "<html></html>", "metadata": {"url": DESTINATION}}}
+    )
+    path = f"{ready_draft}/import"
+    assert send(owner, "post", path, {"url": ORIGINAL}).status_code == 422
+    assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["via"] == "firecrawl"
+    assert send(owner, "post", path, {"url": ORIGINAL}).status_code == 422
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    assert send(owner, "post", path, {"url": ORIGINAL}).status_code == 200
+    assert [request.url.path for request in requests] == ["/old", "/v2/scrape", "/old", "/old"]
+    assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["via"] == "direct"
+    assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
+
+
+def test_import_fallback_leaves_time_for_the_response(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    resolve = fetch._resolve
+
+    async def slow_service_lookup(url, standard_ports):
+        if url.startswith("https://api.firecrawl.dev/"):
+            await asyncio.sleep(0.1)
+        return await resolve(url, standard_ports)
+
+    monkeypatch.setattr(fetch, "_resolve", slow_service_lookup)
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    assert fetch.fetch(ORIGINAL, for_import=True).html == PAGE
+    timeout = json.loads(requests[-1].content)["timeout"]
+    assert 0 < timeout <= (fetch.IMPORT_FALLBACK_TIMEOUT - 2) * 1000 - 100
+
+
+def test_import_records_estimated_spend_when_the_fallback_response_exceeds_the_cap(web, monkeypatch):
+    _, _, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    monkeypatch.setattr(fetch, "MAX_BYTES", 64)
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, stream=httpx.ByteStream(b"x" * 66_000))
+    assert fetch.fetch(ORIGINAL, for_import=True).html is None
+    assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
