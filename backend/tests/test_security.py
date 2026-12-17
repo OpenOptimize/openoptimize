@@ -15,8 +15,9 @@ import pytest
 from django.conf import settings
 from django.test import Client
 from django.test.utils import override_settings
-from django.urls import URLResolver, clear_url_caches, get_resolver
+from django.urls import URLResolver, clear_url_caches, get_resolver, re_path
 from django.urls import path as url_path
+from django.urls.resolvers import RegexPattern
 from ninja import NinjaAPI
 from ninja.openapi.views import default_home
 from ninja.operation import PathView
@@ -62,9 +63,18 @@ def _operations(callback) -> PathView | None:
     return None
 
 
+def _piece(pattern) -> str:
+    """A URL pattern as a path. A regular expression is read as the path it matches."""
+    text = str(pattern.pattern)
+    if isinstance(pattern.pattern, RegexPattern):
+        text = text.removeprefix("^").removesuffix("$").removesuffix(r"\Z")
+        text = re.sub(r"\(\?P<(\w+)>[^)]*\)", r"<\1>", text).replace("\\", "")
+    return text
+
+
 def _walk(patterns, prefix: str = ""):
     for pattern in patterns:
-        route = prefix + str(pattern.pattern)
+        route = prefix + _piece(pattern)
         if isinstance(pattern, URLResolver):
             yield from _walk(pattern.url_patterns, route)
         else:
@@ -122,10 +132,17 @@ def test_the_route_walk_finds_an_api_mounted_later(monkeypatch):
     extra = NinjaAPI(urls_namespace="extra-test", docs_url=None, openapi_url=None)
     extra.get("/report")(lambda request: {})
     urlconf = types.ModuleType("extra_test_urls")
-    urlconf.urlpatterns = [url_path("api/extra/", extra.urls), *get_resolver().url_patterns]
+    matched = NinjaAPI(urls_namespace="matched-test", docs_url=None, openapi_url=None)
+    matched.get("/items/{item_id}")(lambda request, item_id: {})
+    urlconf.urlpatterns = [
+        url_path("api/extra/", extra.urls),
+        re_path(r"^api/matched/", matched.urls),
+        *get_resolver().url_patterns,
+    ]
     monkeypatch.setitem(sys.modules, urlconf.__name__, urlconf)
     with override_settings(ROOT_URLCONF=urlconf.__name__):
         assert ("GET", "/api/extra/report") in routes()
+        assert ("GET", "/api/matched/items/{item_id}") in routes()
         urlconf.urlpatterns.insert(0, url_path("api/plain/", lambda request: None))
         clear_url_caches()
         with pytest.raises(AssertionError, match="/api/plain/ is not an API operation"):

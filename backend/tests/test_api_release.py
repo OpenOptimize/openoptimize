@@ -469,3 +469,41 @@ def test_webhooks_connect_directly_even_when_a_proxy_is_set(delivery, monkeypatc
     delivery.refresh_from_db()
     assert delivery.status == "delivered"
     assert seen == ["93.184.215.14"]
+
+
+def test_a_webhook_turned_off_between_addresses_sends_nothing_more(delivery, monkeypatch):
+    _database_reachable_by_name(monkeypatch)
+    monkeypatch.setattr(webhooks, "_resolve", lambda host: ["93.184.215.14", "93.184.215.15"])
+    sent = []
+
+    def turn_off():
+        Webhook.objects.filter(id=delivery.webhook_id).update(revoked=timezone.now())
+        connection.close()  # This runs on its own thread.
+
+    async def first_stalls_then_fails(request):
+        if request.url.host == "93.184.215.14":
+            with ThreadPoolExecutor(1) as pool:
+                await asyncio.get_running_loop().run_in_executor(pool, turn_off)
+            raise httpx.ConnectError("Stalled, then refused")
+        sent.append(request)
+        return httpx.Response(200)
+
+    _transport(monkeypatch, lambda request: pytest.fail("Sent synchronously"), first_stalls_then_fails)
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert not sent
+    assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
+
+
+def test_a_recovered_last_attempt_is_not_sent_again(delivery, monkeypatch):
+    # A worker claimed the last attempt and died before recording it.
+    WebhookDelivery.objects.filter(id=delivery.id).update(
+        attempts=webhooks.MAX_ATTEMPTS,
+        last_attempt=timezone.now() - 2 * webhooks.IN_FLIGHT,
+        next_attempt=None,
+    )
+    _transport(monkeypatch, lambda request: pytest.fail("Sent an attempt past the limit"))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert delivery.attempts == webhooks.MAX_ATTEMPTS
+    assert delivery.status == "failed"

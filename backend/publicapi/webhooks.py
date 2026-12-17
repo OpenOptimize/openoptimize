@@ -190,13 +190,22 @@ def on_member_removed(sender, instance: Membership, **kwargs) -> None:
 def _post(
     url: str, body: bytes, headers: dict[str, str], still_active: Callable[[], bool] = lambda: True
 ) -> httpx.Response:
-    """Look up, check and send within one deadline. `still_active` is asked between
-    the lookup and the send, so a webhook turned off meanwhile sends nothing."""
+    """Look up, check and send within one deadline. `still_active` is asked before
+    each address is tried, so a webhook turned off meanwhile sends nothing more."""
     deadline = time.monotonic() + TIMEOUT_SECONDS
     addresses = asyncio.run(_within(deadline, _lookup(url)))
-    if not still_active():
-        raise TurnedOff("The webhook was turned off")
-    return asyncio.run(_within(deadline, _send(url, addresses, body, headers)))
+    if not addresses:
+        raise httpx.ConnectError("No address to connect to")
+    for index, address in enumerate(addresses):
+        # Asked here, outside the event loop, because it reads the database.
+        if not still_active():
+            raise TurnedOff("The webhook was turned off")
+        try:
+            return asyncio.run(_within(deadline, _send(url, address, body, headers)))
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            if index == len(addresses) - 1:
+                raise
+    raise httpx.ConnectError("No address to connect to")
 
 
 async def _within(deadline: float, work):
@@ -208,24 +217,17 @@ async def _lookup(url: str) -> list[str]:
     return await asyncio.get_running_loop().run_in_executor(_DNS, check_destination, url)
 
 
-async def _send(url: str, addresses: list[str], body: bytes, headers: dict[str, str]) -> httpx.Response:
+async def _send(url: str, address: str, body: bytes, headers: dict[str, str]) -> httpx.Response:
     # HTTPX's read timeout resets as bytes arrive. The caller bounds the whole
     # exchange; close the response as soon as there is a status, without reading its body.
     async with httpx.AsyncClient(follow_redirects=False, trust_env=False, timeout=TIMEOUT_SECONDS) as client:
-        for index, address in enumerate(addresses):
-            target, host, extensions = pinned_request(url, address)
-            request = client.build_request(
-                "POST", target, content=body, headers=headers | host, extensions=extensions
-            )
-            try:
-                response = await client.send(request, stream=True)
-            except (httpx.ConnectError, httpx.ConnectTimeout):
-                if index == len(addresses) - 1:
-                    raise
-                continue
-            await response.aclose()
-            return response
-    raise httpx.ConnectError("No address to connect to")
+        target, host, extensions = pinned_request(url, address)
+        request = client.build_request(
+            "POST", target, content=body, headers=headers | host, extensions=extensions
+        )
+        response = await client.send(request, stream=True)
+        await response.aclose()
+        return response
 
 
 def _pending(job: Job) -> WorkspaceQuerySet:
@@ -304,6 +306,14 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
             if hook.workspace_id != delivery.workspace_id
             else "The webhook was turned off"
         )
+        delivery.save(update_fields=["status", "next_attempt", "error"])
+        return None
+
+    if delivery.attempts >= MAX_ATTEMPTS:
+        # A worker died after claiming the last attempt; the job came back, but no attempt is left.
+        delivery.status = WebhookDelivery.Status.FAILED
+        delivery.next_attempt = None
+        delivery.error = delivery.error or "The delivery job stopped before it finished"
         delivery.save(update_fields=["status", "next_attempt", "error"])
         return None
 
