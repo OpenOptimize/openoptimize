@@ -15,9 +15,9 @@ import pytest
 from django.conf import settings
 from django.test import Client
 from django.test.utils import override_settings
-from django.urls import URLResolver, clear_url_caches, get_resolver, re_path
+from django.urls import URLResolver, clear_url_caches, get_resolver, re_path, resolve
 from django.urls import path as url_path
-from django.urls.resolvers import RegexPattern
+from django.utils.regex_helper import normalize
 from ninja import NinjaAPI
 from ninja.openapi.views import default_home
 from ninja.operation import PathView
@@ -63,22 +63,26 @@ def _operations(callback) -> PathView | None:
     return None
 
 
-def _piece(pattern) -> str:
-    """A URL pattern as a path. A regular expression is read as the path it matches."""
-    text = str(pattern.pattern)
-    if isinstance(pattern.pattern, RegexPattern):
-        text = text.removeprefix("^").removesuffix("$").removesuffix(r"\Z")
-        text = re.sub(r"\(\?P<(\w+)>[^)]*\)", r"<\1>", text).replace("\\", "")
-    return text
-
-
 def _walk(patterns, prefix: str = ""):
+    """Each view in the URL config, at the address Django itself would give it."""
     for pattern in patterns:
-        route = prefix + _piece(pattern)
+        regex = prefix + pattern.pattern.regex.pattern.removeprefix("^")
         if isinstance(pattern, URLResolver):
-            yield from _walk(pattern.url_patterns, route)
-        else:
-            yield "/" + re.sub(r"<(?:\w+:)?(\w+)>", r"{\1}", route), pattern.callback
+            yield from _walk(pattern.url_patterns, regex)
+            continue
+        # Django's own reading of the pattern: the shortest address it matches.
+        ((address, params),) = normalize(regex)[:1]
+        address = "/" + address % {name: f"{{{name}}}" for name in params}
+        # Ask the resolver too, so an address read wrongly cannot be checked in place of the real one.
+        # Django Ninja names one address once per operation; any of those names reaches the same view.
+        found = resolve(re.sub(r"\{\w+\}", NOBODY, address))
+        same = found.func is pattern.callback or (
+            _operations(found.func) is not None and _operations(found.func) is _operations(pattern.callback)
+        )
+        # An API's home only answers "not found", and another API mounted first may cover it.
+        home = getattr(pattern.callback, "func", None) is default_home
+        assert same or home, f"{address} does not reach its own view"
+        yield address, pattern.callback
 
 
 def routes() -> list[tuple[str, str]]:
@@ -134,15 +138,19 @@ def test_the_route_walk_finds_an_api_mounted_later(monkeypatch):
     urlconf = types.ModuleType("extra_test_urls")
     matched = NinjaAPI(urls_namespace="matched-test", docs_url=None, openapi_url=None)
     matched.get("/items/{item_id}")(lambda request, item_id: {})
+    optional = NinjaAPI(urls_namespace="optional-test", docs_url=None, openapi_url=None)
+    optional.get("/report")(lambda request: {})
     urlconf.urlpatterns = [
         url_path("api/extra/", extra.urls),
         re_path(r"^api/matched/", matched.urls),
+        re_path(r"^api(?:/v2)?/optional/", optional.urls),
         *get_resolver().url_patterns,
     ]
     monkeypatch.setitem(sys.modules, urlconf.__name__, urlconf)
     with override_settings(ROOT_URLCONF=urlconf.__name__):
         assert ("GET", "/api/extra/report") in routes()
         assert ("GET", "/api/matched/items/{item_id}") in routes()
+        assert ("GET", "/api/optional/report") in routes()
         urlconf.urlpatterns.insert(0, url_path("api/plain/", lambda request: None))
         clear_url_caches()
         with pytest.raises(AssertionError, match="/api/plain/ is not an API operation"):

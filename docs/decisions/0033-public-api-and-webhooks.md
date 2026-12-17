@@ -59,11 +59,15 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   locks the delivery to claim an attempt and again to record its result and
   schedule the next try, but not while it sends: turning a webhook off never
   waits for a receiver. Before trying each address the lookup returned, it
-  checks again that the webhook is on and the delivery still pending. While
-  an attempt is in flight, duplicate jobs leave it alone; they also respect
-  the delivery's retry time. A job that comes back after its worker died
-  never sends past the seventh try: it fails the delivery instead. If the queue gives up on a job, its pending
-  delivery fails too unless a newer retry is scheduled. The receiver's body
+  checks again that the webhook is on, the delivery still pending and the
+  attempt still its own. Each attempt records its owner: the queue job and
+  that job's attempt number. While the owner is still running, duplicate
+  jobs leave the attempt alone; a claim whose owner has died counts as an
+  attempt made, and the next job sends again at once. Jobs also respect the
+  delivery's retry time, and never send past the seventh try. Every update
+  an attempt makes checks it still owns the delivery. If the queue gives up
+  on a job, its pending delivery fails too, unless another job owns it or a
+  newer retry is scheduled. The receiver's body
   is discarded, and the lookup and the whole HTTP exchange share a 10-second
   deadline. The delivery log keeps the result of each attempt, including one
   that finished after the webhook was turned off. Redirects are not

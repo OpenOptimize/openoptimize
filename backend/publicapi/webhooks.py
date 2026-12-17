@@ -40,7 +40,6 @@ USER_AGENT = "OpenOptimize-Webhooks/1"
 # A new host can take a while to appear in DNS. Its first tries are retried before giving up.
 NOT_FOUND_ATTEMPTS = 4
 # A pending delivery with no retry time, tried more recently than this, is being sent now.
-IN_FLIGHT = timedelta(seconds=6 * TIMEOUT_SECONDS)
 # asyncio.run waits for its default executor at shutdown, so a stuck lookup gets its own pool.
 _DNS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="webhook-dns")
 
@@ -236,12 +235,26 @@ def _pending(job: Job) -> WorkspaceQuerySet:
     )
 
 
+def _owner(job: Job) -> str:
+    return f"{job.id}:{job.attempts}"
+
+
+def _live(owner: str) -> bool:
+    """Whether the queue job attempt that claimed an attempt is still running it."""
+    job_id, _, attempt = owner.partition(":")
+    return Job.objects.filter(id=job_id, attempts=attempt, status=Job.Status.RUNNING).exists()
+
+
 def fail_delivery(job: Job) -> None:
-    # A worker can die after it has committed the next retry but before it
-    # marks its own job done. In that case the newer job owns the delivery.
-    _pending(job).filter(Q(next_attempt__isnull=True) | Q(next_attempt__lte=job.run_after)).update(
+    # A worker can die after it has committed the next retry but before it marks its
+    # own job done. Then a newer job owns the delivery, whether or not it has claimed it.
+    _pending(job).filter(
+        Q(claimed_by="") | Q(claimed_by__startswith=f"{job.id}:"),
+        Q(next_attempt__isnull=True) | Q(next_attempt__lte=job.run_after),
+    ).update(
         status=WebhookDelivery.Status.FAILED,
         next_attempt=None,
+        claimed_by="",
         error="The delivery job stopped before it finished",
     )
 
@@ -259,7 +272,7 @@ def deliver(job: Job) -> None:
         return (
             Webhook.objects.in_workspace(delivery.workspace).filter(id=hook.id, revoked__isnull=True).exists()
             and WebhookDelivery.objects.in_workspace(delivery.workspace)
-            .filter(id=delivery.id, status=WebhookDelivery.Status.PENDING)
+            .filter(id=delivery.id, status=WebhookDelivery.Status.PENDING, claimed_by=delivery.claimed_by)
             .exists()
         )
 
@@ -292,37 +305,39 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
     now = timezone.now()
     if delivery.next_attempt is not None and delivery.next_attempt > now:
         return None
-    if (
-        delivery.next_attempt is None
-        and delivery.last_attempt is not None
-        and delivery.last_attempt > now - IN_FLIGHT
-    ):
+    if delivery.claimed_by and _live(delivery.claimed_by):
         return None  # Another worker is sending this attempt.
+    # Any other claim was left by a job attempt that died: that attempt counts as made.
     if hook.workspace_id != delivery.workspace_id or hook.revoked is not None:
         delivery.status = WebhookDelivery.Status.FAILED
         delivery.next_attempt = None
+        delivery.claimed_by = ""
         delivery.error = (
             "The webhook belongs to another workspace"
             if hook.workspace_id != delivery.workspace_id
             else "The webhook was turned off"
         )
-        delivery.save(update_fields=["status", "next_attempt", "error"])
+        delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
         return None
 
     if delivery.attempts >= MAX_ATTEMPTS:
         # A worker died after claiming the last attempt; the job came back, but no attempt is left.
         delivery.status = WebhookDelivery.Status.FAILED
         delivery.next_attempt = None
+        delivery.claimed_by = ""
         delivery.error = delivery.error or "The delivery job stopped before it finished"
-        delivery.save(update_fields=["status", "next_attempt", "error"])
+        delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
         return None
 
     delivery.attempts += 1
     delivery.last_attempt = now
     delivery.next_attempt = None
+    delivery.claimed_by = _owner(job)
     delivery.response_code = None
     delivery.error = ""
-    delivery.save(update_fields=["attempts", "last_attempt", "next_attempt", "response_code", "error"])
+    delivery.save(
+        update_fields=["attempts", "last_attempt", "next_attempt", "claimed_by", "response_code", "error"]
+    )
 
     body = json.dumps(delivery.payload, separators=(",", ":")).encode()
     headers = {
@@ -346,10 +361,12 @@ def _record(sent: WebhookDelivery, code: int | None, error: str, retry: bool) ->
     delivery.history.append(
         {"number": sent.attempts, "at": sent.last_attempt.isoformat(), "response_code": code, "error": error}
     )
-    if delivery.status != WebhookDelivery.Status.PENDING or delivery.attempts != sent.attempts:
-        # Turned off, or given up by the queue, while this attempt was sent: keep its outcome.
+    if delivery.status != WebhookDelivery.Status.PENDING or delivery.claimed_by != sent.claimed_by:
+        # Turned off, given up by the queue or claimed by another job while this attempt was
+        # sent: keep its outcome, and leave the delivery to whoever owns it now.
         delivery.save(update_fields=["history"])
         return
+    delivery.claimed_by = ""
     delivery.response_code = code
     delivery.error = error
     if code is not None and 200 <= code < 300:

@@ -495,15 +495,55 @@ def test_a_webhook_turned_off_between_addresses_sends_nothing_more(delivery, mon
     assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
 
 
+def _crash_after_claiming(attempts_before: int = 0) -> Job:
+    """A worker claims the delivery job and the delivery's next attempt, then dies before sending."""
+    WebhookDelivery.objects.update(attempts=attempts_before)
+    job = jobs.claim()
+    assert webhooks._claim(job) is not None
+    Job.objects.filter(id=job.id).update(locked=timezone.now() - 2 * jobs.STALE_AFTER)
+    return job
+
+
 def test_a_recovered_last_attempt_is_not_sent_again(delivery, monkeypatch):
-    # A worker claimed the last attempt and died before recording it.
-    WebhookDelivery.objects.filter(id=delivery.id).update(
-        attempts=webhooks.MAX_ATTEMPTS,
-        last_attempt=timezone.now() - 2 * webhooks.IN_FLIGHT,
-        next_attempt=None,
-    )
+    _crash_after_claiming(webhooks.MAX_ATTEMPTS - 1)
+    assert jobs.requeue_stale() == 1
     _transport(monkeypatch, lambda request: pytest.fail("Sent an attempt past the limit"))
     assert jobs.run_next()
     delivery.refresh_from_db()
     assert delivery.attempts == webhooks.MAX_ATTEMPTS
     assert delivery.status == "failed"
+
+
+def test_a_delivery_whose_worker_died_moments_after_claiming_it_is_sent_again(delivery, monkeypatch):
+    # The worker waited almost the whole stale period for the delivery, so its claim is recent.
+    _crash_after_claiming()
+    assert jobs.requeue_stale() == 1
+    sent = []
+    _transport(monkeypatch, lambda request: sent.append(request) or httpx.Response(200))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert len(sent) == 1
+    assert (delivery.status, delivery.attempts) == ("delivered", 2)
+
+
+def test_a_dead_job_giving_up_never_fails_an_attempt_a_newer_job_owns(delivery, monkeypatch):
+    _transport(monkeypatch, lambda request: httpx.Response(503))
+    # Job A sends, schedules the retry as job B, then dies before marking itself done.
+    first = jobs.claim()
+    webhooks.deliver(first)
+    retry = Job.objects.get(status="queued")
+    WebhookDelivery.objects.update(next_attempt=timezone.now() - timedelta(seconds=1))
+    Job.objects.filter(id=retry.id).update(run_after=timezone.now() - timedelta(seconds=1))
+    second = jobs.claim()
+    assert second.id == retry.id
+    claimed = webhooks._claim(second)
+    assert claimed is not None
+    # A's worker is gone for good: the queue gives up on it while B is sending.
+    Job.objects.filter(id=first.id).update(
+        attempts=jobs.MAX_ATTEMPTS, locked=timezone.now() - 2 * jobs.STALE_AFTER
+    )
+    assert jobs.requeue_stale() == 1
+    webhooks._record(claimed[0], 503, "The receiver answered 503", True)
+    delivery.refresh_from_db()
+    assert (delivery.status, delivery.attempts) == ("pending", 2)
+    assert delivery.next_attempt is not None
