@@ -123,10 +123,12 @@ maintainer pushes a tag of the form `scorer-v` followed by the scorer version,
 for example `scorer-v0.4.0`. The tag must match `SCORER_VERSION` in
 `packages/scorer/src/score.ts` and the `version` field in
 `packages/scorer/package.json`. An app release leaves that version alone: it
-changes only when the score does. A GitHub Actions workflow builds the package,
-runs `npm publish --provenance`, and needs an `NPM_TOKEN` repository secret.
-Nothing is published from a pull request; those runs only execute
-`npm publish --dry-run`.
+changes only when the score does. A GitHub Actions workflow tests and builds the package, then stages it on npm
+through trusted publishing, so no npm token is stored anywhere. The version
+goes live only when a maintainer of the `@openoptimize` npm organisation
+approves it, on the package's page on npmjs.com or with
+`npm stage approve <stage-id>`. Nothing is staged from a pull request; those
+runs only execute `npm publish --dry-run`.
 
 ## Scoring changes
 

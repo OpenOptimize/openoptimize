@@ -24,6 +24,9 @@ image and the dev server fail or score with stale code.
   the published build compiles.
 - A `scorer-v<version>` tag publishes. The workflow fails if the tag does not
   match `package.json`, and a test ties `package.json` to `SCORER_VERSION`.
+- The workflow signs in to npm with trusted publishing and may only stage a
+  version. A maintainer approves it with their own second factor, so a
+  compromised workflow run cannot put a version live by itself.
 
 ## Consequences
 

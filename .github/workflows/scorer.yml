@@ -1,6 +1,7 @@
 name: Scorer
 
-# A scorer-v* tag publishes @openoptimize/scorer to npm with provenance.
+# A scorer-v* tag stages @openoptimize/scorer on npm with provenance. A
+# maintainer then approves the staged version on npmjs.com before it goes live.
 # Pull requests that touch the scorer run npm publish --dry-run to prove the
 # tarball still packs.
 on:
@@ -40,7 +41,7 @@ jobs:
       - run: npm publish --dry-run
 
   publish:
-    name: Publish to npm
+    name: Stage on npm
     if: github.event_name == 'push' && github.repository == 'OpenOptimize/openoptimize'
     runs-on: ubuntu-latest
     permissions:
@@ -72,6 +73,8 @@ jobs:
             exit 1
           fi
       - run: npm test
-      - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # Trusted publishing (OIDC) signs in, so there is no token. npm only
+      # lets this workflow stage a version: going live needs a maintainer's
+      # second factor. Staging arrived in npm 11.21, newer than Node 22 ships.
+      - run: npm install --global npm@11.21.3
+      - run: npm stage publish --provenance --access public
