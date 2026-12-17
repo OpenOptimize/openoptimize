@@ -71,8 +71,8 @@ const quoted = (text: string) => {
 /** Whether a subheading is phrased as a question. */
 export function isQuestion(text: string, english = true): boolean {
   const t = text.trim()
-  // Latin, full-width and Arabic question marks, at the end once closing quotes and brackets are set aside, and the Spanish opening mark.
-  if (/[?？؟][\p{Pe}\p{Pf}"']*$/u.test(t) || t.startsWith('¿')) return true
+  // Latin, full-width and Arabic question marks, at the end once closing quotes, brackets and the space some languages put before them are set aside (German closes with “, which Unicode files as an opening quote), and the Spanish opening mark.
+  if (/[?？؟][\s\p{Pe}\p{Pf}\p{Pi}"']*$/u.test(t) || t.startsWith('¿')) return true
   return english && ASKING.has(firstWord(t))
 }
 
@@ -91,11 +91,16 @@ function answerFirst(blocks: Block[], english: boolean): Parts {
     name: 'Answers first',
     about: `The opening paragraph answers the question on its own, in ${ANSWER_WORDS.min} to ${ANSWER_WORDS.max} words, before the first subheading. AI answers often quote a page's first clear answer.`,
   }
-  // The opening is what comes after the first H1, or from the top when there is none: text above the title is not an opening.
+  // The opening is the first block after the first H1 (from the top when there is none), skipping only images:
+  // text above the title is not an opening, and a heading straight after it, a second H1 included, means there is none.
+  // (Blank blocks were dropped before this runs.)
   const h1 = blocks.findIndex((b) => b.type === 'h1')
-  const first = blocks.slice(h1 + 1).find((b) => b.type !== 'h1' && b.type !== 'image')
+  const at = blocks.findIndex((b, i) => i > h1 && b.type !== 'image')
+  const first = at < 0 ? undefined : blocks[at]
   if (!first) return { ...base, found: 'There is no opening paragraph yet.', fix: `Open with a ${ANSWER_WORDS.min} to ${ANSWER_WORDS.max} word answer to the question`, pass: false }
+  if (first.type === 'h1') return { ...base, found: 'A second H1 comes straight after the title.', fix: 'Put a short answer straight after the title', pass: false }
   if (isHeading(first)) return { ...base, found: 'The draft opens with a subheading.', fix: 'Put a short answer above your first subheading', pass: false }
+  if (blocks.slice(0, at).some((b) => b.type === 'h2' || b.type === 'h3')) return { ...base, found: 'A subheading comes before the opening paragraph.', fix: 'Put a short answer above your first subheading', pass: false }
   if (first.type !== 'p') return { ...base, found: `The draft opens with a ${first.type === 'li' ? 'list' : first.type === 'quote' ? 'quote' : 'table or code'}, not a paragraph.`, fix: 'Open with a short paragraph that answers the question', pass: false }
   const words = countWords(first.text)
   const lead = firstWord(first.text)
@@ -144,9 +149,10 @@ function questionHeadings(blocks: Block[], english: boolean): Parts {
 }
 
 function listsOrTables(blocks: Block[], tables: number): Parts {
-  const items = blocks.filter((b) => b.type === 'li').length
-  const pass = items > 0 || tables > 0
-  const has = [items ? `${items} list ${plural(items, 'item')}` : '', tables ? `${tables} ${plural(tables, 'table')}` : ''].filter(Boolean).join(' and ')
+  // Lists are only said to be there: a list item with two paragraphs reads as two blocks, so a count would mislead.
+  const list = blocks.some((b) => b.type === 'li')
+  const pass = list || tables > 0
+  const has = [list ? 'a list' : '', tables ? `${tables} ${plural(tables, 'table')}` : ''].filter(Boolean).join(' and ')
   return {
     id: 'lists_or_tables',
     name: 'Lists or tables',

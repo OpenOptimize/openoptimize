@@ -89,6 +89,16 @@ describe('answers first', () => {
     // With no H1 at all, the opening is the first block.
     expect(check('answer_first', [p(answer), h(2, 'Ingredients')]).pass).toBe(true)
   })
+  it('fails a subheading anywhere before the opening, even above the H1', () => {
+    expect(check('answer_first', [h(2, 'Ingredients'), h(1, 'Sourdough starter'), p(answer)])).toMatchObject({ pass: false, found: 'A subheading comes before the opening paragraph.', fix: 'Put a short answer above your first subheading' })
+    expect(check('answer_first', [h(3, 'Note'), { type: 'image', text: '' }, h(1, 'Sourdough starter'), p(answer)]).pass).toBe(false)
+  })
+  it('fails a second H1 straight after the title', () => {
+    expect(check('answer_first', [h(1, 'Starter'), h(1, 'Guide'), p(answer)])).toMatchObject({ pass: false, found: 'A second H1 comes straight after the title.', fix: 'Put a short answer straight after the title' })
+    // An image between them changes nothing; blank blocks are not there at all.
+    expect(check('answer_first', [h(1, 'Starter'), { type: 'image', text: '' }, p(' '), h(1, 'Guide'), p(answer)]).pass).toBe(false)
+    expect(check('answer_first', [h(1, 'Starter'), { type: 'image', text: '' }, p(' '), p(answer)]).pass).toBe(true)
+  })
   it('reads past opening quotation marks and brackets to the first word', () => {
     for (const lead of ['This', '“This', '"This', '‘This', '(This', '¡This']) {
       expect(check('answer_first', [p(`${lead} is an example of a sentence with ten words.`)]).pass, lead).toBe(false)
@@ -140,6 +150,14 @@ describe('question headings', () => {
     const arabic: Brief = { ...brief, locale: { ...brief.locale, language: 'ar' } }
     expect(check('question_headings', [h(2, 'كيف أبدأ؟')], good, 0, arabic).pass).toBe(true)
   })
+  it('reads a question mark before closing quotes in other conventions, spaced or not', () => {
+    expect(['„Ist das fertig?“', '« Comment faire ? »', '«Comment faire?»', '「どうする？」', 'Is it ready? ', '‹ Prêt ? ›'].map((t) => isQuestion(t, false))).toEqual([true, true, true, true, true, true])
+    expect(isQuestion('„Das ist fertig.“', false)).toBe(false)
+    const german: Brief = { ...brief, locale: { ...brief.locale, language: 'de' } }
+    const french: Brief = { ...brief, locale: { ...brief.locale, language: 'fr' } }
+    expect(check('question_headings', [h(2, '„Ist das fertig?“')], good, 0, german).pass).toBe(true)
+    expect(check('question_headings', [h(2, '« Comment faire ? »')], good, 0, french).pass).toBe(true)
+  })
   it('reads past opening punctuation to the question word', () => {
     expect(['“How do you feed it”', '(Why rye)'].map((t) => isQuestion(t))).toEqual([true, true])
   })
@@ -161,7 +179,13 @@ describe('question headings', () => {
 
 describe('lists or tables', () => {
   it('passes a list', () => {
-    expect(check('lists_or_tables', ready)).toMatchObject({ pass: true, found: 'The draft has 2 list items.' })
+    expect(check('lists_or_tables', ready)).toMatchObject({ pass: true, found: 'The draft has a list.' })
+  })
+  it('says a list is there without counting paragraphs as items', () => {
+    const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+    const doc = { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [para('Flour'), para('Water')] }] }] }
+    expect(check('lists_or_tables', blocksFromDoc(doc), good, tablesInDoc(doc))).toMatchObject({ pass: true, found: 'The draft has a list.' })
+    expect(check('lists_or_tables', [li('Flour')], good, 2).found).toBe('The draft has a list and 2 tables.')
   })
   it('passes a table', () => {
     expect(check('lists_or_tables', [p(answer)], good, 1)).toMatchObject({ pass: true, found: 'The draft has 1 table.' })
