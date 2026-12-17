@@ -122,12 +122,15 @@
 .prose-draft .term-current { outline: 1px solid var(--foreground); }
 .prose-draft .found { background: var(--accent); border-radius: 2px; }
 .prose-draft .found-current { background: var(--low-bg); outline: 1px solid var(--foreground); }
-/* When vertical space is tight (for instance with a long writer's brief open on a phone),
-   scroll the whole brief panel instead of squeezing the terms list out of sight. */
-.brief-panel { container-type: size; }
-@container (max-height: 600px) {
-  .brief-body { overflow-y: auto; }
-  .brief-terms { flex: none; overflow: visible; }
+/* In the narrow drawer, when vertical space is tight (for instance with a long writer's brief open),
+   scroll the whole brief panel instead of squeezing the terms list out of sight.
+   Desktop keeps the score and filter bar pinned. */
+@media (max-width: 1023px) {
+  .brief-panel { container-type: size; }
+  @container (max-height: 600px) {
+    .brief-body { overflow-y: auto; }
+    .brief-terms { flex: none; overflow: visible; }
+  }
 }
 /* The writer's brief reads as notes beside the page, in the interface's own type, not as part of the article. */
 .writer-brief .draft { font-family: inherit; }

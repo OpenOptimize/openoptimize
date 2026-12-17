@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -91,6 +93,10 @@ describe('narrow-window layout', () => {
     )
     const region = host.querySelector('[role="region"][tabindex="0"][aria-label="Coverage credit by uses"]')
     expect(region).not.toBeNull()
+    expect(region?.className).toContain('outline-none')
+    expect(region?.className).toContain('focus-visible:ring-2')
+    expect(region?.className).toContain('focus-visible:ring-inset')
+    expect(region?.className).toContain('focus-visible:ring-ring')
     expect(region?.querySelector('table')).not.toBeNull()
   })
 
@@ -145,12 +151,35 @@ describe('narrow-window layout', () => {
     }
   })
 
-  it('structures BriefPanel so constrained heights scroll the entire panel', () => {
-    const result = score(built, [{ kind: 'p', text: 'Feed the starter with flour.' }])
-    const html = renderToStaticMarkup(<BriefPanel brief={built} result={result} target={70} />)
-    expect(html).toContain('brief-panel')
-    expect(html).toContain('brief-body')
-    expect(html).toContain('brief-terms')
+  it('keeps BriefPanel interactive and scopes full-panel scrolling to the narrow drawer', async () => {
+    const result = score(built, [{ kind: 'p', text: 'Feed the sourdough starter with flour and water.' }])
+    const host = await mount(<BriefPanel brief={built} result={result} target={70} />)
+    expect(host.querySelector('.brief-panel')).not.toBeNull()
+    const termsBefore = host.querySelectorAll('.brief-terms .tag').length
+    expect(termsBefore).toBeGreaterThan(0)
+
+    // Filtering switches between all terms and only those not yet in range.
+    const buttons = () => [...host.querySelectorAll('button')]
+    const todo = buttons().find((b) => b.textContent === 'To do')!
+    const all = buttons().find((b) => b.textContent === 'All terms')!
+    await act(async () => { todo.click() })
+    expect(todo.getAttribute('aria-pressed')).toBe('true')
+    const todoCount = host.querySelectorAll('.brief-terms .tag').length
+    expect(todoCount).toBeLessThanOrEqual(termsBefore)
+    await act(async () => { all.click() })
+    expect(host.querySelectorAll('.brief-terms .tag').length).toBe(termsBefore)
+
+    // Opening a term shows its evidence and Back returns to the scrollable brief body.
+    const firstTerm = host.querySelector('.brief-terms .tag') as HTMLButtonElement
+    await act(async () => { firstTerm.click() })
+    expect(host.textContent).toContain('Why this term')
+    const back = host.querySelector('button[aria-label="Back"]') as HTMLButtonElement
+    await act(async () => { back.click() })
+    expect(host.querySelector('.brief-body .brief-terms')).not.toBeNull()
+
+    // Full-panel scrolling is gated to the narrow drawer so desktop keeps the score and filter bar pinned.
+    const css = readFileSync(path.resolve(import.meta.dirname, '../src/styles/base.css'), 'utf8')
+    expect(css).toMatch(/@media\s*\(max-width:\s*1023px\)\s*\{[\s\S]*\.brief-panel\s*\{\s*container-type:\s*size;\s*\}[\s\S]*@container\s*\(max-height:\s*600px\)[\s\S]*\.brief-body\s*\{\s*overflow-y:\s*auto;\s*\}[\s\S]*\.brief-terms\s*\{\s*flex:\s*none;\s*overflow:\s*visible;\s*\}/)
   })
 
   it('scopes PagesPanel rebuild footer wrapping to phone widths', () => {
