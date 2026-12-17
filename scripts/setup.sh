@@ -15,7 +15,6 @@ need uv "See https://docs.astral.sh/uv/ to install it."
 
 echo "setup: installing JavaScript packages"
 npm ci --no-audit --no-fund
-npm run build --workspace @openoptimize/scorer
 
 echo "setup: installing Python packages"
 (cd backend && uv sync --frozen)

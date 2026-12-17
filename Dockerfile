@@ -9,7 +9,6 @@ COPY packages/google-docs/package.json packages/google-docs/package.json
 COPY frontend/package.json frontend/package.json
 RUN npm ci
 COPY packages/scorer packages/scorer
-RUN npm run build --workspace @openoptimize/scorer
 COPY frontend frontend
 RUN npm run build --workspace @openoptimize/frontend
 

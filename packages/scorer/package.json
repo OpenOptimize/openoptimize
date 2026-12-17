@@ -28,7 +28,7 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "prepublishOnly": "npm run build",
+    "prepack": "npm run build",
     "test": "vitest run",
     "typecheck": "npm run build && tsc --noEmit"
   },

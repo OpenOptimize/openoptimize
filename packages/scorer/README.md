@@ -35,9 +35,11 @@ stdin, JSON on stdout. Operations include `score`, `count`, `shape`, `chars`,
 
 ## Development in this repository
 
-The monorepo resolves this package from the built `dist/` output. Run
-`npm run build` here after changing source. `npm run setup` at the repo root
-builds it once after install.
+Inside the monorepo nothing needs a build. The frontend and the Google Docs
+add-on import the source through an alias in their `vite.config.ts` and
+`tsconfig.json`, and the backend runs `src/cli.ts` with Node directly. Only the
+npm package is built, into `dist/`, by `npm run build` here
+(`docs/decisions/0036-scorer-npm-package.md`).
 
 Rules for changes to the score itself:
 

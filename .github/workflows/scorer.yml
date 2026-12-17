@@ -61,8 +61,17 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: npm ci
         working-directory: .
-      - name: Set the version from the tag
-        run: npm version --no-git-tag-version "${GITHUB_REF#refs/tags/scorer-v}"
+      # The tag only names a release; it never changes the version. A test
+      # already ties package.json to SCORER_VERSION.
+      - name: Check the tag matches the package version
+        run: |
+          tag="${GITHUB_REF#refs/tags/scorer-v}"
+          version="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Tag scorer-v$tag does not match package version $version."
+            exit 1
+          fi
+      - run: npm test
       - run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
