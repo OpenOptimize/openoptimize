@@ -116,6 +116,18 @@ It is built by the real brief builder from invented pages kept in
 `backend/briefs/sample.py`, with a half-written draft. It makes no network
 calls. The tests never need keys either.
 
+## Scorer npm releases
+
+`@openoptimize/scorer` is published to npm from this repository when a
+maintainer pushes a tag of the form `scorer-v` followed by the scorer version,
+for example `scorer-v0.4.0`. The tag must match `SCORER_VERSION` in
+`packages/scorer/src/score.ts` and the `version` field in
+`packages/scorer/package.json`. An app release leaves that version alone: it
+changes only when the score does. A GitHub Actions workflow builds the package,
+runs `npm publish --provenance`, and needs an `NPM_TOKEN` repository secret.
+Nothing is published from a pull request; those runs only execute
+`npm publish --dry-run`.
+
 ## Scoring changes
 
 The score is the product. A change to how terms are chosen or how a draft is
