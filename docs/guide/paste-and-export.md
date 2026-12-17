@@ -10,6 +10,8 @@ full address of the public page and choose **Import page**. OpenOptimize
 brings in the main content, keeps headings, lists, tables, links and pictures,
 and scores the saved draft against the brief.
 
+![The Import a published page dialog with a Page URL field containing a sample web address and an Import page button.](./images/import-from-url.webp)
+
 If OpenOptimize can't read the page directly, it tries the configured
 page-fetch service. The import cache keeps results for 24 hours. If the
 service returned an unreadable page, you can retry the direct read during
@@ -59,6 +61,8 @@ Choose the download button at the top of the page, then **Copy draft**. The
 whole draft goes on your clipboard as rich text, so pasting into a word
 processor or a CMS keeps headings, lists and links. Pasting into a plain-text
 box gives plain text.
+
+![The Export menu open from the download button at the top of the editor, listing Copy draft, Download Markdown, Download HTML and Download Word.](./images/export-menu.webp)
 
 ## Download a file
 

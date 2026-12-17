@@ -15,6 +15,8 @@ who is in it.
 A workspace always has at least one owner. The last owner cannot be made a
 member or removed.
 
+![The People screen listing the workspace owner with a Member and Owner role toggle, an Invite button, and a pending invite under Invited, not joined yet with a Cancel invite button.](./images/people-list.webp)
+
 ## Invite someone
 
 You get a link and send it yourself. If your install has mail settings (see
@@ -25,6 +27,8 @@ OpenOptimize email it.
 2. Enter their email and choose **Owner** or **Member**.
 3. Choose **Make invite link**, then copy the link and send it to them, or
    choose **Send by email**.
+
+![The Invite someone dialog with an Email field, Member and Owner role selector, and a Make invite link button.](./images/people-invite-dialog.webp)
 
 Opening the link lets them choose a name and a password and join the
 workspace. The link works once and for 7 days. Until they join, they are

@@ -21,6 +21,8 @@ computer or network, serve OpenOptimize over https first — see
 You can make as many links as you like for one brief. The dialog lists them,
 showing the access and whether each has been opened.
 
+![The Share with a writer dialog with a Who is it for? field, Can write and View only options, a Can also change the writer's brief checkbox, and an active link with Copy link and End buttons.](./images/share-dialog.webp)
+
 - **Can write.** The person can edit the draft, upload images and sees the
   score update.
 - **View only.** The person can read the draft and the brief but not change
@@ -35,6 +37,8 @@ pages or leave terms out; only the brief's owner can.
 writer what you want: the audience, the angle, an outline, links to include,
 the tone and the deadline. Write it in your own words; there are no fixed
 fields. It saves by itself, like the draft.
+
+![The Writer's brief card expanded above the score panel beside the draft, showing formatting controls, writer instructions and a Saved, not scored status.](./images/writers-brief.webp)
 
 - It is **never scored and never exported**. Copy draft, Markdown, HTML and
   Word carry the draft only.
@@ -53,6 +57,8 @@ page offers to **Move to writer's brief**. Nothing moves until you choose it;
 **Shared links** in the sidebar lists every link across your workspace, with
 who it is for, its access, when it was last opened and its status. Filter by
 **All**, **Active** or **Ended**.
+
+![The Shared links screen listing an active link for a brief, who it is shared with, its access level, last opened status, All, Active and Ended filters, and Copy link and End buttons.](./images/shared-links.webp)
 
 Choose **End** to stop a link working. It works at once: a save already under
 way finishes first, and nothing sent through the link after that is kept. A

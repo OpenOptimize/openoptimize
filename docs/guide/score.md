@@ -31,6 +31,8 @@ Of the 25 structure points, 15 are for the SEO title and meta description:
 the description and the description's length. The other 10 are the checks on
 the draft, half of them for the keyword in its title.
 
+![The How the score adds up panel showing weighted bars for Coverage, Usage and Structure, individual passed and pending structure checks, and how the ranking pages score.](./images/score-breakdown.webp)
+
 Briefs built before version 0.6 split the score 70, 20 and 10 and do not
 score the SEO title or description. Each brief keeps the split and checks it
 was built with, so its scores never change under it.
