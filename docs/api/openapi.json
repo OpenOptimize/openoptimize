@@ -216,6 +216,16 @@
             "title": "Updated",
             "type": "string"
           },
+          "weights": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeightsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "words": {
             "title": "Words",
             "type": "integer"
@@ -245,6 +255,7 @@
           "error",
           "target",
           "score",
+          "weights",
           "words",
           "created",
           "updated",
@@ -323,6 +334,16 @@
             "title": "Updated",
             "type": "string"
           },
+          "weights": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeightsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "words": {
             "title": "Words",
             "type": "integer"
@@ -340,6 +361,7 @@
           "error",
           "target",
           "score",
+          "weights",
           "words",
           "created",
           "updated"
@@ -519,6 +541,9 @@
             "title": "Usage",
             "type": "number"
           },
+          "weights": {
+            "$ref": "#/components/schemas/WeightsOut"
+          },
           "words": {
             "title": "Words",
             "type": "integer"
@@ -532,6 +557,7 @@
           "coverage",
           "usage",
           "structure",
+          "weights",
           "terms",
           "checks",
           "actions"
@@ -645,6 +671,29 @@
           "prefix"
         ],
         "title": "TokenRef",
+        "type": "object"
+      },
+      "WeightsOut": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "structure": {
+            "title": "Structure",
+            "type": "number"
+          },
+          "usage": {
+            "title": "Usage",
+            "type": "number"
+          }
+        },
+        "required": [
+          "coverage",
+          "usage",
+          "structure"
+        ],
+        "title": "WeightsOut",
         "type": "object"
       },
       "WorkspaceOut": {

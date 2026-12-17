@@ -1,5 +1,6 @@
 // The transparent part: why a term or the score is what it is.
 import type { Brief, Result, Term, TermResult } from '@openoptimize/scorer'
+import { CustomWeightsTag } from './CustomWeightsTag'
 import { pct, shortDate } from '@/lib/format'
 
 export type ScoredTerm = Term & TermResult
@@ -71,7 +72,10 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
   const skipped = brief.competitors.filter((c) => c.excluded && !c.excluded.startsWith('Not needed'))
   return (
     <div className="ev">
-      <div className="ev-title">Score {result.score} of 100</div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="ev-title">Score {result.score} of 100</div>
+        <CustomWeightsTag weights={result.weights} />
+      </div>
       <div className="ev-sub">Target {target}. {result.score >= target ? 'You are there.' : `${target - result.score} to go.`}</div>
       <div className="ev-parts">
         {parts.map((p) => (

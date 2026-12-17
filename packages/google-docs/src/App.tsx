@@ -6,7 +6,7 @@ import { draftHasContent, snapshotFingerprint, snapshotToDoc } from './convert'
 import { OutlinePanel, ScoreEvidence, ServerDraftPanel, TermEvidence } from './Evidence'
 import { MetaPanel, metaSummary } from './MetaFields'
 import { WriterBrief } from './WriterBrief'
-import { LOOP_SMALL, pct, pts, rangeText, shortDateTime, termHint, tierLabel, tiers, type ScoredTerm } from './format'
+import { formatWeights, isCustomWeights, LOOP_SMALL, pct, pts, rangeText, shortDateTime, termHint, tierLabel, tiers, type ScoredTerm } from './format'
 import { createHostBridge, getPreviewText, NO_ARTICLE_TAB, PREVIEW_CHANGE_EVENT, setPreviewText } from './host'
 import { outlineOf } from './outline'
 import { parseShareLink, type ParsedShareLink } from './share-link'
@@ -638,6 +638,20 @@ export function Sidebar({ host }: { host: HostBridge }) {
                   ))}
                 </div>
               </button>
+
+              {isCustomWeights(result.weights) && (
+                <div className="mx-2 mb-1 flex flex-none items-center px-2.5 py-0.5">
+                  <span
+                    tabIndex={0}
+                    className="oo-tag h-[20px]! px-2! text-[11px]!"
+                    data-status="low"
+                    title={formatWeights(result.weights)}
+                    aria-label={`Custom weights: ${formatWeights(result.weights)}`}
+                  >
+                    Custom weights
+                  </span>
+                </div>
+              )}
 
               {outline && (
                 <button

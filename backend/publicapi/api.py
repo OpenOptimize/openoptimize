@@ -14,7 +14,7 @@ from uuid import UUID
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.http import HttpRequest
 from django.utils import timezone
 from ninja import NinjaAPI, Schema, Status
@@ -115,6 +115,12 @@ class MetaOut(Schema):
     markets: list[MarketOut]
 
 
+class WeightsOut(Schema):
+    coverage: float
+    usage: float
+    structure: float
+
+
 class BriefSummary(Schema):
     id: UUID
     keyword: str
@@ -127,6 +133,7 @@ class BriefSummary(Schema):
     error: str
     target: int
     score: int | None
+    weights: WeightsOut | None
     words: int
     created: datetime
     updated: datetime
@@ -203,6 +210,7 @@ class ScoreOut(Schema):
     coverage: float
     usage: float
     structure: float
+    weights: WeightsOut
     terms: list[TermScore]
     checks: list[dict]
     actions: list[dict]
@@ -252,6 +260,7 @@ def list_briefs(request: HttpRequest, q: str = "", state: str = "", page: int = 
     start = (page - 1) * page_size
     items = (
         rows.select_related("draft")
+        .annotate(weights_data=F("data__weights"))
         .defer("data", "found", "writer_brief", "draft__doc")
         .order_by("-created", "id")[start : start + page_size]
     )
@@ -343,6 +352,7 @@ def score_draft(request: HttpRequest, brief_id: UUID, payload: ScoreIn):
         "coverage": result["coverage"],
         "usage": result["usage"],
         "structure": result["structure"],
+        "weights": result["weights"],
         "terms": [
             {
                 "id": t["id"],

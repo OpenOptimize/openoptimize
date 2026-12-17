@@ -10,6 +10,7 @@ import { SharedLinks } from './screens/SharedLinks'
 import { Scoring } from './screens/Scoring'
 import { People } from './screens/People'
 import { Automation } from './screens/Automation'
+import { Settings } from './screens/Settings'
 import { Account } from './screens/Account'
 import { AcceptInvite, ResetPassword } from './screens/Join'
 
@@ -38,6 +39,7 @@ const router = createBrowserRouter([
       { path: 'scoring', element: <Scoring /> },
       { path: 'people', element: <People /> },
       { path: 'automation', element: <Automation /> },
+      { path: 'settings', element: <Settings /> },
       { path: 'account', element: <Account /> },
       { path: '*', element: <Navigate to="/briefs" replace /> },
     ],

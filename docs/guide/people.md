@@ -9,8 +9,9 @@ who is in it.
 ## Owners and members
 
 - An **owner** can do everything, including invite people, change roles,
-  remove people and make password reset links.
-- A **member** can do everything except manage people.
+  remove people, make password reset links and change workspace settings.
+- A **member** can do everything except manage people, API tokens, webhooks
+  and workspace settings.
 
 A workspace always has at least one owner. The last owner cannot be made a
 member or removed.

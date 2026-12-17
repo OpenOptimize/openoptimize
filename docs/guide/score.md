@@ -39,6 +39,33 @@ was built with, so its scores never change under it.
 
 Word count is shown but carries no weight. Length targets only reward padding.
 
+## Changing the score split
+
+A workspace owner can change how the 100 points are split in **Settings** in
+the sidebar. Members can view the workspace's current split there, but only an
+owner can change it.
+
+You can pick a preset or enter any three whole numbers that add up to 100, and
+reset back to the defaults (65, 10 and 25) at any time:
+
+| Preset | Coverage | Usage | Structure |
+| --- | ---: | ---: | ---: |
+| **Default** | 65% | 10% | 25% |
+| **No structure** | 85% | 15% | 0% |
+| **Coverage only** | 100% | 0% | 0% |
+| **No usage penalty** | 75% | 0% | 25% |
+
+- **New and rebuilt briefs** store the workspace's split at build time.
+- **Existing briefs** keep the split they were built with, so a writer's score
+  never jumps mid-draft when the setting changes.
+- **Custom weights label.** Wherever a score is shown (the briefs list, editor
+  panel, score explanation, shared writer view and **Scoring** screen), any
+  brief whose split differs from 65, 10 and 25 is marked **Custom weights**.
+  Hover over or focus the label to see the exact split used.
+
+The **Scoring** screen starts its worked example at your workspace's split so
+you can test changes against a real draft before updating **Settings**.
+
 ## Where the terms come from
 
 Terms are the words and phrases the ranking pages share that are particular
@@ -62,5 +89,6 @@ weight and prompt you without steering the score.
 
 The full method, with sources and the arithmetic, is written down for anyone
 who wants to check it: [How OpenOptimize builds a brief and scores a draft](https://github.com/OpenOptimize/openoptimize/blob/main/docs/methodology/README.md).
-It is also the page behind the **Scoring** screen in the app, where you can
-try different splits of the three parts on one of your own briefs.
+It is also the page behind the **Scoring** screen in the app, where the worked
+example starts at your workspace's split and lets you try other splits on one
+of your own briefs.

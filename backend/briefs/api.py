@@ -106,6 +106,12 @@ class PagesIn(Schema):
     urls: list[str]
 
 
+class WeightsOut(Schema):
+    coverage: float
+    usage: float
+    structure: float
+
+
 class BriefRow(Schema):
     id: UUID
     keyword: str
@@ -118,6 +124,7 @@ class BriefRow(Schema):
     error: str
     target: int
     score: int | None
+    weights: WeightsOut | None
     words: int
     shared_with: str | None
     created: datetime
@@ -204,6 +211,7 @@ class ImportOut(Schema):
 class SavedOut(Schema):
     revision: int
     score: int | None
+    weights: WeightsOut | None
     words: int
     scorer: str
     updated: datetime
@@ -236,6 +244,7 @@ class SharedOut(Schema):
     can_edit: bool
     can_edit_brief: bool
     label: str
+    weights: WeightsOut | None
     data: dict | None
     draft: DraftOut
     writer_brief: WriterBriefOut
@@ -286,6 +295,11 @@ def _link_out(link: ShareLink) -> dict:
     }
 
 
+def _weights_of(brief: Brief) -> dict | None:
+    raw = brief.weights_data if hasattr(brief, "weights_data") else (brief.data or {}).get("weights")
+    return raw if isinstance(raw, dict) else None
+
+
 def _row(brief: Brief) -> dict:
     draft = brief.draft
     return {
@@ -300,6 +314,7 @@ def _row(brief: Brief) -> dict:
         "error": brief.error,
         "target": brief.target,
         "score": draft.score,
+        "weights": _weights_of(brief),
         "words": draft.words,
         "shared_with": _shared_with(brief),
         "created": brief.created,
@@ -363,7 +378,7 @@ def _check_doc(doc: dict, what: str) -> None:
         raise HttpError(413, f"The {what} is too long to save")
 
 
-def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> Draft:
+def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> dict:
     """Store the draft and score it here, with the same scorer the browser runs.
 
     A save through a share link holds the link for the whole write (see `_hold`).
@@ -392,7 +407,14 @@ def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -
                 draft.words = result["words"]
                 draft.scorer = result["scorer"]
         draft.save()
-    return draft
+    return {
+        "revision": draft.revision,
+        "score": draft.score,
+        "weights": _weights_of(brief),
+        "words": draft.words,
+        "scorer": draft.scorer,
+        "updated": draft.updated,
+    }
 
 
 def _save_writer_brief(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> dict:
@@ -531,6 +553,7 @@ def list_briefs(
     rows = (
         filtered.select_related("draft")
         .prefetch_related("links")
+        .annotate(weights_data=F("data__weights"))
         .defer("data", "found", "writer_brief", "draft__doc")
         .order_by(order, "-created", "id")[start : start + page_size]
     )
@@ -898,6 +921,7 @@ def get_shared(request: HttpRequest, token: str):
         "can_edit": link.can_edit,
         "can_edit_brief": link.can_edit_brief,
         "label": link.label,
+        "weights": _weights_of(brief),
         "data": brief.data,
         "draft": brief.draft,
         "writer_brief": _writer_brief(brief),

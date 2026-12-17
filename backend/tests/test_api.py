@@ -30,13 +30,15 @@ def offline_builder(monkeypatch):
     monkeypatch.setattr(build_mod, "fetch", lambda url, usable=None: Fetched(url, url, "direct", None))
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html])
     real = build_mod.build
-    monkeypatch.setattr(
-        build_mod,
-        "build",
-        lambda keyword, country, language, device, progress, only=None, also=None, add=None, off=None: real(
-            keyword, urls=only or URLS, also=also, add=add, off=off, progress=progress
-        ),
-    )
+
+    def fake_build(
+        keyword, country, language, device, progress, weights=None, only=None, also=None, add=None, off=None
+    ):
+        return real(
+            keyword, urls=only or URLS, weights=weights, also=also, add=add, off=off, progress=progress
+        )
+
+    monkeypatch.setattr(build_mod, "build", fake_build)
 
 
 def make_ready_brief(owner: Client) -> str:
