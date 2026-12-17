@@ -25,6 +25,11 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
   It never changes the score or the workspace's split. The **Scoring** screen
   lists the checks and shows the dial for its worked example. See decision
   0039.
+- Importing a page the brief builder already paid the page-fetch service for
+  no longer pays for it again. Every payment is kept as its own record,
+  so no reply, retry or race leads to paying twice for a page within a day. A reply
+  from the service that can't be read is now counted in the spend tally, and
+  temporary files a crash leaves in the cache are cleared after a day.
 
 ### Scorer package
 
@@ -41,6 +46,12 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 - A webhook host that does not exist yet, for example while DNS changes
   spread, is retried for the first four tries before the delivery fails.
 - Webhooks never use a proxy. The API guide and decision 0033 now say so.
+
+### Running it
+
+- Page cache entries are moved to one spelling of each address the first
+  time the web container or the worker starts (`manage.py
+  normalise_page_cache`). It runs once.
 
 ## 1.1.0
 
