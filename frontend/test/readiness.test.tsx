@@ -18,7 +18,9 @@ describe('AI search readiness dial', () => {
     const html = renderToStaticMarkup(<BriefPanel brief={brief} result={result} readiness={ready} target={80} />)
     expect(ready.score).toBe(60)
     expect(html).toContain('AI search readiness')
-    expect(html).toContain('aria-label="AI search readiness 60 of 100. Separate from the content score. Explain"')
+    expect(html).toContain('aria-label="AI search readiness 60 of 100, 3 of 5 checks passed. Separate from the content score. Explain"')
+    // The collapsed row says how many checks pass, not just the number.
+    expect(html).toContain('3 of 5 checks passed')
     // The content score is shown as it was.
     expect(html).toContain('aria-label="Score 55 of 100"')
   })

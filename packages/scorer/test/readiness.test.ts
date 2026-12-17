@@ -83,6 +83,21 @@ describe('answers first', () => {
     const french: Brief = { ...brief, locale: { ...brief.locale, language: 'fr' } }
     expect(check('answer_first', [p(leaning)], good, 0, french).pass).toBe(true)
   })
+  it('does not take text above the H1 as the opening', () => {
+    expect(check('answer_first', [p(answer), h(1, 'Sourdough starter'), h(2, 'Ingredients')])).toMatchObject({ pass: false, fix: 'Put a short answer above your first subheading' })
+    expect(check('answer_first', [p(answer), h(1, 'Sourdough starter')])).toMatchObject({ pass: false, found: 'There is no opening paragraph yet.' })
+    // With no H1 at all, the opening is the first block.
+    expect(check('answer_first', [p(answer), h(2, 'Ingredients')]).pass).toBe(true)
+  })
+  it('reads past opening quotation marks and brackets to the first word', () => {
+    for (const lead of ['This', '“This', '"This', '‘This', '(This', '¡This']) {
+      expect(check('answer_first', [p(`${lead} is an example of a sentence with ten words.`)]).pass, lead).toBe(false)
+    }
+    expect(check('answer_first', [p('“A sourdough starter is flour and water left to ferment until it rises.”')]).pass).toBe(true)
+  })
+  it('skips blank paragraphs before the opening', () => {
+    expect(check('answer_first', [h(1, 'Title'), p('  '), p(answer)]).pass).toBe(true)
+  })
   it('fails an empty draft', () => {
     expect(check('answer_first', [h(1, 'Title')])).toMatchObject({ pass: false, found: 'There is no opening paragraph yet.' })
   })
@@ -100,6 +115,11 @@ describe('sections', () => {
     const r = check('sections', [h(2, 'One'), p('Text.'), h(2, 'Two'), { type: 'image', text: '' }, h(2, 'Three'), li('Item')])
     expect(r).toMatchObject({ pass: false, found: 'The draft has 3 H2 sections, 1 with nothing under it.', fix: 'Write something under "Two"' })
   })
+  it('does not count blank blocks as text, whether passed in as blocks or read from a document', () => {
+    const blank: Block[] = [h(2, 'One'), p(' '), h(2, 'Two'), p('')]
+    expect(check('sections', blank)).toMatchObject({ pass: false, found: 'The draft has 2 H2 sections, 2 with nothing under them.' })
+    expect(readiness(brief, blank)).toEqual(readiness(brief, blank.filter((b) => b.text.trim() !== '')))
+  })
   it('counts text under an H3 inside the section', () => {
     expect(check('sections', [h(2, 'One'), h(3, 'Part'), p('Text.'), h(2, 'Two'), p('Text.')]).pass).toBe(true)
   })
@@ -113,6 +133,20 @@ describe('question headings', () => {
     expect(['What do you need?', 'How to feed a starter', 'Is rye better', 'Faut-il du seigle ?', '¿Qué harina usar'].map((t) => isQuestion(t))).toEqual([true, true, true, true, true])
     expect(['Feeding the starter', 'Whatever works', 'Howling yeast'].map((t) => isQuestion(t))).toEqual([false, false, false])
     expect(isQuestion('Comment nourrir le levain', false)).toBe(false)
+  })
+  it('reads the Arabic question mark, and a question mark inside closing quotes', () => {
+    expect(isQuestion('كيف أبدأ؟', false)).toBe(true)
+    expect(isQuestion('Is it “ready?”', false)).toBe(true)
+    const arabic: Brief = { ...brief, locale: { ...brief.locale, language: 'ar' } }
+    expect(check('question_headings', [h(2, 'كيف أبدأ؟')], good, 0, arabic).pass).toBe(true)
+  })
+  it('reads past opening punctuation to the question word', () => {
+    expect(['“How do you feed it”', '(Why rye)'].map((t) => isQuestion(t))).toEqual([true, true])
+  })
+  it('counts every subheading level: the editor reads H4 to H6 as H3', () => {
+    const doc = { type: 'doc', content: [{ type: 'heading', attrs: { level: 4 }, content: [{ type: 'text', text: 'What now?' }] }] }
+    expect(blocksFromDoc(doc)).toEqual([{ type: 'h3', text: 'What now?' }])
+    expect(check('question_headings', blocksFromDoc(doc))).toMatchObject({ pass: true, found: '1 of 1 subheading is a question (aim for 1).' })
   })
   it('wants a quarter of the subheadings, and at least one', () => {
     const subs = (asked: number, of: number) => Array.from({ length: of }, (_, i) => h(i % 2 ? 3 : 2, i < asked ? `Why step ${i}` : `Step ${i}`))

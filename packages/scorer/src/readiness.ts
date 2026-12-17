@@ -59,7 +59,8 @@ const LEANING = new Set(['this', 'that', 'these', 'those', 'it', 'its', 'they', 
 const ASKING = new Set(['how', 'what', 'why', 'when', 'where', 'which', 'who', 'whom', 'whose', 'can', 'could', 'do', 'does', 'did', 'is', 'are', 'was', 'were', 'should', 'would', 'will', 'may', 'must', 'has', 'have'])
 
 const plural = (n: number, one: string, many = one + 's') => (n === 1 ? one : many)
-const firstWord = (text: string) => (text.trim().toLowerCase().match(/^\p{L}+/u) ?? [''])[0]
+// The first word, past any opening quotation mark, bracket or other punctuation.
+const firstWord = (text: string) => (text.toLowerCase().replace(/^[^\p{L}\p{N}]+/u, '').match(/^\p{L}+/u) ?? [''])[0]
 const isHeading = (b: Block) => b.type === 'h1' || b.type === 'h2' || b.type === 'h3'
 const isText = (b: Block) => b.type !== 'image' && !isHeading(b)
 const quoted = (text: string) => {
@@ -70,7 +71,8 @@ const quoted = (text: string) => {
 /** Whether a subheading is phrased as a question. */
 export function isQuestion(text: string, english = true): boolean {
   const t = text.trim()
-  if (/[?？]$/.test(t) || t.startsWith('¿')) return true
+  // Latin, full-width and Arabic question marks, at the end once closing quotes and brackets are set aside, and the Spanish opening mark.
+  if (/[?？؟][\p{Pe}\p{Pf}"']*$/u.test(t) || t.startsWith('¿')) return true
   return english && ASKING.has(firstWord(t))
 }
 
@@ -89,7 +91,9 @@ function answerFirst(blocks: Block[], english: boolean): Parts {
     name: 'Answers first',
     about: `The opening paragraph answers the question on its own, in ${ANSWER_WORDS.min} to ${ANSWER_WORDS.max} words, before the first subheading. AI answers often quote a page's first clear answer.`,
   }
-  const first = blocks.find((b) => b.type !== 'h1' && b.type !== 'image')
+  // The opening is what comes after the first H1, or from the top when there is none: text above the title is not an opening.
+  const h1 = blocks.findIndex((b) => b.type === 'h1')
+  const first = blocks.slice(h1 + 1).find((b) => b.type !== 'h1' && b.type !== 'image')
   if (!first) return { ...base, found: 'There is no opening paragraph yet.', fix: `Open with a ${ANSWER_WORDS.min} to ${ANSWER_WORDS.max} word answer to the question`, pass: false }
   if (isHeading(first)) return { ...base, found: 'The draft opens with a subheading.', fix: 'Put a short answer above your first subheading', pass: false }
   if (first.type !== 'p') return { ...base, found: `The draft opens with a ${first.type === 'li' ? 'list' : first.type === 'quote' ? 'quote' : 'table or code'}, not a paragraph.`, fix: 'Open with a short paragraph that answers the question', pass: false }
@@ -123,6 +127,7 @@ function sections(blocks: Block[]): Parts {
   return { ...base, found: `The draft has ${found.length} H2 sections, each with text under it.`, fix: '', pass: true }
 }
 
+// Every subheading: H2 and H3 blocks, which include the editor's H4 to H6 (blocksFromDoc reads them as H3, as the structure checks do).
 function questionHeadings(blocks: Block[], english: boolean): Parts {
   const subs = blocks.filter((b) => b.type === 'h2' || b.type === 'h3')
   const need = Math.max(1, Math.ceil(subs.length * QUESTION_SHARE))
@@ -185,7 +190,9 @@ function titleAndDescription(brief: Pick<Brief, 'checks'>, meta: PageMeta): Part
  * read here. `tables` is how many tables the draft has (see `tablesInDoc`):
  * the blocks alone cannot tell.
  */
-export function readiness(brief: Pick<Brief, 'checks'> & { locale?: Brief['locale'] }, blocks: Block[], meta: PageMeta = { title: '', description: '' }, tables = 0): Readiness {
+export function readiness(brief: Pick<Brief, 'checks'> & { locale?: Brief['locale'] }, given: Block[], meta: PageMeta = { title: '', description: '' }, tables = 0): Readiness {
+  // A blank block is no block, as blocksFromDoc already treats it, so blocks passed in directly read the same as a document.
+  const blocks = given.filter((b) => b.type === 'image' || b.text.trim() !== '')
   const english = !brief.locale || brief.locale.language.toLowerCase().startsWith('en')
   const parts: Parts[] = [answerFirst(blocks, english), sections(blocks), questionHeadings(blocks, english), listsOrTables(blocks, tables), titleAndDescription(brief, meta)]
   const checks = parts.map((p): ReadinessCheck => {

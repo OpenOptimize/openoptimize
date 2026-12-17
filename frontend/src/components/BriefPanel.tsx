@@ -13,6 +13,9 @@ import { ReadinessDial, ReadinessEvidence } from './Readiness'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { isCustomWeights } from '@/lib/weights'
 
+// A term's ID can be any slug, "readiness" or "pages" included, so an open term is kept apart from the panel's own views.
+const TERM = 'term:'
+
 const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || t.status === 'over').length
 
 /** The score, what to do next and every term, each one click from its working. */
@@ -27,7 +30,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const [open, setOpen] = useState<string | null>(null)
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
-  const openTerm = brief.terms.some((t) => t.id === open) ? open : null
+  const openTerm = open?.startsWith(TERM) && brief.terms.some((t) => TERM + t.id === open) ? open.slice(TERM.length) : null
   useEffect(() => {
     if (!showTerm || !openTerm) return
     setPlace(showTerm(openTerm, 0))
@@ -76,8 +79,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
   if (!result) return <div className="card grid min-h-0 flex-1 place-items-center text-muted-foreground">Scoring…</div>
 
-  const term = terms.find((t) => t.id === open)
+  const term = terms.find((t) => TERM + t.id === open)
   const met = result.score >= target
+  const passedChecks = readiness ? readiness.checks.filter((c) => c.pass).length : 0
 
   return (
     <div className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -130,9 +134,12 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           </button>
 
           {readiness && (
-            <button onClick={() => setOpen('readiness')} className="mx-2 mb-1 flex h-11 flex-none items-center gap-2.5 rounded-[10px] px-4 text-left hover:bg-muted" aria-label={`AI search readiness ${readiness.score} of 100. Separate from the content score. Explain`}>
+            <button onClick={() => setOpen('readiness')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`AI search readiness ${readiness.score} of 100, ${passedChecks} of ${readiness.checks.length} checks passed. Separate from the content score. Explain`}>
               <ReadinessDial value={readiness.score} />
-              <span className="min-w-0 truncate font-medium">AI search readiness</span>
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="truncate font-medium">AI search readiness</span>
+                <span className="truncate text-[12.5px] text-muted-foreground">{passedChecks} of {readiness.checks.length} checks passed</span>
+              </span>
               <span className="ml-auto font-semibold tabular-nums" style={{ fontFamily: 'var(--num-font)' }}>{readiness.score}</span>
               <span className="rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
             </button>
@@ -166,7 +173,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               <ul className="mt-1.5">
                 {result.actions.slice(0, 3).map((a) => (
                   <li key={a.id}>
-                    <button onClick={() => setOpen(a.termId ?? 'score')} title={a.detail} className="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2.5 rounded-lg px-2 text-left hover:bg-muted">
+                    <button onClick={() => setOpen(a.termId ? TERM + a.termId : 'score')} title={a.detail} className="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2.5 rounded-lg px-2 text-left hover:bg-muted">
                       <span className="min-w-0 flex-1 truncate font-medium">{a.text}</span>
                       <span className="rounded-full bg-(--ok-bg) px-2 py-px text-[12px] font-semibold tabular-nums text-(--ok-fg)">{pts(a.gain)}</span>
                     </button>
@@ -195,7 +202,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {list.map((t) => (
                       <Tooltip key={t.id}>
-                        <TooltipTrigger className="tag" data-status={t.status} aria-label={`${t.term}. ${termHint(t)}`} onClick={() => setOpen(t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></TooltipTrigger>
+                        <TooltipTrigger className="tag" data-status={t.status} aria-label={`${t.term}. ${termHint(t)}`} onClick={() => setOpen(TERM + t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></TooltipTrigger>
                         <TooltipContent>{termHint(t)}</TooltipContent>
                       </Tooltip>
                     ))}

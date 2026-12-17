@@ -35,9 +35,9 @@ their thresholds, and how it is shown.
 
 | Check | Points | Passes when | Why this weight |
 | --- | ---: | --- | --- |
-| **Answers first** | 30 | The first block after the H1 (images skipped) is a paragraph of 10 to 60 words, comes before any subheading and, in English, does not open with a word that leans on earlier text (this, that, these, those, it, its, they, their, them, here, above, below, but, and, so, also, however). | The strongest single signal: answer engines most often quote a short, self-contained answer near the top of a page. |
+| **Answers first** | 30 | The first block after the first H1 (from the top when there is no H1; images and blank blocks skipped) is a paragraph of 10 to 60 words, comes before any subheading and, in English, does not open with a word that leans on earlier text (this, that, these, those, it, its, they, their, them, here, above, below, but, and, so, also, however). The first word is read past any opening quotation mark or bracket. Text above the H1 is not an opening. | The strongest single signal: answer engines most often quote a short, self-contained answer near the top of a page. |
 | **Sections** | 25 | At least 2 H2 sections, each with some text (a paragraph, list item, quote, table or code) before the next H2 or H1. Text under an H3 inside it counts. | Sections let an engine lift one part without the rest. An empty section is a heading with nothing to quote. |
-| **Question headings** | 15 | A quarter of the H2 and H3 subheadings, rounded up and at least one, are questions: they end with a question mark (or start with "¿") in any language, or, in English, start with a question word (how, what, why, when, where, which, who, can, do, does, is, are, should and so on). | Headings worded as people ask point straight at an answer. A quarter, not all: a page of only questions reads badly. |
+| **Question headings** | 15 | A quarter of all subheadings, rounded up and at least one, are questions. Subheadings are H2 to H6: the editor reads H4 to H6 as H3, as every structure check does. A question ends with a question mark ("?", the full-width "？" or the Arabic "؟", before any closing quote or bracket) or starts with "¿" in any language, or, in English, starts with a question word (how, what, why, when, where, which, who, can, do, does, is, are, should and so on) after any opening punctuation. | Headings worded as people ask point straight at an answer. A quarter, not all: a page of only questions reads badly. |
 | **Lists or tables** | 15 | The draft has at least one list item or one table. | Steps, options and comparisons laid out this way are lifted whole. One is enough to show the habit; more is not rewarded. |
 | **Title and description** | 15 | The SEO title and meta description are both inside the lengths the brief already uses (its own ranges from the search results, or the general guides of 30 to 60 and 120 to 160 characters). | Engines read both to decide what a page is about. Reusing the brief's lengths means one target per field, not two. |
 
@@ -47,6 +47,9 @@ their thresholds, and how it is shown.
   word is two). The thresholds and weights are exported
   (`ANSWER_WORDS`, `MIN_SECTIONS`, `QUESTION_SHARE`, `READINESS_WEIGHTS`) so
   the app and anyone using the package read the same numbers.
+- **Blank blocks are no blocks.** `readiness()` drops blocks with no text
+  (images aside) before it reads, as `blocksFromDoc` does, so blocks passed in
+  directly score the same as the document they came from.
 - **Word lists only for English.** The leaning words and question words are
   English. For a brief in another language only the question mark counts as a
   question, and no opening word fails "Answers first".
@@ -55,7 +58,7 @@ their thresholds, and how it is shown.
   counts tables in the editor document and is passed in. The block type was
   not changed, because the brief builder and the public API share it.
 - **Shown beside the score, never in it.** The editor's score panel has a row
-  under the score with a small dial, the number and how many checks pass;
+  under the score with a small dial, the number and how many of the five checks pass;
   clicking it opens the working for each check. The dial is green from 80,
   yellow from 50 and orange below. The Scoring screen lists the checks and
   their points and shows the dial for the worked example. Changing the split

@@ -524,9 +524,9 @@ Five pass or fail checks, each worth fixed points that add up to 100:
 
 | Check | Points | Passes when |
 | --- | ---: | --- |
-| Answers first | 30 | The first block after the H1 is a paragraph of 10 to 60 words, before any subheading, that does not open by leaning on earlier text ("This", "It", "But" and the like; English only). |
+| Answers first | 30 | The first block after the first H1 (or from the top with no H1) is a paragraph of 10 to 60 words, before any subheading, that does not open by leaning on earlier text ("This", "It", "But" and the like; English only). |
 | Sections | 25 | At least 2 H2 sections, each with text under it before the next H2. |
-| Question headings | 15 | A quarter of the subheadings, at least one, are questions: a question mark in any language, or a question word first in English. |
+| Question headings | 15 | A quarter of the subheadings (H2 to H6), at least one, are questions: a question mark (?, ？ or ؟) in any language, or a question word first in English. |
 | Lists or tables | 15 | At least one list item or table. |
 | Title and description | 15 | Both lengths are in the brief's own ranges, or the general guides when it has none. |
 
