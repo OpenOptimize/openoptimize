@@ -28,6 +28,7 @@ from .helpers import send
 from .test_publicapi import bearer
 
 pytestmark = pytest.mark.django_db(transaction=True)
+REAL_GETADDRINFO = socket.getaddrinfo
 
 
 def _in_thread(action, pid=None):
@@ -368,7 +369,14 @@ def test_guide_checks_freshness_and_uses_the_signed_delivery_id():
     assert verified("secret", signature, b'{"id":"edited"}', "signed-id") is None
 
 
+def _database_reachable_by_name(monkeypatch):
+    """Threads open their own database connections, which may need a real lookup."""
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", REAL_GETADDRINFO)
+    monkeypatch.setattr(webhooks, "_resolve", lambda host: ["93.184.215.14"])
+
+
 def test_turning_a_webhook_off_never_waits_for_a_send_in_flight(delivery, monkeypatch):
+    _database_reachable_by_name(monkeypatch)
     sending, release = Event(), Event()
     calls = []
 
@@ -403,6 +411,8 @@ def test_turning_a_webhook_off_never_waits_for_a_send_in_flight(delivery, monkey
 
 
 def test_a_webhook_turned_off_during_the_lookup_sends_nothing(delivery, monkeypatch):
+    _database_reachable_by_name(monkeypatch)
+
     def lookup(host):
         Webhook.objects.filter(id=delivery.webhook_id).update(revoked=timezone.now())
         connection.close()  # This lookup runs on its own thread.
