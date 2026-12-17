@@ -7,6 +7,8 @@ export type Config = { baseUrl: string; token: string }
 
 export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed'
 
+export type Weights = { coverage: number; usage: number; structure: number }
+
 export type BriefSummary = {
   id: string
   keyword: string
@@ -19,6 +21,7 @@ export type BriefSummary = {
   error: string
   target: number | null
   score: number | null
+  weights?: Weights | null
   words: number
   created: string
   updated: string
@@ -58,6 +61,7 @@ export type ScoreOut = {
   coverage: number
   usage: number
   structure: number
+  weights?: Weights
   terms: ScoreTerm[]
   checks: ScoreCheck[]
   actions: ScoreAction[]

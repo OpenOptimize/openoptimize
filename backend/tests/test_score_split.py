@@ -1,0 +1,262 @@
+"""Workspace score split: permissions, validation, isolation, snapshotting and API responses."""
+
+import pytest
+from django.core.management import call_command
+from django.test import Client
+
+from accounts.models import Membership, Organisation, User, Workspace
+from briefs import sample
+from engine import build as build_mod
+from engine.fetch import Fetched
+from publicapi.models import ApiToken
+
+from .helpers import DOC, send
+from .pages import URLS, pages
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+
+@pytest.fixture
+def offline_builder(monkeypatch):
+    """Four canned pages stand in for search and web fetches."""
+    by_url = dict(zip(URLS, pages(), strict=True))
+    monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
+    monkeypatch.setattr(build_mod, "fetch", lambda url, usable=None: Fetched(url, url, "direct", None))
+    monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html])
+    real = build_mod.build
+
+    def fake_build(
+        keyword, country, language, device, progress, weights=None, only=None, also=None, add=None, off=None
+    ):
+        return real(
+            keyword, urls=only or URLS, weights=weights, also=also, add=add, off=off, progress=progress
+        )
+
+    monkeypatch.setattr(build_mod, "build", fake_build)
+
+
+def _signed_in_user(workspace: Workspace, email: str, role: str) -> Client:
+    user = User.objects.create_user(email, "a long enough passphrase", name=email)
+    Membership.objects.create(user=user, organisation=workspace.organisation, role=role)
+    client = Client(enforce_csrf_checks=True)
+    res = send(client, "post", "/api/login", {"email": email, "password": "a long enough passphrase"})
+    assert res.status_code == 200, res.content
+    return client
+
+
+def _make_ready_brief(client: Client, keyword: str = "sourdough starter") -> str:
+    made = send(client, "post", "/api/briefs", {"keyword": keyword, "country": "AU"})
+    assert made.status_code == 201, made.content
+    call_command("runworker", "--once")
+    return made.json()["id"]
+
+
+def test_default_split_and_owner_updates(owner):
+    got = owner.get("/api/settings")
+    assert got.status_code == 200
+    assert got.json() == {
+        "can_manage": True,
+        "score_split": {"coverage": 65, "usage": 10, "structure": 25},
+        "default_score_split": {"coverage": 65, "usage": 10, "structure": 25},
+    }
+
+    updated = send(
+        owner,
+        "put",
+        "/api/settings",
+        {"score_split": {"coverage": 85, "usage": 15, "structure": 0}},
+    )
+    assert updated.status_code == 200, updated.content
+    assert updated.json()["score_split"] == {"coverage": 85, "usage": 15, "structure": 0}
+    assert owner.get("/api/settings").json()["score_split"] == {
+        "coverage": 85,
+        "usage": 15,
+        "structure": 0,
+    }
+
+
+def test_member_can_view_but_cannot_change_score_split(owner):
+    workspace = Workspace.objects.get()
+    send(
+        owner,
+        "put",
+        "/api/settings",
+        {"score_split": {"coverage": 75, "usage": 0, "structure": 25}},
+    )
+    member = _signed_in_user(workspace, "editor@example.com", Membership.Role.MEMBER)
+
+    seen = member.get("/api/settings")
+    assert seen.status_code == 200
+    assert seen.json() == {
+        "can_manage": False,
+        "score_split": {"coverage": 75, "usage": 0, "structure": 25},
+        "default_score_split": {"coverage": 65, "usage": 10, "structure": 25},
+    }
+
+    refused = send(
+        member,
+        "put",
+        "/api/settings",
+        {"score_split": {"coverage": 100, "usage": 0, "structure": 0}},
+    )
+    assert refused.status_code == 403
+    workspace.refresh_from_db()
+    assert workspace.score_split() == {"coverage": 75, "usage": 0, "structure": 25}
+
+
+@pytest.mark.parametrize(
+    ("split", "status"),
+    [
+        ({"coverage": 60, "usage": 10, "structure": 25}, 400),
+        ({"coverage": 70, "usage": 20, "structure": 20}, 400),
+        ({"coverage": 0, "usage": 0, "structure": 0}, 400),
+        ({"coverage": 105, "usage": -5, "structure": 0}, 400),
+        ({"coverage": -10, "usage": 60, "structure": 50}, 400),
+        ({"coverage": 65.5, "usage": 9.5, "structure": 25}, 422),
+        ({"coverage": True, "usage": 99, "structure": 0}, 422),
+    ],
+)
+def test_score_split_must_be_whole_numbers_adding_to_100(owner, split, status):
+    res = send(owner, "put", "/api/settings", {"score_split": split})
+    assert res.status_code == status
+    assert owner.get("/api/settings").json()["score_split"] == {
+        "coverage": 65,
+        "usage": 10,
+        "structure": 25,
+    }
+
+
+def test_another_workspaces_setting_is_never_read_or_affected(owner, offline_builder):
+    other_org = Organisation.objects.create(name="Other")
+    other_ws = Workspace.objects.create(organisation=other_org, name="Other workspace")
+    other_owner = _signed_in_user(other_ws, "other@example.com", Membership.Role.OWNER)
+
+    assert (
+        send(
+            owner,
+            "put",
+            "/api/settings",
+            {"score_split": {"coverage": 100, "usage": 0, "structure": 0}},
+        ).status_code
+        == 200
+    )
+
+    assert other_owner.get("/api/settings").json()["score_split"] == {
+        "coverage": 65,
+        "usage": 10,
+        "structure": 25,
+    }
+
+    first_id = _make_ready_brief(owner, "sourdough starter")
+    other_id = _make_ready_brief(other_owner, "sourdough starter")
+
+    first = owner.get(f"/api/briefs/{first_id}").json()
+    other = other_owner.get(f"/api/briefs/{other_id}").json()
+    assert first["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    assert first["data"]["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    assert other["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+    assert other["data"]["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+
+
+def test_new_and_rebuilt_briefs_use_new_split_while_existing_briefs_keep_theirs(owner, offline_builder):
+    # A draft with brief terms covered and SEO fields set, so coverage-only vs default scores clearly differ.
+    draft_payload = {
+        "doc": DOC,
+        "seo_title": "How to make a sourdough starter at home today",
+        "description": (
+            "Learn how to make a sourdough starter with flour and water, feed it daily and bake "
+            "great bread at home with this simple step by step guide."
+        ),
+    }
+    before_id = _make_ready_brief(owner, "sourdough starter")
+    saved_before = send(owner, "put", f"/api/briefs/{before_id}/draft", {**draft_payload, "revision": 0})
+    assert saved_before.status_code == 200, saved_before.content
+    score_before = saved_before.json()["score"]
+    assert saved_before.json()["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+
+    # Change the workspace split to coverage only.
+    assert (
+        send(
+            owner,
+            "put",
+            "/api/settings",
+            {"score_split": {"coverage": 100, "usage": 0, "structure": 0}},
+        ).status_code
+        == 200
+    )
+
+    # The brief built earlier keeps its original split and exact same score.
+    existing = owner.get(f"/api/briefs/{before_id}").json()
+    assert existing["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+    assert existing["data"]["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+    resaved = send(owner, "put", f"/api/briefs/{before_id}/draft", {**draft_payload, "revision": 1})
+    assert resaved.status_code == 200
+    assert resaved.json()["score"] == score_before
+    assert resaved.json()["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+
+    # A new brief built after the change stores the new split and scores the same draft differently.
+    after_id = _make_ready_brief(owner, "sourdough starter")
+    after = owner.get(f"/api/briefs/{after_id}").json()
+    assert after["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    assert after["data"]["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    saved_after = send(owner, "put", f"/api/briefs/{after_id}/draft", {**draft_payload, "revision": 0})
+    assert saved_after.status_code == 200
+    assert saved_after.json()["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    assert saved_after.json()["score"] != score_before
+
+    # Rebuilding the earlier brief picks up the workspace's new split and rescores its draft.
+    rebuild = send(
+        owner,
+        "put",
+        f"/api/briefs/{before_id}/terms",
+        {"off": [], "added": ["rye flour"]},
+    )
+    assert rebuild.status_code == 200 and rebuild.json()["status"] == "queued"
+    call_command("runworker", "--once")
+    rebuilt = owner.get(f"/api/briefs/{before_id}").json()
+    assert rebuilt["status"] == "ready"
+    assert rebuilt["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    assert rebuilt["data"]["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+
+
+def test_app_shared_and_public_api_return_weights_used(owner):
+    workspace = Workspace.objects.get()
+    user = User.objects.get(email="sam@example.com")
+    assert (
+        send(
+            owner,
+            "put",
+            "/api/settings",
+            {"score_split": {"coverage": 85, "usage": 15, "structure": 0}},
+        ).status_code
+        == 200
+    )
+    brief, _ = sample.install(workspace, user)
+    expected = {"coverage": 0.85, "usage": 0.15, "structure": 0.0}
+
+    listed = owner.get("/api/briefs").json()["items"]
+    assert listed[0]["weights"] == expected
+
+    detail = owner.get(f"/api/briefs/{brief.id}").json()
+    assert detail["weights"] == expected
+
+    link = send(owner, "post", f"/api/briefs/{brief.id}/links", {"can_edit": True}).json()
+    writer = Client(enforce_csrf_checks=True)
+    shared = writer.get(f"/api/shared/{link['token']}").json()
+    assert shared["weights"] == expected
+    assert shared["data"]["weights"] == expected
+
+    _, secret = ApiToken.issue(workspace, "test token", user)
+    headers = {"Authorization": f"Bearer {secret}"}
+    v1_list = Client().get("/api/v1/briefs", headers=headers).json()["items"]
+    assert v1_list[0]["weights"] == expected
+    v1_brief = Client().get(f"/api/v1/briefs/{brief.id}", headers=headers).json()
+    assert v1_brief["weights"] == expected
+    v1_score = Client().post(
+        f"/api/v1/briefs/{brief.id}/score",
+        data='{"blocks": [{"type": "p", "text": "Clean gutters safely with a ladder."}]}',
+        content_type="application/json",
+        headers=headers,
+    )
+    assert v1_score.status_code == 200, v1_score.content
+    assert v1_score.json()["weights"] == expected

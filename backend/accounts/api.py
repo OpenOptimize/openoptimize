@@ -22,10 +22,11 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
 from ninja.utils import check_csrf
-from pydantic import Field
+from pydantic import Field, StrictInt
 
 from . import mail, throttle
 from .models import (
+    DEFAULT_SCORE_SPLIT,
     Invite,
     Membership,
     ResetLink,
@@ -139,6 +140,22 @@ class JoinIn(Schema):
 
 class NewPasswordIn(Schema):
     password: str = Field(min_length=1, max_length=200)
+
+
+class ScoreSplit(Schema):
+    coverage: StrictInt
+    usage: StrictInt
+    structure: StrictInt
+
+
+class WorkspaceSettingsIn(Schema):
+    score_split: ScoreSplit
+
+
+class WorkspaceSettingsOut(Schema):
+    can_manage: bool
+    score_split: ScoreSplit
+    default_score_split: ScoreSplit
 
 
 # --- helpers ----------------------------------------------------------------
@@ -483,6 +500,43 @@ def change_password(request: HttpRequest, payload: PasswordIn):
     # Sessions are tied to the password hash; this one is moved to the new hash.
     update_session_auth_hash(request, user)
     return Status(204, None)
+
+
+# --- workspace settings (owners change, members can look) -------------------
+
+
+def _settings_out(workspace: Workspace, *, can_manage: bool) -> dict:
+    return {
+        "can_manage": can_manage,
+        "score_split": workspace.score_split(),
+        "default_score_split": DEFAULT_SCORE_SPLIT,
+    }
+
+
+@people.get("/settings", response=WorkspaceSettingsOut)
+def get_settings(request: HttpRequest):
+    workspace, membership = _membership(request)
+    return _settings_out(workspace, can_manage=membership.role == Membership.Role.OWNER)
+
+
+@people.put("/settings", response=WorkspaceSettingsOut)
+def update_settings(request: HttpRequest, payload: WorkspaceSettingsIn):
+    workspace = _owner(request)
+    split = payload.score_split
+    values = (split.coverage, split.usage, split.structure)
+    if any(v < 0 or v > 100 for v in values):
+        raise HttpError(400, "Each part must be between 0 and 100")
+    if sum(values) != 100:
+        raise HttpError(400, "Coverage, usage and structure must add up to 100")
+    Workspace.objects.filter(id=workspace.id).update(
+        score_coverage=split.coverage,
+        score_usage=split.usage,
+        score_structure=split.structure,
+    )
+    workspace.score_coverage = split.coverage
+    workspace.score_usage = split.usage
+    workspace.score_structure = split.structure
+    return _settings_out(workspace, can_manage=True)
 
 
 # --- links opened before signing in -----------------------------------------

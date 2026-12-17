@@ -94,8 +94,15 @@ export function formatBrief(d: BriefDigest): string {
 }
 
 export function formatScore(s: ScoreOut): string {
+  const weightsNote =
+    s.weights &&
+    (Math.round(s.weights.coverage * 100) !== 65 ||
+      Math.round(s.weights.usage * 100) !== 10 ||
+      Math.round(s.weights.structure * 100) !== 25)
+      ? ` Custom weights (coverage ${Math.round(s.weights.coverage * 100)}%, usage ${Math.round(s.weights.usage * 100)}%, structure ${Math.round(s.weights.structure * 100)}%).`
+      : ''
   const out = [
-    `Score ${s.score}/100 (coverage ${percent(s.coverage)}, usage ${percent(s.usage)}, structure ${percent(s.structure)}). ${s.words} words. Scorer ${s.scorer}.`,
+    `Score ${s.score}/100 (coverage ${percent(s.coverage)}, usage ${percent(s.usage)}, structure ${percent(s.structure)}).${weightsNote} ${s.words} words. Scorer ${s.scorer}.`,
   ]
   const byStatus = (status: string) => s.terms.filter((t) => t.status === status)
   const list = (label: string, status: string) => {

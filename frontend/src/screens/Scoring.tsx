@@ -1,21 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { blocksFromDoc, credit, K, score, type PMNode } from '@openoptimize/scorer'
 import { Minus, Plus } from 'lucide-react'
+import { CustomWeightsTag } from '@/components/CustomWeightsTag'
 import { Head } from '@/components/Head'
 import { DOCS } from '@/components/Shell'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import type { BriefFull, BriefPage } from '@/lib/types'
+import type { BriefFull, BriefPage, ScoreSplit, WorkspaceSettings } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { DEFAULT_SPLIT, isCustomWeights, isDefaultSplit, sameSplit, SCORE_PARTS, shortSplit, splitFromWeights, weightsFromSplit } from '@/lib/weights'
 
-const parts = [
-  { id: 'coverage', name: 'Coverage', shade: 1, text: 'How many of the brief\'s terms the draft uses, weighted by how much each term matters. The first uses of a term earn the most.' },
-  { id: 'usage', name: 'Usage', shade: 0.6, text: 'How many terms sit inside their target range. Below or above the range earns half.' },
-  { id: 'structure', name: 'Structure', shade: 0.32, text: 'Simple checks on the page: the keyword in the title and opening, brief terms in subheadings, and subheadings, paragraphs and images in the range the ranking pages use. In briefs built since version 0.6, also the keyword in the SEO title and meta description, and the length of each.' },
-] as const
-type PartId = (typeof parts)[number]['id']
-const defaults: Record<PartId, number> = { coverage: 65, usage: 10, structure: 25 }
+const parts = SCORE_PARTS
 
 const facts = [
   ['Where terms come from', 'Words and phrases that the ranking pages share and that are specific to the topic, compared with everyday English. Brand names and page furniture are dropped.'],
@@ -36,25 +33,36 @@ function Stepper({ value, onChange }: { value: number; onChange: (v: number) => 
 
 export function Scoring() {
   const { meta } = useSession()
-  const [w, setW] = useState(defaults)
+  const { data: settings } = useLoad(() => api.get<WorkspaceSettings>('/settings'), [])
+  const workspaceSplit = settings?.score_split ?? DEFAULT_SPLIT
+  const [w, setW] = useState<ScoreSplit>(DEFAULT_SPLIT)
+  const edited = useRef(false)
   const [pick, setPick] = useState<string | null>(null)
   const { data: briefs } = useLoad(() => api.get<BriefPage>('/briefs?state=ready&page_size=200'), [])
   const ready = useMemo(() => briefs?.items ?? [], [briefs])
   const { data: example } = useLoad(() => (pick ? api.get<BriefFull>(`/briefs/${pick}`) : Promise.resolve(null)), [pick])
 
   useEffect(() => {
+    if (settings && !edited.current) setW(settings.score_split)
+  }, [settings])
+
+  useEffect(() => {
     if (!pick && ready[0]) setPick(ready[0].id)
   }, [pick, ready])
 
   const total = w.coverage + w.usage + w.structure
-  const changed = parts.some((p) => w[p.id] !== defaults[p.id])
+  const changed = !sameSplit(w, workspaceSplit)
   const result = useMemo(() => {
     if (!example?.data || total === 0) return null
-    const weights = { coverage: w.coverage / 100, usage: w.usage / 100, structure: w.structure / 100 }
-    return score({ ...example.data, weights }, blocksFromDoc(example.draft.doc as PMNode), { title: example.draft.seo_title, description: example.draft.description })
+    return score({ ...example.data, weights: weightsFromSplit(w) }, blocksFromDoc(example.draft.doc as PMNode), { title: example.draft.seo_title, description: example.draft.description })
   }, [example, w, total])
   const lines = parts.map((p) => ({ ...p, share: result?.[p.id] ?? 0, points: ((result?.[p.id] ?? 0) * w[p.id] * 100) / (total || 1) }))
   const sample = 4
+  const briefSplit = example?.data ? splitFromWeights(example.data.weights) : null
+  const update = (next: ScoreSplit) => {
+    edited.current = true
+    setW(next)
+  }
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
@@ -75,13 +83,19 @@ export function Scoring() {
               <div key={p.id} className="flex items-center gap-4 px-4 py-3.5 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-2 max-sm:px-3.5">
                 <i className="size-2.5 flex-none rounded-full bg-foreground" style={{ opacity: p.shade }} />
                 <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-22px)]"><div className="font-medium">{p.name}</div><p className="text-muted-foreground">{p.text}</p></div>
-                <div className="max-sm:ml-[22px]"><Stepper value={w[p.id]} onChange={(v) => setW((x) => ({ ...x, [p.id]: v }))} /></div>
+                <div className="max-sm:ml-[22px]"><Stepper value={w[p.id]} onChange={(v) => update({ ...w, [p.id]: v })} /></div>
               </div>
             ))}
           </div>
-          <p className="mt-2.5 flex flex-wrap items-center gap-3 text-[12.5px] text-muted-foreground">
-            Changing a weight here recalculates the worked example only. New briefs use 65, 10 and 25; briefs built before version 0.6 keep 70, 20 and 10.
-            {changed && <button className="btn ml-auto h-7!" onClick={() => setW(defaults)}>Reset</button>}
+          <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] text-muted-foreground">
+            <span>
+              Changing a weight here recalculates the worked example only.{' '}
+              {isDefaultSplit(workspaceSplit)
+                ? 'This workspace uses the default split (65, 10 and 25).'
+                : `Starting from this workspace's split (${workspaceSplit.coverage}, ${workspaceSplit.usage} and ${workspaceSplit.structure}).`}{' '}
+              <Link to="/settings" className="underline underline-offset-2 hover:text-foreground">Workspace settings</Link>.
+            </span>
+            {changed && <button className="btn ml-auto h-7!" onClick={() => { edited.current = false; setW(workspaceSplit) }}>Reset</button>}
           </p>
 
           <h2 className="mt-8 font-semibold">How one term earns coverage</h2>
@@ -120,7 +134,13 @@ export function Scoring() {
                     <SelectContent>{ready.map((b) => <SelectItem key={b.id} value={b.id}>{b.title || b.keyword}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
-                <p className="mt-2 text-muted-foreground">As the draft stands now.</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
+                  <span>As the draft stands now.</span>
+                  {result && isCustomWeights(result.weights) && <CustomWeightsTag weights={result.weights} />}
+                </div>
+                {briefSplit && example?.data && isCustomWeights(example.data.weights) && !sameSplit(briefSplit, w) && (
+                  <p className="mt-1 text-[12px] text-muted-foreground">This brief was built with custom weights ({shortSplit(briefSplit)}).</p>
+                )}
                 <table className="mt-3 w-full tabular-nums">
                   <tbody>
                     {lines.map((l) => (
