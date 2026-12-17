@@ -40,7 +40,10 @@ def claim() -> Job | None:
     """Take the next job. The queue is shared by every workspace, so this is not workspace-scoped."""
     with transaction.atomic():
         job = (
-            Job.objects.select_for_update(skip_locked=True)
+            # The workspace is read now, so a job whose workspace is deleted while it runs
+            # still knows which workspace to look in, and finds nothing there.
+            Job.objects.select_for_update(skip_locked=True, of=("self",))
+            .select_related("workspace")
             .filter(status=Job.Status.QUEUED, run_after__lte=timezone.now())
             .order_by("created")
             .first()
@@ -83,7 +86,8 @@ def run(job: Job) -> None:
         return
     job.status = Job.Status.DONE
     job.finished = timezone.now()
-    job.save(update_fields=["status", "finished"])
+    # An update, not a save: the job's workspace may have been deleted while it ran.
+    Job.objects.filter(id=job.id).update(status=job.status, finished=job.finished)
     _settled(job)
 
 
@@ -100,7 +104,7 @@ def _fail(job: Job, message: str) -> None:
     job.status = Job.Status.FAILED
     job.error = message[:500]
     job.finished = timezone.now()
-    job.save(update_fields=["status", "error", "finished"])
+    Job.objects.filter(id=job.id).update(status=job.status, error=job.error, finished=job.finished)
     handler = FAILURE_HANDLERS.get(job.kind)
     if handler is not None:
         handler(job)
@@ -228,4 +232,7 @@ def build_brief(job: Job) -> None:
 
 
 HANDLERS: dict[str, Callable[[Job], None]] = {"build_brief": build_brief, "find_pages": find_pages}
+# Tidying the worker does every few minutes, such as deleting expired exports.
+HOUSEKEEPING: list[Callable[[], object]] = []
+HOUSEKEEPING_EVERY = timedelta(minutes=5)
 FAILURE_HANDLERS: dict[str, Callable[[Job], None]] = {}

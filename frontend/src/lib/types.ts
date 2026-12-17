@@ -3,6 +3,17 @@ import type { JSONContent } from '@tiptap/react'
 
 export type ScoreSplit = { coverage: number; usage: number; structure: number }
 export type WorkspaceSettings = { can_manage: boolean; score_split: ScoreSplit; default_score_split: ScoreSplit }
+export type WorkspaceExport = {
+  id: string
+  status: 'queued' | 'building' | 'ready' | 'failed'
+  error: string
+  file_name: string
+  size: number
+  created: string
+  finished: string | null
+  expires: string | null
+}
+export type WorkspaceExports = { workspace: string; exports: WorkspaceExport[]; hours: number }
 
 export type User = { id: string; email: string; name: string }
 export type Workspace = { id: string; name: string }

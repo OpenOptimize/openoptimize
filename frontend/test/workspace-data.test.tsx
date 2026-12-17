@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, expect, it, vi } from 'vitest'
+import { WorkspaceData } from '../src/components/WorkspaceData'
+import { api } from '../src/lib/api'
+import type { WorkspaceExports } from '../src/lib/types'
+
+const ready: WorkspaceExports = {
+  workspace: 'Acme content',
+  hours: 24,
+  exports: [{
+    id: 'e1',
+    status: 'ready',
+    error: '',
+    file_name: 'openoptimize-acme-content-2026-12-18.zip',
+    size: 2_400_000,
+    created: '2026-12-18T01:00:00Z',
+    finished: '2026-12-18T01:01:00Z',
+    expires: '2026-12-19T01:01:00Z',
+  }],
+}
+
+async function render(data: WorkspaceExports) {
+  vi.spyOn(api, 'get').mockResolvedValue(data)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => root.render(<WorkspaceData />))
+  return { host, done: () => { act(() => root.unmount()); host.remove() } }
+}
+
+function type(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('offers a ready export as a download for its owner', async () => {
+  const { host, done } = await render(ready)
+  try {
+    const link = host.querySelector<HTMLAnchorElement>('a[href="/api/workspace/exports/e1/download"]')
+    expect(link?.textContent).toContain('Download')
+    expect(host.textContent).toContain('2.3 MB')
+    expect(host.textContent).toContain('works for 24 hours')
+  } finally {
+    done()
+  }
+})
+
+it('deletes only once the workspace name is typed', async () => {
+  const post = vi.spyOn(api, 'post').mockRejectedValue(new Error('stop'))
+  const { done } = await render(ready)
+  try {
+    const open = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Delete workspace…'))!
+    await act(async () => { open.click() })
+    expect(document.body.textContent).toContain('It cannot be undone.')
+    expect(document.body.textContent).toContain('export the workspace first')
+    const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Delete workspace for good'))!
+    expect(confirm.disabled).toBe(true)
+    const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!
+    await act(async () => { type(input, 'acme content') })
+    expect(confirm.disabled).toBe(true)
+    await act(async () => { type(input, 'Acme content') })
+    expect(confirm.disabled).toBe(false)
+    await act(async () => { confirm.click() })
+    expect(post).toHaveBeenCalledWith('/workspace/delete', { name: 'Acme content' })
+  } finally {
+    done()
+  }
+})

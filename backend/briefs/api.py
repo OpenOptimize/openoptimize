@@ -35,6 +35,7 @@ from engine.extract import extract_draft_html
 from engine.fetch import Blocked, fetch, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
+from workspaces import api as workspaces_api
 
 from . import jobs, limits, uploads
 from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, ShareLink
@@ -964,3 +965,4 @@ api.add_router("", private)
 api.add_router("/shared", shared)
 api.add_router("", people_api.people)
 api.add_router("/access", people_api.links)
+api.add_router("", workspaces_api.router)

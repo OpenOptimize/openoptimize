@@ -2,6 +2,7 @@ import time
 
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
+from django.utils import timezone
 
 from briefs import jobs
 
@@ -14,9 +15,14 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options) -> None:
         self.stdout.write("Worker started")
+        tidied = None
         while True:
             close_old_connections()
             jobs.requeue_stale()
+            if tidied is None or timezone.now() - tidied > jobs.HOUSEKEEPING_EVERY:
+                for task in jobs.HOUSEKEEPING:
+                    task()
+                tidied = timezone.now()
             worked = jobs.run_next()
             if worked:
                 continue

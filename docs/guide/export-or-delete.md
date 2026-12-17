@@ -1,0 +1,56 @@
+---
+title: Export or delete a workspace
+description: Download everything in a workspace as one zip file, or delete the workspace for good.
+---
+
+Only an owner can export or delete a workspace. Both are at the bottom of
+**Settings**.
+
+## Export a workspace
+
+1. Open **Settings** and choose **Export workspace**.
+2. The export is made in the background. You can leave the page while it
+   runs; it is listed there when it is ready.
+3. Choose **Download**.
+
+The download is a zip file. It holds:
+
+- every brief, as built, with its writer's brief;
+- every draft, as the editor stores it (JSON) and as Markdown with its SEO
+  title and description;
+- each writer's brief as Markdown;
+- the images uploaded into drafts, which the Markdown drafts point to;
+- share links, with their label and what they allow, but not the part of the
+  address that opens them;
+- invites, without their links;
+- the people in the workspace: name, email and role;
+- the workspace's name and score split.
+
+It never holds passwords, sign-in sessions, access tokens, webhooks or their
+secrets, reset links, or the install's search provider keys. Make new tokens
+and webhooks wherever you take the data.
+
+The download works only for the owner who asked for it, and only for 24
+hours. After that it is deleted and you can make a new one. Making a new
+export replaces your earlier one.
+
+## Delete a workspace
+
+Deleting cannot be undone. Export the workspace first if you might want
+anything back.
+
+1. Open **Settings** and choose **Delete workspace**.
+2. Type the workspace's name exactly as it is shown.
+3. Choose **Delete workspace for good**.
+
+This deletes every brief, draft, image, share link, invite, access token,
+webhook and queued job in the workspace, and any exports of it. Everyone
+signed in to it is signed out, and every share link and token stops working
+at once.
+
+People who belong to no other workspace lose their account. Someone who is
+also in another workspace keeps their account and that workspace.
+
+Search results and pages that OpenOptimize has fetched are kept in a shared
+cache on the server (`.cache/`), not in the workspace, so they stay. On an
+install with one workspace, the next visit shows first-run setup.

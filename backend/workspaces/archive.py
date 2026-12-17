@@ -1,0 +1,252 @@
+"""Write one workspace's data into a zip archive. See docs/decisions/0040.
+
+Every model that belongs to a workspace is either written here (`IN_ARCHIVE`) or left
+out for a stated reason (`LEFT_OUT`). A test fails when a new model is in neither, so
+a table cannot be missed from the export without someone deciding it.
+
+Rows are read through the workspace only, never around it.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+import zipfile
+from collections.abc import Iterable
+from datetime import datetime
+from typing import BinaryIO
+
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import models
+
+from accounts.models import Invite, Membership, Organisation, ResetLink, Workspace
+from briefs.models import Brief, Draft, Job, ShareLink, Upload, empty_doc
+from briefs.uploads import _EXTENSIONS
+from publicapi.models import ApiToken, Webhook, WebhookDelivery
+
+from .markdown import to_markdown
+from .models import ExportPart, WorkspaceExport
+
+FORMAT = 1
+
+IN_ARCHIVE: dict[type[models.Model], str] = {
+    Organisation: "workspace.json",
+    Workspace: "workspace.json",
+    Membership: "people.json",
+    Invite: "invites.json",
+    Brief: "briefs.json",
+    Draft: "drafts.json",
+    Upload: "images.json",
+    ShareLink: "share-links.json",
+}
+
+LEFT_OUT: dict[type[models.Model], str] = {
+    ResetLink: "Password reset links are credentials, and only their hashes are stored.",
+    Job: "The work queue is how the server runs builds, not workspace content.",
+    ApiToken: "Access tokens are credentials. Make new ones where you take the data.",
+    Webhook: "Webhooks hold a signing secret. Add them again where you take the data.",
+    WebhookDelivery: "The delivery log belongs to webhooks, which are left out.",
+    WorkspaceExport: "Earlier exports are copies of the same data.",
+    ExportPart: "Earlier exports are copies of the same data.",
+}
+
+# Never written, whatever model they turn up on.
+SECRET_FIELDS = {"token", "token_hash", "secret", "password"}
+
+UPLOAD_PATH = re.compile(r"^/api/uploads/([0-9a-fA-F-]{36})$")
+
+
+def _slug(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.lower())
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:60] or "brief"
+
+
+def _row(obj: models.Model, skip: Iterable[str] = ()) -> dict:
+    """A row's columns as written, foreign keys as ids. The workspace is said once, not per row."""
+    out = {}
+    for field in obj._meta.concrete_fields:
+        if field.name in skip or field.name in SECRET_FIELDS or field.name == "workspace":
+            continue
+        name = field.name if not field.is_relation else field.attname.removesuffix("_id")
+        out[name] = getattr(obj, field.attname)
+    return out
+
+
+def _dumps(value) -> str:
+    return json.dumps(value, cls=DjangoJSONEncoder, ensure_ascii=False, indent=2)
+
+
+class _JsonList:
+    """Writes a JSON array one row at a time, so a large workspace is never held in memory."""
+
+    def __init__(self, archive: zipfile.ZipFile, path: str) -> None:
+        self.file = archive.open(path, "w")
+        self.first = True
+        self.file.write(b"[")
+
+    def add(self, row: dict) -> None:
+        self.file.write(("\n" if self.first else ",\n").encode())
+        self.file.write(_dumps(row).encode())
+        self.first = False
+
+    def close(self) -> None:
+        self.file.write(b"\n]\n" if not self.first else b"]\n")
+        self.file.close()
+
+
+def _is_empty(doc) -> bool:
+    return not doc or doc == empty_doc()
+
+
+def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
+    """Write the archive to `out` and return its folder name."""
+    root = f"openoptimize-{_slug(workspace.name)}-{now:%Y-%m-%d}"
+    counts: dict[str, int] = {}
+
+    def path(name: str) -> str:
+        return f"{root}/{name}"
+
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            path("workspace.json"),
+            _dumps(
+                {
+                    "id": workspace.id,
+                    "name": workspace.name,
+                    "organisation": workspace.organisation.name,
+                    "created": workspace.created,
+                    "score_split": workspace.score_split(),
+                }
+            ),
+        )
+
+        people = _JsonList(archive, path("people.json"))
+        members = (
+            Membership.objects.filter(organisation_id=workspace.organisation_id, user__is_active=True)
+            .select_related("user")
+            .order_by("created")
+        )
+        for m in members:
+            people.add(
+                {
+                    "id": m.user.id,
+                    "name": m.user.name,
+                    "email": m.user.email,
+                    "role": m.role,
+                    "joined": m.created,
+                }
+            )
+            counts["people"] = counts.get("people", 0) + 1
+        people.close()
+
+        invites = _JsonList(archive, path("invites.json"))
+        for invite in Invite.objects.filter(workspace=workspace).order_by("created"):
+            invites.add(_row(invite))
+            counts["invites"] = counts.get("invites", 0) + 1
+        invites.close()
+
+        # Uploaded images first, so drafts can point at their copies in the archive.
+        image_files: dict[str, str] = {}
+        images = _JsonList(archive, path("images.json"))
+        upload_rows = Upload.objects.in_workspace(workspace).defer("data").order_by("created")
+        for upload in upload_rows.iterator(chunk_size=200):
+            file = f"images/{upload.id}.{_EXTENSIONS.get(upload.kind, 'bin')}"
+            image_files[str(upload.id)] = file
+            images.add({**_row(upload, skip={"data"}), "file": file})
+            counts["images"] = counts.get("images", 0) + 1
+        images.close()
+        for upload_id, file in image_files.items():
+            # One image at a time: a workspace's images can add up to more than memory.
+            data = (
+                Upload.objects.in_workspace(workspace)
+                .filter(id=upload_id)
+                .values_list("data", flat=True)
+                .first()
+            )
+            if data is not None:
+                archive.writestr(path(file), bytes(data), compress_type=zipfile.ZIP_STORED)
+
+        def image_src(folder_depth: int):
+            def src(value: str) -> str:
+                found = UPLOAD_PATH.match(value)
+                if found and found.group(1).lower() in image_files:
+                    return "../" * folder_depth + image_files[found.group(1).lower()]
+                return value
+
+            return src
+
+        # A zip takes one open file at a time, so each table is written as JSON first and
+        # read again, a few columns at a time, for its Markdown.
+        names: dict[str, str] = {}
+        briefs = _JsonList(archive, path("briefs.json"))
+        for brief in Brief.objects.in_workspace(workspace).order_by("created").iterator(chunk_size=50):
+            names[str(brief.id)] = f"{_slug(brief.title or brief.keyword)}-{str(brief.id)[:8]}"
+            briefs.add(_row(brief))
+            counts["briefs"] = counts.get("briefs", 0) + 1
+        briefs.close()
+        writer_briefs = Brief.objects.in_workspace(workspace).only("id", "writer_brief").order_by("created")
+        for brief in writer_briefs.iterator(chunk_size=50):
+            if not _is_empty(brief.writer_brief):
+                archive.writestr(
+                    path(f"writers-briefs/{names[str(brief.id)]}.md"),
+                    to_markdown(brief.writer_brief, image_src=image_src(1)),
+                )
+
+        drafts = _JsonList(archive, path("drafts.json"))
+        for draft in Draft.objects.in_workspace(workspace).order_by("brief__created").iterator(chunk_size=50):
+            drafts.add(_row(draft))
+            counts["drafts"] = counts.get("drafts", 0) + 1
+        drafts.close()
+        for draft in (
+            Draft.objects.in_workspace(workspace)
+            .only("id", "brief_id", "doc", "seo_title", "description")
+            .iterator(chunk_size=50)
+        ):
+            archive.writestr(
+                path(f"drafts/{names.get(str(draft.brief_id), str(draft.brief_id))}.md"),
+                to_markdown(
+                    draft.doc, title=draft.seo_title, description=draft.description, image_src=image_src(1)
+                ),
+            )
+
+        links = _JsonList(archive, path("share-links.json"))
+        for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
+            links.add(_row(link))
+            counts["share_links"] = counts.get("share_links", 0) + 1
+        links.close()
+
+        archive.writestr(
+            path("manifest.json"),
+            _dumps(
+                {
+                    "format": FORMAT,
+                    "exported": now,
+                    "workspace": {"id": workspace.id, "name": workspace.name},
+                    "counts": counts,
+                    "left_out": sorted(set(LEFT_OUT.values())),
+                }
+            ),
+        )
+        archive.writestr(path("README.txt"), README)
+    return root
+
+
+README = """OpenOptimize workspace export
+
+workspace.json     The workspace's name and its score split.
+people.json        Everyone in the workspace: name, email and role.
+invites.json       Invites made, without their links.
+briefs.json        Every brief, as built, with its writer's brief.
+drafts.json        Every draft as the editor stores it (Tiptap JSON).
+drafts/            Every draft as Markdown, with its SEO title and description.
+writers-briefs/    Each writer's brief as Markdown.
+images.json        The images uploaded into drafts.
+images/            The image files.
+share-links.json   Share links, without the part of the address that opens them.
+manifest.json      When this was made and how many of each there are.
+
+Not included: passwords, sign-in sessions, access tokens, webhooks and their
+secrets, share link and invite tokens, reset links, the work queue, and the
+install's search provider keys.
+"""

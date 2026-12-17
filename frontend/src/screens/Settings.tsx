@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
+import { WorkspaceData } from '@/components/WorkspaceData'
 import { api, ApiError } from '@/lib/api'
 import type { ScoreSplit, WorkspaceSettings } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
@@ -198,6 +199,7 @@ export function Settings() {
               {said && <div className="mt-4"><Notice tone={said.tone}>{said.text}</Notice></div>}
             </form>
           )}
+          {manage && <WorkspaceData />}
         </div>
       </div>
     </div>
