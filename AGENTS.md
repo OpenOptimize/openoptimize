@@ -37,7 +37,7 @@ To run the app, see "Getting set up" in `CONTRIBUTING.md`.
   issue, not in the pull request.
 - In the pull request, say what you checked and what you did not. A claim that
   something works needs a test, a command or a screen behind it.
-- Never merge. A maintainer merges.
+- Never merge on your own. Only merge when the maintainer explicitly asks you to.
 
 ## Fixed decisions (do not reopen without the maintainer)
 
