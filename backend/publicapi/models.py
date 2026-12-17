@@ -96,6 +96,8 @@ class WebhookDelivery(WorkspaceOwned):
     created = models.DateTimeField(auto_now_add=True)
     last_attempt = models.DateTimeField(null=True, blank=True)
     next_attempt = models.DateTimeField(null=True, blank=True)
+    # The queue job and its attempt number that claimed the attempt in flight, if any.
+    claimed_by = models.CharField(max_length=60, blank=True)
 
     class Meta:
         ordering = ["-created"]
