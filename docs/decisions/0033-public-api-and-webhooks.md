@@ -61,9 +61,13 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   waits for a receiver. Before trying each address the lookup returned, it
   checks again that the webhook is on, the delivery still pending and the
   attempt still its own. Each attempt records its owner: the queue job and
-  that job's attempt number. While the owner is still running, duplicate
-  jobs leave the attempt alone; a claim whose owner has died counts as an
-  attempt made, and the next job sends again at once. Jobs also respect the
+  that job's attempt number, matched exactly and only within the
+  delivery's workspace. While the owner is still running, duplicate jobs
+  leave the attempt alone; a claim whose owner has died counts as an
+  attempt made, and the next job sends again at once. A job attempt the
+  queue has already replaced claims nothing, and its job row stays locked
+  while it claims, so a worker that claims an attempt is always the one
+  that sends it. Jobs also respect the
   delivery's retry time, and never send past the seventh try. Every update
   an attempt makes checks it still owns the delivery. If the queue gives up
   on a job, its pending delivery fails too, unless another job owns it or a

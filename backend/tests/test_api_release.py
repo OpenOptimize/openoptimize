@@ -547,3 +547,48 @@ def test_a_dead_job_giving_up_never_fails_an_attempt_a_newer_job_owns(delivery, 
     delivery.refresh_from_db()
     assert (delivery.status, delivery.attempts) == ("pending", 2)
     assert delivery.next_attempt is not None
+
+
+def test_a_replaced_job_attempt_never_claims_the_delivery(delivery, monkeypatch):
+    # The worker waited so long for the delivery that the queue gave its job to another.
+    WebhookDelivery.objects.update(attempts=webhooks.MAX_ATTEMPTS - 1)
+    stalled = jobs.claim()
+    Job.objects.filter(id=stalled.id).update(locked=timezone.now() - 2 * jobs.STALE_AFTER)
+    assert jobs.requeue_stale() == 1
+    replacement = jobs.claim()
+    assert replacement.id == stalled.id
+    sent = []
+    _transport(monkeypatch, lambda request: sent.append(request) or httpx.Response(200))
+    assert webhooks._claim(stalled) is None
+    webhooks.deliver(replacement)
+    delivery.refresh_from_db()
+    assert len(sent) == 1
+    assert (delivery.status, delivery.attempts) == ("delivered", webhooks.MAX_ATTEMPTS)
+
+
+def test_an_earlier_attempt_of_the_same_job_never_fails_a_delivery_its_replacement_owns(
+    delivery, monkeypatch
+):
+    stalled = jobs.claim()
+    Job.objects.filter(id=stalled.id).update(locked=timezone.now() - 2 * jobs.STALE_AFTER)
+    assert jobs.requeue_stale() == 1
+    replacement = jobs.claim()
+    claimed = webhooks._claim(replacement)
+    assert claimed is not None
+    # The stalled attempt now fails, with the job as it last saw it.
+    webhooks.fail_delivery(stalled)
+    webhooks._record(claimed[0], 503, "The receiver answered 503", True)
+    delivery.refresh_from_db()
+    assert delivery.status == "pending" and delivery.next_attempt is not None
+
+
+def test_a_claim_names_a_job_in_its_own_workspace_only(delivery, monkeypatch):
+    other = Workspace.objects.create(organisation=delivery.workspace.organisation, name="Other")
+    elsewhere = jobs.enqueue(other, "build_brief", {})
+    Job.objects.filter(id=elsewhere.id).update(status="running", attempts=1)
+    WebhookDelivery.objects.update(claimed_by=f"{elsewhere.id}:1", attempts=1)
+    sent = []
+    _transport(monkeypatch, lambda request: sent.append(request) or httpx.Response(200))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert len(sent) == 1 and delivery.status == "delivered"

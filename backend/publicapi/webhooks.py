@@ -239,17 +239,21 @@ def _owner(job: Job) -> str:
     return f"{job.id}:{job.attempts}"
 
 
-def _live(owner: str) -> bool:
-    """Whether the queue job attempt that claimed an attempt is still running it."""
+def _running(workspace, owner: str) -> WorkspaceQuerySet:
+    """The queue job attempt named by an owner, in this workspace, while it still runs."""
     job_id, _, attempt = owner.partition(":")
-    return Job.objects.filter(id=job_id, attempts=attempt, status=Job.Status.RUNNING).exists()
+    if not attempt.isdigit():
+        return Job.objects.none()
+    return Job.objects.in_workspace(workspace).filter(
+        id=job_id, attempts=int(attempt), status=Job.Status.RUNNING
+    )
 
 
 def fail_delivery(job: Job) -> None:
     # A worker can die after it has committed the next retry but before it marks its
     # own job done. Then a newer job owns the delivery, whether or not it has claimed it.
     _pending(job).filter(
-        Q(claimed_by="") | Q(claimed_by__startswith=f"{job.id}:"),
+        Q(claimed_by="") | Q(claimed_by=_owner(job)),
         Q(next_attempt__isnull=True) | Q(next_attempt__lte=job.run_after),
     ).update(
         status=WebhookDelivery.Status.FAILED,
@@ -305,7 +309,11 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
     now = timezone.now()
     if delivery.next_attempt is not None and delivery.next_attempt > now:
         return None
-    if delivery.claimed_by and _live(delivery.claimed_by):
+    # A job attempt the queue has replaced claims nothing: its replacement sends instead.
+    # Locking the job row keeps the queue from replacing it until this claim is committed.
+    if not _running(job.workspace, _owner(job)).select_for_update().exists():
+        return None
+    if delivery.claimed_by and _running(delivery.workspace, delivery.claimed_by).exists():
         return None  # Another worker is sending this attempt.
     # Any other claim was left by a job attempt that died: that attempt counts as made.
     if hook.workspace_id != delivery.workspace_id or hook.revoked is not None:

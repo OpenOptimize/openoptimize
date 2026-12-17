@@ -92,7 +92,9 @@ def routes() -> list[tuple[str, str]]:
         view = _operations(callback)
         # Each API's home only answers "not found"; the framework adds it to place the API.
         home = getattr(callback, "func", None) is default_home
-        if not address.startswith("/api/") or (view is None and (home or address in SCHEMAS)):
+        # An API operation is checked wherever it is mounted, even where its address
+        # could leave out "api/". Anything else under /api/ must be one.
+        if view is None and (not address.startswith("/api/") or home or address in SCHEMAS):
             continue
         assert view is not None, f"{address} is not an API operation; check its access and list it here"
         for operation in view.operations:
@@ -140,10 +142,13 @@ def test_the_route_walk_finds_an_api_mounted_later(monkeypatch):
     matched.get("/items/{item_id}")(lambda request, item_id: {})
     optional = NinjaAPI(urls_namespace="optional-test", docs_url=None, openapi_url=None)
     optional.get("/report")(lambda request: {})
+    prefixless = NinjaAPI(urls_namespace="prefixless-test", docs_url=None, openapi_url=None)
+    prefixless.get("/report")(lambda request: {})
     urlconf.urlpatterns = [
         url_path("api/extra/", extra.urls),
         re_path(r"^api/matched/", matched.urls),
         re_path(r"^api(?:/v2)?/optional/", optional.urls),
+        re_path(r"^(?:api/)?prefixless/", prefixless.urls),
         *get_resolver().url_patterns,
     ]
     monkeypatch.setitem(sys.modules, urlconf.__name__, urlconf)
@@ -151,6 +156,8 @@ def test_the_route_walk_finds_an_api_mounted_later(monkeypatch):
         assert ("GET", "/api/extra/report") in routes()
         assert ("GET", "/api/matched/items/{item_id}") in routes()
         assert ("GET", "/api/optional/report") in routes()
+        # Reached at /api/prefixless/report too: an API operation is checked wherever it is.
+        assert ("GET", "/prefixless/report") in routes()
         urlconf.urlpatterns.insert(0, url_path("api/plain/", lambda request: None))
         clear_url_caches()
         with pytest.raises(AssertionError, match="/api/plain/ is not an API operation"):
