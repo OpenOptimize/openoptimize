@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
+import { CustomWeightsTag } from '@/components/CustomWeightsTag'
 import { Notice } from '@/components/Head'
 import { Ring } from '@/components/Ring'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -10,6 +11,7 @@ import { stageOf, stageTag } from '@/lib/status'
 import type { BriefFull, BriefPage, BriefRow, BriefSort, BriefState } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useTitle } from '@/lib/page'
+import { isCustomWeights } from '@/lib/weights'
 
 const PAGE_SIZE = 50
 const states: [BriefState | '', string][] = [['', 'All'], ['building', 'Building'], ['choosing', 'Choose pages'], ['ready', 'Ready'], ['failed', 'Failed']]
@@ -106,7 +108,7 @@ export function Briefs() {
     <div className="card flex h-full flex-col overflow-hidden">
       <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 px-6 pb-4 pt-5 max-sm:gap-y-2.5 max-sm:px-4 max-sm:pt-4">
         <h1 className="text-[20px] font-bold tracking-[-0.02em]">Briefs</h1>
-        <div className="seg ml-2 whitespace-nowrap max-lg:order-last max-lg:ml-0 max-lg:max-w-full max-lg:overflow-x-auto">
+        <div className="seg ml-2 whitespace-nowrap max-lg:order-last max-lg:ml-0 max-lg:max-w-full max-lg:overflow-x-auto [&>button]:max-lg:flex-none">
           {states.map(([value, label]) => (
             <button key={label} aria-pressed={state === value} onClick={() => refine({ state: value })}>
               {label}{counts ? <span className="ml-1.5 tabular-nums opacity-60">{counts[value || 'all']}</span> : null}
@@ -151,8 +153,9 @@ export function Briefs() {
           const scoreDetail = stage === 'Building' ? `${b.progress || 'Waiting to start'}…`
             : stage === 'Failed' ? 'Could not build'
             : b.score === null ? 'Not started' : null
+          const customWeights = b.score !== null && isCustomWeights(b.weights)
           const rowLabel = [name, keyword, b.country, stage, writer, `${words} ${b.words === 1 ? 'word' : 'words'}`,
-            scoreDetail ?? `score ${b.score}`, `updated ${updated}`].filter(Boolean).join(', ')
+            scoreDetail ?? `score ${b.score}`, customWeights ? 'custom weights' : null, `updated ${updated}`].filter(Boolean).join(', ')
           const isRenaming = renaming === b.id
           return (
             <div key={b.id} className="group relative flex h-12 w-full items-center gap-4 rounded-[10px] px-3 text-left hover:bg-muted focus-within:bg-muted">
@@ -185,15 +188,22 @@ export function Briefs() {
               <span aria-hidden={!isRenaming} className="w-[120px]"><span className="tag" data-status={stageTag[stage]}>{stage}</span></span>
               <span aria-hidden={!isRenaming} className={`w-[110px] truncate ${b.shared_with ? '' : 'text-muted-foreground'}`}>{writer}</span>
               <span aria-hidden={!isRenaming} className="w-[70px] text-right tabular-nums text-muted-foreground">{b.words ? words : ''}</span>
-              <span aria-hidden={!isRenaming} className="flex w-[150px] items-center gap-3">
-                {scoreDetail !== null ? <span className={stage === 'Building' ? 'truncate text-muted-foreground' : 'text-muted-foreground'}>{scoreDetail}</span>
+              <span className="flex w-[150px] flex-col justify-center gap-0.5">
+                {scoreDetail !== null ? <span aria-hidden={!isRenaming} className={stage === 'Building' ? 'truncate text-muted-foreground' : 'text-muted-foreground'}>{scoreDetail}</span>
                   : b.score !== null && (
                     <>
-                      <span className="w-6 font-semibold tabular-nums">{b.score}</span>
-                      <span className="relative h-1.5 flex-1 rounded-full bg-track">
-                        <span className={`absolute inset-y-0 left-0 rounded-full ${b.score >= b.target ? 'bg-good' : 'bg-foreground'}`} style={{ width: `${b.score}%` }} />
-                        <span className="absolute -top-1 h-3.5 w-0.5 rounded-full bg-muted-foreground" style={{ left: `${b.target}%` }} />
+                      <span aria-hidden={!isRenaming} className="flex items-center gap-3">
+                        <span className="w-6 font-semibold tabular-nums">{b.score}</span>
+                        <span className="relative h-1.5 flex-1 rounded-full bg-track">
+                          <span className={`absolute inset-y-0 left-0 rounded-full ${b.score >= b.target ? 'bg-good' : 'bg-foreground'}`} style={{ width: `${b.score}%` }} />
+                          <span className="absolute -top-1 h-3.5 w-0.5 rounded-full bg-muted-foreground" style={{ left: `${b.target}%` }} />
+                        </span>
                       </span>
+                      {customWeights && (
+                        <span className="relative z-10 self-start">
+                          <CustomWeightsTag weights={b.weights} compact />
+                        </span>
+                      )}
                     </>
                   )}
               </span>

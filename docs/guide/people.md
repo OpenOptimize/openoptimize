@@ -9,11 +9,14 @@ who is in it.
 ## Owners and members
 
 - An **owner** can do everything, including invite people, change roles,
-  remove people and make password reset links.
-- A **member** can do everything except manage people.
+  remove people, make password reset links and change workspace settings.
+- A **member** can do everything except manage people, API tokens, webhooks
+  and workspace settings.
 
 A workspace always has at least one owner. The last owner cannot be made a
 member or removed.
+
+![The People screen listing the workspace owner with a Member and Owner role toggle, an Invite button, and a pending invite under Invited, not joined yet with a Cancel invite button.](./images/people-list.webp)
 
 ## Invite someone
 
@@ -25,6 +28,8 @@ OpenOptimize email it.
 2. Enter their email and choose **Owner** or **Member**.
 3. Choose **Make invite link**, then copy the link and send it to them, or
    choose **Send by email**.
+
+![The Invite someone dialog with an Email field, Member and Owner role selector, and a Make invite link button.](./images/people-invite-dialog.webp)
 
 Opening the link lets them choose a name and a password and join the
 workspace. The link works once and for 7 days. Until they join, they are
@@ -101,4 +106,4 @@ Open the account menu at the top right and choose **Account**.
 After five wrong passwords for one email, or twenty from one address, within
 15 minutes, sign-in asks you to wait. A session lasts 30 days.
 
-Next: [How the score works](score.md).
+Next: [API, webhooks and agents](api.md).

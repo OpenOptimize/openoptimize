@@ -22,6 +22,16 @@ A brief keeps the builder version it was built with until you rebuild it.
   from the service that can't be read is now counted in the spend tally, and
   temporary files a crash leaves in the cache are cleared after a day.
 
+### API and webhooks
+
+- Turning off a webhook, or removing the person who added it, no longer waits
+  for a delivery being sent, and a delivery checks the webhook is still on
+  just before it sends. The address lookup now counts towards the 10-second
+  deadline.
+- A webhook host that does not exist yet, for example while DNS changes
+  spread, is retried for the first four tries before the delivery fails.
+- Webhooks never use a proxy. The API guide and decision 0033 now say so.
+
 ### Running it
 
 - Page cache entries are moved to one spelling of each address the first

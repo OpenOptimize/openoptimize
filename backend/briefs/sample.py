@@ -316,7 +316,8 @@ def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool
     # The builder reads pages through the cache, so putting them there keeps it off the network.
     for address, title, opening, sections in _PAGES:
         cache.put("page", address, {"html": _html(title, opening, sections), "via": "sample", "error": None})
-    data = engine_build.build(KEYWORD, urls=URLS)
+    fresh = Workspace.objects.get(id=workspace.id)
+    data = engine_build.build(KEYWORD, urls=URLS, weights=fresh.score_weights())
     result = scorer.score_doc(data, DOC, SEO_TITLE, DESCRIPTION)
     with transaction.atomic():
         brief = Brief.objects.create(

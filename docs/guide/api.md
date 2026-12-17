@@ -24,6 +24,8 @@ Only an owner can make tokens. See [People and accounts](people.md).
 The list shows each token's name, the first few characters, who made it and
 when it was last used. **Revoke** stops a token at once.
 
+![The API and webhooks screen showing the API address, an Access tokens list with a New token button and an active token, and a Webhooks list with an Add webhook button.](./images/api-settings.webp)
+
 When someone is removed from the workspace, every token they made is revoked
 too, so a script using one of them stops. Make a new token for it, made by
 someone who is staying. Their webhooks are turned off and pending deliveries
@@ -100,6 +102,8 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 3. Copy the signing secret. It starts with `whsec_` and is shown only this
    once.
 
+![The Add webhook dialog with a URL field, checkboxes for brief.ready, brief.failed and brief.choosing events, and an Add webhook button.](./images/api-webhook-dialog.webp)
+
 **Send test** sends a `ping` event. The list under each webhook shows its
 recent deliveries: the event, whether it arrived, the answer your receiver
 gave and when it will be tried again. Expand a delivery to see each recorded
@@ -118,11 +122,12 @@ Each delivery is a `POST` with a JSON body:
 ```
 
 Any status from 200 to 299 counts as delivered. OpenOptimize closes the
-response without reading its body. The HTTP request has a total deadline of
-10 seconds after address lookup. Other HTTP statuses, connection errors and
-temporary DNS errors are retried after 1 minute, 5 minutes, 30 minutes,
-2 hours, 6 hours and 12 hours. A disallowed address or a host that does not
-exist fails the delivery straight away. Redirects are not followed.
+response without reading its body. The address lookup and the HTTP request
+share a total deadline of 10 seconds. Other HTTP statuses, connection errors
+and temporary DNS errors are retried after 1 minute, 5 minutes, 30 minutes,
+2 hours, 6 hours and 12 hours. A host that does not exist is retried for the
+first four tries, in case it is new, then fails the delivery. A disallowed
+address fails the delivery straight away. Redirects are not followed.
 **Turn off** cancels pending deliveries. The delivery history stays in the list.
 
 ### Check the signature
@@ -175,6 +180,11 @@ your receiver is on the same network as
 OpenOptimize, the person who runs the server can allow it by setting
 `OPENOPTIMIZE_WEBHOOKS_ALLOW_PRIVATE=1`. This also permits HTTP for those installs.
 
+Webhooks always connect directly to the receiver and ignore `HTTPS_PROXY` and
+other proxy settings, so the address check covers the connection that is made.
+If your server reaches the internet only through a proxy, it can't send
+webhooks.
+
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
@@ -201,3 +211,5 @@ MCP settings:
 
 The agent can then score a draft written in Markdown against a brief, and
 see which terms are missing.
+
+Next: [How the score works](score.md).

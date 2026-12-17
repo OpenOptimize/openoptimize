@@ -5,6 +5,11 @@ from __future__ import annotations
 from briefs.models import Brief
 
 
+def _weights_of(brief: Brief) -> dict | None:
+    raw = brief.weights_data if hasattr(brief, "weights_data") else (brief.data or {}).get("weights")
+    return raw if isinstance(raw, dict) else None
+
+
 def summary(brief: Brief) -> dict:
     draft = getattr(brief, "draft", None)
     return {
@@ -19,6 +24,7 @@ def summary(brief: Brief) -> dict:
         "error": brief.error,
         "target": brief.target,
         "score": None if draft is None else draft.score,
+        "weights": _weights_of(brief),
         "words": 0 if draft is None else draft.words,
         "created": brief.created,
         "updated": brief.updated if draft is None else max(brief.updated, draft.updated),

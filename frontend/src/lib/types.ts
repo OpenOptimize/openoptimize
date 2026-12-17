@@ -1,5 +1,8 @@
-import type { Brief } from '@openoptimize/scorer'
+import type { Brief, Weights } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
+
+export type ScoreSplit = { coverage: number; usage: number; structure: number }
+export type WorkspaceSettings = { can_manage: boolean; score_split: ScoreSplit; default_score_split: ScoreSplit }
 
 export type User = { id: string; email: string; name: string }
 export type Workspace = { id: string; name: string }
@@ -34,6 +37,7 @@ export type BriefRow = {
   error: string
   target: number
   score: number | null
+  weights?: Weights | null
   words: number
   shared_with: string | null
   created: string
@@ -58,7 +62,7 @@ export type DraftBody = { doc: JSONContent; seo_title: string; description: stri
 /** Instructions for the writer, kept beside the draft. Never scored, never exported. */
 export type WriterBrief = { doc: JSONContent; revision: number }
 export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief }
-export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description'>
+export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description'> & { weights?: Weights | null }
 
 export type ShareLink = {
   id: string
@@ -82,6 +86,7 @@ export type SharedBrief = {
   can_edit: boolean
   can_edit_brief: boolean
   label: string
+  weights?: Weights | null
   data: Brief | null
   draft: DraftState
   writer_brief: WriterBrief

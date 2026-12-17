@@ -51,7 +51,7 @@ def sent(monkeypatch, settings):
     settings.WEBHOOKS_ALLOW_PRIVATE = True
     calls = []
 
-    def fake(url, body, headers):
+    def fake(url, body, headers, still_active=None):
         calls.append({"url": url, "body": body, "headers": headers})
         return httpx.Response(200)
 
@@ -247,7 +247,7 @@ def test_delivery_is_signed_over_the_exact_body(two, sent):
 
 
 def test_a_failed_delivery_is_retried_later_then_given_up(two, sent, monkeypatch):
-    monkeypatch.setattr(webhooks, "_post", lambda url, body, headers: httpx.Response(500))
+    monkeypatch.setattr(webhooks, "_post", lambda url, body, headers, still_active: httpx.Response(500))
     Webhook.objects.create(
         workspace=two["a"]["workspace"], url="https://a.example.com/hook", events=["brief.failed"], secret="s"
     )

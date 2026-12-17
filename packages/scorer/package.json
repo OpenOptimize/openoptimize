@@ -1,15 +1,37 @@
 {
   "name": "@openoptimize/scorer",
-  "version": "1.1.0",
+  "version": "0.4.0",
   "description": "The OpenOptimize score: one deterministic implementation, used in the browser and on the server",
   "license": "MIT",
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OpenOptimize/openoptimize.git",
+    "directory": "packages/scorer"
   },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "npm run build && tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -17,6 +39,6 @@
     "vitest": "^4.1.12"
   },
   "bin": {
-    "openoptimize-scorer": "./src/cli.ts"
+    "openoptimize-scorer": "./dist/cli.js"
   }
 }

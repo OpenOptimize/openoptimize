@@ -1,0 +1,77 @@
+name: Scorer
+
+# A scorer-v* tag publishes @openoptimize/scorer to npm with provenance.
+# Pull requests that touch the scorer run npm publish --dry-run to prove the
+# tarball still packs.
+on:
+  push:
+    tags: ["scorer-v*"]
+  pull_request:
+    paths:
+      - packages/scorer/**
+      - .github/workflows/scorer.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scorer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    name: Pack without publishing
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/scorer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        working-directory: .
+      - run: npm publish --dry-run
+
+  publish:
+    name: Publish to npm
+    if: github.event_name == 'push' && github.repository == 'OpenOptimize/openoptimize'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/scorer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+        working-directory: .
+      # The tag only names a release; it never changes the version. A test
+      # already ties package.json to SCORER_VERSION.
+      - name: Check the tag matches the package version
+        run: |
+          tag="${GITHUB_REF#refs/tags/scorer-v}"
+          version="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Tag scorer-v$tag does not match package version $version."
+            exit 1
+          fi
+      - run: npm test
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

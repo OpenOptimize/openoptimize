@@ -1,0 +1,236 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router'
+import { afterEach, expect, it, vi } from 'vitest'
+import { score, type Brief, type Weights } from '@openoptimize/scorer'
+import { BriefPanel } from '../src/components/BriefPanel'
+import { ScoreEvidence } from '../src/components/Evidence'
+import { api } from '../src/lib/api'
+import * as session from '../src/lib/session'
+import type { BriefFull, BriefPage, WorkspaceSettings } from '../src/lib/types'
+import { Briefs } from '../src/screens/Briefs'
+import { Scoring } from '../src/screens/Scoring'
+
+function makeBrief(weights: Weights): Brief {
+  return {
+    schema: 1,
+    builder: '0.7.1',
+    keyword: 'how to clean gutters',
+    keywordTokens: ['clean', 'gutter'],
+    locale: { country: 'AU', language: 'en', device: 'desktop' },
+    fetchedAt: '2026-12-17T00:00:00Z',
+    weights,
+    terms: [
+      {
+        id: 'gutters',
+        term: 'gutters',
+        variants: ['gutters', 'gutter'],
+        tier: 'essential',
+        weight: 2.5,
+        min: 2,
+        max: 6,
+        uses: [3, 4, 5],
+        usedBy: 3,
+        inHeadings: 2,
+        signals: { prevalence: 1, headings: 0.67, specificity: 0.8, relevance: 0.5 },
+      },
+    ],
+    checks: [
+      { id: 'title', kind: 'keyword_in_title', weight: 5 },
+      { id: 'intro', kind: 'keyword_in_intro', weight: 5 },
+    ],
+    words: { min: 400, max: 900, median: 600 },
+    competitors: [
+      { rank: 1, url: 'https://a.example', domain: 'a.example', title: 'Clean gutters', words: 600, subheadings: 3, excluded: null, score: 80 },
+    ],
+    questions: [],
+  }
+}
+
+async function mount(node: React.ReactNode) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => root.render(node))
+  return { host, done: () => { act(() => root.unmount()); host.remove() } }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('marks custom-weight briefs in BriefPanel and ScoreEvidence, and hides the label on defaults', async () => {
+  const custom = makeBrief({ coverage: 0.85, usage: 0.15, structure: 0 })
+  const customResult = score(custom, [{ type: 'p', text: 'Clean gutters carefully.' }])
+  const { host, done } = await mount(<BriefPanel brief={custom} result={customResult} target={80} />)
+  try {
+    const tag = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Custom weights')
+    expect(tag).toBeDefined()
+    expect(tag?.getAttribute('title')).toBe('Coverage 85%, usage 15%, structure 0%')
+    expect(tag?.getAttribute('aria-label')).toBe('Custom weights: Coverage 85%, usage 15%, structure 0%')
+  } finally {
+    done()
+  }
+
+  const evidence = await mount(<ScoreEvidence brief={custom} result={customResult} target={80} />)
+  try {
+    expect(evidence.host.textContent).toContain('Custom weights')
+  } finally {
+    evidence.done()
+  }
+
+  const normal = makeBrief({ coverage: 0.65, usage: 0.1, structure: 0.25 })
+  const normalResult = score(normal, [{ type: 'p', text: 'Clean gutters carefully.' }])
+  const plain = await mount(<BriefPanel brief={normal} result={normalResult} target={80} />)
+  try {
+    expect(plain.host.textContent).not.toContain('Custom weights')
+  } finally {
+    plain.done()
+  }
+})
+
+it('starts the Scoring screen at the workspace split and notes where it came from', async () => {
+  const customWeights = { coverage: 0.85, usage: 0.15, structure: 0 }
+  const settings: WorkspaceSettings = {
+    can_manage: true,
+    score_split: { coverage: 85, usage: 15, structure: 0 },
+    default_score_split: { coverage: 65, usage: 10, structure: 25 },
+  }
+  const page: BriefPage = {
+    items: [{
+      id: 'b1',
+      keyword: 'how to clean gutters',
+      title: '',
+      country: 'AU',
+      language: 'en',
+      device: 'desktop',
+      status: 'ready',
+      progress: '',
+      error: '',
+      target: 80,
+      score: 72,
+      weights: customWeights,
+      words: 120,
+      shared_with: null,
+      created: '2026-12-17T00:00:00Z',
+      updated: '2026-12-17T00:00:00Z',
+    }],
+    total: 1,
+    page: 1,
+    page_size: 200,
+    counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0 },
+    stats: { briefs: 1, at_target: 0, with_writer: 0, average_score: 72 },
+  }
+  const full: BriefFull = {
+    ...page.items[0]!,
+    data: makeBrief(customWeights),
+    draft: {
+      doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Clean gutters safely.' }] }] },
+      seo_title: '',
+      description: '',
+      revision: 1,
+      score: 72,
+      words: 4,
+      scorer: '0.4.0',
+      updated: '2026-12-17T00:00:00Z',
+    },
+    also: [],
+    found: [],
+    pages: [],
+    terms_added: [],
+    max_upload_bytes: 5_000_000,
+    writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 },
+  }
+
+  vi.spyOn(session, 'useSession').mockReturnValue({
+    user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
+    workspace: { id: 'w1', name: 'My workspace' },
+    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false },
+    signOut: async () => {},
+    setUser: () => {},
+  })
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    if (path === '/settings') return settings as never
+    if (path.startsWith('/briefs?')) return page as never
+    if (path === '/briefs/b1') return full as never
+    throw new Error(`Unexpected GET ${path}`)
+  })
+
+  const { host, done } = await mount(<MemoryRouter><Scoring /></MemoryRouter>)
+  try {
+    // Allow follow-up fetch for the selected example brief to settle.
+    await act(async () => { await Promise.resolve() })
+    const text = host.textContent ?? ''
+    expect(text).toContain("Starting from this workspace's split (85, 15 and 0).")
+    expect(text).toContain('Custom weights')
+    expect(text).toContain('85%')
+    expect(text).toContain('15%')
+    expect(text).toContain('0%')
+  } finally {
+    done()
+  }
+})
+
+it('shows Custom weights in the briefs list only for briefs with non-default weights', async () => {
+  const page: BriefPage = {
+    items: [
+      {
+        id: 'custom',
+        keyword: 'custom keyword',
+        title: '',
+        country: 'AU',
+        language: 'en',
+        device: 'desktop',
+        status: 'ready',
+        progress: '',
+        error: '',
+        target: 80,
+        score: 74,
+        weights: { coverage: 1, usage: 0, structure: 0 },
+        words: 300,
+        shared_with: null,
+        created: '2026-12-17T00:00:00Z',
+        updated: '2026-12-17T00:00:00Z',
+      },
+      {
+        id: 'standard',
+        keyword: 'default keyword',
+        title: '',
+        country: 'AU',
+        language: 'en',
+        device: 'desktop',
+        status: 'ready',
+        progress: '',
+        error: '',
+        target: 80,
+        score: 68,
+        weights: { coverage: 0.65, usage: 0.1, structure: 0.25 },
+        words: 300,
+        shared_with: null,
+        created: '2026-12-17T00:00:00Z',
+        updated: '2026-12-17T00:00:00Z',
+      },
+    ],
+    total: 2,
+    page: 1,
+    page_size: 50,
+    counts: { all: 2, building: 0, choosing: 0, ready: 2, failed: 0 },
+    stats: { briefs: 2, at_target: 0, with_writer: 0, average_score: 71 },
+  }
+  vi.spyOn(api, 'get').mockResolvedValue(page)
+  const { host, done } = await mount(<MemoryRouter><Briefs /></MemoryRouter>)
+  try {
+    const tags = [...host.querySelectorAll('button')].filter((b) => b.textContent === 'Custom weights')
+    expect(tags).toHaveLength(1)
+    expect(tags[0]!.getAttribute('title')).toBe('Coverage 100%, usage 0%, structure 0%')
+    const customLink = host.querySelector('a[href="/briefs/custom"]')
+    expect(customLink?.getAttribute('aria-label')).toContain('custom weights')
+    const defaultLink = host.querySelector('a[href="/briefs/standard"]')
+    expect(defaultLink?.getAttribute('aria-label')).not.toContain('custom weights')
+  } finally {
+    done()
+  }
+})

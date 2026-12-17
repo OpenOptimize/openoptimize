@@ -8,7 +8,9 @@ import { useTicker } from '@/score/useScore'
 import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
+import { CustomWeightsTag } from './CustomWeightsTag'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
+import { isCustomWeights } from '@/lib/weights'
 
 const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || t.status === 'over').length
 
@@ -37,6 +39,9 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
   const [adding, setAdding] = useState('')
   const off = (brief.off ?? []).map((t) => t.term)
   const outline = useMemo(() => outlineOf(brief), [brief])
+
+  const outlineQuestions = outline.searched.length + outline.asked.length
+  const outlineHeadings = outline.pages.reduce((n, p) => n + p.headings.length, 0)
 
   const change = async (nextOff: string[], nextAdded: string[]) => {
     if (!edit || busy) return
@@ -74,7 +79,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
   const met = result.score >= target
 
   return (
-    <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden">
       {open ? (
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
@@ -104,7 +109,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
           </div>
         </>
       ) : (
-        <>
+        <div className="brief-body flex min-h-0 flex-1 flex-col overflow-hidden">
           <button onClick={() => setOpen('score')} className="m-2 flex-none rounded-[10px] bg-muted p-4 text-left hover:bg-accent">
             <div className="flex items-end gap-3">
               <span className="text-[44px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" style={{ fontFamily: 'var(--num-font)' }} aria-label={`Score ${result.score} of 100`}>{shown}</span>
@@ -122,6 +127,12 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
             </div>
           </button>
 
+          {isCustomWeights(result.weights) && (
+            <div className="mx-2 mb-1 flex flex-none items-center px-3 py-1">
+              <CustomWeightsTag weights={result.weights} />
+            </div>
+          )}
+
           {pages && (
             <button onClick={() => setOpen('pages')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
               <span className="font-medium">Pages</span>
@@ -132,7 +143,9 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
 
           <button onClick={() => setOpen('outline')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
             <span className="font-medium">Outline</span>
-            <span className="min-w-0 truncate text-muted-foreground">{outline.searched.length + outline.asked.length} questions · {outline.kept ? `${outline.pages.reduce((n, p) => n + p.headings.length, 0)} headings` : 'rebuild for headings'}</span>
+            <span className="min-w-0 truncate text-muted-foreground">
+              {outlineQuestions} {outlineQuestions === 1 ? 'question' : 'questions'} · {outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}
+            </span>
             <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">View</span>
           </button>
 
@@ -159,7 +172,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
             </div>
             <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground">{covered(terms)} of {terms.length} covered</span>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+          <div className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
             <TooltipProvider delay={300}>
             {tiers.map((tier) => {
               const all = terms.filter((t) => t.tier === tier)
@@ -204,7 +217,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
             )}
             {footer}
           </div>
-        </>
+        </div>
       )}
     </div>
   )
