@@ -11,9 +11,10 @@ recreate nested lists, links or tables.
 ## Decision
 
 - Import is available on a ready brief with an empty draft. To keep
-  another draft, duplicate its brief. The import endpoint returns the
-  extracted HTML. Tiptap reads it with the editor's existing schema, and the
-  usual revision-checked save runs the scorer and stores the draft.
+  another draft, duplicate its brief. The import runs as a background job
+  (decision 0037) that gives back the extracted HTML. Tiptap reads it with
+  the editor's existing schema, and the usual revision-checked save runs the
+  scorer and stores the draft.
 - Use the on-disk cache and Trafilatura's rich main-content extraction,
   keeping repeated passages as part of the draft. Imports reuse readable
   HTML already in the brief builder's cache. A page the builder paid the

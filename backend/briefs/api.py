@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime, timedelta
-from functools import cache
 from uuid import UUID
 
 from django.conf import settings
@@ -31,13 +30,12 @@ from accounts.models import User, Workspace, workspace_for
 from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, scorer
 from engine.build import UNRESOLVED, leave_out
-from engine.extract import extract_draft_html
-from engine.fetch import Blocked, fetch, web_url
+from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
 from . import jobs, limits, uploads
-from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, ShareLink
+from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, Job, ShareLink
 
 api = NinjaAPI(title="OpenOptimize", version="1.1.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
@@ -198,7 +196,13 @@ class ImportIn(Schema):
 
 
 class ImportOut(Schema):
-    html: str
+    """An import running in the background. `html` is set once it is done."""
+
+    id: UUID
+    status: str
+    progress: str
+    html: str | None
+    error: str
 
 
 class SavedOut(Schema):
@@ -732,41 +736,48 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
     return _save_draft(_brief(request, brief_id), payload)
 
 
-@private.post("/briefs/{brief_id}/draft/import", response=ImportOut)
+IMPORT_FAILED = "We couldn’t import that page. Try again."
+
+
+def _import_out(job: Job) -> dict:
+    result = job.result or {}
+    failed = job.status == Job.Status.FAILED
+    return {
+        "id": job.id,
+        "status": job.status,
+        "progress": job.progress,
+        "html": result.get("html") if job.status == Job.Status.DONE else None,
+        "error": (result.get("error") or IMPORT_FAILED) if failed else "",
+    }
+
+
+@private.post("/briefs/{brief_id}/draft/import", response={202: ImportOut})
 def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
+    """Start reading a page in the background, so a slow page never holds a web worker."""
     brief = _brief(request, brief_id)
-    nodes = brief.draft.doc.get("content", [])
-    if (
-        brief.status != Brief.Status.READY
-        or not isinstance(nodes, list)
-        or not all(
-            isinstance(node, dict)
-            and node.get("type") in ("heading", "paragraph")
-            and not node.get("content")
-            for node in nodes
-        )
-    ):
-        raise HttpError(409, "Open a ready brief with an empty draft to import a page.")
+    if not jobs.importable(brief):
+        raise HttpError(409, jobs.NOT_EMPTY)
     try:
         address = web_url(payload.url.strip(), standard_ports=True)
         if address.userinfo:
             raise Blocked("Address contains credentials")
     except Blocked as e:
         raise HttpError(400, "Enter a public web address starting with http:// or https://.") from e
+    job = jobs.enqueue_import(brief, str(address.copy_with(fragment=None)))
+    return Status(202, _import_out(job))
 
-    # Keep the extract used to judge the plain fetch so the editor gets that same content.
-    extract = cache(extract_draft_html)
-    source = fetch(
-        str(address.copy_with(fragment=None)),
-        usable=lambda html, url: bool(extract(html, url)),
-        for_import=True,
+
+@private.get("/briefs/{brief_id}/draft/import/{job_id}", response=ImportOut)
+def import_status(request: HttpRequest, brief_id: UUID, job_id: UUID):
+    brief = _brief(request, brief_id)
+    job = (
+        Job.objects.in_workspace(brief.workspace)
+        .filter(id=job_id, kind="import_page", payload__brief_id=str(brief.id))
+        .first()
     )
-    html = extract(source.html, source.final_url or source.url) if source.html else None
-    if not html:
-        raise HttpError(422, "We couldn’t read that page. Check that it’s public and try again.")
-    if len(html.encode("utf-8")) > settings.MAX_DRAFT_BYTES:
-        raise HttpError(413, "That page is too long to import.")
-    return {"html": html}
+    if job is None:
+        raise HttpError(404, "Import not found")
+    return _import_out(job)
 
 
 @private.put("/briefs/{brief_id}/writer-brief", response=WriterBriefSaved)

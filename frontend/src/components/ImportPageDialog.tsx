@@ -3,19 +3,21 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
-export function ImportPageDialog({ onImport }: { onImport: (url: string) => Promise<void> }) {
+export function ImportPageDialog({ onImport }: { onImport: (url: string, onProgress: (text: string) => void) => Promise<void> }) {
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [progress, setProgress] = useState('')
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (busy) return
     setError('')
+    setProgress('Starting…')
     setBusy(true)
     try {
-      await onImport(url.trim())
+      await onImport(url.trim(), setProgress)
       setOpen(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'We couldn’t import that page. Try again.')
@@ -43,8 +45,8 @@ export function ImportPageDialog({ onImport }: { onImport: (url: string) => Prom
               value={url} onChange={(event) => setUrl(event.target.value)} disabled={busy} />
           </label>
           {error && <p className="text-over" role="alert">{error}</p>}
-          {busy && <p className="text-muted-foreground" role="status">Reading the page…</p>}
-          <Button type="submit" disabled={busy} className="justify-self-end">Import page</Button>
+          {busy && <p className="text-muted-foreground" role="status">{progress}</p>}
+          <Button type="submit" disabled={busy} className="justify-self-end">{error ? 'Try again' : 'Import page'}</Button>
         </form>
       </DialogContent>
     </Dialog>

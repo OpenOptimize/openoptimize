@@ -23,9 +23,13 @@ it('imports a page into a new draft, saves its structure and opens it in the edi
     writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 },
   }
   const get = vi.spyOn(api, 'get').mockResolvedValue(sample)
+  const job = { id: 'job', progress: '', error: '' }
   const post = vi.spyOn(api, 'post')
-    .mockRejectedValueOnce(new ApiError(422, 'We couldn’t read that page.'))
+    .mockRejectedValueOnce(new ApiError(400, 'Enter a public web address starting with http:// or https://.'))
+    .mockResolvedValueOnce({ ...job, status: 'failed', html: null, error: 'We couldn’t read that page.' })
     .mockResolvedValueOnce({
+      ...job,
+      status: 'done',
       html: '<h1>Refreshing a sourdough starter</h1><h2>How to feed it</h2>'
         + '<p>Open the <a href="https://article.example/guide">guide</a>.</p><ul><li>Flour</li></ul>'
         + '<table><tr><th>Ingredient</th></tr><tr><td>Flour</td></tr></table>'
@@ -55,7 +59,10 @@ it('imports a page into a new draft, saves its structure and opens it in the edi
     })
     const submit = () => dialog!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
     await act(async () => submit())
+    expect(dialog!.querySelector('[role="alert"]')?.textContent).toContain('Enter a public web address')
+    await act(async () => submit())
     expect(dialog!.querySelector('[role="alert"]')?.textContent).toBe('We couldn’t read that page.')
+    expect(dialog!.querySelector('button[type="submit"]')?.textContent).toBe('Try again')
     expect(save).not.toHaveBeenCalled()
 
     const title = host.querySelector<HTMLInputElement>('input[maxlength="300"]')!

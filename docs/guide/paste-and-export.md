@@ -8,7 +8,9 @@ description: Import a published page, paste from a word processor, or take a dra
 Open a ready brief with an empty draft and choose **Import from URL**. Paste the
 full address of the public page and choose **Import page**. OpenOptimize
 brings in the main content, keeps headings, lists, tables, links and pictures,
-and scores the saved draft against the brief.
+and scores the saved draft against the brief. The dialog shows what it is
+doing while the page is read in the background. If it can't read the page,
+it says why and you can choose **Try again**.
 
 If OpenOptimize can't read the page directly, it tries the configured
 page-fetch service. The import cache keeps results for 24 hours. If the

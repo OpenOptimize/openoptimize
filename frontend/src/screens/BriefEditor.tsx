@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
 import { draftExtensions } from '@/lib/draft-schema'
+import { runImport } from '@/lib/import'
 import { Centered } from '@/lib/session'
 import { generateJSON, type JSONContent } from '@tiptap/react'
 import type { BriefFull, DraftBody, Saved } from '@/lib/types'
@@ -76,8 +77,8 @@ export function BriefEditor() {
     )
   }
 
-  const readImport = async (url: string) => {
-    const { html } = await api.post<{ html: string }>(`/briefs/${id}/draft/import`, { url })
+  const readImport = async (url: string, onProgress: (text: string) => void) => {
+    const html = await runImport(brief.id, url, onProgress)
     return generateJSON(html, draftExtensions())
   }
   const blank = (brief.draft.doc.content ?? []).every(

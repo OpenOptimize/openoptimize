@@ -1,0 +1,44 @@
+# 0037: Imports run as background jobs
+
+**Status:** accepted (2026-12-17)
+
+## Context
+
+Importing a published page (decision 0034) ran inside the web request. A
+direct read can take eight seconds and the page-fetch service twelve more,
+plus text extraction, close to the 30-second web worker limit. The app has
+three web workers, so a few slow imports at once left the editor unable to
+answer anyone else.
+
+## Decision
+
+- An import is an `import_page` job on the Postgres job queue (decision
+  0005). `POST /api/briefs/{id}/draft/import` checks the address and the
+  brief, queues the job and answers at once with `202` and the job. `GET
+  /api/briefs/{id}/draft/import/{job}` gives its status, what it is doing
+  and, once done, the extracted HTML. The editor asks once a second, then
+  saves the page through the usual revision-checked save, as before.
+- The job is read through the workspace and checks the brief again when it
+  runs: it must still exist in that workspace, be ready and have an empty
+  draft. Otherwise it fails without reading anything.
+- The job row keeps what it is doing (`progress`) and what it made
+  (`result`). A failure the person can act on has a plain message; anything
+  unexpected shows a general "Try again" message and is logged. Trying
+  again starts a new job. The page caches mean a retry never pays twice.
+- Starting an import deletes the brief's earlier finished imports and any
+  finished import older than a day, so pages are not kept after the editor
+  has collected them.
+- The worker keeps two threads (`WORKER_IMPORT_THREADS`) that take only
+  imports, beside the main thread that takes every kind. An import never
+  waits behind a brief build, and two imports run at the same time. Brief
+  builds still run one at a time.
+- An import still marked running after two minutes is assumed lost with its
+  worker and queued again once, then failed. A brief build keeps fifteen
+  minutes.
+- The editor stops waiting if a job has not started after a minute and says
+  to check that the worker is running.
+
+## Consequences
+
+A slow or stuck page holds a worker thread, never a web worker. Imports now
+need the worker running, as brief builds always have.

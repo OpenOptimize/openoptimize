@@ -5,13 +5,15 @@ import os
 import runpy
 import sys
 from pathlib import Path
-from threading import Barrier, Event
+from threading import Barrier, Event, Thread
 from time import monotonic, sleep
 
 import httpx
 import pytest
+from django.db import connection
 from lxml import html
 
+from briefs import jobs
 from briefs.models import Brief, Draft
 from engine import cache, fetch
 
@@ -23,6 +25,28 @@ PAGE = (Path(__file__).parent / "fixtures" / "import-page.html").read_text("utf-
 ORIGINAL = "https://article.example/old"
 DESTINATION = "https://article.example/guides/starter/page"
 PUBLIC = "93.184.216.34"
+
+
+class Outcome:
+    """An import as the editor sees it once the job has run: a status code like the old reply."""
+
+    CODES = {jobs.UNREADABLE: 422, jobs.TOO_LONG: 413, jobs.NOT_EMPTY: 409}
+
+    def __init__(self, state):
+        self.state = state
+        self.status_code = 200 if state["status"] == "done" else self.CODES.get(state["error"], 500)
+
+    def json(self):
+        return {"html": self.state["html"]} if self.status_code == 200 else {"detail": self.state["error"]}
+
+
+def run_import(owner, path, payload):
+    started = send(owner, "post", path, payload)
+    if started.status_code != 202:
+        return started
+    assert started.json()["status"] == "queued"
+    jobs.run_next()
+    return Outcome(owner.get(f"{path}/{started.json()['id']}").json())
 
 
 @pytest.fixture
@@ -77,7 +101,7 @@ def test_import_preserves_main_content_and_reuses_the_page_cache(owner, ready_dr
     replies["/old"] = httpx.Response(302, headers={"location": DESTINATION})
     replies["/guides/starter/page"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
     payload = {"url": ORIGINAL}
-    imported = send(owner, "post", f"{ready_draft}/import", payload)
+    imported = run_import(owner, f"{ready_draft}/import", payload)
     assert imported.status_code == 200, imported.content
     fragment = imported.json()["html"]
     page = html.fromstring(fragment)
@@ -107,7 +131,7 @@ def test_import_preserves_main_content_and_reuses_the_page_cache(owner, ready_dr
         )
     )
     assert "rise line" in fragment
-    again = send(owner, "post", f"{ready_draft}/import", payload)
+    again = run_import(owner, f"{ready_draft}/import", payload)
     assert again.json()["html"] == fragment
     assert [request.url.host for request in requests] == [PUBLIC, PUBLIC]
     assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["final_url"] == DESTINATION
@@ -118,14 +142,14 @@ def test_imported_draft_uses_normal_revision_and_score_on_save(owner, blank_draf
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
     empty = {"type": "doc", "content": [{"type": "heading", "attrs": {"level": 1}}, {"type": "paragraph"}]}
     assert send(owner, "put", blank_draft, {"doc": empty, "revision": 0}).status_code == 200
-    assert send(owner, "post", f"{blank_draft}/import", {"url": ORIGINAL}).status_code == 200
+    assert run_import(owner, f"{blank_draft}/import", {"url": ORIGINAL}).status_code == 200
     # The editor converts the returned HTML using Tiptap before using the normal save route.
     saved = send(owner, "put", blank_draft, {"doc": DOC, "revision": 1})
     assert saved.status_code == 200
     assert 0 < saved.json()["score"] < 100
     assert saved.json()["revision"] == 2
     assert send(owner, "put", blank_draft, {"doc": DOC, "revision": 1}).status_code == 409
-    assert send(owner, "post", f"{blank_draft}/import", {"url": ORIGINAL}).status_code == 409
+    assert run_import(owner, f"{blank_draft}/import", {"url": ORIGINAL}).status_code == 409
     assert owner.get(blank_draft.removesuffix("/draft")).json()["draft"]["doc"] == DOC
 
 
@@ -151,7 +175,7 @@ def test_import_refuses_private_and_mixed_dns_addresses(owner, ready_draft, web,
     answers["mixed.example"] = [PUBLIC, address]
     host = f"[{address}]" if ":" in address else address
     for url in (f"http://{host}/", "http://mixed.example/"):
-        refused = send(owner, "post", f"{ready_draft}/import", {"url": url})
+        refused = run_import(owner, f"{ready_draft}/import", {"url": url})
         assert refused.status_code == 422
         assert "couldn’t read" in refused.json()["detail"]
     assert not requests
@@ -161,7 +185,7 @@ def test_import_refuses_private_and_mixed_dns_addresses(owner, ready_draft, web,
 def test_import_refuses_alternate_loopback_spellings(owner, ready_draft, web, host):
     answers, requests, _ = web
     answers[host] = ["127.0.0.1"]
-    assert send(owner, "post", f"{ready_draft}/import", {"url": f"http://{host}/"}).status_code == 422
+    assert run_import(owner, f"{ready_draft}/import", {"url": f"http://{host}/"}).status_code == 422
     assert not requests
 
 
@@ -169,25 +193,25 @@ def test_import_refuses_non_web_ports(owner, ready_draft, web):
     _, requests, replies = web
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
     url = "https://article.example:8443/old"
-    assert send(owner, "post", f"{ready_draft}/import", {"url": url}).status_code == 400
+    assert run_import(owner, f"{ready_draft}/import", {"url": url}).status_code == 400
     assert not requests
 
 
 def test_import_refuses_a_redirect_to_a_non_web_port(owner, ready_draft, web):
     _, requests, replies = web
     replies["/old"] = httpx.Response(302, headers={"location": "//article.example:8443/new"})
-    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
     assert len(requests) == 1
 
 
 def test_import_retries_a_timeout_without_affecting_the_builder(owner, ready_draft, web):
     _, requests, replies = web
     replies["/old"] = httpx.ReadTimeout("Page took too long to read")
-    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
     assert cache.get("page", ORIGINAL) is None
     assert cache.get(fetch.IMPORT_CACHE, ORIGINAL) is None
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
-    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
+    assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
     assert fetch.fetch(ORIGINAL).html == PAGE
     assert len(requests) == 3
 
@@ -196,7 +220,7 @@ def test_import_uses_the_builders_legacy_page_cache(owner, ready_draft, web):
     _, requests, replies = web
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
     cache.put("page", ORIGINAL, {"html": PAGE, "via": "direct", "error": None})
-    imported = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL})
+    imported = run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL})
     assert imported.status_code == 200
     assert "Refreshing a sourdough starter" in imported.json()["html"]
     assert not requests
@@ -210,7 +234,7 @@ def test_thin_import_does_not_prevent_builder_fallback(owner, ready_draft, web, 
         text="<article><h1>Public update</h1><p>Our opening hours have changed for the summer. "
         "The office is now open from nine until five every weekday.</p></article>",
     )
-    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
+    assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
     replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
     built = fetch.fetch(ORIGINAL, usable=lambda content, _: len(content) >= len(PAGE))
@@ -223,12 +247,12 @@ def test_import_refreshes_after_the_cache_expires(owner, ready_draft, web, monke
     now = cache.time.time()
     monkeypatch.setattr(cache.time, "time", lambda: now)
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
-    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
+    assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
     now += 24 * 60 * 60 + 1
     replies["/old"] = httpx.Response(
         200, headers={"content-type": "text/html"}, text=PAGE.replace("Wholemeal flour", "White flour")
     )
-    again = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL})
+    again = run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL})
     assert "White flour" in again.json()["html"]
     assert len(requests) == 2
 
@@ -359,7 +383,7 @@ def test_import_refuses_redirect_beyond_the_hop_limit(owner, ready_draft, web):
     replies[f"/{fetch.MAX_REDIRECTS}"] = httpx.Response(
         302, headers={"location": "http://inside.example/hidden"}
     )
-    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
     assert len(requests) == fetch.MAX_REDIRECTS + 1
 
 
@@ -465,11 +489,11 @@ def test_import_checks_redirects_and_cached_destinations(owner, ready_draft, web
     answers["inside.example"] = ["10.0.0.2"]
     inside = "http://inside.example/hidden"
     replies["/old"] = httpx.Response(302, headers={"location": inside})
-    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
     cache.put(
         fetch.IMPORT_CACHE, ORIGINAL, {"html": PAGE, "via": "direct", "error": None, "final_url": inside}
     )
-    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
+    assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 422
     assert len(requests) == 1
 
 
@@ -511,7 +535,7 @@ def test_import_uses_the_cached_fallback_only_after_unreadable_direct_html(
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
     replies["/v2/scrape"] = provider
     for _ in range(2):
-        assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == status
+        assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == status
     entry = cache.get(fetch.IMPORT_CACHE, ORIGINAL)
     assert calls == [ORIGINAL]
     assert entry["via"] == "firecrawl"
@@ -527,11 +551,11 @@ def test_unreadable_cached_fallback_still_allows_direct_recovery(owner, ready_dr
         200, json={"success": True, "data": {"rawHtml": "<html></html>", "metadata": {"url": DESTINATION}}}
     )
     path = f"{ready_draft}/import"
-    assert send(owner, "post", path, {"url": ORIGINAL}).status_code == 422
+    assert run_import(owner, path, {"url": ORIGINAL}).status_code == 422
     assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["via"] == "firecrawl"
-    assert send(owner, "post", path, {"url": ORIGINAL}).status_code == 422
+    assert run_import(owner, path, {"url": ORIGINAL}).status_code == 422
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
-    assert send(owner, "post", path, {"url": ORIGINAL}).status_code == 200
+    assert run_import(owner, path, {"url": ORIGINAL}).status_code == 200
     assert [request.url.path for request in requests] == ["/old", "/v2/scrape", "/old", "/old"]
     assert cache.get(fetch.IMPORT_CACHE, ORIGINAL)["via"] == "direct"
     assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
@@ -638,3 +662,156 @@ def test_builder_cache_writes_prune_abandoned_temporary_files(monkeypatch):
     assert not old.exists()
     assert recent.exists()
     assert cache.get("page", ORIGINAL) == {"html": PAGE}
+
+
+def test_import_request_returns_at_once_and_the_job_reads_the_page(owner, ready_draft, web):
+    _, requests, replies = web
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL + "#part"})
+    assert started.status_code == 202
+    job = started.json()
+    assert (job["status"], job["html"], job["error"]) == ("queued", None, "")
+    assert not requests
+    assert jobs.Job.objects.get(id=job["id"]).payload["url"] == ORIGINAL
+    seen = []
+    record = jobs.Job.objects.filter(id=job["id"])
+    real_fetch = jobs.fetch
+
+    def watched(*args, **kwargs):
+        seen.append(record.values_list("status", "progress").get())
+        return real_fetch(*args, **kwargs)
+
+    jobs.fetch = watched
+    try:
+        assert jobs.run_next()
+    finally:
+        jobs.fetch = real_fetch
+    assert seen == [("running", "Reading the page")]
+    done = owner.get(f"{ready_draft}/import/{job['id']}").json()
+    assert done["status"] == "done"
+    assert "Refreshing a sourdough starter" in done["html"]
+    assert done["progress"] == ""
+
+
+def test_a_slow_page_fails_clearly_in_the_job_and_can_be_retried(owner, ready_draft, web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setattr(fetch, "IMPORT_DIRECT_TIMEOUT", 0.2)
+
+    async def stalled(_request):
+        await asyncio.sleep(5)
+
+    replies["/old"] = stalled
+    start = monotonic()
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL})
+    assert started.status_code == 202
+    assert monotonic() - start < 0.5
+    assert not requests
+    start = monotonic()
+    jobs.run_next()
+    assert monotonic() - start < 2
+    failed = owner.get(f"{ready_draft}/import/{started.json()['id']}").json()
+    assert (failed["status"], failed["html"], failed["error"]) == ("failed", None, jobs.UNREADABLE)
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
+    # Starting again clears the brief's earlier imports and their pages.
+    assert jobs.Job.objects.filter(kind="import_page").count() == 1
+
+
+def test_a_failed_fetch_is_reported_and_an_unexpected_error_is_not_shown(
+    owner, ready_draft, web, monkeypatch
+):
+    _, _, replies = web
+    replies["/old"] = httpx.Response(503)
+    failed = run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL})
+    assert (failed.status_code, failed.json()["detail"]) == (422, jobs.UNREADABLE)
+
+    def broken(*_args, **_kwargs):
+        raise KeyError("internal detail")
+
+    monkeypatch.setattr(jobs, "fetch", broken)
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    jobs.run_next()
+    state = owner.get(f"{ready_draft}/import/{started['id']}").json()
+    assert state["status"] == "failed"
+    assert "internal" not in state["error"] and "KeyError" not in state["error"]
+    assert state["error"] == "We couldn’t import that page. Try again."
+
+
+def test_two_imports_run_at_the_same_time(owner, web):
+    _, _, replies = web
+    workspace = owner.get("/api/session").json()["workspace"]["id"]
+    paths = []
+    for keyword in ("starter", "rye"):
+        brief = Brief.objects.create(workspace_id=workspace, status=Brief.Status.READY, keyword=keyword)
+        Draft.objects.create(workspace_id=workspace, brief=brief)
+        paths.append(f"/api/briefs/{brief.id}/draft/import")
+    both_reading = Barrier(2, timeout=5)
+
+    async def page(_request):
+        # Neither page is answered until both imports are reading.
+        await asyncio.get_running_loop().run_in_executor(None, both_reading.wait)
+        return httpx.Response(
+            200, headers={"content-type": "text/html"}, stream=httpx.ByteStream(PAGE.encode())
+        )
+
+    replies["/a"] = replies["/b"] = page
+    started = [
+        send(owner, "post", path, {"url": f"https://article.example/{name}"}).json()
+        for path, name in zip(paths, "ab", strict=True)
+    ]
+
+    def worker():
+        try:
+            jobs.run_next(jobs.QUICK_KINDS)
+        finally:
+            connection.close()
+
+    threads = [Thread(target=worker) for _ in started]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    states = [owner.get(f"{path}/{job['id']}").json() for path, job in zip(paths, started, strict=True)]
+    assert [state["status"] for state in states] == ["done", "done"]
+    assert all("Refreshing a sourdough starter" in state["html"] for state in states)
+
+
+def test_the_job_checks_the_brief_again_when_it_runs(owner, ready_draft, web):
+    _, requests, _ = web
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    assert send(owner, "put", ready_draft, {"doc": DOC, "revision": 0}).status_code == 200
+    jobs.run_next()
+    state = owner.get(f"{ready_draft}/import/{started['id']}").json()
+    assert (state["status"], state["error"]) == ("failed", jobs.NOT_EMPTY)
+    assert not requests
+
+
+def test_a_job_for_a_moved_brief_never_reads_across_workspaces(owner, ready_draft, web):
+    from accounts.models import Organisation, Workspace
+
+    _, requests, _ = web
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    job = jobs.Job.objects.get(id=started["id"])
+    other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
+    # A job whose workspace does not own the brief finds nothing to import into.
+    jobs.Job.objects.filter(id=job.id).update(workspace=other)
+    jobs.run_next()
+    job.refresh_from_db()
+    assert (job.status, job.error) == ("failed", jobs.NOT_EMPTY)
+    assert owner.get(f"{ready_draft}/import/{job.id}").status_code == 404
+    assert not requests
+
+
+def test_import_threads_take_only_imports_and_lost_imports_go_back_quickly(owner, ready_draft):
+    workspace = Brief.objects.get().workspace
+    build = jobs.enqueue(workspace, "build_brief", {"brief_id": str(Brief.objects.get().id)})
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    claimed = jobs.claim(jobs.QUICK_KINDS)
+    assert str(claimed.id) == started["id"]
+    assert jobs.claim(jobs.QUICK_KINDS) is None
+    build.refresh_from_db()
+    assert build.status == "queued"
+    lost = jobs.timezone.now() - jobs.IMPORT_STALE_AFTER - jobs.timedelta(seconds=1)
+    jobs.Job.objects.filter(id=claimed.id).update(locked=lost)
+    assert jobs.requeue_stale() == 1
+    assert jobs.Job.objects.get(id=claimed.id).status == "queued"

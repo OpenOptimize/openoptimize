@@ -1,25 +1,50 @@
+import os
+import threading
 import time
 
 from django.core.management.base import BaseCommand
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 
 from briefs import jobs
 
 
+def work(kinds: tuple[str, ...] | None, once: bool) -> None:
+    """Run jobs until stopped, or until none is left when `once` is set."""
+    while True:
+        close_old_connections()
+        if kinds is None:
+            jobs.requeue_stale()
+        if jobs.run_next(kinds):
+            continue
+        if once:
+            return
+        time.sleep(1)
+
+
+def work_on_imports() -> None:
+    try:
+        work(jobs.QUICK_KINDS, False)
+    finally:
+        # Each thread has its own database connection.
+        connection.close()
+
+
 class Command(BaseCommand):
-    help = "Run background jobs (brief building) until stopped."
+    help = "Run background jobs (brief building and page imports) until stopped."
 
     def add_arguments(self, parser) -> None:
         parser.add_argument("--once", action="store_true", help="Run what is queued, then exit")
+        parser.add_argument(
+            "--import-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_IMPORT_THREADS", "2")),
+            help="Threads that run only page imports, so an import never waits behind a brief build",
+        )
 
     def handle(self, *args, **options) -> None:
         self.stdout.write("Worker started")
-        while True:
-            close_old_connections()
-            jobs.requeue_stale()
-            worked = jobs.run_next()
-            if worked:
-                continue
-            if options["once"]:
-                return
-            time.sleep(1)
+        if not options["once"]:
+            for n in range(max(options["import_threads"], 0)):
+                threading.Thread(target=work_on_imports, name=f"imports-{n + 1}", daemon=True).start()
+        # The main thread takes any job, imports included, and puts back lost ones.
+        work(None, options["once"])
