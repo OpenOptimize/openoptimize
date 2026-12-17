@@ -84,7 +84,7 @@ class _Writer:
         attrs = node.get("attrs") or {}
         content = node.get("content")
         if kind == "heading":
-            return "#" * int(attrs.get("level") or 2) + " " + self.inline(content)
+            return "#" * _number(attrs.get("level"), 2, 1, 6) + " " + self.inline(content)
         if kind == "paragraph":
             return _escape_line_start(self.inline(content))
         if kind == "bulletList":
@@ -92,7 +92,7 @@ class _Writer:
                 "- " + _indent(self.blocks(item.get("content"), "\n"), "  ") for item in content or []
             )
         if kind == "orderedList":
-            start = int(attrs.get("start") or 1)
+            start = _number(attrs.get("start"), 1, 0, 1_000_000)
             lines = []
             for i, item in enumerate(content or []):
                 mark = f"{start + i}. "
@@ -143,6 +143,18 @@ class _Writer:
         return "\n".join([line(rows[0]), line(["---"] * width), *(line(r) for r in rows[1:])])
 
 
+def _number(value, default: int, low: int, high: int) -> int:
+    """A whole number from a stored attribute, kept in range. A draft can be written
+    through a share link, so its attributes are never trusted to be sensible."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return default
+    try:
+        number = int(value)
+    except (ValueError, OverflowError):
+        return default
+    return max(low, min(high, number))
+
+
 def _indent(text: str, pad: str) -> str:
     return "\n".join(line if i == 0 or not line else pad + line for i, line in enumerate(text.split("\n")))
 
@@ -162,5 +174,12 @@ def to_markdown(
         if description:
             front += f"description: {json.dumps(description, ensure_ascii=False)}\n"
         front += "---\n\n"
-    body = writer.blocks((doc or {}).get("content")) if isinstance(doc, dict) else ""
+    try:
+        body = writer.blocks(doc.get("content")) if isinstance(doc, dict) else ""
+    except (RecursionError, TypeError, AttributeError, ValueError):
+        # A document too deep or too odd to convert still goes out as JSON beside this file.
+        body = UNCONVERTED
     return f"{front}{body}\n"
+
+
+UNCONVERTED = "*This document could not be turned into Markdown. Its JSON is in the archive.*"

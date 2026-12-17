@@ -27,6 +27,7 @@ from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
 from .markdown import to_markdown
 from .models import ExportPart, WorkspaceExport
+from .redact import Redactor
 
 FORMAT = 1
 
@@ -80,14 +81,16 @@ def _dumps(value) -> str:
 class _JsonList:
     """Writes a JSON array one row at a time, so a large workspace is never held in memory."""
 
-    def __init__(self, archive: zipfile.ZipFile, path: str) -> None:
+    def __init__(self, archive: zipfile.ZipFile, path: str, redactor: Redactor) -> None:
+        self.path = path
         self.file = archive.open(path, "w")
+        self.redactor = redactor
         self.first = True
         self.file.write(b"[")
 
     def add(self, row: dict) -> None:
         self.file.write(("\n" if self.first else ",\n").encode())
-        self.file.write(_dumps(row).encode())
+        self.file.write(self.redactor.text(_dumps(row)).encode())
         self.first = False
 
     def close(self) -> None:
@@ -100,16 +103,31 @@ def _is_empty(doc) -> bool:
 
 
 def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
-    """Write the archive to `out` and return its folder name."""
+    """Write the archive to `out` and return its folder name.
+
+    Call it inside one REPEATABLE READ transaction, so every table is read as it
+    stood at the same moment (see `exports.run`).
+    """
     root = f"openoptimize-{_slug(workspace.name)}-{now:%Y-%m-%d}"
     counts: dict[str, int] = {}
+    # The workspace's share link tokens are never written, and are taken out of any
+    # text that quotes them, along with anything else that looks like a credential.
+    redactor = Redactor(ShareLink.objects.in_workspace(workspace).values_list("token", flat=True))
 
     def path(name: str) -> str:
         return f"{root}/{name}"
 
+    def clean_doc(doc):
+        # Before Markdown escapes the text, so a token is found however it is written.
+        return json.loads(redactor.text(json.dumps(doc))) if doc else doc
+
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(
-            path("workspace.json"),
+
+        def text(name: str, content: str) -> None:
+            archive.writestr(path(name), redactor.text(content))
+
+        text(
+            "workspace.json",
             _dumps(
                 {
                     "id": workspace.id,
@@ -121,7 +139,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             ),
         )
 
-        people = _JsonList(archive, path("people.json"))
+        people = _JsonList(archive, path("people.json"), redactor)
         members = (
             Membership.objects.filter(organisation_id=workspace.organisation_id, user__is_active=True)
             .select_related("user")
@@ -140,7 +158,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             counts["people"] = counts.get("people", 0) + 1
         people.close()
 
-        invites = _JsonList(archive, path("invites.json"))
+        invites = _JsonList(archive, path("invites.json"), redactor)
         for invite in Invite.objects.filter(workspace=workspace).order_by("created"):
             invites.add(_row(invite))
             counts["invites"] = counts.get("invites", 0) + 1
@@ -148,7 +166,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
 
         # Uploaded images first, so drafts can point at their copies in the archive.
         image_files: dict[str, str] = {}
-        images = _JsonList(archive, path("images.json"))
+        images = _JsonList(archive, path("images.json"), redactor)
         upload_rows = Upload.objects.in_workspace(workspace).defer("data").order_by("created")
         for upload in upload_rows.iterator(chunk_size=200):
             file = f"images/{upload.id}.{_EXTENSIONS.get(upload.kind, 'bin')}"
@@ -179,7 +197,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         # A zip takes one open file at a time, so each table is written as JSON first and
         # read again, a few columns at a time, for its Markdown.
         names: dict[str, str] = {}
-        briefs = _JsonList(archive, path("briefs.json"))
+        briefs = _JsonList(archive, path("briefs.json"), redactor)
         for brief in Brief.objects.in_workspace(workspace).order_by("created").iterator(chunk_size=50):
             names[str(brief.id)] = f"{_slug(brief.title or brief.keyword)}-{str(brief.id)[:8]}"
             briefs.add(_row(brief))
@@ -188,12 +206,12 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         writer_briefs = Brief.objects.in_workspace(workspace).only("id", "writer_brief").order_by("created")
         for brief in writer_briefs.iterator(chunk_size=50):
             if not _is_empty(brief.writer_brief):
-                archive.writestr(
-                    path(f"writers-briefs/{names[str(brief.id)]}.md"),
-                    to_markdown(brief.writer_brief, image_src=image_src(1)),
+                text(
+                    f"writers-briefs/{names[str(brief.id)]}.md",
+                    to_markdown(clean_doc(brief.writer_brief), image_src=image_src(1)),
                 )
 
-        drafts = _JsonList(archive, path("drafts.json"))
+        drafts = _JsonList(archive, path("drafts.json"), redactor)
         for draft in Draft.objects.in_workspace(workspace).order_by("brief__created").iterator(chunk_size=50):
             drafts.add(_row(draft))
             counts["drafts"] = counts.get("drafts", 0) + 1
@@ -203,21 +221,24 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             .only("id", "brief_id", "doc", "seo_title", "description")
             .iterator(chunk_size=50)
         ):
-            archive.writestr(
-                path(f"drafts/{names.get(str(draft.brief_id), str(draft.brief_id))}.md"),
+            text(
+                f"drafts/{names.get(str(draft.brief_id), str(draft.brief_id))}.md",
                 to_markdown(
-                    draft.doc, title=draft.seo_title, description=draft.description, image_src=image_src(1)
+                    clean_doc(draft.doc),
+                    title=redactor.text(draft.seo_title),
+                    description=redactor.text(draft.description),
+                    image_src=image_src(1),
                 ),
             )
 
-        links = _JsonList(archive, path("share-links.json"))
+        links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
             links.add(_row(link))
             counts["share_links"] = counts.get("share_links", 0) + 1
         links.close()
 
-        archive.writestr(
-            path("manifest.json"),
+        text(
+            "manifest.json",
             _dumps(
                 {
                     "format": FORMAT,
@@ -228,7 +249,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
                 }
             ),
         )
-        archive.writestr(path("README.txt"), README)
+        text("README.txt", README)
     return root
 
 

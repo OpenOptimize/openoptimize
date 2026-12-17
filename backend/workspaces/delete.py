@@ -10,11 +10,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 from uuid import UUID
 
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
 
-from accounts.models import Membership, Organisation, Workspace
+from accounts.models import Invite, Membership, Organisation, Workspace
 from briefs.models import Brief, Draft, Job, ShareLink, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
@@ -38,7 +39,8 @@ ORDER = (
 
 
 def people_touched(workspace: Workspace) -> set[UUID]:
-    """Everyone the workspace's rows name: its members, and the authors of its rows."""
+    """Everyone the workspace's rows name: its members, the authors of its rows, and
+    the accounts its invites made, including people since removed from it."""
     found = set(
         Membership.objects.filter(organisation_id=workspace.organisation_id).values_list("user_id", flat=True)
     )
@@ -53,7 +55,27 @@ def people_touched(workspace: Workspace) -> set[UUID]:
                 .values_list(column, flat=True)
                 .distinct()
             )
+    invited = Invite.objects.filter(workspace=workspace).values_list("email", flat=True)
+    found.update(get_user_model().objects.filter(email__in=invited).values_list("id", flat=True))
     return found
+
+
+def still_needed(user_ids: Iterable[UUID]) -> set[UUID]:
+    """Of these people, those another workspace still has: as a member, or named on
+    any of its rows. Deleting such an account would cascade into that workspace."""
+    user_ids = set(user_ids)
+    needed = set(Membership.objects.filter(user_id__in=user_ids).values_list("user_id", flat=True).distinct())
+    # Every column in every model that names a person, hidden reverse names included.
+    for model in apps.get_models():
+        if model is Membership:
+            continue
+        for column in user_fields(model):
+            needed.update(
+                model._base_manager.filter(**{f"{column}__in": user_ids - needed})
+                .values_list(column, flat=True)
+                .distinct()
+            )
+    return needed
 
 
 def sign_out(user_ids: Iterable[UUID]) -> int:
@@ -69,8 +91,13 @@ def sign_out(user_ids: Iterable[UUID]) -> int:
 
 
 def delete_workspace(workspace: Workspace) -> None:
-    """Delete the workspace and everything in it. Call inside a transaction that holds
-    the organisation's memberships, so nobody is added or removed meanwhile."""
+    """Delete the workspace and everything in it.
+
+    Call inside a transaction that already holds the workspace row FOR UPDATE (see
+    `lock`). Work that touches the workspace (an export, an invite being accepted)
+    holds the same row FOR KEY SHARE, so it either finishes before this starts or
+    finds the workspace gone.
+    """
     organisation_id = workspace.organisation_id
     people = people_touched(workspace)
 
@@ -85,9 +112,21 @@ def delete_workspace(workspace: Workspace) -> None:
     # Memberships belong to the organisation. Each holds one workspace in this release,
     # so with its last workspace gone, the organisation and its memberships go too.
     if not Workspace.objects.filter(organisation_id=organisation_id).exists():
-        Membership.objects.filter(organisation_id=organisation_id).delete()
+        members = Membership.objects.filter(organisation_id=organisation_id)
+        people.update(members.values_list("user_id", flat=True))
+        members.delete()
         Organisation.objects.filter(id=organisation_id).delete()
 
     sign_out(people)
-    # An account goes only when it is left in no workspace at all.
-    get_user_model().objects.filter(id__in=people, memberships__isnull=True).delete()
+    # An account goes only when no other workspace has it as a member or names it.
+    get_user_model().objects.filter(id__in=people - still_needed(people)).delete()
+
+
+def lock(workspace_id) -> Workspace | None:
+    """Take the workspace row FOR UPDATE: the first lock a delete takes."""
+    return (
+        Workspace.objects.select_for_update(of=("self",))
+        .select_related("organisation")
+        .filter(id=workspace_id)
+        .first()
+    )

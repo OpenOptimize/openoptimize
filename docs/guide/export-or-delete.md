@@ -28,7 +28,9 @@ The download is a zip file. It holds:
 
 It never holds passwords, sign-in sessions, access tokens, webhooks or their
 secrets, reset links, or the install's search provider keys. Make new tokens
-and webhooks wherever you take the data.
+and webhooks wherever you take the data. If a draft or writer's brief has a
+share link, invite link or key pasted into it, that part of the text is
+replaced with `redacted`.
 
 The download works only for the owner who asked for it, and only for 24
 hours. After that it is deleted and you can make a new one. Making a new
@@ -49,7 +51,8 @@ signed in to it is signed out, and every share link and token stops working
 at once.
 
 People who belong to no other workspace lose their account. Someone who is
-also in another workspace keeps their account and that workspace.
+also in another workspace, or whose work is still in one, keeps their
+account.
 
 Search results and pages that OpenOptimize has fetched are kept in a shared
 cache on the server (`.cache/`), not in the workspace, so they stay. On an

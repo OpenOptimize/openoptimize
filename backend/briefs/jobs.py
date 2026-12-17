@@ -74,20 +74,34 @@ def requeue_stale() -> int:
     return moved
 
 
+class Gone(Exception):
+    """What a job was working on has been deleted, so the rest of its work is pointless."""
+
+
+def _attempt(job: Job):
+    """This job's row while this attempt still owns it: running, in its own workspace,
+    and not handed to another worker since. An attempt that lost the job changes nothing."""
+    return Job.objects.filter(
+        id=job.id, workspace_id=job.workspace_id, attempts=job.attempts, status=Job.Status.RUNNING
+    )
+
+
 def run(job: Job) -> None:
     handler = HANDLERS.get(job.kind)
     try:
         if handler is None:
             raise ValueError(f"No handler for job kind {job.kind!r}")
         handler(job)
+    except Gone:
+        pass
     except Exception as e:
         log.exception("Job %s (%s) failed", job.id, job.kind)
         _fail(job, f"{type(e).__name__}")
         return
-    job.status = Job.Status.DONE
-    job.finished = timezone.now()
     # An update, not a save: the job's workspace may have been deleted while it ran.
-    Job.objects.filter(id=job.id).update(status=job.status, finished=job.finished)
+    if not _attempt(job).update(status=Job.Status.DONE, finished=timezone.now()):
+        return
+    job.status = Job.Status.DONE
     _settled(job)
 
 
@@ -101,10 +115,10 @@ def run_next() -> bool:
 
 @transaction.atomic
 def _fail(job: Job, message: str) -> None:
+    if not _attempt(job).update(status=Job.Status.FAILED, error=message[:500], finished=timezone.now()):
+        return
     job.status = Job.Status.FAILED
     job.error = message[:500]
-    job.finished = timezone.now()
-    Job.objects.filter(id=job.id).update(status=job.status, error=job.error, finished=job.finished)
     handler = FAILURE_HANDLERS.get(job.kind)
     if handler is not None:
         handler(job)
@@ -165,7 +179,8 @@ def find_pages(job: Job) -> None:
     brief = mine.first()
     if brief is None:
         return  # deleted while it waited
-    mine.update(status=Brief.Status.BUILDING, progress="Searching", error="")
+    if not mine.update(status=Brief.Status.BUILDING, progress="Searching", error=""):
+        return  # deleted since it was read
     try:
         found = engine_build.find_pages(
             brief.keyword, brief.country, brief.language, brief.device, also=brief.also
@@ -194,14 +209,20 @@ def build_brief(job: Job) -> None:
         return  # deleted while it waited
 
     def progress(message: str) -> None:
-        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(progress=message[:200])
+        if not Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(progress=message[:200]):
+            # The brief, or its whole workspace, was deleted. Stop before the next
+            # search or page fetch, which would cost money for nothing.
+            raise Gone
         # A brief with many keywords can take longer than STALE_AFTER. Each step
         # shows the job is alive, so it is not handed to a second worker.
         Job.objects.in_workspace(job.workspace).filter(id=job.id).update(locked=timezone.now())
 
-    Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
-        status=Brief.Status.BUILDING, progress="Starting", error=""
-    )
+    if (
+        not Brief.objects.in_workspace(job.workspace)
+        .filter(id=brief.id)
+        .update(status=Brief.Status.BUILDING, progress="Starting", error="")
+    ):
+        return  # deleted since it was read
     try:
         data = engine_build.build(
             brief.keyword,
@@ -219,14 +240,18 @@ def build_brief(job: Job) -> None:
         # The builder's own messages are written for the person reading them.
         _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
         return
-    Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
-        status=Brief.Status.READY,
-        data=data,
-        builder=data.get("builder", ""),
-        progress="",
-        updated=timezone.now(),
+    saved = (
+        Brief.objects.in_workspace(job.workspace)
+        .filter(id=brief.id)
+        .update(
+            status=Brief.Status.READY,
+            data=data,
+            builder=data.get("builder", ""),
+            progress="",
+            updated=timezone.now(),
+        )
     )
-    if brief.data:
+    if saved and brief.data:
         brief.data = data
         rescore(brief)
 

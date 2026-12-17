@@ -13,7 +13,7 @@ export type WorkspaceExport = {
   finished: string | null
   expires: string | null
 }
-export type WorkspaceExports = { workspace: string; exports: WorkspaceExport[]; hours: number }
+export type WorkspaceExports = { workspace: string; workspace_id: string; exports: WorkspaceExport[]; hours: number }
 
 export type User = { id: string; email: string; name: string }
 export type Workspace = { id: string; name: string }

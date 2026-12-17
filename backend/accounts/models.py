@@ -12,7 +12,7 @@ import secrets
 import uuid
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
-from django.db import models
+from django.db import connection, models
 
 
 class UserManager(BaseUserManager):
@@ -138,6 +138,18 @@ def workspace_for(user: User) -> Workspace | None:
     if membership is None:
         return None
     return membership.organisation.workspaces.first()
+
+
+def hold_workspace(workspace_id) -> bool:
+    """Lock the workspace row FOR KEY SHARE until the transaction ends, and say whether
+    it still exists. Deleting a workspace takes the row FOR UPDATE first, so it waits
+    for work that holds the row, and work that starts later finds it gone. Holders do
+    not wait for each other, nor for the inserts that point at the row."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f'SELECT 1 FROM "{Workspace._meta.db_table}" WHERE id = %s FOR KEY SHARE', [workspace_id]
+        )
+        return cursor.fetchone() is not None
 
 
 def new_link_token() -> tuple[str, str]:

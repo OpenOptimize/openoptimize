@@ -33,6 +33,7 @@ from .models import (
     User,
     Workspace,
     hash_link_token,
+    hold_workspace,
     new_link_token,
     workspace_for,
 )
@@ -561,6 +562,10 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
         raise HttpError(400, "Enter your name")
     _check_password(payload.password, User(email=invite.email, name=name))
     with transaction.atomic():
+        # The workspace before the invite: a delete takes the workspace first, so an
+        # invite accepted while its workspace is being deleted waits, then finds it gone.
+        if not hold_workspace(invite.workspace_id):
+            raise HttpError(404, GONE)
         # Again, locked: two tabs accepting at once must not both get in.
         invite = _live_invite(token, lock=True)
         user = User.objects.filter(email=invite.email).first()

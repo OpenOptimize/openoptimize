@@ -19,7 +19,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 - Owners can export everything in a workspace as one zip file from
   **Settings**: briefs, drafts as JSON and Markdown, writer's briefs, uploaded
   images, share links, people and settings. Passwords, tokens and secrets are
-  never included. The download is for the owner who asked and works for 24
+  never included, and links or keys pasted into drafts are replaced with
+  `redacted`. The download is for the owner who asked and works for 24
   hours. See decision 0040.
 - Owners can delete a workspace for good by typing its name. Everything in it
   goes, everyone in it is signed out, and people in no other workspace lose

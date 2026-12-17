@@ -8,6 +8,7 @@ import type { WorkspaceExports } from '../src/lib/types'
 
 const ready: WorkspaceExports = {
   workspace: 'Acme content',
+  workspace_id: 'ws-1',
   hours: 24,
   exports: [{
     id: 'e1',
@@ -69,7 +70,7 @@ it('deletes only once the workspace name is typed', async () => {
     await act(async () => { type(input, 'Acme content') })
     expect(confirm.disabled).toBe(false)
     await act(async () => { confirm.click() })
-    expect(post).toHaveBeenCalledWith('/workspace/delete', { name: 'Acme content' })
+    expect(post).toHaveBeenCalledWith('/workspace/delete', { workspace: 'ws-1', name: 'Acme content' })
   } finally {
     done()
   }

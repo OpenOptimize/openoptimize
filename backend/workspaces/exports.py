@@ -1,17 +1,23 @@
-"""Workspace exports as background jobs on the Postgres queue. See docs/decisions/0040."""
+"""Workspace exports as background jobs on the Postgres queue. See docs/decisions/0040.
+
+Locks, always taken in this order so two of them never wait on each other:
+the workspace row (`FOR KEY SHARE` here, `FOR UPDATE` by delete), then the
+requester's membership or the job row, then the export row.
+"""
 
 from __future__ import annotations
 
 import tempfile
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import User, Workspace
+from accounts.models import Membership, User, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Job
 
@@ -22,19 +28,42 @@ JOB_KIND = "export_workspace"
 # Each part is one row. Small enough to hold in memory while it is written or sent.
 PART_SIZE = 8 * 1024 * 1024
 FAILED = "The export could not be made. Try again."
+MAKING = (WorkspaceExport.Status.QUEUED, WorkspaceExport.Status.BUILDING)
+
+
+class Incomplete(Exception):
+    """The archive's parts changed while it was being sent."""
 
 
 def _lifetime() -> timedelta:
     return timedelta(hours=settings.EXPORT_HOURS)
 
 
-def start(workspace: Workspace, user: User) -> WorkspaceExport:
-    """Queue an export for this person, or hand back the one of theirs still being made."""
+@contextmanager
+def _snapshot() -> Iterator[None]:
+    """A transaction that reads every table as it stood at one moment. Inside an
+    outer transaction (as in most tests) it can only take part in that one."""
+    outer = connection.in_atomic_block
     with transaction.atomic():
-        mine = WorkspaceExport.objects.in_workspace(workspace).select_for_update().filter(requested_by=user)
-        running = mine.filter(
-            status__in=[WorkspaceExport.Status.QUEUED, WorkspaceExport.Status.BUILDING]
+        if not outer:
+            with connection.cursor() as cursor:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        yield
+
+
+def start(workspace: Workspace, user: User) -> WorkspaceExport | None:
+    """Queue an export for this person, or hand back the one of theirs still being made.
+    None when the workspace has just been deleted."""
+    with transaction.atomic():
+        if not hold_workspace(workspace.id):
+            return None
+        # Two requests from one person at once queue one export: the second waits here
+        # for the first to commit, then finds it.
+        Membership.objects.select_for_update().filter(
+            user=user, organisation_id=workspace.organisation_id
         ).first()
+        mine = WorkspaceExport.objects.in_workspace(workspace).filter(requested_by=user)
+        running = mine.filter(status__in=MAKING).first()
         if running is not None:
             return running
         export = WorkspaceExport.objects.create(workspace=workspace, requested_by=user)
@@ -45,41 +74,54 @@ def start(workspace: Workspace, user: User) -> WorkspaceExport:
 def run(job: Job) -> None:
     purge_expired()
     rows = WorkspaceExport.objects.in_workspace(job.workspace)
-    export = rows.filter(id=job.payload.get("export_id")).first()
-    if export is None or export.status == WorkspaceExport.Status.READY:
-        return  # deleted while it waited, or a second run of a job that finished
-    rows.filter(id=export.id).update(status=WorkspaceExport.Status.BUILDING, error="")
-    workspace = Workspace.objects.select_related("organisation").get(id=job.workspace_id)
-    made = timezone.now()
-    with tempfile.TemporaryFile() as tmp:
+    export_id = job.payload.get("export_id")
+    rows.filter(id=export_id, status=WorkspaceExport.Status.QUEUED).update(
+        status=WorkspaceExport.Status.BUILDING, error=""
+    )
+    with tempfile.TemporaryFile() as tmp, _snapshot():
+        if not hold_workspace(job.workspace_id):
+            return  # deleted while it waited
+        # Holding the job's row is the lease. The stale-job sweep skips locked rows, so
+        # however long the archive takes, no second worker is given this job while
+        # this one is alive. If it dies, its connection and the lock go with it.
+        mine = Job.objects.select_for_update().filter(
+            id=job.id, workspace_id=job.workspace_id, attempts=job.attempts, status=Job.Status.RUNNING
+        )
+        if mine.values_list("id", flat=True).first() is None:
+            return  # this attempt was given up and handed on
+        export = rows.select_for_update().filter(id=export_id, status__in=MAKING).first()
+        if export is None:
+            return  # deleted, or made by an earlier attempt
+        workspace = Workspace.objects.select_related("organisation").get(id=job.workspace_id)
+        made = timezone.now()
         name = archive.write(workspace, tmp, made)
         size = tmp.tell()
         tmp.seek(0)
-        with transaction.atomic():
-            parts = ExportPart.objects.in_workspace(workspace)
-            parts.filter(export_id=export.id).delete()
-            number = 0
-            while chunk := tmp.read(PART_SIZE):
-                parts.create(workspace=workspace, export_id=export.id, number=number, data=chunk)
-                number += 1
-            now = timezone.now()
-            rows.filter(id=export.id).update(
-                status=WorkspaceExport.Status.READY,
-                file_name=f"{name}.zip",
-                size=size,
-                finished=now,
-                expires=now + _lifetime(),
-            )
-            # A newer archive replaces this person's older one: there is no reason to keep two copies.
-            rows.filter(requested_by_id=export.requested_by_id).exclude(id=export.id).filter(
-                status__in=[WorkspaceExport.Status.READY, WorkspaceExport.Status.FAILED]
-            ).delete()
+        parts = ExportPart.objects.in_workspace(workspace)
+        parts.filter(export_id=export.id).delete()
+        number = 0
+        while chunk := tmp.read(PART_SIZE):
+            parts.create(workspace=workspace, export_id=export.id, number=number, data=chunk)
+            number += 1
+        now = timezone.now()
+        rows.filter(id=export.id).update(
+            status=WorkspaceExport.Status.READY,
+            file_name=f"{name}.zip",
+            size=size,
+            finished=now,
+            expires=now + _lifetime(),
+        )
+        # A newer archive replaces this person's older one: there is no reason to keep two copies.
+        rows.filter(requested_by_id=export.requested_by_id).exclude(id=export.id).exclude(
+            status__in=MAKING
+        ).delete()
+        # Fresh, so the job is not taken for lost between this commit and being marked done.
+        mine.update(locked=now)
 
 
 def failed(job: Job) -> None:
     WorkspaceExport.objects.in_workspace(job.workspace).filter(
-        id=job.payload.get("export_id"),
-        status__in=[WorkspaceExport.Status.QUEUED, WorkspaceExport.Status.BUILDING],
+        id=job.payload.get("export_id"), status__in=MAKING
     ).update(status=WorkspaceExport.Status.FAILED, error=FAILED, finished=timezone.now())
 
 
@@ -114,9 +156,20 @@ def downloadable(workspace: Workspace, user: User, export_id) -> WorkspaceExport
 
 
 def stream(export: WorkspaceExport) -> Iterator[bytes]:
-    """The archive's bytes, one part at a time."""
-    parts = ExportPart.objects.in_workspace(export.workspace).filter(export_id=export.id)
-    for part_id in parts.order_by("number").values_list("id", flat=True):
-        data = parts.filter(id=part_id).values_list("data", flat=True).first()
-        if data is not None:
+    """The archive's bytes, one part at a time, all read from one snapshot.
+
+    An archive replaced or purged mid-download is still sent whole: the snapshot
+    keeps the parts it started with. A part missing from the snapshot itself ends the
+    response with an error rather than a silently short file.
+    """
+    with _snapshot():
+        parts = ExportPart.objects.in_workspace(export.workspace).filter(export_id=export.id)
+        sent = 0
+        for number, part_id in enumerate(parts.order_by("number").values_list("id", flat=True)):
+            data = parts.filter(id=part_id, number=number).values_list("data", flat=True).first()
+            if data is None:
+                raise Incomplete(f"Part {number} of export {export.id} is missing")
+            sent += len(data)
             yield bytes(data)
+        if sent != export.size:
+            raise Incomplete(f"Export {export.id} has {sent} bytes, not {export.size}")

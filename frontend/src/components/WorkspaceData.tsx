@@ -45,7 +45,7 @@ function ExportRow({ item }: { item: WorkspaceExport }) {
   )
 }
 
-function DeleteDialog({ open, onOpenChange, name }: { open: boolean; onOpenChange: (o: boolean) => void; name: string }) {
+function DeleteDialog({ open, onOpenChange, name, id }: { open: boolean; onOpenChange: (o: boolean) => void; name: string; id: string }) {
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -66,7 +66,8 @@ function DeleteDialog({ open, onOpenChange, name }: { open: boolean; onOpenChang
     setBusy(true)
     setError('')
     try {
-      await api.post('/workspace/delete', { name: typed })
+      // The id of the workspace on this page, so a stale tab cannot delete another one.
+      await api.post('/workspace/delete', { workspace: id, name: typed })
       // Everyone in the workspace is signed out, this browser included.
       window.location.assign('/')
     } catch (err) {
@@ -109,6 +110,7 @@ export function WorkspaceData() {
   const [deleting, setDeleting] = useState(false)
   const list = data?.exports ?? []
   const name = data?.workspace ?? ''
+  const id = data?.workspace_id ?? ''
   const working = list.some((e) => e.status === 'queued' || e.status === 'building')
 
   // Check back every few seconds while an export is being made.
@@ -123,7 +125,7 @@ export function WorkspaceData() {
     setSaid('')
     try {
       const made = await api.post<WorkspaceExport>('/workspace/exports')
-      set({ workspace: name, hours: data?.hours ?? 24, exports: [made, ...list.filter((e) => e.id !== made.id)] })
+      set({ workspace: name, workspace_id: id, hours: data?.hours ?? 24, exports: [made, ...list.filter((e) => e.id !== made.id)] })
     } catch (err) {
       setSaid(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
     } finally {
@@ -164,7 +166,7 @@ export function WorkspaceData() {
           </button>
         </div>
       </section>
-      <DeleteDialog open={deleting} onOpenChange={setDeleting} name={name} />
+      <DeleteDialog open={deleting} onOpenChange={setDeleting} name={name} id={id} />
     </>
   )
 }

@@ -105,13 +105,10 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         },
     )
     link = ShareLink.objects.create(workspace=workspace, brief=brief, label=f"{tag} link", created_by=author)
-    # Not due for a day, so the worker in these tests never picks it up.
-    Job.objects.create(
-        workspace=workspace,
-        kind="build_brief",
-        payload={"brief_id": str(brief.id)},
-        run_after=timezone.now() + timedelta(days=1),
-    )
+    # Not due for a day, so the worker in these tests never picks it up. `run_after` is
+    # set on insert whatever is passed, so it is pushed back after.
+    job = Job.objects.create(workspace=workspace, kind="build_brief", payload={"brief_id": str(brief.id)})
+    Job.objects.filter(id=job.id).update(run_after=timezone.now() + timedelta(days=1))
     invite_token, invite_hash = new_link_token()
     Invite.objects.create(
         workspace=workspace,
@@ -129,6 +126,39 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         expires=timezone.now() + timedelta(hours=1),
     )
     token_row, api_secret = ApiToken.issue(workspace, f"{tag} token", author)
+    # People paste links and keys into what they write. None of them may leave in an export.
+    pasted = (
+        f"Share https://app.example.com/s/{link.token} invite https://app.example.com/invite/{invite_token}"
+        f" key {api_secret}"
+    )
+    Brief.objects.filter(id=brief.id).update(
+        writer_brief={
+            "type": "doc",
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": f"{tag} instructions"}]},
+                {"type": "paragraph", "content": [{"type": "text", "text": pasted}]},
+            ],
+        }
+    )
+    Draft.objects.filter(brief=brief).update(
+        doc={
+            "type": "doc",
+            "content": [
+                *Draft.objects.get(brief=brief).doc["content"],
+                {
+                    "type": "paragraph",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "the shared draft",
+                            "marks": [{"type": "link", "attrs": {"href": f"/s/{link.token}"}}],
+                        },
+                        {"type": "text", "text": f" or {link.token} on its own"},
+                    ],
+                },
+            ],
+        }
+    )
     webhook = Webhook.objects.create(
         workspace=workspace,
         url=f"https://{tag}.example.com/hook",
@@ -357,9 +387,10 @@ def test_a_large_archive_is_kept_in_parts(owner, two_workspaces, monkeypatch):
 def test_only_an_owner_can_delete_and_must_type_the_name(owner, two_workspaces):
     member = _sign_in("member@example.com")
     name = two_workspaces["a"].name
-    assert send(member, "post", "/api/workspace/delete", {"name": name}).status_code == 403
-    assert send(Client(), "post", "/api/workspace/delete", {"name": name}).status_code == 401
-    wrong = send(owner, "post", "/api/workspace/delete", {"name": name.upper() + "x"})
+    a = str(two_workspaces["a"].id)
+    assert send(member, "post", "/api/workspace/delete", {"workspace": a, "name": name}).status_code == 403
+    assert send(Client(), "post", "/api/workspace/delete", {"workspace": a, "name": name}).status_code == 401
+    wrong = send(owner, "post", "/api/workspace/delete", {"workspace": a, "name": name.upper() + "x"})
     assert wrong.status_code == 400
     assert Workspace.objects.filter(id=two_workspaces["a"].id).exists()
 
@@ -375,7 +406,7 @@ def test_delete_removes_everything_in_the_workspace_and_nothing_else(owner, two_
     before_b = {m: _rows(m, b).count() for m in tenant_models()}
     a_ids = {m: list(_rows(m, a).values_list("pk", flat=True)) for m in tenant_models()}
 
-    res = send(owner, "post", "/api/workspace/delete", {"name": a.name})
+    res = send(owner, "post", "/api/workspace/delete", {"workspace": str(a.id), "name": a.name})
     assert res.status_code == 204, res.content
 
     for model, ids in a_ids.items():

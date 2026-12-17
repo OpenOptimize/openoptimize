@@ -33,6 +33,14 @@ class WorkspaceExport(WorkspaceOwned):
     class Meta:
         ordering = ["-created"]
         indexes = [models.Index(fields=["workspace", "requested_by", "-created"])]
+        constraints = [
+            # One export being made per person at a time, even if two requests race.
+            models.UniqueConstraint(
+                fields=["workspace", "requested_by"],
+                condition=models.Q(status__in=["queued", "building"]),
+                name="one_export_in_progress",
+            )
+        ]
 
 
 class ExportPart(WorkspaceOwned):

@@ -15,15 +15,16 @@ from ninja.security import django_auth
 from pydantic import Field
 
 from accounts.api import _lock_members, _owner
-from accounts.models import Membership, Workspace, workspace_for
+from accounts.models import Membership, workspace_for
 
 from . import exports
-from .delete import delete_workspace
+from .delete import delete_workspace, lock
 from .models import WorkspaceExport
 
 router = Router(auth=django_auth)
 
 GONE = "This export has expired or is not yours. Make a new one."
+STALE = "This page is out of date. Reload it and check which workspace you are deleting."
 
 
 class ExportOut(Schema):
@@ -38,13 +39,17 @@ class ExportOut(Schema):
 
 
 class ExportsOut(Schema):
-    # The name an owner types to confirm a delete.
+    # The name an owner types to confirm a delete, and the id the confirmation carries.
     workspace: str
+    workspace_id: UUID
     exports: list[ExportOut]
     hours: int
 
 
 class DeleteIn(Schema):
+    # The workspace the owner was looking at. A tab left open from before signing in
+    # to another workspace must not delete that one, even if the names match.
+    workspace: UUID
     name: str = Field(max_length=200)
 
 
@@ -54,13 +59,21 @@ def list_exports(request: HttpRequest):
     workspace = _owner(request)
     exports.purge_expired(workspace)
     rows = WorkspaceExport.objects.in_workspace(workspace).filter(requested_by=request.user)
-    return {"workspace": workspace.name, "exports": list(rows), "hours": settings.EXPORT_HOURS}
+    return {
+        "workspace": workspace.name,
+        "workspace_id": workspace.id,
+        "exports": list(rows),
+        "hours": settings.EXPORT_HOURS,
+    }
 
 
 @router.post("/workspace/exports", response={202: ExportOut})
 def start_export(request: HttpRequest):
     workspace = _owner(request)
-    return Status(202, exports.start(workspace, request.user))
+    export = exports.start(workspace, request.user)
+    if export is None:
+        raise HttpError(404, "This workspace has been deleted.")
+    return Status(202, export)
 
 
 @router.get("/workspace/exports/{export_id}/download")
@@ -83,12 +96,17 @@ def delete(request: HttpRequest, payload: DeleteIn):
     workspace = workspace_for(request.user)
     if workspace is None:
         raise HttpError(403, "This account has no workspace")
+    if payload.workspace != workspace.id:
+        raise HttpError(409, STALE)
     with transaction.atomic():
+        # The workspace first, then its members: the order every other lock on it takes.
+        workspace = lock(workspace.id)
+        if workspace is None:
+            raise HttpError(409, STALE)
         members = _lock_members(workspace)
         mine = next((m for m in members if m.user_id == request.user.id), None)
         if mine is None or mine.role != Membership.Role.OWNER:
             raise HttpError(403, "Only an owner can do that")
-        workspace = Workspace.objects.select_for_update().get(id=workspace.id)
         if payload.name.strip() != workspace.name.strip():
             raise HttpError(400, "Type the workspace's name exactly as it is shown to delete it.")
         delete_workspace(workspace)
