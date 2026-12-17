@@ -205,3 +205,5 @@ MCP settings:
 
 The agent can then score a draft written in Markdown against a brief, and
 see which terms are missing.
+
+Next: [How the score works](score.md).

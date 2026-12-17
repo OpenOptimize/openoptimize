@@ -56,9 +56,9 @@ If a build fails, the screen says why. Choose **Try again**, or delete the brief
 ## The Briefs list
 
 **Briefs** lists every brief with its status, who it is shared with, its
-word count and its score. Use the tabs to see all briefs, those with a writer,
-drafts, or those at target. The search box at the top finds a brief by keyword
-(⌘K or Ctrl+K).
+word count and its score. Use the tabs to filter by **All**, **Building**,
+**Choose pages**, **Ready** or **Failed**. The search box at the top finds a
+brief by keyword (⌘K or Ctrl+K).
 
 ![The Briefs list showing summary cards, status tabs, a search bar, sort controls, and a sample brief row with its status, word count and score.](./images/briefs-list.webp)
 

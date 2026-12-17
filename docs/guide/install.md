@@ -53,7 +53,7 @@ The first visit asks you to set up the install:
 
 ![The Set up OpenOptimize screen on first visit, with fields for your name, email, password and workspace name, and a Create account button.](./images/install-first-account.webp)
 
-That account owns the install. After that, the page asks you to sign in.
+That account owns the install. You are signed in at once.
 
 Create it straight away. Whoever reaches a new install first becomes its
 owner. To add colleagues, see [People and accounts](people.md).

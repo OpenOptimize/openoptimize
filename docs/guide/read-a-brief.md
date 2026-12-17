@@ -72,7 +72,7 @@ A check passes or fails. Word count is shown but never scored.
 see every result with a tick on those it read, with each page's word count and
 score.
 
-Tick or untick pages and choose **Rebuild**. The terms and ranges are worked
+Tick or untick pages and choose **Rebuild brief**. The terms and ranges are worked
 out again from exactly those pages. This makes no new search, takes a minute or
 two, and keeps your draft. Top 10, Top 20 and All tick pages in bulk. At least
 three must stay ticked. If a rebuild fails, the brief stays as it was.
