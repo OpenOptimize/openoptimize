@@ -100,13 +100,31 @@ to switch between light and dark themes.
 - Images stay inside Google Docs rather than being uploaded into OpenOptimize.
   They count towards your live score in the sidebar, and the sync message notes
   how many images remain in Google Docs.
-- If someone edited the draft in OpenOptimize after you connected, syncing stops
-  and asks you to choose **Reload brief** or **Overwrite with this Doc** instead
-  of silently overwriting newer work.
-- The first time a Doc connects to a brief that already has a draft, the
-  sidebar asks the same way before your first sync, so a draft written in
-  OpenOptimize is never replaced without your say.
+- When you choose **Sync to OpenOptimize**, the sidebar reads the Google Doc
+  again at that moment and sends exactly that. It never sends the copy it
+  last read for the score, so text you deleted a moment ago is not sent. If
+  it can't read the Doc, it saves nothing and says so. Try again.
 - **View only links** score the Google Doc locally and omit the sync button.
+
+### When OpenOptimize has a newer draft
+
+If someone saved the draft in OpenOptimize since you connected or last
+synced, your sync is not saved. The sidebar says **OpenOptimize has a newer
+draft** and turns off **Sync to OpenOptimize** until you choose what to do:
+
+- **View newer draft** shows the draft saved in OpenOptimize, with its SEO
+  title and description. Copy anything you want to keep into your Google
+  Doc.
+- **Reload brief** fetches the brief and the newest draft again. It never
+  changes your Google Doc, and it does not settle the conflict: Sync stays
+  off.
+- **Overwrite with this Doc** replaces the draft in OpenOptimize with your
+  Google Doc as it is now. If someone saves again before you press it, the
+  sidebar stops and shows the newer draft instead.
+
+The first time a Doc connects to a brief that already has a draft, the
+sidebar asks the same way, with **OpenOptimize already has a draft**, so a
+draft written in OpenOptimize is never replaced without your say.
 
 ## Privacy and permissions
 
