@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -24,7 +24,9 @@ export function ImportPageDialog({ onImport }: {
     const controller = new AbortController()
     running.current = controller
     try {
+      // Only the import running now may hold the dialog; one cancelled earlier never touches it.
       await onImport(url.trim(), setProgress, controller.signal, () => {
+        if (running.current !== controller) return
         setSaving(true)
         setProgress('Saving the draft…')
       })
@@ -32,13 +34,16 @@ export function ImportPageDialog({ onImport }: {
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'We couldn’t import that page. Try again.')
     } finally {
-      setSaving(false)
       if (running.current === controller) {
         running.current = null
+        setSaving(false)
         setBusy(false)
       }
     }
   }
+
+  // Leaving the editor stops the import too, so nothing is saved after the person has gone.
+  useEffect(() => () => running.current?.abort(), [])
 
   // Closing stops waiting for an import, so a stuck one never holds the editor. Once the page is
   // being saved it stays open: the draft is held still until the save is settled.

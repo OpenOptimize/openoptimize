@@ -41,7 +41,7 @@ export async function runImport(
 ): Promise<string> {
   // Limits count real time, requests included, not only the pauses between them.
   const started = now()
-  let job = await within(api.post<ImportJob>(`/briefs/${briefId}/draft/import`, { url }), IMPORT_TIME_LIMIT_MS)
+  let job = await within(api.post<ImportJob>(`/briefs/${briefId}/draft/import`, { url }), IMPORT_START_LIMIT_MS, NOT_STARTED)
   let queuedSince: number | null = null
   while (job.status === 'queued' || job.status === 'running') {
     if (signal?.aborted) throw new ImportCancelled()

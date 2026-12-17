@@ -13,6 +13,7 @@ import { useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
 import type { DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
 import { Autosave, type Save, type SaveState } from '@/lib/autosave'
+import { uploadsPending } from '@/lib/image'
 import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
@@ -61,6 +62,7 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
 }
 
 const frozen = new PluginKey('frozen')
+const importing = new PluginKey('importing')
 
 /**
  * A copy changed somewhere else stops taking changes, from typing or from any tool, rather than
@@ -201,12 +203,18 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   }
   const importPage = async (url: string, onProgress: (text: string) => void, signal: AbortSignal, hold: () => void) => {
     if (!editor || !readImport) return
+    // An image arriving later would be saved over the import, so nothing is imported until it is in.
+    const uploading = 'An image is still uploading. Import once it is in the draft.'
+    if (uploadsPending(editor)) throw new Error(uploading)
     const started = current.current.doc
     const next = await readImport(url, onProgress, signal)
     if (signal.aborted || current.current.doc !== started) return
+    if (uploadsPending(editor)) throw new Error(uploading)
     hold()
     setImportSaving(true)
+    // Not only typing: nothing at all may change the draft until the save is settled.
     editor.setEditable(false, false)
+    editor.registerPlugin(new Plugin({ key: importing, filterTransaction: (tr) => !tr.docChanged }))
     let stale = false
     try {
       const sent: DraftBody = { ...body(), doc: next }
@@ -221,8 +229,10 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       current.current = { doc: sent.doc, meta: { title: sent.seo_title, description: sent.description } }
       setDoc(sent.doc)
       setMeta(current.current.meta)
+      editor.unregisterPlugin(importing)
       editor.commands.setContent(sent.doc, { emitUpdate: false })
     } finally {
+      editor.unregisterPlugin(importing)
       setImportSaving(false)
       // A stale copy is frozen instead, and stays so.
       if (!stale) editor.setEditable(canEdit, false)

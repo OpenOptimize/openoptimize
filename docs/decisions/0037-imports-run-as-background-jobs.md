@@ -49,10 +49,14 @@ answer anyone else.
   not finished after three, and says to check that the worker is running.
   These limits count real time, requests included, and a request that never
   answers is given up at whichever deadline applies. The dialog can be
-  closed while the page is being read, which stops waiting for it. Once the
-  page is read and being saved, the dialog stays open and the draft and its
-  SEO fields cannot be changed until the save is settled; the screen then
-  shows exactly what was saved. Nothing can race the save, so no writing is
+  closed while the page is being read, which stops waiting for it, and
+  leaving the editor stops it too. A request to start an import is given
+  the start limit. An import will not start, or save, while an image is
+  still uploading into the draft. Once the page is read and being saved,
+  the dialog stays open, and nothing can change the draft or its SEO
+  fields, typing or otherwise, until the save is settled; the screen then
+  shows exactly what was saved. Only the import running now can hold or
+  release the dialog. Nothing can race the save, so no writing is
   lost to it. A save already on its way first is waited for, and anything
   changed after the import's save was asked for is saved after it.
 
