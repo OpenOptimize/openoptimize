@@ -143,7 +143,10 @@ def rescore(brief: Brief) -> None:
     try:
         result = scorer.score_doc(brief.data, draft.doc, draft.seo_title, draft.description)
     except scorer.ScorerError:
-        return  # The score stays as it was and is refreshed on the next save.
+        # The old score was made against the brief as it was, perhaps with other weights.
+        # No score is better than one that does not match; the next save scores it again.
+        Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(score=None, scorer="")
+        return
     # Only the score fields: the draft itself may have been saved since it was read.
     Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(
         score=result["score"], words=result["words"], scorer=result["scorer"]
@@ -215,16 +218,18 @@ def build_brief(job: Job) -> None:
         # The builder's own messages are written for the person reading them.
         _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
         return
-    Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
-        status=Brief.Status.READY,
-        data=data,
-        builder=data.get("builder", ""),
-        progress="",
-        updated=timezone.now(),
-    )
-    if brief.data:
-        brief.data = data
-        rescore(brief)
+    # One transaction, so nobody reads the new brief beside the old brief's score.
+    with transaction.atomic():
+        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
+            status=Brief.Status.READY,
+            data=data,
+            builder=data.get("builder", ""),
+            progress="",
+            updated=timezone.now(),
+        )
+        if brief.data:
+            brief.data = data
+            rescore(brief)
 
 
 HANDLERS: dict[str, Callable[[Job], None]] = {"build_brief": build_brief, "find_pages": find_pages}

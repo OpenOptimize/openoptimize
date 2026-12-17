@@ -7,6 +7,7 @@ from django.test import Client
 from accounts.models import Membership, Organisation, User, Workspace
 from briefs import sample
 from engine import build as build_mod
+from engine import scorer
 from engine.fetch import Fetched
 from publicapi.models import ApiToken
 
@@ -260,3 +261,42 @@ def test_app_shared_and_public_api_return_weights_used(owner):
     )
     assert v1_score.status_code == 200, v1_score.content
     assert v1_score.json()["weights"] == expected
+
+
+def test_rebuild_whose_rescore_fails_shows_no_score_against_the_new_weights(owner, offline_builder, monkeypatch):
+    workspace = Workspace.objects.get()
+    user = User.objects.get(email="sam@example.com")
+    brief_id = _make_ready_brief(owner)
+    saved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0})
+    assert saved.status_code == 200 and saved.json()["score"] is not None
+    assert (
+        send(
+            owner, "put", "/api/settings", {"score_split": {"coverage": 100, "usage": 0, "structure": 0}}
+        ).status_code
+        == 200
+    )
+    rebuild = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": ["rye flour"]})
+    assert rebuild.status_code == 200 and rebuild.json()["status"] == "queued"
+
+    def times_out(*args, **kwargs):
+        raise scorer.ScorerError("timed out")
+
+    with monkeypatch.context() as m:
+        m.setattr(scorer, "score_doc", times_out)
+        call_command("runworker", "--once")
+
+    coverage_only = {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    detail = owner.get(f"/api/briefs/{brief_id}").json()
+    assert detail["status"] == "ready"
+    assert detail["weights"] == coverage_only
+    listed = next(b for b in owner.get("/api/briefs").json()["items"] if b["id"] == brief_id)
+    assert listed["weights"] == coverage_only and listed["score"] is None
+
+    _, secret = ApiToken.issue(workspace, "test token", user)
+    v1 = Client().get(f"/api/v1/briefs/{brief_id}", headers={"Authorization": f"Bearer {secret}"}).json()
+    assert v1["weights"] == coverage_only and v1["score"] is None
+
+    # The next save scores the draft against the new weights.
+    resaved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 1})
+    assert resaved.status_code == 200, resaved.content
+    assert resaved.json()["score"] is not None and resaved.json()["weights"] == coverage_only
