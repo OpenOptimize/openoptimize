@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import ipaddress
 import json
+import math
 import os
 import socket
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
 from urllib.parse import urljoin, urlsplit
@@ -214,6 +217,10 @@ async def _direct(url: str, *, for_import: bool = False) -> tuple[str, str]:
         raise httpx.HTTPError("Too many redirects")
 
 
+class _PaidUnreadable(httpx.HTTPError):
+    """The page-fetch service answered, and so may have charged, but gave nothing usable."""
+
+
 def _scrape_reply(body: bytes | bytearray, url: str) -> dict:
     """Read a 200 reply from the page-fetch service. One that does not say what
     it cost may still have cost a credit, so record an estimate before failing."""
@@ -223,8 +230,17 @@ def _scrape_reply(body: bytes | bytearray, url: str) -> dict:
         data = None
     if not isinstance(data, dict) or not isinstance(data.get("data"), dict):
         cache.record_spend("firecrawl", FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)")
-        raise httpx.HTTPError("Unreadable reply from the page-fetch service")
+        raise _PaidUnreadable("Unreadable reply from the page-fetch service")
     return data
+
+
+def _credits(metadata: dict) -> float:
+    """Credits the service says it used, or one when it does not say clearly."""
+    try:
+        credits = float(metadata.get("creditsUsed") or 1)
+    except (TypeError, ValueError):
+        return 1.0
+    return credits if math.isfinite(credits) and credits > 0 else 1.0
 
 
 async def _firecrawl(url: str, *, deadline: float | None) -> tuple[str, str]:
@@ -257,7 +273,7 @@ async def _firecrawl(url: str, *, deadline: float | None) -> tuple[str, str]:
             except _PageTooLarge:
                 # A successful response may already have cost a credit. Its metadata is unavailable.
                 cache.record_spend("firecrawl", FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)")
-                raise
+                raise _PaidUnreadable("Page too large") from None
             finally:
                 await response.aclose()
         else:
@@ -268,11 +284,15 @@ async def _firecrawl(url: str, *, deadline: float | None) -> tuple[str, str]:
     if not data.get("success"):
         raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
     page = data["data"]
-    metadata = page.get("metadata") or {}
-    credits = float(metadata.get("creditsUsed") or 1)
+    metadata = page.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    credits = _credits(metadata)
     cache.record_spend("firecrawl", credits * FIRECRAWL_USD_PER_CREDIT, f"scrape: {url}", units=credits)
-    final_url = metadata.get("url") or metadata.get("sourceURL") or url
-    return page.get("rawHtml") or "", final_url
+    final_url = next(
+        (u for u in (metadata.get("url"), metadata.get("sourceURL")) if isinstance(u, str) and u), url
+    )
+    raw = page.get("rawHtml")
+    return raw if isinstance(raw, str) else "", final_url
 
 
 def fetch(
@@ -286,26 +306,88 @@ def fetch(
     return asyncio.run(_fetch(url, usable, for_import=for_import))
 
 
+def cache_key(url: str) -> str:
+    """One spelling of an address for the builder and imports: lower-case host,
+    no default port, no fragment."""
+    try:
+        return str(httpx.URL(url).copy_with(fragment=None))
+    except (httpx.InvalidURL, ValueError):
+        return url
+
+
+def _builder_hit(url: str) -> dict | None:
+    key = cache_key(url)
+    # Entries written before keys were normalised are kept under the address as given.
+    return cache.get("page", key) or (cache.get("page", url) if key != url else None)
+
+
 def _save_import(url: str, html: str, via: str, final_url: str) -> None:
     cache.put(
         IMPORT_CACHE,
-        url,
+        cache_key(url),
         {"html": html, "via": via, "error": None, "final_url": final_url},
         max_age=IMPORT_MAX_AGE,
     )
 
 
+def _paid(url: str) -> tuple[str, str] | None:
+    """A raw page the service has already been paid for, by an import or the builder."""
+    hit = cache.get(IMPORT_CACHE, cache_key(url), max_age=IMPORT_MAX_AGE)
+    if hit is not None and hit["via"] == "firecrawl":
+        return hit["html"] if isinstance(hit["html"], str) else "", hit.get("final_url") or url
+    page = _builder_hit(url)
+    if page is not None and page.get("fallback_html") is not None:
+        return page["fallback_html"], page.get("fallback_url") or url
+    if page is not None and page["via"] == "firecrawl" and page["html"]:
+        return page["html"], page.get("final_url") or url
+    return None
+
+
+# Paying for one address holds one of these locks, so a second process waiting
+# to pay for it finds the first one's result instead. A fixed set of files keeps
+# the folder from growing.
+_PAYING_LOCKS = 256
+
+
+@asynccontextmanager
+async def _paying(url: str) -> AsyncIterator[None]:
+    try:
+        from fcntl import LOCK_EX, LOCK_NB, LOCK_UN, flock
+    except ImportError:
+        yield
+        return
+    folder = cache.cache_dir() / "paying"
+    folder.mkdir(exist_ok=True)
+    slot = int(hashlib.sha256(cache_key(url).encode("utf-8")).hexdigest(), 16) % _PAYING_LOCKS
+    with (folder / f"{slot}.lock").open("a") as handle:
+        # Poll so the caller's deadline can still cancel the wait.
+        while True:
+            try:
+                flock(handle, LOCK_EX | LOCK_NB)
+                break
+            except BlockingIOError:
+                await asyncio.sleep(0.05)
+        try:
+            yield
+        finally:
+            flock(handle, LOCK_UN)
+
+
 async def _cached_import(url: str, usable: Callable[[str, str], bool]) -> tuple[Fetched | None, bool]:
     """Return a cached result and whether a paid fallback has already been used."""
-    hit = cache.get(IMPORT_CACHE, url, max_age=IMPORT_MAX_AGE)
+    hit = cache.get(IMPORT_CACHE, cache_key(url), max_age=IMPORT_MAX_AGE)
     from_builder = hit is None
     if from_builder:
-        hit = cache.get("page", url)
-        if hit is not None and not hit["html"] and hit.get("fallback_html") is not None:
-            # The builder paid for this page and then rejected it.
-            hit = {"html": hit["fallback_html"], "via": "firecrawl", "final_url": hit.get("fallback_url")}
-    if hit is None or (from_builder and not hit["html"]):
-        return None, False
+        page = _builder_hit(url)
+        if page is None:
+            return None, False
+        if page.get("fallback_html") is not None:
+            # The builder paid for this page and then rejected it, or the reply was unreadable.
+            hit = {"html": page["fallback_html"], "via": "firecrawl", "final_url": page.get("fallback_url")}
+        elif page["html"]:
+            hit = page
+        else:
+            return None, False
     final_url = hit.get("final_url") or url
     try:
         async with asyncio.timeout(IMPORT_DIRECT_TIMEOUT):
@@ -316,7 +398,7 @@ async def _cached_import(url: str, usable: Callable[[str, str], bool]) -> tuple[
         return Fetched(url, None, "none", str(e), cached=True), False
     except TimeoutError:
         return Fetched(url, None, "none", "Page took too long to read", cached=True), False
-    html = hit["html"]
+    html = hit["html"] if isinstance(hit["html"], str) else ""
     capped = from_builder or hit["via"] == "firecrawl"
     if html and (not capped or len(html.encode("utf-8")) <= MAX_BYTES) and usable(html, final_url):
         return Fetched(url, html, hit["via"], None, cached=True, final_url=final_url), False
@@ -328,6 +410,12 @@ async def _cached_import(url: str, usable: Callable[[str, str], bool]) -> tuple[
     return Fetched(url, None, "none", "Too little readable text", cached=True), False
 
 
+def _from_builder(url: str, hit: dict) -> Fetched:
+    return Fetched(
+        url, hit["html"], hit["via"], hit["error"], cached=True, final_url=hit.get("final_url") or url
+    )
+
+
 async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bool) -> Fetched:
     skip_fallback = False
     if for_import:
@@ -335,11 +423,9 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
         if imported is not None:
             return imported
     else:
-        hit = cache.get("page", url)
+        hit = _builder_hit(url)
         if hit is not None:
-            return Fetched(
-                url, hit["html"], hit["via"], hit["error"], cached=True, final_url=hit.get("final_url") or url
-            )
+            return _from_builder(url, hit)
     html, via, error = None, "none", None
     final_url = url
     paid: tuple[str, str] | None = None
@@ -353,7 +439,7 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
             html, error = None, "Too little readable text"
     except Blocked as e:
         if not for_import:
-            cache.put("page", url, {"html": None, "via": "none", "error": str(e)})
+            cache.put("page", cache_key(url), {"html": None, "via": "none", "error": str(e)})
         return Fetched(url, None, "none", str(e))
     except TimeoutError:
         error = "Page took too long to read"
@@ -364,11 +450,23 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
     if html is None and not gone and not skip_fallback:
         try:
             async with asyncio.timeout(IMPORT_FALLBACK_TIMEOUT if for_import else None) as budget:
-                candidate, destination = await _firecrawl(url, deadline=budget.when())
-                paid = candidate, destination
+                async with _paying(url):
+                    # Another builder or import may have paid while this one read the page directly.
+                    if not for_import and (hit := _builder_hit(url)) is not None:
+                        return _from_builder(url, hit)
+                    paid = _paid(url)
+                    if paid is None:
+                        try:
+                            paid = await _firecrawl(url, deadline=budget.when())
+                        except _PaidUnreadable:
+                            paid = "", url
+                            raise
+                        finally:
+                            # Keep what was paid for, even if it fails later checks.
+                            if paid is not None:
+                                _save_import(url, paid[0], "firecrawl", paid[1])
+                candidate, destination = paid
                 if for_import:
-                    # Keep the paid result even if the destination or content fails import checks.
-                    _save_import(url, candidate, "firecrawl", destination)
                     await _resolve(destination, True)
             if (not for_import or len(candidate.encode("utf-8")) <= MAX_BYTES) and usable(
                 candidate, destination
@@ -387,7 +485,7 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
         if html is None and paid is not None:
             # Keep a paid page the builder rejected, so an import can use it without paying again.
             entry["fallback_html"], entry["fallback_url"] = paid
-        cache.put("page", url, entry)
+        cache.put("page", cache_key(url), entry)
     elif html and via == "direct":
         _save_import(url, html, via, final_url)
     return Fetched(url, html, via, error, final_url=final_url)

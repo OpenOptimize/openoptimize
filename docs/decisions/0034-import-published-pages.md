@@ -26,7 +26,12 @@ recreate nested lists, links or tables.
   removes abandoned temporary files of that age. An unreadable cached
   fallback still allows a fresh direct read and prevents another paid
   request until it expires. A reply from the service that does not say what
-  it cost is recorded as one estimated credit. Cache the final URL so
+  it cost is recorded as one estimated credit. Any reply the service may have
+  charged for is kept as paid, even an empty or unreadable one. The builder
+  and imports spell an address the same way in the cache (lower-case host,
+  no default port, no fragment). Paying for an address holds a file lock for
+  it in the cache folder, and the cache is checked again under that lock, so
+  a builder and imports, or two imports, never pay for the same page twice. Cache the final URL so
   relative links and images resolve against the page that supplied the
   content. Pictures stay at their original addresses.
 - Imports allow ports 80 and 443. They have an eight-second deadline for
