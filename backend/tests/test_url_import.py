@@ -824,3 +824,94 @@ def test_import_threads_take_only_imports_and_lost_imports_go_back_quickly(owner
     jobs.Job.objects.filter(id=claimed.id).update(locked=lost)
     assert jobs.requeue_stale() == 1
     assert jobs.Job.objects.get(id=claimed.id).status == "queued"
+
+
+def _scrapes(requests):
+    return sum(request.url.path == "/v2/scrape" for request in requests)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"success": True, "data": {"rawHtml": "", "metadata": {"creditsUsed": 1}}},
+        {"success": True, "data": {"metadata": {"creditsUsed": 1}}},
+        {"success": True, "data": {"rawHtml": {"text": "oops"}}},
+        {"success": True, "data": None},
+        "not json",
+    ],
+)
+def test_a_paid_reply_with_nothing_usable_is_never_paid_for_again(web, monkeypatch, reply):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    body = reply.encode() if isinstance(reply, str) else json.dumps(reply).encode()
+    replies["/v2/scrape"] = httpx.Response(200, stream=httpx.ByteStream(body))
+    assert fetch.fetch(ORIGINAL).html is None
+    for _ in range(2):
+        assert fetch.fetch(ORIGINAL, for_import=True).html is None
+    assert _scrapes(requests) == 1
+    assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
+
+
+def test_an_import_does_not_pay_for_a_page_the_builder_paid_for_meanwhile(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+
+    async def builder_pays_meanwhile(_request):
+        cache.put("page", ORIGINAL, {"html": PAGE, "via": "firecrawl", "error": None, "final_url": ORIGINAL})
+        return httpx.Response(503)
+
+    replies["/old"] = builder_pays_meanwhile
+    imported = fetch.fetch(ORIGINAL, for_import=True)
+    assert (imported.html, imported.via) == (PAGE, "firecrawl")
+    assert _scrapes(requests) == 0
+
+
+def test_builder_and_import_share_one_spelling_of_an_address(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    assert fetch.fetch("https://Article.example:443/old#top").via == "firecrawl"
+    assert fetch.fetch(ORIGINAL, for_import=True).html == PAGE
+    assert fetch.fetch(ORIGINAL).html == PAGE
+    assert _scrapes(requests) == 1
+
+
+def test_an_unclear_credit_count_is_recorded_as_one_credit(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(
+        200, json={"success": True, "data": {"rawHtml": PAGE, "metadata": {"creditsUsed": "unknown"}}}
+    )
+    assert fetch.fetch(ORIGINAL).html == PAGE
+    assert fetch.fetch("https://article.example/old?second", for_import=True).html == PAGE
+    assert cache.spend_total()["firecrawl"] == 2 * fetch.FIRECRAWL_USD_PER_CREDIT
+    assert _scrapes(requests) == 2
+
+
+def test_two_imports_of_one_page_at_the_same_time_pay_once(web, monkeypatch):
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+
+    async def slow_service(_request):
+        await asyncio.sleep(0.3)
+        return httpx.Response(
+            200, stream=httpx.ByteStream(json.dumps({"success": True, "data": {"rawHtml": PAGE}}).encode())
+        )
+
+    replies["/v2/scrape"] = slow_service
+    results = []
+    threads = [
+        Thread(target=lambda: results.append(fetch.fetch(ORIGINAL, for_import=True))) for _ in range(2)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert [result.html for result in results] == [PAGE, PAGE]
+    assert _scrapes(requests) == 1
+    assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
