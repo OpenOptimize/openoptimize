@@ -15,4 +15,12 @@ describe('PagesPanel', () => {
     // On its own line that wraps, so a narrow panel cannot cut it off.
     expect(html).toMatch(/318 words · scores 60<\/span><span class="block text-\[12.5px\] text-muted-foreground">Most of the page could not be read<\/span>/)
   })
+
+  it('says the page scores use custom weights when the split is not the default', () => {
+    const competitors = [page(1), page(2)]
+    const custom = { keyword: 'gutters', competitors, weights: { coverage: 1, usage: 0, structure: 0 } } as Brief
+    const standard = { keyword: 'gutters', competitors, weights: { coverage: 0.65, usage: 0.1, structure: 0.25 } } as Brief
+    expect(renderToStaticMarkup(<PagesPanel brief={custom} error="" rebuild={async () => {}} />)).toContain('Custom weights')
+    expect(renderToStaticMarkup(<PagesPanel brief={standard} error="" rebuild={async () => {}} />)).not.toContain('Custom weights')
+  })
 })

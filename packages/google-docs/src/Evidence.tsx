@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { blocksFromDoc, type Brief, type Result } from '@openoptimize/scorer'
+import { blocksFromDoc, type Brief, type Result, type Weights } from '@openoptimize/scorer'
 import { Check, ExternalLink, Plus } from 'lucide-react'
 import { formatWeights, isCustomWeights, pct, shortDate, shortDateTime, tierLabel, type ScoredTerm } from './format'
 import { outlineOf, type Heading } from './outline'
@@ -117,17 +117,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
     <div className="ev">
       <div className="flex flex-wrap items-center gap-2">
         <div className="ev-title">Score {result.score} of 100</div>
-        {isCustomWeights(result.weights) && (
-          <span
-            tabIndex={0}
-            className="oo-tag h-[20px]! px-2! text-[11px]!"
-            data-status="low"
-            title={formatWeights(result.weights)}
-            aria-label={`Custom weights: ${formatWeights(result.weights)}`}
-          >
-            Custom weights
-          </span>
-        )}
+        <CustomWeightsTag weights={result.weights} />
       </div>
       <div className="ev-sub">
         Target {target}. {result.score >= target ? 'You are there.' : `${target - result.score} to go.`}
@@ -303,7 +293,32 @@ export function OutlinePanel({
   )
 }
 
-export function ServerDraftPanel({ draft, openUrl }: { draft: DraftSnapshot; openUrl: string }) {
+/** Beside any score whose brief uses a split other than 65/10/25, with the split on hover and focus. */
+export function CustomWeightsTag({ weights, className = '' }: { weights: Weights | null | undefined; className?: string }) {
+  if (!weights || !isCustomWeights(weights)) return null
+  const detail = formatWeights(weights)
+  return (
+    <span
+      tabIndex={0}
+      className={`oo-tag h-[20px]! px-2! text-[11px]! ${className}`}
+      data-status="low"
+      title={detail}
+      aria-label={`Custom weights: ${detail}`}
+    >
+      Custom weights
+    </span>
+  )
+}
+
+export function ServerDraftPanel({
+  draft,
+  weights,
+  openUrl,
+}: {
+  draft: DraftSnapshot
+  weights: Weights | null | undefined
+  openUrl: string
+}) {
   const blocks = useMemo(() => blocksFromDoc(draft.doc), [draft.doc])
   const updated = draft.updated ? shortDateTime(draft.updated) : ''
 
@@ -314,6 +329,7 @@ export function ServerDraftPanel({ draft, openUrl }: { draft: DraftSnapshot; ope
         {draft.words.toLocaleString('en-AU')} {draft.words === 1 ? 'word' : 'words'}
         {draft.score !== null ? ` · Score ${draft.score}` : ''}
         {updated ? ` · ${updated}` : ''}
+        {draft.score !== null && <CustomWeightsTag weights={weights} className="ml-1.5 align-middle" />}
       </div>
       <p className="mt-2 text-[12px] text-(--muted-foreground)">
         Copy anything you want to keep into your Google Doc, then choose <strong>Overwrite with this Doc</strong> to
