@@ -263,7 +263,7 @@ def test_app_shared_and_public_api_return_weights_used(owner):
     assert v1_score.json()["weights"] == expected
 
 
-def test_rebuild_whose_rescore_fails_shows_no_score_against_the_new_weights(owner, offline_builder, monkeypatch):
+def test_failed_rescore_after_rebuild_shows_no_score(owner, offline_builder, monkeypatch):
     workspace = Workspace.objects.get()
     user = User.objects.get(email="sam@example.com")
     brief_id = _make_ready_brief(owner)
