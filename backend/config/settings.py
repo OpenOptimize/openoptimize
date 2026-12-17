@@ -79,6 +79,13 @@ DEBUG = _flag("DJANGO_DEBUG")
 ALLOWED_HOSTS = _list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = _list("DJANGO_CSRF_TRUSTED_ORIGINS")
 ADDON_CORS_ORIGINS = _list("OPENOPTIMIZE_ADDON_ORIGINS")
+# The Google Docs sidebar runs in Apps Script's sandbox, whose origin differs for each
+# copy of the script, and each Google Doc holds its own copy until the add-on is
+# published. Turn this off to allow only the exact origins listed above.
+ADDON_APPS_SCRIPT_ORIGINS = _flag("OPENOPTIMIZE_ADDON_APPS_SCRIPT", True)
+# Answers the private-network preflight some browsers send before an https page, such
+# as the sidebar, calls an install on localhost or a private network. Off unless asked.
+ADDON_PRIVATE_NETWORK = _flag("OPENOPTIMIZE_ADDON_PRIVATE_NETWORK")
 if DEBUG:
     # The Vite dev server, which passes /api through to Django.
     CSRF_TRUSTED_ORIGINS += ["http://localhost:5173", "http://127.0.0.1:5173"]
@@ -170,6 +177,32 @@ MAILERS = {
 # Reverse proxies of your own in front of the app. 0 means none: the address is the
 # one that connected, and X-Forwarded-For is ignored because anyone can send it.
 TRUSTED_PROXIES = max(0, int(os.environ.get("OPENOPTIMIZE_TRUSTED_PROXIES") or 0))
+# Where those proxies connect from. X-Forwarded-For is read only on a request whose
+# peer is in one of these networks, so a request sent straight to the app's port,
+# past the proxy, is counted by its own address. The default covers loopback, Docker's
+# networks and private ranges, where a proxy of your own usually sits.
+TRUSTED_PROXY_NETWORKS = _list(
+    "OPENOPTIMIZE_TRUSTED_PROXY_NETWORKS",
+    "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7",
+)
+
+
+def _limit(name: str, default: int) -> int:
+    return max(0, int(os.environ.get(name) or default))
+
+
+# Requests one share link may make in each window. 0 turns a limit off. See
+# docs/decisions/0031.
+SHARED_LIMIT_WINDOW_SECONDS = 60
+SHARED_LIMITS = {
+    "read": _limit("OPENOPTIMIZE_SHARED_READS_PER_LINK", 120),
+    "save": _limit("OPENOPTIMIZE_SHARED_SAVES_PER_LINK", 120),
+    "upload": _limit("OPENOPTIMIZE_SHARED_UPLOADS_PER_LINK", 30),
+}
+# Requests one address may make in each window with links that do not work (unknown
+# or revoked). Requests with a working link never count here, so one person at a
+# shared address cannot stop everyone else there.
+SHARED_MISSES_PER_ADDRESS = _limit("OPENOPTIMIZE_SHARED_MISSES_PER_ADDRESS", 60)
 
 LANGUAGE_CODE = "en-au"
 TIME_ZONE = "UTC"

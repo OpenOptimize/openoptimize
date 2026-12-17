@@ -28,15 +28,17 @@ POLICY = "; ".join(
     ]
 )
 
-GOOGLE_ADDON_ORIGIN = re.compile(
-    r"^https://[a-z0-9-]+\.(?:googleusercontent\.com|usercontent\.google\.com)$",
-    re.IGNORECASE,
-)
+# The sandbox Apps Script serves an HtmlService sidebar from:
+# https://n-<id of the script>-<digit>lu-script.googleusercontent.com. Other hosts under
+# googleusercontent.com hold other people's content, so they are not allowed.
+APPS_SCRIPT_ORIGIN = re.compile(r"^https://n-[a-z0-9]+-[0-9]+lu-script\.googleusercontent\.com$")
 SHARED_CORS_PATH = re.compile(r"^/api/shared/[^/]+(?:/draft)?$")
 
 
 def addon_origin_allowed(origin: str) -> bool:
-    return bool(GOOGLE_ADDON_ORIGIN.match(origin)) or origin in settings.ADDON_CORS_ORIGINS
+    if origin in settings.ADDON_CORS_ORIGINS:
+        return True
+    return settings.ADDON_APPS_SCRIPT_ORIGINS and bool(APPS_SCRIPT_ORIGIN.match(origin))
 
 
 class ContentSecurityPolicy:
@@ -73,14 +75,24 @@ class SharedLinkCors:
             response.headers["Access-Control-Max-Age"] = "600"
             patch_vary_headers(
                 response,
-                ("Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"),
+                (
+                    "Origin",
+                    "Access-Control-Request-Method",
+                    "Access-Control-Request-Headers",
+                    "Access-Control-Request-Private-Network",
+                ),
             )
-            if request.headers.get("Access-Control-Request-Private-Network") == "true":
+            if (
+                settings.ADDON_PRIVATE_NETWORK
+                and request.headers.get("Access-Control-Request-Private-Network") == "true"
+            ):
                 response.headers["Access-Control-Allow-Private-Network"] = "true"
             return response
 
         response = self.get_response(request)
         if addon_origin_allowed(origin):
             response.headers["Access-Control-Allow-Origin"] = origin
+            # So the sidebar can read how long to wait after a 429.
+            response.headers["Access-Control-Expose-Headers"] = "Retry-After"
             patch_vary_headers(response, ("Origin",))
         return response

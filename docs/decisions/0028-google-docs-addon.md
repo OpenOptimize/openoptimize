@@ -40,13 +40,15 @@ writers to create an account.
 
 - **Targeted CORS on `/api/shared/*` only.** `SharedLinkCors` in
   `backend/config/middleware.py` allows `GET`, `PUT` and `OPTIONS` on
-  `/api/shared/{token}` and `/api/shared/{token}/draft` from Google Apps Script
-  sandbox origins (`https://*.googleusercontent.com` and
-  `https://*.usercontent.google.com`) plus any origin listed in
-  `OPENOPTIMIZE_ADDON_ORIGINS`. It never sets `Access-Control-Allow-Credentials`,
-  and answers `Access-Control-Request-Private-Network: true` for allowed origins
-  so an HTTPS sidebar can reach a self-hosted `localhost` or private-network
+  `/api/shared/{token}` and `/api/shared/{token}/draft` from the Google Apps
+  Script sandbox origin plus any origin listed in `OPENOPTIMIZE_ADDON_ORIGINS`.
+  It never sets `Access-Control-Allow-Credentials`, and answers
+  `Access-Control-Request-Private-Network: true` for allowed origins so an
+  HTTPS sidebar can reach a self-hosted `localhost` or private-network
   install. Authenticated routes and upload routes never receive CORS headers.
+  *The origin rule and its settings are in
+  [0031](0031-shared-link-hardening.md)*, which narrowed the first version's
+  `https://*.googleusercontent.com` and `https://*.usercontent.google.com`.
 
 - **One conversion path (`DocSnapshot` to Tiptap `PMNode`).** `Code.gs` reads
   the active document into a compact JSON snapshot (title, paragraphs and

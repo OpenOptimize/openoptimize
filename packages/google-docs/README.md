@@ -38,8 +38,16 @@ This writes three self-contained files into `packages/google-docs/dist/`:
 5. Paste a share link (`/s/<token>`) from your OpenOptimize install.
 
 For production self-hosted installs, Google Docs connects directly from the
-browser to your HTTPS OpenOptimize address (no extra `OPENOPTIMIZE_ADDON_ORIGINS`
-setting is needed for `*.googleusercontent.com` / `*.usercontent.google.com`).
+browser to your HTTPS OpenOptimize address. The backend already allows the Apps
+Script sandbox origin (`https://n-<id>-0lu-script.googleusercontent.com`), so no
+`OPENOPTIMIZE_ADDON_ORIGINS` setting is needed. To allow only your own copy of
+the sidebar, set `OPENOPTIMIZE_ADDON_APPS_SCRIPT=false` and list its exact
+origin in `OPENOPTIMIZE_ADDON_ORIGINS` (see `docs/decisions/0031`). Each Google
+Doc's copy of the script has its own origin, so list one for each copy.
+
+If the sidebar has to reach an install on `localhost` or a private network,
+set `OPENOPTIMIZE_ADDON_PRIVATE_NETWORK=true`. Some browsers also ask you to
+allow the page to reach your local network.
 
 ## Publishing to the Google Workspace Marketplace (maintainer)
 

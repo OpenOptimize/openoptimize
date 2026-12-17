@@ -295,10 +295,11 @@ def test_names_that_resolve_to_private_addresses_are_refused(monkeypatch, addres
     "origin",
     [
         "https://n-abc123-0lu-script.googleusercontent.com",
-        "https://abc-dot-googledocs.usercontent.google.com",
+        "https://n-abc123-1lu-script.googleusercontent.com",
     ],
 )
-def test_shared_routes_allow_google_addon_cors_without_credentials(owner, origin):
+def test_shared_routes_allow_google_addon_cors_without_credentials(owner, origin, settings):
+    settings.ADDON_PRIVATE_NETWORK = True  # off by default (docs/decisions/0031)
     made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
     link = send(owner, "post", f"/api/briefs/{made['id']}/links", {"can_edit": True}).json()
     token = link["token"]
