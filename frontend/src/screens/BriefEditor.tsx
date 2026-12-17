@@ -77,8 +77,8 @@ export function BriefEditor() {
     )
   }
 
-  const readImport = async (url: string, onProgress: (text: string) => void) => {
-    const html = await runImport(brief.id, url, onProgress)
+  const readImport = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
+    const html = await runImport(brief.id, url, onProgress, undefined, signal)
     return generateJSON(html, draftExtensions())
   }
   const blank = (brief.draft.doc.content ?? []).every(

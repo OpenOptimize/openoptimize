@@ -1,14 +1,17 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 
-export function ImportPageDialog({ onImport }: { onImport: (url: string, onProgress: (text: string) => void) => Promise<void> }) {
+export function ImportPageDialog({ onImport }: {
+  onImport: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<void>
+}) {
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [progress, setProgress] = useState('')
+  const running = useRef<AbortController | null>(null)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -16,20 +19,35 @@ export function ImportPageDialog({ onImport }: { onImport: (url: string, onProgr
     setError('')
     setProgress('Starting…')
     setBusy(true)
+    const controller = new AbortController()
+    running.current = controller
     try {
-      await onImport(url.trim(), setProgress)
-      setOpen(false)
+      await onImport(url.trim(), setProgress, controller.signal)
+      if (!controller.signal.aborted) setOpen(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'We couldn’t import that page. Try again.')
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'We couldn’t import that page. Try again.')
     } finally {
-      setBusy(false)
+      if (running.current === controller) {
+        running.current = null
+        setBusy(false)
+      }
     }
   }
 
+  // Closing stops waiting for an import, so a stuck one never holds the editor.
+  const changeOpen = (next: boolean) => {
+    if (!next && running.current) {
+      running.current.abort()
+      running.current = null
+      setBusy(false)
+    }
+    setOpen(next)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next) }}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger render={<button className="btn" />}>Import from URL</DialogTrigger>
-      <DialogContent showCloseButton={!busy}>
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Import a published page</DialogTitle>
           <DialogDescription>

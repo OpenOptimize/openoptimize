@@ -7,6 +7,7 @@ import { brief } from '../../packages/scorer/test/fixture'
 import { api, ApiError } from '../src/lib/api'
 import type { BriefFull } from '../src/lib/types'
 import { BriefEditor } from '../src/screens/BriefEditor'
+import { ImportPageDialog } from '../src/components/ImportPageDialog'
 
 vi.mock('../src/score/useScore', async (load) => ({
   ...await load<typeof import('../src/score/useScore')>(),
@@ -93,6 +94,38 @@ it('imports a page into a new draft, saves its structure and opens it in the edi
     get.mockRestore()
     post.mockRestore()
     save.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('can be closed while an import is still running, and stops it', async () => {
+  let signal: AbortSignal | undefined
+  const onImport = vi.fn((_url: string, onProgress: (text: string) => void, given: AbortSignal) => {
+    signal = given
+    onProgress('Reading the page…')
+    return new Promise<void>(() => {})
+  })
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  try {
+    await act(async () => root.render(<ImportPageDialog onImport={onImport} />))
+    await act(async () => host.querySelector('button')!.click())
+    const dialog = document.querySelector('[role="dialog"]')!
+    const input = dialog.querySelector('input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'https://article.example/')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click())
+    expect(dialog.querySelector('[role="status"]')?.textContent).toBe('Reading the page…')
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(signal?.aborted).toBe(true)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
     vi.unstubAllGlobals()
   }
 })

@@ -23,7 +23,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   temporary files a crash leaves in the cache are cleared after a day.
 - Importing a page runs in the background, so a slow page no longer ties up
   the app for everyone else. The dialog shows how it is going, and a page
-  that can't be read says so and can be tried again. See decision 0037.
+  that can't be read says so and can be tried again. The dialog can be
+  closed while an import runs. See decision 0037.
 
 ### Running it
 

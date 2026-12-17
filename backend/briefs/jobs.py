@@ -17,7 +17,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import Workspace
+from accounts.models import User, Workspace, workspace_for
 from engine import build as engine_build
 from engine import scorer
 from engine.extract import extract_draft_html
@@ -105,8 +105,17 @@ def run(job: Job) -> None:
         return
     job.status = Job.Status.DONE
     job.finished = timezone.now()
-    job.save(update_fields=["status", "finished"])
-    _settled(job)
+    if _current(job).update(status=job.status, finished=job.finished):
+        _settled(job)
+
+
+def _current(job: Job) -> WorkspaceQuerySet:
+    """The job's row, unless a later attempt has claimed it since this one did.
+
+    An attempt that stalled past the stale limit may wake after the job was
+    claimed again, and must not overwrite what the later attempt wrote.
+    """
+    return Job.objects.in_workspace(job.workspace).filter(id=job.id, attempts=job.attempts)
 
 
 def run_next(kinds: tuple[str, ...] | None = None) -> bool:
@@ -125,7 +134,9 @@ def _fail(job: Job, message: str, *, shown: bool = False) -> None:
     job.progress = ""
     # Only a message written for the person is shown to them.
     job.result = {"error": job.error} if shown else None
-    job.save(update_fields=["status", "error", "finished", "progress", "result"])
+    fields = ("status", "error", "finished", "progress", "result")
+    if not _current(job).update(**{field: getattr(job, field) for field in fields}):
+        return
     handler = FAILURE_HANDLERS.get(job.kind)
     if handler is not None:
         handler(job)
@@ -247,6 +258,7 @@ def build_brief(job: Job) -> None:
 
 
 NOT_EMPTY = "Open a ready brief with an empty draft to import a page."
+NO_ACCESS = "You no longer have access to this brief."
 UNREADABLE = "We couldn’t read that page. Check that it’s public and try again."
 TOO_LONG = "That page is too long to import."
 
@@ -266,24 +278,35 @@ def importable(brief: Brief) -> bool:
     )
 
 
-def enqueue_import(brief: Brief, url: str) -> Job:
-    finished = Job.objects.in_workspace(brief.workspace).filter(
-        kind="import_page", status__in=[Job.Status.DONE, Job.Status.FAILED]
-    )
+def enqueue_import(brief: Brief, url: str, user: User) -> Job:
     # The page each import made is only kept until the editor has had time to collect it.
-    finished.filter(
-        Q(payload__brief_id=str(brief.id)) | Q(finished__lt=timezone.now() - KEEP_IMPORTS)
+    # A newer import of the same brief, from another tab, leaves an uncollected one alone.
+    Job.objects.in_workspace(brief.workspace).filter(
+        kind="import_page",
+        status__in=[Job.Status.DONE, Job.Status.FAILED],
+        finished__lt=timezone.now() - KEEP_IMPORTS,
     ).delete()
-    return enqueue(brief.workspace, "import_page", {"brief_id": str(brief.id), "url": url})
+    return enqueue(
+        brief.workspace, "import_page", {"brief_id": str(brief.id), "url": url, "user_id": str(user.pk)}
+    )
+
+
+def _still_allowed(job: Job) -> bool:
+    """Whether the person who asked for the import may still work in the job's workspace."""
+    user = User.objects.filter(pk=job.payload.get("user_id"), is_active=True).first()
+    return user is not None and workspace_for(user) == job.workspace
 
 
 def import_page(job: Job) -> None:
     """Read a published page and keep its main content for the editor to collect."""
-    mine = Job.objects.in_workspace(job.workspace).filter(id=job.id)
+    mine = _current(job)
 
     def progress(message: str) -> None:
         mine.update(progress=message, locked=timezone.now())
 
+    # Membership may have ended while the job waited; it must not spend on their behalf.
+    if not _still_allowed(job):
+        raise JobFailed(NO_ACCESS)
     # The brief may have been deleted, filled in or rebuilt while the job waited.
     brief = (
         Brief.objects.in_workspace(job.workspace)

@@ -715,7 +715,11 @@ def test_a_slow_page_fails_clearly_in_the_job_and_can_be_retried(owner, ready_dr
     assert (failed["status"], failed["html"], failed["error"]) == ("failed", None, jobs.UNREADABLE)
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
     assert run_import(owner, f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 200
-    # Starting again clears the brief's earlier imports and their pages.
+    # Finished imports are cleared a day later, not by the next import.
+    assert jobs.Job.objects.filter(kind="import_page").count() == 2
+    day_old = jobs.timezone.now() - jobs.KEEP_IMPORTS - jobs.timedelta(seconds=1)
+    jobs.Job.objects.filter(kind="import_page").update(finished=day_old)
+    send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL})
     assert jobs.Job.objects.filter(kind="import_page").count() == 1
 
 
@@ -795,10 +799,12 @@ def test_the_job_checks_the_brief_again_when_it_runs(owner, ready_draft, web):
     assert not requests
 
 
-def test_a_job_for_a_moved_brief_never_reads_across_workspaces(owner, ready_draft, web):
+def test_a_job_for_a_moved_brief_never_reads_across_workspaces(owner, ready_draft, web, monkeypatch):
     from accounts.models import Organisation, Workspace
 
     _, requests, _ = web
+    # Get past the requester check, which would stop it first, to test the brief lookup itself.
+    monkeypatch.setattr(jobs, "_still_allowed", lambda _job: True)
     started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
     job = jobs.Job.objects.get(id=started["id"])
     other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
@@ -915,3 +921,47 @@ def test_two_imports_of_one_page_at_the_same_time_pay_once(web, monkeypatch):
     assert [result.html for result in results] == [PAGE, PAGE]
     assert _scrapes(requests) == 1
     assert cache.spend_total()["firecrawl"] == fetch.FIRECRAWL_USD_PER_CREDIT
+
+
+def test_an_import_stops_when_its_requester_has_left_the_workspace(owner, ready_draft, web):
+    from accounts.models import Membership
+
+    _, requests, _ = web
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    user_id = jobs.Job.objects.get(id=started["id"]).payload["user_id"]
+    Membership.objects.filter(user_id=user_id).delete()
+    jobs.run_next()
+    job = jobs.Job.objects.get(id=started["id"])
+    assert (job.status, job.error) == ("failed", jobs.NO_ACCESS)
+    assert not requests
+
+
+def test_a_stalled_attempt_never_overwrites_a_later_one(owner, ready_draft, web, monkeypatch):
+    _, _, replies = web
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    stalled = jobs.claim(jobs.QUICK_KINDS)
+    lost = jobs.timezone.now() - jobs.IMPORT_STALE_AFTER - jobs.timedelta(seconds=1)
+    jobs.Job.objects.filter(id=stalled.id).update(locked=lost)
+    assert jobs.requeue_stale() == 1
+    assert jobs.run_next(jobs.QUICK_KINDS)
+
+    def wakes_and_fails(_job):
+        raise jobs.JobFailed(jobs.UNREADABLE)
+
+    monkeypatch.setitem(jobs.HANDLERS, "import_page", wakes_and_fails)
+    jobs.run(stalled)
+    state = owner.get(f"{ready_draft}/import/{started['id']}").json()
+    assert state["status"] == "done"
+    assert "Refreshing a sourdough starter" in state["html"]
+
+
+def test_a_second_import_leaves_an_uncollected_one_alone(owner, ready_draft, web):
+    _, _, replies = web
+    replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
+    first = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    jobs.run_next()
+    assert send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).status_code == 202
+    state = owner.get(f"{ready_draft}/import/{first['id']}")
+    assert state.status_code == 200
+    assert state.json()["status"] == "done"

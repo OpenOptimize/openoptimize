@@ -113,7 +113,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
-  readImport?: (url: string, onProgress: (text: string) => void) => Promise<JSONContent>
+  readImport?: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<JSONContent>
   /** Set for the brief's owner: lets them change which pages the brief reads. */
   pages?: PagesControl
   /** Set for the brief's owner: lets them leave terms out and add their own. */
@@ -197,9 +197,10 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       setMoveError(result.status === 413 ? 'The writer’s brief would be too long with this table, so it is still in the draft.' : 'The table could not be moved, so it is still in the draft. Try again.')
     }
   }
-  const importPage = async (url: string, onProgress: (text: string) => void) => {
+  const importPage = async (url: string, onProgress: (text: string) => void, signal: AbortSignal) => {
     if (!editor || !readImport) return
-    const next = await readImport(url, onProgress)
+    const next = await readImport(url, onProgress, signal)
+    if (signal.aborted) return
     const saved = await autosave.saveNow({ ...body(), doc: next })
     if (!saved.ok) {
       if (saved.status === 409) throw new Error('This draft was changed somewhere else. Reload to get the latest.')

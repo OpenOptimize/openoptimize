@@ -18,25 +18,33 @@ answer anyone else.
   /api/briefs/{id}/draft/import/{job}` gives its status, what it is doing
   and, once done, the extracted HTML. The editor asks once a second, then
   saves the page through the usual revision-checked save, as before.
-- The job is read through the workspace and checks the brief again when it
-  runs: it must still exist in that workspace, be ready and have an empty
-  draft. Otherwise it fails without reading anything.
+- The job is read through the workspace and checks again when it runs. The
+  person who asked for it (kept in the job) must still be an active member
+  of that workspace, and the brief must still exist there, be ready and have
+  an empty draft. Otherwise it fails without reading anything.
 - The job row keeps what it is doing (`progress`) and what it made
   (`result`). A failure the person can act on has a plain message; anything
   unexpected shows a general "Try again" message and is logged. Trying
   again starts a new job. The page caches mean a retry never pays twice.
-- Starting an import deletes the brief's earlier finished imports and any
-  finished import older than a day, so pages are not kept after the editor
-  has collected them.
+- Starting an import deletes finished imports older than a day, so pages
+  are not kept long after the editor has collected them. A newer import of
+  the same brief, from another tab, leaves an earlier one that has not been
+  collected yet alone.
 - The worker keeps two threads (`WORKER_IMPORT_THREADS`) that take only
   imports, beside the main thread that takes every kind. An import never
   waits behind a brief build, and two imports run at the same time. Brief
   builds still run one at a time.
 - An import still marked running after two minutes is assumed lost with its
   worker and queued again once, then failed. A brief build keeps fifteen
-  minutes.
-- The editor stops waiting if a job has not started after a minute and says
-  to check that the worker is running.
+  minutes. A job's final writes only land if no later attempt has claimed
+  it since (its attempt count is unchanged), so an attempt that wakes up
+  late cannot overwrite the one that replaced it. This holds for every job
+  kind.
+- Two workers importing the same page pay for it once: paying holds a lock
+  on that address (decision 0034).
+- The editor stops waiting if a job has not started after a minute, or has
+  not finished after three, and says to check that the worker is running.
+  The dialog can be closed while an import runs, which stops waiting for it.
 
 ## Consequences
 
