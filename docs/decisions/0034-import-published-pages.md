@@ -18,7 +18,10 @@ recreate nested lists, links or tables.
   keeping repeated passages as part of the draft. Imports reuse readable
   HTML already in the brief builder's cache. A page the builder paid the
   page-fetch service for and rejected is kept with its entry, so an import
-  can use it without paying again. The separate import cache keeps
+  can use it without paying again. Once that payment is more than 24 hours
+  old, an import reads the page directly first and falls back to the kept
+  page only if that read fails: a site down for maintenance recovers, and
+  where its notice pointed may no longer exist. The separate import cache keeps
   successful direct reads for 24 hours. Each import cache write removes
   expired entries and abandoned temporary files older than 24 hours; each
   builder cache write removes abandoned temporary files of that age.

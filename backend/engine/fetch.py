@@ -343,18 +343,26 @@ def _mark_paid(url: str, html: str | None, final_url: str, *, in_flight: bool = 
     )
 
 
-def _paid(url: str, *, locked: bool) -> tuple[str, str] | None:
+def _paid(url: str, *, locked: bool, read_since: bool = False) -> tuple[str, str] | None:
     """A page the service has already been paid for, and what it gave, if anything.
 
     A payment still in flight only counts once this address's lock is held: by
-    then its payer has either finished or died after paying.
+    then its payer has either finished or died after paying. A page a build paid
+    for and rejected is kept for good, but once the payment has run out it only
+    stands in for a fresh direct read that has just failed (`read_since`): the
+    site may have recovered, and where it pointed may be gone.
     """
     key = cache_key(url)
     hit = cache.get(PAID, key, max_age=PAID_WINDOW)
     if hit is not None and (locked or not hit.get("in_flight")):
         return _clean(hit["html"] or ""), hit.get("final_url") or url
-    page = cache.get("page", key)
-    if page is not None and page.get("fallback_html"):
+    entry = cache.entry("page", key)
+    page = entry["value"] if entry is not None else None
+    if (
+        page is not None
+        and page.get("fallback_html")
+        and (read_since or time.time() - entry["saved"] < PAID_WINDOW)
+    ):
         return _clean(page["fallback_html"]), page.get("fallback_url") or url
     if page is not None and page["via"] == "firecrawl" and page["html"]:
         return _clean(page["html"]), page.get("final_url") or url
@@ -478,7 +486,7 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
                 async with _holding(url):
                     if not for_import and (hit := cache.get("page", cache_key(url))) is not None:
                         return _from_builder(url, hit)
-                    paid = _paid(url, locked=True)
+                    paid = _paid(url, locked=True, read_since=True)
                     bought = paid is None
                     if paid is None:
                         paid = await _firecrawl(url, deadline=budget.when())
