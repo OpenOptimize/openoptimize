@@ -17,8 +17,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 ### Writing
 
 - Importing a page the brief builder already paid the page-fetch service for
-  no longer pays for it again, even when the builder couldn't use it, the
-  reply was empty, or both read the page at the same time. A reply
+  no longer pays for it again. Every payment is kept as its own record,
+  so no reply, retry or race leads to paying twice for a page within a day. A reply
   from the service that can't be read is now counted in the spend tally, and
   temporary files a crash leaves in the cache are cleared after a day.
 - Importing a page runs in the background, so a slow page no longer ties up

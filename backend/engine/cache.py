@@ -5,10 +5,79 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 from uuid import uuid4
+
+# Every lock in the cache is taken through these two functions, so a platform
+# without one kind of lock never finds out only after a paid request.
+if sys.platform == "win32":
+    import msvcrt
+
+    def try_lock(handle: IO[str]) -> bool:
+        """Take an exclusive lock on an open lock file without waiting."""
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+
+    def unlock(handle: IO[str]) -> None:
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+else:
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None  # type: ignore[assignment]
+
+    # Without file locks, a folder made beside the lock file stands in for one.
+    # One left behind by a crash is taken over once it is clearly abandoned.
+    _HELD_FOR_AT_MOST = 15 * 60
+
+    def try_lock(handle: IO[str]) -> bool:
+        """Take an exclusive lock on an open lock file without waiting."""
+        if fcntl is not None:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return False
+            return True
+        held = Path(f"{handle.name}.held")
+        try:
+            held.mkdir()
+        except FileExistsError:
+            try:
+                if time.time() - held.stat().st_mtime > _HELD_FOR_AT_MOST:
+                    held.rmdir()
+            except FileNotFoundError:
+                pass
+            return False
+        return True
+
+    def unlock(handle: IO[str]) -> None:
+        if fcntl is not None:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+        else:
+            Path(f"{handle.name}.held").rmdir()
+
+
+@contextmanager
+def locked(path: Path) -> Iterator[None]:
+    """Hold an exclusive lock on a lock file, waiting for it if need be."""
+    with path.open("a+") as handle:
+        while not try_lock(handle):
+            time.sleep(0.02)
+        try:
+            yield
+        finally:
+            unlock(handle)
 
 
 def cache_dir() -> Path:
@@ -63,13 +132,10 @@ def put(kind: str, key: str, value: Any, *, max_age: float | None = None) -> Non
             tmp.replace(path)
             _prune_abandoned(path.parent)
         else:
-            from fcntl import LOCK_EX, flock
-
             # Match the saved timestamp so pruning can use file metadata without reading HTML.
             os.utime(tmp, (saved, saved))
-            with (path.parent / ".lock").open("a") as lock:
-                # Another writer must not replace an expired entry between stat and unlink.
-                flock(lock, LOCK_EX)
+            # Another writer must not replace an expired entry between stat and unlink.
+            with locked(path.parent / ".lock"):
                 cutoff = time.time() - max_age
                 for entry in path.parent.iterdir():
                     if entry.suffix not in (".json", ".tmp"):

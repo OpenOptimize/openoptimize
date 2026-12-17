@@ -20,21 +20,30 @@ recreate nested lists, links or tables.
   HTML already in the brief builder's cache. A page the builder paid the
   page-fetch service for, including one it rejected and keeps for this
   reason, counts as a paid fallback: an import never pays for it again.
-  The separate import cache keeps successful direct reads and raw results
-  paid for through the page-fetch service for 24 hours, even if the latter
-  fail import checks. Each import cache write removes expired entries and
-  abandoned temporary files older than 24 hours; each builder cache write
-  removes abandoned temporary files of that age. An unreadable cached
-  fallback still allows a fresh direct read and prevents another paid
-  request until it expires. A reply from the service that does not say what
-  it cost is recorded as one estimated credit. Any reply the service may have
-  charged for is kept as paid, even an empty or unreadable one. The builder
-  and imports spell an address the same way in the cache (lower-case host,
-  no default port, no fragment). Paying for an address holds a file lock for
-  it in the cache folder, and the cache is checked again under that lock, so
-  a builder and imports, or two imports, never pay for the same page twice. Cache the final URL so
-  relative links and images resolve against the page that supplied the
-  content. Pictures stay at their original addresses.
+  The separate import cache keeps successful direct reads for 24 hours.
+  Each import cache write removes expired entries and abandoned temporary
+  files older than 24 hours; each builder cache write removes abandoned
+  temporary files of that age.
+- Every payment to the page-fetch service is kept as its own record, apart
+  from the page caches: this address was paid for, at this time, and what
+  it returned, if anything. It is written as soon as the service answers,
+  before the reply is read, so a reply that is cut off, compressed, empty,
+  unreadable or unsuccessful still counts as paid. Nothing else writes it:
+  a later direct read, failure or race cannot erase it. Neither the builder
+  nor an import pays for an address with a record younger than 24 hours. A
+  reply that does not say what it cost is recorded as one estimated credit.
+- Every cache entry and lock uses one spelling of an address: lower-case
+  scheme and host, no default port, a path of at least "/", no fragment.
+  Lookups also try the address as it was given, so entries written before
+  this still count.
+- Paying for an address holds a lock for it in the cache folder, and the
+  caches are checked again under that lock, so a builder and imports, or two
+  imports, pay once between them. The builder's own entry never expires, so
+  it is only written under the same lock and never replaces one another
+  builder kept. Locks are file locks, with a portable fallback on systems
+  that have none.
+- Cache the final URL so relative links and images resolve against the page
+  that supplied the content. Pictures stay at their original addresses.
 - Imports allow ports 80 and 443. They have an eight-second deadline for
   direct I/O and a twelve-second deadline for fallback I/O, including DNS,
   redirects, headers and the body. Direct requests connect to checked public
