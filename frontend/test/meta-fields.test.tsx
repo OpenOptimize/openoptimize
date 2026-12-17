@@ -24,4 +24,18 @@ describe('MetaFields', () => {
   it('marks a brief that does not score the fields as a guide only', () => {
     expect(hover(brief([]))).toEqual([expect.stringMatching(/guide only/i), expect.stringMatching(/guide only/i)])
   })
+
+  it('does not call the fields scored when structure carries no weight', () => {
+    const checks: Check[] = [
+      { id: 'seo-title-length', kind: 'seo_title_length', min: 40, max: 58 },
+      { id: 'description-length', kind: 'description_length', min: 120, max: 160 },
+    ]
+    const zero = { checks, weights: { coverage: 1, usage: 0, structure: 0 } } as unknown as Brief
+    const some = { checks, weights: { coverage: 0.65, usage: 0.1, structure: 0.25 } } as unknown as Brief
+    for (const tip of hover(zero)) {
+      expect(tip).toMatch(/no weight/)
+      expect(tip).not.toMatch(/^Scored/)
+    }
+    for (const tip of hover(some)) expect(tip).toMatch(/^Scored/)
+  })
 })
