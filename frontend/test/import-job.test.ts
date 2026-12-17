@@ -106,6 +106,21 @@ it('gives up on a request to start an import at the start limit', async () => {
   }
 })
 
+it('counts a slow request to start against the start limit for a job not yet started', async () => {
+  vi.useFakeTimers()
+  try {
+    const answered = 15_000
+    vi.spyOn(api, 'post').mockImplementation(() => new Promise<ImportJob>((resolve) => { setTimeout(() => resolve(job('queued')), answered) }))
+    vi.spyOn(api, 'get').mockReturnValue(new Promise<ImportJob>(() => {}))
+    let outcome: string | undefined
+    void runImport('brief', 'https://article.example/', () => {}, noWait).catch((e: Error) => { outcome = e.message })
+    await vi.advanceTimersByTimeAsync(IMPORT_START_LIMIT_MS)
+    expect(outcome).toContain('hasn’t started')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('stops waiting once the import is cancelled', async () => {
   vi.spyOn(api, 'post').mockResolvedValue(job('running'))
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('running'))

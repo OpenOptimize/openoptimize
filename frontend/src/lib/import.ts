@@ -42,7 +42,8 @@ export async function runImport(
   // Limits count real time, requests included, not only the pauses between them.
   const started = now()
   let job = await within(api.post<ImportJob>(`/briefs/${briefId}/draft/import`, { url }), IMPORT_START_LIMIT_MS, NOT_STARTED)
-  let queuedSince: number | null = null
+  // A job not yet started has had since the request to start it, not since its answer.
+  let queuedSince: number | null = started
   while (job.status === 'queued' || job.status === 'running') {
     if (signal?.aborted) throw new ImportCancelled()
     // A worker that stops mid-import leaves the job running; this stops the wait for it.
