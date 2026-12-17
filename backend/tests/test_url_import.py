@@ -3,6 +3,7 @@ import gzip
 import json
 import os
 import runpy
+import socket
 import sys
 from pathlib import Path
 from threading import Barrier, Event, Thread
@@ -25,6 +26,7 @@ PAGE = (Path(__file__).parent / "fixtures" / "import-page.html").read_text("utf-
 ORIGINAL = "https://article.example/old"
 DESTINATION = "https://article.example/guides/starter/page"
 PUBLIC = "93.184.216.34"
+REAL_GETADDRINFO = socket.getaddrinfo
 
 
 class Outcome:
@@ -737,8 +739,8 @@ def test_a_failed_fetch_is_reported_and_an_unexpected_error_is_not_shown(
     assert state["error"] == "We couldn’t import that page. Try again."
 
 
-def test_two_imports_run_at_the_same_time(owner, web):
-    _, _, replies = web
+def test_two_imports_run_at_the_same_time(owner, web, monkeypatch):
+    answers, _, replies = web
     workspace = owner.get("/api/session").json()["workspace"]["id"]
     paths = []
     for keyword in ("starter", "rye"):
@@ -755,6 +757,13 @@ def test_two_imports_run_at_the_same_time(owner, web):
         )
 
     replies["/a"] = replies["/b"] = page
+    # The worker threads open their own database connections, which may need a real lookup.
+    fake = fetch.socket.getaddrinfo
+    monkeypatch.setattr(
+        fetch.socket,
+        "getaddrinfo",
+        lambda host, *args, **kwargs: (fake if host in answers else REAL_GETADDRINFO)(host, *args, **kwargs),
+    )
     started = [
         send(owner, "post", path, {"url": f"https://article.example/{name}"}).json()
         for path, name in zip(paths, "ab", strict=True)
