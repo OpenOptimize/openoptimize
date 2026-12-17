@@ -51,6 +51,8 @@ The first visit asks you to set up the install:
 2. Name your workspace. The default is "My workspace".
 3. Choose **Create account**.
 
+![The Set up OpenOptimize screen on first visit, with fields for your name, email, password and workspace name, and a Create account button.](./images/install-first-account.webp)
+
 That account owns the install. After that, the page asks you to sign in.
 
 Create it straight away. Whoever reaches a new install first becomes its

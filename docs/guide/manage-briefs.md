@@ -7,6 +7,8 @@ description: Search, filter and sort the briefs list, and rename, duplicate or d
 The cards at the top count your briefs, how many are at their target, and the
 average score.
 
+![The Briefs list showing summary cards, status filters, sort controls, search bar and a brief row with its status, word count and score.](./images/briefs-list.webp)
+
 ## Find a brief
 
 - **Search.** Type in the search box at the top of the app. It matches a

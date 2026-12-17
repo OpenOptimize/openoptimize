@@ -24,6 +24,8 @@ Only an owner can make tokens. See [People and accounts](people.md).
 The list shows each token's name, the first few characters, who made it and
 when it was last used. **Revoke** stops a token at once.
 
+![The API and webhooks screen showing the API address, an Access tokens list with a New token button and an active token, and a Webhooks list with an Add webhook button.](./images/api-settings.webp)
+
 When someone is removed from the workspace, every token they made is revoked
 too, so a script using one of them stops. Make a new token for it, made by
 someone who is staying. Their webhooks are turned off and pending deliveries
@@ -99,6 +101,8 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
      chosen.
 3. Copy the signing secret. It starts with `whsec_` and is shown only this
    once.
+
+![The Add webhook dialog with a URL field, checkboxes for brief.ready, brief.failed and brief.choosing events, and an Add webhook button.](./images/api-webhook-dialog.webp)
 
 **Send test** sends a `ping` event. The list under each webhook shows its
 recent deliveries: the event, whether it arrived, the answer your receiver
