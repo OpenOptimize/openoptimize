@@ -82,6 +82,7 @@ describe('narrow-window layout', () => {
         return { setup_needed: false, user: { id: 'u1', email: 'a@example.com', name: 'A', role: 'owner' }, workspace: { id: 'w1', name: 'W' } } as never
       }
       if (path === '/meta') return { builder: '0.6', scorer: '0.6' } as never
+      if (path === '/settings') return { score_split: { coverage: 65, usage: 10, structure: 25 }, default_score_split: { coverage: 65, usage: 10, structure: 25 }, can_manage: true } as never
       return { items: [], total: 0, page: 1, page_size: 200, counts: { all: 0, building: 0, choosing: 0, ready: 0, failed: 0 }, stats: { briefs: 0, at_target: 0, with_writer: 0, average_score: null } } as never
     })
     const host = await mount(

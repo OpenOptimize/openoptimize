@@ -14,6 +14,24 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
+
+### Writing
+
+- A second dial, **AI search readiness**, sits beside the score. Five plain
+  checks, out of 100: a short answer first, at least two sections with text,
+  some question headings, a list or table, and an SEO title and description of
+  the right length. Click it to see what each check found and how to fix it.
+  It never changes the score or the workspace's split. The **Scoring** screen
+  lists the checks and shows the dial for its worked example. See decision
+  0039.
+
+### Scorer package
+
+- `readiness()`, `tablesInDoc()` and `isQuestion()`, with the weights and
+  thresholds, are new exports, and the command line has a `readiness`
+  operation. Nothing existing changed.
+
 ### API and webhooks
 
 - Turning off a webhook, or removing the person who added it, no longer waits

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Brief, Result } from '@openoptimize/scorer'
+import type { Brief, Readiness, Result } from '@openoptimize/scorer'
 import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { addedIn, pct, pts, termHint, withoutAdded } from '@/lib/format'
@@ -9,6 +9,7 @@ import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
 import { CustomWeightsTag } from './CustomWeightsTag'
+import { ReadinessDial, ReadinessEvidence } from './Readiness'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { isCustomWeights } from '@/lib/weights'
 
@@ -22,7 +23,7 @@ export type TermsControl = { added: string[]; set: (off: string[], added: string
 /** Shows a term's uses in the draft and steps through them; `null` stops. Says which use is current. */
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
 
-export function BriefPanel({ brief, result, target, footer, pages, edit, addHeading, showTerm }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm }) {
+export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm }) {
   const [open, setOpen] = useState<string | null>(null)
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
@@ -84,7 +85,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
             <button onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
-            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : 'How the score adds up'}</span>
+            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search readiness' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
@@ -105,6 +106,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
             {term ? <TermEvidence brief={brief} term={term} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
+              : open === 'readiness' && readiness ? <ReadinessEvidence readiness={readiness} />
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
           </div>
         </>
@@ -126,6 +128,15 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
               ))}
             </div>
           </button>
+
+          {readiness && (
+            <button onClick={() => setOpen('readiness')} className="mx-2 mb-1 flex h-11 flex-none items-center gap-2.5 rounded-[10px] px-4 text-left hover:bg-muted" aria-label={`AI search readiness ${readiness.score} of 100. Separate from the content score. Explain`}>
+              <ReadinessDial value={readiness.score} />
+              <span className="min-w-0 truncate font-medium">AI search readiness</span>
+              <span className="ml-auto font-semibold tabular-nums" style={{ fontFamily: 'var(--num-font)' }}>{readiness.score}</span>
+              <span className="rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
+            </button>
+          )}
 
           {isCustomWeights(result.weights) && (
             <div className="mx-2 mb-1 flex flex-none items-center px-3 py-1">

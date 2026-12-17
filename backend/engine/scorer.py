@@ -78,3 +78,10 @@ def score_doc(brief: dict, doc: dict, title: str = "", description: str = "") ->
     return call(
         {"op": "score", "brief": brief, "doc": doc, "meta": {"title": title, "description": description}}
     )
+
+
+def readiness_doc(brief: dict, doc: dict, title: str = "", description: str = "") -> dict:
+    """The draft's AI search readiness: a separate 0 to 100 result, never part of the score."""
+    return call(
+        {"op": "readiness", "brief": brief, "doc": doc, "meta": {"title": title, "description": description}}
+    )
