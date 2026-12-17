@@ -41,7 +41,8 @@ it('gives up on a job that never starts, rather than waiting for ever', async ()
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('queued'))
   const wait = async (ms: number) => time.pass(ms)
   await expect(runImport('brief', 'https://article.example/', () => {}, wait, undefined, time.now)).rejects.toThrow('background worker')
-  expect(get).toHaveBeenCalledTimes(IMPORT_START_LIMIT_MS / IMPORT_POLL_MS)
+  // None is sent once the limit is reached.
+  expect(get).toHaveBeenCalledTimes(IMPORT_START_LIMIT_MS / IMPORT_POLL_MS - 1)
 })
 
 it('gives up on a job left running by a worker that stopped', async () => {
@@ -50,7 +51,8 @@ it('gives up on a job left running by a worker that stopped', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('running', { progress: 'Reading the page' }))
   const wait = async (ms: number) => time.pass(ms)
   await expect(runImport('brief', 'https://article.example/', () => {}, wait, undefined, time.now)).rejects.toThrow('taking too long')
-  expect(get).toHaveBeenCalledTimes(IMPORT_TIME_LIMIT_MS / IMPORT_POLL_MS)
+  // None is sent once the limit is reached.
+  expect(get).toHaveBeenCalledTimes(IMPORT_TIME_LIMIT_MS / IMPORT_POLL_MS - 1)
 })
 
 it('counts the time requests take towards its limits', async () => {
@@ -116,6 +118,21 @@ it('counts a slow request to start against the start limit for a job not yet sta
     void runImport('brief', 'https://article.example/', () => {}, noWait).catch((e: Error) => { outcome = e.message })
     await vi.advanceTimersByTimeAsync(IMPORT_START_LIMIT_MS)
     expect(outcome).toContain('hasn’t started')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('never pauses past the start limit before asking again', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.spyOn(api, 'post').mockImplementation(() => new Promise<ImportJob>((resolve) => { setTimeout(() => resolve(job('queued')), IMPORT_START_LIMIT_MS - 500) }))
+    const get = vi.spyOn(api, 'get').mockReturnValue(new Promise<ImportJob>(() => {}))
+    let outcome: string | undefined
+    void runImport('brief', 'https://article.example/', () => {}).catch((e: Error) => { outcome = e.message })
+    await vi.advanceTimersByTimeAsync(IMPORT_START_LIMIT_MS)
+    expect(outcome).toContain('hasn’t started')
+    expect(get).not.toHaveBeenCalled()
   } finally {
     vi.useRealTimers()
   }

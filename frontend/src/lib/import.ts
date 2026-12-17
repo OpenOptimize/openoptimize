@@ -58,14 +58,18 @@ export async function runImport(
       queuedSince = null
       onProgress(`${job.progress || 'Reading the page'}…`)
     }
-    await wait(IMPORT_POLL_MS)
-    if (signal?.aborted) throw new ImportCancelled()
     // A job not yet started is given up at the start limit, even while its status request stalls.
-    const left = Math.min(
+    const since = queuedSince
+    const left = () => Math.min(
       IMPORT_TIME_LIMIT_MS - (now() - started),
-      queuedSince === null ? Infinity : IMPORT_START_LIMIT_MS - (now() - queuedSince),
+      since === null ? Infinity : IMPORT_START_LIMIT_MS - (now() - since),
     )
-    job = await within(api.get<ImportJob>(`/briefs/${briefId}/draft/import/${job.id}`), left, queuedSince === null ? TOO_LONG : NOT_STARTED)
+    const late = since === null ? TOO_LONG : NOT_STARTED
+    // The pause never runs past the limit, and no request starts after it.
+    await wait(Math.max(Math.min(IMPORT_POLL_MS, left()), 0))
+    if (signal?.aborted) throw new ImportCancelled()
+    if (left() <= 0) throw new Error(late)
+    job = await within(api.get<ImportJob>(`/briefs/${briefId}/draft/import/${job.id}`), left(), late)
   }
   if (job.status === 'failed' || !job.html) throw new Error(job.error || 'We couldn’t import that page. Try again.')
   return job.html
