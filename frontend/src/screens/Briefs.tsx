@@ -106,7 +106,7 @@ export function Briefs() {
     <div className="card flex h-full flex-col overflow-hidden">
       <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-3 px-6 pb-4 pt-5 max-sm:gap-y-2.5 max-sm:px-4 max-sm:pt-4">
         <h1 className="text-[20px] font-bold tracking-[-0.02em]">Briefs</h1>
-        <div className="seg ml-2 whitespace-nowrap max-lg:order-last max-lg:ml-0 max-lg:max-w-full max-lg:overflow-x-auto">
+        <div className="seg ml-2 whitespace-nowrap max-lg:order-last max-lg:ml-0 max-lg:max-w-full max-lg:overflow-x-auto [&>button]:max-lg:flex-none">
           {states.map(([value, label]) => (
             <button key={label} aria-pressed={state === value} onClick={() => refine({ state: value })}>
               {label}{counts ? <span className="ml-1.5 tabular-nums opacity-60">{counts[value || 'all']}</span> : null}

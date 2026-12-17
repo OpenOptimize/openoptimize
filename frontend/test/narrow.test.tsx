@@ -2,13 +2,21 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MemoryRouter } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { score, type Brief } from '@openoptimize/scorer'
+import { brief as built } from '../../packages/scorer/test/fixture'
+import { BriefPanel } from '../src/components/BriefPanel'
 import { Head } from '../src/components/Head'
+import { PagesPanel } from '../src/components/Pages'
 import { Dialog, DialogContent, DialogTitle } from '../src/components/ui/dialog'
-import { api } from '../src/lib/api'
+import { Workbench } from '../src/components/Workbench'
+import { api, ApiError } from '../src/lib/api'
+import { SAVE_AFTER } from '../src/lib/autosave'
+import { SessionGate } from '../src/lib/session'
 import { Briefs } from '../src/screens/Briefs'
 import { People } from '../src/screens/People'
+import { Scoring } from '../src/screens/Scoring'
 import { SharedLinks } from '../src/screens/SharedLinks'
 
 declare global {
@@ -64,6 +72,95 @@ describe('narrow-window layout', () => {
     get.mockResolvedValueOnce({ me: 'u1', can_manage: true, members: [], invites: [] })
     host = await mount(<MemoryRouter><People /></MemoryRouter>)
     expect(host.querySelector('[role="region"][tabindex="0"][aria-label="Workspace people"]')).not.toBeNull()
+  })
+
+  it('gives the Scoring coverage credit table a named, keyboard-focusable scroll region', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+      if (path === '/session') {
+        return { setup_needed: false, user: { id: 'u1', email: 'a@example.com', name: 'A', role: 'owner' }, workspace: { id: 'w1', name: 'W' } } as never
+      }
+      if (path === '/meta') return { builder: '0.6', scorer: '0.6' } as never
+      return { items: [], total: 0, page: 1, page_size: 200, counts: { all: 0, building: 0, choosing: 0, ready: 0, failed: 0 }, stats: { briefs: 0, at_target: 0, with_writer: 0, average_score: null } } as never
+    })
+    const host = await mount(
+      <MemoryRouter>
+        <SessionGate setup={() => null} signIn={() => null}>
+          <Scoring />
+        </SessionGate>
+      </MemoryRouter>,
+    )
+    const region = host.querySelector('[role="region"][tabindex="0"][aria-label="Coverage credit by uses"]')
+    expect(region).not.toBeNull()
+    expect(region?.querySelector('table')).not.toBeNull()
+  })
+
+  it('reserves readable keyword width in SharedLinks rows', async () => {
+    vi.spyOn(api, 'get').mockResolvedValueOnce([
+      { id: 'l1', brief_id: 'b1', keyword: 'How to clean gutters', label: 'Alex', token: 't1', can_edit: true, can_edit_brief: false, created: '2026-12-01T00:00:00Z', last_used: null, revoked: null },
+      { id: 'l2', brief_id: 'b2', keyword: 'How to clean windows', label: 'Alex', token: 't2', can_edit: true, can_edit_brief: false, created: '2026-12-01T00:00:00Z', last_used: null, revoked: null },
+    ])
+    const host = await mount(<MemoryRouter><SharedLinks /></MemoryRouter>)
+    const wrapper = host.querySelector('[role="region"][aria-label="Shared links"] > div')
+    expect(wrapper?.className).toContain('min-w-[1052px]')
+    const links = [...host.querySelectorAll('a')]
+    expect(links.map((a) => a.textContent)).toEqual(['How to clean gutters', 'How to clean windows'])
+    for (const a of links) expect(a.className).toContain('min-w-[200px]')
+  })
+
+  it('wraps autosave failure status below the header row at phone widths so actions stay reachable', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.stubGlobal('Worker', class { onmessage = null; postMessage() {} terminate() {} })
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 1023px'), media: query, addEventListener() {}, removeEventListener() {} }))
+    try {
+      const save = vi.fn().mockRejectedValue(new ApiError(503, 'Offline'))
+      const draft = { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }] }, seo_title: '', description: '', revision: 1, score: null, words: 1, scorer: 'test', updated: '2026-12-01T00:00:00Z' }
+      const router = createMemoryRouter([{
+        path: '/',
+        element: (
+          <Workbench
+            brief={built}
+            keyword="how to clean gutters"
+            target={70}
+            draft={draft}
+            canEdit
+            save={save}
+            crumb={<><span>Briefs</span><span>/</span></>}
+          />
+        ),
+      }], { initialEntries: ['/'] })
+      const host = await mount(<RouterProvider router={router} />)
+      const editorEl = host.querySelector('.ProseMirror[aria-label="Draft"]') as (HTMLElement & { editor?: { commands: { insertContent: (t: string) => void } } }) | null
+      act(() => { editorEl?.editor?.commands.insertContent(' world') })
+      await act(async () => { await vi.advanceTimersByTimeAsync(SAVE_AFTER + 100) })
+
+      const status = host.querySelector('[role="status"]')
+      expect(status?.textContent).toContain('Not saved. Trying again…')
+      expect(status?.className).toContain('max-sm:order-last')
+      expect(status?.className).toContain('max-sm:basis-full')
+      expect(host.querySelector('button[aria-label="Show brief"]')).not.toBeNull()
+      expect(host.querySelector('span.hidden.sm\\:contents')?.textContent).toBe('Briefs/')
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
+  })
+
+  it('structures BriefPanel so constrained heights scroll the entire panel', () => {
+    const result = score(built, [{ kind: 'p', text: 'Feed the starter with flour.' }])
+    const html = renderToStaticMarkup(<BriefPanel brief={built} result={result} target={70} />)
+    expect(html).toContain('brief-panel')
+    expect(html).toContain('brief-body')
+    expect(html).toContain('brief-terms')
+  })
+
+  it('scopes PagesPanel rebuild footer wrapping to phone widths', () => {
+    const brief = {
+      keyword: 'how to clean gutters',
+      competitors: [1, 2, 3].map((rank) => ({ rank, url: `https://site${rank}.example/`, domain: `site${rank}.example`, title: `Page ${rank}`, words: 800, subheadings: 2, excluded: null, score: 60 })),
+    } as Brief
+    const html = renderToStaticMarkup(<PagesPanel brief={brief} error="" rebuild={async () => {}} />)
+    expect(html).toContain('max-sm:flex-wrap')
+    expect(html).not.toContain('flex flex-wrap items-center gap-3 border-t')
   })
 
   it('bounds dialogs to the viewport height so tall dialogs can scroll', async () => {

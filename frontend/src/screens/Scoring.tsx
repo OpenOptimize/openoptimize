@@ -87,7 +87,7 @@ export function Scoring() {
           <h2 className="mt-8 font-semibold">How one term earns coverage</h2>
           <div className="box mt-3 px-4 py-3.5 max-sm:px-3.5">
             <p className="text-muted-foreground">Credit rises quickly with the first uses and is full once the draft reaches the bottom of the term's range. For a term whose range starts at {sample}:</p>
-            <div className="mt-3 overflow-x-auto">
+            <div tabIndex={0} role="region" aria-label="Coverage credit by uses" className="mt-3 overflow-x-auto rounded-md">
               <table className="w-full tabular-nums">
                 <thead><tr className="text-left text-[12.5px] text-muted-foreground"><th className="pr-2 font-normal">Uses in the draft</th>{Array.from({ length: sample + 1 }, (_, n) => <th key={n} className="w-14 min-w-10 text-right font-normal">{n}</th>)}</tr></thead>
                 <tbody><tr className="h-8"><td className="pr-2">Credit</td>{Array.from({ length: sample + 1 }, (_, n) => <td key={n} className="text-right font-semibold">{Math.round(credit(n, sample) * 100)}%</td>)}</tr></tbody>
