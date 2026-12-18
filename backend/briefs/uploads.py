@@ -5,17 +5,21 @@ Who may see an image, and by which address, is decision 0041.
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import re
 from collections.abc import Callable
 from uuid import UUID
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.http import HttpRequest, HttpResponse
 from django.utils.crypto import constant_time_compare
 from ninja.errors import HttpError
 
+from . import limits
 from .image_metadata import clean_image
 from .models import Brief, ShareLink, Upload
 
@@ -57,9 +61,19 @@ def outside_address(upload_id: UUID, key: str) -> str:
     return f"/api/uploads/{upload_id}/{key}"
 
 
-def link_address(token: str, upload_id: UUID) -> str:
-    """Where an image is seen through a share link, until that link is revoked."""
-    return f"/api/shared/{token}/uploads/{upload_id}"
+def link_key(key: str, link_id: UUID) -> str:
+    """An image's key for one share link. It opens the image only while that link is live.
+
+    Made from the image's own key, so a writer's copy never carries the link's token,
+    and nobody without the image's key can make one.
+    """
+    digest = hmac.new(key.encode(), f"link:{link_id}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+def link_outside_address(upload_id: UUID, link_id: UUID, key: str) -> str:
+    """Where an image a writer copies out is seen, by anyone, until that writer's link is revoked."""
+    return f"/api/uploads/{upload_id}/{link_id}/{link_key(key, link_id)}"
 
 
 def out(upload: Upload, outside: str) -> dict:
@@ -77,6 +91,16 @@ def outside_addresses(brief: Brief) -> dict[str, str]:
     """Each of the brief's images by id, with its address for outside the app. For members only."""
     rows = Upload.objects.in_workspace(brief.workspace).filter(brief=brief).values_list("id", "key")
     return {str(upload_id): outside_address(upload_id, key) for upload_id, key in rows}
+
+
+def link_outside_addresses(link: ShareLink) -> dict[str, str]:
+    """Each of the link's brief's images by id, with the address a writer's copy carries."""
+    rows = (
+        Upload.objects.in_workspace(link.workspace)
+        .filter(brief_id=link.brief_id, brief__workspace=link.workspace)
+        .values_list("id", "key")
+    )
+    return {str(upload_id): link_outside_address(upload_id, link.id, key) for upload_id, key in rows}
 
 
 def _held(brief: Brief) -> int:
@@ -138,26 +162,55 @@ def store(request: HttpRequest, brief: Brief, user=None, hold: Callable[[], None
         )
 
 
+def _consistent():
+    """Images whose brief is in the image's own workspace. A row that disagrees opens nothing."""
+    return Upload.objects.filter(brief__workspace_id=F("workspace_id"))
+
+
 def for_member(workspace, upload_id: UUID) -> Upload | None:
     """An image seen in the app, by a member of the workspace it belongs to."""
-    return Upload.objects.in_workspace(workspace).filter(id=upload_id).first()
+    return Upload.objects.in_workspace(workspace).filter(id=upload_id, brief__workspace=workspace).first()
 
 
 def for_link(link: ShareLink, upload_id: UUID) -> Upload | None:
     """An image seen through a live share link: only one of the link's own brief."""
-    return Upload.objects.in_workspace(link.workspace).filter(id=upload_id, brief_id=link.brief_id).first()
+    return (
+        Upload.objects.in_workspace(link.workspace)
+        .filter(id=upload_id, brief_id=link.brief_id, brief__workspace=link.workspace)
+        .first()
+    )
 
 
 def for_outside(upload_id: UUID, key: str) -> Upload | None:
     """An image seen outside the app. The key is the proof, as a share link's token is.
 
     Looked up by id alone, across workspaces, because whoever opens it has no session.
+    Only the key is read until it matches, so a wrong key never loads the image.
     A wrong key answers as a missing image does.
     """
-    upload = Upload.objects.filter(id=upload_id).first()
-    if upload is None or not constant_time_compare(upload.key, key):
+    kept = _consistent().filter(id=upload_id).values_list("key", flat=True).first()
+    if kept is None or not constant_time_compare(kept, key):
         return None
-    return upload
+    return _consistent().filter(id=upload_id).first()
+
+
+def for_link_outside(upload_id: UUID, link_id: UUID, key: str) -> Upload | None:
+    """An image a writer copied out, seen while their link is live.
+
+    The link must be live, for the image's own brief, in the image's workspace, and the
+    key must be the one made for that link. Only then is the link's budget counted and
+    the image read.
+    """
+    row = _consistent().filter(id=upload_id).values("key", "brief_id", "workspace_id").first()
+    if row is None or not constant_time_compare(link_key(row["key"], link_id), key):
+        return None
+    live = ShareLink.objects.filter(
+        id=link_id, revoked__isnull=True, brief_id=row["brief_id"], workspace_id=row["workspace_id"]
+    ).exists()
+    if not live:
+        return None
+    limits.by_link(link_id, "image")
+    return _consistent().filter(id=upload_id).first()
 
 
 def serve(upload: Upload | None) -> HttpResponse:

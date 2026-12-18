@@ -3,7 +3,7 @@ import { Editor } from '@tiptap/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { draftExtensions } from '../src/lib/draft-schema'
 import { toMarkdown } from '../src/lib/export'
-import { linkAddresses, memberAddresses, outsideImages } from '../src/lib/image-address'
+import { keptAddress, linkAddresses, memberAddresses, outsideImages, type ImageAddresses } from '../src/lib/image-address'
 import { limitText, uploadImages, type Uploads } from '../src/lib/image'
 
 // Closed after each test: an editor left open can run a timer after the test environment has gone.
@@ -105,12 +105,14 @@ describe('uploading', () => {
 
 describe('an uploaded image in an export', () => {
   const member = memberAddresses('https://oo.example/', () => ({ '1f0e': '/api/uploads/1f0e/k3y' }))
-  const link = linkAddresses('https://oo.example', 'tok')
+  const link = linkAddresses('https://oo.example', 'tok', () => ({ '1f0e': '/api/uploads/1f0e/l1nk/k3y' }))
 
   it('carries its address outside the app, its description and its caption', () => {
     const doc = image({ src: '/api/uploads/1f0e', alt: 'A jar', caption: 'Day *three*' })
     expect(toMarkdown(doc, member.outside)).toBe('![A jar](https://oo.example/api/uploads/1f0e/k3y)\n*Day \\*three\\**\n')
-    expect(toMarkdown(doc, link.outside)).toBe('![A jar](https://oo.example/api/shared/tok/uploads/1f0e)\n*Day \\*three\\**\n')
+    // A writer's copy carries the address made for their link, never the link's token.
+    expect(toMarkdown(doc, link.outside)).toBe('![A jar](https://oo.example/api/uploads/1f0e/l1nk/k3y)\n*Day \\*three\\**\n')
+    expect(toMarkdown(doc, link.outside)).not.toContain('tok')
     expect(toMarkdown(doc)).toBe('![A jar](/api/uploads/1f0e)\n*Day \\*three\\**\n')
   })
 
@@ -131,7 +133,7 @@ describe('an uploaded image in an export', () => {
 
 describe('where the page loads an uploaded image from', () => {
   it('is the stored path for a member, and through the link on a share link', () => {
-    const link = linkAddresses('https://oo.example', 'tok')
+    const link = linkAddresses('https://oo.example', 'tok', () => ({}))
     const doc = image({ src: '/api/uploads/1f0e', alt: 'A jar' })
     const shown = (addresses: ReturnType<typeof linkAddresses>) => {
       const editor = new Editor({ extensions: draftExtensions({ addresses: () => addresses }), content: doc })
@@ -147,5 +149,77 @@ describe('where the page loads an uploaded image from', () => {
     // What is saved is the same either way: the draft keeps the path, not the link.
     expect(onLink.getJSON()).toEqual(onMember.getJSON())
     expect(onLink.getHTML()).toContain('src="/api/uploads/1f0e"')
+  })
+})
+
+describe('a writer\'s copy', () => {
+  it('keeps the in-app address for an upload the link does not know, so no token leaves', () => {
+    const known: Record<string, string> = {}
+    const link = linkAddresses('https://oo.example', 'tok', () => known)
+    expect(link.outside('/api/uploads/9a9a')).toBe('/api/uploads/9a9a')
+    known['9a9a'] = '/api/uploads/9a9a/l1nk/new'
+    expect(link.outside('/api/uploads/9a9a')).toBe('https://oo.example/api/uploads/9a9a/l1nk/new')
+    expect(link.shown('/api/uploads/9a9a')).toBe('/api/shared/tok/uploads/9a9a')
+  })
+})
+
+const ID = '1f0e2d3c-4b5a-4968-8776-655443322110'
+const LINK = '0b0c7f4e-2b8e-4d5c-9b1a-6d7e8f901234'
+
+describe('an image pasted in', () => {
+  it('goes back to the upload\'s own address when it came from this install', () => {
+    const here = 'https://oo.example'
+    for (const carried of [
+      `/api/uploads/${ID}/k3y`,
+      `${here}/api/uploads/${ID}/k3y`,
+      `${here}/api/uploads/${ID}/${LINK}/k3y`,
+      `${here}/api/shared/tok/uploads/${ID}`,
+      `/api/shared/tok/uploads/${ID}?x=1`,
+      `${here}/api/uploads/${ID.toUpperCase()}`,
+    ]) expect(keptAddress(carried, here)).toBe(`/api/uploads/${ID}`)
+    // From anywhere else, or not an upload, it is kept as it is.
+    expect(keptAddress(`https://other.example/api/uploads/${ID}/k3y`, here)).toBe(`https://other.example/api/uploads/${ID}/k3y`)
+    expect(keptAddress('https://a.example/a.png', here)).toBe('https://a.example/a.png')
+    expect(keptAddress('/api/uploads/not-an-id/k3y', here)).toBe('/api/uploads/not-an-id/k3y')
+    expect(keptAddress('not a url:', here)).toBe('not a url:')
+  })
+
+  it('saves no key or link in the draft when a copy from this install is pasted', () => {
+    const editor = draft('<p>Start</p>')
+    const here = window.location.origin
+    editor.view.pasteHTML(
+      `<p>Copied</p><img src="${here}/api/uploads/${ID}/k3y" alt="A jar"><img src="${here}/api/shared/tok/uploads/${ID}"><img src="${here}/api/uploads/${ID}/${LINK}/k3y"><img src="https://a.example/a.png">`,
+      new Event('paste') as ClipboardEvent,
+    )
+    const srcs = images(editor).map((a) => a?.src)
+    expect(srcs).toEqual([`/api/uploads/${ID}`, `/api/uploads/${ID}`, `/api/uploads/${ID}`, 'https://a.example/a.png'])
+    expect(JSON.stringify(editor.getJSON())).not.toMatch(/k3y|tok|0b0c7f4e/)
+  })
+})
+
+describe('a copy made with the keyboard', () => {
+  const copied = (editor: Editor) => {
+    editor.commands.selectAll()
+    const put: Record<string, string> = {}
+    const event = new Event('copy', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { clearData: () => {}, setData: (type: string, value: string) => { put[type] = value }, getData: () => '' } })
+    editor.view.dom.dispatchEvent(event)
+    return put['text/html'] ?? ''
+  }
+  const editorWith = (addresses: () => ImageAddresses) => {
+    const editor = new Editor({ extensions: draftExtensions({ addresses }), content: image({ src: `/api/uploads/${ID}`, alt: 'A jar' }) })
+    open.push(editor)
+    return editor
+  }
+
+  it('carries what Copy draft carries, for a member and for a writer, and leaves the draft as it was', () => {
+    const member = editorWith(() => memberAddresses('https://oo.example', () => ({ [ID]: `/api/uploads/${ID}/k3y` })))
+    const writer = editorWith(() => linkAddresses('https://oo.example', 'tok', () => ({ [ID]: `/api/uploads/${ID}/${LINK}/l1k` })))
+    expect(copied(member)).toContain(`src="https://oo.example/api/uploads/${ID}/k3y"`)
+    const fromWriter = copied(writer)
+    expect(fromWriter).toContain(`src="https://oo.example/api/uploads/${ID}/${LINK}/l1k"`)
+    expect(fromWriter).not.toContain('tok')
+    expect(member.getHTML()).toContain(`src="/api/uploads/${ID}"`)
+    expect(writer.getHTML()).toContain(`src="/api/uploads/${ID}"`)
   })
 })

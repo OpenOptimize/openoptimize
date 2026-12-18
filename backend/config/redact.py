@@ -10,10 +10,12 @@ import logging
 import re
 
 _TOKEN = re.compile(r"(/(?:api/shared|api/access/invite|api/access/reset|s|invite|reset)/)[A-Za-z0-9_-]{16,}")
+# An image's address outside the app ends in its key, and a writer's copy in the link and its key (0041).
+_IMAGE_KEY = re.compile(r"(/api/uploads/[0-9A-Fa-f-]{36}/)[^\s\"?#]+")
 
 
 def redact(text: str) -> str:
-    return _TOKEN.sub(r"\1[redacted]", text)
+    return _IMAGE_KEY.sub(r"\1[redacted]", _TOKEN.sub(r"\1[redacted]", text))
 
 
 class RedactTokens(logging.Filter):

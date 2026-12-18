@@ -95,8 +95,10 @@ it shows wherever you paste the draft for as long as that install can be
 reached from there.
 
 That address stops working when the brief is deleted. A draft copied through a
-share link carries the link's own address instead, which stops working when the
-link is ended. Most publishing tools copy images in when you paste: let yours
+share link carries an address made for that link instead, which stops working
+when the link is ended. It does not contain the link itself, so a published
+page never gives readers a way into the draft. This holds for **Copy draft**,
+the downloads, and for selecting text and copying it. Most publishing tools copy images in when you paste: let yours
 do that, so a published page keeps its images. If yours does not, or your
 install is private, upload the image there as well.
 

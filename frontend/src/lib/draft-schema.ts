@@ -15,7 +15,11 @@ export const draftExtensions = (opts: { uploads?: () => Uploads | null; addresse
   Highlight,
   // By address or by upload. A pasted article keeps its images where they are: nothing is fetched from another site.
   // The draft keeps an upload's path; the page loads it from where this person may see it.
-  DraftImage.configure({ uploads: opts.uploads ?? (() => null), shown: () => opts.addresses?.().shown ?? ((src: string) => src) }),
+  DraftImage.configure({
+    uploads: opts.uploads ?? (() => null),
+    shown: () => opts.addresses?.().shown ?? ((src: string) => src),
+    outside: () => opts.addresses?.().outside ?? ((src: string) => src),
+  }),
   // Columns share the width evenly: a draft is text, not a layout.
   TableKit.configure({ table: { resizable: false } }),
 ]

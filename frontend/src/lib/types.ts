@@ -93,6 +93,8 @@ export type SharedBrief = {
   draft: DraftState
   writer_brief: WriterBrief
   max_upload_bytes: number
+  /** Each upload's address for a copy made through this link. */
+  images: Record<string, string>
 }
 
 /** API tokens and webhooks, managed by workspace owners. Secrets come back once, when made. */

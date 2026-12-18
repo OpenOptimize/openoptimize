@@ -5,13 +5,15 @@ import { mergeAttributes, type Editor } from '@tiptap/core'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { DOMSerializer, type Node as PMNode, type Schema } from '@tiptap/pm/model'
+import { keptAddress } from './image-address'
 import { ImageView } from '@/components/ImageView'
 
 /** How an editor sends a file to be kept, and what the install will take. Absent where nothing can be uploaded. */
 export type Uploads = { send: (file: File) => Promise<string>; maxBytes: number; onError: (message: string) => void }
 export type Align = 'left' | 'center' | 'right'
 export type ImageAttrs = { src: string | null; alt: string | null; title: string | null; caption: string | null; width: number | null; align: Align | null }
-type Options = ImageOptions & { uploads: () => Uploads | null; shown: () => (src: string) => string }
+type Options = ImageOptions & { uploads: () => Uploads | null; shown: () => (src: string) => string; outside: () => (src: string) => string }
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 const megabytes = (bytes: number) => `${Number((bytes / 1_000_000).toFixed(1))} MB`
@@ -86,6 +88,25 @@ function send(view: EditorView, uploads: Uploads, files: File[], pos: number): v
   }
 }
 
+/**
+ * What a copy puts on the clipboard: the draft as it is, but each upload at its address
+ * outside the app. The draft itself, and a drag inside it, keep the upload's own address.
+ */
+function copyingOutside(schema: Schema, outside: () => (src: string) => string): DOMSerializer {
+  const base = DOMSerializer.fromSchema(schema)
+  const image = base.nodes.image!
+  return new DOMSerializer(
+    {
+      ...base.nodes,
+      image: (node: PMNode) => {
+        const src = node.attrs.src as string | null
+        return image(src ? node.type.create({ ...node.attrs, src: outside()(src) }) : node)
+      },
+    },
+    base.marks,
+  )
+}
+
 const optionsOf = (editor: Editor) => editor.extensionManager.extensions.find((e) => e.name === 'image')?.options as Options | undefined
 
 /** What this editor can upload, or null where it cannot (a view-only link, a test). */
@@ -99,13 +120,14 @@ export function uploadImages(editor: Editor, files: File[]): void {
 
 export const DraftImage = Image.extend<Options>({
   addOptions() {
-    return { ...this.parent!(), uploads: () => null, shown: () => (src: string) => src }
+    return { ...this.parent!(), uploads: () => null, shown: () => (src: string) => src, outside: () => (src: string) => src }
   },
 
   addAttributes() {
     const none = () => ({})
     return {
-      src: { default: null, parseHTML: (el: HTMLElement) => imgOf(el)?.getAttribute('src') ?? null },
+      // A copy from this install goes back to the upload's own address, so no key or link is saved in a draft.
+      src: { default: null, parseHTML: (el: HTMLElement) => { const src = imgOf(el)?.getAttribute('src'); return src ? keptAddress(src) : null } },
       alt: { default: null, parseHTML: (el: HTMLElement) => imgOf(el)?.getAttribute('alt') || null },
       title: { default: null, parseHTML: (el: HTMLElement) => imgOf(el)?.getAttribute('title') || null },
       // A caption is carried with the image, not read as the draft's words: one on a ranking page is not read either.
@@ -151,6 +173,8 @@ export const DraftImage = Image.extend<Options>({
 
   addProseMirrorPlugins() {
     const uploads = () => this.options.uploads()
+    const outside = () => this.options.outside()
+    const copier = copyingOutside(this.editor.schema, outside)
     return [
       new Plugin<DecorationSet>({
         key: uploading,
@@ -172,6 +196,8 @@ export const DraftImage = Image.extend<Options>({
         },
         props: {
           decorations: (state) => uploading.getState(state),
+          // A copy made with the keyboard carries what Copy draft carries, so it loads wherever it is pasted.
+          clipboardSerializer: copier,
           handlePaste(view, event) {
             const files = imagesIn(event.clipboardData)
             const can = uploads()

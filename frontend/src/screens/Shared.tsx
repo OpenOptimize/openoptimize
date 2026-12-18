@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Logo } from '@/components/Shell'
 import { BuildState, Workbench } from '@/components/Workbench'
@@ -25,9 +25,21 @@ export function Shared() {
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/shared/${token}/writer-brief`, { doc, revision }), [token])
   const maxUpload = data?.max_upload_bytes
   // A link that can write can add images to this brief, and to no other.
-  const upload = useMemo(() => (maxUpload ? { send: async (file: File) => (await api.upload<{ url: string }>(`/shared/${token}/uploads`, file)).url, maxBytes: maxUpload } : undefined), [token, maxUpload])
-  // Images load through the link, and an export carries the same, so they stop when it is revoked.
-  const addresses = useMemo(() => linkAddresses(window.location.origin, token), [token])
+  // Each image's address for a copy made through this link: the brief's own, and any uploaded since it loaded.
+  const known = useRef<Record<string, string>>({})
+  const sent = useRef<Record<string, string>>({})
+  const images = data?.images
+  useEffect(() => { if (images) known.current = images }, [images])
+  const upload = useMemo(() => (maxUpload ? {
+    send: async (file: File) => {
+      const made = await api.upload<{ id: string; url: string; outside: string }>(`/shared/${token}/uploads`, file)
+      sent.current = { ...sent.current, [made.id]: made.outside }
+      return made.url
+    },
+    maxBytes: maxUpload,
+  } : undefined), [token, maxUpload])
+  // Images load through the link. A copy carries an address made for this link, with no token, so it stops when the link is revoked.
+  const addresses = useMemo(() => linkAddresses(window.location.origin, token, () => ({ ...known.current, ...sent.current })), [token])
 
   return (
     <div className="flex h-full flex-col text-[13.5px]">

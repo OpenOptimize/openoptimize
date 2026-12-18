@@ -258,6 +258,7 @@ class SharedOut(Schema):
     draft: DraftOut
     writer_brief: WriterBriefOut
     max_upload_bytes: int
+    images: dict[str, str]
 
 
 # --- helpers ----------------------------------------------------------------
@@ -871,6 +872,11 @@ def get_outside_upload(request: HttpRequest, upload_id: UUID, key: str):
     return uploads.serve(uploads.for_outside(upload_id, key))
 
 
+@api.get("/uploads/{upload_id}/{link_id}/{key}")
+def get_link_outside_upload(request: HttpRequest, upload_id: UUID, link_id: UUID, key: str):
+    return uploads.serve(uploads.for_link_outside(upload_id, link_id, key))
+
+
 # --- share links ------------------------------------------------------------
 
 
@@ -1004,6 +1010,8 @@ def get_shared(request: HttpRequest, token: str):
         "draft": brief.draft,
         "writer_brief": _writer_brief(brief),
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
+        # What a writer's copy carries: never the link's token, and only while the link is live.
+        "images": uploads.link_outside_addresses(link),
     }
 
 
@@ -1030,8 +1038,8 @@ def upload_shared_image(request: HttpRequest, token: str):
         raise HttpError(403, "This link is view only")
     brief = _linked_brief(link)
     upload = uploads.store(request, brief, hold=lambda: _lock(brief, link))
-    # What leaves through a link stops loading when the link is revoked.
-    return Status(201, uploads.out(upload, uploads.link_address(link.token, upload.id)))
+    # What leaves through a link stops loading when the link is revoked, and carries no token.
+    return Status(201, uploads.out(upload, uploads.link_outside_address(upload.id, link.id, upload.key)))
 
 
 @shared.get("/{token}/uploads/{upload_id}")

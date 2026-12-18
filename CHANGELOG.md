@@ -20,7 +20,11 @@ A brief keeps the builder version it was built with until you rebuild it.
   the app it needs a sign-in to its workspace. Through a share link it loads
   only while that link is active. Copies and exports carry a long address
   that works without signing in until the brief is deleted, so pasting into a
-  publishing tool still works. Images are no longer kept by shared caches:
+  publishing tool still works. A writer's copies carry an address made for
+  their link, which stops when the link is ended and never contains the link
+  itself. Copying with the keyboard now does the same as **Copy draft**, and
+  pasting a copy back into a draft keeps no key in it. Image keys are kept out
+  of the logs. Images are no longer kept by shared caches:
   they're sent as `private, max-age=300`. Deleting a brief now warns that
   published pages still linking to its images will break. See decision 0041.
 - Images loaded through a share link have their own request budget,
@@ -28,7 +32,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 **Upgrading:** image addresses copied out of 1.1.0 stop working wherever they
 were pasted, unless the reader is signed in. Copy or export the draft again to
-get addresses that work, or let your publishing tool copy the images in.
+get addresses that work, or let your publishing tool copy the images in. If a
+proxy or CDN sits in front of your install, purge its cache: it may still hold
+images under 1.1.0's year-long cache header. Browsers that already hold an image
+can keep showing it from their own cache.
 
 ### Writing
 

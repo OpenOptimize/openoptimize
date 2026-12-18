@@ -1,6 +1,6 @@
 # 0041: Image links end with their brief or share link
 
-**Status:** accepted (2026-12-18). Replaces the "served to anyone who has its
+**Status:** accepted (2026-12-18), revised 2026-12-19 after review. Replaces the "served to anyone who has its
 address" and "stores an upload by its path" parts of
 [decision 0023](0023-images-in-a-draft.md).
 
@@ -32,20 +32,46 @@ draft does not change and survives a change of domain.
 | `/api/uploads/<id>` | A member, with a session in the image's workspace | the brief is deleted, or the member is removed |
 | `/api/shared/<token>/uploads/<id>` | Anyone holding a live share link, for that link's own brief only | the link is revoked, or the brief is deleted |
 | `/api/uploads/<id>/<key>` | Anyone, with no session: what a member's copy or export carries | the brief is deleted |
+| `/api/uploads/<id>/<link id>/<link key>` | Anyone, with no session: what a writer's copy or export carries | the link is revoked, or the brief is deleted |
 
 - **Each image has its own key**, a random 192-bit value kept in the `Upload`
   row. It is not derived from the install's secret, so a restore from one
   database dump keeps every address working, as 0023 wanted. The key is
   compared in constant time, and a wrong key answers as a missing image does.
+  Only the key is read until it matches, so a wrong key never loads the
+  image's bytes.
+- **A writer's copy never carries the link's token.** A token in a published
+  page would give every reader the writer's access to the draft. Instead each
+  link gets its own key for each image: an HMAC-SHA256 of the link's id, keyed
+  with the image's own key. Only the server, which holds the image key, can
+  make one. The address names the link, and the server checks that the link
+  is live, belongs to the image's brief and workspace, and that the key
+  matches, before it counts the link's image budget and reads the image. So
+  revoking a link ends what its writer copied out, and nothing else. Giving
+  writers the member's key address was considered and not chosen: revoking
+  the link would not end it, against the per-link rule.
+- **A pasted copy goes back to the stored path.** An image pasted in from this
+  install, with a key, a writer's link key or a share-link address, is saved
+  as `/api/uploads/<id>`. A copy from one brief pasted into another therefore
+  carries no key or token that a later reader of the second brief could use.
+  Images from other sites are kept as they are.
+- **Every read checks the brief's workspace too.** An image whose row and
+  brief disagree on the workspace opens nowhere, as a share link whose rows
+  disagree opens nothing.
+- **Keys are kept out of logs.** The log redactor that hides share tokens also
+  hides everything after `/api/uploads/<id>/`, in the app's own lines and in
+  the web server's access log.
 - **The page loads an image from where its reader may see it.** The member's
   editor uses the stored path. On a share link the editor loads each upload
   through the link, so revoking the link stops the images too.
 - **What leaves the app carries an address that works without a session.**
-  Copy, Markdown, HTML and the Word link use the image's key address when a
-  member exports, and the link's own address when a writer exports through a
-  share link. A writer's copies therefore stop loading when the link is
-  revoked; a member's last until the brief is deleted. The brief's response
-  lists the key address of each of its images, for members only.
+  Copy, Markdown, HTML, the Word link and a copy made with the keyboard use
+  the image's key address when a member exports, and the link's key address
+  when a writer exports through a share link. A writer's copies therefore stop
+  loading when the link is revoked; a member's last until the brief is
+  deleted. The brief's response lists the key address of each of its images
+  for members, and the shared brief's response lists the link's key addresses
+  for that link.
 - **Images stop on delete, with a warning.** Deleting a brief deletes its
   images, and the delete confirmation says published pages that still link
   to them will break. The guide tells people to let their publishing tool copy
@@ -62,6 +88,13 @@ draft does not change and survives a change of domain.
   budgets from decision 0031, 0 turns it off.
 
 ## Consequences
+
+- Images cached by a proxy or CDN under 1.1.0's year-long `public, immutable`
+  header can still be served by that cache after this change, even once the
+  brief is deleted, because the new header only reaches the cache on its next
+  request to the install. Purge such a cache when upgrading. A browser that
+  already holds an image under the old header can keep showing it from its own
+  cache; nothing on the server can end that.
 
 - Addresses copied out of 1.1.0 (`/api/uploads/<id>` with no key) stop
   loading wherever they were pasted, unless the person opening them is signed

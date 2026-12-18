@@ -107,9 +107,9 @@ describe('SEO title and meta description in exports', () => {
   })
 
   it('make a whole HTML page with the title and description tags, escaped', () => {
-    const html = toHtml('<p>Body <img src="/api/uploads/a.png"></p>', { title: 'Tom & Jerry <3', description: 'Say "hi"' }, linkAddresses('https://oo.example', 'tok').outside)
+    const html = toHtml('<p>Body <img src="/api/uploads/a.png"></p>', { title: 'Tom & Jerry <3', description: 'Say "hi"' }, linkAddresses('https://oo.example', 'tok', () => ({ 'a.png': '/api/uploads/a.png/l1nk/k3y' })).outside)
     expect(html).toBe(
-      '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>Tom &amp; Jerry &lt;3</title>\n<meta name="description" content="Say &quot;hi&quot;">\n</head>\n<body>\n<p>Body <img src="https://oo.example/api/shared/tok/uploads/a.png"></p>\n</body>\n</html>\n',
+      '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>Tom &amp; Jerry &lt;3</title>\n<meta name="description" content="Say &quot;hi&quot;">\n</head>\n<body>\n<p>Body <img src="https://oo.example/api/uploads/a.png/l1nk/k3y"></p>\n</body>\n</html>\n',
     )
     expect(toHtml('<p>x</p>', { title: '', description: '' })).not.toContain('<title>')
   })

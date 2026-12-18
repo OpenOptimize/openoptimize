@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
 import pytest
@@ -6,6 +7,7 @@ from django.test import Client
 from PIL import ExifTags, Image, PngImagePlugin
 
 from accounts.models import Membership, Organisation, User, Workspace
+from briefs import limits
 from briefs.models import Brief, Draft, ShareLink, Upload
 
 from .helpers import send
@@ -199,9 +201,14 @@ def test_a_share_link_that_can_write_uploads_to_its_brief_only(owner, brief_id):
     assert made.status_code == 201
     upload = Upload.objects.get()
     assert str(upload.brief_id) == brief_id and upload.created_by is None
-    assert made.json()["outside"] == f"/api/shared/{link['token']}/uploads/{upload.id}"
-    assert writer.get(made.json()["outside"]).content == PNG
-    assert writer.get(f"/api/shared/{link['token']}").json()["max_upload_bytes"] > 0
+    # A writer's copy carries no token: a key made for this link alone.
+    outside = made.json()["outside"]
+    assert link["token"] not in outside
+    assert outside.startswith(f"/api/uploads/{upload.id}/{link['id']}/")
+    assert Client().get(outside).content == PNG
+    shared = writer.get(f"/api/shared/{link['token']}").json()
+    assert shared["max_upload_bytes"] > 0
+    assert shared["images"] == {str(upload.id): outside}
 
     assert put(writer, f"/api/shared/{view['token']}/uploads").status_code == 403
     assert put(writer, "/api/shared/not-a-token/uploads").status_code == 404
@@ -253,7 +260,9 @@ def test_a_wrong_or_missing_key_finds_nothing(owner, brief_id):
     made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
     key = made["outside"].rsplit("/", 1)[1]
     assert len(key) >= 32
-    assert Client().get(f"{made['url']}/{key[:-1]}x").status_code == 404
+    # A last character that always differs from the real one.
+    wrong = key[:-1] + ("y" if key[-1] == "x" else "x")
+    assert Client().get(f"{made['url']}/{wrong}").status_code == 404
     assert Client().get(f"{made['url']}/").status_code == 404
     other = put(owner, f"/api/briefs/{brief_id}/uploads", image_bytes("GIF")).json()
     # One image's key opens no other image.
@@ -263,10 +272,12 @@ def test_a_wrong_or_missing_key_finds_nothing(owner, brief_id):
 def test_an_image_stops_loading_everywhere_when_its_brief_is_deleted(owner, brief_id):
     token = shared_link(owner, brief_id)
     made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    writers_copy = Client().get(f"/api/shared/{token}").json()["images"][made["id"]]
     assert send(owner, "delete", f"/api/briefs/{brief_id}").status_code == 204
 
     assert owner.get(made["url"]).status_code == 404
     assert Client().get(made["outside"]).status_code == 404
+    assert Client().get(writers_copy).status_code == 404
     assert Client().get(f"/api/shared/{token}/uploads/{made['id']}").status_code == 404
 
 
@@ -276,17 +287,22 @@ def test_revoking_a_link_ends_its_images_and_no_others(owner, brief_id):
     writer = Client(enforce_csrf_checks=True)
     sent = put(writer, f"/api/shared/{kim}/uploads").json()
     through_kim = f"/api/shared/{kim}/uploads/{sent['id']}"
-    assert sent["outside"] == through_kim
+    copied = sent["outside"]
     assert writer.get(through_kim).content == PNG
+    assert Client().get(copied).content == PNG
+    lees_copy = Client().get(f"/api/shared/{lee}").json()["images"][sent["id"]]
+    assert lees_copy != copied
 
     link_id = ShareLink.objects.get(token=kim).id
     assert send(owner, "delete", f"/api/links/{link_id}").status_code == 204
 
     # The writer's link and every address it gave out stop working.
     assert writer.get(through_kim).status_code == 404
+    assert Client().get(copied).status_code == 404
     # The brief is still there: its members, its other links and its copies outside keep working.
     assert owner.get(sent["url"]).content == PNG
     assert Client().get(f"/api/shared/{lee}/uploads/{sent['id']}").content == PNG
+    assert Client().get(lees_copy).content == PNG
     assert Client().get(owner.get(f"/api/briefs/{brief_id}").json()["images"][sent["id"]]).content == PNG
 
 
@@ -335,11 +351,77 @@ def test_no_shared_cache_may_keep_an_image(owner, brief_id):
         assert int(cache.split("max-age=")[1]) <= 300
 
 
-def test_loading_images_through_a_link_has_its_own_budget(owner, brief_id, settings):
-    settings.SHARED_LIMITS = {**settings.SHARED_LIMITS, "read": 1, "image": 2}
+def test_loading_images_through_a_link_has_its_own_budget(owner, brief_id, settings, monkeypatch):
+    settings.SHARED_LIMITS = {**settings.SHARED_LIMITS, "read": 1, "image": 3}
+    settings.SHARED_LIMIT_WINDOW_SECONDS = 60
+    # Every request in one window, whatever the wall clock says.
+    now = datetime(2026, 12, 19, 10, 0, 30, tzinfo=UTC)
+    monkeypatch.setattr(limits.timezone, "now", lambda: now)
     token = shared_link(owner, brief_id)
     made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
     writer = Client()
-    assert writer.get(f"/api/shared/{token}").status_code == 200
+    shared = writer.get(f"/api/shared/{token}")
+    assert shared.status_code == 200
     address = f"/api/shared/{token}/uploads/{made['id']}"
-    assert [writer.get(address).status_code for _ in range(3)] == [200, 200, 429]
+    copied = shared.json()["images"][made["id"]]
+    # In the page and in a writer's copy, the link's one image budget.
+    assert [writer.get(address).status_code for _ in range(2)] == [200, 200]
+    assert [Client().get(copied).status_code for _ in range(2)] == [200, 429]
+    # A new window starts a new count.
+    now = now + timedelta(seconds=60)
+    assert writer.get(address).status_code == 200
+
+
+def test_a_writers_copy_opens_only_with_its_own_link_and_image(owner, brief_id):
+    kim = Client().get(f"/api/shared/{shared_link(owner, brief_id)}")
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    other = put(owner, f"/api/briefs/{brief_id}/uploads", image_bytes("GIF")).json()
+    token = shared_link(owner, brief_id)
+    copied = Client().get(f"/api/shared/{token}").json()["images"][made["id"]]
+    _, link_id, key = copied.rsplit("/", 2)
+    assert kim.status_code == 200 and token not in copied
+    assert Client().get(copied).content == PNG
+    # The key is made for one link and one image: another link, image or a changed key opens nothing.
+    another_link = ShareLink.objects.exclude(id=link_id).get().id
+    assert Client().get(f"/api/uploads/{made['id']}/{another_link}/{key}").status_code == 404
+    assert Client().get(f"/api/uploads/{other['id']}/{link_id}/{key}").status_code == 404
+    wrong = key[:-1] + ("y" if key[-1] == "x" else "x")
+    assert Client().get(f"/api/uploads/{made['id']}/{link_id}/{wrong}").status_code == 404
+    # A link to another brief opens none of this brief's images, even with a key made for it.
+    elsewhere = send(owner, "post", "/api/briefs", {"keyword": "rye bread"}).json()["id"]
+    shared_link(owner, elsewhere)
+    far = ShareLink.objects.get(brief_id=elsewhere)
+    from briefs.uploads import link_key
+
+    forged = link_key(Upload.objects.get(id=made["id"]).key, far.id)
+    assert Client().get(f"/api/uploads/{made['id']}/{far.id}/{forged}").status_code == 404
+
+
+def test_an_image_whose_brief_moved_workspace_opens_nowhere(owner, brief_id):
+    token = shared_link(owner, brief_id)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    copied = Client().get(f"/api/shared/{token}").json()["images"][made["id"]]
+    elsewhere = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
+    # Rows that disagree: the brief moved, its image and link did not.
+    Brief.objects.filter(id=brief_id).update(workspace=elsewhere)
+    assert owner.get(made["url"]).status_code == 404
+    assert Client().get(made["outside"]).status_code == 404
+    assert Client().get(copied).status_code == 404
+    assert Client().get(f"/api/shared/{token}/uploads/{made['id']}").status_code == 404
+
+
+def test_a_wrong_key_never_reads_the_image(owner, brief_id):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    token = shared_link(owner, brief_id)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    link_id = ShareLink.objects.get(token=token).id
+    data_column = f'"{Upload._meta.db_table}"."data"'
+    for address in (f"{made['url']}/{'x' * 32}", f"{made['url']}/{link_id}/{'x' * 43}"):
+        with CaptureQueriesContext(connection) as seen:
+            assert Client().get(address).status_code == 404
+        assert not any(data_column in query["sql"] for query in seen.captured_queries)
+    with CaptureQueriesContext(connection) as seen:
+        assert Client().get(made["outside"]).status_code == 200
+    assert any(data_column in query["sql"] for query in seen.captured_queries)
