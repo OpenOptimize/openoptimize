@@ -409,7 +409,9 @@ async def _cached_import(
     url: str, usable: Callable[[str, str], bool], deadline: float, checked: set[str]
 ) -> Fetched | None:
     """A cached page good enough to import, checked within the import's direct deadline.
-    Adds each address it found safe to `checked`, so none is looked up twice."""
+    Adds each address it found safe to `checked`, so none is looked up twice. A
+    page whose destination is no longer public is skipped, not fatal: the page
+    itself may have recovered, and its payment is still on record."""
     key = cache_key(url)
     # Each with whether it still has to be held to the import's size cap: only
     # the import's own direct reads were read under it.
@@ -426,10 +428,15 @@ async def _cached_import(
     for html, via, final_url, capped in candidates:
         try:
             async with asyncio.timeout_at(deadline):
-                for address in (url, final_url):
-                    if address not in checked:
-                        await _resolve(address, True)
-                        checked.add(address)
+                if url not in checked:
+                    await _resolve(url, True)
+                    checked.add(url)
+                if final_url not in checked:
+                    try:
+                        await _resolve(final_url, True)
+                    except Blocked:
+                        continue
+                    checked.add(final_url)
         except Blocked as e:
             return Fetched(url, None, "none", str(e), cached=True)
         except TimeoutError:
@@ -491,8 +498,13 @@ async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bo
                     if paid is None:
                         paid = await _firecrawl(url, deadline=budget.when())
                     candidate, destination = paid
-                    if for_import and destination not in checked:
-                        await _resolve(destination, True)
+                    if for_import:
+                        # A page paid for earlier is only returned once its own address
+                        # has passed the public-address check in this request.
+                        for address in (destination,) if bought else (url, destination):
+                            if address not in checked:
+                                await _resolve(address, True)
+                                checked.add(address)
                     if (not for_import or len(candidate.encode("utf-8")) <= MAX_BYTES) and usable(
                         candidate, destination
                     ):

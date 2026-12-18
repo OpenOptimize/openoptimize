@@ -156,6 +156,9 @@ class Job(WorkspaceOwned):
     run_after = models.DateTimeField(auto_now_add=True)
     locked = models.DateTimeField(null=True, blank=True)
     error = models.CharField(max_length=500, blank=True)
+    # What a job the person is waiting on is doing now, and what it made. Imports use these.
+    progress = models.CharField(max_length=200, blank=True)
+    result = models.JSONField(null=True, blank=True)
     created = models.DateTimeField(auto_now_add=True)
     finished = models.DateTimeField(null=True, blank=True)
 

@@ -11,9 +11,10 @@ recreate nested lists, links or tables.
 ## Decision
 
 - Import is available on a ready brief with an empty draft. To keep
-  another draft, duplicate its brief. The import endpoint returns the
-  extracted HTML. Tiptap reads it with the editor's existing schema, and the
-  usual revision-checked save runs the scorer and stores the draft.
+  another draft, duplicate its brief. The import runs as a background job
+  (decision 0037) that gives back the extracted HTML. Tiptap reads it with
+  the editor's existing schema, and the usual revision-checked save runs the
+  scorer and stores the draft.
 - Use the on-disk cache and Trafilatura's rich main-content extraction,
   keeping repeated passages as part of the draft. Imports reuse readable
   HTML already in the brief builder's cache. A page the builder paid the
@@ -21,7 +22,11 @@ recreate nested lists, links or tables.
   can use it without paying again. Once that payment is more than 24 hours
   old, an import reads the page directly first and falls back to the kept
   page only if that read fails: a site down for maintenance recovers, and
-  where its notice pointed may no longer exist. The separate import cache keeps
+  where its notice pointed may no longer exist. A kept page is only
+  returned once the page's own address has passed the public-address check
+  in the same import; if that check fails or runs out of time, the import
+  fails. A cached page whose destination is no longer public is skipped and
+  the page is read again, its payment still on record. The separate import cache keeps
   successful direct reads for 24 hours. Each import cache write removes
   expired entries and abandoned temporary files older than 24 hours; each
   builder cache write removes abandoned temporary files of that age.
