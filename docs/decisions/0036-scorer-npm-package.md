@@ -22,8 +22,16 @@ image and the dev server fail or score with stale code.
 - The backend and the Docker image keep running `src/cli.ts` with Node.
 - The scorer's `typecheck` script also runs the package build, so CI proves
   the published build compiles.
-- A `scorer-v<version>` tag publishes. The workflow fails if the tag does not
-  match `package.json`, and a test ties `package.json` to `SCORER_VERSION`.
+- A `scorer-v<version>` tag stages a release; it goes live only when a
+  maintainer approves it with their own second factor. The workflow fails if
+  the tag does not match `package.json`, and a test ties `package.json` to
+  `SCORER_VERSION`.
+- The workflow signs in to npm with trusted publishing. The package's trusted
+  publisher on npmjs.com allows `npm stage publish` only, with direct
+  `npm publish` left off, so a compromised workflow run cannot put a version
+  live by itself.
+- Only the job that stages the tarball can request an npm sign-in. Installing,
+  testing and packing run in an earlier job without that permission.
 
 ## Consequences
 
