@@ -85,6 +85,32 @@ describe('the tools', () => {
     expect(r.structuredContent).toMatchObject({ status: 'ready', terms: [{ term: 'slicker brush', min: 2, max: 5 }, { term: 'shampoo' }] })
   })
 
+  it('marks custom weights on scores and returns the weights used', async () => {
+    const custom = { coverage: 1, usage: 0, structure: 0 }
+    const standard = { coverage: 0.65, usage: 0.1, structure: 0.25 }
+    const { call } = await connect([
+      { body: { items: [{ ...summary, weights: custom }, { ...summary, id: 'b2', weights: standard }], total: 2, page: 1, page_size: 20 } },
+      { body: { ...brief, weights: custom } },
+      { body: { ...brief, weights: custom } },
+      { body: { ...brief, weights: standard } },
+    ])
+    const listed = text(await call('list_briefs', {}))
+    expect(listed).toContain('[b1]: ready, AU/en/desktop, score 42 (custom weights: coverage 100%, usage 0%, structure 0%)')
+    expect(listed).toMatch(/\[b2\]: ready, AU\/en\/desktop, score 42$/m)
+
+    const got = await call('get_brief', { id: 'b1' })
+    expect(text(got)).toContain('Draft score: 42/100. Custom weights (coverage 100%, usage 0%, structure 0%).')
+    expect(got.structuredContent).toMatchObject({ score: 42, weights: custom })
+
+    const waited = await call('wait_for_brief', { id: 'b1' })
+    expect(waited.structuredContent).toMatchObject({ score: 42, weights: custom })
+
+    const plain = await call('get_brief', { id: 'b1' })
+    expect(text(plain)).toContain('Draft score: 42/100')
+    expect(text(plain)).not.toContain('Custom weights')
+    expect(plain.structuredContent).toMatchObject({ weights: standard })
+  })
+
   it('create_brief posts the keyword and options', async () => {
     const { calls, call } = await connect([{ status: 201, body: { ...brief, status: 'queued', terms: [] } }])
     const r = await call('create_brief', { keyword: 'dog grooming', country: 'US', also: ['dog wash'], choose_pages: true })

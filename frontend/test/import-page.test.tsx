@@ -18,7 +18,7 @@ it('imports a page into a new draft, saves its structure and opens it in the edi
   const updated = brief.fetchedAt
   const sample: BriefFull = {
     id: 'sample', keyword: brief.keyword, title: '', country: 'AU', language: 'en', device: 'desktop',
-    status: 'ready', progress: '', error: '', target: 70, score: null, words: 0, shared_with: null,
+    status: 'ready', progress: '', error: '', target: 70, score: null, words: 0, started: false, shared_with: null,
     created: updated, updated, data: brief, also: [], found: [], pages: [], terms_added: [], max_upload_bytes: 0,
     draft: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, seo_title: '', description: 'Starter care', revision: 0, score: null, words: 0, scorer: '', updated },
     writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 },

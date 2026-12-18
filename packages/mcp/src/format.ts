@@ -2,7 +2,7 @@
 // The brief's raw `data` is left out on purpose; it is large and the agent
 // needs the targets, not the evidence behind them.
 
-import type { Brief, BriefList, BriefSummary, ScoreOut } from './api.ts'
+import type { Brief, BriefList, BriefSummary, ScoreOut, Weights } from './api.ts'
 
 const TIERS = ['essential', 'important', 'nice', 'longtail']
 
@@ -12,8 +12,14 @@ const range = (min: number, max: number) => (min === max ? `${min}` : `${min}–
 
 const percent = (part: number) => `${Math.round(part * 100)}%`
 
+const isCustom = (w: Weights | null | undefined): w is Weights =>
+  !!w && (Math.round(w.coverage * 100) !== 65 || Math.round(w.usage * 100) !== 10 || Math.round(w.structure * 100) !== 25)
+
+const split = (w: Weights) => `coverage ${percent(w.coverage)}, usage ${percent(w.usage)}, structure ${percent(w.structure)}`
+
 export function briefLine(b: BriefSummary): string {
-  const score = b.score === null ? '' : `, score ${b.score}`
+  const custom = isCustom(b.weights) ? ` (custom weights: ${split(b.weights)})` : ''
+  const score = b.score === null ? '' : `, score ${b.score}${custom}`
   const note = b.status === 'failed' && b.error ? ` (${b.error})` : ''
   return `- ${b.keyword} [${b.id}]: ${b.status}${note}, ${market(b)}${score}`
 }
@@ -35,6 +41,8 @@ export type BriefDigest = {
   language: string
   device: string
   score: number | null
+  // The split the brief scores with, so an agent can tell a custom one from 65/10/25.
+  weights: Weights | null
   also: string[]
   pages: string[]
   found: { url: string; title: string }[]
@@ -55,6 +63,7 @@ export function digestBrief(b: Brief): BriefDigest {
     language: b.language,
     device: b.device,
     score: b.score,
+    weights: b.weights ?? null,
     also: b.also ?? [],
     pages: b.pages ?? [],
     found: (b.found ?? []).map((f) => ({ url: f.url, title: typeof f.title === 'string' ? f.title : '' })),
@@ -67,6 +76,8 @@ export function digestBrief(b: Brief): BriefDigest {
 export function formatBrief(d: BriefDigest): string {
   const out = [`Brief ${d.id}: "${d.keyword}" (${d.country}/${d.language}/${d.device})`, `Status: ${d.status}${d.progress && d.status !== 'ready' ? ` (${d.progress})` : ''}`]
   if (d.error) out.push(`Error: ${d.error}`)
+  if (d.score !== null) out.push(`Draft score: ${d.score}/100${isCustom(d.weights) ? `. Custom weights (${split(d.weights)}).` : ''}`)
+  else if (isCustom(d.weights)) out.push(`Custom weights (${split(d.weights)}).`)
   if (d.also.length) out.push(`Also covers: ${d.also.join(', ')}`)
 
   if (d.status === 'choosing') {
@@ -94,13 +105,7 @@ export function formatBrief(d: BriefDigest): string {
 }
 
 export function formatScore(s: ScoreOut): string {
-  const weightsNote =
-    s.weights &&
-    (Math.round(s.weights.coverage * 100) !== 65 ||
-      Math.round(s.weights.usage * 100) !== 10 ||
-      Math.round(s.weights.structure * 100) !== 25)
-      ? ` Custom weights (coverage ${Math.round(s.weights.coverage * 100)}%, usage ${Math.round(s.weights.usage * 100)}%, structure ${Math.round(s.weights.structure * 100)}%).`
-      : ''
+  const weightsNote = isCustom(s.weights) ? ` Custom weights (${split(s.weights)}).` : ''
   const out = [
     `Score ${s.score}/100 (coverage ${percent(s.coverage)}, usage ${percent(s.usage)}, structure ${percent(s.structure)}).${weightsNote} ${s.words} words. Scorer ${s.scorer}.`,
   ]

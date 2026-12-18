@@ -26,7 +26,7 @@ from pydantic import Field
 
 from accounts import api as people_api
 from accounts import throttle
-from accounts.models import User, Workspace, workspace_for
+from accounts.models import User, Workspace, hold_workspace, workspace_for
 from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, scorer
 from engine.build import UNRESOLVED, leave_out
@@ -125,6 +125,7 @@ class BriefRow(Schema):
     score: int | None
     weights: WeightsOut | None
     words: int
+    started: bool
     shared_with: str | None
     created: datetime
     updated: datetime
@@ -270,8 +271,15 @@ def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
     return _workspace_brief(_workspace(request), brief_id)
 
 
-def _workspace_brief(workspace: Workspace, brief_id: UUID) -> Brief:
-    brief = Brief.objects.in_workspace(workspace).select_related("draft").filter(id=brief_id).first()
+def _workspace_brief(workspace: Workspace, brief_id: UUID, lock: bool = False) -> Brief:
+    """The brief, or 404. With `lock`, its row is held for the caller's transaction, so a
+    delete either finished first (404) or waits until the change is written."""
+    if lock:
+        # The brief alone: a draft joined into a locking query can come from before the wait.
+        # Read after the lock, the draft is the one that goes with the brief now held.
+        brief = Brief.objects.in_workspace(workspace).select_for_update().filter(id=brief_id).first()
+    else:
+        brief = Brief.objects.in_workspace(workspace).select_related("draft").filter(id=brief_id).first()
     if brief is None:
         raise HttpError(404, "Brief not found")
     return brief
@@ -321,6 +329,7 @@ def _row(brief: Brief) -> dict:
         "score": draft.score,
         "weights": _weights_of(brief),
         "words": draft.words,
+        "started": draft.revision > 0,
         "shared_with": _shared_with(brief),
         "created": brief.created,
         "updated": max(brief.updated, draft.updated),
@@ -386,13 +395,16 @@ def _check_doc(doc: dict, what: str) -> None:
 def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> dict:
     """Store the draft and score it here, with the same scorer the browser runs.
 
-    A save through a share link holds the link for the whole write (see `_hold`).
+    A save through a share link holds the link for the whole write (see `_lock`).
     """
     _check_doc(payload.doc, "draft")
     with transaction.atomic():
-        if link is not None:
-            _hold(link)
-        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().get(brief=brief)
+        # The brief as it is now, locked before the draft (the order a rebuild takes), so the
+        # score is never made against a brief a rebuild has since replaced.
+        brief = _lock(brief, link)
+        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
+        if draft is None:
+            raise HttpError(404, "Brief not found")
         if payload.revision != draft.revision:
             raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
         draft.doc = payload.doc
@@ -401,43 +413,45 @@ def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -
         if payload.description is not None:
             draft.description = payload.description
         draft.revision += 1
-        if brief.status == Brief.Status.READY and brief.data:
+        # While a rebuild runs, the brief keeps the data it had, and that is what is shown and
+        # kept if the rebuild fails. Scoring against it keeps the score with this revision; a
+        # rebuild that succeeds rescores under the same locks.
+        if brief.data:
             try:
                 result = scorer.score_doc(brief.data, payload.doc, draft.seo_title, draft.description)
             except scorer.ScorerError:
-                # Keep the words. The score stays as it was and is refreshed on the next save.
-                pass
+                # The old score and count belong to the old revision. No score is better than
+                # one that does not match (docs/decisions/0038); the next save scores it again.
+                draft.score, draft.words, draft.scorer = None, 0, ""
             else:
                 draft.score = result["score"]
                 draft.words = result["words"]
                 draft.scorer = result["scorer"]
         draft.save()
-    return {
-        "revision": draft.revision,
-        "score": draft.score,
-        "weights": _weights_of(brief),
-        "words": draft.words,
-        "scorer": draft.scorer,
-        "updated": draft.updated,
-    }
+        return {
+            "revision": draft.revision,
+            "score": draft.score,
+            "weights": _weights_of(brief),
+            "words": draft.words,
+            "scorer": draft.scorer,
+            "updated": draft.updated,
+        }
 
 
 def _save_writer_brief(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> dict:
     """Store the writer's brief. It is instructions, not content: it is never scored.
 
-    A save through a share link holds the link for the whole write (see `_hold`).
+    A save through a share link holds the link for the whole write (see `_lock`).
     """
     _check_doc(payload.doc, "writer's brief")
     with transaction.atomic():
-        if link is not None:
-            _hold(link)
-        locked = Brief.objects.in_workspace(brief.workspace).select_for_update().get(id=brief.id)
+        locked = _lock(brief, link)
         if payload.revision != locked.writer_brief_revision:
             raise HttpError(409, "The writer's brief was changed somewhere else. Reload to get the latest.")
         locked.writer_brief = payload.doc
         locked.writer_brief_revision += 1
         locked.save(update_fields=["writer_brief", "writer_brief_revision", "updated"])
-    return {"revision": locked.writer_brief_revision}
+        return {"revision": locked.writer_brief_revision}
 
 
 # --- session ----------------------------------------------------------------
@@ -625,16 +639,18 @@ def get_brief(request: HttpRequest, brief_id: UUID):
 
 @private.patch("/briefs/{brief_id}", response=BriefOut)
 def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
-    brief = _brief(request, brief_id)
-    fields = ["updated"]
-    if payload.target is not None:
-        brief.target = payload.target
-        fields.append("target")
-    if payload.title is not None:
-        brief.title = " ".join(payload.title.split())
-        fields.append("title")
-    brief.save(update_fields=fields)
-    return _full(brief)
+    with transaction.atomic():
+        brief = _workspace_brief(_workspace(request), brief_id, lock=True)
+        fields = ["updated"]
+        if payload.target is not None:
+            brief.target = payload.target
+            fields.append("target")
+        if payload.title is not None:
+            brief.title = " ".join(payload.title.split())
+            fields.append("title")
+        brief.save(update_fields=fields)
+        # Answered under the lock, so the draft read with it is the one that goes with this brief.
+        return _full(brief)
 
 
 @private.post("/briefs/{brief_id}/duplicate", response={201: BriefOut})
@@ -670,7 +686,24 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
 
 @private.delete("/briefs/{brief_id}", response={204: None})
 def delete_brief(request: HttpRequest, brief_id: UUID):
-    _brief(request, brief_id).delete()
+    brief = _brief(request, brief_id)
+    with transaction.atomic():
+        # Django's cascade deletes the draft and links before the brief, the reverse of the
+        # order every write takes (brief, link, draft). Taking the locks in that order first means
+        # a delete waits for a save or rebuild instead of deadlocking with it. The brief comes
+        # first: once it is locked no new link can be added, so the links read next are all of them.
+        locked = Brief.objects.in_workspace(brief.workspace).select_for_update().filter(id=brief.id).first()
+        if locked is None:
+            return Status(204, None)
+        list(
+            ShareLink.objects.in_workspace(brief.workspace)
+            .select_for_update()
+            .filter(brief=locked)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=locked).first()
+        locked.delete()
     return Status(204, None)
 
 
@@ -684,7 +717,7 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
     workspace = _workspace(request)
     with transaction.atomic():
         _lock_build_queue(workspace)
-        brief = _workspace_brief(workspace, brief_id)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
         if brief.status != Brief.Status.READY or not brief.data:
             raise HttpError(409, "This brief is not ready for its terms to be changed")
         if any(len(t) > MAX_TERM_LENGTH for t in [*payload.off, *payload.added]):
@@ -701,8 +734,12 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
             return _full(brief)
         brief.data = leave_out(brief.data, off)
         brief.save(update_fields=["data", "terms_off", "error", "updated"])
-    jobs.rescore(brief)
-    return _full(brief)
+        # Still inside the transaction, holding the build queue and the brief, so no rebuild can
+        # publish between the score and this answer.
+        jobs.rescore(brief)
+        # `rescore` stores the score on its own copy of the draft; answer with that one.
+        brief.draft.refresh_from_db()
+        return _full(brief)
 
 
 @private.post("/briefs/{brief_id}/retry", response=BriefOut)
@@ -710,14 +747,14 @@ def retry_brief(request: HttpRequest, brief_id: UUID):
     workspace = _workspace(request)
     with transaction.atomic():
         _lock_build_queue(workspace)
-        brief = _workspace_brief(workspace, brief_id)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
         if brief.status != Brief.Status.FAILED:
             raise HttpError(409, "Only a brief that failed can be tried again")
         _room_to_build(workspace)
         brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
         brief.save(update_fields=["status", "error", "progress", "updated"])
         jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
-    return _full(brief)
+        return _full(brief)
 
 
 @private.post("/briefs/{brief_id}/pages", response=BriefOut)
@@ -730,9 +767,9 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
     workspace = _workspace(request)
     with transaction.atomic():
         _lock_build_queue(workspace)
-        brief = _workspace_brief(workspace, brief_id)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
         _queue_selected_pages(brief, payload.urls)
-    return _full(brief)
+        return _full(brief)
 
 
 def _queue_selected_pages(brief: Brief, selected_urls: list[str]) -> None:
@@ -814,7 +851,9 @@ def save_writer_brief(request: HttpRequest, brief_id: UUID, payload: DraftIn):
 
 @private.post("/briefs/{brief_id}/uploads", response={201: UploadOut})
 def upload_image(request: HttpRequest, brief_id: UUID):
-    return Status(201, uploads.out(uploads.store(request, _brief(request, brief_id), request.user)))
+    brief = _brief(request, brief_id)
+    # The brief before the quota lock, the order a shared upload takes.
+    return Status(201, uploads.out(uploads.store(request, brief, request.user, hold=lambda: _lock(brief))))
 
 
 @api.get("/uploads/{upload_id}")
@@ -835,16 +874,23 @@ def list_links(request: HttpRequest, brief_id: UUID):
 @private.post("/briefs/{brief_id}/links", response={201: LinkOut})
 def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
     brief = _brief(request, brief_id)
-    link = ShareLink.objects.create(
-        workspace=brief.workspace,
-        brief=brief,
-        label=payload.label.strip(),
-        can_edit=payload.can_edit,
-        # Changing the instructions is a step past writing the draft, never instead of it.
-        can_edit_brief=payload.can_edit and payload.can_edit_brief,
-        created_by=request.user,
-    )
-    return Status(201, _link_out(link))
+    with transaction.atomic():
+        # The workspace first (decision 0040, rule 1): the new link's row key-shares it, and
+        # taking that after the brief could deadlock a workspace delete.
+        if not hold_workspace(brief.workspace_id):
+            raise HttpError(404, "Brief not found")
+        # A brief being deleted is locked; wait for it and answer 404 rather than fail the insert.
+        brief = _lock(brief)
+        link = ShareLink.objects.create(
+            workspace=brief.workspace,
+            brief=brief,
+            label=payload.label.strip(),
+            can_edit=payload.can_edit,
+            # Changing the instructions is a step past writing the draft, never instead of it.
+            can_edit_brief=payload.can_edit and payload.can_edit_brief,
+            created_by=request.user,
+        )
+        return Status(201, _link_out(link))
 
 
 @private.get("/links", response=list[LinkOut])
@@ -865,12 +911,26 @@ def revoke_link(request: HttpRequest, link_id: UUID):
     return Status(204, None)
 
 
+def _lock(brief: Brief, link: ShareLink | None = None) -> Brief:
+    """Lock the brief, then the link a write came through, inside the write's transaction.
+
+    Every write that holds more than one of these rows takes them in one order: brief, link,
+    draft (docs/decisions/0038). A brief deleted meanwhile answers 404, not an error.
+    """
+    locked = Brief.objects.in_workspace(brief.workspace).select_for_update().filter(id=brief.id).first()
+    if locked is None:
+        raise HttpError(404, "This link is no longer active" if link is not None else "Brief not found")
+    if link is not None:
+        _hold(link)
+    return locked
+
+
 def _hold(link: ShareLink) -> None:
     """Lock the link's row and check it again, inside the write's transaction.
 
     Revoking updates the same row, so it waits for a write already holding the link,
     and a write that starts after a revoke sees it. Once revoke answers, no request
-    through the link can still land. Locked before the draft, always in that order.
+    through the link can still land. Taken through `_lock`, after the brief and before the draft.
     """
     can_edit = (
         ShareLink.objects.in_workspace(link.workspace)
@@ -962,7 +1022,8 @@ def upload_shared_image(request: HttpRequest, token: str):
     link = _link(request, token, "upload")
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
-    return Status(201, uploads.out(uploads.store(request, _linked_brief(link), hold=lambda: _hold(link))))
+    brief = _linked_brief(link)
+    return Status(201, uploads.out(uploads.store(request, brief, hold=lambda: _lock(brief, link))))
 
 
 @api.exception_handler(limits.TooManyRequests)

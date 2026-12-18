@@ -538,12 +538,15 @@ def test_a_dead_job_giving_up_never_fails_an_attempt_a_newer_job_owns(delivery, 
     assert second.id == retry.id
     claimed = webhooks._claim(second)
     assert claimed is not None
+    # A recorded its attempt and finished in one transaction, so it cannot die in between any
+    # more. Put it back as if it had, to check giving up still leaves B's attempt alone.
+    assert Job.objects.get(id=first.id).status == "done"
     # A's worker is gone for good: the queue gives up on it while B is sending.
     Job.objects.filter(id=first.id).update(
-        attempts=jobs.MAX_ATTEMPTS, locked=timezone.now() - 2 * jobs.STALE_AFTER
+        status="running", attempts=jobs.MAX_ATTEMPTS, locked=timezone.now() - 2 * jobs.STALE_AFTER
     )
     assert jobs.requeue_stale() == 1
-    webhooks._record(claimed[0], 503, "The receiver answered 503", True)
+    webhooks._record(second, claimed[0], 503, "The receiver answered 503", True)
     delivery.refresh_from_db()
     assert (delivery.status, delivery.attempts) == ("pending", 2)
     assert delivery.next_attempt is not None
@@ -577,7 +580,7 @@ def test_an_earlier_attempt_of_the_same_job_never_fails_a_delivery_its_replaceme
     assert claimed is not None
     # The stalled attempt now fails, with the job as it last saw it.
     webhooks.fail_delivery(stalled)
-    webhooks._record(claimed[0], 503, "The receiver answered 503", True)
+    webhooks._record(replacement, claimed[0], 503, "The receiver answered 503", True)
     delivery.refresh_from_db()
     assert delivery.status == "pending" and delivery.next_attempt is not None
 

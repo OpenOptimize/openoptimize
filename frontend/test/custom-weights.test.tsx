@@ -114,6 +114,7 @@ it('starts the Scoring screen at the workspace split and notes where it came fro
       score: 72,
       weights: customWeights,
       words: 120,
+      started: true,
       shared_with: null,
       created: '2026-12-17T00:00:00Z',
       updated: '2026-12-17T00:00:00Z',
@@ -191,6 +192,7 @@ it('shows Custom weights in the briefs list only for briefs with non-default wei
         score: 74,
         weights: { coverage: 1, usage: 0, structure: 0 },
         words: 300,
+        started: true,
         shared_with: null,
         created: '2026-12-17T00:00:00Z',
         updated: '2026-12-17T00:00:00Z',
@@ -209,6 +211,7 @@ it('shows Custom weights in the briefs list only for briefs with non-default wei
         score: 68,
         weights: { coverage: 0.65, usage: 0.1, structure: 0.25 },
         words: 300,
+        started: true,
         shared_with: null,
         created: '2026-12-17T00:00:00Z',
         updated: '2026-12-17T00:00:00Z',
@@ -230,6 +233,66 @@ it('shows Custom weights in the briefs list only for briefs with non-default wei
     expect(customLink?.getAttribute('aria-label')).toContain('custom weights')
     const defaultLink = host.querySelector('a[href="/briefs/standard"]')
     expect(defaultLink?.getAttribute('aria-label')).not.toContain('custom weights')
+  } finally {
+    done()
+  }
+})
+
+function mountScoring(settings: () => Promise<WorkspaceSettings>) {
+  const weights = { coverage: 0.65, usage: 0.1, structure: 0.25 }
+  const item = {
+    id: 'b1', keyword: 'how to clean gutters', title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready',
+    progress: '', error: '', target: 80, score: 72, weights, words: 4, started: true, shared_with: null,
+    created: '2026-12-17T00:00:00Z', updated: '2026-12-17T00:00:00Z',
+  } as BriefPage['items'][number]
+  const page = { items: [item], total: 1, page: 1, page_size: 200, counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0 }, stats: { briefs: 1, at_target: 0, with_writer: 0, average_score: 72 } } as BriefPage
+  const full = {
+    ...item,
+    data: makeBrief(weights),
+    draft: { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Clean gutters safely.' }] }] }, seo_title: '', description: '', revision: 1, score: 72, words: 4, scorer: '0.4.0', updated: '2026-12-17T00:00:00Z' },
+  } as BriefFull
+  vi.spyOn(session, 'useSession').mockReturnValue({
+    user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
+    workspace: { id: 'w1', name: 'My workspace' },
+    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false },
+    signOut: async () => {},
+    setUser: () => {},
+  })
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    if (path === '/settings') return (await settings()) as never
+    if (path.startsWith('/briefs?')) return page as never
+    if (path === '/briefs/b1') return full as never
+    throw new Error(`Unexpected GET ${path}`)
+  })
+  return mount(<MemoryRouter><Scoring /></MemoryRouter>)
+}
+
+const defaults: WorkspaceSettings = {
+  can_manage: true,
+  score_split: { coverage: 65, usage: 10, structure: 25 },
+  default_score_split: { coverage: 65, usage: 10, structure: 25 },
+}
+
+it('shows whole percentages in the custom weights tooltip while the split adds up to more than 100', async () => {
+  const { host, done } = await mountScoring(async () => defaults)
+  try {
+    await act(async () => { await Promise.resolve() })
+    expect(host.querySelector('[aria-label^="Custom weights"]')).toBeNull()
+    await act(async () => (host.querySelector('button[aria-label="More"]') as HTMLButtonElement).click())
+    const tag = host.querySelector('[aria-label^="Custom weights"]')
+    expect(tag?.getAttribute('title')).toBe('Coverage 70%, usage 10%, structure 25%')
+  } finally {
+    done()
+  }
+})
+
+it('says the workspace split could not be loaded instead of claiming the default', async () => {
+  const { host, done } = await mountScoring(async () => { throw new Error('offline') })
+  try {
+    await act(async () => { await Promise.resolve() })
+    const text = host.textContent ?? ''
+    expect(text).toContain("This workspace's split could not be loaded, so this starts from the default (65, 10 and 25).")
+    expect(text).not.toContain('This workspace uses the default split')
   } finally {
     done()
   }

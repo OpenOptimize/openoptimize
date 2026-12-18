@@ -33,7 +33,7 @@ function Stepper({ value, onChange }: { value: number; onChange: (v: number) => 
 
 export function Scoring() {
   const { meta } = useSession()
-  const { data: settings } = useLoad(() => api.get<WorkspaceSettings>('/settings'), [])
+  const { data: settings, error: settingsError } = useLoad(() => api.get<WorkspaceSettings>('/settings'), [])
   const workspaceSplit = settings?.score_split ?? DEFAULT_SPLIT
   const [w, setW] = useState<ScoreSplit>(DEFAULT_SPLIT)
   const edited = useRef(false)
@@ -90,9 +90,12 @@ export function Scoring() {
           <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] text-muted-foreground">
             <span>
               Changing a weight here recalculates the worked example only.{' '}
-              {isDefaultSplit(workspaceSplit)
-                ? 'This workspace uses the default split (65, 10 and 25).'
-                : `Starting from this workspace's split (${workspaceSplit.coverage}, ${workspaceSplit.usage} and ${workspaceSplit.structure}).`}{' '}
+              {/* Never claim the workspace's split before it has loaded. */}
+              {!settings
+                ? settingsError ? "This workspace's split could not be loaded, so this starts from the default (65, 10 and 25)." : ''
+                : isDefaultSplit(workspaceSplit)
+                  ? 'This workspace uses the default split (65, 10 and 25).'
+                  : `Starting from this workspace's split (${workspaceSplit.coverage}, ${workspaceSplit.usage} and ${workspaceSplit.structure}).`}{' '}
               <Link to="/settings" className="underline underline-offset-2 hover:text-foreground">Workspace settings</Link>.
             </span>
             {changed && <button className="btn ml-auto h-7!" onClick={() => { edited.current = false; setW(workspaceSplit) }}>Reset</button>}
