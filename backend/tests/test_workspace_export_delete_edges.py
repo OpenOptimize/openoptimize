@@ -20,7 +20,7 @@ from django.test import Client
 from django.utils import timezone
 
 from accounts import api as accounts_api
-from accounts.models import Invite, Membership, User, Workspace, new_link_token
+from accounts.models import Invite, Membership, ResetLink, User, Workspace, new_link_token
 from briefs import jobs
 from briefs.models import Brief, Draft, Job, ShareLink, Upload
 from engine import build as engine_build
@@ -652,3 +652,48 @@ def test_a_token_made_during_a_delete_does_not_deadlock_it(owner, two_workspaces
     assert deleted["value"].status_code == 204, deleted["value"].content
     assert not Workspace.objects.filter(id=a.id).exists()
     assert not ApiToken.objects.filter(workspace_id=a.id).exists()
+
+
+# --- links that must stop working --------------------------------------------------
+
+
+def test_no_image_link_of_a_deleted_workspace_still_loads(owner, two_workspaces):
+    a, b = two_workspaces["a"], two_workspaces["b"]
+    mine = [f"/api/uploads/{u}" for u in Upload.objects.filter(workspace=a).values_list("id", flat=True)]
+    theirs = [f"/api/uploads/{u}" for u in Upload.objects.filter(workspace=b).values_list("id", flat=True)]
+    anyone = Client()
+    assert mine and theirs
+    assert all(anyone.get(link).status_code == 200 for link in mine + theirs)
+
+    assert _delete(owner, a).status_code == 204
+
+    assert all(anyone.get(link).status_code == 404 for link in mine)
+    assert all(anyone.get(link).status_code == 200 for link in theirs)
+
+
+def test_live_invite_and_reset_links_stop_working(owner, two_workspaces):
+    a, sam = two_workspaces["a"], two_workspaces["sam"]
+    member = _person(a, "member-reset@example.com")
+    invite = _invite(a, "newcomer@example.com", sam)
+    reset, reset_hash = new_link_token()
+    ResetLink.objects.create(
+        workspace=a,
+        user=member,
+        token_hash=reset_hash,
+        created_by=sam,
+        expires=timezone.now() + timedelta(hours=1),
+    )
+    anyone = Client()
+    assert anyone.get(f"/api/access/invite/{invite}").status_code == 200
+    assert anyone.get(f"/api/access/reset/{reset}").status_code == 200
+
+    assert _delete(owner, a).status_code == 204
+
+    assert anyone.get(f"/api/access/invite/{invite}").status_code == 404
+    assert anyone.get(f"/api/access/reset/{reset}").status_code == 404
+    assert _accept(invite).status_code == 404
+    used = send(
+        Client(enforce_csrf_checks=True), "post", f"/api/access/reset/{reset}", {"password": PASSWORD}
+    )
+    assert used.status_code == 404
+    assert not User.objects.filter(email__in=["newcomer@example.com", "member-reset@example.com"]).exists()
