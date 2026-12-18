@@ -1,12 +1,19 @@
+import logging
 import os
 import threading
 import time
+from collections.abc import Callable
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections, connection
 
 from briefs import jobs
+
+log = logging.getLogger(__name__)
+
+# The longest an import thread waits before trying the database again.
+MAX_RETRY_PAUSE = 30
 
 
 def work(kinds: tuple[str, ...] | None, once: bool) -> None:
@@ -23,12 +30,27 @@ def work(kinds: tuple[str, ...] | None, once: bool) -> None:
         time.sleep(1)
 
 
-def work_on_imports() -> None:
-    try:
-        work(jobs.QUICK_KINDS, False)
-    finally:
-        # Each thread has its own database connection.
-        connection.close()
+def work_on_imports(sleep: Callable[[float], None] = time.sleep) -> None:
+    """Run imports for as long as the worker runs.
+
+    The main thread keeps the process alive, so an import thread that stopped on a
+    database error would never be restarted, and imports would wait behind brief builds.
+    """
+    pause = 1
+    while True:
+        began = time.monotonic()
+        try:
+            work(jobs.QUICK_KINDS, False)
+        except Exception:
+            log.exception("Import thread hit an error; trying again in %s s", pause)
+        finally:
+            # Each thread has its own database connection, and a broken one is not reused.
+            connection.close()
+        # A thread that ran well for a while starts its waits again from the shortest.
+        if time.monotonic() - began > MAX_RETRY_PAUSE * 2:
+            pause = 1
+        sleep(pause)
+        pause = min(pause * 2, MAX_RETRY_PAUSE)
 
 
 class Command(BaseCommand):

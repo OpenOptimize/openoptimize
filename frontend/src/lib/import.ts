@@ -42,6 +42,8 @@ export async function runImport(
   // Limits count real time, requests included, not only the pauses between them.
   const started = now()
   let job = await within(api.post<ImportJob>(`/briefs/${briefId}/draft/import`, { url }), IMPORT_START_LIMIT_MS, NOT_STARTED)
+  // An answer can arrive after the limit, before the request's own timer has fired.
+  if (now() - started >= IMPORT_START_LIMIT_MS) throw new Error(NOT_STARTED)
   // A job not yet started has had since the request to start it, not since its answer.
   let queuedSince: number | null = started
   while (job.status === 'queued' || job.status === 'running') {
@@ -70,6 +72,7 @@ export async function runImport(
     if (signal?.aborted) throw new ImportCancelled()
     if (left() <= 0) throw new Error(late)
     job = await within(api.get<ImportJob>(`/briefs/${briefId}/draft/import/${job.id}`), left(), late)
+    if (left() <= 0) throw new Error(late)
   }
   if (job.status === 'failed' || !job.html) throw new Error(job.error || 'We couldn’t import that page. Try again.')
   return job.html

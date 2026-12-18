@@ -1104,6 +1104,31 @@ def test_import_threads_put_back_their_own_lost_imports(owner, ready_draft, web)
     assert (job.status, job.attempts) == ("done", 2)
 
 
+def test_an_import_thread_keeps_going_after_the_database_drops_out(monkeypatch):
+    from django.db import OperationalError
+
+    from briefs.management.commands import runworker
+
+    class Stopped(BaseException):
+        pass
+
+    calls = []
+
+    def requeue(kinds):
+        calls.append(kinds)
+        if len(calls) <= 2:
+            raise OperationalError("server closed the connection unexpectedly")
+        raise Stopped
+
+    pauses = []
+    monkeypatch.setattr(runworker.jobs, "requeue_stale", requeue)
+    with pytest.raises(Stopped):
+        runworker.work_on_imports(pauses.append)
+    assert calls == [jobs.QUICK_KINDS] * 3
+    # It waits longer each time the database is still away.
+    assert pauses == [1, 2]
+
+
 def test_older_cache_entries_move_to_one_spelling_keeping_what_was_paid(web, monkeypatch):
     _, requests, replies = web
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
