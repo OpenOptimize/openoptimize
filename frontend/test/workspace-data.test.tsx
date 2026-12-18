@@ -145,3 +145,54 @@ it('will not delete a workspace other than the one the page was loaded for', asy
     vi.useRealTimers()
   }
 })
+
+it('sends the workspace the page was loaded for when it starts an export', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ ...ready.exports[0], id: 'e3', status: 'queued' })
+  vi.spyOn(api, 'get').mockResolvedValue(ready)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => root.render(<WorkspaceData signedIn={{ id: 'ws-1', name: 'Acme content' }} />))
+  try {
+    const start = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Export workspace'))!
+    await act(async () => { start.click() })
+    expect(post).toHaveBeenCalledWith('/workspace/exports', { workspace: 'ws-1' })
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+  }
+})
+
+it('will not export a workspace other than the one the page was loaded for', async () => {
+  // Workspace A has an export being made, so the page checks back every three seconds.
+  const building: WorkspaceExports = {
+    workspace: 'My workspace',
+    workspace_id: 'ws-a',
+    hours: 24,
+    exports: [{ ...ready.exports[0], id: 'e2', status: 'building', expires: null, finished: null }],
+  }
+  vi.useFakeTimers()
+  const post = vi.spyOn(api, 'post').mockResolvedValue(undefined)
+  vi.spyOn(api, 'get').mockResolvedValue(building)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => root.render(<WorkspaceData signedIn={{ id: 'ws-a', name: 'My workspace' }} />))
+  try {
+    // Another tab signs in to workspace B, which has nothing being made.
+    vi.spyOn(api, 'get').mockResolvedValue({ ...ready, workspace: 'My workspace', workspace_id: 'ws-b' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+
+    const start = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Export workspace'))!
+    expect(start.disabled).toBe(true)
+    expect(host.textContent).toContain('Reload this page before exporting.')
+    await act(async () => { start.click() })
+    expect(post).not.toHaveBeenCalled()
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    vi.useRealTimers()
+  }
+})

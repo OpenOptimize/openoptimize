@@ -5,7 +5,6 @@ The concurrency tests use real threads, each with its own Postgres connection, s
 the locks and snapshots are Postgres's own.
 """
 
-import contextlib
 import io
 import json
 import threading
@@ -16,8 +15,11 @@ from http.cookies import SimpleCookie
 
 import httpx
 import pytest
+from django.contrib.auth import get_user
+from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
 from django.db import IntegrityError, connection, transaction
+from django.http import HttpRequest
 from django.test import Client
 from django.utils import timezone
 
@@ -38,7 +40,7 @@ from workspaces.models import ExportPart, WorkspaceExport
 from .helpers import send
 from .test_url_import import ORIGINAL, PAGE
 from .test_url_import import web as _web
-from .test_workspace_export_delete import PASSWORD, _export, _person, _sign_in
+from .test_workspace_export_delete import PASSWORD, _export, _person, _sign_in, start_export
 from .test_workspace_export_delete import two_workspaces as _two_workspaces
 
 # The same two workspaces as the main tests, found by pytest under this name.
@@ -67,10 +69,19 @@ def _in_thread(fn):
     return thread, result
 
 
-def _waiting_on_a_lock(result: dict, timeout: float = 10) -> bool:
+def _waiting_on_a_lock(result: dict, holder: dict | None = None, timeout: float = 10) -> bool:
     """Wait until the connection of the thread `result` belongs to is blocked on a lock
-    held by another connection, and say whether it is. Only that thread counts: any
-    other connection waiting on anything proves nothing about this one."""
+    that `holder`'s connection holds (by default, the test's own), and say whether it is.
+    Waiting on anything else, or on someone else, proves nothing about this order."""
+    if holder is None:
+        connection.ensure_connection()
+        holder_pid = connection.connection.info.backend_pid
+    else:
+        deadline = time.monotonic() + timeout
+        while holder.get("pid") is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        holder_pid = holder.get("pid")
+        assert holder_pid is not None, holder
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         pid = result.get("pid")
@@ -78,18 +89,25 @@ def _waiting_on_a_lock(result: dict, timeout: float = 10) -> bool:
             with connection.cursor() as cursor:
                 # Inside a transaction, Postgres keeps showing the activity it first saw.
                 cursor.execute("SELECT pg_stat_clear_snapshot()")
-                cursor.execute(
-                    "SELECT cardinality(pg_blocking_pids(pid)) FROM pg_stat_activity "
-                    "WHERE pid = %s AND wait_event_type = 'Lock'",
-                    [pid],
-                )
-                row = cursor.fetchone()
-                if row and row[0]:
+                cursor.execute("SELECT %s = ANY(pg_blocking_pids(%s))", [holder_pid, pid])
+                if cursor.fetchone()[0]:
                     return True
         if "value" in result or "error" in result:
             return False
         time.sleep(0.05)
     return False
+
+
+def live_sessions() -> list[str]:
+    """The ids of the accounts whose stored sessions would still sign a browser in."""
+    live = []
+    for stored in Session.objects.all():
+        request = HttpRequest()
+        request.session = SessionStore(session_key=stored.session_key)
+        user = get_user(request)
+        if user.is_authenticated:
+            live.append(str(user.pk))
+    return live
 
 
 def _finished(thread: threading.Thread, timeout: float = 30) -> None:
@@ -387,7 +405,7 @@ def test_the_database_allows_one_export_in_progress_per_person(owner, two_worksp
 
 
 def test_a_slow_export_is_not_handed_to_a_second_worker(owner, two_workspaces, monkeypatch):
-    asked = send(owner, "post", "/api/workspace/exports")
+    asked = start_export(owner)
     assert asked.status_code == 202
     started, release = threading.Event(), threading.Event()
     real_write = archive.write
@@ -414,7 +432,7 @@ def test_a_slow_export_is_not_handed_to_a_second_worker(owner, two_workspaces, m
 
 
 def test_an_attempt_that_lost_its_job_changes_nothing(owner, two_workspaces):
-    asked = send(owner, "post", "/api/workspace/exports")
+    asked = start_export(owner)
     assert asked.status_code == 202
     job = jobs.claim()
     # Given up on and handed to another worker meanwhile.
@@ -447,7 +465,7 @@ def test_an_owner_demoted_while_asking_gets_no_export(owner, two_workspaces, cha
 def test_an_old_archive_purged_during_a_new_export_does_not_fail_it(owner, two_workspaces, monkeypatch):
     first, _ = _export(owner)
     old = WorkspaceExport.objects.get(status=WorkspaceExport.Status.READY)
-    asked = send(owner, "post", "/api/workspace/exports")
+    asked = start_export(owner)
     started, release = threading.Event(), threading.Event()
     real_write = archive.write
 
@@ -570,7 +588,8 @@ def test_a_build_starts_no_search_once_its_brief_is_deleted(owner, two_workspace
     four.wait(20)
     # Deleted from another tab while the first four searches run.
     if deleted == "brief":
-        Brief.objects.filter(id=brief.id).delete()
+        # Through the app, which locks in decision 0038's order before it deletes.
+        assert send(owner, "delete", f"/api/briefs/{brief.id}").status_code == 204
     else:
         with transaction.atomic():
             delete_workspace(lock(a.id))
@@ -631,7 +650,7 @@ def test_an_invite_accepted_just_before_a_delete_leaves_no_session(owner, two_wo
     assert signed_in.wait(20)
     # The invite holds the workspace. The delete waits for it, then must end its session.
     deleter, deleted = _in_thread(lambda: _delete(owner, a))
-    assert _waiting_on_a_lock(deleted), deleted
+    assert _waiting_on_a_lock(deleted, joined), deleted
     release.set()
     _finished(joiner)
     _finished(deleter)
@@ -639,7 +658,7 @@ def test_an_invite_accepted_just_before_a_delete_leaves_no_session(owner, two_wo
     assert "error" not in joined and "error" not in deleted, (joined, deleted)
     assert deleted["value"].status_code == 204
     assert not User.objects.filter(email="early@example.com").exists()
-    assert not any(s.get_decoded().get("_auth_user_id") for s in Session.objects.all())
+    assert live_sessions() == []
 
 
 def test_a_token_made_during_a_delete_does_not_deadlock_it(owner, two_workspaces, monkeypatch):
@@ -660,7 +679,7 @@ def test_a_token_made_during_a_delete_does_not_deadlock_it(owner, two_workspaces
     other = Client(enforce_csrf_checks=True)
     other.cookies = SimpleCookie(owner.cookies)
     deleter, deleted = _in_thread(lambda: _delete(other, a))
-    assert _waiting_on_a_lock(deleted), deleted
+    assert _waiting_on_a_lock(deleted, made), deleted
     release.set()
     _finished(maker)
     _finished(deleter)
@@ -723,24 +742,42 @@ def test_a_page_read_checks_again_after_waiting_for_the_paying_lock(web, monkeyp
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
     replies["/old"] = httpx.Response(503)
     replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
-    deleted = threading.Event()
+    deleted, waiting = threading.Event(), threading.Event()
+    real_try = fetch.cache.try_lock
+
+    def try_lock(handle):
+        got = real_try(handle)
+        if not got and threading.current_thread() is not threading.main_thread():
+            waiting.set()  # the reader has tried the lock this test holds
+        return got
+
+    monkeypatch.setattr(fetch.cache, "try_lock", try_lock)
 
     def still_wanted():
         if deleted.is_set():
             raise jobs.Gone
 
+    outcome: dict = {}
+
+    def read():
+        try:
+            fetch.fetch(ORIGINAL, before_paying=still_wanted)
+            outcome["value"] = "paid"
+        except jobs.Gone:
+            outcome["value"] = "stopped"
+        except BaseException as e:  # noqa: BLE001 - handed back to the test
+            outcome["error"] = e
+
     with fetch._holding_now(ORIGINAL):
-        reader = threading.Thread(target=lambda: _caught(fetch.fetch, ORIGINAL, before_paying=still_wanted))
+        reader = threading.Thread(target=read, daemon=True)
         reader.start()
-        time.sleep(0.3)  # the direct read fails and the reader waits for this lock
+        assert waiting.wait(10), "the reader never reached the lock"
         deleted.set()
     _finished(reader)
+    if "error" in outcome:
+        raise outcome["error"]
+    assert outcome["value"] == "stopped"
     assert "/v2/scrape" not in [r.url.path for r in requests]
-
-
-def _caught(fn, *args, **kwargs):
-    with contextlib.suppress(jobs.Gone):
-        fn(*args, **kwargs)
 
 
 def test_wrapped_result_links_are_not_converted_once_the_brief_is_deleted(monkeypatch):

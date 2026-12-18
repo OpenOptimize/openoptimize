@@ -16,7 +16,7 @@ from typing import cast
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from accounts.models import Membership, User, Workspace, hold_workspace
@@ -94,8 +94,13 @@ def run(job: Job) -> None:
         # A newer archive replaces this person's older ones, and only older ones: two
         # exports finishing close together must not each remove the other. Outside the
         # snapshot: the list page may have purged one meanwhile, and the snapshot would
-        # take that as a conflict and fail the whole export.
-        replace_older(job.workspace_id, *made)
+        # take that as a conflict and fail the whole export. The export and its job are
+        # already settled, so a failure here changes neither: housekeeping removes what
+        # was left (see `_superseded`).
+        try:
+            replace_older(job.workspace_id, *made)
+        except Exception:
+            log.exception("Archives older than export %s were not removed; housekeeping will", export_id)
 
 
 def replace_older(workspace_id, requested_by, created) -> int:
@@ -144,8 +149,9 @@ def _build(job: Job, rows, export_id):
             finished=now,
             expires=now + _lifetime(),
         )
-        # Fresh, so the job is not taken for lost between this commit and being marked done.
-        mine.update(locked=now)
+        # The job is done in the same transaction that makes the archive ready (decision
+        # 0038, rule 5): a crash or a later error leaves both or neither.
+        jobs.finish(job)
         return export.requested_by_id, export.created
 
 
@@ -156,7 +162,23 @@ def failed(job: Job) -> None:
 
 
 def _expired(now) -> Q:
-    return Q(expires__lte=now) | Q(status=WorkspaceExport.Status.FAILED, created__lte=now - _lifetime())
+    return (
+        Q(expires__lte=now)
+        | Q(status=WorkspaceExport.Status.FAILED, created__lte=now - _lifetime())
+        | _superseded()
+    )
+
+
+def _superseded() -> Q:
+    """A finished archive with a newer ready one from the same person, which replaced it.
+    Normally removed as the newer one finishes; this catches any that step missed."""
+    newer = WorkspaceExport.objects.filter(
+        workspace_id=OuterRef("workspace_id"),
+        requested_by_id=OuterRef("requested_by_id"),
+        status=WorkspaceExport.Status.READY,
+        created__gt=OuterRef("created"),
+    )
+    return Q(Exists(newer)) & ~Q(status__in=MAKING)
 
 
 def purge_expired(workspace: Workspace | None = None) -> int:

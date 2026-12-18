@@ -14,7 +14,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from django.contrib.auth import get_user_model
-from django.db import connection, transaction
+from django.db import connection, connections, transaction
+from django.db.backends.signals import connection_created
 
 from accounts.models import Membership, Organisation, Workspace
 from workspaces.tenancy import tenant_models, user_fields, workspace_field
@@ -51,18 +52,56 @@ def _with_workspace_key() -> set[str]:
 
 # --- rule 1: lock order -------------------------------------------------------------
 
+# Within step 4, the order decision 0038 sets for the rows it names. Other workspace
+# tables have no place in it and may come at any point in step 4.
+ORDER_0038 = (
+    "briefs_job",
+    "briefs_brief",
+    "briefs_sharelink",
+    "briefs_draft",
+    "briefs_upload",
+    "publicapi_webhook",
+    "publicapi_webhookdelivery",
+)
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def _ids(params) -> set[str]:
+    """The row and workspace ids a statement names: how a statement is told apart from
+    one that touches other rows of the same table."""
+    found = set()
+    for p in params or ():
+        for value in p if isinstance(p, (list, tuple)) else (p,):
+            text = str(value).lower()
+            if _UUID.match(text):
+                found.add(text)
+    return found
+
 
 @dataclass
 class _Txn:
     step: int = 0
-    taken: set[int] = field(default_factory=set)
+    rank: int = -1
     holds_workspace: bool = False
     seen: list[str] = field(default_factory=list)
+    # The ids each table was locked or written with so far in this transaction.
+    held: dict[str, set[str]] = field(default_factory=dict)
+    unnamed: set[str] = field(default_factory=set)
+    # The workspaces (or organisations) whose rows each table was locked for as a whole.
+    by_scope: dict[str, set[str]] = field(default_factory=dict)
+
+
+@dataclass
+class _Thread:
+    base: int
+    txn: _Txn = field(default_factory=_Txn)
 
 
 class LockOrder:
-    """Fails a transaction that locks or writes workspace rows out of order:
-    workspace, memberships, accounts, then everything else."""
+    """Fails a transaction that locks or writes workspace rows out of order: workspace,
+    memberships, accounts (by id), then everything else, with decision 0038's rows in
+    0038's order. A step taken earlier may be taken again only for rows it already
+    holds. Every thread's connection is watched, not only the one that set it up."""
 
     def __init__(self) -> None:
         self.workspace = Workspace._meta.db_table
@@ -70,87 +109,138 @@ class LockOrder:
         self.user = get_user_model()._meta.db_table
         self.tenant = set(_scope_columns()) - {Organisation._meta.db_table}
         self.keyed = _with_workspace_key()
+        self.rank = {table: n for n, table in enumerate(ORDER_0038)}
+        self.columns = _scope_columns()
         self.problems: list[list[str]] = []
-        self.base = len(connection.atomic_blocks)
         self.thread = threading.get_ident()
-        self.txn = _Txn()
+        self.threads: dict[int, _Thread] = {self.thread: _Thread(base=len(connection.atomic_blocks))}
+        self.guard = threading.Lock()
+
+    def _state(self) -> _Thread:
+        with self.guard:
+            # A thread of the test's own starts with no transaction open.
+            return self.threads.setdefault(threading.get_ident(), _Thread(base=0))
 
     def started(self) -> None:
         """A transaction at the level being watched begins (see `watching`)."""
-        self.txn = _Txn()
+        self._state().txn = _Txn()
 
-    def _step(self, sql: str) -> tuple[int, bool]:
-        """The lock step this statement takes, and whether it implicitly takes step 1."""
+    def _table(self, sql: str) -> tuple[str | None, bool]:
+        """The table whose rows this statement locks or writes, and whether it implicitly
+        takes step 1 (an insert pointing at a workspace)."""
         write = _WRITE.match(sql)
         if write:
             verb, table = write.group(1).upper(), write.group(2)
             if verb.startswith("INSERT"):
                 # A new row is no one else's to wait on. What an insert locks is the rows it
                 # points at: a workspace (or organisation), key-shared by Postgres itself.
-                return 0, table in self.keyed or table == self.membership
-            if table == self.workspace:
-                return 1, False
-            if table == self.membership:
-                return 2, False
-            if table == self.user:
-                return 3, False
-            if table in self.tenant:
-                return 4, False
-            return 0, False
+                return "+" + table, table in self.keyed or table == self.membership
+            return table, False
         if not _LOCKS.search(sql):
-            return 0, False
+            return None, False
         tables = _READS.findall(sql)
-        if not tables:
-            return 0, False
-        first = tables[0]
-        if first == self.workspace:
-            return 1, False
-        if first == self.membership:
-            return 2, False
-        if first == self.user:
-            return 3, False
-        if first in self.tenant:
-            return 4, False
-        return 0, False
+        return (tables[0] if tables else None), False
+
+    def _step(self, table: str | None) -> int:
+        if table == self.workspace:
+            return 1
+        if table == self.membership:
+            return 2
+        if table == self.user:
+            return 3
+        if table in self.tenant:
+            return 4
+        return 0
 
     def __call__(self, execute, sql, params, many, context):
-        if len(connection.atomic_blocks) > self.base:
-            step, implicit = self._step(sql)
-            txn = self.txn
-            if step or implicit:
-                txn.seen.append(sql[:160])
-                # Going back to a step already taken touches rows already held.
-                inserted_late = implicit and not txn.holds_workspace and txn.step > 1
-                went_back = 0 < step < txn.step and step not in txn.taken
-                if inserted_late or went_back:
-                    self.problems.append([*txn.seen])
-                if step == 1 or implicit:
-                    txn.holds_workspace = True
-                    txn.taken.add(1)
-                txn.taken.add(step)
-                txn.step = max(txn.step, step)
+        state = self._state()
+        if len(context["connection"].atomic_blocks) > state.base:
+            self._check(state.txn, sql, params)
         return execute(sql, params, many, context)
+
+    def _check(self, txn: _Txn, sql: str, params) -> None:
+        table, implicit = self._table(sql)
+        if table is not None and table.startswith("+"):
+            # The new row is this transaction's from the start: writing it again later
+            # waits on no one, whatever step the transaction has reached.
+            txn.held.setdefault(table[1:], set()).update(_ids(params))
+            table = None
+        step = self._step(table)
+        if not (step or implicit):
+            return
+        txn.seen.append(sql[:200])
+        ids = _ids(params)
+        # Going back to a table already held is fine only for rows it holds: the same
+        # ids, or none to tell them apart by.
+        # Rows a transaction locked by their workspace (all of that workspace's rows) may
+        # be written again by id, as long as no other workspace is named.
+        scoped = (
+            _bound(sql, params, {table}, self.columns, single=True).get(table, set())
+            if table in self.columns
+            else set()
+        )
+        again = table in txn.held and (
+            table in txn.unnamed
+            or ids <= txn.held[table]
+            or (table in txn.by_scope and scoped <= txn.by_scope[table])
+        )
+        rank = self.rank.get(table, -1)
+        problem = (implicit and not txn.holds_workspace and txn.step > 1) or (
+            not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank))
+        )
+        if (
+            step == 3
+            and _LOCKS.search(sql)
+            and len(ids) > 1
+            and not re.search(r'ORDER BY\s+(?:1\b|"\w+"\."id")', sql)
+        ):
+            problem = True  # several accounts, not taken in id order
+        if problem:
+            self.problems.append([*txn.seen])
+        if step == 1 or implicit:
+            txn.holds_workspace = True
+        if table is not None:
+            txn.held.setdefault(table, set()).update(ids)
+            if not ids:
+                # Rows found by something other than an id, such as an email: which rows
+                # they were cannot be told from the statement, so later ones are trusted.
+                txn.unnamed.add(table)
+            if scoped:
+                txn.by_scope.setdefault(table, set()).update(scoped)
+        txn.step = max(txn.step, step)
+        if step == 4:
+            txn.rank = max(txn.rank, rank)
 
 
 @contextmanager
 def watching(checker: LockOrder):
-    """Run `checker` on every statement, starting afresh with each transaction opened at
-    the level it watches. Atomic blocks are told apart as they open: one decorated
-    function reuses a single block object for every call."""
+    """Run `checker` on every statement on every thread's connection, starting afresh
+    with each transaction opened at the level it watches. Atomic blocks are told apart
+    as they open: one decorated function reuses a single block object for every call."""
     real = transaction.Atomic.__enter__
 
     def enter(self):
-        # Other threads have connections of their own, which this checker does not watch.
-        if threading.get_ident() == checker.thread and len(connection.atomic_blocks) == checker.base:
+        state = checker._state()
+        if len(transaction.get_connection(self.using).atomic_blocks) == state.base:
             checker.started()
         return real(self)
 
+    def created(sender, connection, **kwargs):
+        # A connection a test's thread opens, or the main one opened again.
+        if checker not in connection.execute_wrappers:
+            connection.execute_wrappers.append(checker)
+
     transaction.Atomic.__enter__ = enter
+    connection_created.connect(created, weak=False)
     try:
         with connection.execute_wrapper(checker):
             yield checker
     finally:
+        connection_created.disconnect(created)
         transaction.Atomic.__enter__ = real
+        for conn in connections.all(initialized_only=True):
+            if checker in conn.execute_wrappers:
+                conn.execute_wrappers.remove(checker)
 
 
 # --- rule 2: every statement names the workspace -------------------------------------
@@ -178,7 +268,9 @@ class Scope:
         # With no workspace given (the worker's housekeeping across workspaces), each
         # statement must still name a workspace, whichever one it is.
         mine = (
-            None if self.workspace is None else {str(self.workspace.id), str(self.workspace.organisation_id)}
+            None
+            if self.workspace is None
+            else {str(self.workspace.id).lower(), str(self.workspace.organisation_id).lower()}
         )
         bad = []
         for sql, params in self.statements:
@@ -192,20 +284,52 @@ class Scope:
                 continue
             if _ids_only(sql, tables, columns, people):
                 continue
-            named = all(_names(sql, t, columns[t], single=len(tables) == 1) for t in tables)
-            ours = mine is None or any(str(p) in mine for p in params)
-            if not (named and ours):
+            bound = _bound(sql, params, tables, columns, single=len(tables) == 1)
+            ok = all(bound.get(t) and (mine is None or bound[t] <= mine) for t in tables)
+            if not ok:
                 bad.append(sql)
         return bad
 
 
-def _names(sql: str, table: str, columns: set[str], *, single: bool) -> bool:
-    for column in columns:
-        qualified = rf'"{table}"\."{column}"'
-        plain = rf'"{column}"' if single else qualified
-        if re.search(rf"(?:{qualified}|{plain})\s*(?:=|IN\b)", sql) or re.search(rf"=\s*{qualified}", sql):
-            return True
-    return False
+def _bound(sql: str, params: tuple, tables: set[str], columns, *, single: bool) -> dict[str, set[str]]:
+    """For each table, the workspace (or organisation) ids its own scope column is held
+    to in this statement: compared with a parameter, or with another table's scope column
+    that is itself held. A table missing from the answer is held to nothing."""
+    # Each parameter's place in the statement, so a comparison finds its own value.
+    marks = [m.start() for m in re.finditer(r"(?<!%)%s", sql)]
+    values = [str(p).lower() for p in params]
+
+    def at(position: int) -> str | None:
+        n = sum(1 for m in marks if m < position)
+        return values[n] if n < len(values) else None
+
+    bound: dict[str, set[str]] = {}
+    links: list[tuple[str, str]] = []
+    for table in tables:
+        for column in columns[table]:
+            names = [rf'"{table}"\."{column}"'] + ([rf'(?<![.\w])"{column}"'] if single else [])
+            for name in names:
+                for m in re.finditer(rf"{name}\s*=\s*%s", sql):
+                    if (v := at(m.end() - 2)) is not None:
+                        bound.setdefault(table, set()).add(v)
+                for m in re.finditer(rf"{name}\s+IN\s*\(([^()]*)\)", sql):
+                    for p in re.finditer(r"%s", m.group(1)):
+                        if (v := at(m.start(1) + p.start())) is not None:
+                            bound.setdefault(table, set()).add(v)
+            for other in tables - {table}:
+                for other_column in columns[other]:
+                    x, y = rf'"{table}"\."{column}"', rf'"{other}"\."{other_column}"'
+                    if re.search(rf"{x}\s*=\s*\(?{y}|{y}\s*=\s*\(?{x}", sql):
+                        links.append((table, other))
+    changed = True
+    while changed:
+        changed = False
+        for table, other in links:
+            for x, y in ((table, other), (other, table)):
+                if y in bound and x not in bound:
+                    bound[x] = set(bound[y])
+                    changed = True
+    return bound
 
 
 def _ids_only(sql: str, tables: set[str], columns: dict[str, set[str]], people: dict[str, set[str]]) -> bool:

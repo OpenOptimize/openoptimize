@@ -82,18 +82,24 @@ someone remembering each table.
   them. People who left the workspace appear only as the ids on rows they
   made.
 - **Credentials pasted into content are taken out.** People paste share
-  links, invite links and keys into drafts and notes. Every stored value is
-  checked string by string before it is turned into JSON or Markdown (either
-  can hide a token: JSON writes a line break as `\n`, Markdown escapes `_`),
-  then every file and every file name in the archive is checked again as
-  text: the token in any
-  `/s/`, `/api/shared/`, `/invite/` or `/reset/` address, anything that starts
-  like an access token (`oo_`) or webhook secret (`whsec_`) wherever it
-  starts, even straight after other text, the workspace's share link tokens
-  wherever they appear, and the install's own keys, however short, are
-  replaced with `redacted`. The workspace's own name, in `workspace.json`
-  and `manifest.json`, is checked the same way. Known tokens are matched in any case, as file
-  names are lower-cased.
+  links, invite links and keys into drafts and notes. Every string people
+  wrote is checked before anything is turned into JSON or Markdown (either
+  can hide a token: JSON writes a line break as `\n`, Markdown escapes `_`):
+  the token in any `/s/`, `/api/shared/`, `/invite/` or `/reset/` address,
+  anything that starts like an access token (`oo_`) or webhook secret
+  (`whsec_`) wherever it starts, even straight after other text, the
+  workspace's share link tokens wherever they appear, in any case, and the
+  install's own keys, however short, are replaced with `redacted`. In a
+  document, the pieces of one run of text that formatting splits (half a
+  token in bold) are checked together, as a reader sees them. Only strings
+  are changed, never the archive's structure: JSON keys, numbers, ids and
+  paths stay as they are, so a short install key cannot break a file or an
+  image link. Share link tokens are found by hash, one lookup per place a
+  token could start, so a workspace with thousands of links redacts as fast
+  as one with none. They are read through the link itself, so this works
+  whether the token is stored readable or sealed (decision 0042), and no
+  form of it (token, hash or sealed copy) is ever written. The workspace's
+  name, in `workspace.json` and `manifest.json`, is checked the same way.
 - **Odd documents still export, at a sensible size.** A draft can be written
   through a share link, so its shape is not trusted. Heading levels are kept
   between 1 and 6 and list numbers to a sensible range. Text is escaped once,
@@ -113,6 +119,16 @@ someone remembering each table.
   cannot be missed silently. Another test builds rows of every such model in
   two workspaces and checks the archive holds each of the first's and nothing
   of the second's. Another scans the archive for every secret and token.
+- **Export and delete are bound to the workspace on screen.** Starting an
+  export carries the id of the workspace the page was loaded for, as delete
+  does, and is refused (409) if the person is now signed in to another. A
+  page left open after signing in to another workspace in a second tab turns
+  both off until it is reloaded.
+- **An export is ready only with its job done.** The transaction that writes
+  the archive and marks it ready also marks its job done (decision 0038,
+  rule 5). Removing the person's older archives comes after, on its own; if
+  that fails, the worker's housekeeping removes any archive that a newer
+  ready one of the same person's has replaced.
 - **Delete needs the workspace's name typed** exactly as shown (case and
   inner spaces matter; outer spaces do not). The request also carries the id
   of the workspace on screen, and must match the workspace the person is
@@ -131,19 +147,26 @@ someone remembering each table.
   2. the organisation's memberships;
   3. accounts, in id order;
   4. the workspace's other rows (briefs, invites, reset links, jobs, exports,
-     webhooks and so on).
+     webhooks and so on), with the rows decision 0038 orders in its order:
+     jobs, briefs, share links, drafts, uploads, webhooks, deliveries.
 
-  A step can be left out, never reordered. Inserting a row that points at a
+  A step can be left out, never reordered, and a step already passed is
+  taken again only for rows the transaction already holds. Delete locks all
+  of step 4's rows in that order before it deletes any, so a draft save that
+  holds a brief and wants its draft either finishes first or waits for the
+  delete and finds them gone. Inserting a row that points at a
   workspace makes Postgres take step 1 itself, so a transaction that inserts
   one takes step 1 explicitly before anything else. With one order, delete
   and any other work never wait on each other in a circle: each either
   finishes before the delete starts or finds the workspace gone. A test
-  records every statement the whole test suite runs and fails on any
-  transaction that takes these locks out of order.
+  records every statement the whole test suite runs, on every thread, and
+  fails on any transaction that takes these locks out of order, goes back to
+  a step for rows it does not hold, or takes several accounts out of id
+  order.
 - **Rule 2: every statement names the workspace.** In delete, export,
   download and their clean-up, each statement on a workspace table filters on
   that table's own workspace column (memberships: the organisation),
-  including every table it joins. Rows are deleted table by table on that
+  including every table it joins, each held to this workspace's id. Rows are deleted table by table on that
   column alone, never through Django's cascade, which follows foreign keys
   into whatever workspace the other end is in. Before anything is deleted,
   every foreign key between workspace tables is checked in both directions: a
@@ -158,7 +181,10 @@ someone remembering each table.
   a job of that workspace finds nothing left and stops quietly. A brief build
   checks its brief is still there right before each paid request: each
   search, the search provider's link converter, and a page read's paid
-  fallback, after it has waited for that address's paying lock. At most four
+  fallback, after it has waited for that address's paying lock. A page
+  import checks the same way before its paid fallback: its brief, and the
+  person's access to the workspace. A paid read that fails keeps its result
+  under the lock it already holds, never waiting on it again. At most four
   searches run at once, and the next starts only after the check.
 - **People.** Memberships belong to the organisation, which holds one
   workspace in this release. When its last workspace goes, the organisation
@@ -177,9 +203,12 @@ someone remembering each table.
   workspaces deleted at once leave no account behind.
 - **Everyone is signed out.** Every session of every person the workspace
   named is deleted, including people who keep an account elsewhere, and the
-  browser that asked is signed out. Accepting an invite stores its new
-  session before it lets go of the workspace, so a delete that waited for it
-  finds and ends that session too. On an install with no accounts left, the
+  browser that asked is signed out. Each account also has a session epoch,
+  part of what every session it signs in is checked against; delete raises
+  it for everyone it signs out. A session that a sign-in, an accepted invite
+  or a password reset stores after the delete has committed carries the old
+  epoch, so it signs nobody in, whatever order the sign-in's response and the
+  delete finish in. On an install with no accounts left, the
   next visit shows first-run setup.
 - **Shared cache files stay.** Search results and fetched pages under
   `.cache/` are shared by the install and hold no workspace data. Short-lived

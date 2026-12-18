@@ -25,6 +25,7 @@ router = Router(auth=django_auth)
 
 GONE = "This export has expired or is not yours. Make a new one."
 STALE = "This page is out of date. Reload it and check which workspace you are deleting."
+STALE_EXPORT = "This page is out of date. Reload it and check which workspace you are exporting."
 MIXED = (
     "Some of this workspace's data is tied to another workspace, so nothing was deleted. "
     "Contact whoever runs this install."
@@ -50,6 +51,12 @@ class ExportsOut(Schema):
     hours: int
 
 
+class ExportIn(Schema):
+    # The workspace the page was loaded for. A page left open after signing in to
+    # another workspace must not export that one.
+    workspace: UUID
+
+
 class DeleteIn(Schema):
     # The workspace the owner was looking at. A tab left open from before signing in
     # to another workspace must not delete that one, even if the names match.
@@ -72,8 +79,10 @@ def list_exports(request: HttpRequest):
 
 
 @router.post("/workspace/exports", response={202: ExportOut})
-def start_export(request: HttpRequest):
+def start_export(request: HttpRequest, payload: ExportIn):
     workspace = _owner(request)
+    if payload.workspace != workspace.id:
+        raise HttpError(409, STALE_EXPORT)
     try:
         export = exports.start(workspace, request.user)
     except exports.NotOwner as e:

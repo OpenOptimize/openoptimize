@@ -277,14 +277,23 @@ def _send_link(request: HttpRequest, message_for, to: str, path: str, what: str)
     return {"to": to}
 
 
-def make_reset_link(user: User, workspace: Workspace, created_by: User | None) -> tuple[str, ResetLink]:
-    """A new reset link for this person. Any older unused one stops working."""
+def make_reset_link(
+    user: User, workspace: Workspace, created_by: User | None
+) -> tuple[str, ResetLink] | None:
+    """A new reset link for this person. Any older unused one stops working. None when
+    the workspace, the account or their membership of it has gone meanwhile."""
     token, token_hash = new_link_token()
     now = timezone.now()
     with transaction.atomic():
         # The workspace first, then the account, then its links (decision 0040, rule 1).
-        hold_workspace(workspace.id)
-        User.objects.select_for_update().filter(id=user.id).values_list("id", flat=True).first()
+        if not hold_workspace(workspace.id):
+            return None
+        if User.objects.select_for_update().filter(id=user.id, is_active=True).first() is None:
+            return None
+        # Removing someone takes their account's lock before their membership, so this
+        # sees the membership as it now stands.
+        if not Membership.objects.filter(organisation_id=workspace.organisation_id, user_id=user.id).exists():
+            return None
         ResetLink.objects.filter(user=user, used__isnull=True).update(used=now)
         link = ResetLink.objects.create(
             workspace=workspace,
@@ -456,7 +465,10 @@ def create_reset_link(request: HttpRequest, user_id: UUID):
     )
     if target is None:
         raise HttpError(404, "Person not found")
-    token, link = make_reset_link(target.user, workspace, request.user)
+    made = make_reset_link(target.user, workspace, request.user)
+    if made is None:
+        raise HttpError(404, "Person not found")
+    token, link = made
     return Status(201, {"token": token, "expires": link.expires})
 
 
@@ -599,10 +611,10 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
         invite.accepted = timezone.now()
         invite.accepted_by = user
         invite.save(update_fields=["accepted", "accepted_by"])
-        # The session is stored before the workspace is let go. A delete waiting on the
-        # workspace then finds it and ends it, rather than missing one saved after.
+        # The session carries the account's session epoch as read here, under its lock.
+        # A delete that ends this account's sessions waits for this to commit, then
+        # raises the epoch: the session, stored now or after, no longer counts.
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        request.session.save()
     return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}
 
 
@@ -634,7 +646,6 @@ def use_reset_link(request: HttpRequest, token: str, payload: NewPasswordIn):
         user.save(update_fields=["password"])
         link.used = timezone.now()
         link.save(update_fields=["used"])
-        # Stored before the workspace is let go, so a delete waiting on it ends it.
+        # As for an invite: the session carries the epoch read under the account's lock.
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-        request.session.save()
     return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}

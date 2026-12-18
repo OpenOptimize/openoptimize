@@ -10,7 +10,6 @@ import threading
 from datetime import timedelta
 
 import pytest
-from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.test import Client
 from django.utils import timezone
@@ -34,6 +33,7 @@ from .test_workspace_export_delete_edges import (
     _in_thread,
     _invite,
     _waiting_on_a_lock,
+    live_sessions,
 )
 
 two_workspaces = _two_workspaces
@@ -226,7 +226,7 @@ def test_a_password_reset_during_a_delete_does_not_deadlock_it(owner, two_worksp
     )
     assert holding.wait(20)
     deleter, deleted = _in_thread(lambda: _delete(owner, a))
-    assert _waiting_on_a_lock(deleted), deleted
+    assert _waiting_on_a_lock(deleted, reset), deleted
     release.set()
     _finished(resetter)
     _finished(deleter)
@@ -236,7 +236,7 @@ def test_a_password_reset_during_a_delete_does_not_deadlock_it(owner, two_worksp
     assert deleted["value"].status_code == 204
     # The reset's session was stored before the delete looked, so it ended too.
     assert not User.objects.filter(id=member.id).exists()
-    assert not any(s.get_decoded().get("_auth_user_id") == str(member.id) for s in Session.objects.all())
+    assert str(member.id) not in live_sessions()
     assert reset_client.get("/api/session").json()["user"] is None
 
 

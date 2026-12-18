@@ -471,10 +471,19 @@ def import_page(job: Job) -> None:
     progress("Reading the page")
     # Keep the extract used to judge the plain fetch so the editor gets that same content.
     extract = cache(extract_draft_html)
+
+    def still_wanted() -> None:
+        # Checked again right before paying: the workspace, the brief or the person's
+        # membership may have gone while the plain read ran.
+        wanted = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
+        if not wanted.exists() or not _still_allowed(job):
+            raise Gone
+
     source = fetch(
         job.payload["url"],
         usable=lambda html, url: bool(extract(html, url)),
         for_import=True,
+        before_paying=still_wanted,
     )
     progress("Taking out the main content")
     html = extract(source.html, source.final_url or source.url) if source.html else None

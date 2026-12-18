@@ -138,7 +138,8 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
     setBusy(true)
     setSaid('')
     try {
-      const made = await api.post<WorkspaceExport>('/workspace/exports')
+      // Bound to the workspace this page was loaded for, as deleting is.
+      const made = await api.post<WorkspaceExport>('/workspace/exports', { workspace: signedIn?.id ?? id })
       set({ workspace: name, workspace_id: id, hours: data?.hours ?? 24, exports: [made, ...list.filter((e) => e.id !== made.id)] })
     } catch (err) {
       setSaid(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
@@ -162,10 +163,11 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
           </div>
         )}
         <div className="mt-4">
-          <button type="button" className={primary} disabled={busy || working} onClick={() => void start()}>
+          <button type="button" className={primary} disabled={busy || working || !id || stale} onClick={() => void start()}>
             {working ? 'Making the export…' : 'Export workspace'}
           </button>
         </div>
+        {stale && <div className="mt-3"><Notice tone="over">You are now signed in to a different workspace, in another tab. Reload this page before exporting.</Notice></div>}
         {said && <div className="mt-3"><Notice tone="over">{said}</Notice></div>}
       </section>
 

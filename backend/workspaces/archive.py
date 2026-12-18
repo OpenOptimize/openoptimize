@@ -27,7 +27,7 @@ from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
 from .markdown import to_markdown
 from .models import ExportPart, WorkspaceExport
-from .redact import Redactor
+from .redact import Redactor, hash_share_token
 
 FORMAT = 1
 
@@ -53,7 +53,7 @@ LEFT_OUT: dict[type[models.Model], str] = {
 }
 
 # Never written, whatever model they turn up on.
-SECRET_FIELDS = {"token", "token_hash", "secret", "password"}
+SECRET_FIELDS = {"token", "token_hash", "token_sealed", "secret", "password"}
 
 UPLOAD_PATH = re.compile(r"^/api/uploads/([0-9a-fA-F-]{36})$")
 
@@ -97,12 +97,31 @@ class _JsonList:
 
     def add(self, row: dict) -> None:
         self.file.write(("\n" if self.first else ",\n").encode())
-        self.file.write(self.redactor.text(_compact(self.redactor.deep(row))).encode())
+        # Redacted value by value, then serialised: the JSON's own structure is never touched.
+        self.file.write(_compact(self.redactor.deep(row)).encode())
         self.first = False
 
     def close(self) -> None:
         self.file.write(b"\n]\n" if not self.first else b"]\n")
         self.file.close()
+
+
+def share_token_hashes(workspace: Workspace) -> list[str]:
+    """What the redactor looks for to find the workspace's share link tokens: the hash
+    of each token in lower case, so one in a lower-cased file name is found too.
+
+    Read through the link's `token` attribute, never its columns: it is the stored token
+    before decision 0042 and the unsealed copy after it. A link whose copy cannot be
+    unsealed is looked for by its stored hash, as written.
+    """
+    found = []
+    for link in ShareLink.objects.in_workspace(workspace).iterator(chunk_size=500):
+        token = link.token
+        if token:
+            found.append(hash_share_token(token.lower()))
+        elif stored := getattr(link, "token_hash", ""):
+            found.append(stored)
+    return found
 
 
 def _is_empty(doc) -> bool:
@@ -118,12 +137,13 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
     counts: dict[str, int] = {}
     # The workspace's share link tokens are never written, and are taken out of any
     # text that quotes them, along with anything else that looks like a credential.
-    redactor = Redactor(ShareLink.objects.in_workspace(workspace).values_list("token", flat=True))
+    redactor = Redactor(share_token_hashes(workspace))
     root = f"openoptimize-{_slug(redactor.text(workspace.name))}-{now:%Y-%m-%d}"
 
     def path(name: str) -> str:
-        # File names come from titles people wrote, so they are checked like the files.
-        return redactor.text(f"{root}/{name}")
+        # Names are built from ids and from titles already redacted, never redacted
+        # afterwards: a short install key must not change an id in a path.
+        return f"{root}/{name}"
 
     def clean_doc(doc):
         # Before Markdown escapes the text, so a token is found however it is written.
@@ -132,7 +152,8 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
 
         def text(name: str, content: str) -> None:
-            archive.writestr(path(name), redactor.text(content))
+            # Every caller passes text built from values already redacted.
+            archive.writestr(path(name), content)
 
         text(
             "workspace.json",

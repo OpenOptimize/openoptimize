@@ -15,6 +15,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
 from django.db import IntegrityError, connection, transaction
+from django.db.models import F
 
 from accounts.models import Membership, Organisation, Workspace
 from briefs.models import Brief, Draft, Job, ShareLink, Upload
@@ -22,6 +23,11 @@ from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
 from .models import ExportPart, WorkspaceExport
 from .tenancy import tenant_models, user_fields, workspace_field
+
+# The order decision 0038 locks these rows in. A delete takes them all in this order
+# before it deletes any, so a save, build or delivery that locks some of them in the same
+# order either finishes first or waits for the delete and then finds them gone.
+LOCK_ORDER = (Job, Brief, ShareLink, Draft, Upload, Webhook, WebhookDelivery)
 
 # Children before parents. Any model not named here is still swept up after these.
 ORDER = (
@@ -215,6 +221,13 @@ def delete_workspace(workspace: Workspace) -> None:
     if tied:
         raise Mixed(", ".join(tied))
 
+    for model in LOCK_ORDER:
+        list(
+            model._base_manager.select_for_update()
+            .filter(**{workspace_field(model): workspace.id})
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
     rest = [m for m in tenant_models() if m not in ORDER and workspace_field(m) is not None]
     for model in (*ORDER, *rest):
         _delete_rows(model, workspace)
@@ -231,6 +244,9 @@ def delete_workspace(workspace: Workspace) -> None:
         organisation._raw_delete(organisation.db)
     check_constraints()
 
+    # Every session these people have ends, including one a sign-in still in flight
+    # stores after this commits: it carries the old epoch, which no longer matches.
+    get_user_model().objects.filter(id__in=people).update(session_epoch=F("session_epoch") + 1)
     sign_out(people)
     kept = still_needed(people)
     _delete_accounts(people - kept)

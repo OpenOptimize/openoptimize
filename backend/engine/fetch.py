@@ -320,16 +320,39 @@ def fetch(
     loop so it can use the database. It raises to stop the read: the brief it was for
     may have been deleted since the build began.
     """
-    if before_paying is None or for_import:
+    if before_paying is None:
         got = asyncio.run(_fetch(url, usable, for_import=for_import))
     else:
-        got = asyncio.run(_fetch(url, usable, for_import=False, stop_before_paying=True))
+        got = asyncio.run(_fetch(url, usable, for_import=for_import, stop_before_paying=True))
         if isinstance(got, _Unpaid):
             # Checked holding this address's paying lock, right before the request: a
-            # brief deleted while this read waited for the lock pays for nothing.
-            with _holding_now(url):
-                before_paying()
-                got = asyncio.run(_fetch(url, usable, for_import=False, direct=got, lock_held=True))
+            # brief deleted while this read waited for the lock pays for nothing. An
+            # import's wait for the lock comes out of its fallback budget.
+            started = time.monotonic()
+            try:
+                with _holding_now(url, timeout=IMPORT_FALLBACK_TIMEOUT if for_import else None):
+                    before_paying()
+                    left = IMPORT_FALLBACK_TIMEOUT - (time.monotonic() - started)
+                    got = asyncio.run(
+                        _fetch(
+                            url,
+                            usable,
+                            for_import=for_import,
+                            direct=got,
+                            lock_held=True,
+                            fallback_budget=left,
+                        )
+                    )
+            except TimeoutError:
+                if not for_import:
+                    raise
+                got = Fetched(
+                    url,
+                    None,
+                    "none",
+                    got.error or "The fallback could not read the page",
+                    final_url=got.final_url,
+                )
     assert isinstance(got, Fetched)
     return got
 
@@ -418,10 +441,14 @@ def _lock_file(url: str):
 
 
 @contextmanager
-def _holding_now(url: str) -> Iterator[None]:
-    """`_holding`, for a caller outside the event loop."""
+def _holding_now(url: str, *, timeout: float | None = None) -> Iterator[None]:
+    """`_holding`, for a caller outside the event loop. Raises `TimeoutError` once
+    `timeout` seconds pass without the lock."""
+    give_up = None if timeout is None else time.monotonic() + timeout
     with _lock_file(url) as handle:
         while not cache.try_lock(handle):
+            if give_up is not None and time.monotonic() >= give_up:
+                raise TimeoutError
             time.sleep(0.05)
         try:
             yield
@@ -503,6 +530,7 @@ async def _fetch(
     stop_before_paying: bool = False,
     direct: _Unpaid | None = None,
     lock_held: bool = False,
+    fallback_budget: float | None = None,
 ) -> Fetched | _Unpaid:
     # An import's direct reads, cached and fresh, share one deadline (decision 0034).
     deadline = asyncio.get_running_loop().time() + IMPORT_DIRECT_TIMEOUT
@@ -544,7 +572,8 @@ async def _fetch(
         return _Unpaid(html, via, error, final_url)
     if html is None and not gone:
         try:
-            async with asyncio.timeout(IMPORT_FALLBACK_TIMEOUT if for_import else None) as budget:
+            budget_seconds = IMPORT_FALLBACK_TIMEOUT if fallback_budget is None else max(fallback_budget, 0)
+            async with asyncio.timeout(budget_seconds if for_import else None) as budget:
                 # Held until the builder has kept its result, so no other builder or import
                 # pays for the page, or keeps a failure for it, in between.
                 async with nullcontext() if lock_held else _holding(url):
@@ -591,7 +620,8 @@ async def _fetch(
                 error = f"{error}; {e}" if error else str(e)
     via = via if html else "none"
     if not for_import:
-        async with _holding(url):
+        # A caller already holding the lock would wait on itself for good.
+        async with nullcontext() if lock_held else _holding(url):
             _keep_page(url, {"html": html, "via": via, "error": error, "final_url": final_url})
     elif html and via == "direct":
         _save_import(url, html, final_url)

@@ -6,6 +6,7 @@ fails here until the export and delete have been decided for it.
 
 import io
 import json
+import uuid
 import zipfile
 from datetime import timedelta
 from pathlib import Path
@@ -245,8 +246,15 @@ def _rows(model: type[models.Model], workspace: Workspace) -> models.QuerySet:
     return model.objects.filter(organisation_id=workspace.organisation_id)
 
 
+def start_export(client: Client):
+    """Ask for an export of the workspace the client's page shows, as the app does."""
+    listed = client.get("/api/workspace/exports")
+    workspace = listed.json()["workspace_id"] if listed.status_code == 200 else str(uuid.uuid4())
+    return send(client, "post", "/api/workspace/exports", {"workspace": workspace})
+
+
 def _export(client: Client) -> tuple[dict[str, bytes], str]:
-    started = send(client, "post", "/api/workspace/exports")
+    started = start_export(client)
     assert started.status_code == 202, started.content
     call_command("runworker", "--once")
     listed = client.get("/api/workspace/exports").json()["exports"]
@@ -359,7 +367,7 @@ def test_no_secret_or_token_appears_in_the_archive(owner, two_workspaces, monkey
 def test_only_owners_can_export_or_download(owner, two_workspaces):
     member = _sign_in("member@example.com")
     _, export_id = _export(owner)
-    assert send(member, "post", "/api/workspace/exports").status_code == 403
+    assert start_export(member).status_code == 403
     assert member.get("/api/workspace/exports").status_code == 403
     assert member.get(f"/api/workspace/exports/{export_id}/download").status_code == 403
     assert Client().get(f"/api/workspace/exports/{export_id}/download").status_code == 401
@@ -390,8 +398,8 @@ def test_a_download_expires_and_is_then_deleted(owner, two_workspaces):
 
 
 def test_a_second_request_while_one_is_running_returns_the_same_export(owner, two_workspaces):
-    first = send(owner, "post", "/api/workspace/exports").json()
-    second = send(owner, "post", "/api/workspace/exports").json()
+    first = start_export(owner).json()
+    second = start_export(owner).json()
     assert first["id"] == second["id"]
     assert Job.objects.filter(kind=exports.JOB_KIND).count() == 1
 
