@@ -114,6 +114,7 @@ it('starts the Scoring screen at the workspace split and notes where it came fro
       score: 72,
       weights: customWeights,
       words: 120,
+      started: true,
       shared_with: null,
       created: '2026-12-17T00:00:00Z',
       updated: '2026-12-17T00:00:00Z',
@@ -191,6 +192,7 @@ it('shows Custom weights in the briefs list only for briefs with non-default wei
         score: 74,
         weights: { coverage: 1, usage: 0, structure: 0 },
         words: 300,
+        started: true,
         shared_with: null,
         created: '2026-12-17T00:00:00Z',
         updated: '2026-12-17T00:00:00Z',
@@ -209,6 +211,7 @@ it('shows Custom weights in the briefs list only for briefs with non-default wei
         score: 68,
         weights: { coverage: 0.65, usage: 0.1, structure: 0.25 },
         words: 300,
+        started: true,
         shared_with: null,
         created: '2026-12-17T00:00:00Z',
         updated: '2026-12-17T00:00:00Z',
@@ -239,7 +242,7 @@ function mountScoring(settings: () => Promise<WorkspaceSettings>) {
   const weights = { coverage: 0.65, usage: 0.1, structure: 0.25 }
   const item = {
     id: 'b1', keyword: 'how to clean gutters', title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready',
-    progress: '', error: '', target: 80, score: 72, weights, words: 4, shared_with: null,
+    progress: '', error: '', target: 80, score: 72, weights, words: 4, started: true, shared_with: null,
     created: '2026-12-17T00:00:00Z', updated: '2026-12-17T00:00:00Z',
   } as BriefPage['items'][number]
   const page = { items: [item], total: 1, page: 1, page_size: 200, counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0 }, stats: { briefs: 1, at_target: 0, with_writer: 0, average_score: 72 } } as BriefPage
