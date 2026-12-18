@@ -116,7 +116,13 @@ def _settled(job: Job) -> None:
     """Tell listeners, such as webhooks, how a brief stands now that its job is over."""
     if job.kind not in ("build_brief", "find_pages"):
         return
-    brief = Brief.objects.in_workspace(job.workspace).filter(id=job.payload.get("brief_id")).first()
+    # The draft in the same query, so a listener never pairs this brief with a later build's score.
+    brief = (
+        Brief.objects.in_workspace(job.workspace)
+        .select_related("draft")
+        .filter(id=job.payload.get("brief_id"))
+        .first()
+    )
     if brief is None:
         return
     # A listener that breaks must not undo or fail the build it is told about.

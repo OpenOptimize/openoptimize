@@ -5,12 +5,12 @@ import time
 
 import pytest
 from django.core.management import call_command
-from django.db import connection
+from django.db import OperationalError, connection, transaction
 from django.test import Client
 
 from accounts.models import Membership, Organisation, User, Workspace
 from briefs import api as briefs_api
-from briefs import sample
+from briefs import jobs, sample, signals
 from briefs.models import Brief, Draft
 from engine import build as build_mod
 from engine import scorer
@@ -392,7 +392,8 @@ def test_save_during_a_rebuild_waits_and_the_score_matches_the_saved_revision(
 def test_leaving_a_term_out_answers_with_no_score_when_the_rescore_fails(owner, offline_builder, monkeypatch):
     brief_id = _make_ready_brief(owner)
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0}).status_code == 200
-    term = owner.get(f"/api/briefs/{brief_id}").json()["data"]["terms"][0]["id"]
+    # Terms are left out by their text, not their id.
+    term = owner.get(f"/api/briefs/{brief_id}").json()["data"]["terms"][0]["term"]
 
     def times_out(*args, **kwargs):
         raise scorer.ScorerError("timed out")
@@ -400,6 +401,153 @@ def test_leaving_a_term_out_answers_with_no_score_when_the_rescore_fails(owner, 
     monkeypatch.setattr(scorer, "score_doc", times_out)
     left_out = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [term], "added": []})
     assert left_out.status_code == 200, left_out.content
+    assert term not in [t["term"] for t in left_out.json()["data"]["terms"]]
     assert left_out.json()["score"] is None
     assert left_out.json()["draft"]["score"] is None
     assert owner.get(f"/api/briefs/{brief_id}").json()["score"] is None
+
+
+def _blocked_or_done(thread: threading.Thread) -> str:
+    """Wait until the other request has finished or is waiting on a row lock in Postgres."""
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if not thread.is_alive():
+            return "done"
+        with connection.cursor() as cursor:
+            # Inside a transaction Postgres keeps the first view of pg_stat_activity unless told not to.
+            cursor.execute("SELECT pg_stat_clear_snapshot()")
+            cursor.execute(
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                "AND datname = current_database() AND pid <> pg_backend_pid()"
+            )
+            if cursor.fetchone()[0]:
+                return "blocked"
+        time.sleep(0.02)
+    raise AssertionError("the other request neither finished nor waited")
+
+
+def _in_a_thread(answers: dict, key: str, work) -> threading.Thread:
+    def run() -> None:
+        try:
+            answers[key] = work()
+        except Exception as e:  # noqa: BLE001 - the test reports it
+            answers[key] = e
+        finally:
+            connection.close()
+
+    return threading.Thread(target=run)
+
+
+def test_deleting_a_brief_waits_for_a_write_holding_it_instead_of_deadlocking(owner, offline_builder):
+    brief_id = _make_ready_brief(owner)
+    assert Brief.objects.get(id=brief_id).status == Brief.Status.READY
+    answers: dict[str, object] = {}
+    deleter = _in_a_thread(answers, "delete", lambda: send(owner, "delete", f"/api/briefs/{brief_id}"))
+    with transaction.atomic():
+        # A save or rebuild that has locked the brief and is about to lock its draft.
+        Brief.objects.select_for_update().get(id=brief_id)
+        deleter.start()
+        assert _blocked_or_done(deleter) == "blocked"
+        try:
+            Draft.objects.select_for_update().get(brief_id=brief_id)
+        except OperationalError as e:
+            pytest.fail(f"the delete took the draft before the brief and deadlocked: {e}")
+    deleter.join(timeout=30)
+    assert getattr(answers["delete"], "status_code", answers["delete"]) == 204
+    assert not Brief.objects.filter(id=brief_id).exists()
+    assert not Draft.objects.filter(brief_id=brief_id).exists()
+
+
+def test_leaving_a_term_out_answers_with_a_score_and_weights_from_the_same_brief(
+    owner, offline_builder, monkeypatch
+):
+    brief_id = _brief_with_draft_then_coverage_only(owner)
+    term = owner.get(f"/api/briefs/{brief_id}").json()["data"]["terms"][0]["term"]
+    answers: dict[str, object] = {}
+
+    def rebuild_at_coverage_only():
+        queued = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": ["rye flour"]})
+        call_command("runworker", "--once")
+        return queued
+
+    rebuilder = _in_a_thread(answers, "rebuild", rebuild_at_coverage_only)
+    real_rescore = jobs.rescore
+
+    def rescore_then_race(brief):
+        real_rescore(brief)
+        # A rebuild is asked for, and runs, before the term change has answered.
+        rebuilder.start()
+        answers["race"] = _blocked_or_done(rebuilder)
+
+    monkeypatch.setattr(jobs, "rescore", rescore_then_race)
+    left_out = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [term], "added": []})
+    monkeypatch.setattr(jobs, "rescore", real_rescore)
+    rebuilder.join(timeout=60)
+
+    assert answers["race"] == "blocked", "a rebuild published while the term change was answering"
+    assert left_out.status_code == 200, left_out.content
+    body = left_out.json()
+    assert body["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+    draft = body["draft"]
+    expected = scorer.score_doc(body["data"], draft["doc"], draft["seo_title"], draft["description"])
+    assert body["score"] == expected["score"]
+    rebuilt = owner.get(f"/api/briefs/{brief_id}").json()
+    assert rebuilt["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+
+
+def test_a_listener_sees_the_score_read_with_the_brief_not_a_later_one(owner, offline_builder):
+    brief_id = _make_ready_brief(owner)
+    assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0}).status_code == 200
+    loaded = Draft.objects.get(brief_id=brief_id).score
+    assert loaded is not None
+    seen: list[int | None] = []
+
+    def listener(sender, brief, **kwargs):
+        # Another build lands after the brief was read and before the listener reads the draft.
+        Draft.objects.filter(brief_id=brief_id).update(score=loaded + 1)
+        seen.append(brief.draft.score)
+
+    signals.brief_settled.connect(listener, weak=False)
+    try:
+        job = jobs.enqueue(Workspace.objects.get(), "build_brief", {"brief_id": brief_id})
+        jobs._settled(job)
+    finally:
+        signals.brief_settled.disconnect(listener)
+    assert seen == [loaded]
+
+
+def test_a_save_during_a_rebuild_that_fails_keeps_a_score_for_the_saved_revision(
+    owner, offline_builder, monkeypatch
+):
+    brief_id = _brief_with_draft_then_coverage_only(owner)
+    queued = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": ["rye flour"]})
+    assert queued.status_code == 200 and queued.json()["status"] == "queued"
+    saved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": SHORT_DOC, "revision": 1})
+    assert saved.status_code == 200, saved.content
+
+    def fails(*args, **kwargs):
+        raise build_mod.BuildError("The search failed")
+
+    monkeypatch.setattr(build_mod, "build", fails)
+    call_command("runworker", "--once")
+
+    brief = Brief.objects.get(id=brief_id)
+    assert brief.status == Brief.Status.READY and brief.error
+    assert brief.data["weights"] == {"coverage": 0.65, "usage": 0.1, "structure": 0.25}
+    draft = Draft.objects.get(brief_id=brief_id)
+    expected = scorer.score_doc(brief.data, SHORT_DOC, draft.seo_title, draft.description)
+    assert (draft.revision, draft.score, draft.words) == (2, expected["score"], expected["words"])
+    assert saved.json()["score"] == expected["score"]
+
+
+def test_the_list_says_whether_the_draft_was_ever_saved(owner, offline_builder):
+    brief_id = _make_ready_brief(owner)
+
+    def listed():
+        return next(b for b in owner.get("/api/briefs").json()["items"] if b["id"] == brief_id)
+
+    assert listed()["started"] is False
+    empty = {"type": "doc", "content": []}
+    meta = {"doc": empty, "revision": 0, "seo_title": "A title", "description": "A description"}
+    assert send(owner, "put", f"/api/briefs/{brief_id}/draft", meta).status_code == 200
+    assert listed()["started"] is True and listed()["words"] == 0

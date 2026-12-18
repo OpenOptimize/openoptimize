@@ -126,6 +126,7 @@ class BriefRow(Schema):
     score: int | None
     weights: WeightsOut | None
     words: int
+    started: bool
     shared_with: str | None
     created: datetime
     updated: datetime
@@ -316,6 +317,7 @@ def _row(brief: Brief) -> dict:
         "score": draft.score,
         "weights": _weights_of(brief),
         "words": draft.words,
+        "started": draft.revision > 0,
         "shared_with": _shared_with(brief),
         "created": brief.created,
         "updated": max(brief.updated, draft.updated),
@@ -399,7 +401,10 @@ def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -
         if payload.description is not None:
             draft.description = payload.description
         draft.revision += 1
-        if brief.status == Brief.Status.READY and brief.data:
+        # While a rebuild runs, the brief keeps the data it had, and that is what is shown and
+        # kept if the rebuild fails. Scoring against it keeps the score with this revision; a
+        # rebuild that succeeds rescores under the same locks.
+        if brief.data:
             try:
                 result = scorer.score_doc(brief.data, payload.doc, draft.seo_title, draft.description)
             except scorer.ScorerError:
@@ -668,7 +673,23 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
 
 @private.delete("/briefs/{brief_id}", response={204: None})
 def delete_brief(request: HttpRequest, brief_id: UUID):
-    _brief(request, brief_id).delete()
+    brief = _brief(request, brief_id)
+    with transaction.atomic():
+        # Django's cascade deletes the draft before the brief, the reverse of the order every
+        # write takes (link, brief, draft). Taking the locks in that order first means a delete
+        # waits for a save or rebuild instead of deadlocking with it.
+        list(
+            ShareLink.objects.in_workspace(brief.workspace)
+            .select_for_update()
+            .filter(brief=brief)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        locked = Brief.objects.in_workspace(brief.workspace).select_for_update().filter(id=brief.id).first()
+        if locked is None:
+            return Status(204, None)
+        Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=locked).first()
+        locked.delete()
     return Status(204, None)
 
 
@@ -699,10 +720,12 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
             return _full(brief)
         brief.data = leave_out(brief.data, off)
         brief.save(update_fields=["data", "terms_off", "error", "updated"])
-    jobs.rescore(brief)
-    # `rescore` stores the score on its own copy of the draft; answer with that one.
-    brief.draft.refresh_from_db()
-    return _full(brief)
+        # Still inside the transaction, holding the build queue and the brief, so no rebuild can
+        # publish between the score and this answer.
+        jobs.rescore(brief)
+        # `rescore` stores the score on its own copy of the draft; answer with that one.
+        brief.draft.refresh_from_db()
+        return _full(brief)
 
 
 @private.post("/briefs/{brief_id}/retry", response=BriefOut)
