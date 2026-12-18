@@ -22,8 +22,10 @@ builder counts terms on competitor pages through the same door
 (`backend/engine/scorer.py`). Node 22.18 or later runs the TypeScript directly,
 so there is no build step and no second copy of the code.
 
-If the scorer cannot run, the draft is still saved. The stored score stays as
-it was and is refreshed on the next save.
+If the scorer cannot run, the draft is still saved. Its score is cleared and its
+word count set to 0, and both are refreshed on the next save. (Until 0038 the old
+score was kept, but it belonged to the previous revision and could carry other
+weights; see [0038](0038-workspace-score-split.md).)
 
 ## Consequences
 
