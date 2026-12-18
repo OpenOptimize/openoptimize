@@ -273,10 +273,12 @@ def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
 def _workspace_brief(workspace: Workspace, brief_id: UUID, lock: bool = False) -> Brief:
     """The brief, or 404. With `lock`, its row is held for the caller's transaction, so a
     delete either finished first (404) or waits until the change is written."""
-    found = Brief.objects.in_workspace(workspace).select_related("draft")
     if lock:
-        found = found.select_for_update(of=("self",))
-    brief = found.filter(id=brief_id).first()
+        # The brief alone: a draft joined into a locking query can come from before the wait.
+        # Read after the lock, the draft is the one that goes with the brief now held.
+        brief = Brief.objects.in_workspace(workspace).select_for_update().filter(id=brief_id).first()
+    else:
+        brief = Brief.objects.in_workspace(workspace).select_related("draft").filter(id=brief_id).first()
     if brief is None:
         raise HttpError(404, "Brief not found")
     return brief

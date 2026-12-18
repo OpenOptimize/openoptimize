@@ -252,8 +252,11 @@ def _running(workspace, owner: str) -> WorkspaceQuerySet:
 def fail_delivery(job: Job) -> None:
     # A worker can die after it has committed the next retry but before it marks its
     # own job done. Then a newer job owns the delivery, whether or not it has claimed it.
+    # A claim by this attempt, or an earlier one of the same job, is abandoned: the job is
+    # failing as this attempt, so none of those runs. A later attempt's claim is left alone.
+    abandoned = [f"{job.id}:{attempt}" for attempt in range(1, job.attempts + 1)]
     _pending(job).filter(
-        Q(claimed_by="") | Q(claimed_by=_owner(job)),
+        Q(claimed_by="") | Q(claimed_by__in=abandoned),
         Q(next_attempt__isnull=True) | Q(next_attempt__lte=job.run_after),
     ).update(
         status=WebhookDelivery.Status.FAILED,
@@ -299,7 +302,7 @@ def deliver(job: Job) -> None:
         code = response.status_code
         if not 200 <= code < 300:
             error = f"The receiver answered {code}"
-    _record(delivery, code, error, retry)
+    _record(job, delivery, code, error, retry)
 
 
 @transaction.atomic
@@ -362,8 +365,11 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
 
 
 @transaction.atomic
-def _record(sent: WebhookDelivery, code: int | None, error: str, retry: bool) -> None:
-    """Record the attempt and schedule the next one, unless the delivery was settled meanwhile."""
+def _record(job: Job, sent: WebhookDelivery, code: int | None, error: str, retry: bool) -> None:
+    """Record the attempt and schedule the next one, unless the delivery was settled meanwhile.
+
+    The job attempt finishes in the same transaction, so a crash never sends this attempt twice.
+    """
     # The job before the delivery, as in claiming and stale recovery.
     still_running = _running(sent.workspace, sent.claimed_by).select_for_update().exists()
     delivery = (
@@ -382,6 +388,8 @@ def _record(sent: WebhookDelivery, code: int | None, error: str, retry: bool) ->
         # Turned off, given up by the queue, or this job attempt replaced while it was sent:
         # keep its outcome, and leave the delivery to whoever owns it now.
         delivery.save(update_fields=["history"])
+        if still_running:
+            jobs.finish(job)
         return
     delivery.claimed_by = ""
     delivery.response_code = code
@@ -394,3 +402,4 @@ def _record(sent: WebhookDelivery, code: int | None, error: str, retry: bool) ->
     else:
         delivery.status = WebhookDelivery.Status.FAILED
     delivery.save()
+    jobs.finish(job)

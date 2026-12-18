@@ -318,7 +318,7 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
     workspace = _token(request).workspace
     with transaction.atomic():
         _lock_build_queue(workspace)
-        brief = _workspace_brief(workspace, brief_id)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
         _queue_selected_pages(brief, payload.urls)
     return full(brief)
 

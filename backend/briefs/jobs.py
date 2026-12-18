@@ -80,17 +80,23 @@ def claim(kinds: tuple[str, ...] | None = None) -> Job | None:
 
 
 def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
-    """Put back jobs whose worker died, or fail them once they are out of attempts."""
+    """Put back jobs whose worker died, or fail them once they are out of attempts.
+
+    Each job in its own transaction: one job's locks never meet another's (docs/decisions/0038).
+    """
     moved = 0
     now = timezone.now()
-    with transaction.atomic():
-        stale = Job.objects.select_for_update(skip_locked=True).filter(
-            Q(locked__lt=now - STALE_AFTER) | Q(kind__in=QUICK_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
-            status=Job.Status.RUNNING,
-        )
-        if kinds is not None:
-            stale = stale.filter(kind__in=kinds)
-        for job in stale:
+    stale = Job.objects.filter(
+        Q(locked__lt=now - STALE_AFTER) | Q(kind__in=QUICK_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
+        status=Job.Status.RUNNING,
+    )
+    if kinds is not None:
+        stale = stale.filter(kind__in=kinds)
+    for job_id in list(stale.order_by("created").values_list("id", flat=True)):
+        with transaction.atomic():
+            job = stale.select_for_update(skip_locked=True).filter(id=job_id).first()
+            if job is None:
+                continue  # another worker is recovering it, or it finished meanwhile
             if job.attempts < MAX_ATTEMPTS:
                 job.status = Job.Status.QUEUED
                 job.save(update_fields=["status"])
@@ -116,22 +122,23 @@ def run(job: Job) -> None:
         log.exception("Job %s (%s) failed", job.id, job.kind)
         _fail(job, f"{type(e).__name__}")
         return
-    # A handler that publishes marks its job done in the same transaction (`_finish`).
+    # A handler that writes an outcome finishes its job in the same transaction (`finish`).
     if job.status != Job.Status.DONE:
         try:
             with leased(job):
-                _finish(job)
+                finish(job)
         except LeaseLost:
             return
-    _settled(job)
 
 
-def _finish(job: Job) -> None:
-    """Mark the job done. Called inside `leased`, so with what the job wrote, a crash leaves
-    both or neither: a job whose results are visible is never run again."""
+def finish(job: Job) -> None:
+    """Mark the job done and tell listeners, inside `leased` and the transaction that wrote the
+    job's outcome. A crash then leaves all of it or none: a job whose results are visible is
+    never run again, and no outcome is left without its webhook deliveries."""
     job.status = Job.Status.DONE
     job.finished = timezone.now()
     _current(job).update(status=job.status, finished=job.finished)
+    _settled(job)
 
 
 def _current(job: Job) -> WorkspaceQuerySet:
@@ -182,13 +189,17 @@ def _fail(job: Job, message: str, *, shown: bool = False) -> None:
                     id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
                 )
                 _keep_or_fail(waiting, job, "Something went wrong building this brief. Try again.")
+            _settled(job)
     except LeaseLost:
         return
-    _settled(job)
 
 
 def _settled(job: Job) -> None:
-    """Tell listeners, such as webhooks, how a brief stands now that its job is over."""
+    """Tell listeners, such as webhooks, how a brief stands now that its job is over.
+
+    Runs inside the transaction that finishes the job, holding the job and the brief, so the
+    brief it reports is the one this job left. Listeners that write use their own savepoint.
+    """
     if job.kind not in ("build_brief", "find_pages"):
         return
     # The draft in the same query, so a listener never pairs this brief with a later build's score.
@@ -228,8 +239,8 @@ def rescore(brief: Brief) -> None:
         if current is None or not current.data:
             return
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=current).first()
-        if draft is None:
-            return
+        if draft is None or draft.revision == 0:
+            return  # nobody has written in it: it stays unscored and "Not started"
         try:
             result = scorer.score_doc(current.data, draft.doc, draft.seo_title, draft.description)
         except scorer.ScorerError:
@@ -263,6 +274,7 @@ def find_pages(job: Job) -> None:
     except engine_build.BuildError as e:
         with leased(job):
             mine.update(status=Brief.Status.FAILED, error=str(e)[:500], progress="")
+            finish(job)
         return
     if sum(1 for f in found if f["choosable"]) < MIN_PAGES:
         with leased(job):
@@ -271,9 +283,11 @@ def find_pages(job: Job) -> None:
                 error=f"The search found too few pages. A brief needs at least {MIN_PAGES}.",
                 progress="",
             )
+            finish(job)
         return
     with leased(job):
         mine.update(status=Brief.Status.CHOOSING, found=found, progress="", updated=timezone.now())
+        finish(job)
 
 
 def build_brief(job: Job) -> None:
@@ -315,7 +329,7 @@ def build_brief(job: Job) -> None:
         # The builder's own messages are written for the person reading them.
         with leased(job):
             _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
-            _finish(job)
+            finish(job)
         return
     # One transaction, so nobody reads the new brief beside the old brief's score. The job, then
     # the brief, then the draft (in `rescore`): the order stale recovery and a draft save take. A
@@ -331,14 +345,9 @@ def build_brief(job: Job) -> None:
             progress="",
             updated=timezone.now(),
         )
-        # The brief as it was under the lock, not as this worker first read it. A first build
-        # also scores a draft that was saved while it ran; an untouched one stays unscored.
-        if (
-            current.data
-            or Draft.objects.in_workspace(job.workspace).filter(brief=current, revision__gt=0).exists()
-        ):
-            rescore(brief)
-        _finish(job)
+        # Also scores a draft saved during a first build; `rescore` leaves an untouched one alone.
+        rescore(brief)
+        finish(job)
 
 
 NOT_EMPTY = "Open a ready brief with an empty draft to import a page."
@@ -418,6 +427,7 @@ def import_page(job: Job) -> None:
         raise JobFailed(TOO_LONG)
     with leased(job):
         _current(job).update(result={"html": html}, progress="")
+        finish(job)
 
 
 HANDLERS: dict[str, Callable[[Job], None]] = {

@@ -18,6 +18,7 @@ from briefs.models import Brief, Draft, Job
 from engine import build as build_mod
 from engine import scorer
 from engine.fetch import Fetched
+from publicapi import api as publicapi_api
 from publicapi import webhooks
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
@@ -780,7 +781,18 @@ CHANGES = {
         and ("post", f"/api/briefs/{brief_id}/retry", {})
     ),
     "pages": lambda brief_id: ("post", f"/api/briefs/{brief_id}/pages", _choosing(brief_id)),
+    "public pages": lambda brief_id: ("v1", f"/api/v1/briefs/{brief_id}/pages", _choosing(brief_id)),
 }
+
+
+def _change(owner: Client, method: str, path: str, body: dict):
+    if method != "v1":
+        return send(owner, method, path, body)
+    workspace = Workspace.objects.get()
+    _, secret = ApiToken.issue(workspace, "test token", User.objects.get(email="sam@example.com"))
+    return Client().post(
+        path, body, content_type="application/json", headers={"Authorization": f"Bearer {secret}"}
+    )
 
 
 @pytest.mark.parametrize("change", CHANGES)
@@ -802,8 +814,9 @@ def test_a_change_racing_a_delete_never_fails_with_a_server_error(
         return found
 
     monkeypatch.setattr(briefs_api, "_workspace_brief", read_then_delete)
+    monkeypatch.setattr(publicapi_api, "_workspace_brief", read_then_delete)
     try:
-        answered = send(owner, method, path, body)
+        answered = _change(owner, method, path, body)
     except Exception as e:  # noqa: BLE001 - the test reports it
         pytest.fail(f"the {change} failed while a delete ran: {e!r}")
     finally:
@@ -812,3 +825,78 @@ def test_a_change_racing_a_delete_never_fails_with_a_server_error(
     assert answered.status_code == 200, answered.content
     assert getattr(answers["delete"], "status_code", answers["delete"]) == 204
     assert not Brief.objects.filter(id=brief_id).exists()
+
+
+def test_a_page_search_whose_results_are_visible_is_never_run_again(owner, monkeypatch):
+    found = [
+        {"url": u, "domain": "x", "title": "T", "note": None, "suggested": True, "choosable": True}
+        for u in [f"https://example.com/{n}" for n in range(3)]
+    ]
+    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also: found)
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "choose_pages": True})
+    brief_id = made.json()["id"]
+    job = jobs.claim(("find_pages",))
+    # The search shows its results, then its worker dies before anything else.
+    jobs.find_pages(job)
+    assert Brief.objects.get(id=brief_id).status == Brief.Status.CHOOSING
+    Job.objects.filter(id=job.id).update(locked=job.locked - timedelta(days=1))
+    assert jobs.requeue_stale() == 0
+    assert Job.objects.get(id=job.id).status == Job.Status.DONE
+
+
+def test_a_build_and_its_webhook_delivery_are_written_together(owner, offline_builder):
+    workspace = Workspace.objects.get()
+    Webhook.objects.create(
+        workspace=workspace, url="https://a.example.com/hook", events=["brief.ready"], secret="whsec_x"
+    )
+    send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"})
+    job = jobs.claim(("build_brief",))
+    # The worker publishes, then dies before anything else: the delivery is already there.
+    jobs.build_brief(job)
+    assert list(WebhookDelivery.objects.values_list("event", flat=True)) == ["brief.ready"]
+
+
+def test_giving_up_on_a_delivery_job_releases_a_claim_from_its_earlier_attempt(owner, offline_builder):
+    delivery, job = _hook_and_delivery(owner)
+    assert webhooks._claim(job) is not None  # attempt 1 claims the delivery, then stalls
+    Job.objects.filter(id=job.id).update(locked=job.locked - timedelta(days=1))
+    assert jobs.requeue_stale((webhooks.JOB_KIND,)) == 1
+    second = jobs.claim((webhooks.JOB_KIND,))
+    assert second.attempts == jobs.MAX_ATTEMPTS
+    # Attempt 2 dies before it claims the delivery, and the queue gives up on the job.
+    Job.objects.filter(id=job.id).update(locked=second.locked - timedelta(days=1))
+    assert jobs.requeue_stale((webhooks.JOB_KIND,)) == 1
+    delivery.refresh_from_db()
+    assert delivery.status == WebhookDelivery.Status.FAILED and delivery.claimed_by == ""
+
+
+def test_a_rename_that_waited_for_a_build_answers_with_its_draft(owner, offline_builder):
+    brief_id = _brief_with_draft_then_coverage_only(owner)
+    answers: dict[str, object] = {}
+    renamer = _in_a_thread(
+        answers, "rename", lambda: send(owner, "patch", f"/api/briefs/{brief_id}", {"title": "Starter"})
+    )
+    with transaction.atomic():
+        # A rebuild holds the brief while it publishes new weights and rescores the draft.
+        brief = Brief.objects.select_for_update().get(id=brief_id)
+        renamer.start()
+        assert _blocked_or_done(renamer) == "blocked"
+        data = {**brief.data, "weights": {"coverage": 1.0, "usage": 0.0, "structure": 0.0}}
+        Brief.objects.filter(id=brief_id).update(data=data)
+        Draft.objects.filter(brief_id=brief_id).update(score=77)
+    renamer.join(timeout=30)
+    body = answers["rename"].json()
+    assert body["title"] == "Starter"
+    assert (body["weights"], body["score"]) == ({"coverage": 1.0, "usage": 0.0, "structure": 0.0}, 77)
+
+
+def test_an_untouched_draft_stays_unscored_after_a_term_change_and_a_rebuild(owner, offline_builder):
+    brief_id = _make_ready_brief(owner)
+    term = owner.get(f"/api/briefs/{brief_id}").json()["data"]["terms"][0]["term"]
+    left_out = send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [term], "added": []})
+    assert left_out.status_code == 200 and left_out.json()["score"] is None
+    _rebuild(owner, brief_id)
+    draft = Draft.objects.get(brief_id=brief_id)
+    assert (draft.revision, draft.score) == (0, None)
+    listed = next(b for b in owner.get("/api/briefs").json()["items"] if b["id"] == brief_id)
+    assert listed["score"] is None and listed["started"] is False
