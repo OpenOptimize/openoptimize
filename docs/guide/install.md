@@ -182,7 +182,9 @@ copy them again; end them and make new ones to send.
 ### The link key
 
 Share links are kept encrypted in the database, so the links in a backup
-can't be read or opened without the link key. The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
+can't be read or opened without the link key. This holds for backups made
+after the update that added it; an older backup holds every link readable.
+The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
 `.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
 set. Keep it apart from your database backups. If the key changes, links
 still open, but the Links screen shows **Can't copy** for links made before
@@ -202,6 +204,17 @@ docker compose exec web python manage.py end_sessions
 
 Everyone signs in again with their password. Then end and remake any webhooks
 on the Automation screen, so receivers stop trusting the old secrets.
+
+End every share link too if the backup was made before share links were
+encrypted, or if someone may have used a session from it, since a session can
+copy links from the Links screen:
+
+```bash
+docker compose exec web python manage.py end_links
+```
+
+Links that were ended open nothing. Make new ones on the Links screen and send
+them again.
 
 ## Update
 

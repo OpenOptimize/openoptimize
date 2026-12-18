@@ -245,5 +245,7 @@ LOGGING = {
         # filter: "Forbidden: <address>" and, in development, each request line.
         "django": {"handlers": ["console"], "level": _LOG_LEVEL, "propagate": False},
         "django.server": {"handlers": ["console"], "level": _LOG_LEVEL, "propagate": False},
+        # Every query and its values, session keys and link tokens among them. Never at any log level.
+        "django.db.backends": {"level": "WARNING"},
     },
 }

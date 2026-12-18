@@ -44,14 +44,17 @@ must stay copyable.
 
 ## Consequences
 
-- The share links in a database copy can no longer be read or opened on
-  their own. Someone with both the database and the link key (the `.env` file
+- The share links in a database copy made after this upgrade can no longer
+  be read or opened on their own. A copy made before it, such as the backup
+  the update steps ask for, holds the tokens readable, and the migration keeps
+  those links working. Someone with both the database and the link key (the `.env` file
   or the data volume) can still read the tokens, so keep backups of the key
   apart from backups of the database.
 - This protects the links only. A copy still holds the sessions of everyone
   signed in when it was made, and a live session works as that person,
-  copying links included. `manage.py end_sessions` ends every session, for
-  when a copy may have got out. A copy also holds the briefs, drafts and
+  copying links included. For when a copy may have got out,
+  `manage.py end_sessions` ends every session and `manage.py end_links` ends
+  every share link in every workspace. A copy also holds the briefs, drafts and
   webhook signing secrets.
 - An ended link's token is never sent again, so the server never unseals it.
 - Keeping `OPENOPTIMIZE_LINK_KEY` separate lets an install change

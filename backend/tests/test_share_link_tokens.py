@@ -1,13 +1,17 @@
 """Share link tokens are kept sealed and hashed, never readable. See docs/decisions/0042."""
 
+from io import StringIO
+
 import pytest
+from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from django.test.utils import override_settings
 
+from accounts.models import Organisation, Workspace
 from briefs import linktokens
-from briefs.models import Draft, ShareLink, new_token
+from briefs.models import Brief, Draft, ShareLink, new_token
 
 from .helpers import DOC, send
 
@@ -95,6 +99,35 @@ def test_sealing_the_same_token_twice_gives_two_different_copies():
 
     assert first != second
     assert linktokens.unseal(first) == linktokens.unseal(second) == token
+
+
+def test_the_server_command_ends_every_share_link(owner):
+    # Including a link copied before the upgrade, which a backup from then holds readable.
+    first, second = make_link(owner), make_link(owner)
+    ended = make_link(owner)
+    send(owner, "delete", f"/api/links/{ended['id']}")
+    out = StringIO()
+
+    call_command("end_links", stdout=out)
+
+    assert out.getvalue().startswith("Ended 2 share links.")
+    for link in (first, second):
+        assert Client().get(f"/api/shared/{link['token']}").status_code == 404
+        assert save(Client(), link["token"], 0).status_code == 404
+    assert all(row["revoked"] for row in send(owner, "get", "/api/links").json())
+
+
+def test_the_links_list_never_shows_a_brief_from_another_workspace(owner):
+    # Links are made in their brief's workspace. A row that disagrees shows nothing of the other brief.
+    mine = ShareLink.objects.get(id=make_link(owner)["id"]).workspace
+    other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
+    theirs = Brief.objects.create(workspace=other, keyword="their secret keyword", country="AU")
+    ShareLink.objects.create(workspace=mine, brief=theirs, can_edit=True)
+
+    listed = send(owner, "get", "/api/links")
+
+    assert listed.status_code == 200
+    assert [row["keyword"] for row in listed.json()] == ["sourdough starter"]
 
 
 def test_an_ended_link_is_never_sent_again(owner):

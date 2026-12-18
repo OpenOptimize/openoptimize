@@ -40,6 +40,12 @@ A brief keeps the builder version it was built with until you rebuild it.
 - New `manage.py end_sessions` signs everyone out, for when a database backup
   may have got out: a backup holds the sessions of everyone signed in. See
   "If a backup gets out" in the install guide.
+- New `manage.py end_links` ends every share link, for when an older backup
+  (which holds links readable) or a session from any backup may have got out.
+- Django's query log stays off at every log level, so session keys and link
+  tokens never reach the logs.
+- The Links screen no longer shows a brief from another workspace if a link
+  row ever disagrees with its brief.
 - The worker now imports pages as well as building briefs, so imports need
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.

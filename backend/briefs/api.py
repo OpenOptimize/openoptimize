@@ -892,7 +892,14 @@ def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
 
 @private.get("/links", response=list[LinkOut])
 def list_all_links(request: HttpRequest):
-    links = ShareLink.objects.in_workspace(_workspace(request)).select_related("brief").defer("brief__data")
+    workspace = _workspace(request)
+    # The brief too: a link row that names another workspace's brief must not show its keyword.
+    links = (
+        ShareLink.objects.in_workspace(workspace)
+        .filter(brief__workspace=workspace)
+        .select_related("brief")
+        .defer("brief__data")
+    )
     return [_link_out(link) for link in links]
 
 
