@@ -66,7 +66,8 @@ export async function runImport(
       IMPORT_TIME_LIMIT_MS - (now() - started),
       since === null ? Infinity : IMPORT_START_LIMIT_MS - (now() - since),
     )
-    const late = since === null ? TOO_LONG : NOT_STARTED
+    // The message names whichever limit comes first, so a job put back in the queue late is too long, not unstarted.
+    const late = since !== null && since + IMPORT_START_LIMIT_MS < started + IMPORT_TIME_LIMIT_MS ? NOT_STARTED : TOO_LONG
     // The pause never runs past the limit, and no request starts after it.
     await wait(Math.max(Math.min(IMPORT_POLL_MS, left()), 0))
     if (signal?.aborted) throw new ImportCancelled()

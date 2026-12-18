@@ -1129,6 +1129,34 @@ def test_an_import_thread_keeps_going_after_the_database_drops_out(monkeypatch):
     assert pauses == [1, 2]
 
 
+def test_an_import_thread_logs_the_pause_it_really_takes(monkeypatch, caplog):
+    from django.db import OperationalError
+
+    from briefs.management.commands import runworker
+
+    class Stopped(BaseException):
+        pass
+
+    at = [0.0]
+    # Two quick failures, then a long healthy run before the third.
+    runs = iter([0, 0, 65])
+
+    def requeue(kinds):
+        try:
+            at[0] += next(runs)
+        except StopIteration:
+            raise Stopped from None
+        raise OperationalError("server closed the connection unexpectedly")
+
+    pauses = []
+    monkeypatch.setattr(runworker.jobs, "requeue_stale", requeue)
+    with caplog.at_level("ERROR", logger=runworker.__name__), pytest.raises(Stopped):
+        runworker.work_on_imports(pauses.append, lambda: at[0])
+    assert pauses == [1, 2, 1]
+    logged = [r.getMessage() for r in caplog.records if r.name == runworker.__name__]
+    assert logged == [f"Import thread hit an error; trying again in {p} s" for p in pauses]
+
+
 def test_older_cache_entries_move_to_one_spelling_keeping_what_was_paid(web, monkeypatch):
     _, requests, replies = web
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")

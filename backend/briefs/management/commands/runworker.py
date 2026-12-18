@@ -30,7 +30,9 @@ def work(kinds: tuple[str, ...] | None, once: bool) -> None:
         time.sleep(1)
 
 
-def work_on_imports(sleep: Callable[[float], None] = time.sleep) -> None:
+def work_on_imports(
+    sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic
+) -> None:
     """Run imports for as long as the worker runs.
 
     The main thread keeps the process alive, so an import thread that stopped on a
@@ -38,17 +40,17 @@ def work_on_imports(sleep: Callable[[float], None] = time.sleep) -> None:
     """
     pause = 1
     while True:
-        began = time.monotonic()
+        began = clock()
         try:
             work(jobs.QUICK_KINDS, False)
         except Exception:
+            # A thread that ran well for a while starts its waits again from the shortest.
+            if clock() - began > MAX_RETRY_PAUSE * 2:
+                pause = 1
             log.exception("Import thread hit an error; trying again in %s s", pause)
         finally:
             # Each thread has its own database connection, and a broken one is not reused.
             connection.close()
-        # A thread that ran well for a while starts its waits again from the shortest.
-        if time.monotonic() - began > MAX_RETRY_PAUSE * 2:
-            pause = 1
         sleep(pause)
         pause = min(pause * 2, MAX_RETRY_PAUSE)
 

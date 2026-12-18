@@ -159,6 +159,23 @@ it('never uses a page from a request to start that answers after the start limit
   await expect(runImport('brief', 'https://article.example/', () => {}, noWait, undefined, time.now)).rejects.toThrow('hasn’t started')
 })
 
+it('says the import took too long when that limit comes first, even for a job put back in the queue', async () => {
+  const time = clock()
+  vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+  vi.spyOn(api, 'get')
+    // Put back in the queue late enough that the time limit comes before the start limit.
+    .mockImplementationOnce(async () => {
+      time.pass(IMPORT_TIME_LIMIT_MS - IMPORT_START_LIMIT_MS + 1000 - time.now())
+      return job('queued')
+    })
+    .mockImplementationOnce(async () => {
+      time.pass(IMPORT_TIME_LIMIT_MS + 250 - time.now())
+      return job('done', { html: '<p>Late</p>' })
+    })
+  const wait = async (ms: number) => time.pass(ms)
+  await expect(runImport('brief', 'https://article.example/', () => {}, wait, undefined, time.now)).rejects.toThrow('taking too long')
+})
+
 it('stops waiting once the import is cancelled', async () => {
   vi.spyOn(api, 'post').mockResolvedValue(job('running'))
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('running'))
