@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout, password_validation
+from django.contrib.auth import authenticate, get_user_model, login, logout, password_validation
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -495,8 +495,15 @@ def sign_in(request: HttpRequest, payload: LoginIn):
     if user is None:
         raise HttpError(400, "That email and password do not match")
     attempt.succeeded()
-    login(request, user)
-    return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}
+    with transaction.atomic():
+        # The account is held while it signs in, so a workspace delete that would remove
+        # it either finishes first, and this sign-in fails as a wrong password would, or
+        # waits and then ends the new session (decision 0040).
+        held = get_user_model().objects.select_for_update().filter(id=user.id, is_active=True).first()
+        if held is None:
+            raise HttpError(400, "That email and password do not match")
+        login(request, held, backend=getattr(user, "backend", None))
+    return {"setup_needed": False, "user": held, "workspace": workspace_for(held)}
 
 
 @private.post("/logout", response={204: None})

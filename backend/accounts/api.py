@@ -277,22 +277,42 @@ def _send_link(request: HttpRequest, message_for, to: str, path: str, what: str)
     return {"to": to}
 
 
+class NoLongerOwner(Exception):
+    """The person asking for a reset link stopped being an owner while it was made."""
+
+
 def make_reset_link(
     user: User, workspace: Workspace, created_by: User | None
 ) -> tuple[str, ResetLink] | None:
     """A new reset link for this person. Any older unused one stops working. None when
-    the workspace, the account or their membership of it has gone meanwhile."""
+    the workspace, the account or their membership of it has gone meanwhile; raises
+    `NoLongerOwner` when `created_by` is no longer an owner of the workspace."""
     token, token_hash = new_link_token()
     now = timezone.now()
+    people = sorted({user.id} | ({created_by.id} if created_by else set()))
     with transaction.atomic():
-        # The workspace first, then the account, then its links (decision 0040, rule 1).
+        # Decision 0040, rule 1: the workspace, then memberships, then accounts in id
+        # order, then the links. The new link points at whoever made it, and Postgres
+        # checks that account itself when the row goes in, so it is taken here, in its
+        # place, not later and out of order.
         if not hold_workspace(workspace.id):
             return None
-        if User.objects.select_for_update().filter(id=user.id, is_active=True).first() is None:
-            return None
-        # Removing someone takes their account's lock before their membership, so this
-        # sees the membership as it now stands.
-        if not Membership.objects.filter(organisation_id=workspace.organisation_id, user_id=user.id).exists():
+        held = {
+            m.user_id: m
+            for m in Membership.objects.select_for_update(no_key=True)
+            .filter(organisation_id=workspace.organisation_id, user_id__in=people)
+            .order_by("id")
+        }
+        accounts = {u.id: u for u in User.objects.select_for_update().filter(id__in=people).order_by("id")}
+        if created_by is not None:
+            # Checked again under lock: a demotion that came first is seen, and one that
+            # comes later waits for this link to be made.
+            mine = held.get(created_by.id)
+            maker = accounts.get(created_by.id)
+            if mine is None or mine.role != Membership.Role.OWNER or maker is None or not maker.is_active:
+                raise NoLongerOwner
+        target = accounts.get(user.id)
+        if target is None or not target.is_active or user.id not in held:
             return None
         ResetLink.objects.filter(user=user, used__isnull=True).update(used=now)
         link = ResetLink.objects.create(
@@ -465,7 +485,10 @@ def create_reset_link(request: HttpRequest, user_id: UUID):
     )
     if target is None:
         raise HttpError(404, "Person not found")
-    made = make_reset_link(target.user, workspace, request.user)
+    try:
+        made = make_reset_link(target.user, workspace, request.user)
+    except NoLongerOwner as e:
+        raise HttpError(403, "Only an owner can do that") from e
     if made is None:
         raise HttpError(404, "Person not found")
     token, link = made

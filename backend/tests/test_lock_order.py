@@ -293,11 +293,18 @@ def test_the_check_catches_an_answer_read_after_the_lock(owner, offline_builder,
     assert len(lock_order.late) == 1 and lock_order.late[0].startswith("['briefs_draft'] read after")
 
 
-def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, lock_order):  # noqa: F811
+def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, lock_order, monkeypatch):  # noqa: F811
     from briefs.models import ShareLink, Upload
     from publicapi.models import WebhookDelivery
     from workspaces.delete import delete_workspace, lock
 
+    # The build below tells the webhook; it must never be looked up or sent for real.
+    monkeypatch.setattr(webhooks, "_post", lambda url, body, headers, still_active: httpx.Response(200))
+
+    def no_lookup(*args, **kwargs):
+        raise AssertionError("a test looked up a real address")
+
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", no_lookup)
     workspace = Workspace.objects.get()
     hook = Webhook.objects.create(
         workspace=workspace, url="https://a.example.com/hook", events=["brief.ready"], secret="whsec_x"

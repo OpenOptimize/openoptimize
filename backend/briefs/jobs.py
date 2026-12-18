@@ -104,7 +104,9 @@ def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
             if not hold_workspace(workspace_id):
                 continue
             job = (
-                stale.select_for_update(skip_locked=True)
+                # The job's row only, as `claim` does: the workspace is already held, and
+                # an export holding it while it writes must not hide this job.
+                stale.select_for_update(skip_locked=True, of=("self",))
                 .select_related("workspace")
                 .filter(id=job_id)
                 .first()
@@ -476,8 +478,11 @@ def import_page(job: Job) -> None:
         # Checked again right before paying: the workspace, the brief or the person's
         # membership may have gone while the plain read ran.
         wanted = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
-        if not wanted.exists() or not _still_allowed(job):
+        if not wanted.exists():
             raise Gone
+        # Losing access fails the import, as it does before the read (decision 0037).
+        if not _still_allowed(job):
+            raise JobFailed(NO_ACCESS)
 
     source = fetch(
         job.payload["url"],

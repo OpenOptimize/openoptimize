@@ -237,18 +237,35 @@ def _credits(metadata: dict) -> float:
     return credits if math.isfinite(credits) and credits > 0 else 1.0
 
 
-async def _firecrawl(url: str, *, deadline: float | None) -> tuple[str, str]:
+FIRECRAWL_ENDPOINT = "https://api.firecrawl.dev/v2/scrape"
+
+
+async def _fallback_addresses(url: str) -> list[str] | None:
+    """For an import: the checks `_firecrawl` makes before it sends, made ahead of it.
+    The page's address must be public, and the service's address is looked up. Done
+    before the last check that the import is still wanted, so nothing slow comes between
+    that check and the request. None when there is no key, so no request is made."""
+    if not os.environ.get("FIRECRAWL_API_KEY"):
+        return None
+    await _resolve(url, True)
+    return await _resolve(FIRECRAWL_ENDPOINT, True)
+
+
+async def _firecrawl(
+    url: str, *, deadline: float | None, addresses: list[str] | None = None
+) -> tuple[str, str]:
     key = os.environ.get("FIRECRAWL_API_KEY")
     if not key:
         raise httpx.HTTPError("No Firecrawl key set")
-    endpoint = "https://api.firecrawl.dev/v2/scrape"
+    endpoint = FIRECRAWL_ENDPOINT
     headers = {"Authorization": f"Bearer {key}"}
     payload: dict[str, object] = {"url": url, "formats": ["rawHtml"], "onlyMainContent": False}
     timeout = IMPORT_FALLBACK_TIMEOUT if deadline is not None else 90
     async with httpx.AsyncClient(timeout=timeout, trust_env=deadline is None) as client:
         if deadline is not None:
-            await _resolve(url, True)
-            addresses = await _resolve(endpoint, True)
+            if addresses is None:
+                await _resolve(url, True)
+                addresses = await _resolve(endpoint, True)
             remaining = deadline - asyncio.get_running_loop().time()
             timeout_ms = int((remaining - _FALLBACK_RESPONSE_SECONDS) * 1000)
             if timeout_ms <= 0:
@@ -331,6 +348,12 @@ def fetch(
             started = time.monotonic()
             try:
                 with _holding_now(url, timeout=IMPORT_FALLBACK_TIMEOUT if for_import else None):
+                    addresses = None
+                    if for_import:
+                        # An import looks addresses up first, so the check that it is
+                        # still wanted comes straight before the request.
+                        left = IMPORT_FALLBACK_TIMEOUT - (time.monotonic() - started)
+                        addresses = asyncio.run(asyncio.wait_for(_fallback_addresses(url), max(left, 0)))
                     before_paying()
                     left = IMPORT_FALLBACK_TIMEOUT - (time.monotonic() - started)
                     got = asyncio.run(
@@ -341,9 +364,10 @@ def fetch(
                             direct=got,
                             lock_held=True,
                             fallback_budget=left,
+                            addresses=addresses,
                         )
                     )
-            except TimeoutError:
+            except (Blocked, TimeoutError):
                 if not for_import:
                     raise
                 got = Fetched(
@@ -531,6 +555,7 @@ async def _fetch(
     direct: _Unpaid | None = None,
     lock_held: bool = False,
     fallback_budget: float | None = None,
+    addresses: list[str] | None = None,
 ) -> Fetched | _Unpaid:
     # An import's direct reads, cached and fresh, share one deadline (decision 0034).
     deadline = asyncio.get_running_loop().time() + IMPORT_DIRECT_TIMEOUT
@@ -582,7 +607,7 @@ async def _fetch(
                     paid = _paid(url, locked=True, read_since=True)
                     bought = paid is None
                     if paid is None:
-                        paid = await _firecrawl(url, deadline=budget.when())
+                        paid = await _firecrawl(url, deadline=budget.when(), addresses=addresses)
                     candidate, destination = paid
                     if for_import:
                         # A page paid for earlier is only returned once its own address

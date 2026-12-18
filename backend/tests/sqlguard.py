@@ -89,6 +89,8 @@ class _Txn:
     unnamed: set[str] = field(default_factory=set)
     # The workspaces (or organisations) whose rows each table was locked for as a whole.
     by_scope: dict[str, set[str]] = field(default_factory=dict)
+    # Account ids locked so far, to check later ones come in id order.
+    accounts: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -175,14 +177,17 @@ class LockOrder:
         # Rows a transaction locked by their workspace (all of that workspace's rows) may
         # be written again by id, as long as no other workspace is named.
         scoped = (
-            _bound(sql, params, {table}, self.columns, single=True).get(table, set())
+            _values(_bound(sql, params, {table}, self.columns, single=True).get(table, set()))
             if table in self.columns
             else set()
         )
+        # A lock of a workspace's rows as a whole names that workspace and nothing else.
+        # One that also names a row, or any other value, holds only those rows.
+        whole = bool(scoped) and all(v in scoped for v in _flat(params))
         again = table in txn.held and (
             table in txn.unnamed
             or ids <= txn.held[table]
-            or (table in txn.by_scope and scoped <= txn.by_scope[table])
+            or (table in txn.by_scope and bool(scoped) and scoped <= txn.by_scope[table])
         )
         rank = self.rank.get(table, -1)
         problem = (implicit and not txn.holds_workspace and txn.step > 1) or (
@@ -195,6 +200,12 @@ class LockOrder:
             and not re.search(r'ORDER BY\s+(?:1\b|"\w+"\."id")', sql)
         ):
             problem = True  # several accounts, not taken in id order
+        if step == 3 and table == self.user and (_LOCKS.search(sql) or _WRITE.match(sql)):
+            # Accounts across statements too: one taken after another must have a higher id.
+            new = ids - txn.held.get(table, set())
+            if new and txn.accounts and min(new) < max(txn.accounts):
+                problem = True
+            txn.accounts.update(new)
         if problem:
             self.problems.append([*txn.seen])
         if step == 1 or implicit:
@@ -205,7 +216,7 @@ class LockOrder:
                 # Rows found by something other than an id, such as an email: which rows
                 # they were cannot be told from the statement, so later ones are trusted.
                 txn.unnamed.add(table)
-            if scoped:
+            if whole:
                 txn.by_scope.setdefault(table, set()).update(scoped)
         txn.step = max(txn.step, step)
         if step == 4:
@@ -259,18 +270,37 @@ class Scope:
 
     @contextmanager
     def watch(self):
-        with connection.execute_wrapper(self):
+        """Every statement on every thread's connection, not only this one's."""
+
+        def created(sender, connection, **kwargs):
+            if self not in connection.execute_wrappers:
+                connection.execute_wrappers.append(self)
+
+        connection_created.connect(created, weak=False)
+        for conn in connections.all(initialized_only=True):
+            created(None, conn)
+        try:
             yield self
+        finally:
+            connection_created.disconnect(created)
+            for conn in connections.all(initialized_only=True):
+                while self in conn.execute_wrappers:
+                    conn.execute_wrappers.remove(self)
 
     def problems(self) -> list[str]:
         columns = _scope_columns()
         people = {m._meta.db_table: set(user_fields(m)) | {"id"} for m in tenant_models()}
         # With no workspace given (the worker's housekeeping across workspaces), each
         # statement must still name a workspace, whichever one it is.
+        # A workspace column must be held to the workspace's id, an organisation column
+        # to its organisation's: the two are never taken for each other.
         mine = (
             None
             if self.workspace is None
-            else {str(self.workspace.id).lower(), str(self.workspace.organisation_id).lower()}
+            else {
+                "workspace": str(self.workspace.id).lower(),
+                "organisation": str(self.workspace.organisation_id).lower(),
+            }
         )
         bad = []
         for sql, params in self.statements:
@@ -285,42 +315,102 @@ class Scope:
             if _ids_only(sql, tables, columns, people):
                 continue
             bound = _bound(sql, params, tables, columns, single=len(tables) == 1)
-            ok = all(bound.get(t) and (mine is None or bound[t] <= mine) for t in tables)
+            ok = all(
+                bound.get(t) and (mine is None or all(value == mine[kind] for kind, value in bound[t]))
+                for t in tables
+            )
             if not ok:
                 bad.append(sql)
         return bad
 
 
-def _bound(sql: str, params: tuple, tables: set[str], columns, *, single: bool) -> dict[str, set[str]]:
-    """For each table, the workspace (or organisation) ids its own scope column is held
-    to in this statement: compared with a parameter, or with another table's scope column
-    that is itself held. A table missing from the answer is held to nothing."""
+def _flat(params) -> list[str]:
+    out = []
+    for p in params or ():
+        for value in p if isinstance(p, (list, tuple)) else (p,):
+            out.append(str(value).lower())
+    return out
+
+
+def _values(bound: set[tuple[str, str]]) -> set[str]:
+    return {value for _, value in bound}
+
+
+def _kind(table: str, column: str) -> str:
+    """Whether a scope column holds organisation ids or workspace ids."""
+    if column == "organisation_id" or table == Organisation._meta.db_table:
+        return "organisation"
+    return "workspace"
+
+
+def _unconditional(sql: str, position: int) -> bool:
+    """Whether a condition at `position` must hold for every row: no `OR` beside it, at
+    its own level of brackets or any level around it. `a = %s OR b = %s` holds no row to
+    either."""
+    depth_at = []
+    depth = 0
+    for ch in sql:
+        if ch == "(":
+            depth += 1
+        depth_at.append(depth)
+        if ch == ")":
+            depth -= 1
+    # The brackets around the condition, innermost first, and the statement as a whole.
+    spans = []
+    level = depth_at[position]
+    start = position
+    while level > 0:
+        while start > 0 and not (sql[start] == "(" and depth_at[start] == level):
+            start -= 1
+        end = position
+        while end < len(sql) - 1 and not (sql[end] == ")" and depth_at[end] == level):
+            end += 1
+        spans.append((start + 1, end, level))
+        level -= 1
+    spans.append((0, len(sql), 0))
+    for begin, end, lvl in spans:
+        for m in re.finditer(r"\bOR\b", sql[begin:end], re.I):
+            if depth_at[begin + m.start()] == lvl:
+                return False
+    return True
+
+
+def _bound(
+    sql: str, params: tuple, tables: set[str], columns, *, single: bool
+) -> dict[str, set[tuple[str, str]]]:
+    """For each table, the ids its scope columns are held to in this statement, each with
+    whether it is a workspace's or an organisation's: compared with a parameter, or
+    joined on a scope column to a table that is itself held, by a condition no `OR` can
+    bypass. A table missing from the answer is held to nothing."""
     # Each parameter's place in the statement, so a comparison finds its own value.
     marks = [m.start() for m in re.finditer(r"(?<!%)%s", sql)]
-    values = [str(p).lower() for p in params]
+    values = _flat(params)
 
     def at(position: int) -> str | None:
         n = sum(1 for m in marks if m < position)
         return values[n] if n < len(values) else None
 
-    bound: dict[str, set[str]] = {}
+    bound: dict[str, set[tuple[str, str]]] = {}
     links: list[tuple[str, str]] = []
     for table in tables:
         for column in columns[table]:
             names = [rf'"{table}"\."{column}"'] + ([rf'(?<![.\w])"{column}"'] if single else [])
             for name in names:
                 for m in re.finditer(rf"{name}\s*=\s*%s", sql):
-                    if (v := at(m.end() - 2)) is not None:
-                        bound.setdefault(table, set()).add(v)
+                    if _unconditional(sql, m.start()) and (v := at(m.end() - 2)) is not None:
+                        bound.setdefault(table, set()).add((_kind(table, column), v))
                 for m in re.finditer(rf"{name}\s+IN\s*\(([^()]*)\)", sql):
+                    if not _unconditional(sql, m.start()):
+                        continue
                     for p in re.finditer(r"%s", m.group(1)):
                         if (v := at(m.start(1) + p.start())) is not None:
-                            bound.setdefault(table, set()).add(v)
+                            bound.setdefault(table, set()).add((_kind(table, column), v))
             for other in tables - {table}:
                 for other_column in columns[other]:
                     x, y = rf'"{table}"\."{column}"', rf'"{other}"\."{other_column}"'
-                    if re.search(rf"{x}\s*=\s*\(?{y}|{y}\s*=\s*\(?{x}", sql):
-                        links.append((table, other))
+                    for m in re.finditer(rf"{x}\s*=\s*\(?{y}|{y}\s*=\s*\(?{x}", sql):
+                        if _unconditional(sql, m.start()):
+                            links.append((table, other))
     changed = True
     while changed:
         changed = False

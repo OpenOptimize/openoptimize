@@ -63,6 +63,12 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:60] or "brief"
 
 
+def _named(model: type[models.Model], *more: str) -> set[str]:
+    """A model's fields whose values the app chooses, not people: those with a fixed set
+    of values. Short install keys are not looked for in them (see `redact`)."""
+    return {f.name for f in model._meta.concrete_fields if f.choices} | set(more)
+
+
 def _row(obj: models.Model, skip: Iterable[str] = ()) -> dict:
     """A row's columns as written, foreign keys as ids. The workspace is said once, not per row."""
     out = {}
@@ -95,10 +101,10 @@ class _JsonList:
         self.first = True
         self.file.write(b"[")
 
-    def add(self, row: dict) -> None:
+    def add(self, row: dict, named: Iterable[str] = ()) -> None:
         self.file.write(("\n" if self.first else ",\n").encode())
-        # Redacted value by value, then serialised: the JSON's own structure is never touched.
-        self.file.write(_compact(self.redactor.deep(row)).encode())
+        # Redacted value by value, then serialised: the JSON's own syntax is never touched.
+        self.file.write(_compact(self.redactor.row(row, named)).encode())
         self.first = False
 
     def close(self) -> None:
@@ -158,7 +164,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         text(
             "workspace.json",
             _dumps(
-                redactor.deep(
+                redactor.row(
                     {
                         "id": workspace.id,
                         "name": workspace.name,
@@ -184,14 +190,15 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
                     "email": m.user.email,
                     "role": m.role,
                     "joined": m.created,
-                }
+                },
+                {"role"},
             )
             counts["people"] = counts.get("people", 0) + 1
         people.close()
 
         invites = _JsonList(archive, path("invites.json"), redactor)
         for invite in Invite.objects.filter(workspace=workspace).order_by("created"):
-            invites.add(_row(invite))
+            invites.add(_row(invite), _named(Invite))
             counts["invites"] = counts.get("invites", 0) + 1
         invites.close()
 
@@ -202,7 +209,8 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         for upload in upload_rows.iterator(chunk_size=200):
             file = f"images/{upload.id}.{_EXTENSIONS.get(upload.kind, 'bin')}"
             image_files[str(upload.id)] = file
-            images.add({**_row(upload, skip={"data"}), "file": file})
+            # The content type and the archive's own path are the app's, not people's.
+            images.add({**_row(upload, skip={"data"}), "file": file}, _named(Upload, "kind", "file"))
             counts["images"] = counts.get("images", 0) + 1
         images.close()
         for upload_id, file in image_files.items():
@@ -232,7 +240,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         for brief in Brief.objects.in_workspace(workspace).order_by("created").iterator(chunk_size=50):
             # The whole id: two briefs with one title must never share a file name.
             names[str(brief.id)] = f"{_slug(redactor.text(brief.title or brief.keyword))}-{brief.id}"
-            briefs.add(_row(brief))
+            briefs.add(_row(brief), _named(Brief))
             counts["briefs"] = counts.get("briefs", 0) + 1
         briefs.close()
         writer_briefs = Brief.objects.in_workspace(workspace).only("id", "writer_brief").order_by("created")
@@ -245,7 +253,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
 
         drafts = _JsonList(archive, path("drafts.json"), redactor)
         for draft in Draft.objects.in_workspace(workspace).order_by("brief_id").iterator(chunk_size=50):
-            drafts.add(_row(draft))
+            drafts.add(_row(draft), _named(Draft))
             counts["drafts"] = counts.get("drafts", 0) + 1
         drafts.close()
         for draft in (
@@ -265,22 +273,20 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
 
         links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
-            links.add(_row(link))
+            links.add(_row(link), _named(ShareLink))
             counts["share_links"] = counts.get("share_links", 0) + 1
         links.close()
 
         text(
             "manifest.json",
             _dumps(
-                redactor.deep(
-                    {
-                        "format": FORMAT,
-                        "exported": now,
-                        "workspace": {"id": workspace.id, "name": workspace.name},
-                        "counts": counts,
-                        "left_out": sorted(set(LEFT_OUT.values())),
-                    }
-                )
+                {
+                    "format": FORMAT,
+                    "exported": now,
+                    "workspace": {"id": workspace.id, "name": redactor.text(workspace.name)},
+                    "counts": counts,
+                    "left_out": sorted(set(LEFT_OUT.values())),
+                }
             ),
         )
         text("README.txt", README)

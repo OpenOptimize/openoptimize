@@ -157,7 +157,8 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
           One zip file with every brief, every draft as JSON and Markdown, writer's briefs, uploaded images, share links (without their addresses), the people in the workspace and its settings. Passwords, access tokens and webhook secrets are never included. The download is for you only and works for {hours} hours.
         </p>
         {error && <div className="mt-3"><Notice tone="over">{error.message}</Notice></div>}
-        {list.length > 0 && (
+        {/* A stale page lists another workspace's exports: none are offered from it. */}
+        {list.length > 0 && !stale && (
           <div className="box mt-4 divide-y">
             {list.map((item) => <ExportRow key={item.id} item={item} />)}
           </div>

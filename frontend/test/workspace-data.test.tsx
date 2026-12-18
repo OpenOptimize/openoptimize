@@ -196,3 +196,30 @@ it('will not export a workspace other than the one the page was loaded for', asy
     vi.useRealTimers()
   }
 })
+
+it('offers no download from a page left open on another workspace', async () => {
+  const building: WorkspaceExports = {
+    workspace: 'My workspace',
+    workspace_id: 'ws-a',
+    hours: 24,
+    exports: [{ ...ready.exports[0], id: 'e2', status: 'building', expires: null, finished: null }],
+  }
+  vi.useFakeTimers()
+  vi.spyOn(api, 'get').mockResolvedValue(building)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => root.render(<WorkspaceData signedIn={{ id: 'ws-a', name: 'My workspace' }} />))
+  try {
+    // Another tab signs in to workspace B, which has an archive ready.
+    vi.spyOn(api, 'get').mockResolvedValue({ ...ready, workspace: 'My workspace', workspace_id: 'ws-b' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(host.querySelector('a[href*="/download"]')).toBeNull()
+    expect(host.textContent).not.toContain(ready.exports[0].file_name)
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    vi.useRealTimers()
+  }
+})
