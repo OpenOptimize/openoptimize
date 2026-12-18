@@ -33,7 +33,7 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 
 ### Scorer package
 
-- `readiness()`, `tablesInDoc()` and `isQuestion()`, with the weights and
+- `readiness()`, `tablesInDoc()`, `listsInDoc()` and `isQuestion()`, with the weights and
   thresholds, are new exports, and the command line has a `readiness`
   operation. Nothing existing changed.
 

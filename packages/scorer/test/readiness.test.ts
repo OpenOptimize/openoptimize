@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { ANSWER_WORDS, READINESS_WEIGHTS, SCORER_VERSION, blocksFromDoc, isQuestion, readiness, score, tablesInDoc, type Block, type Brief, type PageMeta, type PMNode, type ReadinessCheckId } from '../src/index.ts'
+import { ANSWER_WORDS, READINESS_WEIGHTS, SCORER_VERSION, blocksFromDoc, isQuestion, listsInDoc, readiness, score, tablesInDoc, type Block, type Brief, type PageMeta, type PMNode, type ReadinessCheckId } from '../src/index.ts'
 import { brief } from './fixture.ts'
 
 const h = (level: 1 | 2 | 3, text: string): Block => ({ type: level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3', text })
@@ -90,7 +90,9 @@ describe('answers first', () => {
     expect(check('answer_first', [p(answer), h(2, 'Ingredients')]).pass).toBe(true)
   })
   it('fails a subheading anywhere before the opening, even above the H1', () => {
-    expect(check('answer_first', [h(2, 'Ingredients'), h(1, 'Sourdough starter'), p(answer)])).toMatchObject({ pass: false, found: 'A subheading comes before the opening paragraph.', fix: 'Put a short answer above your first subheading' })
+    expect(check('answer_first', [h(2, 'Ingredients'), h(1, 'Sourdough starter'), p(answer)])).toMatchObject({ pass: false, found: 'A subheading comes before the title.', fix: 'Move the subheading below the title, and put a short answer straight after the title' })
+    // Doing what the fix says passes.
+    expect(check('answer_first', [h(1, 'Sourdough starter'), p(answer), h(2, 'Ingredients')]).pass).toBe(true)
     expect(check('answer_first', [h(3, 'Note'), { type: 'image', text: '' }, h(1, 'Sourdough starter'), p(answer)]).pass).toBe(false)
   })
   it('fails a second H1 straight after the title', () => {
@@ -151,7 +153,9 @@ describe('question headings', () => {
     expect(check('question_headings', [h(2, 'كيف أبدأ؟')], good, 0, arabic).pass).toBe(true)
   })
   it('reads a question mark before closing quotes in other conventions, spaced or not', () => {
-    expect(['„Ist das fertig?“', '« Comment faire ? »', '«Comment faire?»', '「どうする？」', 'Is it ready? ', '‹ Prêt ? ›'].map((t) => isQuestion(t, false))).toEqual([true, true, true, true, true, true])
+    expect(['„Ist das fertig?“', '« Comment faire ? »', '«Comment faire?»', '「どうする？」', 'Is it ready? ', '‹ Prêt ? ›', '＂どうする？＂', '＇どうする？＇'].map((t) => isQuestion(t, false))).toEqual([true, true, true, true, true, true, true, true])
+    const japanese: Brief = { ...brief, locale: { ...brief.locale, language: 'ja' } }
+    expect(check('question_headings', [h(2, '＂どうする？＂')], good, 0, japanese).pass).toBe(true)
     expect(isQuestion('„Das ist fertig.“', false)).toBe(false)
     const german: Brief = { ...brief, locale: { ...brief.locale, language: 'de' } }
     const french: Brief = { ...brief, locale: { ...brief.locale, language: 'fr' } }
@@ -180,6 +184,15 @@ describe('question headings', () => {
 describe('lists or tables', () => {
   it('passes a list', () => {
     expect(check('lists_or_tables', ready)).toMatchObject({ pass: true, found: 'The draft has a list.' })
+  })
+  it('finds a list whose only text is in a quote, which the blocks read as a quote', () => {
+    const para = (text: string) => ({ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] })
+    const doc = { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [para(''), { type: 'blockquote', content: [para('Mix flour and water.')] }] }] }] }
+    expect(blocksFromDoc(doc)).toEqual([{ type: 'quote', text: 'Mix flour and water.' }])
+    expect(listsInDoc(doc)).toBe(1)
+    expect(readiness(brief, blocksFromDoc(doc), undefined, tablesInDoc(doc), listsInDoc(doc)).checks.find((c) => c.id === 'lists_or_tables')).toMatchObject({ pass: true, found: 'The draft has a list.' })
+    // An empty list item is no list.
+    expect(listsInDoc({ type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [para(' ')] }] }] })).toBe(0)
   })
   it('says a list is there without counting paragraphs as items', () => {
     const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -249,14 +262,18 @@ describe('browser and server', () => {
   it('give the same readiness for a document, with or without fields', () => {
     for (const meta of [good, { title: 'Starter', description: '' }, undefined]) {
       const m = meta ?? { title: '', description: '' }
-      expect(run({ op: 'readiness', brief, doc, meta })).toEqual(readiness(brief, blocksFromDoc(doc), m, tablesInDoc(doc)))
+      expect(run({ op: 'readiness', brief, doc, meta })).toEqual(readiness(brief, blocksFromDoc(doc), m, tablesInDoc(doc), listsInDoc(doc)))
     }
     expect((run({ op: 'readiness', brief, doc, meta: good }) as { score: number }).score).toBe(100)
+    // A list whose only text is a quote is found on both sides.
+    const quoted: PMNode = { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'blockquote', content: [para('Mix flour and water.')] }] }] }] }
+    expect(run({ op: 'readiness', brief, doc: quoted })).toEqual(readiness(brief, blocksFromDoc(quoted), undefined, 0, 1))
   })
 
   it('give the same readiness for blocks, with tables passed in', () => {
     expect(run({ op: 'readiness', brief, blocks: ready, meta: good })).toEqual(readiness(brief, ready, good))
     expect(run({ op: 'readiness', brief, blocks: [p(answer)], tables: 1 })).toEqual(readiness(brief, [p(answer)], undefined, 1))
+    expect(run({ op: 'readiness', brief, blocks: [p(answer)], lists: 1 })).toEqual(readiness(brief, [p(answer)], undefined, 0, 1))
   })
 
   it('leave the score op as it was', () => {

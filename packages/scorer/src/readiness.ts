@@ -71,8 +71,8 @@ const quoted = (text: string) => {
 /** Whether a subheading is phrased as a question. */
 export function isQuestion(text: string, english = true): boolean {
   const t = text.trim()
-  // Latin, full-width and Arabic question marks, at the end once closing quotes, brackets and the space some languages put before them are set aside (German closes with “, which Unicode files as an opening quote), and the Spanish opening mark.
-  if (/[?？؟][\s\p{Pe}\p{Pf}\p{Pi}"']*$/u.test(t) || t.startsWith('¿')) return true
+  // Latin, full-width and Arabic question marks, at the end once closing quotes, brackets and the space some languages put before them are set aside (German closes with “, which Unicode files as an opening quote; the straight and full-width quotes " ' ＂ ＇ belong to no quote category), and the Spanish opening mark.
+  if (/[?？؟][\s\p{Pe}\p{Pf}\p{Pi}"'＂＇]*$/u.test(t) || t.startsWith('¿')) return true
   return english && ASKING.has(firstWord(t))
 }
 
@@ -80,6 +80,15 @@ export function isQuestion(text: string, english = true): boolean {
 export function tablesInDoc(doc: PMNode): number {
   let n = doc.type === 'table' ? 1 : 0
   for (const c of doc.content ?? []) n += tablesInDoc(c)
+  return n
+}
+
+const hasText = (n: PMNode): boolean => (n.text ?? '').trim() !== '' || (n.content ?? []).some(hasText)
+
+/** How many list items in a document have text. Blocks can lose a list: an item holding only a quote reads as a quote. */
+export function listsInDoc(doc: PMNode): number {
+  let n = (doc.type === 'listItem' || doc.type === 'taskItem') && hasText(doc) ? 1 : 0
+  for (const c of doc.content ?? []) n += listsInDoc(c)
   return n
 }
 
@@ -100,7 +109,8 @@ function answerFirst(blocks: Block[], english: boolean): Parts {
   if (!first) return { ...base, found: 'There is no opening paragraph yet.', fix: `Open with a ${ANSWER_WORDS.min} to ${ANSWER_WORDS.max} word answer to the question`, pass: false }
   if (first.type === 'h1') return { ...base, found: 'A second H1 comes straight after the title.', fix: 'Put a short answer straight after the title', pass: false }
   if (isHeading(first)) return { ...base, found: 'The draft opens with a subheading.', fix: 'Put a short answer above your first subheading', pass: false }
-  if (blocks.slice(0, at).some((b) => b.type === 'h2' || b.type === 'h3')) return { ...base, found: 'A subheading comes before the opening paragraph.', fix: 'Put a short answer above your first subheading', pass: false }
+  // Only images lie between the H1 and the opening, so a subheading before the opening sits above the title.
+  if (blocks.slice(0, at).some((b) => b.type === 'h2' || b.type === 'h3')) return { ...base, found: 'A subheading comes before the title.', fix: 'Move the subheading below the title, and put a short answer straight after the title', pass: false }
   if (first.type !== 'p') return { ...base, found: `The draft opens with a ${first.type === 'li' ? 'list' : first.type === 'quote' ? 'quote' : 'table or code'}, not a paragraph.`, fix: 'Open with a short paragraph that answers the question', pass: false }
   const words = countWords(first.text)
   const lead = firstWord(first.text)
@@ -148,9 +158,9 @@ function questionHeadings(blocks: Block[], english: boolean): Parts {
   }
 }
 
-function listsOrTables(blocks: Block[], tables: number): Parts {
+function listsOrTables(blocks: Block[], tables: number, lists: number): Parts {
   // Lists are only said to be there: a list item with two paragraphs reads as two blocks, so a count would mislead.
-  const list = blocks.some((b) => b.type === 'li')
+  const list = lists > 0 || blocks.some((b) => b.type === 'li')
   const pass = list || tables > 0
   const has = [list ? 'a list' : '', tables ? `${tables} ${plural(tables, 'table')}` : ''].filter(Boolean).join(' and ')
   return {
@@ -193,14 +203,15 @@ function titleAndDescription(brief: Pick<Brief, 'checks'>, meta: PageMeta): Part
 /**
  * How ready a draft is for AI search answers, 0 to 100. Separate from the
  * content score: nothing here changes `score()`, and nothing from `score()` is
- * read here. `tables` is how many tables the draft has (see `tablesInDoc`):
- * the blocks alone cannot tell.
+ * read here. `tables` and `lists` are how many tables and non-empty list items
+ * the draft has (see `tablesInDoc` and `listsInDoc`): the blocks alone cannot
+ * always tell.
  */
-export function readiness(brief: Pick<Brief, 'checks'> & { locale?: Brief['locale'] }, given: Block[], meta: PageMeta = { title: '', description: '' }, tables = 0): Readiness {
+export function readiness(brief: Pick<Brief, 'checks'> & { locale?: Brief['locale'] }, given: Block[], meta: PageMeta = { title: '', description: '' }, tables = 0, lists = 0): Readiness {
   // A blank block is no block, as blocksFromDoc already treats it, so blocks passed in directly read the same as a document.
   const blocks = given.filter((b) => b.type === 'image' || b.text.trim() !== '')
   const english = !brief.locale || brief.locale.language.toLowerCase().startsWith('en')
-  const parts: Parts[] = [answerFirst(blocks, english), sections(blocks), questionHeadings(blocks, english), listsOrTables(blocks, tables), titleAndDescription(brief, meta)]
+  const parts: Parts[] = [answerFirst(blocks, english), sections(blocks), questionHeadings(blocks, english), listsOrTables(blocks, tables, lists), titleAndDescription(brief, meta)]
   const checks = parts.map((p): ReadinessCheck => {
     const weight = READINESS_WEIGHTS[p.id]
     return { ...p, weight, gain: p.pass ? 0 : weight }

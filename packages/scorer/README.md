@@ -24,10 +24,10 @@ result.score // 0 to 100
 AI search readiness is a separate result, never part of the score:
 
 ```ts
-import { readiness, tablesInDoc } from '@openoptimize/scorer'
+import { listsInDoc, readiness, tablesInDoc } from '@openoptimize/scorer'
 
 const doc = editor.getJSON()
-const ready = readiness(brief, blocksFromDoc(doc), { title, description }, tablesInDoc(doc))
+const ready = readiness(brief, blocksFromDoc(doc), { title, description }, tablesInDoc(doc), listsInDoc(doc))
 ready.score // 0 to 100, the points of the checks that pass
 ready.checks // each with what it found, the fix and its points
 ```
