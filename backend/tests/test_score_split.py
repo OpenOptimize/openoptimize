@@ -4,6 +4,7 @@ import threading
 import time
 from datetime import timedelta
 
+import httpx
 import pytest
 from django.core.management import call_command
 from django.db import OperationalError, connection, transaction
@@ -17,7 +18,8 @@ from briefs.models import Brief, Draft, Job
 from engine import build as build_mod
 from engine import scorer
 from engine.fetch import Fetched
-from publicapi.models import ApiToken
+from publicapi import webhooks
+from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
 from .helpers import DOC, send
 from .pages import URLS, pages
@@ -679,3 +681,134 @@ def test_a_save_that_loses_to_a_delete_answers_not_found(owner, offline_builder,
     with pytest.raises(HttpError) as refused:
         save(stale, briefs_api.DraftIn(doc=DOC, revision=0))
     assert refused.value.status_code == 404
+
+
+def test_a_build_that_published_is_never_run_again(owner, offline_builder):
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"})
+    brief_id = made.json()["id"]
+    job = jobs.claim(("build_brief",))
+    # The worker publishes the brief, then dies before it does anything else.
+    jobs.build_brief(job)
+    assert Brief.objects.get(id=brief_id).status == Brief.Status.READY
+    Job.objects.filter(id=job.id).update(locked=job.locked - timedelta(days=1))
+    assert jobs.requeue_stale() == 0
+    assert Job.objects.get(id=job.id).status == Job.Status.DONE
+
+
+def test_a_draft_saved_during_the_first_build_is_scored_when_it_publishes(owner, offline_builder):
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"})
+    brief_id = made.json()["id"]
+    saved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": SHORT_DOC, "revision": 0})
+    assert saved.status_code == 200 and saved.json()["score"] is None
+    call_command("runworker", "--once")
+    brief = Brief.objects.get(id=brief_id)
+    draft = Draft.objects.get(brief_id=brief_id)
+    expected = scorer.score_doc(brief.data, SHORT_DOC, draft.seo_title, draft.description)
+    assert (draft.score, draft.words) == (expected["score"], expected["words"])
+
+
+def test_an_untouched_draft_stays_unscored_after_the_first_build(owner, offline_builder):
+    brief_id = _make_ready_brief(owner)
+    draft = Draft.objects.get(brief_id=brief_id)
+    assert (draft.revision, draft.score) == (0, None)
+
+
+def _hook_and_delivery(owner: Client) -> tuple[WebhookDelivery, Job]:
+    brief_id = _make_ready_brief(owner)
+    workspace = Workspace.objects.get()
+    Webhook.objects.create(
+        workspace=workspace, url="https://a.example.com/hook", events=["brief.ready"], secret="whsec_x"
+    )
+    (delivery,) = webhooks.queue_event(workspace, "brief.ready", Brief.objects.get(id=brief_id))
+    return delivery, jobs.claim((webhooks.JOB_KIND,))
+
+
+def test_claiming_a_delivery_waits_for_stale_recovery_instead_of_deadlocking(owner, offline_builder):
+    delivery, job = _hook_and_delivery(owner)
+    answers: dict[str, object] = {}
+    claimer = _in_a_thread(answers, "claim", lambda: webhooks._claim(job))
+    with transaction.atomic():
+        # Stale recovery holds the job, then fails its pending delivery.
+        Job.objects.select_for_update().get(id=job.id)
+        claimer.start()
+        assert _blocked_or_done(claimer) == "blocked"
+        try:
+            webhooks.fail_delivery(job)
+        except OperationalError as e:
+            pytest.fail(f"the claim locked the delivery before the job and deadlocked: {e}")
+    claimer.join(timeout=30)
+    assert answers["claim"] is None
+    delivery.refresh_from_db()
+    assert delivery.status == WebhookDelivery.Status.FAILED
+
+
+def test_a_replaced_delivery_attempt_neither_keeps_sending_nor_records_success(
+    owner, offline_builder, monkeypatch
+):
+    delivery, job = _hook_and_delivery(owner)
+    seen: dict[str, object] = {}
+
+    def post(url, body, headers, still_active):
+        # The queue hands the job to another attempt before that attempt claims the delivery.
+        Job.objects.filter(id=job.id).update(locked=job.locked - timedelta(days=1))
+        assert jobs.requeue_stale((webhooks.JOB_KIND,)) == 1
+        assert jobs.claim((webhooks.JOB_KIND,)).attempts == 2
+        seen["active"] = still_active()
+        return httpx.Response(200)
+
+    monkeypatch.setattr(webhooks, "_post", post)
+    webhooks.deliver(job)
+    assert seen["active"] is False
+    delivery.refresh_from_db()
+    assert delivery.status == WebhookDelivery.Status.PENDING
+    assert len(delivery.history) == 1
+
+
+def _choosing(brief_id: str) -> dict:
+    urls = [f"https://example.com/{n}" for n in range(3)]
+    Brief.objects.filter(id=brief_id).update(
+        status=Brief.Status.CHOOSING, found=[{"url": u, "choosable": True} for u in urls]
+    )
+    return {"urls": urls}
+
+
+CHANGES = {
+    "rename": lambda brief_id: ("patch", f"/api/briefs/{brief_id}", {"title": "A new name"}),
+    "terms": lambda brief_id: ("put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": []}),
+    "retry": lambda brief_id: (
+        Brief.objects.filter(id=brief_id).update(status=Brief.Status.FAILED)
+        and ("post", f"/api/briefs/{brief_id}/retry", {})
+    ),
+    "pages": lambda brief_id: ("post", f"/api/briefs/{brief_id}/pages", _choosing(brief_id)),
+}
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_change_racing_a_delete_never_fails_with_a_server_error(
+    owner, offline_builder, monkeypatch, change
+):
+    brief_id = _make_ready_brief(owner)
+    method, path, body = CHANGES[change](brief_id)
+    answers: dict[str, object] = {}
+    deleter = _in_a_thread(answers, "delete", lambda: send(owner, "delete", f"/api/briefs/{brief_id}"))
+    real = briefs_api._workspace_brief
+
+    def read_then_delete(*args, **kwargs):
+        found = real(*args, **kwargs)
+        if threading.current_thread() is not deleter and "race" not in answers:
+            # The change has read the brief. A delete starts now.
+            deleter.start()
+            answers["race"] = _blocked_or_done(deleter)
+        return found
+
+    monkeypatch.setattr(briefs_api, "_workspace_brief", read_then_delete)
+    try:
+        answered = send(owner, method, path, body)
+    except Exception as e:  # noqa: BLE001 - the test reports it
+        pytest.fail(f"the {change} failed while a delete ran: {e!r}")
+    finally:
+        deleter.join(timeout=60)
+    assert answers["race"] == "blocked", "the delete went ahead while the change held the brief"
+    assert answered.status_code == 200, answered.content
+    assert getattr(answers["delete"], "status_code", answers["delete"]) == 204
+    assert not Brief.objects.filter(id=brief_id).exists()

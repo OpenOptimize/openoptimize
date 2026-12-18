@@ -270,8 +270,13 @@ def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
     return _workspace_brief(_workspace(request), brief_id)
 
 
-def _workspace_brief(workspace: Workspace, brief_id: UUID) -> Brief:
-    brief = Brief.objects.in_workspace(workspace).select_related("draft").filter(id=brief_id).first()
+def _workspace_brief(workspace: Workspace, brief_id: UUID, lock: bool = False) -> Brief:
+    """The brief, or 404. With `lock`, its row is held for the caller's transaction, so a
+    delete either finished first (404) or waits until the change is written."""
+    found = Brief.objects.in_workspace(workspace).select_related("draft")
+    if lock:
+        found = found.select_for_update(of=("self",))
+    brief = found.filter(id=brief_id).first()
     if brief is None:
         raise HttpError(404, "Brief not found")
     return brief
@@ -631,15 +636,16 @@ def get_brief(request: HttpRequest, brief_id: UUID):
 
 @private.patch("/briefs/{brief_id}", response=BriefOut)
 def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
-    brief = _brief(request, brief_id)
-    fields = ["updated"]
-    if payload.target is not None:
-        brief.target = payload.target
-        fields.append("target")
-    if payload.title is not None:
-        brief.title = " ".join(payload.title.split())
-        fields.append("title")
-    brief.save(update_fields=fields)
+    with transaction.atomic():
+        brief = _workspace_brief(_workspace(request), brief_id, lock=True)
+        fields = ["updated"]
+        if payload.target is not None:
+            brief.target = payload.target
+            fields.append("target")
+        if payload.title is not None:
+            brief.title = " ".join(payload.title.split())
+            fields.append("title")
+        brief.save(update_fields=fields)
     return _full(brief)
 
 
@@ -707,7 +713,7 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
     workspace = _workspace(request)
     with transaction.atomic():
         _lock_build_queue(workspace)
-        brief = _workspace_brief(workspace, brief_id)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
         if brief.status != Brief.Status.READY or not brief.data:
             raise HttpError(409, "This brief is not ready for its terms to be changed")
         if any(len(t) > MAX_TERM_LENGTH for t in [*payload.off, *payload.added]):
@@ -737,7 +743,7 @@ def retry_brief(request: HttpRequest, brief_id: UUID):
     workspace = _workspace(request)
     with transaction.atomic():
         _lock_build_queue(workspace)
-        brief = _workspace_brief(workspace, brief_id)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
         if brief.status != Brief.Status.FAILED:
             raise HttpError(409, "Only a brief that failed can be tried again")
         _room_to_build(workspace)
@@ -757,7 +763,7 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
     workspace = _workspace(request)
     with transaction.atomic():
         _lock_build_queue(workspace)
-        brief = _workspace_brief(workspace, brief_id)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
         _queue_selected_pages(brief, payload.urls)
     return _full(brief)
 

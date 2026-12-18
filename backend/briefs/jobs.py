@@ -116,14 +116,22 @@ def run(job: Job) -> None:
         log.exception("Job %s (%s) failed", job.id, job.kind)
         _fail(job, f"{type(e).__name__}")
         return
-    try:
-        with leased(job):
-            job.status = Job.Status.DONE
-            job.finished = timezone.now()
-            _current(job).update(status=job.status, finished=job.finished)
-    except LeaseLost:
-        return
+    # A handler that publishes marks its job done in the same transaction (`_finish`).
+    if job.status != Job.Status.DONE:
+        try:
+            with leased(job):
+                _finish(job)
+        except LeaseLost:
+            return
     _settled(job)
+
+
+def _finish(job: Job) -> None:
+    """Mark the job done. Called inside `leased`, so with what the job wrote, a crash leaves
+    both or neither: a job whose results are visible is never run again."""
+    job.status = Job.Status.DONE
+    job.finished = timezone.now()
+    _current(job).update(status=job.status, finished=job.finished)
 
 
 def _current(job: Job) -> WorkspaceQuerySet:
@@ -307,6 +315,7 @@ def build_brief(job: Job) -> None:
         # The builder's own messages are written for the person reading them.
         with leased(job):
             _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
+            _finish(job)
         return
     # One transaction, so nobody reads the new brief beside the old brief's score. The job, then
     # the brief, then the draft (in `rescore`): the order stale recovery and a draft save take. A
@@ -322,9 +331,14 @@ def build_brief(job: Job) -> None:
             progress="",
             updated=timezone.now(),
         )
-        # The brief as it was under the lock, not as this worker first read it.
-        if current.data:
+        # The brief as it was under the lock, not as this worker first read it. A first build
+        # also scores a draft that was saved while it ran; an untouched one stays unscored.
+        if (
+            current.data
+            or Draft.objects.in_workspace(job.workspace).filter(brief=current, revision__gt=0).exists()
+        ):
             rescore(brief)
+        _finish(job)
 
 
 NOT_EMPTY = "Open a ready brief with an empty draft to import a page."
