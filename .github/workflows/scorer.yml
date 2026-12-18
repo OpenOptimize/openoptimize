@@ -40,13 +40,13 @@ jobs:
         working-directory: .
       - run: npm publish --dry-run
 
-  publish:
-    name: Stage on npm
+  release-build:
+    name: Test and pack the release
     if: github.event_name == 'push' && github.repository == 'OpenOptimize/openoptimize'
     runs-on: ubuntu-latest
+    # No OIDC here: install scripts and tests never get a way to sign in to npm.
     permissions:
       contents: read
-      id-token: write
     defaults:
       run:
         working-directory: packages/scorer
@@ -54,14 +54,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: package-lock.json
-          registry-url: https://registry.npmjs.org
-      - run: npm ci
-        working-directory: .
       # The tag only names a release; it never changes the version. A test
       # already ties package.json to SCORER_VERSION.
       - name: Check the tag matches the package version
@@ -72,9 +64,43 @@ jobs:
             echo "::error::Tag scorer-v$tag does not match package version $version."
             exit 1
           fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        working-directory: .
       - run: npm test
+      - run: npm pack --pack-destination "$RUNNER_TEMP/scorer"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorer-tarball
+          path: ${{ runner.temp }}/scorer/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  stage:
+    name: Stage on npm
+    needs: release-build
+    runs-on: ubuntu-latest
+    # The only job that can sign in to npm. It installs nothing from the
+    # repository and runs none of its scripts: it stages the tarball built above.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: scorer-tarball
+          path: ${{ runner.temp }}/scorer
       # Trusted publishing (OIDC) signs in, so there is no token. npm only
       # lets this workflow stage a version: going live needs a maintainer's
       # second factor. Staging arrived in npm 11.21, newer than Node 22 ships.
       - run: npm install --global npm@11.21.3
-      - run: npm stage publish --provenance --access public
+      - name: Stage the tarball
+        run: npm stage publish "$RUNNER_TEMP"/scorer/*.tgz --provenance --access public

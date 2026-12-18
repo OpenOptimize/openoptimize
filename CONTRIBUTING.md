@@ -118,17 +118,23 @@ calls. The tests never need keys either.
 
 ## Scorer npm releases
 
-`@openoptimize/scorer` is published to npm from this repository when a
-maintainer pushes a tag of the form `scorer-v` followed by the scorer version,
-for example `scorer-v0.4.0`. The tag must match `SCORER_VERSION` in
-`packages/scorer/src/score.ts` and the `version` field in
-`packages/scorer/package.json`. An app release leaves that version alone: it
-changes only when the score does. A GitHub Actions workflow tests and builds the package, then stages it on npm
-through trusted publishing, so no npm token is stored anywhere. The version
-goes live only when a maintainer of the `@openoptimize` npm organisation
-approves it, on the package's page on npmjs.com or with
-`npm stage approve <stage-id>`. Nothing is staged from a pull request; those
-runs only execute `npm publish --dry-run`.
+`@openoptimize/scorer` is released to npm in two steps. First a maintainer
+pushes a tag of the form `scorer-v` followed by the scorer version, for example
+`scorer-v0.4.0`, and a GitHub Actions workflow stages that version on npm.
+Then a maintainer of the `@openoptimize` npm organisation approves the staged
+version, on the package's page on npmjs.com or with
+`npm stage approve <stage-id>`, and only then does it go live.
+
+The tag must match `SCORER_VERSION` in `packages/scorer/src/score.ts` and the
+`version` field in `packages/scorer/package.json`. An app release leaves that
+version alone: it changes only when the score does.
+
+The workflow tests and packs the package in a job that cannot sign in to npm,
+then stages that tarball from a separate job through trusted publishing, so no
+npm token is stored anywhere. On npmjs.com the package's trusted publisher is
+this repository's `scorer.yml`, allowed `npm stage publish` only, with direct
+`npm publish` left off. Nothing is staged from a pull request; those runs only
+execute `npm publish --dry-run`.
 
 ## Scoring changes
 
