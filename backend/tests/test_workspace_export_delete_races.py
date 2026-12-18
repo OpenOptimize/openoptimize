@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import json
 import re
+import socket
 import threading
 import time
 
@@ -40,7 +41,27 @@ from .test_workspace_export_delete import PASSWORD, _export, _sign_in, start_exp
 from .test_workspace_export_delete import two_workspaces as _two_workspaces
 
 two_workspaces = _two_workspaces
-web = _web
+_REAL_LOOKUP = socket.getaddrinfo
+
+
+@pytest.fixture
+def web(_web_only, monkeypatch):
+    """`test_url_import.web`, except that hosts it does not know, such as the database's
+    (a name, not an address, in CI), are looked up for real: these tests' threads open
+    database connections of their own while the page fetches are faked."""
+    answers = _web_only[0]
+    faked = fetch.socket.getaddrinfo
+
+    def lookup(host, port, *args, **kwargs):
+        if host in answers:
+            return faked(host, port, **kwargs)
+        return _REAL_LOOKUP(host, port, *args, **kwargs)
+
+    monkeypatch.setattr(fetch.socket, "getaddrinfo", lookup)
+    return _web_only
+
+
+_web_only = _web
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
