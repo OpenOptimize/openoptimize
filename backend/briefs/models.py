@@ -151,9 +151,17 @@ class ShareLink(WorkspaceOwned):
 
     @property
     def token(self) -> str | None:
-        """The token, or None when it was sealed with a link key this server no longer has."""
+        """The token, or None when it was sealed with a link key this server no longer has.
+
+        Also None when the sealed copy is not this link's: a row whose copy came from another
+        link (a bad repair or import) would otherwise hand out that other link, perhaps another
+        workspace's.
+        """
         if "_token" not in self.__dict__:
-            self.__dict__["_token"] = linktokens.unseal(self.token_sealed) if self.token_sealed else None
+            token = linktokens.unseal(self.token_sealed) if self.token_sealed else None
+            if token is not None and linktokens.hash_token(token) != self.token_hash:
+                token = None
+            self.__dict__["_token"] = token
         return self.__dict__["_token"]
 
     def save(self, *args, **kwargs) -> None:

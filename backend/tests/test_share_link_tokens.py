@@ -132,11 +132,18 @@ def _own_connection(action):
         connections.close_all()
 
 
-def test_ending_every_link_locks_them_in_id_order(owner):
-    # Deleting a brief locks its links in id order (docs/decisions/0038). If ending them all
-    # took another order, each could hold the link the other waits for, and one would fail.
-    first, second = make_link(owner), make_link(owner)
-    low, high = sorted([first["id"], second["id"]])
+def _pid() -> int:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_backend_pid()")
+        return cursor.fetchone()[0]
+
+
+def test_ending_every_link_and_deleting_a_brief_lock_its_links_in_one_order(owner):
+    # Both lock a brief's links in id order (docs/decisions/0038). If either took another
+    # order, each could hold the link the other waits for, and one would fail.
+    link = make_link(owner)
+    other = send(owner, "post", f"/api/briefs/{link['brief']}/links", {"can_edit": True}).json()
+    low, high = sorted([link["id"], other["id"]])
     # Put the lower id after the higher one in the table, so a scan finds the higher id
     # first: the order an update without ORDER BY would lock them in.
     with transaction.atomic(), connection.cursor() as cursor:
@@ -145,36 +152,41 @@ def test_ending_every_link_locks_them_in_id_order(owner):
         cursor.execute("INSERT INTO briefs_sharelink SELECT * FROM moved")
         cursor.execute("DROP TABLE moved")
 
-    def end_all() -> int:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_backend_pid()")
-            pid = cursor.fetchone()[0]
-        started.append(pid)
-        call_command("end_links", stdout=StringIO())
-        return pid
+    waiting: dict[str, int] = {}
 
-    def take_high():
+    def end_all() -> None:
+        waiting["end_links"] = _pid()
+        call_command("end_links", stdout=StringIO())
+
+    def delete_brief() -> int:
+        waiting["delete"] = _pid()
+        return send(owner, "delete", f"/api/briefs/{link['brief']}").status_code
+
+    def take_high() -> None:
         with transaction.atomic(), connection.cursor() as cursor:
             cursor.execute("SELECT id FROM briefs_sharelink WHERE id = %s FOR UPDATE NOWAIT", [high])
 
-    started: list[int] = []
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         with transaction.atomic():
-            # Hold the lower link, as a delete that has locked it and wants the next would.
+            # Hold the lower link, so both have to wait for it.
             ShareLink.objects.select_for_update().filter(id=low).get()
-            command = pool.submit(_own_connection, end_all)
+            ending = pool.submit(_own_connection, end_all)
+            deleting = pool.submit(_own_connection, delete_brief)
             deadline = monotonic() + 5
-            while not (started and _blocked(started[0])):
-                assert monotonic() < deadline, "The command never waited for the held link"
+            while not (len(waiting) == 2 and all(_blocked(pid) for pid in waiting.values())):
+                assert monotonic() < deadline, "Ending links and deleting the brief never both waited"
                 sleep(0.01)
-            # The command waits on the lower link without holding the higher one.
+            # Each waits on the lower link without holding the higher one.
             try:
                 pool.submit(_own_connection, take_high).result(timeout=5)
             except OperationalError:
-                pytest.fail("Ending links locked a higher id before a lower one")
-        command.result(timeout=5)
+                pytest.fail("A higher link was locked before a lower one")
+        # Let go: both finish, neither is chosen as a deadlock victim.
+        ending.result(timeout=5)
+        assert deleting.result(timeout=5) == 204
 
-    assert ShareLink.objects.filter(revoked__isnull=True).count() == 0
+    assert not Brief.objects.filter(id=link["brief"]).exists()
+    assert not ShareLink.objects.exists()
 
 
 def test_the_links_list_never_shows_a_brief_from_another_workspace(owner):
@@ -188,6 +200,50 @@ def test_the_links_list_never_shows_a_brief_from_another_workspace(owner):
 
     assert listed.status_code == 200
     assert [row["keyword"] for row in listed.json()] == ["sourdough starter"]
+
+
+def _other_workspace() -> Workspace:
+    return Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
+
+
+def test_a_sealed_token_that_is_not_the_links_own_is_never_sent(owner):
+    # A bad repair or import could copy another workspace's sealed token into this row.
+    mine = ShareLink.objects.get(id=make_link(owner)["id"])
+    other = _other_workspace()
+    theirs_brief = Brief.objects.create(workspace=other, keyword="their keyword", country="AU")
+    theirs = ShareLink.objects.create(workspace=other, brief=theirs_brief, can_edit=True)
+    ShareLink.objects.filter(id=mine.id).update(token_sealed=theirs.token_sealed)
+
+    for address in ("/api/links", f"/api/briefs/{mine.brief_id}/links"):
+        listed = send(owner, "get", address).json()
+        assert [(row["id"], row["token"]) for row in listed] == [(str(mine.id), None)]
+    assert ShareLink.objects.get(id=mine.id).token is None
+
+
+def test_undoing_the_migration_stops_at_a_sealed_token_that_is_not_the_links_own(owner):
+    first, second = make_link(owner), make_link(owner)
+    sealed = ShareLink.objects.get(id=second["id"]).token_sealed
+    ShareLink.objects.filter(id=first["id"]).update(token_sealed=sealed)
+    try:
+        with pytest.raises(RuntimeError, match="not its own"):
+            migrate(BEFORE)
+    finally:
+        migrate()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM briefs_sharelink")
+        assert cursor.fetchone() == (2,)
+
+
+def test_a_brief_never_shows_the_label_of_another_workspaces_link(owner):
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
+    brief = Brief.objects.get(id=made["id"])
+    ShareLink.objects.create(
+        workspace=_other_workspace(), brief=brief, label="Their writer Pat", can_edit=True
+    )
+
+    listed = send(owner, "get", "/api/briefs").json()["items"]
+    assert [row["shared_with"] for row in listed] == [None]
+    assert send(owner, "get", f"/api/briefs/{made['id']}").json()["shared_with"] is None
 
 
 def test_an_ended_link_is_never_sent_again(owner):

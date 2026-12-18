@@ -39,7 +39,8 @@ otherwise.
   of everyone signed in when it was made, and a session works as that person,
   Links screen included, until it ends. It also holds every brief and draft
   and the secrets that sign webhooks. If a copy may have got out,
-  `manage.py end_sessions` signs everyone out and `manage.py end_links` ends
+  `manage.py end_sessions` signs everyone out (and ends unused password reset
+  links) and `manage.py end_links` ends
   every share link. Ending links matters too if the link key got out with the
   copy, since changing the key does not stop links already read. A session
   that was used may have made access tokens or invites, so check those as

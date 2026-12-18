@@ -287,7 +287,10 @@ def _workspace_brief(workspace: Workspace, brief_id: UUID, lock: bool = False) -
 
 def _shared_with(brief: Brief) -> str | None:
     """Who the brief is with: the label of its newest active link, if it has one."""
-    active = [link for link in brief.links.all() if link.revoked is None]
+    # A link row from another workspace never counts, even if it points at this brief.
+    active = [
+        link for link in brief.links.all() if link.revoked is None and link.workspace_id == brief.workspace_id
+    ]
     if not active:
         return None
     return max(active, key=lambda link: link.created).label or "Shared"

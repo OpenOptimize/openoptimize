@@ -28,13 +28,16 @@ def seal_tokens(apps, schema_editor):
 def unseal_tokens(apps, schema_editor):
     ShareLink = apps.get_model("briefs", "ShareLink")
     changed = []
-    for link in ShareLink.objects.only("id", "token_sealed").iterator(chunk_size=BATCH):
+    for link in ShareLink.objects.only("id", "token_hash", "token_sealed").iterator(chunk_size=BATCH):
         token = linktokens.unseal(link.token_sealed)
         if token is None:
             raise RuntimeError(
                 "A share link was sealed with a different link key, so it cannot be made readable "
                 "again. Set OPENOPTIMIZE_LINK_KEY (or DJANGO_SECRET_KEY) to the key it was made with."
             )
+        if linktokens.hash_token(token) != link.token_hash:
+            # Writing it back would give this link another link's token.
+            raise RuntimeError(f"Share link {link.id} holds a sealed token that is not its own.")
         link.token = token
         changed.append(link)
         if len(changed) >= BATCH:

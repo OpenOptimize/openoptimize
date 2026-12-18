@@ -63,6 +63,12 @@ must stay copyable.
 - `end_links` locks each workspace's links in id order, as deleting a brief
   does, so the two cannot deadlock.
 - An ended link's token is never sent again, so the server never unseals it.
+- An unsealed token is sent only if it hashes to the row's own `token_hash`. A
+  row holding another link's sealed copy (a bad repair or import) shows
+  **Can't copy** instead of handing out that link, and undoing the migration
+  stops at such a row rather than writing the wrong token back.
+- `end_sessions` also ends unused password reset links: a used session could
+  have made one and kept it past recovery.
 - Keeping `OPENOPTIMIZE_LINK_KEY` separate lets an install change
   `DJANGO_SECRET_KEY` (which signs everyone out) without losing the ability
   to copy links. Moving from one to the other needs the old value as

@@ -202,7 +202,10 @@ at once:
 docker compose exec web python manage.py end_sessions
 ```
 
-Everyone signs in again with their password. Then end and remake any webhooks
+Everyone signs in again with their password. It also ends every password
+reset link not yet used, since a session from the backup could have made one
+for any account and kept it for later. Make new reset links for anyone who
+still needs one. Then end and remake any webhooks
 on the Automation screen, so receivers stop trusting the old secrets.
 
 End every share link too if any of these is true:
