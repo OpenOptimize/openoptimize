@@ -31,8 +31,14 @@ otherwise.
   [`docs/decisions/0014`](docs/decisions/0014-sign-in-attempt-limit.md).
 - Shared writer links carry a 192-bit random token and can be revoked.
   The database keeps only a hash of the token and a copy encrypted with a key
-  from the environment, so a copy of the database alone opens no shared brief
+  from the environment, so the links in a copy of the database cannot be
+  read or opened without that key
   ([decision 0042](docs/decisions/0042-share-link-tokens-sealed-at-rest.md)).
+  A copy is still sensitive: it holds the session of everyone signed in when
+  it was made, and a session works as that person, Links screen included,
+  until it ends. It also holds every brief and draft and the secrets that sign
+  webhooks. If a copy may have got out, `manage.py end_sessions` signs
+  everyone out; the install guide's backup section has the steps.
   Revoking waits for a save already under way, and nothing sent through the
   link after that is kept. Each link may make a limited number of requests a
   minute to the shared routes, and each address a limited number with links

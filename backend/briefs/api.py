@@ -296,7 +296,8 @@ def _shared_with(brief: Brief) -> str | None:
 def _link_out(link: ShareLink) -> dict:
     return {
         "id": link.id,
-        "token": link.token,
+        # An ended link is never sent again, so its token is never unsealed.
+        "token": None if link.revoked else link.token,
         "label": link.label,
         "can_edit": link.can_edit,
         "can_edit_brief": link.can_edit_brief,

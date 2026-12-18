@@ -30,12 +30,16 @@ A brief keeps the builder version it was built with until you rebuild it.
 ### Running it
 
 - Share link tokens are no longer stored readable. The database keeps a hash
-  to find each link and a copy encrypted with the link key, so a leaked
-  database or backup opens no shared brief. Links made before the upgrade are
+  to find each link and a copy encrypted with the link key, so the links in a
+  leaked database or backup can't be opened without the key. Links made before the upgrade are
   converted when you update and keep working, and the Links screen still
   copies them. The key is the new optional `OPENOPTIMIZE_LINK_KEY`, or
   `DJANGO_SECRET_KEY` when it is not set. If the key changes, links still
-  open but show **Can't copy**. See decision 0042.
+  open but show **Can't copy**. Ended links no longer send their token to
+  the Links screen. See decision 0042.
+- New `manage.py end_sessions` signs everyone out, for when a database backup
+  may have got out: a backup holds the sessions of everyone signed in. See
+  "If a backup gets out" in the install guide.
 - The worker now imports pages as well as building briefs, so imports need
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.

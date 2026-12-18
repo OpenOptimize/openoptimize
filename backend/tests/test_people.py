@@ -294,6 +294,20 @@ def test_the_server_command_makes_a_reset_link_for_an_owner(owner, settings):
         call_command("reset_link", "nobody@example.com", stdout=StringIO())
 
 
+def test_the_server_command_ends_every_session(owner, settings):
+    # A session copied out of a database backup works from any browser until it ends.
+    copied = browser()
+    copied.cookies[settings.SESSION_COOKIE_NAME] = owner.cookies[settings.SESSION_COOKIE_NAME].value
+    assert signed_in(copied)
+
+    out = StringIO()
+    call_command("end_sessions", stdout=out)
+
+    assert out.getvalue().startswith("Ended 1 session.")
+    assert not signed_in(copied)
+    assert not signed_in(owner)
+
+
 def test_link_guessing_is_limited_and_says_nothing_about_accounts(owner, settings):
     settings.SIGN_IN_ATTEMPTS_PER_ADDRESS = 3
     guesser = browser()

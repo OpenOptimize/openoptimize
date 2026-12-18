@@ -181,12 +181,27 @@ copy them again; end them and make new ones to send.
 
 ### The link key
 
-Share links are kept encrypted in the database, so a copy of the database
-alone opens nothing. The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
+Share links are kept encrypted in the database, so the links in a backup
+can't be read or opened without the link key. The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
 `.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
 set. Keep it apart from your database backups. If the key changes, links
 still open, but the Links screen shows **Can't copy** for links made before
 the change. Set the old key back to copy them again.
+
+### If a backup gets out
+
+The link key protects share links only. A backup still holds every brief,
+draft and image, everyone's email address, the secrets that sign webhooks, and
+the session of everyone who was signed in when it was made. A session works as
+that person, Links screen included, for up to 30 days. To end every session
+at once:
+
+```bash
+docker compose exec web python manage.py end_sessions
+```
+
+Everyone signs in again with their password. Then end and remake any webhooks
+on the Automation screen, so receivers stop trusting the old secrets.
 
 ## Update
 

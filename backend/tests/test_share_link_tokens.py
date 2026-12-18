@@ -14,7 +14,6 @@ from .helpers import DOC, send
 pytestmark = pytest.mark.django_db(transaction=True)
 
 BEFORE = [("briefs", "0010_job_progress_and_result")]
-AFTER = [("briefs", "0011_share_link_token_sealed")]
 
 
 def make_link(owner: Client, **access) -> dict:
@@ -37,10 +36,11 @@ def save(client: Client, token: str, revision: int):
     )
 
 
-def migrate(to: list[tuple[str, str]]) -> None:
+def migrate(to: list[tuple[str, str]] | None = None) -> None:
+    """Migrate to `to`, or with none back to the latest of every app, whatever came after 0011."""
     executor = MigrationExecutor(connection)
     executor.loader.build_graph()
-    executor.migrate(to)
+    executor.migrate(to or executor.loader.graph.leaf_nodes())
 
 
 def test_no_column_holds_the_readable_token(owner):
@@ -80,13 +80,31 @@ def test_a_token_that_was_never_made_opens_nothing(owner):
     assert Client().get(f"/api/shared/{new_token()}").status_code == 404
 
 
-def test_each_link_gets_its_own_token_and_sealed_copy(owner):
+def test_each_link_gets_its_own_token(owner):
     first, second = make_link(owner), make_link(owner)
 
     assert first["token"] != second["token"]
     rows = ShareLink.objects.order_by("created")
     assert len({row.token_hash for row in rows}) == 2
-    assert len({row.token_sealed for row in rows}) == 2
+
+
+def test_sealing_the_same_token_twice_gives_two_different_copies():
+    token = new_token()
+
+    first, second = linktokens.seal(token), linktokens.seal(token)
+
+    assert first != second
+    assert linktokens.unseal(first) == linktokens.unseal(second) == token
+
+
+def test_an_ended_link_is_never_sent_again(owner):
+    link = make_link(owner)
+    assert send(owner, "delete", f"/api/links/{link['id']}").status_code == 204
+
+    for address in ("/api/links", f"/api/briefs/{link['brief']}/links"):
+        listed = send(owner, "get", address).json()
+        assert [(row["id"], row["token"]) for row in listed] == [(link["id"], None)]
+        assert listed[0]["revoked"] is not None
 
 
 def test_after_the_link_key_changes_links_still_open_but_cannot_be_copied(owner):
@@ -121,7 +139,7 @@ def test_a_link_made_before_the_upgrade_still_opens_and_is_no_longer_readable(ow
                 [old_token, link["brief"]],
             )
     finally:
-        migrate(AFTER)
+        migrate()
 
     assert not any(old_token in str(value) for row in raw_rows() for value in row)
     writer = Client()
@@ -138,6 +156,6 @@ def test_undoing_the_migration_gives_the_readable_token_back(owner):
             cursor.execute("SELECT token FROM briefs_sharelink WHERE id = %s", [link["id"]])
             assert cursor.fetchone() == (link["token"],)
     finally:
-        migrate(AFTER)
+        migrate()
 
     assert Client().get(f"/api/shared/{link['token']}").status_code == 200

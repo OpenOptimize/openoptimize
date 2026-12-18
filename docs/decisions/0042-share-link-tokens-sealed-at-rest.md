@@ -44,10 +44,16 @@ must stay copyable.
 
 ## Consequences
 
-- A database copy on its own no longer opens any shared brief. Someone with
-  both the database and the link key (the `.env` file or the data volume) can
-  still read the tokens, so keep backups of the key apart from backups of the
-  database.
+- The share links in a database copy can no longer be read or opened on
+  their own. Someone with both the database and the link key (the `.env` file
+  or the data volume) can still read the tokens, so keep backups of the key
+  apart from backups of the database.
+- This protects the links only. A copy still holds the sessions of everyone
+  signed in when it was made, and a live session works as that person,
+  copying links included. `manage.py end_sessions` ends every session, for
+  when a copy may have got out. A copy also holds the briefs, drafts and
+  webhook signing secrets.
+- An ended link's token is never sent again, so the server never unseals it.
 - Keeping `OPENOPTIMIZE_LINK_KEY` separate lets an install change
   `DJANGO_SECRET_KEY` (which signs everyone out) without losing the ability
   to copy links. Moving from one to the other needs the old value as

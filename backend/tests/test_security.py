@@ -3,6 +3,7 @@ check or the workspace. See SECURITY.md and docs/decisions/0024."""
 
 import asyncio
 import importlib.util
+import io
 import json
 import logging
 import re
@@ -302,6 +303,43 @@ def test_link_tokens_are_kept_out_of_the_logs():
     assert RedactTokens().filter(refused)
     assert refused.getMessage() == "Forbidden: /api/shared/[redacted]/draft"
     assert "redact_tokens" in settings.LOGGING["handlers"]["console"]["filters"]
+
+
+def _handlers(logger: logging.Logger) -> list[logging.Handler]:
+    found: list[logging.Handler] = []
+    while logger:
+        found += logger.handlers
+        logger = logger.parent if logger.propagate else None
+    return found
+
+
+@pytest.mark.parametrize(
+    ("name", "level", "message", "args"),
+    [
+        # The development server's line for each request.
+        ("django.server", logging.INFO, '"%s" %s %s', ("GET /api/shared/{} HTTP/1.1", "200", "512")),
+        # Django's line for a refused request.
+        ("django.request", logging.WARNING, "Forbidden: %s", ("/api/shared/{}/draft",)),
+        ("django.security.csrf", logging.WARNING, "Forbidden (%s): %s", ("CSRF", "/s/{}")),
+    ],
+)
+def test_lines_django_writes_itself_are_redacted_too(name, level, message, args, settings):
+    # Django's own console handler writes only in development, which is where it leaked.
+    settings.DEBUG = True
+    token = "qUlndL4nTaJ5P55hlCgXL5Ocea8BNntN"
+    logger = logging.getLogger(name)
+    streams = [handler for handler in _handlers(logger) if isinstance(handler, logging.StreamHandler)]
+    assert streams
+    written = io.StringIO()
+    before = [handler.setStream(written) for handler in streams]
+    try:
+        logger.log(level, message, *(arg.format(token) for arg in args))
+    finally:
+        for handler, stream in zip(streams, before, strict=True):
+            handler.setStream(stream)
+
+    assert "[redacted]" in written.getvalue()
+    assert token not in written.getvalue()
 
 
 def test_a_page_is_fetched_from_the_address_that_was_checked(monkeypatch):
