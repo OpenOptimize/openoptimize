@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { Logo } from '@/components/Shell'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
+import { linkAddresses } from '@/lib/image-address'
 import { Centered } from '@/lib/session'
 import type { JSONContent } from '@tiptap/react'
 import type { DraftBody, Saved, SharedBrief } from '@/lib/types'
@@ -25,6 +26,8 @@ export function Shared() {
   const maxUpload = data?.max_upload_bytes
   // A link that can write can add images to this brief, and to no other.
   const upload = useMemo(() => (maxUpload ? { send: async (file: File) => (await api.upload<{ url: string }>(`/shared/${token}/uploads`, file)).url, maxBytes: maxUpload } : undefined), [token, maxUpload])
+  // Images load through the link, and an export carries the same, so they stop when it is revoked.
+  const addresses = useMemo(() => linkAddresses(window.location.origin, token), [token])
 
   return (
     <div className="flex h-full flex-col text-[13.5px]">
@@ -36,7 +39,7 @@ export function Shared() {
         {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message}</Centered></div>
           : !data ? <div className="card h-full"><Centered>Loading…</Centered></div>
           : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress="" error="This brief is not ready. Ask the person who sent it to check it." />
-          : <Workbench key={token} brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief }} />}
+          : <Workbench key={token} brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} addresses={addresses} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief }} />}
       </main>
     </div>
   )

@@ -39,6 +39,8 @@ search again, so it costs nothing. Shared links are not copied.
 ## Delete
 
 Choose **Delete** on a row and confirm. The brief, its draft, its uploaded
-images and its shared links are removed. This cannot be undone.
+images and its shared links are removed. This cannot be undone. Its images
+stop loading everywhere they were pasted, including published pages that still
+link to them, so let your publishing tool copy images in before you delete.
 
 Next: [Write in the editor](write.md).

@@ -2,7 +2,8 @@
 import { Editor } from '@tiptap/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { draftExtensions } from '../src/lib/draft-schema'
-import { absolute, absoluteImages, toMarkdown } from '../src/lib/export'
+import { toMarkdown } from '../src/lib/export'
+import { linkAddresses, memberAddresses, outsideImages } from '../src/lib/image-address'
 import { limitText, uploadImages, type Uploads } from '../src/lib/image'
 
 // Closed after each test: an editor left open can run a timer after the test environment has gone.
@@ -103,11 +104,48 @@ describe('uploading', () => {
 })
 
 describe('an uploaded image in an export', () => {
-  it('carries its full address, its description and its caption', () => {
+  const member = memberAddresses('https://oo.example/', () => ({ '1f0e': '/api/uploads/1f0e/k3y' }))
+  const link = linkAddresses('https://oo.example', 'tok')
+
+  it('carries its address outside the app, its description and its caption', () => {
     const doc = image({ src: '/api/uploads/1f0e', alt: 'A jar', caption: 'Day *three*' })
-    expect(toMarkdown(doc, 'https://oo.example/')).toBe('![A jar](https://oo.example/api/uploads/1f0e)\n*Day \\*three\\**\n')
+    expect(toMarkdown(doc, member.outside)).toBe('![A jar](https://oo.example/api/uploads/1f0e/k3y)\n*Day \\*three\\**\n')
+    expect(toMarkdown(doc, link.outside)).toBe('![A jar](https://oo.example/api/shared/tok/uploads/1f0e)\n*Day \\*three\\**\n')
     expect(toMarkdown(doc)).toBe('![A jar](/api/uploads/1f0e)\n*Day \\*three\\**\n')
-    expect(absoluteImages('<img src="/api/uploads/1f0e"><img src="https://a.example/api/uploads/x">', 'https://oo.example')).toBe('<img src="https://oo.example/api/uploads/1f0e"><img src="https://a.example/api/uploads/x">')
-    expect(absolute('https://a.example/a.png', 'https://oo.example')).toBe('https://a.example/a.png')
+  })
+
+  it('changes only uploads in copied HTML, and leaves other images where they are', () => {
+    const html = '<figure><img src="/api/uploads/1f0e" alt="A jar"></figure><img src="https://a.example/api/uploads/x"><img alt="b" src="/api/uploads/1f0e">'
+    expect(outsideImages(html, member.outside)).toBe('<figure><img src="https://oo.example/api/uploads/1f0e/k3y" alt="A jar"></figure><img src="https://a.example/api/uploads/x"><img alt="b" src="https://oo.example/api/uploads/1f0e/k3y">')
+    expect(member.outside('https://a.example/a.png')).toBe('https://a.example/a.png')
+  })
+
+  it('keeps the in-app address for an upload the brief does not know, and adds one sent since', () => {
+    const known: Record<string, string> = {}
+    const addresses = memberAddresses('https://oo.example', () => known)
+    expect(addresses.outside('/api/uploads/9a9a')).toBe('https://oo.example/api/uploads/9a9a')
+    known['9a9a'] = '/api/uploads/9a9a/new'
+    expect(addresses.outside('/api/uploads/9a9a')).toBe('https://oo.example/api/uploads/9a9a/new')
+  })
+})
+
+describe('where the page loads an uploaded image from', () => {
+  it('is the stored path for a member, and through the link on a share link', () => {
+    const link = linkAddresses('https://oo.example', 'tok')
+    const doc = image({ src: '/api/uploads/1f0e', alt: 'A jar' })
+    const shown = (addresses: ReturnType<typeof linkAddresses>) => {
+      const editor = new Editor({ extensions: draftExtensions({ addresses: () => addresses }), content: doc })
+      open.push(editor)
+      return editor
+    }
+    const onLink = shown(link)
+    const onMember = shown(memberAddresses('https://oo.example', () => ({})))
+    const option = (editor: Editor) => (editor.extensionManager.extensions.find((e) => e.name === 'image')!.options as { shown: () => (src: string) => string }).shown()
+    expect(option(onLink)('/api/uploads/1f0e')).toBe('/api/shared/tok/uploads/1f0e')
+    expect(option(onMember)('/api/uploads/1f0e')).toBe('/api/uploads/1f0e')
+    expect(option(onLink)('https://a.example/a.png')).toBe('https://a.example/a.png')
+    // What is saved is the same either way: the draft keeps the path, not the link.
+    expect(onLink.getJSON()).toEqual(onMember.getJSON())
+    expect(onLink.getHTML()).toContain('src="/api/uploads/1f0e"')
   })
 })

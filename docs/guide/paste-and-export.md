@@ -90,9 +90,14 @@ to it.
 ## Images in what you take out
 
 Every export carries an image's description and caption. An uploaded image is
-written with its full address on your install, so it shows wherever you paste
-the draft for as long as that install can be reached from there. Most
-publishing tools copy images in when you paste. If yours does not, or your
+written with a long address on your install that works without signing in, so
+it shows wherever you paste the draft for as long as that install can be
+reached from there.
+
+That address stops working when the brief is deleted. A draft copied through a
+share link carries the link's own address instead, which stops working when the
+link is ended. Most publishing tools copy images in when you paste: let yours
+do that, so a published page keeps its images. If yours does not, or your
 install is private, upload the image there as well.
 
 A link that would run as code instead of opening a page is left out of

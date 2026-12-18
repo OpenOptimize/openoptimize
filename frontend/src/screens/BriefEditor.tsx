@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
 import { draftExtensions } from '@/lib/draft-schema'
+import { DELETE_IMAGES, memberAddresses } from '@/lib/image-address'
 import { runImport } from '@/lib/import'
 import { Centered } from '@/lib/session'
 import { generateJSON, type JSONContent } from '@tiptap/react'
@@ -28,6 +29,7 @@ function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (targ
             <button aria-label="Raise target" className="grid size-7 place-items-center rounded-lg border hover:bg-accent" onClick={() => step(5)}><Plus className="size-3.5" /></button>
           </span>
         </div>
+        {confirm && <p className="text-[12.5px] text-muted-foreground">{DELETE_IMAGES}</p>}
         {confirm
           ? <button className="btn justify-center bg-(--over-bg) text-(--over-fg)" onClick={onDelete}>Delete brief and draft for good</button>
           : <button className="btn justify-center" onClick={() => setConfirm(true)}>Delete brief…</button>}
@@ -56,7 +58,17 @@ export function BriefEditor() {
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
-  const sendImage = useCallback(async (file: File) => (await api.upload<{ url: string }>(`/briefs/${id}/uploads`, file)).url, [id])
+  // Each image's address for outside the app: the brief's own, and any uploaded since it loaded.
+  const known = useRef<Record<string, string>>({})
+  const sent = useRef<Record<string, string>>({})
+  const images = brief?.images
+  useEffect(() => { if (images) known.current = images }, [images])
+  const addresses = useMemo(() => memberAddresses(window.location.origin, () => ({ ...known.current, ...sent.current })), [])
+  const sendImage = useCallback(async (file: File) => {
+    const made = await api.upload<{ id: string; url: string; outside: string }>(`/briefs/${id}/uploads`, file)
+    sent.current = { ...sent.current, [made.id]: made.outside }
+    return made.url
+  }, [id])
   const maxUpload = brief?.max_upload_bytes
   const upload = useMemo(() => (maxUpload ? { send: sendImage, maxBytes: maxUpload } : undefined), [sendImage, maxUpload])
   const remove = async () => { await api.delete(`/briefs/${id}`); navigate('/briefs') }
@@ -96,6 +108,7 @@ export function BriefEditor() {
       save={save}
       readImport={blank ? readImport : undefined}
       upload={upload}
+      addresses={addresses}
       writerBrief={{ ...brief.writer_brief, canEdit: true, save: saveWriterBrief }}
       pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
       edit={{

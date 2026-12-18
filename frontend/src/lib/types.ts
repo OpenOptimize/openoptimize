@@ -63,7 +63,7 @@ export type DraftState = { doc: JSONContent; seo_title: string; description: str
 export type DraftBody = { doc: JSONContent; seo_title: string; description: string }
 /** Instructions for the writer, kept beside the draft. Never scored, never exported. */
 export type WriterBrief = { doc: JSONContent; revision: number }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string> }
 export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description'> & { weights?: Weights | null }
 
 export type ShareLink = {

@@ -24,6 +24,10 @@ def new_token() -> str:
     return secrets.token_urlsafe(24)
 
 
+def new_image_key() -> str:
+    return secrets.token_urlsafe(24)
+
+
 class WorkspaceQuerySet(models.QuerySet):
     def in_workspace(self, workspace: Workspace) -> WorkspaceQuerySet:
         return self.filter(workspace=workspace)
@@ -113,6 +117,9 @@ class Upload(WorkspaceOwned):
     kind = models.CharField(max_length=32)
     size = models.PositiveIntegerField()
     data = models.BinaryField()
+    # The secret half of the image's address outside the app (decision 0041). Unguessable,
+    # and gone with the row when the brief is deleted.
+    key = models.CharField(max_length=64, default=new_image_key)
     # Empty when it came through a share link.
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"

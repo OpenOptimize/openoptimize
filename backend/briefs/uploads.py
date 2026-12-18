@@ -1,4 +1,7 @@
-"""Images uploaded into a draft: checked by content, kept in Postgres, served so they cannot run as pages."""
+"""Images uploaded into a draft: checked by content, kept in Postgres, served so they cannot run as pages.
+
+Who may see an image, and by which address, is decision 0041.
+"""
 
 from __future__ import annotations
 
@@ -10,10 +13,11 @@ from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import Sum
 from django.http import HttpRequest, HttpResponse
+from django.utils.crypto import constant_time_compare
 from ninja.errors import HttpError
 
 from .image_metadata import clean_image
-from .models import Brief, Upload
+from .models import Brief, ShareLink, Upload
 
 # What a multipart request adds around the file itself.
 _ENVELOPE = 64_000
@@ -22,6 +26,8 @@ _QUOTA_LOCK = 7_061_003
 _UNSAFE = re.compile(r"[^A-Za-z0-9._ -]+")
 _EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 TYPES = "PNG, JPEG, GIF or WebP"
+# How long a browser may keep an image without asking again.
+CACHE_SECONDS = 300
 
 
 def kind_of(data: bytes) -> str | None:
@@ -42,17 +48,35 @@ def _megabytes(size: int) -> str:
 
 
 def address(upload_id: UUID) -> str:
+    """Where the draft keeps an image. It loads with a session in the image's workspace."""
     return f"/api/uploads/{upload_id}"
 
 
-def out(upload: Upload) -> dict:
+def outside_address(upload_id: UUID, key: str) -> str:
+    """Where an image is seen outside the app, by anyone, until its brief is deleted."""
+    return f"/api/uploads/{upload_id}/{key}"
+
+
+def link_address(token: str, upload_id: UUID) -> str:
+    """Where an image is seen through a share link, until that link is revoked."""
+    return f"/api/shared/{token}/uploads/{upload_id}"
+
+
+def out(upload: Upload, outside: str) -> dict:
     return {
         "id": upload.id,
         "url": address(upload.id),
+        "outside": outside,
         "name": upload.name,
         "kind": upload.kind,
         "size": upload.size,
     }
+
+
+def outside_addresses(brief: Brief) -> dict[str, str]:
+    """Each of the brief's images by id, with its address for outside the app. For members only."""
+    rows = Upload.objects.in_workspace(brief.workspace).filter(brief=brief).values_list("id", "key")
+    return {str(upload_id): outside_address(upload_id, key) for upload_id, key in rows}
 
 
 def _held(brief: Brief) -> int:
@@ -114,15 +138,30 @@ def store(request: HttpRequest, brief: Brief, user=None, hold: Callable[[], None
         )
 
 
-def serve(upload_id: UUID) -> HttpResponse:
-    """Send an image to whoever has its address.
+def for_member(workspace, upload_id: UUID) -> Upload | None:
+    """An image seen in the app, by a member of the workspace it belongs to."""
+    return Upload.objects.in_workspace(workspace).filter(id=upload_id).first()
 
-    The address is the proof of access, as a share link's token is: a draft is
-    read on a share link and its exports are opened elsewhere, where there is no
-    session. The id is random and unguessable, and the row is looked up by that
-    alone, not through a workspace.
+
+def for_link(link: ShareLink, upload_id: UUID) -> Upload | None:
+    """An image seen through a live share link: only one of the link's own brief."""
+    return Upload.objects.in_workspace(link.workspace).filter(id=upload_id, brief_id=link.brief_id).first()
+
+
+def for_outside(upload_id: UUID, key: str) -> Upload | None:
+    """An image seen outside the app. The key is the proof, as a share link's token is.
+
+    Looked up by id alone, across workspaces, because whoever opens it has no session.
+    A wrong key answers as a missing image does.
     """
     upload = Upload.objects.filter(id=upload_id).first()
+    if upload is None or not constant_time_compare(upload.key, key):
+        return None
+    return upload
+
+
+def serve(upload: Upload | None) -> HttpResponse:
+    """Send an image so it is shown and never run, and is not kept long once it is gone."""
     if upload is None:
         raise HttpError(404, "Image not found")
     response = HttpResponse(bytes(upload.data), content_type=upload.kind)
@@ -131,6 +170,7 @@ def serve(upload_id: UUID) -> HttpResponse:
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     stem = upload.name.rsplit(".", 1)[0] or "image"
     response["Content-Disposition"] = f'inline; filename="{stem}.{_EXTENSIONS[upload.kind]}"'
-    # An image never changes once stored, so it can be kept by any cache.
-    response["Cache-Control"] = "public, max-age=31536000, immutable"
+    # Kept by the browser for a few minutes and never by a shared cache, so an image
+    # stops loading soon after its brief is deleted, its link revoked or its member removed.
+    response["Cache-Control"] = f"private, max-age={CACHE_SECONDS}"
     return response

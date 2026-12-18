@@ -14,6 +14,22 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+### Security
+
+- An uploaded image no longer loads for anyone, forever, from its address. In
+  the app it needs a sign-in to its workspace. Through a share link it loads
+  only while that link is active. Copies and exports carry a long address
+  that works without signing in until the brief is deleted, so pasting into a
+  publishing tool still works. Images are no longer kept by shared caches:
+  they're sent as `private, max-age=300`. Deleting a brief now warns that
+  published pages still linking to its images will break. See decision 0041.
+- Images loaded through a share link have their own request budget,
+  `OPENOPTIMIZE_SHARED_IMAGES_PER_LINK` (600 a minute by default).
+
+**Upgrading:** image addresses copied out of 1.1.0 stop working wherever they
+were pasted, unless the reader is signed in. Copy or export the draft again to
+get addresses that work, or let your publishing tool copy the images in.
+
 ### Writing
 
 - Importing a page the brief builder already paid the page-fetch service for

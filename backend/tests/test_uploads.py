@@ -5,7 +5,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from PIL import ExifTags, Image, PngImagePlugin
 
-from accounts.models import Organisation, Workspace
+from accounts.models import Membership, Organisation, User, Workspace
 from briefs.models import Brief, Draft, ShareLink, Upload
 
 from .helpers import send
@@ -49,15 +49,15 @@ def test_an_image_is_stored_and_served_as_what_its_bytes_say(owner, brief_id, da
     body = made.json()
     assert body["kind"] == kind and body["size"] == len(data)
     assert body["url"] == f"/api/uploads/{body['id']}"
+    assert body["outside"] == f"/api/uploads/{body['id']}/{Upload.objects.get().key}"
 
-    # No session is needed to see it: a shared draft and an export show the same address.
-    seen = Client().get(body["url"])
-    assert seen.status_code == 200 and seen.content == data
-    assert seen["Content-Type"] == kind
-    assert seen["X-Content-Type-Options"] == "nosniff"
-    assert seen["Content-Security-Policy"] == "default-src 'none'; sandbox"
-    assert seen["Content-Disposition"].startswith('inline; filename="photo.')
-    assert "immutable" in seen["Cache-Control"]
+    # The same file, with the same guards, in the app and outside it.
+    for seen in (owner.get(body["url"]), Client().get(body["outside"])):
+        assert seen.status_code == 200 and seen.content == data
+        assert seen["Content-Type"] == kind
+        assert seen["X-Content-Type-Options"] == "nosniff"
+        assert seen["Content-Security-Policy"] == "default-src 'none'; sandbox"
+        assert seen["Content-Disposition"].startswith('inline; filename="photo.')
 
 
 @pytest.mark.parametrize("orientation", [None, 6])
@@ -78,7 +78,7 @@ def test_jpeg_camera_metadata_is_removed_from_the_stored_image(owner, brief_id, 
 
     assert made.status_code == 201
     stored = bytes(Upload.objects.get().data)
-    assert Client().get(made.json()["url"]).content == stored
+    assert owner.get(made.json()["url"]).content == stored
     assert made.json()["size"] == len(stored) < len(sent)
     with Image.open(BytesIO(stored)) as image:
         assert image.format == "JPEG"
@@ -104,7 +104,7 @@ def test_png_and_webp_keep_only_the_orientation_from_exif(owner, brief_id, forma
     made = put(owner, f"/api/briefs/{brief_id}/uploads", image_bytes(format, exif=exif, **options))
 
     assert made.status_code == 201
-    with Image.open(BytesIO(Client().get(made.json()["url"]).content)) as image:
+    with Image.open(BytesIO(owner.get(made.json()["url"]).content)) as image:
         assert dict(image.getexif()) == {ExifTags.Base.Orientation: 6}
         assert "Location" not in image.info
         assert "xmp" not in image.info
@@ -131,7 +131,7 @@ def test_animated_images_keep_their_frames_and_timing(owner, brief_id, format):
     assert made.status_code == 201
     with (
         Image.open(BytesIO(sent)) as original,
-        Image.open(BytesIO(Client().get(made.json()["url"]).content)) as image,
+        Image.open(BytesIO(owner.get(made.json()["url"]).content)) as image,
     ):
         assert image.is_animated and image.n_frames == 2
         assert image.info["loop"] == 2
@@ -199,7 +199,8 @@ def test_a_share_link_that_can_write_uploads_to_its_brief_only(owner, brief_id):
     assert made.status_code == 201
     upload = Upload.objects.get()
     assert str(upload.brief_id) == brief_id and upload.created_by is None
-    assert writer.get(made.json()["url"]).content == PNG
+    assert made.json()["outside"] == f"/api/shared/{link['token']}/uploads/{upload.id}"
+    assert writer.get(made.json()["outside"]).content == PNG
     assert writer.get(f"/api/shared/{link['token']}").json()["max_upload_bytes"] > 0
 
     assert put(writer, f"/api/shared/{view['token']}/uploads").status_code == 403
@@ -215,3 +216,130 @@ def test_deleting_a_brief_removes_its_images(owner, brief_id):
     assert Upload.objects.count() == 0
     assert owner.get(url).status_code == 404
     assert owner.get("/api/uploads/00000000-0000-4000-8000-000000000000").status_code == 404
+
+
+# --- who can see an image, and for how long (decision 0041) ------------------------
+
+
+def shared_link(owner: Client, brief_id: str, **options) -> str:
+    return send(owner, "post", f"/api/briefs/{brief_id}/links", options).json()["token"]
+
+
+def test_an_image_loads_in_the_app_through_a_live_link_and_outside(owner, brief_id):
+    token = shared_link(owner, brief_id)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+
+    assert owner.get(made["url"]).content == PNG
+    assert Client().get(f"/api/shared/{token}/uploads/{made['id']}").content == PNG
+    assert Client().get(made["outside"]).content == PNG
+    # The brief says where each of its images is seen outside the app.
+    assert owner.get(f"/api/briefs/{brief_id}").json()["images"] == {made["id"]: made["outside"]}
+
+
+def test_the_bare_address_needs_a_session_in_the_images_workspace(owner, brief_id):
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    assert Client().get(made["url"]).status_code == 401
+
+    other_org = Organisation.objects.create(name="Other")
+    Workspace.objects.create(organisation=other_org, name="Other")
+    lee = User.objects.create_user("lee@example.com", "a long enough passphrase", name="Lee")
+    Membership.objects.create(user=lee, organisation=other_org, role="owner")
+    stranger = Client()
+    stranger.force_login(lee)
+    assert stranger.get(made["url"]).status_code == 404
+
+
+def test_a_wrong_or_missing_key_finds_nothing(owner, brief_id):
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    key = made["outside"].rsplit("/", 1)[1]
+    assert len(key) >= 32
+    assert Client().get(f"{made['url']}/{key[:-1]}x").status_code == 404
+    assert Client().get(f"{made['url']}/").status_code == 404
+    other = put(owner, f"/api/briefs/{brief_id}/uploads", image_bytes("GIF")).json()
+    # One image's key opens no other image.
+    assert Client().get(f"{other['url']}/{key}").status_code == 404
+
+
+def test_an_image_stops_loading_everywhere_when_its_brief_is_deleted(owner, brief_id):
+    token = shared_link(owner, brief_id)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    assert send(owner, "delete", f"/api/briefs/{brief_id}").status_code == 204
+
+    assert owner.get(made["url"]).status_code == 404
+    assert Client().get(made["outside"]).status_code == 404
+    assert Client().get(f"/api/shared/{token}/uploads/{made['id']}").status_code == 404
+
+
+def test_revoking_a_link_ends_its_images_and_no_others(owner, brief_id):
+    kim = shared_link(owner, brief_id, label="Kim")
+    lee = shared_link(owner, brief_id, label="Lee")
+    writer = Client(enforce_csrf_checks=True)
+    sent = put(writer, f"/api/shared/{kim}/uploads").json()
+    through_kim = f"/api/shared/{kim}/uploads/{sent['id']}"
+    assert sent["outside"] == through_kim
+    assert writer.get(through_kim).content == PNG
+
+    link_id = ShareLink.objects.get(token=kim).id
+    assert send(owner, "delete", f"/api/links/{link_id}").status_code == 204
+
+    # The writer's link and every address it gave out stop working.
+    assert writer.get(through_kim).status_code == 404
+    # The brief is still there: its members, its other links and its copies outside keep working.
+    assert owner.get(sent["url"]).content == PNG
+    assert Client().get(f"/api/shared/{lee}/uploads/{sent['id']}").content == PNG
+    assert Client().get(owner.get(f"/api/briefs/{brief_id}").json()["images"][sent["id"]]).content == PNG
+
+
+def test_a_link_opens_only_its_own_briefs_images(owner, brief_id):
+    other_brief = send(owner, "post", "/api/briefs", {"keyword": "rye bread"}).json()["id"]
+    token = shared_link(owner, other_brief)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    assert Client().get(f"/api/shared/{token}/uploads/{made['id']}").status_code == 404
+    assert Client().get(f"/api/shared/not-a-token/uploads/{made['id']}").status_code == 404
+
+
+def test_a_removed_member_cannot_load_an_image_through_a_session(owner, brief_id):
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    invite = send(owner, "post", "/api/invites", {"email": "alex@example.com", "role": "member"}).json()
+    alex = Client(enforce_csrf_checks=True)
+    joined = send(
+        alex,
+        "post",
+        f"/api/access/invite/{invite['token']}",
+        {"name": "Alex", "password": "another long passphrase"},
+    )
+    assert joined.status_code == 200
+    assert alex.get(made["url"]).content == PNG
+    alex_id = alex.get("/api/session").json()["user"]["id"]
+
+    # A session kept from before the removal, as a second device might hold one.
+    kept = Client()
+    kept.force_login(Membership.objects.get(user_id=alex_id).user)
+    assert send(owner, "delete", f"/api/people/{alex_id}").status_code == 204
+
+    assert alex.get(made["url"]).status_code == 401
+    assert kept.get(made["url"]).status_code in (401, 403)
+
+
+def test_no_shared_cache_may_keep_an_image(owner, brief_id):
+    token = shared_link(owner, brief_id)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    for seen in (
+        owner.get(made["url"]),
+        Client().get(made["outside"]),
+        Client().get(f"/api/shared/{token}/uploads/{made['id']}"),
+    ):
+        assert seen.status_code == 200
+        cache = seen["Cache-Control"]
+        assert "private" in cache and "public" not in cache and "immutable" not in cache
+        assert int(cache.split("max-age=")[1]) <= 300
+
+
+def test_loading_images_through_a_link_has_its_own_budget(owner, brief_id, settings):
+    settings.SHARED_LIMITS = {**settings.SHARED_LIMITS, "read": 1, "image": 2}
+    token = shared_link(owner, brief_id)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    writer = Client()
+    assert writer.get(f"/api/shared/{token}").status_code == 200
+    address = f"/api/shared/{token}/uploads/{made['id']}"
+    assert [writer.get(address).status_code for _ in range(3)] == [200, 200, 429]

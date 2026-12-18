@@ -11,7 +11,7 @@ import { ImageView } from '@/components/ImageView'
 export type Uploads = { send: (file: File) => Promise<string>; maxBytes: number; onError: (message: string) => void }
 export type Align = 'left' | 'center' | 'right'
 export type ImageAttrs = { src: string | null; alt: string | null; title: string | null; caption: string | null; width: number | null; align: Align | null }
-type Options = ImageOptions & { uploads: () => Uploads | null }
+type Options = ImageOptions & { uploads: () => Uploads | null; shown: () => (src: string) => string }
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 const megabytes = (bytes: number) => `${Number((bytes / 1_000_000).toFixed(1))} MB`
@@ -99,7 +99,7 @@ export function uploadImages(editor: Editor, files: File[]): void {
 
 export const DraftImage = Image.extend<Options>({
   addOptions() {
-    return { ...this.parent!(), uploads: () => null }
+    return { ...this.parent!(), uploads: () => null, shown: () => (src: string) => src }
   },
 
   addAttributes() {

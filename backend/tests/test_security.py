@@ -38,11 +38,12 @@ OPEN = {
     ("GET", "/api/session"),  # tells the page whether anyone is signed in
     ("POST", "/api/setup"),  # works once, before any account exists
     ("POST", "/api/login"),
-    ("GET", "/api/uploads/{upload_id}"),  # the address is the proof of access
+    ("GET", "/api/uploads/{upload_id}/{key}"),  # the key is the proof of access (0041)
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
     ("PUT", "/api/shared/{token}/draft"),
     ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
+    ("GET", "/api/shared/{token}/uploads/{upload_id}"),
     ("GET", "/api/access/invite/{token}"),  # opened before the person has an account
     ("POST", "/api/access/invite/{token}"),
     ("GET", "/api/access/reset/{token}"),

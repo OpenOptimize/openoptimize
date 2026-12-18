@@ -7,6 +7,7 @@ import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'luc
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
 import { download, draftExports, fileName } from '@/lib/export'
+import { keptAddresses, type ImageAddresses } from '@/lib/image-address'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
 import { useNarrow, useTitle } from '@/lib/page'
@@ -103,7 +104,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, crumb, actions, footer, pages, edit, writerBrief, readImport }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport }: {
   brief: Brief
   keyword: string
   target: number
@@ -112,6 +113,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   save: (draft: DraftBody, revision: number) => Promise<Saved>
   /** Set where images can be uploaded: sends a file and gives back its address, and the largest file taken. */
   upload?: { send: (file: File) => Promise<string>; maxBytes: number }
+  /** Where this person sees uploaded images, and the addresses an export gives them. */
+  addresses?: ImageAddresses
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
@@ -150,7 +153,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const [look, setLook] = useLook()
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   // Every export reads the draft's own editor. The writer's brief is a separate editor, so it is never in one.
-  const exports = () => (editor ? draftExports(editor, window.location.origin, meta) : null)
+  const exports = () => (editor ? draftExports(editor, addresses.outside, meta) : null)
   const copyDraft = async () => {
     const out = exports()
     if (!out) return
@@ -161,7 +164,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const downloadWord = async () => {
     setExported('word')
     try {
-      const file = await toDocx(exports()?.json ?? doc, { title: meta.title.trim() || keyword, description: meta.description.trim(), picture: loadPicture, origin: window.location.origin })
+      const file = await toDocx(exports()?.json ?? doc, { title: meta.title.trim() || keyword, description: meta.description.trim(), picture: loadPicture, addresses })
       download(fileName(keyword, 'docx'), file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       setExported(null)
     } catch {
@@ -177,7 +180,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const writerSave = useAutosave(writerBrief?.revision ?? 0, writerBrief?.save ?? noSave)
   const writerChanged = writerSave.changed
   const canEditBrief = Boolean(writerBrief?.canEdit)
-  const writer = useWriterBriefEditor({ doc: writerBrief?.doc ?? { type: 'doc', content: [{ type: 'paragraph' }] }, editable: canEditBrief, onChange: writerChanged })
+  const writer = useWriterBriefEditor({ doc: writerBrief?.doc ?? { type: 'doc', content: [{ type: 'paragraph' }] }, editable: canEditBrief, onChange: writerChanged, addresses })
   const [, setWriterOpen] = useWriterBriefOpen()
   // A table headed "Brief" was just pasted into the draft: it stays there until the person says to move it.
   const [briefTable, setBriefTable] = useState(false)
@@ -186,7 +189,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const onBriefTable = useCallback((on: boolean) => { setBriefTable(on); if (!on) setMoveError(null) }, [])
   // While an imported page is saved, nothing else in the draft may change: the screen then shows what was saved.
   const [importSaving, setImportSaving] = useState(false)
-  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads, onBriefTable })
+  const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads, onBriefTable, addresses })
   const moveTable = async () => {
     if (!editor || !writer || moving) return
     setMoving(true)

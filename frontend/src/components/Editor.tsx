@@ -3,6 +3,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { Bold, Code, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Table, Underline, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent, useRef } from 'react'
 import { IMAGE_TYPES, limitText, uploadImages, uploadsOf, type Uploads } from '@/lib/image'
+import { keptAddresses, type ImageAddresses } from '@/lib/image-address'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -20,7 +21,7 @@ const isEmpty = (doc: JSONContent) => !doc.content?.length || (doc.content.lengt
 /** A new draft opens on an empty title, so the first thing typed is the H1. */
 const starting = (doc: JSONContent): JSONContent => (isEmpty(doc) ? { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 } }] } : doc)
 
-export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void; onFind?: () => void; uploads?: Uploads | null; onBriefTable?: (on: boolean) => void }) {
+export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void; onFind?: () => void; uploads?: Uploads | null; onBriefTable?: (on: boolean) => void; addresses?: ImageAddresses }) {
   // The editor is made once; the latest handler is read when the shortcut is pressed.
   const onFind = useRef(opts.onFind)
   onFind.current = opts.onFind
@@ -28,9 +29,11 @@ export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: 
   onBriefTable.current = opts.onBriefTable
   const uploads = useRef(opts.uploads ?? null)
   uploads.current = opts.uploads ?? null
+  const addresses = useRef(opts.addresses ?? keptAddresses)
+  addresses.current = opts.addresses ?? keptAddresses
   return useEditor({
     extensions: [
-      ...draftExtensions({ uploads: () => uploads.current }),
+      ...draftExtensions({ uploads: () => uploads.current, addresses: () => addresses.current }),
       Find.configure({ onOpen: () => onFind.current?.() }),
       TermMarks,
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Title' : 'Start writing…') }),
@@ -48,10 +51,12 @@ export function useDraft(opts: { doc: JSONContent; editable: boolean; onChange: 
 }
 
 /** The writer's brief: the same things a draft can hold, without term marks, find or uploads. */
-export function useWriterBriefEditor(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void }) {
+export function useWriterBriefEditor(opts: { doc: JSONContent; editable: boolean; onChange: (doc: JSONContent) => void; addresses?: ImageAddresses }) {
+  const addresses = useRef(opts.addresses ?? keptAddresses)
+  addresses.current = opts.addresses ?? keptAddresses
   return useEditor({
     extensions: [
-      ...draftExtensions(),
+      ...draftExtensions({ addresses: () => addresses.current }),
       Placeholder.configure({ placeholder: 'Audience, angle, outline, links to include, tone, deadline…' }),
     ],
     content: opts.doc,

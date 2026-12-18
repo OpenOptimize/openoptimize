@@ -198,6 +198,8 @@ SHARED_LIMITS = {
     "read": _limit("OPENOPTIMIZE_SHARED_READS_PER_LINK", 120),
     "save": _limit("OPENOPTIMIZE_SHARED_SAVES_PER_LINK", 120),
     "upload": _limit("OPENOPTIMIZE_SHARED_UPLOADS_PER_LINK", 30),
+    # Each image in a draft is its own request, and a page can hold many.
+    "image": _limit("OPENOPTIMIZE_SHARED_IMAGES_PER_LINK", 600),
 }
 # Requests one address may make in each window with links that do not work (unknown
 # or revoked). Requests with a working link never count here, so one person at a

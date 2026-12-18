@@ -148,6 +148,8 @@ class WriterBriefOut(Schema):
 
 class BriefOut(BriefRow):
     max_upload_bytes: int
+    # Each uploaded image's address for outside the app, by id: what an export or a copy carries.
+    images: dict[str, str]
     writer_brief: WriterBriefOut
     data: dict | None
     also: list[str]
@@ -182,6 +184,8 @@ class BriefPage(Schema):
 class UploadOut(Schema):
     id: UUID
     url: str
+    # Where the image is seen outside the app by whoever sent it (decision 0041).
+    outside: str
     name: str
     kind: str
     size: int
@@ -346,6 +350,7 @@ def _full(brief: Brief) -> dict:
         "pages": brief.pages,
         "terms_added": brief.terms_added,
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
+        "images": uploads.outside_addresses(brief),
         "writer_brief": _writer_brief(brief),
     }
 
@@ -852,12 +857,18 @@ def save_writer_brief(request: HttpRequest, brief_id: UUID, payload: DraftIn):
 def upload_image(request: HttpRequest, brief_id: UUID):
     brief = _brief(request, brief_id)
     # The brief before the quota lock, the order a shared upload takes.
-    return Status(201, uploads.out(uploads.store(request, brief, request.user, hold=lambda: _lock(brief))))
+    upload = uploads.store(request, brief, request.user, hold=lambda: _lock(brief))
+    return Status(201, uploads.out(upload, uploads.outside_address(upload.id, upload.key)))
 
 
-@api.get("/uploads/{upload_id}")
+@private.get("/uploads/{upload_id}")
 def get_upload(request: HttpRequest, upload_id: UUID):
-    return uploads.serve(upload_id)
+    return uploads.serve(uploads.for_member(_workspace(request), upload_id))
+
+
+@api.get("/uploads/{upload_id}/{key}")
+def get_outside_upload(request: HttpRequest, upload_id: UUID, key: str):
+    return uploads.serve(uploads.for_outside(upload_id, key))
 
 
 # --- share links ------------------------------------------------------------
@@ -1018,7 +1029,14 @@ def upload_shared_image(request: HttpRequest, token: str):
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
     brief = _linked_brief(link)
-    return Status(201, uploads.out(uploads.store(request, brief, hold=lambda: _lock(brief, link))))
+    upload = uploads.store(request, brief, hold=lambda: _lock(brief, link))
+    # What leaves through a link stops loading when the link is revoked.
+    return Status(201, uploads.out(upload, uploads.link_address(link.token, upload.id)))
+
+
+@shared.get("/{token}/uploads/{upload_id}")
+def get_shared_upload(request: HttpRequest, token: str, upload_id: UUID):
+    return uploads.serve(uploads.for_link(_link(request, token, "image"), upload_id))
 
 
 @api.exception_handler(limits.TooManyRequests)
