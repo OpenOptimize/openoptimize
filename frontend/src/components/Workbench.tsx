@@ -13,6 +13,7 @@ import { useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
 import type { DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
 import { Autosave, type Save, type SaveState } from '@/lib/autosave'
+import { uploadsPending } from '@/lib/image'
 import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
@@ -61,6 +62,7 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
 }
 
 const frozen = new PluginKey('frozen')
+const importing = new PluginKey('importing')
 
 /**
  * A copy changed somewhere else stops taking changes, from typing or from any tool, rather than
@@ -113,7 +115,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   crumb?: ReactNode
   actions?: ReactNode
   footer?: ReactNode
-  readImport?: (url: string) => Promise<JSONContent>
+  readImport?: (url: string, onProgress: (text: string) => void, signal: AbortSignal) => Promise<JSONContent>
   /** Set for the brief's owner: lets them change which pages the brief reads. */
   pages?: PagesControl
   /** Set for the brief's owner: lets them leave terms out and add their own. */
@@ -182,6 +184,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const [moving, setMoving] = useState(false)
   const [moveError, setMoveError] = useState<string | null>(null)
   const onBriefTable = useCallback((on: boolean) => { setBriefTable(on); if (!on) setMoveError(null) }, [])
+  // While an imported page is saved, nothing else in the draft may change: the screen then shows what was saved.
+  const [importSaving, setImportSaving] = useState(false)
   const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads, onBriefTable })
   const moveTable = async () => {
     if (!editor || !writer || moving) return
@@ -197,18 +201,42 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       setMoveError(result.status === 413 ? 'The writer’s brief would be too long with this table, so it is still in the draft.' : 'The table could not be moved, so it is still in the draft. Try again.')
     }
   }
-  const importPage = async (url: string) => {
+  const importPage = async (url: string, onProgress: (text: string) => void, signal: AbortSignal, hold: () => void) => {
     if (!editor || !readImport) return
-    const next = await readImport(url)
-    const saved = await autosave.saveNow({ ...body(), doc: next })
-    if (!saved.ok) {
-      if (saved.status === 409) throw new Error('This draft was changed somewhere else. Reload to get the latest.')
-      if (saved.status === 413) throw new Error('The draft is too long to save.')
-      throw new Error('We couldn’t save that draft. Try again.')
+    // An image arriving later would be saved over the import, so nothing is imported until it is in.
+    const uploading = 'An image is still uploading. Import once it is in the draft.'
+    if (uploadsPending(editor)) throw new Error(uploading)
+    const started = current.current.doc
+    const next = await readImport(url, onProgress, signal)
+    if (signal.aborted || current.current.doc !== started) return
+    if (uploadsPending(editor)) throw new Error(uploading)
+    hold()
+    setImportSaving(true)
+    // Not only typing: nothing at all may change the draft until the save is settled.
+    editor.setEditable(false, false)
+    editor.registerPlugin(new Plugin({ key: importing, filterTransaction: (tr) => !tr.docChanged }))
+    let stale = false
+    try {
+      const sent: DraftBody = { ...body(), doc: next }
+      const saved = await autosave.saveNow(sent)
+      if (!saved.ok) {
+        stale = saved.status === 409
+        if (stale) throw new Error('This draft was changed somewhere else. Reload to get the latest.')
+        if (saved.status === 413) throw new Error('The draft is too long to save.')
+        throw new Error('We couldn’t save that draft. Try again.')
+      }
+      // Nothing could change while it saved, so the draft is now exactly what the server kept.
+      current.current = { doc: sent.doc, meta: { title: sent.seo_title, description: sent.description } }
+      setDoc(sent.doc)
+      setMeta(current.current.meta)
+      editor.unregisterPlugin(importing)
+      editor.commands.setContent(sent.doc, { emitUpdate: false })
+    } finally {
+      editor.unregisterPlugin(importing)
+      setImportSaving(false)
+      // A stale copy is frozen instead, and stays so.
+      if (!stale) editor.setEditable(canEdit, false)
     }
-    current.current.doc = next
-    setDoc(next)
-    editor.commands.setContent(next, { emitUpdate: false })
   }
   const result = useScore(brief, doc, meta)
   const conflict = autosave.state === 'conflict'
@@ -304,7 +332,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
-          <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict} onChange={onMeta} />
+          <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict && !importSaving} onChange={onMeta} />
           {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4"><ImportPageDialog onImport={importPage} /></div>}
           <Draft editor={editor} />
         </div>

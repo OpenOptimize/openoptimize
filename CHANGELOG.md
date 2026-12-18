@@ -33,6 +33,17 @@ A brief keeps the builder version it was built with until you rebuild it.
   so no reply, retry or race leads to paying twice for a page within a day. A reply
   from the service that can't be read is now counted in the spend tally, and
   temporary files a crash leaves in the cache are cleared after a day.
+- Importing a page runs in the background, so a slow page no longer ties up
+  the app for everyone else. The dialog shows how it is going, and a page
+  that can't be read says so and can be tried again. The dialog can be
+  closed while an import runs, and anything you type meanwhile is kept.
+  See decision 0037.
+
+### Running it
+
+- The worker now imports pages as well as building briefs, so imports need
+  it running. It keeps two threads for imports alone; set
+  `WORKER_IMPORT_THREADS` to change that.
 
 ### API and webhooks
 
