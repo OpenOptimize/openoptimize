@@ -900,3 +900,44 @@ def test_an_untouched_draft_stays_unscored_after_a_term_change_and_a_rebuild(own
     assert (draft.revision, draft.score) == (0, None)
     listed = next(b for b in owner.get("/api/briefs").json()["items"] if b["id"] == brief_id)
     assert listed["score"] is None and listed["started"] is False
+
+
+@pytest.mark.parametrize("change", list(CHANGES))
+def test_a_change_answers_with_the_draft_that_goes_with_its_brief_while_a_rebuild_publishes(
+    owner, offline_builder, monkeypatch, change
+):
+    brief_id = _brief_with_draft_then_coverage_only(owner)
+    before = Draft.objects.get(brief_id=brief_id).score
+    method, path, body = CHANGES[change](brief_id)
+    rebuilt = {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    answers: dict[str, object] = {}
+
+    def publish() -> None:
+        # A rebuild publishes new weights and rescores the draft, under the brief's lock.
+        with transaction.atomic():
+            brief = Brief.objects.select_for_update().get(id=brief_id)
+            Brief.objects.filter(id=brief_id).update(data={**brief.data, "weights": rebuilt})
+            Draft.objects.filter(brief_id=brief_id).update(score=77)
+
+    rebuilder = _in_a_thread(answers, "rebuild", publish)
+
+    def racing(real):
+        def answer(brief):
+            if "race" not in answers:
+                # The change is about to read its answer. A rebuild publishes now.
+                rebuilder.start()
+                answers["race"] = _blocked_or_done(rebuilder)
+            return real(brief)
+
+        return answer
+
+    monkeypatch.setattr(briefs_api, "_full", racing(briefs_api._full))
+    monkeypatch.setattr(publicapi_api, "full", racing(publicapi_api.full))
+    answered = _change(owner, method, path, body)
+    rebuilder.join(timeout=30)
+    assert answered.status_code == 200, answered.content
+    # The change still held the brief, so the rebuild waited for its answer.
+    assert answers["race"] == "blocked"
+    got = answered.json()
+    assert (got["weights"], got["score"]) != (rebuilt, before)
+    assert got["score"] != 77 or got["weights"] == rebuilt

@@ -427,14 +427,14 @@ def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -
                 draft.words = result["words"]
                 draft.scorer = result["scorer"]
         draft.save()
-    return {
-        "revision": draft.revision,
-        "score": draft.score,
-        "weights": _weights_of(brief),
-        "words": draft.words,
-        "scorer": draft.scorer,
-        "updated": draft.updated,
-    }
+        return {
+            "revision": draft.revision,
+            "score": draft.score,
+            "weights": _weights_of(brief),
+            "words": draft.words,
+            "scorer": draft.scorer,
+            "updated": draft.updated,
+        }
 
 
 def _save_writer_brief(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> dict:
@@ -450,7 +450,7 @@ def _save_writer_brief(brief: Brief, payload: DraftIn, link: ShareLink | None = 
         locked.writer_brief = payload.doc
         locked.writer_brief_revision += 1
         locked.save(update_fields=["writer_brief", "writer_brief_revision", "updated"])
-    return {"revision": locked.writer_brief_revision}
+        return {"revision": locked.writer_brief_revision}
 
 
 # --- session ----------------------------------------------------------------
@@ -648,7 +648,8 @@ def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
             brief.title = " ".join(payload.title.split())
             fields.append("title")
         brief.save(update_fields=fields)
-    return _full(brief)
+        # Answered under the lock, so the draft read with it is the one that goes with this brief.
+        return _full(brief)
 
 
 @private.post("/briefs/{brief_id}/duplicate", response={201: BriefOut})
@@ -752,7 +753,7 @@ def retry_brief(request: HttpRequest, brief_id: UUID):
         brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
         brief.save(update_fields=["status", "error", "progress", "updated"])
         jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
-    return _full(brief)
+        return _full(brief)
 
 
 @private.post("/briefs/{brief_id}/pages", response=BriefOut)
@@ -767,7 +768,7 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
         _queue_selected_pages(brief, payload.urls)
-    return _full(brief)
+        return _full(brief)
 
 
 def _queue_selected_pages(brief: Brief, selected_urls: list[str]) -> None:
@@ -884,7 +885,7 @@ def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
             can_edit_brief=payload.can_edit and payload.can_edit_brief,
             created_by=request.user,
         )
-    return Status(201, _link_out(link))
+        return Status(201, _link_out(link))
 
 
 @private.get("/links", response=list[LinkOut])

@@ -9,6 +9,10 @@ The check watches the SQL each transaction sends. A row is locked by SELECT ... 
 (with or without NO KEY / OF), by UPDATE and by DELETE. The first time a transaction
 touches a table it must not rank below a table it already holds. Touching a table it
 already holds again is allowed: Django's cascade deletes rows the delete locked first.
+
+It also checks that a request which locked a brief answers from inside that transaction: once
+the lock is released, the request may not read the brief, its draft or its links again, because
+a rebuild can publish in between and the answer would pair one brief with another's draft.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ import httpx
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.core.signals import request_finished, request_started
 from django.db import connection, transaction
 from django.test import Client
 from django.utils import timezone
@@ -49,6 +54,8 @@ ORDER = [
     "publicapi_webhookdelivery",
 ]
 RANK = {table: n for n, table in enumerate(ORDER)}
+# What an answer about a brief is read from: once the brief's lock is gone, these may have moved on.
+ANSWER_TABLES = {"briefs_brief", "briefs_draft", "briefs_sharelink"}
 
 _WRITE = re.compile(r'^\s*(?:UPDATE|DELETE FROM)\s+"(\w+)"')
 _LOCK = re.compile(r"\bFOR (?:NO KEY )?UPDATE\b(?: OF (?P<of>[^;]*?))?(?: SKIP LOCKED| NOWAIT)?\s*$")
@@ -74,10 +81,24 @@ class LockOrder:
         self.held: dict[int, list[str]] = {}
         self.broken: list[str] = []
         self.checked = 0
+        # Within one request: whether a transaction that locked a brief has ended.
+        self.in_request = False
+        self.released = False
+        self.late: list[str] = []
+
+    def ended(self) -> None:
+        """The outermost transaction has just ended, and its locks with it."""
+        if self.in_request and "briefs_brief" in self.held.get(self.transaction, []):
+            self.released = True
 
     def __call__(self, execute, sql, params, many, context):
+        in_atomic = context["connection"].in_atomic_block
+        if self.released and not in_atomic and sql.lstrip().upper().startswith("SELECT"):
+            read = set(_TABLES.findall(sql)) & ANSWER_TABLES
+            if read:
+                self.late.append(f"{sorted(read)} read after the brief's lock was released: {sql[:160]}")
         tables = locked_tables(sql)
-        if tables and context["connection"].in_atomic_block:
+        if tables and in_atomic:
             held = self.held.setdefault(self.transaction, [])
             for table in tables:
                 if table in held:
@@ -94,15 +115,36 @@ class LockOrder:
 def lock_order(monkeypatch):
     watcher = LockOrder()
     real_enter = transaction.Atomic.__enter__
+    real_exit = transaction.Atomic.__exit__
 
     def enter(self):
         if not transaction.get_connection(self.using).in_atomic_block:
             watcher.transaction += 1
         return real_enter(self)
 
+    def exit(self, *exc):
+        try:
+            return real_exit(self, *exc)
+        finally:
+            if not transaction.get_connection(self.using).in_atomic_block:
+                watcher.ended()
+
+    def started(**kwargs):
+        watcher.in_request, watcher.released = True, False
+
+    def finished(**kwargs):
+        watcher.in_request, watcher.released = False, False
+
     monkeypatch.setattr(transaction.Atomic, "__enter__", enter)
-    with connection.execute_wrapper(watcher):
-        yield watcher
+    monkeypatch.setattr(transaction.Atomic, "__exit__", exit)
+    request_started.connect(started, weak=False)
+    request_finished.connect(finished, weak=False)
+    try:
+        with connection.execute_wrapper(watcher):
+            yield watcher
+    finally:
+        request_started.disconnect(started)
+        request_finished.disconnect(finished)
 
 
 def test_the_check_catches_a_lock_taken_out_of_order(owner, offline_builder, lock_order):  # noqa: F811
@@ -236,3 +278,16 @@ def test_every_path_locks_in_one_order(owner, offline_builder, lock_order, monke
 
     assert lock_order.checked > 50, "the check saw too few locks to mean anything"
     assert lock_order.broken == [], "\n".join(lock_order.broken)
+    assert lock_order.late == [], "\n".join(lock_order.late)
+
+
+def test_the_check_catches_an_answer_read_after_the_lock(owner, offline_builder, lock_order):  # noqa: F811
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"})
+    call_command("runworker", "--once")
+    brief_id = made.json()["id"]
+    request_started.send(sender=None)
+    with transaction.atomic():
+        brief = Brief.objects.select_for_update().get(id=brief_id)
+    Draft.objects.filter(brief=brief).first()
+    request_finished.send(sender=None)
+    assert len(lock_order.late) == 1 and lock_order.late[0].startswith("['briefs_draft'] read after")

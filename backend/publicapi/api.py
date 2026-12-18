@@ -320,7 +320,7 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
         _queue_selected_pages(brief, payload.urls)
-    return full(brief)
+        return full(brief)
 
 
 @v1.post("/briefs/{brief_id}/score", response=ScoreOut, summary="Score a draft against a brief")
