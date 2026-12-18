@@ -3,9 +3,10 @@ import { chars, guides, status, type Brief, type Guide, type PageMeta } from '@o
 // Far longer than a search result shows. Matches the server's own limits.
 const TITLE_MAX = 300
 const DESCRIPTION_MAX = 1000
+const NO_WEIGHT = "A guide only: structure carries no weight in this brief's split"
 
 /** How long it is against the length to aim for, coloured like a term when the brief scores it. */
-function Length({ text, guide, scored }: { text: string; guide: Guide; scored: boolean }) {
+function Length({ text, guide, scored, unweighted }: { text: string; guide: Guide; scored: boolean; unweighted: boolean }) {
   const aim = guide.min === guide.max ? `${guide.min}` : `${guide.min} to ${guide.max}`
   const have = chars(text)
   return (
@@ -13,11 +14,13 @@ function Length({ text, guide, scored }: { text: string; guide: Guide; scored: b
       className="oo-tag ml-auto"
       data-status={scored ? status(have, guide.min, guide.max) : undefined}
       title={
-        !scored
-          ? 'A guide only: this brief does not score it'
-          : guide.general
-            ? 'Scored: a general guide, as too few search results had one to go by'
-            : 'Scored: the range the search results show for this keyword'
+        unweighted
+          ? NO_WEIGHT
+          : !scored
+            ? 'A guide only: this brief does not score it'
+            : guide.general
+              ? 'Scored: a general guide, as too few search results had one to go by'
+              : 'Scored: the range the search results show for this keyword'
       }
     >
       <b>{have}</b> of {aim} characters
@@ -43,7 +46,10 @@ export function MetaPanel({
   editable: boolean
   onChange: (meta: PageMeta) => void
 }) {
-  const { title, description, scored } = guides(brief)
+  const { title, description, scored: checked } = guides(brief)
+  // With structure at 0%, the length checks still run but cannot move the score.
+  const unweighted = checked && brief.weights?.structure === 0
+  const scored = checked && !unweighted
   const field =
     'w-full rounded-lg border bg-(--panel) px-2.5 py-1.5 text-[12.5px] outline-none focus:border-(--ring) disabled:opacity-70'
   return (
@@ -51,7 +57,7 @@ export function MetaPanel({
       <label className="block space-y-1.5">
         <span className="flex items-center gap-2">
           <span className="text-[11.5px] font-semibold text-(--muted-foreground)">SEO title</span>
-          <Length text={meta.title} guide={title} scored={scored} />
+          <Length text={meta.title} guide={title} scored={scored} unweighted={unweighted} />
         </span>
         <input
           aria-label="SEO title"
@@ -66,7 +72,7 @@ export function MetaPanel({
       <label className="block space-y-1.5">
         <span className="flex items-center gap-2">
           <span className="text-[11.5px] font-semibold text-(--muted-foreground)">Meta description</span>
-          <Length text={meta.description} guide={description} scored={scored} />
+          <Length text={meta.description} guide={description} scored={scored} unweighted={unweighted} />
         </span>
         <textarea
           aria-label="Meta description"

@@ -152,7 +152,7 @@ export function Briefs() {
           const updated = ago(b.updated)
           const scoreDetail = stage === 'Building' ? `${b.progress || 'Waiting to start'}…`
             : stage === 'Failed' ? 'Could not build'
-            : b.score === null ? 'Not started' : null
+            : b.score === null ? (b.started ? 'Score unavailable' : 'Not started') : null
           const customWeights = b.score !== null && isCustomWeights(b.weights)
           const rowLabel = [name, keyword, b.country, stage, writer, `${words} ${b.words === 1 ? 'word' : 'words'}`,
             scoreDetail ?? `score ${b.score}`, customWeights ? 'custom weights' : null, `updated ${updated}`].filter(Boolean).join(', ')

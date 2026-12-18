@@ -39,6 +39,8 @@ export type BriefRow = {
   score: number | null
   weights?: Weights | null
   words: number
+  /** The draft has been saved at least once (its revision is past 0). */
+  started: boolean
   shared_with: string | null
   created: string
   updated: string
