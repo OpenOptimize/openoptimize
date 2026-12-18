@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Ellipsis, Minus, Plus } from 'lucide-react'
 import { ShareDialog } from '@/components/ShareDialog'
@@ -13,6 +13,7 @@ import { Centered } from '@/lib/session'
 import { generateJSON, type JSONContent } from '@tiptap/react'
 import type { BriefFull, DraftBody, Saved } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { useOutsideImages } from '@/lib/useOutsideImages'
 
 function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (target: number) => void; onDelete: () => void }) {
   const [confirm, setConfirm] = useState(false)
@@ -58,17 +59,14 @@ export function BriefEditor() {
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
-  // Each image's address for outside the app: the brief's own, and any uploaded since it loaded.
-  const known = useRef<Record<string, string>>({})
-  const sent = useRef<Record<string, string>>({})
-  const images = brief?.images
-  useEffect(() => { if (images) known.current = images }, [images])
-  const addresses = useMemo(() => memberAddresses(window.location.origin, () => ({ ...known.current, ...sent.current })), [])
+  // Each image's address for outside the app, for this brief alone: the brief's own, and any uploaded since it loaded.
+  const { known, learn } = useOutsideImages(id.toLowerCase(), brief?.images)
+  const addresses = useMemo(() => memberAddresses(window.location.origin, known), [known])
   const sendImage = useCallback(async (file: File) => {
     const made = await api.upload<{ id: string; url: string; outside: string }>(`/briefs/${id}/uploads`, file)
-    sent.current = { ...sent.current, [made.id]: made.outside }
+    learn({ [made.id]: made.outside })
     return made.url
-  }, [id])
+  }, [id, learn])
   const maxUpload = brief?.max_upload_bytes
   const upload = useMemo(() => (maxUpload ? { send: sendImage, maxBytes: maxUpload } : undefined), [sendImage, maxUpload])
   const remove = async () => { await api.delete(`/briefs/${id}`); navigate('/briefs') }

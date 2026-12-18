@@ -8,15 +8,17 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import posixpath
 import re
 from collections.abc import Callable
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 from uuid import UUID
 
 from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import F, Sum
 from django.http import HttpRequest, HttpResponse
+from django.http.request import split_domain_port, validate_host
 from django.utils.crypto import constant_time_compare
 from ninja.errors import HttpError
 
@@ -62,15 +64,46 @@ def outside_address(upload_id: UUID, key: str) -> str:
     return f"/api/uploads/{upload_id}/{key}"
 
 
-# An upload's id as the API takes it: with or without hyphens.
-_ID = r"[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{12}"
+# An upload's id in any form the API takes: hyphens anywhere or none, in braces, or as a URN.
+_ID = r"(?:urn:uuid:)?\{?[0-9a-f](?:-*[0-9a-f]){31}\}?"
 # Any address this install gives an upload: the kept one, one with a key, or one through a link.
-_CARRIED = re.compile(rf"^/api/(?:uploads/({_ID})(?:/[^?#]*)?|shared/[^/?#]+/uploads/({_ID}))(?:[?#].*)?$")
+_CARRIED = re.compile(
+    rf"^/api/(?:uploads/({_ID})(?:/.*)?|shared/[^/]+/uploads/({_ID}))$", re.IGNORECASE | re.DOTALL
+)
+# A browser drops these from an address before it follows it.
+_IGNORED = re.compile(r"[\t\n\r]")
 
 
-def _this_install(netloc: str, host: str) -> bool:
-    netloc = netloc.lower()
-    return netloc == host.lower() or (netloc in {h.lower() for h in settings.ALLOWED_HOSTS if h != "*"})
+def _id_of(text: str) -> UUID:
+    return UUID(re.sub(r"(?i)urn:uuid:|[{}-]", "", text))
+
+
+def _decoded(text: str) -> str:
+    """Percent-encoding undone, as often as it was applied (a browser asks once; the server decodes once)."""
+    for _ in range(4):
+        plain = unquote(text)
+        if plain == text:
+            break
+        text = plain
+    return text
+
+
+def _as_followed(src: str) -> str:
+    """An address as a browser reads it: tabs and line breaks dropped, backslashes as slashes."""
+    return _IGNORED.sub("", src).strip().replace("\\", "/")
+
+
+def _this_install(parts: SplitResult, host: str) -> bool:
+    """Whether an address, by its scheme and host, is one this install serves. The port is not
+    compared: an address on this install's host name is treated as this install's either way."""
+    if parts.scheme.lower() not in ("", "http", "https"):
+        return False
+    if not parts.netloc:
+        return True
+    hostname = (parts.hostname or "").rstrip(".")
+    domain, _ = split_domain_port(host)
+    allowed = [domain, *(h for h in settings.ALLOWED_HOSTS if h != "*")]
+    return bool(hostname) and validate_host(hostname, [h for h in allowed if h])
 
 
 def upload_of(src: object, host: str) -> UUID | None:
@@ -78,37 +111,87 @@ def upload_of(src: object, host: str) -> UUID | None:
     if not isinstance(src, str):
         return None
     try:
-        parts = urlsplit(src)
+        parts = urlsplit(_as_followed(src))
     except ValueError:
         return None
-    elsewhere = parts.scheme not in ("http", "https") or not _this_install(parts.netloc, host)
-    if (parts.scheme or parts.netloc) and elsewhere:
+    if not _this_install(parts, host):
         return None
-    path = parts.path + (f"?{parts.query}" if parts.query else "")
-    found = _CARRIED.match(path)
+    path = _decoded(parts.path)
+    if not path.startswith("/"):
+        return None
+    found = _CARRIED.match(posixpath.normpath(path))
     if not found:
         return None
-    return UUID(found.group(1) or found.group(2))
+    return _id_of(found.group(1) or found.group(2))
 
 
-def kept_doc(doc: object, host: str) -> object:
+class _Credentials:
+    """A brief's link tokens and image keys, read only when an image address needs checking."""
+
+    def __init__(self, brief: Brief) -> None:
+        self.brief = brief
+        self._read: tuple[set[str], dict[str, UUID]] | None = None
+
+    def _load(self) -> tuple[set[str], dict[str, UUID]]:
+        if self._read is None:
+            workspace = self.brief.workspace
+            images = list(
+                Upload.objects.in_workspace(workspace).filter(brief=self.brief).values_list("id", "key")
+            )
+            links = [
+                (link.id, link.token)
+                for link in ShareLink.objects.in_workspace(workspace).filter(brief=self.brief)
+            ]
+            held = {token for _, token in links if token} | {key for _, key in images}
+            held |= {link_key(key, link_id) for _, key in images for link_id, _ in links}
+            self._read = (held, {upload_id.hex: upload_id for upload_id, _ in images})
+        return self._read
+
+    def carried_by(self, src: str) -> tuple[bool, UUID | None]:
+        """Whether an address carries one of them, and which of the brief's images it names."""
+        held, images = self._load()
+        plain = _decoded(_as_followed(src))
+        if not any(secret in plain or secret in src for secret in held):
+            return False, None
+        digits = re.sub(r"[^0-9a-f]", "", plain.lower())
+        return True, next((upload_id for hex_id, upload_id in images.items() if hex_id in digits), None)
+
+
+def kept_doc(doc: object, host: str, brief: Brief | None = None) -> object:
     """A draft with every image from this install at the address the draft keeps.
 
     A copy pasted in, or an address typed into Add image, can carry a key or a share
     link. Kept in the draft, it would go on working for whoever reads the draft later,
     a writer on a view-only link included. Images from elsewhere are left as they are.
+
+    With the brief, an address in any other form that still carries one of the brief's
+    link tokens or image keys is caught too: it becomes the image's own address, or,
+    naming none of the brief's images, it is taken out.
     """
+    return _kept(doc, host, _Credentials(brief) if brief is not None else None)
+
+
+def _kept(doc: object, host: str, credentials: _Credentials | None) -> object:
     if isinstance(doc, list):
-        return [kept_doc(item, host) for item in doc]
+        kept = (_kept(item, host, credentials) for item in doc)
+        return [item for item in kept if item is not _GONE]
     if not isinstance(doc, dict):
         return doc
-    kept = {key: kept_doc(value, host) if key == "content" else value for key, value in doc.items()}
     attrs = doc.get("attrs")
     if doc.get("type") == "image" and isinstance(attrs, dict):
-        upload_id = upload_of(attrs.get("src"), host)
+        src = attrs.get("src")
+        upload_id = upload_of(src, host)
+        if upload_id is None and credentials is not None and isinstance(src, str):
+            carries, upload_id = credentials.carried_by(src)
+            if carries and upload_id is None:
+                return _GONE
         if upload_id is not None:
-            kept["attrs"] = {**attrs, "src": address(upload_id)}
-    return kept
+            doc = {**doc, "attrs": {**attrs, "src": address(upload_id)}}
+    return {key: _kept(value, host, credentials) if key == "content" else value for key, value in doc.items()}
+
+
+# An image taken out of a draft by `_kept`.
+_GONE = object()
 
 
 def used_in(host: str, *docs: object) -> set[UUID]:

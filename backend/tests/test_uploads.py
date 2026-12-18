@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
@@ -553,9 +554,168 @@ def test_the_development_servers_request_lines_hide_image_keys(settings):
     assert handlers and not logger.propagate
     written = StringIO()
     old = [h.setStream(written) for h in handlers]
+    # Whatever level this install logs at, the line is written here, so the filter is what is tested.
+    level = logger.level
+    logger.setLevel(logging.INFO)
     try:
         logger.info('"%s" %s %s', f"GET /api/uploads/{image}/{key} HTTP/1.1", "200", "512")
     finally:
+        logger.setLevel(level)
         for h, stream in zip(handlers, old, strict=True):
             h.setStream(stream)
     assert key not in written.getvalue() and f"/api/uploads/{image}/[redacted]" in written.getvalue()
+
+
+# --- every spelling of an address, and what each page learns (third review) ---------------
+
+
+def writer_put(token: str, path: str, doc: dict, revision: int):
+    return Client().put(
+        f"/api/shared/{token}/{path}",
+        data={"doc": doc, "revision": revision},
+        content_type="application/json",
+    )
+
+
+def test_no_spelling_of_an_address_keeps_a_key_or_a_token_in_a_draft(owner, brief_id, settings):
+    settings.ALLOWED_HOSTS = ["testserver", ".oo.example"]
+    token = shared_link(owner, brief_id, can_edit_brief=True)
+    view = shared_link(owner, brief_id, can_edit=False)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    image = made["id"]
+    key = made["outside"].rsplit("/", 1)[1]
+    in_draft(made["url"])
+    link_id, link_key = Client().get(f"/api/shared/{token}").json()["images"][image].rsplit("/", 2)[1:]
+    # Each of these loads, so each is a working copy of the key or the link.
+    loads = {
+        f"/api/uploads/urn:uuid:{image}/{key}": Client(),
+        f"/api/uploads/{{{image}}}/{link_id}/{link_key}": Client(),
+        f"/api/uploads/{image.replace('-', '%2D')}/{key}": Client(),
+        f"/api/uploads/{image}%2F{key}": Client(),
+        f"/api/shared/{token}/uploads/urn:uuid:{image}": Client(),
+    }
+    for address, client in loads.items():
+        assert client.get(address).status_code == 200, address
+    spellings = [
+        *loads,
+        f"/api/shared/{token}/uploads/{image.replace('-', '%252D')}",
+        f"//testserver/api/shared/{token}/uploads/{image}",
+        f"http://testserver:80/api/shared/{token}/uploads/{image}",
+        f"HTTPS://TestServer.:8443/api/uploads/{image}/{key}",
+        f"https://cdn.oo.example/api/uploads/{image}/{link_id}/{link_key}",
+        f"http://user@testserver/api/shared/{token}/uploads/{image}",
+        f"http:\\\\testserver\\api\\shared\\{token}\\uploads\\{image}",
+        f"/api/sha\tred/{token}/up\nloads/{image}",
+        f"/api/shared/{token}/./uploads/{image}",
+        f"http:/api/uploads/{image}/{key}",
+        # Not an address of this install at all, but it carries the link and names the image.
+        f"https://elsewhere.example/a.png?t={token}&i={image}",
+    ]
+    revision = 0
+    for src in spellings:
+        assert writer_put(token, "draft", draft_with(src), revision).status_code == 200, src
+        revision += 1
+        assert srcs_of(Draft.objects.get().doc) == [made["url"]], src
+    # Carrying the link but naming none of the brief's images, it is taken out.
+    assert (
+        writer_put(
+            token, "draft", draft_with(f"https://elsewhere.example/a.png?t={token}"), revision
+        ).status_code
+        == 200
+    )
+    assert srcs_of(Draft.objects.get().doc) == []
+    assert writer_put(token, "writer-brief", draft_with(*spellings), 0).status_code == 200
+    assert srcs_of(Brief.objects.get().writer_brief) == [made["url"]] * len(spellings)
+    # A draft that holds one already, saved before this, is sent without it.
+    Draft.objects.update(doc=draft_with(*spellings))
+    seen = Client().get(f"/api/shared/{view}").content.decode()
+    # A member's page lists each image's key on purpose; the documents themselves hold none.
+    member = owner.get(f"/api/briefs/{brief_id}").json()
+    for secret in (token, key, link_key):
+        assert secret not in seen
+        assert secret not in json.dumps([member["draft"], member["writer_brief"]])
+    assert Client().get(f"/api/shared/{view}").json()["draft"]["doc"] == draft_with(
+        *[made["url"]] * len(spellings)
+    )
+
+
+def test_a_full_address_on_any_of_the_installs_host_names_comes_back_as_the_image(owner, brief_id, settings):
+    settings.ALLOWED_HOSTS = ["testserver", "alias.example"]
+    token = shared_link(owner, brief_id, can_edit=False)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    legacy = f"https://alias.example{made['url']}"
+    Draft.objects.update(doc=draft_with(legacy, "https://a.example/a.png"))
+    Brief.objects.update(writer_brief=draft_with(legacy))
+    expected = [made["url"], "https://a.example/a.png"]
+    member = owner.get(f"/api/briefs/{brief_id}").json()
+    assert srcs_of(member["draft"]["doc"]) == expected and srcs_of(member["writer_brief"]["doc"]) == [
+        made["url"]
+    ]
+    writer = Client().get(f"/api/shared/{token}").json()
+    assert srcs_of(writer["draft"]["doc"]) == expected and srcs_of(writer["writer_brief"]["doc"]) == [
+        made["url"]
+    ]
+    # The address a writer's copy carries is listed for it, and works without a session.
+    assert Client().get(writer["images"][made["id"]]).status_code == 200
+
+
+def test_a_save_through_a_link_gives_each_image_it_shows_its_writers_copy(owner, brief_id):
+    token = shared_link(owner, brief_id, can_edit_brief=True)
+    made = put(Client(), f"/api/shared/{token}/uploads").json()
+    # Taken out and the page reloaded: the link no longer lists it.
+    assert Client().get(f"/api/shared/{token}").json()["images"] == {}
+    # Pasted back in, the save says what a copy of it carries.
+    saved = writer_put(token, "draft", draft_with(made["url"], "https://a.example/a.png"), 0)
+    assert saved.json()["images"] == {made["id"]: made["outside"]}
+    assert Client().get(made["outside"]).status_code == 200
+    briefed = writer_put(token, "writer-brief", draft_with(made["url"]), 0)
+    assert briefed.json()["images"] == {made["id"]: made["outside"]}
+    # A member's save needs none: a member's page knows every image of the brief.
+    member = send(
+        owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": draft_with(made["url"]), "revision": 1}
+    )
+    assert member.json()["images"] is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "GET /api/uploads/urn:uuid:{image}/{key} HTTP/1.1",
+        "GET /api/uploads/{{{image}}}/{key} HTTP/1.1",
+        "GET /api/uploads/{dashed}/{key} HTTP/1.1",
+        "GET /api/uploads/{image}%2F{key} HTTP/1.1",
+        "GET /api/uploads/{image}%252F{key} HTTP/1.1",
+        "GET /api%2Fuploads%2F{image}%2F{key} HTTP/1.1",
+        "GET /api/shared/%{token_hex} HTTP/1.1",
+    ],
+)
+def test_every_spelling_of_an_image_key_or_link_is_redacted(line):
+    from config.redact import redact
+
+    image = "f7ddcaf2-efa3-4230-b9d2-da823302570f"
+    key = "Zx9_-aB3cD4eF5gH6iJ7kL8mN9oP0qR1"
+    token = "Qw3rTy-UiOp_AsDfGhJkL9876"
+    written = line.format(
+        image=image,
+        key=key,
+        dashed=image.replace("-", "%2D"),
+        token_hex="%".join(f"{ord(c):02X}" for c in token),
+    )
+    out = redact(written)
+    assert key not in out and token not in out and "[redacted]" in out, out
+
+
+def test_database_queries_are_never_logged_at_any_level():
+    import logging
+
+    # Each query carries its values, keys and link tokens among them. Django writes them at DEBUG,
+    # so they are left out even when the install logs everything else at DEBUG.
+    django_logger, root = logging.getLogger("django"), logging.getLogger()
+    levels = django_logger.level, root.level
+    django_logger.setLevel(logging.DEBUG)
+    root.setLevel(logging.DEBUG)
+    try:
+        assert not logging.getLogger("django.db.backends").isEnabledFor(logging.DEBUG)
+    finally:
+        django_logger.setLevel(levels[0])
+        root.setLevel(levels[1])

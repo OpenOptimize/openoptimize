@@ -10,11 +10,26 @@ import logging
 import re
 
 _TOKEN = re.compile(r"(/(?:api/shared|api/access/invite|api/access/reset|s|invite|reset)/)[A-Za-z0-9_-]{16,}")
-# An image's address outside the app ends in its key, and a writer's copy in the link and its key (0041).
-_IMAGE_KEY = re.compile(r"(/api/uploads/[0-9A-Fa-f-]{32,36}/)[^\s\"?#]+")
+# An image's address outside the app ends in its key, and a writer's copy in the link and its key
+# (0041). All that follows the image's id is hidden, whatever form the id is written in.
+_IMAGE_KEY = re.compile(r"(/api/uploads/[^\s\"?#/]+/)[^\s\"?#]+")
+# A percent-encoded letter, digit or mark. The server decodes these before it routes a request,
+# so an address can spell a token or a key in them and still work. Spaces and control
+# characters are left encoded, so a log line stays one line.
+_ENCODED = re.compile(r"%(2[1-9A-Fa-f]|[3-6][0-9A-Fa-f]|7[0-9A-Ea-e])")
+
+
+def _readable(text: str) -> str:
+    for _ in range(4):
+        plain = _ENCODED.sub(lambda found: chr(int(found.group(1), 16)), text)
+        if plain == text:
+            break
+        text = plain
+    return text
 
 
 def redact(text: str) -> str:
+    text = _readable(text)
     return _IMAGE_KEY.sub(r"\1[redacted]", _TOKEN.sub(r"\1[redacted]", text))
 
 

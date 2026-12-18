@@ -5,12 +5,22 @@
 // until their link is revoked. A writer's never carries the link's token.
 
 const STORED = /^\/api\/uploads\/([^/?#"\s]+)$/
-// With or without hyphens: the API takes either.
-const UUID = '[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}'
+// An upload's id in any form the API takes: hyphens anywhere or none, in braces, or as a URN.
+const UUID = '(?:urn:uuid:)?\\{?[0-9a-f](?:-*[0-9a-f]){31}\\}?'
 // Any address this install gives an upload: the kept one, one with a key, or one through a link.
-const CARRIED = new RegExp(`^/api/(?:uploads/(${UUID})(?:/[^?#]*)?|shared/[^/?#]+/uploads/(${UUID}))(?:[?#].*)?$`)
+const CARRIED = new RegExp(`^/api/(?:uploads/(${UUID})(?:/.*)?|shared/[^/]+/uploads/(${UUID}))$`, 'is')
 
 const here = () => (typeof window === 'undefined' ? null : window.location.origin)
+
+/** Percent-encoding undone, as often as it was applied: the server decodes a path before it routes it. */
+const decoded = (text: string) => {
+  for (let i = 0; i < 4; i++) {
+    const plain = text.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+    if (plain === text) break
+    text = plain
+  }
+  return text
+}
 
 /**
  * The upload an address in the draft points to, or null for any other image. A draft saved
@@ -19,7 +29,7 @@ const here = () => (typeof window === 'undefined' ? null : window.location.origi
 export const uploadIdOf = (src: string): string | null => STORED.exec(keptAddress(src))?.[1] ?? null
 
 const canonical = (id: string) => {
-  const hex = id.replace(/-/g, '').toLowerCase()
+  const hex = id.replace(/urn:uuid:|[{}-]/gi, '').toLowerCase()
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
@@ -27,21 +37,22 @@ const canonical = (id: string) => {
  * The address the draft keeps for an image pasted in. A copy from this install carries a
  * key or a link, which would go on working for whoever later reads this draft; it goes back
  * to the upload's own address, which loads only for those who may see it. An image from
- * anywhere else is kept as it is.
+ * anywhere else is kept as it is. The address is read the way the browser would follow it,
+ * so no other spelling of the same address gets through.
  */
 export function keptAddress(src: string, origin: string | null = here()): string {
-  let path = src
-  if (/^[a-z][a-z0-9+.-]*:/i.test(src)) {
-    let url: URL
-    try {
-      url = new URL(src)
-    } catch {
-      return src
-    }
-    if (!origin || url.origin !== origin) return src
-    path = url.pathname + url.search + url.hash
+  const base = origin ?? 'http://openoptimize.invalid'
+  let url: URL
+  try {
+    url = new URL(src, base)
+  } catch {
+    return src
   }
-  const found = CARRIED.exec(path)
+  // By host name alone, as the server does: the same host on another port or scheme, or with
+  // its trailing dot, is still this install.
+  const name = (u: URL) => u.hostname.replace(/\.$/, '')
+  if (!/^https?:$/.test(url.protocol) || name(url) !== name(new URL(base))) return src
+  const found = CARRIED.exec(decoded(url.pathname))
   const id = found?.[1] ?? found?.[2]
   return id ? `/api/uploads/${canonical(id)}` : src
 }

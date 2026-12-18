@@ -201,6 +201,8 @@ class DraftIn(Schema):
 
 class WriterBriefSaved(Schema):
     revision: int
+    # Through a share link: what a writer's copy of each image in the saved document carries.
+    images: dict[str, str] | None = None
 
 
 class ImportIn(Schema):
@@ -219,6 +221,8 @@ class ImportOut(Schema):
 
 class SavedOut(Schema):
     revision: int
+    # Through a share link: what a writer's copy of each image in the saved draft carries.
+    images: dict[str, str] | None = None
     score: int | None
     weights: WeightsOut | None
     words: int
@@ -340,11 +344,11 @@ def _row(brief: Brief) -> dict:
     }
 
 
-def _full(brief: Brief) -> dict:
+def _full(brief: Brief, host: str) -> dict:
     return {
         **_row(brief),
         "data": brief.data,
-        "draft": brief.draft,
+        "draft": _draft(brief, host),
         "also": brief.also,
         # Only needed while pages are being picked.
         "found": brief.found if brief.status == Brief.Status.CHOOSING else [],
@@ -352,12 +356,31 @@ def _full(brief: Brief) -> dict:
         "terms_added": brief.terms_added,
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         "images": uploads.outside_addresses(brief),
-        "writer_brief": _writer_brief(brief),
+        "writer_brief": _writer_brief(brief, host),
     }
 
 
-def _writer_brief(brief: Brief) -> dict:
-    return {"doc": brief.writer_brief, "revision": brief.writer_brief_revision}
+# A draft or writer's brief saved before 1.2 can hold an image's full address, on any of
+# this install's host names, and one saved since by another route can carry a key or a
+# token. Each is sent at the address the draft keeps, which every page knows how to show.
+
+
+def _draft(brief: Brief, host: str) -> dict:
+    draft = brief.draft
+    return {
+        "doc": uploads.kept_doc(draft.doc, host, brief),
+        "seo_title": draft.seo_title,
+        "description": draft.description,
+        "revision": draft.revision,
+        "score": draft.score,
+        "words": draft.words,
+        "scorer": draft.scorer,
+        "updated": draft.updated,
+    }
+
+
+def _writer_brief(brief: Brief, host: str) -> dict:
+    return {"doc": uploads.kept_doc(brief.writer_brief, host, brief), "revision": brief.writer_brief_revision}
 
 
 def _lock_build_queue(workspace: Workspace) -> None:
@@ -403,7 +426,7 @@ def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None, *
     A save through a share link holds the link for the whole write (see `_lock`).
     """
     _check_doc(payload.doc, "draft")
-    payload.doc = uploads.kept_doc(payload.doc, host)
+    payload.doc = uploads.kept_doc(payload.doc, host, brief)
     with transaction.atomic():
         # The brief as it is now, locked before the draft (the order a rebuild takes), so the
         # score is never made against a brief a rebuild has since replaced.
@@ -452,7 +475,7 @@ def _save_writer_brief(
     A save through a share link holds the link for the whole write (see `_lock`).
     """
     _check_doc(payload.doc, "writer's brief")
-    payload.doc = uploads.kept_doc(payload.doc, host)
+    payload.doc = uploads.kept_doc(payload.doc, host, brief)
     with transaction.atomic():
         locked = _lock(brief, link)
         if payload.revision != locked.writer_brief_revision:
@@ -638,12 +661,12 @@ def create_brief(request: HttpRequest, payload: BriefIn):
         )
         Draft.objects.create(workspace=workspace, brief=brief)
         jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
-    return Status(201, _full(brief))
+    return Status(201, _full(brief, request.get_host()))
 
 
 @private.get("/briefs/{brief_id}", response=BriefOut)
 def get_brief(request: HttpRequest, brief_id: UUID):
-    return _full(_brief(request, brief_id))
+    return _full(_brief(request, brief_id), request.get_host())
 
 
 @private.patch("/briefs/{brief_id}", response=BriefOut)
@@ -659,7 +682,7 @@ def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
             fields.append("title")
         brief.save(update_fields=fields)
         # Answered under the lock, so the draft read with it is the one that goes with this brief.
-        return _full(brief)
+        return _full(brief, request.get_host())
 
 
 @private.post("/briefs/{brief_id}/duplicate", response={201: BriefOut})
@@ -690,7 +713,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             created_by=request.user,
         )
         Draft.objects.create(workspace=source.workspace, brief=copy)
-    return Status(201, _full(copy))
+    return Status(201, _full(copy, request.get_host()))
 
 
 @private.delete("/briefs/{brief_id}", response={204: None})
@@ -740,7 +763,7 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
             brief.terms_added, brief.status = added, Brief.Status.QUEUED
             brief.save(update_fields=["terms_added", "terms_off", "status", "error", "updated"])
             jobs.enqueue(workspace, "build_brief", {"brief_id": str(brief.id), "previous": previous})
-            return _full(brief)
+            return _full(brief, request.get_host())
         brief.data = leave_out(brief.data, off)
         brief.save(update_fields=["data", "terms_off", "error", "updated"])
         # Still inside the transaction, holding the build queue and the brief, so no rebuild can
@@ -748,7 +771,7 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
         jobs.rescore(brief)
         # `rescore` stores the score on its own copy of the draft; answer with that one.
         brief.draft.refresh_from_db()
-        return _full(brief)
+        return _full(brief, request.get_host())
 
 
 @private.post("/briefs/{brief_id}/retry", response=BriefOut)
@@ -763,7 +786,7 @@ def retry_brief(request: HttpRequest, brief_id: UUID):
         brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
         brief.save(update_fields=["status", "error", "progress", "updated"])
         jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
-        return _full(brief)
+        return _full(brief, request.get_host())
 
 
 @private.post("/briefs/{brief_id}/pages", response=BriefOut)
@@ -778,7 +801,7 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
         _queue_selected_pages(brief, payload.urls)
-        return _full(brief)
+        return _full(brief, request.get_host())
 
 
 def _queue_selected_pages(brief: Brief, selected_urls: list[str]) -> None:
@@ -1011,8 +1034,8 @@ def get_shared(request: HttpRequest, token: str):
         "label": link.label,
         "weights": _weights_of(brief),
         "data": brief.data,
-        "draft": brief.draft,
-        "writer_brief": _writer_brief(brief),
+        "draft": _draft(brief, request.get_host()),
+        "writer_brief": _writer_brief(brief, request.get_host()),
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         # What a writer's copy carries: never the link's token, and only while the link is live.
         "images": uploads.link_outside_addresses(
@@ -1026,7 +1049,8 @@ def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
     link = _link(request, token, "save")
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
-    return _save_draft(_linked_brief(link), payload, link, host=request.get_host())
+    saved = _save_draft(_linked_brief(link), payload, link, host=request.get_host())
+    return {**saved, "images": _shown_through(link, request, payload.doc)}
 
 
 @shared.put("/{token}/writer-brief", response=WriterBriefSaved)
@@ -1034,7 +1058,14 @@ def save_shared_writer_brief(request: HttpRequest, token: str, payload: DraftIn)
     link = _link(request, token, "save")
     if not (link.can_edit and link.can_edit_brief):
         raise HttpError(403, "This link cannot change the writer's brief")
-    return _save_writer_brief(_linked_brief(link), payload, link, host=request.get_host())
+    saved = _save_writer_brief(_linked_brief(link), payload, link, host=request.get_host())
+    return {**saved, "images": _shown_through(link, request, payload.doc)}
+
+
+def _shown_through(link: ShareLink, request: HttpRequest, doc: dict) -> dict[str, str]:
+    """A writer's copy of each image a saved document shows. An image put back after the page
+    loaded, such as one taken out and pasted in again, is among them, so its copy works too."""
+    return uploads.link_outside_addresses(link, uploads.used_in(request.get_host(), doc))
 
 
 @shared.post("/{token}/uploads", response={201: UploadOut})

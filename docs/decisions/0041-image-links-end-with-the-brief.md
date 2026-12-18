@@ -1,6 +1,6 @@
 # 0041: Image links end with their brief or share link
 
-**Status:** accepted (2026-12-18), revised twice on 2026-12-19 after review. Replaces the "served to anyone who has its
+**Status:** accepted (2026-12-18), revised three times on 2026-12-19 after review. Replaces the "served to anyone who has its
 address" and "stores an upload by its path" parts of
 [decision 0023](0023-images-in-a-draft.md).
 
@@ -57,23 +57,48 @@ draft does not change and survives a change of domain.
   does it again on every draft and writer's-brief save, for addresses with no
   host, the request's host, or a host in `DJANGO_ALLOWED_HOSTS`. A copy from
   one brief pasted into another therefore carries no key or token that a later
-  reader could use. Images from other sites are kept as they are. A full
-  address from this install already in a draft from before this change is read
-  as the same upload, so it loads and exports as one.
-- **An id is read with or without hyphens**, as the API takes it, by the
-  redactor, the server's address handling and the editor alike.
+  reader could use. Images from other sites are kept as they are.
+- **An address is read the way a browser follows it.** Tabs and line breaks
+  are dropped, backslashes are slashes, `.` and `..` are resolved, and
+  percent-encoding is undone. The host is compared by name alone, in any case,
+  with or without a trailing dot, a port or a user name, and a scheme-relative
+  `//host/...` counts. So no other spelling of an address from this install
+  gets past the clean-up.
+- **An id is read in every form the API takes**: with hyphens anywhere or
+  none, in braces, or as a `urn:uuid:`, by the redactor, the server's address
+  handling and the editor alike.
+- **The server also looks for the brief's own credentials.** An image address
+  in any other form that still carries one of the brief's share-link tokens,
+  image keys or link keys becomes the image's own address, or, if it names
+  none of the brief's images, is taken out. A spelling nobody thought of
+  therefore still cannot keep a token in a draft.
+- **Documents are sent the same way.** The draft and writer's brief in the
+  brief's and the shared brief's responses go through the same clean-up. A
+  full address from before this change, on any of the install's host names,
+  comes back as the image's own address, so it loads and exports as one, and
+  a token saved in a draft before this change is not sent to a reader.
 - **A share link lists only the images its brief shows.** The shared brief's
   `images` holds a writer's key address for each upload the draft or the
   writer's brief holds now, not every upload the brief ever had. An image
   taken out of the draft, or never put in, is not listed. Its bytes still load
   through the link for anyone who already has its id, as undo needs (0023).
+  A save through the link answers with the key address of each image the
+  saved document shows, so an image put back after the page loaded exports
+  as one.
+- **A page keeps the addresses it learns for one brief or one link.** Moving
+  to another brief or link starts afresh, and an upload's answer that arrives
+  after the move goes to the brief or link it was made on. A copy made through
+  one link never carries an address made for another.
 - **Every read checks the brief's workspace too.** An image whose row and
   brief disagree on the workspace opens nowhere, as a share link whose rows
   disagree opens nothing.
 - **Keys are kept out of logs.** The log redactor that hides share tokens also
-  hides everything after `/api/uploads/<id>/`, in the app's own lines, in the
-  web server's access log, and in the request lines of Django's development
-  server, which now go through the same filtered handler.
+  hides everything after `/api/uploads/<id>/`, whatever form the id is in, in
+  the app's own lines, in the web server's access log, and in the request
+  lines of Django's development server, which now go through the same filtered
+  handler. It reads percent-encoded letters, digits and marks first, as the
+  server does before it routes a request. Database queries are never logged:
+  they carry keys and tokens as values.
 - **The page loads an image from where its reader may see it.** The member's
   editor uses the stored path. On a share link the editor loads each upload
   through the link, so revoking the link stops the images too.

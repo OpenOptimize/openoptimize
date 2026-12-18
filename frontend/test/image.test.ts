@@ -3,7 +3,7 @@ import { Editor } from '@tiptap/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { draftExtensions } from '../src/lib/draft-schema'
 import { toMarkdown } from '../src/lib/export'
-import { imageAt, keptAddress, linkAddresses, memberAddresses, outsideImages, uploadIdOf, type ImageAddresses } from '../src/lib/image-address'
+import { imageAt, keptAddress, keptAddresses, linkAddresses, memberAddresses, outsideImages, uploadIdOf, type ImageAddresses } from '../src/lib/image-address'
 import { limitText, uploadImages, type Uploads } from '../src/lib/image'
 
 // Closed after each test: an editor left open can run a timer after the test environment has gone.
@@ -261,5 +261,43 @@ describe('second review', () => {
     expect(toMarkdown(image({ src: legacy, alt: 'A jar' }), writer.outside)).toBe(`![A jar](https://oo.example/api/uploads/${ID}/${LINK}/l1k)\n`)
     // An upload the writer's link does not list keeps the in-app address, never a token.
     expect(writer.outside(`${here()}/api/uploads/${LINK}`)).toBe(`${here()}/api/uploads/${LINK}`)
+  })
+})
+
+describe('every spelling of an address from this install', () => {
+  const here = () => window.location.origin
+  const host = () => new URL(here()).host
+  const hyphensEncoded = ID.replace(/-/g, '%2D')
+  const spellings = () => [
+    `/api/shared/tok/uploads/urn:uuid:${ID}`,
+    `/api/uploads/{${ID}}/k3y`,
+    `/api/uploads/URN:UUID:{${ID.toUpperCase()}}/${LINK}/l1k`,
+    `/api/uploads/${hyphensEncoded}/k3y`,
+    `/api/uploads/${ID.replace(/-/g, '%252D')}/k3y`,
+    `//${host()}/api/shared/tok/uploads/${ID}`,
+    // The port written out, and the host name in capitals with its trailing dot.
+    `${new URL(here()).protocol}//${new URL(here()).hostname.toUpperCase()}.:${new URL(here()).port || 80}/api/shared/tok/uploads/${ID}`,
+    `${here()}\\api\\shared\\tok\\uploads\\${ID}`,
+    `/api/sha\tred/tok/up\nloads/${ID}`,
+    `/api/shared/tok/./uploads/${ID}`,
+    `/api/uploads/x/../${ID}/k3y`,
+  ]
+
+  it('is kept as the upload’s own address, with no token or key, in JSON, HTML and Markdown', () => {
+    for (const src of spellings()) {
+      expect(keptAddress(src), src).toBe(`/api/uploads/${ID}`)
+      expect(imageAt(src, '').attrs.src, src).toBe(`/api/uploads/${ID}`)
+      const editor = draft('<p>Start</p>')
+      editor.view.pasteHTML(`<img src="${src.replace(/"/g, '&quot;')}" alt="A jar">`, new Event('paste') as ClipboardEvent)
+      expect(JSON.stringify(editor.getJSON()), src).not.toMatch(/tok|k3y|l1k/)
+      expect(editor.getHTML(), src).not.toMatch(/tok|k3y|l1k/)
+      expect(toMarkdown(editor.getJSON(), keptAddresses.outside), src).not.toMatch(/tok|k3y|l1k/)
+    }
+  })
+
+  it('leaves an image on another host, or another scheme, as it is', () => {
+    for (const src of [`https://a.example/api/uploads/${ID}/k3y`, `https://${new URL(here()).hostname}.evil.example/api/uploads/${ID}/k3y`, `ftp://${host()}/api/uploads/${ID}/k3y`, 'data:image/png;base64,AAAA']) {
+      expect(keptAddress(src)).toBe(src)
+    }
   })
 })
