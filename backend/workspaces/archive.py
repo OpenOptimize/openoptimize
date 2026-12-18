@@ -78,6 +78,12 @@ def _dumps(value) -> str:
     return json.dumps(value, cls=DjangoJSONEncoder, ensure_ascii=False, indent=2)
 
 
+def _compact(value) -> str:
+    """A stored row on one line. Indenting it would add spaces for every level of a
+    nested document, which grows with the square of its depth, not its size."""
+    return json.dumps(value, cls=DjangoJSONEncoder, ensure_ascii=False, separators=(",", ":"))
+
+
 class _JsonList:
     """Writes a JSON array one row at a time, so a large workspace is never held in memory."""
 
@@ -91,7 +97,7 @@ class _JsonList:
 
     def add(self, row: dict) -> None:
         self.file.write(("\n" if self.first else ",\n").encode())
-        self.file.write(self.redactor.text(_dumps(self.redactor.deep(row))).encode())
+        self.file.write(self.redactor.text(_compact(self.redactor.deep(row))).encode())
         self.first = False
 
     def close(self) -> None:
@@ -131,13 +137,15 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         text(
             "workspace.json",
             _dumps(
-                {
-                    "id": workspace.id,
-                    "name": workspace.name,
-                    "organisation": workspace.organisation.name,
-                    "created": workspace.created,
-                    "score_split": workspace.score_split(),
-                }
+                redactor.deep(
+                    {
+                        "id": workspace.id,
+                        "name": workspace.name,
+                        "organisation": workspace.organisation.name,
+                        "created": workspace.created,
+                        "score_split": workspace.score_split(),
+                    }
+                )
             ),
         )
 
@@ -201,7 +209,8 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         names: dict[str, str] = {}
         briefs = _JsonList(archive, path("briefs.json"), redactor)
         for brief in Brief.objects.in_workspace(workspace).order_by("created").iterator(chunk_size=50):
-            names[str(brief.id)] = f"{_slug(redactor.text(brief.title or brief.keyword))}-{str(brief.id)[:8]}"
+            # The whole id: two briefs with one title must never share a file name.
+            names[str(brief.id)] = f"{_slug(redactor.text(brief.title or brief.keyword))}-{brief.id}"
             briefs.add(_row(brief))
             counts["briefs"] = counts.get("briefs", 0) + 1
         briefs.close()
@@ -214,7 +223,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
                 )
 
         drafts = _JsonList(archive, path("drafts.json"), redactor)
-        for draft in Draft.objects.in_workspace(workspace).order_by("brief__created").iterator(chunk_size=50):
+        for draft in Draft.objects.in_workspace(workspace).order_by("brief_id").iterator(chunk_size=50):
             drafts.add(_row(draft))
             counts["drafts"] = counts.get("drafts", 0) + 1
         drafts.close()
@@ -242,13 +251,15 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         text(
             "manifest.json",
             _dumps(
-                {
-                    "format": FORMAT,
-                    "exported": now,
-                    "workspace": {"id": workspace.id, "name": workspace.name},
-                    "counts": counts,
-                    "left_out": sorted(set(LEFT_OUT.values())),
-                }
+                redactor.deep(
+                    {
+                        "format": FORMAT,
+                        "exported": now,
+                        "workspace": {"id": workspace.id, "name": workspace.name},
+                        "counts": counts,
+                        "left_out": sorted(set(LEFT_OUT.values())),
+                    }
+                )
             ),
         )
         text("README.txt", README)

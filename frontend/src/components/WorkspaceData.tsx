@@ -112,7 +112,10 @@ function DeleteDialog({ open, onOpenChange, target, current }: { open: boolean; 
   )
 }
 
-export function WorkspaceData() {
+// `signedIn` is the workspace this page was loaded for. Deleting is bound to it: if the
+// workspace the server now reports is another one (signed in to it in a second tab),
+// nothing can be deleted from this page until it is reloaded.
+export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
   const { data, error, set, reload } = useLoad(() => api.get<WorkspaceExports>('/workspace/exports'), [])
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState('')
@@ -122,6 +125,7 @@ export function WorkspaceData() {
   const name = data?.workspace ?? ''
   const id = data?.workspace_id ?? ''
   const working = list.some((e) => e.status === 'queued' || e.status === 'building')
+  const stale = Boolean(signedIn && id && id !== signedIn.id)
 
   // Check back every few seconds while an export is being made.
   useEffect(() => {
@@ -171,10 +175,11 @@ export function WorkspaceData() {
           Deletes everything in <strong className="font-semibold text-foreground">{name}</strong> for good and signs everyone out. People in no other workspace lose their account. This cannot be undone, so export the workspace first if you might want anything back.
         </p>
         <div className="mt-4">
-          <button type="button" className="btn flex items-center gap-1.5 text-(--over-fg)" disabled={!name || !id} onClick={() => setDeleting({ id, name })}>
+          <button type="button" className="btn flex items-center gap-1.5 text-(--over-fg)" disabled={!name || !id || stale} onClick={() => setDeleting({ id: signedIn?.id ?? id, name })}>
             <Trash2 className="size-3.5" /> Delete workspace…
           </button>
         </div>
+        {stale && <div className="mt-3"><Notice tone="over">You are now signed in to a different workspace, in another tab. Reload this page before deleting anything.</Notice></div>}
       </section>
       {deleting && (
         <DeleteDialog open onOpenChange={(o) => { if (!o) setDeleting(null) }} target={deleting} current={{ id, name }} />

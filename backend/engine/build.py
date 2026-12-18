@@ -302,7 +302,17 @@ def _search_all(
             if i is None:
                 return
             still_wanted()
-            running[pool.submit(serp.search, keywords[i], country, language, device, depth=FIRST_DEPTH)] = i
+            running[
+                pool.submit(
+                    serp.search,
+                    keywords[i],
+                    country,
+                    language,
+                    device,
+                    depth=FIRST_DEPTH,
+                    before_paying=still_wanted,
+                )
+            ] = i
 
         for _ in range(at_once):
             start_next()
@@ -487,7 +497,9 @@ def build(
                 progress("Searching further down the results")
                 still_wanted()
                 try:
-                    deeper = serp.search(keyword, country, language, device, depth=DEEPER_DEPTH)
+                    deeper = serp.search(
+                        keyword, country, language, device, depth=DEEPER_DEPTH, before_paying=still_wanted
+                    )
                 except serp.SerpError:
                     deeper = None  # Build from what was read; too few pages still fails below.
                 if deeper is not None:

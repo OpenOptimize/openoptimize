@@ -147,7 +147,7 @@ def hold_workspace(workspace_id) -> bool:
     not wait for each other, nor for the inserts that point at the row."""
     with connection.cursor() as cursor:
         cursor.execute(
-            f'SELECT 1 FROM "{Workspace._meta.db_table}" WHERE id = %s FOR KEY SHARE', [workspace_id]
+            f'SELECT 1 FROM "{Workspace._meta.db_table}" WHERE "id" = %s FOR KEY SHARE', [workspace_id]
         )
         return cursor.fetchone() is not None
 

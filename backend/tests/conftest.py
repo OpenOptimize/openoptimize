@@ -39,3 +39,24 @@ def client() -> Client:
 def owner(client) -> Client:
     assert send(client, "post", "/api/setup", OWNER).status_code == 200
     return client
+
+
+@pytest.fixture(autouse=True)
+def lock_order(request):
+    """Rule 1 of decision 0040, checked on every statement every test runs: no
+    transaction takes workspace locks out of the order a workspace delete takes them."""
+    uses_db = request.node.get_closest_marker("django_db") or "db" in request.fixturenames
+    if not uses_db or request.node.get_closest_marker("no_lock_order_check"):
+        yield
+        return
+    # The test's own transaction, if it has one, is open first: the check watches the
+    # transactions the code under test opens inside it.
+    request.getfixturevalue("_django_db_helper")
+    from .sqlguard import LockOrder, watching
+
+    checker = LockOrder()
+    with watching(checker):
+        yield
+    assert not checker.problems, "Locks taken out of order (decision 0040):\n" + "\n\n".join(
+        "\n".join(p) for p in checker.problems
+    )

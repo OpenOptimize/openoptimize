@@ -5,12 +5,14 @@ The concurrency tests use real threads, each with its own Postgres connection, s
 the locks and snapshots are Postgres's own.
 """
 
+import contextlib
 import io
 import json
 import threading
 import time
 import zipfile
 from datetime import timedelta
+from http.cookies import SimpleCookie
 
 import httpx
 import pytest
@@ -20,7 +22,7 @@ from django.test import Client
 from django.utils import timezone
 
 from accounts import api as accounts_api
-from accounts.models import Invite, Membership, ResetLink, User, Workspace, new_link_token
+from accounts.models import Invite, Membership, ResetLink, User, Workspace, hold_workspace, new_link_token
 from briefs import jobs
 from briefs.models import Brief, Draft, Job, ShareLink, Upload
 from engine import build as engine_build
@@ -52,6 +54,8 @@ def _in_thread(fn):
 
     def target():
         try:
+            connection.ensure_connection()
+            result["pid"] = connection.connection.info.backend_pid
             result["value"] = fn()
         except BaseException as e:  # noqa: BLE001 - handed back to the test
             result["error"] = e
@@ -63,19 +67,27 @@ def _in_thread(fn):
     return thread, result
 
 
-def _waiting_on_a_lock(timeout: float = 10) -> bool:
-    """Wait until another connection is blocked on a row lock, and say whether one is."""
+def _waiting_on_a_lock(result: dict, timeout: float = 10) -> bool:
+    """Wait until the connection of the thread `result` belongs to is blocked on a lock
+    held by another connection, and say whether it is. Only that thread counts: any
+    other connection waiting on anything proves nothing about this one."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        with connection.cursor() as cursor:
-            # Inside a transaction, Postgres keeps showing the activity it first saw.
-            cursor.execute("SELECT pg_stat_clear_snapshot()")
-            cursor.execute(
-                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
-                "AND datname = current_database() AND pid <> pg_backend_pid()"
-            )
-            if cursor.fetchone()[0]:
-                return True
+        pid = result.get("pid")
+        if pid is not None:
+            with connection.cursor() as cursor:
+                # Inside a transaction, Postgres keeps showing the activity it first saw.
+                cursor.execute("SELECT pg_stat_clear_snapshot()")
+                cursor.execute(
+                    "SELECT cardinality(pg_blocking_pids(pid)) FROM pg_stat_activity "
+                    "WHERE pid = %s AND wait_event_type = 'Lock'",
+                    [pid],
+                )
+                row = cursor.fetchone()
+                if row and row[0]:
+                    return True
+        if "value" in result or "error" in result:
+            return False
         time.sleep(0.05)
     return False
 
@@ -174,7 +186,7 @@ def test_an_invite_accepted_elsewhere_during_a_delete_keeps_its_account(owner, t
         # After A has decided whom to look at, before it decides whom to keep.
         thread, result = _in_thread(lambda: _accept(token))
         accepted.update(thread=thread, result=result)
-        assert _waiting_on_a_lock(), result  # waits for A's delete to finish
+        assert _waiting_on_a_lock(result), result  # waits for A's delete to finish
         return real_still_needed(user_ids)
 
     monkeypatch.setattr(delete_module, "still_needed", accept_meanwhile)
@@ -202,7 +214,7 @@ def test_two_workspaces_deleted_at_once_leave_no_account_behind(owner, two_works
         delete_workspace(lock(a.id))
         # B's delete starts before A's commits. It must see A's result, not what was before.
         other, result = _in_thread(lambda: _delete(bravo, b))
-        assert _waiting_on_a_lock(), result
+        assert _waiting_on_a_lock(result), result
     _finished(other)
 
     assert "error" not in result, result
@@ -361,7 +373,7 @@ def test_two_export_requests_at_once_queue_one_export(owner, two_workspaces):
 
     runs = [_in_thread(ask) for _ in range(2)]
     for thread, _ in runs:
-        thread.join(20)
+        _finished(thread, 20)
     assert all("error" not in result for _, result in runs), runs
     assert len({result["value"].id for _, result in runs}) == 1
     assert Job.objects.filter(kind=exports.JOB_KIND).count() == 1
@@ -394,7 +406,7 @@ def test_a_slow_export_is_not_handed_to_a_second_worker(owner, two_workspaces, m
         assert jobs.requeue_stale() == 0
     finally:
         release.set()
-        worker.join(30)
+        _finished(worker)
     assert "error" not in result, result
     job = Job.objects.get(kind=exports.JOB_KIND)
     assert (job.status, job.attempts) == (Job.Status.DONE, 1)
@@ -422,7 +434,10 @@ def test_an_owner_demoted_while_asking_gets_no_export(owner, two_workspaces, cha
     if change == "demoted":
         mine.update(role=Membership.Role.MEMBER)
     else:
-        mine.delete()
+        # The workspace first, as the app removes someone (decision 0040, rule 1).
+        with transaction.atomic():
+            hold_workspace(a.id)
+            mine.delete()
     with pytest.raises(exports.NotOwner):
         exports.start(Workspace.objects.get(id=a.id), User.objects.get(id=sam.id))
     assert WorkspaceExport.objects.count() == before
@@ -591,7 +606,7 @@ def test_an_invite_accepted_while_its_workspace_is_deleted_makes_no_account(owne
     with transaction.atomic():
         workspace = lock(a.id)
         joiner, result = _in_thread(lambda: _accept(token))
-        assert _waiting_on_a_lock(), result  # waiting for the delete
+        assert _waiting_on_a_lock(result), result  # waiting for the delete
         delete_workspace(workspace)
     _finished(joiner)
 
@@ -616,7 +631,7 @@ def test_an_invite_accepted_just_before_a_delete_leaves_no_session(owner, two_wo
     assert signed_in.wait(20)
     # The invite holds the workspace. The delete waits for it, then must end its session.
     deleter, deleted = _in_thread(lambda: _delete(owner, a))
-    assert _waiting_on_a_lock(), deleted
+    assert _waiting_on_a_lock(deleted), deleted
     release.set()
     _finished(joiner)
     _finished(deleter)
@@ -641,8 +656,11 @@ def test_a_token_made_during_a_delete_does_not_deadlock_it(owner, two_workspaces
     monkeypatch.setattr(ApiToken, "issue", classmethod(slow_issue))
     maker, made = _in_thread(lambda: send(owner, "post", "/api/automation/tokens", {"name": "late"}))
     assert holding.wait(20)
-    deleter, deleted = _in_thread(lambda: _delete(owner, a))
-    assert _waiting_on_a_lock(), deleted
+    # Its own client: two requests at once must not share one client's cookies.
+    other = Client(enforce_csrf_checks=True)
+    other.cookies = SimpleCookie(owner.cookies)
+    deleter, deleted = _in_thread(lambda: _delete(other, a))
+    assert _waiting_on_a_lock(deleted), deleted
     release.set()
     _finished(maker)
     _finished(deleter)
@@ -697,3 +715,71 @@ def test_live_invite_and_reset_links_stop_working(owner, two_workspaces):
     )
     assert used.status_code == 404
     assert not User.objects.filter(email__in=["newcomer@example.com", "member-reset@example.com"]).exists()
+
+
+def test_a_page_read_checks_again_after_waiting_for_the_paying_lock(web, monkeypatch):
+    """The brief is deleted while the read waits for another read of the same address."""
+    _, requests, replies = web
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/old"] = httpx.Response(503)
+    replies["/v2/scrape"] = httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE}})
+    deleted = threading.Event()
+
+    def still_wanted():
+        if deleted.is_set():
+            raise jobs.Gone
+
+    with fetch._holding_now(ORIGINAL):
+        reader = threading.Thread(target=lambda: _caught(fetch.fetch, ORIGINAL, before_paying=still_wanted))
+        reader.start()
+        time.sleep(0.3)  # the direct read fails and the reader waits for this lock
+        deleted.set()
+    _finished(reader)
+    assert "/v2/scrape" not in [r.url.path for r in requests]
+
+
+def _caught(fn, *args, **kwargs):
+    with contextlib.suppress(jobs.Gone):
+        fn(*args, **kwargs)
+
+
+def test_wrapped_result_links_are_not_converted_once_the_brief_is_deleted(monkeypatch):
+    converted = []
+    monkeypatch.setattr(serp, "_convert", lambda urls: converted.append(urls) or {})
+    found = serp.Serp(
+        "kw",
+        "AU",
+        "en",
+        "desktop",
+        [serp.SerpResult(1, "https://google.com/goto?url=x", "google.com", "", "")],
+        [],
+        [],
+        False,
+    )
+
+    def deleted():
+        raise jobs.Gone
+
+    with pytest.raises(jobs.Gone):
+        serp._resolve_links(found, "kw|AU|en|desktop|10", before_paying=deleted)
+    assert converted == []
+
+
+def test_trimming_text_takes_time_in_proportion_to_it():
+    # A regular expression backtracking over inner spaces took minutes on this.
+    text = "a" + " " * 200_000 + "b"
+    started = time.monotonic()
+    assert markdown_module._edges(f"  {text} ") == ("  ", text, " ")
+    assert time.monotonic() - started < 1
+
+
+def test_a_deeply_nested_draft_writes_json_about_its_own_size(owner, two_workspaces):
+    a = two_workspaces["a"]
+    nested: list = []
+    for _ in range(400):
+        nested = [nested]
+    doc = {"type": "doc", "content": [{"type": "paragraph", "attrs": {"deep": nested}}]}
+    Draft.objects.filter(workspace=a).update(doc=doc)
+    files, _ = _export(owner)
+    stored = len(json.dumps(doc, separators=(",", ":")))
+    assert len(files["drafts.json"]) < 4 * stored + 10_000

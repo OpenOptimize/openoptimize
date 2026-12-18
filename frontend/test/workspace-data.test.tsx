@@ -110,3 +110,38 @@ it('will not delete a different workspace that a background check swapped in', a
     vi.useRealTimers()
   }
 })
+
+it('will not delete a workspace other than the one the page was loaded for', async () => {
+  // The page was loaded for workspace A, which has an export being made.
+  const building: WorkspaceExports = {
+    workspace: 'My workspace',
+    workspace_id: 'ws-a',
+    hours: 24,
+    exports: [{ ...ready.exports[0], id: 'e2', status: 'building', expires: null, finished: null }],
+  }
+  vi.useFakeTimers()
+  const post = vi.spyOn(api, 'post').mockResolvedValue(undefined)
+  vi.spyOn(api, 'get').mockResolvedValue(building)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => root.render(<WorkspaceData signedIn={{ id: 'ws-a', name: 'My workspace' }} />))
+  try {
+    // Another tab signs in to workspace B, with the same name. The check sees B before
+    // the dialog is ever opened.
+    vi.spyOn(api, 'get').mockResolvedValue({ ...building, workspace_id: 'ws-b' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+
+    const open = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Delete workspace…'))!
+    expect(open.disabled).toBe(true)
+    expect(host.textContent).toContain('Reload this page before deleting anything.')
+    await act(async () => { open.click() })
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(post).not.toHaveBeenCalled()
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    vi.useRealTimers()
+  }
+})

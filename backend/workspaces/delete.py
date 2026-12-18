@@ -14,7 +14,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, transaction
 
 from accounts.models import Membership, Organisation, Workspace
 from briefs.models import Brief, Draft, Job, ShareLink, Upload
@@ -54,6 +54,7 @@ def people_touched(workspace: Workspace) -> set[UUID]:
                 model.objects.filter(**{field: workspace})
                 .exclude(**{column: None})
                 .values_list(column, flat=True)
+                .order_by()
                 .distinct()
             )
     return found
@@ -77,26 +78,94 @@ def lock_people(user_ids: Iterable[UUID]) -> None:
 
 
 class Mixed(Exception):
-    """A row in another workspace points at a row in this one."""
+    """Rows of this workspace and another point at each other."""
+
+
+def _scope_column(model) -> tuple[str, str] | None:
+    """The column that says whose a row is, and whether it holds a workspace or an
+    organisation id. None for a model that belongs to neither."""
+    if model is Workspace:
+        return "id", "workspace"
+    if model is Organisation:
+        return "id", "organisation"
+    name = workspace_field(model)
+    if name is not None:
+        return model._meta.get_field(name).column, "workspace"
+    for f in model._meta.concrete_fields:
+        if f.is_relation and f.related_model is Organisation:
+            return f.column, "organisation"
+    return None
+
+
+def tied_elsewhere(workspace: Workspace) -> list[str]:
+    """Foreign keys between this workspace's rows and another workspace's, in either
+    direction: a row here pointing there, or a row there pointing here.
+
+    Deleting this workspace's rows breaks the first kind (another workspace loses a row
+    its own row needs, such as a brief its draft) and the second (a row there is left
+    pointing at nothing). Each check returns at most one workspace id, never a row.
+    """
+    ids = {"workspace": workspace.id, "organisation": workspace.organisation_id}
+    found = []
+    with connection.cursor() as cursor:
+        for model in tenant_models():
+            child = _scope_column(model)
+            if child is None or child[1] != "workspace" or model is Workspace:
+                continue
+            for f in model._meta.concrete_fields:
+                if not f.is_relation or f.related_model in (Workspace, Organisation):
+                    continue
+                parent = _scope_column(f.related_model)
+                if parent is None:
+                    continue
+                table, other = model._meta.db_table, f.related_model._meta.db_table
+                join = (
+                    f'FROM "{table}" JOIN "{other}" AS p '
+                    f'ON "{table}"."{f.column}" = p."{f.target_field.column}"'
+                )
+                here = f'"{table}"."{child[0]}"'
+                there = f'p."{parent[0]}"'
+                for mine, theirs in ((here, there), (there, here)):
+                    mine_id = ids["workspace"] if mine == here else ids[parent[1]]
+                    theirs_id = ids[parent[1]] if mine == here else ids["workspace"]
+                    cursor.execute(
+                        f"SELECT {here} {join} WHERE {mine} = %s AND {theirs} <> %s LIMIT 1",
+                        [mine_id, theirs_id],
+                    )
+                    if cursor.fetchone() is not None:
+                        found.append(f"{model.__name__}.{f.name}")
+    return found
 
 
 def _delete_rows(model, workspace: Workspace) -> None:
-    """Delete the model's rows in this workspace and nothing else.
+    """Delete the model's rows in this workspace and nothing else (rule 2 of decision
+    0040): one statement on the table's own workspace column, with no cascade."""
+    rows = model._base_manager.filter(**{workspace_field(model): workspace.id})
+    rows._raw_delete(rows.db)
 
-    Django's own delete follows every foreign key, whichever workspace the row on the
-    other end is in. Here only rows that carry this workspace's id go. A row elsewhere
-    still pointing at one of them breaks a foreign key, and the delete stops there.
-    """
-    field = model._meta.get_field(workspace_field(model))
+
+def check_constraints() -> None:
+    """Check every deferred foreign key now. One left pointing at a deleted row means
+    the data was tied to another workspace after all, and nothing is deleted."""
     with connection.cursor() as cursor:
-        cursor.execute(f'DELETE FROM "{model._meta.db_table}" WHERE "{field.column}" = %s', [workspace.id])
+        try:
+            with transaction.atomic():
+                cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        except IntegrityError as e:
+            raise Mixed(str(e)) from e
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
 
 
 def still_needed(user_ids: Iterable[UUID]) -> set[UUID]:
     """Of these people, those another workspace still has: as a member, or named on
     any of its rows. Deleting such an account would cascade into that workspace."""
     user_ids = set(user_ids)
-    needed = set(Membership.objects.filter(user_id__in=user_ids).values_list("user_id", flat=True).distinct())
+    needed = set(
+        Membership.objects.filter(user_id__in=user_ids)
+        .values_list("user_id", flat=True)
+        .order_by()
+        .distinct()
+    )
     # Every column in every model that names a person, hidden reverse names included.
     for model in apps.get_models():
         if model is Membership:
@@ -105,6 +174,7 @@ def still_needed(user_ids: Iterable[UUID]) -> set[UUID]:
             needed.update(
                 model._base_manager.filter(**{f"{column}__in": user_ids - needed})
                 .values_list(column, flat=True)
+                .order_by()
                 .distinct()
             )
     return needed
@@ -126,38 +196,68 @@ def delete_workspace(workspace: Workspace) -> None:
     """Delete the workspace and everything in it.
 
     Call inside a transaction that already holds the workspace row FOR UPDATE (see
-    `lock`). Work that touches the workspace (an export, an invite being accepted)
-    holds the same row FOR KEY SHARE, so it either finishes before this starts or
-    finds the workspace gone.
+    `lock`). It then takes the memberships (see `_lock_members` in the API) and the
+    accounts, in the order of rule 1 in decision 0040. Raises `Mixed`, with nothing
+    deleted, when this workspace's rows and another's point at each other.
     """
     organisation_id = workspace.organisation_id
+    # Rule 1 of decision 0040: the workspace (held by the caller), the memberships, the
+    # accounts, then everything else.
+    list(
+        Membership.objects.select_for_update()
+        .filter(organisation_id=organisation_id)
+        .order_by("id")
+        .values_list("id", flat=True)
+    )
     people = people_touched(workspace)
     lock_people(people)
+    tied = tied_elsewhere(workspace)
+    if tied:
+        raise Mixed(", ".join(tied))
 
     rest = [m for m in tenant_models() if m not in ORDER and workspace_field(m) is not None]
     for model in (*ORDER, *rest):
         _delete_rows(model, workspace)
-    with connection.cursor() as cursor:
-        # Check the foreign keys now rather than at commit: one left pointing at a
-        # deleted row means another workspace's data, so nothing is deleted.
-        try:
-            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
-        except IntegrityError as e:
-            raise Mixed(str(e)) from e
-        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
-    Workspace.objects.filter(id=workspace.id).delete()
+    gone = Workspace._base_manager.filter(id=workspace.id)
+    gone._raw_delete(gone.db)
 
     # Memberships belong to the organisation. Each holds one workspace in this release,
     # so with its last workspace gone, the organisation and its memberships go too.
     if not Workspace.objects.filter(organisation_id=organisation_id).exists():
-        members = Membership.objects.filter(organisation_id=organisation_id)
+        members = Membership._base_manager.filter(organisation_id=organisation_id)
         people.update(members.values_list("user_id", flat=True))
-        members.delete()
-        Organisation.objects.filter(id=organisation_id).delete()
+        members._raw_delete(members.db)
+        organisation = Organisation._base_manager.filter(id=organisation_id)
+        organisation._raw_delete(organisation.db)
+    check_constraints()
 
     sign_out(people)
-    # An account goes only when no other workspace has it as a member or names it.
-    get_user_model().objects.filter(id__in=people - still_needed(people)).delete()
+    kept = still_needed(people)
+    _delete_accounts(people - kept)
+    # Someone kept only because another workspace's rows name them, with no workspace
+    # left, is treated as if removed from their last one: their row stays as an author,
+    # and an invite can bring them back.
+    _deactivate(kept - set(Membership.objects.filter(user_id__in=kept).values_list("user_id", flat=True)))
+
+
+def _delete_accounts(user_ids: set[UUID]) -> None:
+    """Delete these accounts. `still_needed` has found nothing else naming them, so
+    there is nothing to cascade to; only their group and permission links go with them."""
+    if not user_ids:
+        return
+    user = get_user_model()
+    for through in (user.groups.through, user.user_permissions.through):
+        links = through._base_manager.filter(**{f"{user._meta.model_name}_id__in": user_ids})
+        links._raw_delete(links.db)
+    rows = user._base_manager.filter(id__in=user_ids)
+    rows._raw_delete(rows.db)
+
+
+def _deactivate(user_ids: set[UUID]) -> None:
+    for person in get_user_model().objects.filter(id__in=user_ids, is_active=True):
+        person.is_active = False
+        person.set_unusable_password()
+        person.save(update_fields=["is_active", "password"])
 
 
 def lock(workspace_id) -> Workspace | None:

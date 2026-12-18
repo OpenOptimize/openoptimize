@@ -39,11 +39,14 @@ someone remembering each table.
   (`gthread`). A sync worker is killed once one request passes its timeout,
   which a large archive on a slow line would.
 - **A download is for the owner who asked, and expires.** It is served only
-  to that person, only while they are still an owner of the workspace, and
-  only for `EXPORT_HOURS` (24) after it is ready. Anyone else, including
+  to that person, only while they are still an owner of the workspace
+  (checked in the same snapshot the bytes are read from, so at that one
+  moment they were both an owner and entitled to the archive), and only for
+  `EXPORT_HOURS` (24) after it is ready. Anyone else, including
   another owner, gets 404. Expired archives are deleted by the worker every
   few minutes, when an export runs and when an owner opens the list. A newer
-  archive replaces the same person's older one. The response is
+  archive replaces the same person's older ones, and only older ones, so two
+  exports finishing close together never remove each other. The response is
   `Cache-Control: no-store`.
 - **What the archive holds.** One zip with a folder named for the workspace
   and the date:
@@ -85,9 +88,11 @@ someone remembering each table.
   then every file and every file name in the archive is checked again as
   text: the token in any
   `/s/`, `/api/shared/`, `/invite/` or `/reset/` address, anything that starts
-  like an access token (`oo_`) or webhook secret (`whsec_`), the workspace's
-  share link tokens wherever they appear, and the install's own keys are
-  replaced with `redacted`. Known tokens are matched in any case, as file
+  like an access token (`oo_`) or webhook secret (`whsec_`) wherever it
+  starts, even straight after other text, the workspace's share link tokens
+  wherever they appear, and the install's own keys, however short, are
+  replaced with `redacted`. The workspace's own name, in `workspace.json`
+  and `manifest.json`, is checked the same way. Known tokens are matched in any case, as file
   names are lower-cased.
 - **Odd documents still export, at a sensible size.** A draft can be written
   through a share link, so its shape is not trusted. Heading levels are kept
@@ -96,8 +101,12 @@ someone remembering each table.
   written once; only a table's header is padded to its widest row. A
   document nested deeper than 40 levels, or whose Markdown would pass 32 MB,
   or too malformed to convert, gets a one-line note in its Markdown file; its
-  JSON is still in the archive. JSON entries are written as ZIP64, so one
-  past 2 GiB is still written.
+  JSON is still in the archive. Each stored row is written as compact JSON on
+  one line, so its size follows the stored value's, not the square of its
+  depth, and every step of turning a draft into Markdown takes time in
+  proportion to its text. JSON entries are written as ZIP64, so one past
+  2 GiB is still written. File names carry the brief's whole id, so no two
+  are the same.
 - **Every model is decided.** `workspaces/archive.py` lists each model in
   `IN_ARCHIVE` or `LEFT_OUT`. A test finds every model with a foreign key to
   a workspace or organisation and fails if one is in neither, so a new table
@@ -110,25 +119,47 @@ someone remembering each table.
   signed in to: two workspaces can share a name, and a tab left open must not
   delete the other one. The screen says it cannot be undone and suggests
   exporting first.
-- **Delete removes every row in the workspace in one transaction.** It locks
-  the workspace row first, then its memberships, then the accounts it may
-  delete. Everything else that locks a membership (making a token or webhook,
-  changing people, starting an export) or works on the workspace (an invite
-  being accepted) holds the workspace row first, with a lighter lock, so the
-  two never wait on each other in opposite orders: each either finishes
-  before the delete starts or finds the workspace gone. The delete removes
-  briefs, drafts, uploads, share links, invites, reset links, API tokens,
-  webhooks and their log, queued and running jobs, and exports.
-- **Delete touches nothing outside the workspace.** Each table's rows are
-  deleted by their own workspace id, never by following a foreign key, which
-  would reach a row in another workspace that points at one in this one. If
-  any such row exists, the foreign keys are checked before anything is
-  committed, the delete is refused (409) and nothing is deleted.
+- **Delete removes every row in the workspace in one transaction:** briefs,
+  drafts, uploads, share links, invites, reset links, API tokens, webhooks
+  and their log, queued and running jobs, and exports. It follows the two
+  rules below, which every other path that delete can meet follows too.
+- **Rule 1: one lock order.** A transaction that changes or locks a
+  workspace's rows takes its locks in this order, and never goes back to an
+  earlier step:
+  1. the workspace row: `FOR UPDATE` to delete the workspace, `FOR KEY SHARE`
+     (`hold_workspace`) for anything else;
+  2. the organisation's memberships;
+  3. accounts, in id order;
+  4. the workspace's other rows (briefs, invites, reset links, jobs, exports,
+     webhooks and so on).
+
+  A step can be left out, never reordered. Inserting a row that points at a
+  workspace makes Postgres take step 1 itself, so a transaction that inserts
+  one takes step 1 explicitly before anything else. With one order, delete
+  and any other work never wait on each other in a circle: each either
+  finishes before the delete starts or finds the workspace gone. A test
+  records every statement the whole test suite runs and fails on any
+  transaction that takes these locks out of order.
+- **Rule 2: every statement names the workspace.** In delete, export,
+  download and their clean-up, each statement on a workspace table filters on
+  that table's own workspace column (memberships: the organisation),
+  including every table it joins. Rows are deleted table by table on that
+  column alone, never through Django's cascade, which follows foreign keys
+  into whatever workspace the other end is in. Before anything is deleted,
+  every foreign key between workspace tables is checked in both directions: a
+  row here pointing at another workspace's row, or one there pointing here,
+  means the data is tied across workspaces. Delete then refuses (409) and
+  deletes nothing; export clean-up leaves that archive alone. The only
+  statements not scoped this way return ids and nothing else: which accounts
+  another workspace still names, and which workspaces have archives past
+  their time. A test records every statement delete, export, download and
+  clean-up run, and fails on any other.
 - **A build stops paying once its brief is gone.** A worker part way through
   a job of that workspace finds nothing left and stops quietly. A brief build
-  checks its brief is still there before it starts each search (at most four
-  run at once, and the next starts only after the check) and before a page
-  read turns to the paid fallback.
+  checks its brief is still there right before each paid request: each
+  search, the search provider's link converter, and a page read's paid
+  fallback, after it has waited for that address's paying lock. At most four
+  searches run at once, and the next starts only after the check.
 - **People.** Memberships belong to the organisation, which holds one
   workspace in this release. When its last workspace goes, the organisation
   and its memberships go. Then every account the workspace named (members,
@@ -136,8 +167,10 @@ someone remembering each table.
   deleted, unless another workspace still has it: as a member, or named on
   any of its rows, such as a brief they wrote there or an export they asked
   for. Deleting such an account would reach into the other workspace, so it
-  stays. Someone also in another workspace keeps their account and that
-  membership. An invite never accepted names nobody, since its email may be
+  stays. If that leaves it in no workspace at all, it is switched off, as
+  when someone is removed from their last workspace: it stays as an author,
+  and an invite can bring it back. Someone also in another workspace keeps
+  their account and that membership. An invite never accepted names nobody, since its email may be
   anyone's: invites record who accepted them. The accounts are held locked
   while this is decided, so an invite accepted elsewhere at that moment, or
   another workspace's delete, waits and then sees the result; two

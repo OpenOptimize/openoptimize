@@ -282,6 +282,9 @@ def make_reset_link(user: User, workspace: Workspace, created_by: User | None) -
     token, token_hash = new_link_token()
     now = timezone.now()
     with transaction.atomic():
+        # The workspace first, then the account, then its links (decision 0040, rule 1).
+        hold_workspace(workspace.id)
+        User.objects.select_for_update().filter(id=user.id).values_list("id", flat=True).first()
         ResetLink.objects.filter(user=user, used__isnull=True).update(used=now)
         link = ResetLink.objects.create(
             workspace=workspace,
@@ -341,6 +344,9 @@ def create_invite(request: HttpRequest, payload: InviteIn):
     token, token_hash = new_link_token()
     now = timezone.now()
     with transaction.atomic():
+        # The workspace before its invites (decision 0040, rule 1).
+        if not hold_workspace(workspace.id):
+            raise HttpError(404, "Workspace not found")
         # One live link per email: asking again replaces the old one.
         Invite.objects.filter(
             workspace=workspace, email=email, accepted__isnull=True, revoked__isnull=True
@@ -423,7 +429,8 @@ def remove_person(request: HttpRequest, user_id: UUID):
         owners = [m for m in members if m.role == Membership.Role.OWNER and m.user.is_active]
         if owners == [target]:
             raise HttpError(409, "A workspace needs at least one owner")
-        user = target.user
+        # The account before anything else of theirs is changed (decision 0040, rule 1).
+        user = User.objects.select_for_update().get(id=target.user_id)
         target.delete()
         ResetLink.objects.filter(user=user, used__isnull=True).update(used=timezone.now())
         if not user.memberships.exists():
@@ -566,15 +573,16 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
         raise HttpError(400, "Enter your name")
     _check_password(payload.password, User(email=invite.email, name=name))
     with transaction.atomic():
-        # The workspace before the invite: a delete takes the workspace first, so an
-        # invite accepted while its workspace is being deleted waits, then finds it gone.
+        # Locks in the order of decision 0040, rule 1: the workspace, then the account,
+        # then the invite. A delete takes the workspace first, so an invite accepted
+        # while its workspace is being deleted waits, then finds it gone.
         if not hold_workspace(invite.workspace_id):
             raise HttpError(404, GONE)
+        # A delete of another workspace this person was in decides whether to keep
+        # their account while holding it, so it sees this membership or none.
+        user = User.objects.select_for_update().filter(email=invite.email).first()
         # Again, locked: two tabs accepting at once must not both get in.
         invite = _live_invite(token, lock=True)
-        # Locked too: a delete of another workspace this person was in decides whether
-        # to keep their account while holding it, so it sees this membership or none.
-        user = User.objects.select_for_update().filter(email=invite.email).first()
         if user is not None and user.is_active:
             raise HttpError(
                 409, "This email already has an account. Ask the owner to invite a different email."
@@ -615,11 +623,18 @@ def use_reset_link(request: HttpRequest, token: str, payload: NewPasswordIn):
     attempt.succeeded()
     _check_password(payload.password, link.user)
     with transaction.atomic():
+        # Locks in the order of decision 0040, rule 1: the workspace, the account, then
+        # the link. A delete holds them in that order too, so neither waits on the other.
+        if not hold_workspace(link.workspace_id):
+            raise HttpError(404, GONE)
+        User.objects.select_for_update().filter(id=link.user_id).values_list("id", flat=True).first()
         link = _live_reset(token, lock=True)
         user = link.user
         user.set_password(payload.password)
         user.save(update_fields=["password"])
         link.used = timezone.now()
         link.save(update_fields=["used"])
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        # Stored before the workspace is let go, so a delete waiting on it ends it.
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        request.session.save()
     return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}

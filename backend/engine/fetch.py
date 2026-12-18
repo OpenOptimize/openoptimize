@@ -10,9 +10,9 @@ import math
 import os
 import socket
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from urllib.parse import urljoin, urlsplit
@@ -325,8 +325,11 @@ def fetch(
     else:
         got = asyncio.run(_fetch(url, usable, for_import=False, stop_before_paying=True))
         if isinstance(got, _Unpaid):
-            before_paying()
-            got = asyncio.run(_fetch(url, usable, for_import=False, direct=got))
+            # Checked holding this address's paying lock, right before the request: a
+            # brief deleted while this read waited for the lock pays for nothing.
+            with _holding_now(url):
+                before_paying()
+                got = asyncio.run(_fetch(url, usable, for_import=False, direct=got, lock_held=True))
     assert isinstance(got, Fetched)
     return got
 
@@ -407,12 +410,28 @@ def _save_import(url: str, html: str, final_url: str) -> None:
 _PAYING_LOCKS = 256
 
 
-@asynccontextmanager
-async def _holding(url: str) -> AsyncIterator[None]:
+def _lock_file(url: str):
     folder = cache.cache_dir() / "paying"
     folder.mkdir(exist_ok=True)
     slot = int(hashlib.sha256(cache_key(url).encode("utf-8")).hexdigest(), 16) % _PAYING_LOCKS
-    with (folder / f"{slot}.lock").open("a+") as handle:
+    return (folder / f"{slot}.lock").open("a+")
+
+
+@contextmanager
+def _holding_now(url: str) -> Iterator[None]:
+    """`_holding`, for a caller outside the event loop."""
+    with _lock_file(url) as handle:
+        while not cache.try_lock(handle):
+            time.sleep(0.05)
+        try:
+            yield
+        finally:
+            cache.unlock(handle)
+
+
+@asynccontextmanager
+async def _holding(url: str) -> AsyncIterator[None]:
+    with _lock_file(url) as handle:
         # Poll so the caller's deadline can still cancel the wait.
         while not cache.try_lock(handle):
             await asyncio.sleep(0.05)
@@ -483,6 +502,7 @@ async def _fetch(
     for_import: bool,
     stop_before_paying: bool = False,
     direct: _Unpaid | None = None,
+    lock_held: bool = False,
 ) -> Fetched | _Unpaid:
     # An import's direct reads, cached and fresh, share one deadline (decision 0034).
     deadline = asyncio.get_running_loop().time() + IMPORT_DIRECT_TIMEOUT
@@ -527,7 +547,7 @@ async def _fetch(
             async with asyncio.timeout(IMPORT_FALLBACK_TIMEOUT if for_import else None) as budget:
                 # Held until the builder has kept its result, so no other builder or import
                 # pays for the page, or keeps a failure for it, in between.
-                async with _holding(url):
+                async with nullcontext() if lock_held else _holding(url):
                     if not for_import and (hit := cache.get("page", cache_key(url))) is not None:
                         return _from_builder(url, hit)
                     paid = _paid(url, locked=True, read_since=True)

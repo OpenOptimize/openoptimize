@@ -8,17 +8,18 @@ any number of workers can run without handing out the same job twice
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
 from functools import cache
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import User, Workspace, workspace_for
+from accounts.models import User, Workspace, hold_workspace, workspace_for
 from engine import build as engine_build
 from engine import scorer
 from engine.extract import extract_draft_html
@@ -87,14 +88,26 @@ def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
     """Put back jobs whose worker died, or fail them once they are out of attempts."""
     moved = 0
     now = timezone.now()
-    with transaction.atomic():
-        stale = Job.objects.select_for_update(skip_locked=True).filter(
-            Q(locked__lt=now - STALE_AFTER) | Q(kind__in=QUICK_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
-            status=Job.Status.RUNNING,
-        )
-        if kinds is not None:
-            stale = stale.filter(kind__in=kinds)
-        for job in stale:
+    stale = Job.objects.filter(
+        Q(locked__lt=now - STALE_AFTER) | Q(kind__in=QUICK_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
+        status=Job.Status.RUNNING,
+    )
+    if kinds is not None:
+        stale = stale.filter(kind__in=kinds)
+    # Found without locks, then each taken in its own transaction, workspace first (rule
+    # 1 of decision 0040): a job's row locked before its workspace could deadlock a delete.
+    for job_id, workspace_id in list(stale.values_list("id", "workspace_id")):
+        with transaction.atomic():
+            if not hold_workspace(workspace_id):
+                continue
+            job = (
+                stale.select_for_update(skip_locked=True)
+                .select_related("workspace")
+                .filter(id=job_id)
+                .first()
+            )
+            if job is None:
+                continue  # taken, finished or put back meanwhile
             if job.attempts < MAX_ATTEMPTS:
                 job.status = Job.Status.QUEUED
                 job.save(update_fields=["status"])
@@ -152,7 +165,9 @@ def leased(job: Job) -> Iterator[None]:
     are done, so it cannot be taken in between.
     """
     with transaction.atomic():
-        if not _current(job).select_for_update().exists():
+        # The workspace before the job's row (decision 0040, rule 1). A workspace deleted
+        # meanwhile took the job with it.
+        if not hold_workspace(job.workspace_id) or not _current(job).select_for_update().exists():
             raise LeaseLost
         yield
 
@@ -236,9 +251,16 @@ def _still_wanted(rows):
     """A check the builder runs before each search and paid page read. The brief, or
     its whole workspace, may have been deleted: then stop, rather than pay for nothing."""
 
+    home = threading.get_ident()
+
     def check() -> None:
-        if not rows.exists():
-            raise Gone
+        try:
+            if not rows.exists():
+                raise Gone
+        finally:
+            # A search runs on a thread of its own, which opens its own connection.
+            if threading.get_ident() != home:
+                connection.close()
 
     return check
 

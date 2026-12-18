@@ -25,8 +25,9 @@ REDACTED = "redacted"
 # The app's own links that carry a token in the path, on any host:
 # share links, the shared API, invites and password resets.
 _LINK = re.compile(r"(/(?:s|api/shared|invite|reset|access/invite|access/reset)/)([A-Za-z0-9_-]{16,})")
-# Access tokens and webhook secrets have their own prefixes (decision 0033).
-_KEY = re.compile(r"\b(oo_|whsec_)[A-Za-z0-9_-]{20,}")
+# Access tokens and webhook secrets have their own prefixes (decision 0033). No word
+# boundary before them: a token pasted straight after `_` or a letter is still a token.
+_KEY = re.compile(r"(oo_|whsec_)[A-Za-z0-9_-]{20,}")
 # Keys the install holds in its environment. Someone may paste one into a note.
 _INSTALL_KEYS = ("DATAFORSEO_PASSWORD", "FIRECRAWL_API_KEY")
 
@@ -39,7 +40,8 @@ class Redactor:
     def __init__(self, known: Iterable[str] = ()) -> None:
         # Longest first, so a token that contains another is replaced whole.
         known = [*known, *install_secrets()]
-        known = sorted({k for k in known if k and len(k) >= 16}, key=len, reverse=True)
+        # Whatever their length: an install's key is a secret however short it is.
+        known = sorted({k for k in known if k}, key=len, reverse=True)
         # Any case: a file name is lower-cased, and a token in it must still be found.
         self.known = re.compile("|".join(map(re.escape, known)), re.IGNORECASE) if known else None
 

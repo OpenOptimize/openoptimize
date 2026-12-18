@@ -21,7 +21,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import Membership, Workspace
+from accounts.models import Membership, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Job, WorkspaceQuerySet
 from engine.fetch import pinned_request
@@ -148,6 +148,9 @@ def queue_event(
         hooks = hooks.filter(id=only.id)
     made = []
     with transaction.atomic():
+        # The workspace before its hooks (decision 0040, rule 1).
+        if not hold_workspace(workspace.id):
+            return made
         for hook in hooks.select_for_update(no_key=True):
             if only is None and event not in hook.events:
                 continue
@@ -173,6 +176,7 @@ def on_brief_settled(sender, brief: Brief, **kwargs) -> None:
 
 @transaction.atomic
 def disable(workspace: Workspace, hooks: WorkspaceQuerySet) -> None:
+    hold_workspace(workspace.id)
     # Lock the hooks before touching their deliveries, the same order as queue_event.
     ids = list(hooks.filter(revoked__isnull=True).select_for_update(no_key=True).values_list("id", flat=True))
     hooks.filter(id__in=ids).update(revoked=timezone.now())
@@ -302,6 +306,9 @@ def deliver(job: Job) -> None:
 
 @transaction.atomic
 def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
+    # The workspace before the delivery and the job (decision 0040, rule 1).
+    if not hold_workspace(job.workspace_id):
+        return None
     delivery = _pending(job).select_for_update(of=("self",)).select_related("webhook", "workspace").first()
     if delivery is None:
         return None
@@ -361,6 +368,8 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
 @transaction.atomic
 def _record(sent: WebhookDelivery, code: int | None, error: str, retry: bool) -> None:
     """Record the attempt and schedule the next one, unless the delivery was settled meanwhile."""
+    if not hold_workspace(sent.workspace_id):
+        return
     delivery = (
         WebhookDelivery.objects.in_workspace(sent.workspace).select_for_update().filter(id=sent.id).first()
     )

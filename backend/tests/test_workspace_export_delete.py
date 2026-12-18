@@ -57,6 +57,10 @@ def _person(workspace: Workspace, email: str, role: str = "member") -> User:
     return user
 
 
+# Shorter than a generated token: an install's key is still a secret.
+SEARCH_KEY = "fc-key-sentinel"
+
+
 def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     """At least one row of every kind of workspace data, and the secrets that go with them."""
     brief = Brief.objects.create(
@@ -156,6 +160,10 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
                         {"type": "text", "text": f" or {link.token} on its own"},
                         # After a line break, which JSON writes as `\\n` right before the key.
                         {"type": "text", "text": f" and a key on its own line:\n{api_secret}"},
+                        # Straight after an underscore, with no word boundary before it.
+                        {"type": "text", "text": f" glued_{api_secret}"},
+                        # The install's search key, which is shorter than any token.
+                        {"type": "text", "text": f" and the search key {SEARCH_KEY}"},
                     ],
                 },
             ],
@@ -251,7 +259,10 @@ def _export(client: Client) -> tuple[dict[str, bytes], str]:
     body = b"".join(got.streaming_content)
     assert len(body) == ready["size"]
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
-        files = {name: archive.read(name) for name in archive.namelist()}
+        names = archive.namelist()
+        # A name used twice would overwrite a file when the archive is unpacked.
+        assert len(names) == len(set(names)), sorted(n for n in names if names.count(n) > 1)
+        files = {name: archive.read(name) for name in names}
     root = next(iter(files)).split("/")[0]
     return {name.removeprefix(root + "/"): data for name, data in files.items()}, ready["id"]
 
@@ -321,19 +332,22 @@ def test_export_holds_every_table_for_this_workspace_and_nothing_from_another(ow
 def test_no_secret_or_token_appears_in_the_archive(owner, two_workspaces, monkeypatch):
     monkeypatch.setenv("DATAFORSEO_LOGIN", "dfs-login-sentinel")
     monkeypatch.setenv("DATAFORSEO_PASSWORD", "dfs-password-sentinel")
-    monkeypatch.setenv("FIRECRAWL_API_KEY", "fc-key-sentinel")
+    monkeypatch.setenv("FIRECRAWL_API_KEY", SEARCH_KEY)
     _sign_in("member@example.com")
+    # A key pasted into the workspace's name, after a line break.
+    api_secret = two_workspaces["filled_a"]["secrets"][5]
+    Workspace.objects.filter(id=two_workspaces["a"].id).update(name=f"Acme\n{api_secret}")
     files, _ = _export(owner)
 
-    secrets = ["dfs-login-sentinel", "dfs-password-sentinel", "fc-key-sentinel", settings.SECRET_KEY]
+    secrets = ["dfs-login-sentinel", "dfs-password-sentinel", SEARCH_KEY, settings.SECRET_KEY]
     secrets += two_workspaces["filled_a"]["secrets"] + two_workspaces["filled_b"]["secrets"]
     secrets += [u.password for u in User.objects.all()]
     secrets += [s.session_key for s in Session.objects.all()]
     assert Session.objects.count() >= 2
     for name, data in files.items():
         for secret in secrets:
-            # As written, and as Markdown escapes it.
-            for form in {secret, secret.replace("_", "\\_")}:
+            # As written, as Markdown escapes it, and as JSON escapes a line break before it.
+            for form in {secret, secret.replace("_", "\\_"), f"\\n{secret}"}:
                 assert form.encode() not in data, f"a secret was written to {name}"
             assert secret.lower() not in name.lower(), f"a secret is in the file name {name}"
         if name.endswith(".json"):

@@ -308,7 +308,7 @@ def test_build_searches_further_when_one_site_fills_the_results(monkeypatch):
     further = first + [result(r, f"site{r}.example") for r in range(20, 30)]
     depths = []
 
-    def search(keyword, country, language, device, depth):
+    def search(keyword, country, language, device, depth, **_):
         depths.append(depth)
         return serp.Serp(keyword, country, language, device, first if depth == 20 else further, [], [], True)
 
@@ -325,7 +325,9 @@ def test_build_searches_further_when_one_site_fills_the_results(monkeypatch):
     monkeypatch.setattr(
         build_mod.serp,
         "search",
-        lambda k, c, lang, d, depth: depths.append(depth) or serp.Serp(k, c, lang, d, plenty, [], [], True),
+        lambda k, c, lang, d, depth, **_: (
+            depths.append(depth) or serp.Serp(k, c, lang, d, plenty, [], [], True)
+        ),
     )
     build_mod.build("how to make sourdough starter")
     assert depths == [20]
@@ -380,7 +382,7 @@ def test_find_pages_lists_the_results_and_suggests_what_a_build_would_read(monke
     monkeypatch.setattr(
         build_mod.serp,
         "search",
-        lambda k, c, lang, d, depth: serp.Serp(k, c, lang, d, _results(), [], [], True),
+        lambda k, c, lang, d, depth, **_: serp.Serp(k, c, lang, d, _results(), [], [], True),
     )
     found = build_mod.find_pages("  sourdough   starter ")
     assert [f["rank"] for f in found] == list(range(1, 17))
@@ -399,7 +401,7 @@ def test_build_reads_exactly_the_chosen_pages(monkeypatch):
     monkeypatch.setattr(
         build_mod.serp,
         "search",
-        lambda k, c, lang, d, depth: (
+        lambda k, c, lang, d, depth, **_: (
             depths.append(depth) or serp.Serp(k, c, lang, d, _results(), ["Q?"], [], True)
         ),
     )
@@ -463,7 +465,7 @@ def _two_searches(monkeypatch, fail=None):
     extra += [result(r, f"extra{r}.example") for r in range(3, 12)]
     asked = []
 
-    def search(keyword, country, language, device, depth):
+    def search(keyword, country, language, device, depth, **_):
         asked.append((keyword, depth))
         if keyword == fail:
             raise serp.SerpError("DataForSEO: no results")
@@ -681,7 +683,7 @@ def test_title_and_description_lengths_come_from_the_search_results(monkeypatch)
     monkeypatch.setattr(
         build_mod.serp,
         "search",
-        lambda k, c, lang, d, depth: serp.Serp(k, c, lang, d, found, [], [], True),
+        lambda k, c, lang, d, depth, **_: serp.Serp(k, c, lang, d, found, [], [], True),
     )
     brief = build_mod.build("how to make sourdough starter")
     checks = {c["id"]: c for c in brief["checks"]}
@@ -722,7 +724,9 @@ def test_ranking_pages_are_scored_with_their_search_title_and_description(monkey
     description = f"Learn {keyword} with flour and water, a jar and a week of feeding. " + "x" * 70
     found = [_result(r, f"site{r}.example", title, description) for r in range(1, 7)]
     monkeypatch.setattr(
-        build_mod.serp, "search", lambda k, c, lang, d, depth: serp.Serp(k, c, lang, d, found, [], [], True)
+        build_mod.serp,
+        "search",
+        lambda k, c, lang, d, depth, **_: serp.Serp(k, c, lang, d, found, [], [], True),
     )
     seen = []
     real = scorer.score_blocks
@@ -749,7 +753,7 @@ def test_also_cover_results_never_set_the_title_and_description_lengths(monkeypa
     main = [_result(r, f"main{r}.example", "T", "D") for r in range(1, 7)]
     extra = [_result(r, f"extra{r}.example", "t" * 40, "d" * 130) for r in range(1, 7)]
 
-    def search(keyword, country, language, device, depth):
+    def search(keyword, country, language, device, depth, **_):
         results = main if keyword == "how to make sourdough starter" else extra
         return serp.Serp(keyword, country, language, device, results, [], [], True)
 
@@ -773,7 +777,7 @@ def test_a_rebuild_keeps_the_search_title_and_description_of_deeper_results(monk
     deep = [_result(r, f"site{r}.example", "t" * (40 + r), "d" * (130 + r)) for r in range(1, 51)]
     asked = []
 
-    def search(keyword, country, language, device, depth, cache_only=False):
+    def search(keyword, country, language, device, depth, cache_only=False, **_):
         asked.append((depth, cache_only))
         return serp.Serp(keyword, country, language, device, deep[:depth], [], [], True)
 
@@ -796,7 +800,7 @@ def test_a_rebuild_without_the_deeper_search_cached_reads_the_page_by_its_addres
     _meta_web(monkeypatch)
     first = [_result(r, f"site{r}.example", "t" * 45, "d" * 140) for r in range(1, 21)]
 
-    def search(keyword, country, language, device, depth, cache_only=False):
+    def search(keyword, country, language, device, depth, cache_only=False, **_):
         if depth == build_mod.DEEPER_DEPTH:
             assert cache_only
             return None

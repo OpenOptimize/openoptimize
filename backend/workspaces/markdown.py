@@ -30,7 +30,15 @@ def _escape_line_start(line: str) -> str:
     return re.sub(r"^(\s*)(#{1,6}\s|>|[-+]\s|-{3,}\s*$)", r"\1\\\2", line)
 
 
-_EDGES = re.compile(r"^(\s*)([\s\S]*?)(\s*)$")
+def _edges(text: str) -> tuple[str, str, str]:
+    """Leading space, the text, trailing space. In time linear in the text: a regular
+    expression for this backtracks over every run of inner spaces."""
+    core = text.strip()
+    if not core:
+        return text, "", ""
+    start = len(text) - len(text.lstrip())
+    return text[:start], core, text[start + len(core) :]
+
 
 # A draft can be written through a share link, so its shape is never trusted. These
 # keep the Markdown in proportion to the JSON it comes from: no deeper than the editor
@@ -94,7 +102,7 @@ class _Writer:
             if not text.strip():
                 out.append(text)
                 continue
-            lead, core, trail = _EDGES.match(text).groups()  # type: ignore[union-attr]
+            lead, core, trail = _edges(text)
             # Each kind of mark once: a node carrying the same mark thousands of times
             # would otherwise rebuild its text once for each.
             once = {}

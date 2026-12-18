@@ -25,7 +25,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 - Owners can delete a workspace for good by typing its name. Everything in it
   goes, everyone in it is signed out, and people in no other workspace lose
   their account. Shared cache files stay. A delete that would touch another
-  workspace's data is refused and deletes nothing.
+  workspace's data is refused and deletes nothing, in either direction.
 - The web server now runs threaded workers (four threads each), so a long
   download is not cut off by the request timeout.
 

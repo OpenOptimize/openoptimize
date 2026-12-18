@@ -7,6 +7,7 @@ requester's membership or the job row, then the export row.
 
 from __future__ import annotations
 
+import logging
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -23,7 +24,10 @@ from briefs import jobs
 from briefs.models import Job
 
 from . import archive
+from .delete import Mixed, check_constraints
 from .models import ExportPart, WorkspaceExport
+
+log = logging.getLogger(__name__)
 
 JOB_KIND = "export_workspace"
 # Each part is one row. Small enough to hold in memory while it is written or sent.
@@ -82,19 +86,29 @@ def start(workspace: Workspace, user: User) -> WorkspaceExport | None:
 
 
 def run(job: Job) -> None:
-    purge_expired()
+    purge_expired(job.workspace)
     rows = WorkspaceExport.objects.in_workspace(job.workspace)
     export_id = job.payload.get("export_id")
-    requested_by = _build(job, rows, export_id)
-    if requested_by is not None:
-        # A newer archive replaces this person's older ones. Outside the snapshot: the
-        # list page may have purged one meanwhile, and the snapshot would take that as
-        # a conflict and fail the whole export.
-        rows.filter(requested_by_id=requested_by).exclude(id=export_id).exclude(status__in=MAKING).delete()
+    made = _build(job, rows, export_id)
+    if made is not None:
+        # A newer archive replaces this person's older ones, and only older ones: two
+        # exports finishing close together must not each remove the other. Outside the
+        # snapshot: the list page may have purged one meanwhile, and the snapshot would
+        # take that as a conflict and fail the whole export.
+        replace_older(job.workspace_id, *made)
+
+
+def replace_older(workspace_id, requested_by, created) -> int:
+    """Delete this person's finished archives older than `created`. Safe to repeat, and
+    safe to run late: it never reaches an archive made after the one that replaces them."""
+    older = WorkspaceExport.objects.filter(
+        workspace_id=workspace_id, requested_by_id=requested_by, created__lt=created
+    ).exclude(status__in=MAKING)
+    return _remove(workspace_id, older.values_list("id", flat=True))
 
 
 def _build(job: Job, rows, export_id):
-    """Make the archive and mark it ready. The requester's id once it is, else None."""
+    """Make the archive and mark it ready. Once it is, who asked for it and when."""
     with tempfile.TemporaryFile() as tmp, _snapshot():
         if not hold_workspace(job.workspace_id):
             return None  # deleted while it waited
@@ -132,7 +146,7 @@ def _build(job: Job, rows, export_id):
         )
         # Fresh, so the job is not taken for lost between this commit and being marked done.
         mine.update(locked=now)
-        return export.requested_by_id
+        return export.requested_by_id, export.created
 
 
 def failed(job: Job) -> None:
@@ -146,19 +160,54 @@ def _expired(now) -> Q:
 
 
 def purge_expired(workspace: Workspace | None = None) -> int:
-    """Delete archives past their time. With no workspace this is the worker's housekeeping,
-    like claiming jobs, and covers every workspace."""
-    rows = (
-        WorkspaceExport.objects.all()
-        if workspace is None
-        else WorkspaceExport.objects.in_workspace(workspace)
-    )
-    deleted, _ = rows.filter(_expired(timezone.now())).only("id").delete()
-    return deleted
+    """Delete archives past their time. With no workspace this is the worker's housekeeping:
+    it finds which workspaces have any, by id alone, then clears each on its own."""
+    now = timezone.now()
+    if workspace is None:
+        found = (
+            WorkspaceExport.objects.filter(_expired(now))
+            .values_list("workspace_id", flat=True)
+            .order_by()
+            .distinct()
+        )
+        return sum(_purge(workspace_id, now) for workspace_id in list(found))
+    return _purge(workspace.id, now)
+
+
+def _purge(workspace_id, now) -> int:
+    rows = WorkspaceExport.objects.filter(workspace_id=workspace_id).filter(_expired(now))
+    return _remove(workspace_id, rows.values_list("id", flat=True))
+
+
+def _remove(workspace_id, export_ids) -> int:
+    """Delete these archives of this workspace, each in its own transaction, by the rules
+    of decision 0040: the workspace held first, then rows deleted by their own workspace
+    id with no cascade. An archive that another workspace's rows point at is left alone."""
+    removed = 0
+    for export_id in list(export_ids):
+        try:
+            with transaction.atomic():
+                if not hold_workspace(workspace_id):
+                    return removed
+                for model, column in ((ExportPart, "export_id"), (WorkspaceExport, "id")):
+                    rows = model._base_manager.filter(workspace_id=workspace_id, **{column: export_id})
+                    rows._raw_delete(rows.db)
+                check_constraints()
+        except Mixed:
+            log.warning("Export %s is tied to another workspace's rows; it was not deleted", export_id)
+            continue
+        removed += 1
+    return removed
 
 
 def _downloadable(workspace: Workspace, user: User, export_id) -> WorkspaceExport | None:
-    """The export, if it is this person's own, ready and not past its time."""
+    """The export, if it is this person's own, ready and not past its time, and they are
+    an owner now. Read in the download's own snapshot, so at that one moment the person
+    was both an owner and entitled to that archive."""
+    if not Membership.objects.filter(
+        user=user, organisation_id=workspace.organisation_id, role=Membership.Role.OWNER
+    ).exists():
+        return None
     return (
         WorkspaceExport.objects.in_workspace(workspace)
         .filter(
