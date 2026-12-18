@@ -30,6 +30,9 @@ otherwise.
   `OPENOPTIMIZE_TRUSTED_PROXY_NETWORKS`. The reasoning is in
   [`docs/decisions/0014`](docs/decisions/0014-sign-in-attempt-limit.md).
 - Shared writer links carry a 192-bit random token and can be revoked.
+  The database keeps only a hash of the token and a copy encrypted with a key
+  from the environment, so a copy of the database alone opens no shared brief
+  ([decision 0042](docs/decisions/0042-share-link-tokens-sealed-at-rest.md)).
   Revoking waits for a save already under way, and nothing sent through the
   link after that is kept. Each link may make a limited number of requests a
   minute to the shared routes, and each address a limited number with links

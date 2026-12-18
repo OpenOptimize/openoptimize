@@ -11,6 +11,8 @@ from django.db import models
 
 from accounts.models import Workspace
 
+from . import linktokens
+
 # Far longer than any search result shows: a guard against pasting a page in, not a target.
 SEO_TITLE_MAX = 300
 DESCRIPTION_MAX = 1000
@@ -124,9 +126,15 @@ class Upload(WorkspaceOwned):
 
 
 class ShareLink(WorkspaceOwned):
+    """A link that opens one brief without an account, until it is revoked.
+
+    The token is never stored readable: its hash finds the link, and a copy sealed with
+    the link key lets the owner copy the link again (docs/decisions/0042).
+    """
+
     brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="links")
-    # Kept readable so the owner can copy a link again. It unlocks one brief and can be revoked.
-    token = models.CharField(max_length=64, unique=True, default=new_token)
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    token_sealed = models.CharField(max_length=255, editable=False)
     label = models.CharField(max_length=120, blank=True)
     can_edit = models.BooleanField(default=True)
     # Lets the writer change the writer's brief as well as the draft. Only with `can_edit`.
@@ -140,6 +148,21 @@ class ShareLink(WorkspaceOwned):
 
     class Meta:
         ordering = ["-created"]
+
+    @property
+    def token(self) -> str | None:
+        """The token, or None when it was sealed with a link key this server no longer has."""
+        if "_token" not in self.__dict__:
+            self.__dict__["_token"] = linktokens.unseal(self.token_sealed) if self.token_sealed else None
+        return self.__dict__["_token"]
+
+    def save(self, *args, **kwargs) -> None:
+        if not self.token_hash:
+            token = new_token()
+            self.token_hash = linktokens.hash_token(token)
+            self.token_sealed = linktokens.seal(token)
+            self.__dict__["_token"] = token
+        super().save(*args, **kwargs)
 
 
 class Job(WorkspaceOwned):

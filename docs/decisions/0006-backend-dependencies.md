@@ -10,7 +10,8 @@
   phase).
 - **Share links** carry a random 192-bit token and need no account. The token
   is stored readable so an owner can copy a link again; it unlocks one brief
-  and can be revoked.
+  and can be revoked. (Superseded: the token is now kept hashed and sealed,
+  see [0042](0042-share-link-tokens-sealed-at-rest.md).)
 - **No Django admin**, no template engine. The single-page app is the only
   screen; WhiteNoise (MIT) serves its built files.
 - **Gunicorn** (MIT) as the web server in the container.

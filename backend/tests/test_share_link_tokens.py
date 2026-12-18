@@ -1,0 +1,143 @@
+"""Share link tokens are kept sealed and hashed, never readable. See docs/decisions/0042."""
+
+import pytest
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import Client
+from django.test.utils import override_settings
+
+from briefs import linktokens
+from briefs.models import Draft, ShareLink, new_token
+
+from .helpers import DOC, send
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+BEFORE = [("briefs", "0010_job_progress_and_result")]
+AFTER = [("briefs", "0011_share_link_token_sealed")]
+
+
+def make_link(owner: Client, **access) -> dict:
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
+    link = send(owner, "post", f"/api/briefs/{made['id']}/links", {"can_edit": True, **access}).json()
+    return {"brief": made["id"], "id": link["id"], "token": link["token"]}
+
+
+def raw_rows() -> list[tuple]:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT * FROM briefs_sharelink")
+        return cursor.fetchall()
+
+
+def save(client: Client, token: str, revision: int):
+    return client.put(
+        f"/api/shared/{token}/draft",
+        data={"doc": DOC, "revision": revision},
+        content_type="application/json",
+    )
+
+
+def migrate(to: list[tuple[str, str]]) -> None:
+    executor = MigrationExecutor(connection)
+    executor.loader.build_graph()
+    executor.migrate(to)
+
+
+def test_no_column_holds_the_readable_token(owner):
+    link = make_link(owner)
+
+    rows = raw_rows()
+
+    assert len(rows) == 1
+    assert not any(link["token"] in str(value) for value in rows[0])
+    stored = ShareLink.objects.get(id=link["id"])
+    assert stored.token_hash == linktokens.hash_token(link["token"])
+    assert stored.token_sealed != link["token"]
+
+
+def test_a_link_opens_saves_copies_and_ends_as_before(owner):
+    link = make_link(owner)
+    writer = Client()
+
+    assert writer.get(f"/api/shared/{link['token']}").json()["keyword"] == "sourdough starter"
+    assert save(writer, link["token"], 0).status_code == 200
+    assert Draft.objects.get(brief_id=link["brief"]).revision == 1
+
+    # Copy again: both lists show the same working link.
+    listed = send(owner, "get", f"/api/briefs/{link['brief']}/links").json()
+    everywhere = send(owner, "get", "/api/links").json()
+    assert [row["token"] for row in listed] == [link["token"]]
+    assert [row["token"] for row in everywhere] == [link["token"]]
+
+    assert send(owner, "delete", f"/api/links/{link['id']}").status_code == 204
+    assert writer.get(f"/api/shared/{link['token']}").status_code == 404
+    assert save(writer, link["token"], 1).status_code == 404
+
+
+def test_a_token_that_was_never_made_opens_nothing(owner):
+    make_link(owner)
+
+    assert Client().get(f"/api/shared/{new_token()}").status_code == 404
+
+
+def test_each_link_gets_its_own_token_and_sealed_copy(owner):
+    first, second = make_link(owner), make_link(owner)
+
+    assert first["token"] != second["token"]
+    rows = ShareLink.objects.order_by("created")
+    assert len({row.token_hash for row in rows}) == 2
+    assert len({row.token_sealed for row in rows}) == 2
+
+
+def test_after_the_link_key_changes_links_still_open_but_cannot_be_copied(owner):
+    link = make_link(owner)
+
+    with override_settings(LINK_KEY="a different key"):
+        assert Client().get(f"/api/shared/{link['token']}").status_code == 200
+        listed = send(owner, "get", "/api/links").json()
+
+    assert listed[0]["token"] is None
+    assert send(owner, "get", "/api/links").json()[0]["token"] == link["token"]
+
+
+def test_the_link_key_is_what_seals_a_token():
+    sealed = linktokens.seal("tok", key="one key")
+
+    assert linktokens.unseal(sealed, key="one key") == "tok"
+    assert linktokens.unseal(sealed, key="another key") is None
+
+
+def test_a_link_made_before_the_upgrade_still_opens_and_is_no_longer_readable(owner):
+    link = make_link(owner, can_edit_brief=True)
+    ShareLink.objects.filter(id=link["id"]).delete()
+    migrate(BEFORE)
+    try:
+        old_token = "made-before-the-upgrade-" + "x" * 8
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO briefs_sharelink (id, workspace_id, brief_id, token, label, can_edit,"
+                " can_edit_brief, created) SELECT gen_random_uuid(), workspace_id, id, %s, 'Old',"
+                " true, false, now() FROM briefs_brief WHERE id = %s",
+                [old_token, link["brief"]],
+            )
+    finally:
+        migrate(AFTER)
+
+    assert not any(old_token in str(value) for row in raw_rows() for value in row)
+    writer = Client()
+    assert writer.get(f"/api/shared/{old_token}").json()["keyword"] == "sourdough starter"
+    assert save(writer, old_token, 0).status_code == 200
+    assert [row["token"] for row in send(owner, "get", "/api/links").json()] == [old_token]
+
+
+def test_undoing_the_migration_gives_the_readable_token_back(owner):
+    link = make_link(owner)
+    migrate(BEFORE)
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT token FROM briefs_sharelink WHERE id = %s", [link["id"]])
+            assert cursor.fetchone() == (link["token"],)
+    finally:
+        migrate(AFTER)
+
+    assert Client().get(f"/api/shared/{link['token']}").status_code == 200

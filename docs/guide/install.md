@@ -176,7 +176,17 @@ docker compose start web worker
 
 The other Docker volume holds saved searches and pages and a generated key.
 Losing it means everyone signs in again and pages are read again the next
-time a brief is built.
+time a brief is built. Share links keep opening, but the Links screen can't
+copy them again; end them and make new ones to send.
+
+### The link key
+
+Share links are kept encrypted in the database, so a copy of the database
+alone opens nothing. The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
+`.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
+set. Keep it apart from your database backups. If the key changes, links
+still open, but the Links screen shows **Can't copy** for links made before
+the change. Set the old key back to copy them again.
 
 ## Update
 

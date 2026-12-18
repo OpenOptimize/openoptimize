@@ -34,7 +34,7 @@ from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
-from . import jobs, limits, uploads
+from . import jobs, limits, linktokens, uploads
 from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, Job, ShareLink
 
 api = NinjaAPI(title="OpenOptimize", version="1.1.0", docs_url=None, openapi_url=None)
@@ -230,7 +230,8 @@ class LinkIn(Schema):
 
 class LinkOut(Schema):
     id: UUID
-    token: str
+    # None when the link key changed since the link was made: it still opens, but cannot be shown.
+    token: str | None
     label: str
     can_edit: bool
     can_edit_brief: bool
@@ -947,7 +948,11 @@ def _link(request: HttpRequest, token: str, kind: str) -> ShareLink:
     request never reads the brief or the draft. A token that does not work counts
     against the address instead.
     """
-    link = ShareLink.objects.select_related("workspace").filter(token=token, revoked__isnull=True).first()
+    link = (
+        ShareLink.objects.select_related("workspace")
+        .filter(token_hash=linktokens.hash_token(token), revoked__isnull=True)
+        .first()
+    )
     if link is None:
         limits.miss(request)
         raise HttpError(404, "This link is no longer active")
