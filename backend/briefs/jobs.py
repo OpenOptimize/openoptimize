@@ -173,6 +173,17 @@ def kind_for(brief: Brief) -> str:
     return "find_pages" if brief.choose_pages and not brief.pages else "build_brief"
 
 
+def _still_wanted(rows):
+    """A check the builder runs before each search and paid page read. The brief, or
+    its whole workspace, may have been deleted: then stop, rather than pay for nothing."""
+
+    def check() -> None:
+        if not rows.exists():
+            raise Gone
+
+    return check
+
+
 def find_pages(job: Job) -> None:
     """Run the search and stop, so the person can pick which results the brief reads."""
     mine = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
@@ -183,7 +194,12 @@ def find_pages(job: Job) -> None:
         return  # deleted since it was read
     try:
         found = engine_build.find_pages(
-            brief.keyword, brief.country, brief.language, brief.device, also=brief.also
+            brief.keyword,
+            brief.country,
+            brief.language,
+            brief.device,
+            also=brief.also,
+            still_wanted=_still_wanted(mine),
         )
     except engine_build.BuildError as e:
         mine.update(status=Brief.Status.FAILED, error=str(e)[:500], progress="")
@@ -235,6 +251,7 @@ def build_brief(job: Job) -> None:
             also=brief.also,
             add=brief.terms_added,
             off=brief.terms_off,
+            still_wanted=_still_wanted(Brief.objects.in_workspace(job.workspace).filter(id=brief.id)),
         )
     except engine_build.BuildError as e:
         # The builder's own messages are written for the person reading them.

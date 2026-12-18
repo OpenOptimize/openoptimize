@@ -147,7 +147,7 @@ def test_build_from_urls(monkeypatch):
     by_url = dict(zip(URLS, pages(), strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
     brief = build_mod.build(
@@ -173,7 +173,7 @@ def test_build_from_urls(monkeypatch):
 
 def test_build_needs_three_readable_pages(monkeypatch):
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, None, "none", "HTTP 403")
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, None, "none", "HTTP 403")
     )
     with pytest.raises(build_mod.BuildError, match="at least 3"):
         build_mod.build("anything", urls=URLS)
@@ -296,7 +296,7 @@ def test_build_searches_further_when_one_site_fills_the_results(monkeypatch):
     page = pages()
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: page[len(html) % len(page)])
 
@@ -357,7 +357,7 @@ def _stub_web(monkeypatch):
     page = pages()
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: page[len(html) % len(page)])
 
@@ -426,7 +426,7 @@ def test_also_cover_keywords_become_terms_whatever_the_pages_say(monkeypatch):
     by_url = dict(zip(URLS, pages(), strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
     keyword = "how to make sourdough starter"
@@ -565,7 +565,7 @@ def _build_with(monkeypatch, made, **kw):
     by_url = dict(zip(URLS, made, strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
     return build_mod.build("how to make sourdough starter", urls=URLS, **kw)
@@ -669,7 +669,7 @@ def test_title_and_description_lengths_come_from_the_search_results(monkeypatch)
     made = pages()
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: made[int(html[-1]) % len(made)])
     titles = ["t" * n for n in (40, 50, 55, 58, 62, 70)]
@@ -702,7 +702,7 @@ def _meta_web(monkeypatch):
     made = pages()
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: made[int(html[-1]) % len(made)])
 
@@ -828,7 +828,7 @@ def test_added_terms_are_kept_without_a_search_and_terms_can_be_left_out(monkeyp
     by_url = dict(zip(URLS, pages(), strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
     keyword = "how to make sourdough starter"
@@ -869,7 +869,7 @@ def test_build_keeps_each_read_page_headings_as_evidence(monkeypatch):
     by_url = dict(zip(URLS, made, strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
     brief = build_mod.build(
@@ -1001,7 +1001,7 @@ def test_a_page_read_thinly_is_flagged_in_the_brief(monkeypatch):
     by_url[URLS[2]].visible_words = by_url[URLS[2]].words * 20
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
     brief = build_mod.build("how to make sourdough starter", urls=URLS)
@@ -1044,7 +1044,7 @@ def mixed_installation_pages(monkeypatch):
     ] * 3
     by_url = dict(zip(URLS, pages_from(bodies), strict=True))
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
     return bodies
@@ -1104,7 +1104,7 @@ def test_a_long_keyword_shows_the_evidence_for_it(monkeypatch):
     by_url = dict(zip(urls, made, strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 5)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
     brief = build_mod.build("hot water system installation cost", urls=urls)

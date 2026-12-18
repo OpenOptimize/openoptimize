@@ -14,16 +14,16 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
+from django.db import IntegrityError, connection
 
-from accounts.models import Invite, Membership, Organisation, Workspace
+from accounts.models import Membership, Organisation, Workspace
 from briefs.models import Brief, Draft, Job, ShareLink, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
 from .models import ExportPart, WorkspaceExport
 from .tenancy import tenant_models, user_fields, workspace_field
 
-# Children before parents, so no delete has to load the rows of a large table to
-# cascade from it. Any model not named here is still swept up after these.
+# Children before parents. Any model not named here is still swept up after these.
 ORDER = (
     WebhookDelivery,
     Webhook,
@@ -40,7 +40,8 @@ ORDER = (
 
 def people_touched(workspace: Workspace) -> set[UUID]:
     """Everyone the workspace's rows name: its members, the authors of its rows, and
-    the accounts its invites made, including people since removed from it."""
+    whoever accepted its invites, including people since removed from it. An invite
+    never accepted names nobody: its email may belong to someone in another workspace."""
     found = set(
         Membership.objects.filter(organisation_id=workspace.organisation_id).values_list("user_id", flat=True)
     )
@@ -55,9 +56,40 @@ def people_touched(workspace: Workspace) -> set[UUID]:
                 .values_list(column, flat=True)
                 .distinct()
             )
-    invited = Invite.objects.filter(workspace=workspace).values_list("email", flat=True)
-    found.update(get_user_model().objects.filter(email__in=invited).values_list("id", flat=True))
     return found
+
+
+def lock_people(user_ids: Iterable[UUID]) -> None:
+    """Hold these accounts FOR UPDATE until the delete commits, in id order.
+
+    Whether an account is kept depends on what other workspaces hold. Anything that
+    adds to that (an invite accepted elsewhere, another workspace's delete) takes the
+    same rows first, so it either finishes before `still_needed` looks or waits and then
+    finds the account gone.
+    """
+    list(
+        get_user_model()
+        .objects.select_for_update()
+        .filter(id__in=set(user_ids))
+        .order_by("id")
+        .values_list("id", flat=True)
+    )
+
+
+class Mixed(Exception):
+    """A row in another workspace points at a row in this one."""
+
+
+def _delete_rows(model, workspace: Workspace) -> None:
+    """Delete the model's rows in this workspace and nothing else.
+
+    Django's own delete follows every foreign key, whichever workspace the row on the
+    other end is in. Here only rows that carry this workspace's id go. A row elsewhere
+    still pointing at one of them breaks a foreign key, and the delete stops there.
+    """
+    field = model._meta.get_field(workspace_field(model))
+    with connection.cursor() as cursor:
+        cursor.execute(f'DELETE FROM "{model._meta.db_table}" WHERE "{field.column}" = %s', [workspace.id])
 
 
 def still_needed(user_ids: Iterable[UUID]) -> set[UUID]:
@@ -100,13 +132,19 @@ def delete_workspace(workspace: Workspace) -> None:
     """
     organisation_id = workspace.organisation_id
     people = people_touched(workspace)
+    lock_people(people)
 
-    for model in ORDER:
-        model.objects.filter(workspace=workspace).only("id").delete()
-    for model in tenant_models():
-        field = workspace_field(model)
-        if field is not None:
-            model.objects.filter(**{field: workspace}).delete()
+    rest = [m for m in tenant_models() if m not in ORDER and workspace_field(m) is not None]
+    for model in (*ORDER, *rest):
+        _delete_rows(model, workspace)
+    with connection.cursor() as cursor:
+        # Check the foreign keys now rather than at commit: one left pointing at a
+        # deleted row means another workspace's data, so nothing is deleted.
+        try:
+            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        except IntegrityError as e:
+            raise Mixed(str(e)) from e
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
     Workspace.objects.filter(id=workspace.id).delete()
 
     # Memberships belong to the organisation. Each holds one workspace in this release,

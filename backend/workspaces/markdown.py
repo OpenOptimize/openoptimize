@@ -32,12 +32,45 @@ def _escape_line_start(line: str) -> str:
 
 _EDGES = re.compile(r"^(\s*)([\s\S]*?)(\s*)$")
 
+# A draft can be written through a share link, so its shape is never trusted. These
+# keep the Markdown in proportion to the JSON it comes from: no deeper than the editor
+# ever nests, and no bigger in all than any real draft.
+MAX_DEPTH = 40
+MAX_OUTPUT = 32 * 1024 * 1024
+
+
+class _TooBig(Exception):
+    pass
+
 
 class _Writer:
     def __init__(self, image_src: Callable[[str], str]) -> None:
         self.image_src = image_src
+        self.depth = 0
+        # Characters made so far, counted at every level they pass through. That
+        # overcounts by the nesting depth at most, and stops any one string growing
+        # past the limit before it is made.
+        self.made = 0
+
+    def _enter(self) -> None:
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            raise _TooBig("nested too deep")
+
+    def _spend(self, text: str) -> str:
+        self.made += len(text)
+        if self.made > MAX_OUTPUT:
+            raise _TooBig("too long")
+        return text
 
     def inline(self, nodes: list | None) -> str:
+        self._enter()
+        try:
+            return self._spend(self._inline(nodes))
+        finally:
+            self.depth -= 1
+
+    def _inline(self, nodes: list | None) -> str:
         out = []
         for node in nodes or []:
             if not isinstance(node, dict):
@@ -45,21 +78,29 @@ class _Writer:
             if node.get("type") == "hardBreak":
                 out.append("  \n")
                 continue
-            text = (
-                str(node.get("text") or "")
-                if node.get("type") == "text"
-                else self.inline(node.get("content"))
-            )
             marks = [m for m in node.get("marks") or [] if isinstance(m, dict)]
-            if any(m.get("type") == "code" for m in marks):
-                out.append("`" + text.replace("`", "\\`") + "`")
+            code = any(m.get("type") == "code" for m in marks)
+            if node.get("type") == "text":
+                text = str(node.get("text") or "")
+                raw = text
+                text = _escape_text(text)
+            else:
+                # Already Markdown, escaped where it was made: escaping it again would
+                # double every backslash at each level.
+                text = raw = self.inline(node.get("content"))
+            if code:
+                out.append("`" + raw.replace("`", "\\`") + "`")
                 continue
-            text = _escape_text(text)
             if not text.strip():
                 out.append(text)
                 continue
             lead, core, trail = _EDGES.match(text).groups()  # type: ignore[union-attr]
+            # Each kind of mark once: a node carrying the same mark thousands of times
+            # would otherwise rebuild its text once for each.
+            once = {}
             for mark in marks:
+                once.setdefault(mark.get("type"), mark)
+            for mark in once.values():
                 kind = mark.get("type")
                 href = (mark.get("attrs") or {}).get("href")
                 if kind == "bold":
@@ -77,9 +118,16 @@ class _Writer:
 
     def blocks(self, nodes: list | None, gap: str = "\n\n") -> str:
         parts = [self.block(n) for n in nodes or [] if isinstance(n, dict)]
-        return gap.join(p for p in parts if p != "")
+        return self._spend(gap.join(p for p in parts if p != ""))
 
     def block(self, node: dict) -> str:
+        self._enter()
+        try:
+            return self._spend(self._block(node))
+        finally:
+            self.depth -= 1
+
+    def _block(self, node: dict) -> str:
         kind = node.get("type")
         attrs = node.get("attrs") or {}
         content = node.get("content")
@@ -132,15 +180,23 @@ class _Writer:
                     pieces.append(re.sub(r"\n+", " ", self.block(n)))
             return "<br>".join(p for p in pieces if p.strip()).replace("|", "\\|")
 
-        rows = [[cell_text(c) for c in row.get("content") or []] for row in rows_in]
+        rows = [
+            [cell_text(c) for c in row.get("content") or [] if isinstance(c, dict)]
+            for row in rows_in
+            if isinstance(row, dict)
+        ]
         width = max((len(r) for r in rows), default=0)
         if not width:
             return ""
 
         def line(cells: list[str]) -> str:
-            return "| " + " | ".join(cells[i] if i < len(cells) else "" for i in range(width)) + " |"
+            return "| " + " | ".join(cells) + " |"
 
-        return "\n".join([line(rows[0]), line(["---"] * width), *(line(r) for r in rows[1:])])
+        # Only the header and its rule are padded to the widest row. A Markdown table
+        # fills a short row with empty cells itself, and padding every row could turn
+        # one wide row into a file many times the size of the draft.
+        header = rows[0] + [""] * (width - len(rows[0]))
+        return "\n".join([line(header), line(["---"] * width), *(line(r) for r in rows[1:])])
 
 
 def _number(value, default: int, low: int, high: int) -> int:
@@ -176,7 +232,7 @@ def to_markdown(
         front += "---\n\n"
     try:
         body = writer.blocks(doc.get("content")) if isinstance(doc, dict) else ""
-    except (RecursionError, TypeError, AttributeError, ValueError):
+    except (_TooBig, RecursionError, TypeError, AttributeError, ValueError):
         # A document too deep or too odd to convert still goes out as JSON beside this file.
         body = UNCONVERTED
     return f"{front}{body}\n"

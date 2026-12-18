@@ -296,15 +296,39 @@ async def _firecrawl(url: str, *, deadline: float | None) -> tuple[str, str]:
     return html, final_url
 
 
+@dataclass
+class _Unpaid:
+    """Where a builder's read stands when only Firecrawl is left to try."""
+
+    html: str | None
+    via: str
+    error: str | None
+    final_url: str
+
+
 def fetch(
     url: str,
     usable: Callable[[str, str], bool] = lambda html, _url: bool(html),
     *,
     for_import: bool = False,
+    before_paying: Callable[[], None] | None = None,
 ) -> Fetched:
     """Return the page HTML, cached. `usable` decides whether the direct fetch
-    is good enough or Firecrawl should be tried (for example, too little text)."""
-    return asyncio.run(_fetch(url, usable, for_import=for_import))
+    is good enough or Firecrawl should be tried (for example, too little text).
+
+    `before_paying` runs before a builder's read turns to Firecrawl, outside the event
+    loop so it can use the database. It raises to stop the read: the brief it was for
+    may have been deleted since the build began.
+    """
+    if before_paying is None or for_import:
+        got = asyncio.run(_fetch(url, usable, for_import=for_import))
+    else:
+        got = asyncio.run(_fetch(url, usable, for_import=False, stop_before_paying=True))
+        if isinstance(got, _Unpaid):
+            before_paying()
+            got = asyncio.run(_fetch(url, usable, for_import=False, direct=got))
+    assert isinstance(got, Fetched)
+    return got
 
 
 def _clean(html: str) -> str:
@@ -445,39 +469,52 @@ def _from_builder(url: str, hit: dict) -> Fetched:
     )
 
 
-async def _fetch(url: str, usable: Callable[[str, str], bool], *, for_import: bool) -> Fetched:
+async def _fetch(
+    url: str,
+    usable: Callable[[str, str], bool],
+    *,
+    for_import: bool,
+    stop_before_paying: bool = False,
+    direct: _Unpaid | None = None,
+) -> Fetched | _Unpaid:
     # An import's direct reads, cached and fresh, share one deadline (decision 0034).
     deadline = asyncio.get_running_loop().time() + IMPORT_DIRECT_TIMEOUT
     checked: set[str] = set()
-    if for_import:
-        imported = await _cached_import(url, usable, deadline, checked)
-        if imported is not None:
-            return imported
+    if direct is not None:
+        # The direct read already happened in an earlier call: carry on from its result.
+        html, via, error, final_url = direct.html, direct.via, direct.error, direct.final_url
     else:
-        hit = cache.get("page", cache_key(url))
-        if hit is not None:
-            return _from_builder(url, hit)
-    html, via, error = None, "none", None
-    final_url = url
-    try:
-        if not for_import:
-            await _resolve(url, False)
-        async with asyncio.timeout_at(deadline if for_import else None):
-            html, final_url = await _direct(url, for_import=for_import)
-        via = "direct"
-        if not usable(html, final_url):
-            html, error = None, "Too little readable text"
-    except Blocked as e:
-        if not for_import:
-            async with _holding(url):
-                _keep_page(url, {"html": None, "via": "none", "error": str(e)})
-        return Fetched(url, None, "none", str(e))
-    except TimeoutError:
-        error = "Page took too long to read"
-    except httpx.HTTPError as e:
-        error = str(e) or type(e).__name__
+        if for_import:
+            imported = await _cached_import(url, usable, deadline, checked)
+            if imported is not None:
+                return imported
+        else:
+            hit = cache.get("page", cache_key(url))
+            if hit is not None:
+                return _from_builder(url, hit)
+        html, via, error = None, "none", None
+        final_url = url
+        try:
+            if not for_import:
+                await _resolve(url, False)
+            async with asyncio.timeout_at(deadline if for_import else None):
+                html, final_url = await _direct(url, for_import=for_import)
+            via = "direct"
+            if not usable(html, final_url):
+                html, error = None, "Too little readable text"
+        except Blocked as e:
+            if not for_import:
+                async with _holding(url):
+                    _keep_page(url, {"html": None, "via": "none", "error": str(e)})
+            return Fetched(url, None, "none", str(e))
+        except TimeoutError:
+            error = "Page took too long to read"
+        except httpx.HTTPError as e:
+            error = str(e) or type(e).__name__
     # A page that does not exist will not exist for Firecrawl either.
     gone = error in ("HTTP 404", "HTTP 410")
+    if html is None and not gone and stop_before_paying:
+        return _Unpaid(html, via, error, final_url)
     if html is None and not gone:
         try:
             async with asyncio.timeout(IMPORT_FALLBACK_TIMEOUT if for_import else None) as budget:

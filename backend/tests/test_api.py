@@ -27,15 +27,32 @@ def offline_builder(monkeypatch):
     """Four canned pages stand in for the search and the web."""
     by_url = dict(zip(URLS, pages(), strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
-    monkeypatch.setattr(build_mod, "fetch", lambda url, usable=None: Fetched(url, url, "direct", None))
+    monkeypatch.setattr(build_mod, "fetch", lambda url, usable=None, **_: Fetched(url, url, "direct", None))
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html])
     real = build_mod.build
 
     def fake_build(
-        keyword, country, language, device, progress, weights=None, only=None, also=None, add=None, off=None
+        keyword,
+        country,
+        language,
+        device,
+        progress,
+        weights=None,
+        only=None,
+        also=None,
+        add=None,
+        off=None,
+        still_wanted=lambda: None,
     ):
         return real(
-            keyword, urls=only or URLS, weights=weights, also=also, add=add, off=off, progress=progress
+            keyword,
+            urls=only or URLS,
+            weights=weights,
+            also=also,
+            add=add,
+            off=off,
+            progress=progress,
+            still_wanted=still_wanted,
         )
 
     monkeypatch.setattr(build_mod, "build", fake_build)
@@ -262,7 +279,7 @@ def test_pages_can_be_chosen_between_the_search_and_the_build(owner, offline_bui
         for i, u in enumerate(URLS)
     ]
     found.append({**found[0], "rank": 5, "url": "https://x.example/unresolved", "choosable": False})
-    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also: found)
+    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also, **_: found)
     made = send(
         owner,
         "post",
@@ -301,7 +318,7 @@ def test_pages_can_be_chosen_between_the_search_and_the_build(owner, offline_bui
 
 
 def test_a_search_that_fails_can_be_tried_again(owner, monkeypatch):
-    def no_results(keyword, country, language, device, also):
+    def no_results(keyword, country, language, device, also, **_):
         raise build_mod.BuildError("DataForSEO: no results")
 
     monkeypatch.setattr(build_mod, "find_pages", no_results)

@@ -18,13 +18,17 @@ from accounts.api import _lock_members, _owner
 from accounts.models import Membership, workspace_for
 
 from . import exports
-from .delete import delete_workspace, lock
+from .delete import Mixed, delete_workspace, lock
 from .models import WorkspaceExport
 
 router = Router(auth=django_auth)
 
 GONE = "This export has expired or is not yours. Make a new one."
 STALE = "This page is out of date. Reload it and check which workspace you are deleting."
+MIXED = (
+    "Some of this workspace's data is tied to another workspace, so nothing was deleted. "
+    "Contact whoever runs this install."
+)
 
 
 class ExportOut(Schema):
@@ -70,7 +74,10 @@ def list_exports(request: HttpRequest):
 @router.post("/workspace/exports", response={202: ExportOut})
 def start_export(request: HttpRequest):
     workspace = _owner(request)
-    export = exports.start(workspace, request.user)
+    try:
+        export = exports.start(workspace, request.user)
+    except exports.NotOwner as e:
+        raise HttpError(403, "Only an owner can do that") from e
     if export is None:
         raise HttpError(404, "This workspace has been deleted.")
     return Status(202, export)
@@ -79,10 +86,11 @@ def start_export(request: HttpRequest):
 @router.get("/workspace/exports/{export_id}/download")
 def download_export(request: HttpRequest, export_id: UUID):
     workspace = _owner(request)
-    export = exports.downloadable(workspace, request.user, export_id)
-    if export is None:
+    found = exports.download(workspace, request.user, export_id)
+    if found is None:
         raise HttpError(404, GONE)
-    response = StreamingHttpResponse(exports.stream(export), content_type="application/zip")
+    export, chunks = found
+    response = StreamingHttpResponse(chunks, content_type="application/zip")
     response["Content-Length"] = str(export.size)
     response["Content-Disposition"] = f'attachment; filename="{export.file_name}"'
     response["Cache-Control"] = "no-store"
@@ -98,9 +106,18 @@ def delete(request: HttpRequest, payload: DeleteIn):
         raise HttpError(403, "This account has no workspace")
     if payload.workspace != workspace.id:
         raise HttpError(409, STALE)
+    try:
+        _delete(request, payload, workspace.id)
+    except Mixed as e:
+        raise HttpError(409, MIXED) from e
+    logout(request)
+    return Status(204, None)
+
+
+def _delete(request: HttpRequest, payload: DeleteIn, workspace_id: UUID) -> None:
     with transaction.atomic():
         # The workspace first, then its members: the order every other lock on it takes.
-        workspace = lock(workspace.id)
+        workspace = lock(workspace_id)
         if workspace is None:
             raise HttpError(409, STALE)
         members = _lock_members(workspace)
@@ -110,5 +127,3 @@ def delete(request: HttpRequest, payload: DeleteIn):
         if payload.name.strip() != workspace.name.strip():
             raise HttpError(400, "Type the workspace's name exactly as it is shown to delete it.")
         delete_workspace(workspace)
-    logout(request)
-    return Status(204, None)

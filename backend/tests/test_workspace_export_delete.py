@@ -14,7 +14,7 @@ import pytest
 from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.core.management import call_command
-from django.db import models
+from django.db import models, transaction
 from django.test import Client
 from django.utils import timezone
 
@@ -32,7 +32,7 @@ from briefs.models import Brief, Draft, Job, ShareLink, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from workspaces import exports
 from workspaces.archive import IN_ARCHIVE, LEFT_OUT
-from workspaces.delete import delete_workspace
+from workspaces.delete import delete_workspace, lock
 from workspaces.models import ExportPart, WorkspaceExport
 from workspaces.tenancy import tenant_models, workspace_field
 
@@ -154,11 +154,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
                             "marks": [{"type": "link", "attrs": {"href": f"/s/{link.token}"}}],
                         },
                         {"type": "text", "text": f" or {link.token} on its own"},
+                        # After a line break, which JSON writes as `\\n` right before the key.
+                        {"type": "text", "text": f" and a key on its own line:\n{api_secret}"},
                     ],
                 },
             ],
         }
     )
+    # A token as a title becomes part of a file name inside the archive.
+    Brief.objects.filter(id=brief.id).update(title=link.token.lower())
     webhook = Webhook.objects.create(
         workspace=workspace,
         url=f"https://{tag}.example.com/hook",
@@ -178,6 +182,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     )
     ExportPart.objects.create(workspace=workspace, export=old, number=0, data=b"old part")
     return {
+        "brief": brief,
         "upload": upload,
         "secrets": [
             link.token,
@@ -327,7 +332,10 @@ def test_no_secret_or_token_appears_in_the_archive(owner, two_workspaces, monkey
     assert Session.objects.count() >= 2
     for name, data in files.items():
         for secret in secrets:
-            assert secret.encode() not in data, f"a secret was written to {name}"
+            # As written, and as Markdown escapes it.
+            for form in {secret, secret.replace("_", "\\_")}:
+                assert form.encode() not in data, f"a secret was written to {name}"
+            assert secret.lower() not in name.lower(), f"a secret is in the file name {name}"
         if name.endswith(".json"):
             text = data.decode()
             for key in ('"password"', '"token"', '"token_hash"', '"secret"', '"session'):
@@ -435,6 +443,7 @@ def test_a_job_running_when_its_workspace_is_deleted_finishes_quietly(owner, two
     Job.objects.filter(workspace=a).update(run_after=timezone.now())
     job = jobs.claim()
     assert job is not None and job.workspace_id == a.id
-    delete_workspace(Workspace.objects.get(id=a.id))
+    with transaction.atomic():
+        delete_workspace(lock(a.id))
     jobs.run(job)
     assert not Job.objects.filter(id=job.id).exists()

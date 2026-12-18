@@ -21,15 +21,32 @@ def offline_builder(monkeypatch):
     """Four canned pages stand in for search and web fetches."""
     by_url = dict(zip(URLS, pages(), strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
-    monkeypatch.setattr(build_mod, "fetch", lambda url, usable=None: Fetched(url, url, "direct", None))
+    monkeypatch.setattr(build_mod, "fetch", lambda url, usable=None, **_: Fetched(url, url, "direct", None))
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html])
     real = build_mod.build
 
     def fake_build(
-        keyword, country, language, device, progress, weights=None, only=None, also=None, add=None, off=None
+        keyword,
+        country,
+        language,
+        device,
+        progress,
+        weights=None,
+        only=None,
+        also=None,
+        add=None,
+        off=None,
+        still_wanted=lambda: None,
     ):
         return real(
-            keyword, urls=only or URLS, weights=weights, also=also, add=add, off=off, progress=progress
+            keyword,
+            urls=only or URLS,
+            weights=weights,
+            also=also,
+            add=add,
+            off=off,
+            progress=progress,
+            still_wanted=still_wanted,
         )
 
     monkeypatch.setattr(build_mod, "build", fake_build)

@@ -164,7 +164,9 @@ class WorkspaceSettingsOut(Schema):
 
 def _membership(request: HttpRequest, *, lock: bool = False) -> tuple[Workspace, Membership]:
     workspace = workspace_for(request.user)
-    if workspace is not None:
+    # Locking: the workspace row first, then the membership. A delete takes them in
+    # that order too, so the two can never wait on each other.
+    if workspace is not None and (not lock or hold_workspace(workspace.id)):
         memberships = Membership.objects.select_for_update() if lock else Membership.objects.all()
         membership = memberships.filter(user=request.user, organisation_id=workspace.organisation_id).first()
         if membership is not None:
@@ -181,7 +183,9 @@ def _owner(request: HttpRequest, *, lock: bool = False) -> Workspace:
 
 def _lock_members(workspace: Workspace) -> list[Membership]:
     """Hold every membership of the workspace's organisation until the transaction ends,
-    so two owners demoting each other at once cannot leave nobody in charge."""
+    so two owners demoting each other at once cannot leave nobody in charge. The
+    workspace row is held first, in the order a delete takes them."""
+    hold_workspace(workspace.id)
     return list(
         Membership.objects.select_for_update()
         .filter(organisation_id=workspace.organisation_id)
@@ -568,7 +572,9 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
             raise HttpError(404, GONE)
         # Again, locked: two tabs accepting at once must not both get in.
         invite = _live_invite(token, lock=True)
-        user = User.objects.filter(email=invite.email).first()
+        # Locked too: a delete of another workspace this person was in decides whether
+        # to keep their account while holding it, so it sees this membership or none.
+        user = User.objects.select_for_update().filter(email=invite.email).first()
         if user is not None and user.is_active:
             raise HttpError(
                 409, "This email already has an account. Ask the owner to invite a different email."
@@ -583,8 +589,12 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
             user=user, organisation_id=invite.workspace.organisation_id, role=invite.role
         )
         invite.accepted = timezone.now()
-        invite.save(update_fields=["accepted"])
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        invite.accepted_by = user
+        invite.save(update_fields=["accepted", "accepted_by"])
+        # The session is stored before the workspace is let go. A delete waiting on the
+        # workspace then finds it and ends it, rather than missing one saved after.
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        request.session.save()
     return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}
 
 

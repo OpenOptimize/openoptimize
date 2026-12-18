@@ -177,6 +177,9 @@ class Invite(models.Model):
     created = models.DateTimeField(auto_now_add=True)
     expires = models.DateTimeField()
     accepted = models.DateTimeField(null=True, blank=True)
+    # Who accepted it. Only this ties an account to the invite: an email address alone
+    # could be anyone's, invited or not.
+    accepted_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     revoked = models.DateTimeField(null=True, blank=True)
 
     class Meta:

@@ -75,3 +75,38 @@ it('deletes only once the workspace name is typed', async () => {
     done()
   }
 })
+
+it('will not delete a different workspace that a background check swapped in', async () => {
+  // Workspace A has an export being made, so the page checks back every three seconds.
+  const building: WorkspaceExports = {
+    workspace: 'My workspace',
+    workspace_id: 'ws-a',
+    hours: 24,
+    exports: [{ ...ready.exports[0], id: 'e2', status: 'building', expires: null, finished: null }],
+  }
+  vi.useFakeTimers()
+  const post = vi.spyOn(api, 'post').mockResolvedValue(undefined)
+  const { done } = await render(building)
+  try {
+    const open = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Delete workspace…'))!
+    await act(async () => { open.click() })
+    const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!
+    await act(async () => { type(input, 'My workspace') })
+    const confirm = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Delete workspace for good'))!
+    expect(confirm.disabled).toBe(false)
+
+    // Another tab signs in to workspace B, with the same name. The next check sees B.
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ ...building, workspace_id: 'ws-b' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(get).toHaveBeenCalled()
+
+    expect(document.body.textContent).toContain('This page now shows a different workspace.')
+    expect(confirm.disabled).toBe(true)
+    const form = document.querySelector<HTMLFormElement>('[role="dialog"] form')!
+    await act(async () => { form.requestSubmit() })
+    expect(post).not.toHaveBeenCalled()
+  } finally {
+    done()
+    vi.useRealTimers()
+  }
+})

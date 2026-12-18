@@ -83,14 +83,15 @@ class _JsonList:
 
     def __init__(self, archive: zipfile.ZipFile, path: str, redactor: Redactor) -> None:
         self.path = path
-        self.file = archive.open(path, "w")
+        # Its size is not known in advance, and a workspace's drafts can pass 2 GiB.
+        self.file = archive.open(path, "w", force_zip64=True)
         self.redactor = redactor
         self.first = True
         self.file.write(b"[")
 
     def add(self, row: dict) -> None:
         self.file.write(("\n" if self.first else ",\n").encode())
-        self.file.write(self.redactor.text(_dumps(row)).encode())
+        self.file.write(self.redactor.text(_dumps(self.redactor.deep(row))).encode())
         self.first = False
 
     def close(self) -> None:
@@ -108,18 +109,19 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
     Call it inside one REPEATABLE READ transaction, so every table is read as it
     stood at the same moment (see `exports.run`).
     """
-    root = f"openoptimize-{_slug(workspace.name)}-{now:%Y-%m-%d}"
     counts: dict[str, int] = {}
     # The workspace's share link tokens are never written, and are taken out of any
     # text that quotes them, along with anything else that looks like a credential.
     redactor = Redactor(ShareLink.objects.in_workspace(workspace).values_list("token", flat=True))
+    root = f"openoptimize-{_slug(redactor.text(workspace.name))}-{now:%Y-%m-%d}"
 
     def path(name: str) -> str:
-        return f"{root}/{name}"
+        # File names come from titles people wrote, so they are checked like the files.
+        return redactor.text(f"{root}/{name}")
 
     def clean_doc(doc):
         # Before Markdown escapes the text, so a token is found however it is written.
-        return json.loads(redactor.text(json.dumps(doc))) if doc else doc
+        return redactor.deep(doc) if doc else doc
 
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as archive:
 
@@ -199,7 +201,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         names: dict[str, str] = {}
         briefs = _JsonList(archive, path("briefs.json"), redactor)
         for brief in Brief.objects.in_workspace(workspace).order_by("created").iterator(chunk_size=50):
-            names[str(brief.id)] = f"{_slug(brief.title or brief.keyword)}-{str(brief.id)[:8]}"
+            names[str(brief.id)] = f"{_slug(redactor.text(brief.title or brief.keyword))}-{str(brief.id)[:8]}"
             briefs.add(_row(brief))
             counts["briefs"] = counts.get("briefs", 0) + 1
         briefs.close()

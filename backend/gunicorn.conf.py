@@ -17,3 +17,9 @@ class RedactingLogger(Logger):
 
 logger_class = RedactingLogger
 accesslog = "-"
+
+# Threads, not the default sync worker. A sync worker that spends longer than the
+# timeout on one request is killed, and a large workspace export takes minutes to
+# download on a slow line. A threaded worker reports in while a request is sent.
+worker_class = "gthread"
+threads = 4

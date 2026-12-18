@@ -45,11 +45,19 @@ function ExportRow({ item }: { item: WorkspaceExport }) {
   )
 }
 
-function DeleteDialog({ open, onOpenChange, name, id }: { open: boolean; onOpenChange: (o: boolean) => void; name: string; id: string }) {
+type Target = { id: string; name: string }
+
+// `target` is the workspace the dialog was opened for. The page checks back every few
+// seconds while an export is being made, and a check can come back with a different
+// workspace (signed in to another one in a second tab). The confirmation is then for a
+// workspace no longer on the page, so it stops working rather than send the new id.
+function DeleteDialog({ open, onOpenChange, target, current }: { open: boolean; onOpenChange: (o: boolean) => void; target: Target; current: Target }) {
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const matches = typed.trim() === name.trim()
+  const { name } = target
+  const changed = current.id !== target.id || current.name !== target.name
+  const matches = !changed && typed.trim() === name.trim()
 
   const close = (o: boolean) => {
     if (busy) return
@@ -67,7 +75,7 @@ function DeleteDialog({ open, onOpenChange, name, id }: { open: boolean; onOpenC
     setError('')
     try {
       // The id of the workspace on this page, so a stale tab cannot delete another one.
-      await api.post('/workspace/delete', { workspace: id, name: typed })
+      await api.post('/workspace/delete', { workspace: target.id, name: typed })
       // Everyone in the workspace is signed out, this browser included.
       window.location.assign('/')
     } catch (err) {
@@ -90,6 +98,7 @@ function DeleteDialog({ open, onOpenChange, name, id }: { open: boolean; onOpenC
             <span>Type <strong className="font-semibold">{name}</strong> to confirm</span>
             <Input autoFocus autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={200} className="h-9" />
           </label>
+          {changed && <Notice tone="over">This page now shows a different workspace. Close this, reload the page and check which workspace you are deleting.</Notice>}
           {error && <Notice tone="over">{error}</Notice>}
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" className="btn" disabled={busy} onClick={() => close(false)}>Cancel</button>
@@ -107,7 +116,8 @@ export function WorkspaceData() {
   const { data, error, set, reload } = useLoad(() => api.get<WorkspaceExports>('/workspace/exports'), [])
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState('')
-  const [deleting, setDeleting] = useState(false)
+  // The workspace the delete dialog was opened for, kept while it is open.
+  const [deleting, setDeleting] = useState<Target | null>(null)
   const list = data?.exports ?? []
   const name = data?.workspace ?? ''
   const id = data?.workspace_id ?? ''
@@ -161,12 +171,14 @@ export function WorkspaceData() {
           Deletes everything in <strong className="font-semibold text-foreground">{name}</strong> for good and signs everyone out. People in no other workspace lose their account. This cannot be undone, so export the workspace first if you might want anything back.
         </p>
         <div className="mt-4">
-          <button type="button" className="btn flex items-center gap-1.5 text-(--over-fg)" disabled={!name} onClick={() => setDeleting(true)}>
+          <button type="button" className="btn flex items-center gap-1.5 text-(--over-fg)" disabled={!name || !id} onClick={() => setDeleting({ id, name })}>
             <Trash2 className="size-3.5" /> Delete workspace…
           </button>
         </div>
       </section>
-      <DeleteDialog open={deleting} onOpenChange={setDeleting} name={name} id={id} />
+      {deleting && (
+        <DeleteDialog open onOpenChange={(o) => { if (!o) setDeleting(null) }} target={deleting} current={{ id, name }} />
+      )}
     </>
   )
 }

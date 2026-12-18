@@ -6,7 +6,7 @@ import math
 import re
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -202,13 +202,15 @@ def read_pages(
     progress: Callable[[str], None] = lambda _: None,
     wanted: int = PAGES_WANTED,
     taken: set[str] | None = None,
+    still_wanted: Callable[[], None] = lambda: None,
 ) -> int:
     """Fetch and extract sources in rank order until enough are readable.
 
     Returns how many are readable. Safe to call again after adding sources:
     it carries on from what has already been read. When any source is marked
     as chosen, exactly the chosen ones are read and the usual rules are skipped.
-    `taken` names sites already read for another keyword.
+    `taken` names sites already read for another keyword. `still_wanted` runs before
+    any read that would be paid for, and raises to stop the build.
     """
     picking = any(s.chosen for s in sources)
     seen_domains = {s.domain for s in sources if s.page is not None} | (taken or set())
@@ -233,7 +235,11 @@ def read_pages(
         progress(f"Reading {src.domain}")
         src.fetched = True
         fetches += 1
-        got = fetch(src.url, usable=lambda html, _url, u=src.url: extract(html, u).words >= MIN_WORDS)
+        got = fetch(
+            src.url,
+            usable=lambda html, _url, u=src.url: extract(html, u).words >= MIN_WORDS,
+            before_paying=still_wanted,
+        )
         if got.html is None:
             src.excluded = f"Could not be read ({got.error or 'unknown error'})"
             continue
@@ -273,19 +279,44 @@ def _keywords(keyword: str, also: list[str] | None) -> list[str]:
     return [keyword, *terms.clean_also(also, keyword)]
 
 
-def _search_all(keywords: list[str], country: str, language: str, device: str) -> list[serp.Serp]:
-    """One search per keyword, side by side: each takes a minute or more when it is not cached."""
-    with ThreadPoolExecutor(max_workers=min(SEARCHES_AT_ONCE, len(keywords))) as pool:
-        waiting = [
-            pool.submit(serp.search, k, country, language, device, depth=FIRST_DEPTH) for k in keywords
-        ]
-        found = []
-        for k, job in zip(keywords, waiting, strict=True):
-            try:
-                found.append(job.result())
-            except serp.SerpError as e:
-                raise BuildError(str(e) if k == keywords[0] else f'{e} (searching for "{k}")') from e
-    return found
+def _search_all(
+    keywords: list[str],
+    country: str,
+    language: str,
+    device: str,
+    still_wanted: Callable[[], None] = lambda: None,
+) -> list[serp.Serp]:
+    """One search per keyword, side by side: each takes a minute or more when it is not cached.
+
+    A search starts only once there is room for it and `still_wanted` has passed, so a
+    brief deleted part way through pays for no search not already under way.
+    """
+    at_once = min(SEARCHES_AT_ONCE, len(keywords))
+    found: dict[int, serp.Serp] = {}
+    running: dict[Future[serp.Serp], int] = {}
+    left = iter(range(len(keywords)))
+    with ThreadPoolExecutor(max_workers=at_once) as pool:
+
+        def start_next() -> None:
+            i = next(left, None)
+            if i is None:
+                return
+            still_wanted()
+            running[pool.submit(serp.search, keywords[i], country, language, device, depth=FIRST_DEPTH)] = i
+
+        for _ in range(at_once):
+            start_next()
+        while running:
+            done, _ = wait(running, return_when=FIRST_COMPLETED)
+            for job in done:
+                i = running.pop(job)
+                try:
+                    found[i] = job.result()
+                except serp.SerpError as e:
+                    k = keywords[i]
+                    raise BuildError(str(e) if i == 0 else f'{e} (searching for "{k}")') from e
+                start_next()
+    return [found[i] for i in range(len(keywords))]
 
 
 def _gather(keywords: list[str], found: list[serp.Serp]) -> list[Source]:
@@ -300,7 +331,11 @@ def _gather(keywords: list[str], found: list[serp.Serp]) -> list[Source]:
 
 
 def _read_extra(
-    sources: list[Source], keyword: str, results: list[str], progress: Callable[[str], None]
+    sources: list[Source],
+    keyword: str,
+    results: list[str],
+    progress: Callable[[str], None],
+    still_wanted: Callable[[], None] = lambda: None,
 ) -> None:
     """Read an "also cover" keyword's pages.
 
@@ -313,6 +348,7 @@ def _read_extra(
         progress,
         wanted=max(0, EXTRA_PAGES_WANTED - shared),
         taken={s.domain for s in sources if s.page is not None},
+        still_wanted=still_wanted,
     )
 
 
@@ -322,6 +358,7 @@ def find_pages(
     language: str = "en",
     device: str = "desktop",
     also: list[str] | None = None,
+    still_wanted: Callable[[], None] = lambda: None,
 ) -> list[dict]:
     """The search step on its own: each keyword's results, and which of them a build would read by default."""
     keywords = _keywords(keyword, also)
@@ -329,7 +366,8 @@ def find_pages(
     first_under: dict[str, str] = {}
     suggested: set[str] = set()
     seen: set[str] = set()
-    for k, found in zip(keywords, _search_all(keywords, country, language, device), strict=True):
+    found_all = _search_all(keywords, country, language, device, still_wanted)
+    for k, found in zip(keywords, found_all, strict=True):
         wanted = PAGES_WANTED if k == keywords[0] else EXTRA_PAGES_WANTED
         left = wanted - sum(1 for r in found.results if r.url in suggested)
         for r in found.results:
@@ -395,8 +433,12 @@ def build(
     also: list[str] | None = None,
     add: list[str] | None = None,
     off: list[str] | None = None,
+    still_wanted: Callable[[], None] = lambda: None,
 ) -> dict:
     """Build a brief.
+
+    `still_wanted` runs before each search and each paid page read, and raises to
+    stop the build: the brief may have been deleted since it began.
 
     Terms in `add` are kept as terms without a search of their own. Terms
     named in `off` are chosen as usual, then set aside (see `leave_out`).
@@ -410,10 +452,10 @@ def build(
     questions: list[str] = []
     if urls:
         sources = [Source(i + 1, u, "", _domain(u), keyword=keyword) for i, u in enumerate(urls)]
-        read_pages(sources, progress)
+        read_pages(sources, progress, still_wanted=still_wanted)
     else:
         progress("Searching" if not also else f"Searching for {len(keywords)} keywords")
-        found = _search_all(keywords, country, language, device)
+        found = _search_all(keywords, country, language, device, still_wanted)
         sources = _gather(keywords, found)
         questions = list(dict.fromkeys(q for f in found for q in f.questions))
         if only:
@@ -438,11 +480,12 @@ def build(
                 Source(len(found[0].results) + i + 1, u, "", _domain(u), chosen=True, keyword=keyword)
                 for i, u in enumerate(missing)
             ]
-            read_pages(sources, progress)
+            read_pages(sources, progress, still_wanted=still_wanted)
         else:
             main = [s for s in sources if s.keyword == keyword]
-            if read_pages(main, progress) < DEEPER_BELOW:
+            if read_pages(main, progress, still_wanted=still_wanted) < DEEPER_BELOW:
                 progress("Searching further down the results")
+                still_wanted()
                 try:
                     deeper = serp.search(keyword, country, language, device, depth=DEEPER_DEPTH)
                 except serp.SerpError:
@@ -450,9 +493,11 @@ def build(
                 if deeper is not None:
                     more = _sources(deeper, {s.url for s in sources}, keyword)
                     sources += more
-                    read_pages(main + more, progress)
+                    read_pages(main + more, progress, still_wanted=still_wanted)
             for k, f in zip(also, found[1:], strict=True):
-                _read_extra(sources, k, [r.url for r in f.results if not r.unresolved], progress)
+                _read_extra(
+                    sources, k, [r.url for r in f.results if not r.unresolved], progress, still_wanted
+                )
     used = [s for s in sources if s.page is not None]
     # The main keyword's own pages set the length and structure to aim for.
     main_pages = [i for i, s in enumerate(used) if s.keyword == keyword]
