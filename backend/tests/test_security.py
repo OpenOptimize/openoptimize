@@ -16,7 +16,7 @@ import pytest
 from django.conf import settings
 from django.db import connection
 from django.test import Client
-from django.test.utils import override_settings
+from django.test.utils import CaptureQueriesContext, override_settings
 from django.urls import URLResolver, clear_url_caches, get_resolver, re_path, resolve
 from django.urls import path as url_path
 from django.utils.regex_helper import normalize
@@ -359,14 +359,14 @@ def test_queries_are_never_logged_even_at_debug_level(owner):
     streams = [handler for handler in _handlers(queries) if isinstance(handler, logging.StreamHandler)]
     written = io.StringIO()
     before = [handler.setStream(written) for handler in streams]
-    old_level = django_logger.level
+    old_level, old_cursor = django_logger.level, connection.force_debug_cursor
     django_logger.setLevel(logging.DEBUG)  # as OPENOPTIMIZE_LOG_LEVEL=DEBUG would
     connection.force_debug_cursor = True  # as DJANGO_DEBUG=1 would
     try:
         assert send(owner, "get", "/api/links").status_code == 200
         assert Client().get(f"/api/shared/{token}").status_code == 200
     finally:
-        connection.force_debug_cursor = False
+        connection.force_debug_cursor = old_cursor
         django_logger.setLevel(old_level)
         for handler, stream in zip(streams, before, strict=True):
             handler.setStream(stream)
@@ -374,6 +374,16 @@ def test_queries_are_never_logged_even_at_debug_level(owner):
     assert session not in written.getvalue()
     assert token not in written.getvalue()
     assert "SELECT" not in written.getvalue()
+
+
+def test_the_query_log_test_leaves_query_capture_as_it_found_it(owner):
+    # Run inside a block that records queries, which turns the debug cursor on.
+    with CaptureQueriesContext(connection) as captured:
+        test_queries_are_never_logged_even_at_debug_level(owner)
+        assert connection.force_debug_cursor
+        before = len(captured)
+        User.objects.count()
+        assert len(captured) == before + 1
 
 
 def test_a_page_is_fetched_from_the_address_that_was_checked(monkeypatch):

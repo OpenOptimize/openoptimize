@@ -55,7 +55,13 @@ must stay copyable.
   copying links included. For when a copy may have got out,
   `manage.py end_sessions` ends every session and `manage.py end_links` ends
   every share link in every workspace. A copy also holds the briefs, drafts and
-  webhook signing secrets.
+  webhook signing secrets. An owner's session that was used can also have made
+  access tokens and invites that outlast it, so the install guide lists those to
+  check.
+- Changing the link key does not end links. If the key got out with a copy of
+  the database, `end_links` is the way to stop the links anyone read from it.
+- `end_links` locks each workspace's links in id order, as deleting a brief
+  does, so the two cannot deadlock.
 - An ended link's token is never sent again, so the server never unseals it.
 - Keeping `OPENOPTIMIZE_LINK_KEY` separate lets an install change
   `DJANGO_SECRET_KEY` (which signs everyone out) without losing the ability

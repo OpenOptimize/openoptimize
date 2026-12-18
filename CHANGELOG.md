@@ -41,7 +41,9 @@ A brief keeps the builder version it was built with until you rebuild it.
   may have got out: a backup holds the sessions of everyone signed in. See
   "If a backup gets out" in the install guide.
 - New `manage.py end_links` ends every share link, for when an older backup
-  (which holds links readable) or a session from any backup may have got out.
+  (which holds links readable), a backup together with its link key, or a
+  session from any backup may have got out. The install guide also lists the
+  access tokens, invites and people to check if an owner's session was used.
 - Django's query log stays off at every log level, so session keys and link
   tokens never reach the logs.
 - The Links screen no longer shows a brief from another workspace if a link

@@ -1,10 +1,12 @@
 """Share link tokens are kept sealed and hashed, never readable. See docs/decisions/0042."""
 
+from concurrent.futures import ThreadPoolExecutor
 from io import StringIO
+from time import monotonic, sleep
 
 import pytest
 from django.core.management import call_command
-from django.db import connection
+from django.db import OperationalError, connection, connections, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from django.test.utils import override_settings
@@ -115,6 +117,64 @@ def test_the_server_command_ends_every_share_link(owner):
         assert Client().get(f"/api/shared/{link['token']}").status_code == 404
         assert save(Client(), link["token"], 0).status_code == 404
     assert all(row["revoked"] for row in send(owner, "get", "/api/links").json())
+
+
+def _blocked(pid: int) -> bool:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT cardinality(pg_blocking_pids(%s)) > 0", [pid])
+        return cursor.fetchone()[0]
+
+
+def _own_connection(action):
+    try:
+        return action()
+    finally:
+        connections.close_all()
+
+
+def test_ending_every_link_locks_them_in_id_order(owner):
+    # Deleting a brief locks its links in id order (docs/decisions/0038). If ending them all
+    # took another order, each could hold the link the other waits for, and one would fail.
+    first, second = make_link(owner), make_link(owner)
+    low, high = sorted([first["id"], second["id"]])
+    # Put the lower id after the higher one in the table, so a scan finds the higher id
+    # first: the order an update without ORDER BY would lock them in.
+    with transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("CREATE TEMP TABLE moved AS SELECT * FROM briefs_sharelink WHERE id = %s", [low])
+        cursor.execute("DELETE FROM briefs_sharelink WHERE id = %s", [low])
+        cursor.execute("INSERT INTO briefs_sharelink SELECT * FROM moved")
+        cursor.execute("DROP TABLE moved")
+
+    def end_all() -> int:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_backend_pid()")
+            pid = cursor.fetchone()[0]
+        started.append(pid)
+        call_command("end_links", stdout=StringIO())
+        return pid
+
+    def take_high():
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute("SELECT id FROM briefs_sharelink WHERE id = %s FOR UPDATE NOWAIT", [high])
+
+    started: list[int] = []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        with transaction.atomic():
+            # Hold the lower link, as a delete that has locked it and wants the next would.
+            ShareLink.objects.select_for_update().filter(id=low).get()
+            command = pool.submit(_own_connection, end_all)
+            deadline = monotonic() + 5
+            while not (started and _blocked(started[0])):
+                assert monotonic() < deadline, "The command never waited for the held link"
+                sleep(0.01)
+            # The command waits on the lower link without holding the higher one.
+            try:
+                pool.submit(_own_connection, take_high).result(timeout=5)
+            except OperationalError:
+                pytest.fail("Ending links locked a higher id before a lower one")
+        command.result(timeout=5)
+
+    assert ShareLink.objects.filter(revoked__isnull=True).count() == 0
 
 
 def test_the_links_list_never_shows_a_brief_from_another_workspace(owner):

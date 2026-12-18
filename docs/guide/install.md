@@ -205,9 +205,14 @@ docker compose exec web python manage.py end_sessions
 Everyone signs in again with their password. Then end and remake any webhooks
 on the Automation screen, so receivers stop trusting the old secrets.
 
-End every share link too if the backup was made before share links were
-encrypted, or if someone may have used a session from it, since a session can
-copy links from the Links screen:
+End every share link too if any of these is true:
+
+- the backup was made before share links were encrypted;
+- the link key may have got out with it, such as a copy of `.env` or the data
+  volume beside the database. Changing the key afterwards does not help: anyone
+  who already read the links keeps them;
+- someone may have used a session from it, since a session can copy links
+  from the Links screen.
 
 ```bash
 docker compose exec web python manage.py end_links
@@ -215,6 +220,17 @@ docker compose exec web python manage.py end_links
 
 Links that were ended open nothing. Make new ones on the Links screen and send
 them again.
+
+A session from the backup may have been used before you ended it. If it was an
+owner's, it could have left a way back in that outlasts the session. Check:
+
+- **API and webhooks**: revoke any access token you don't recognise, and any
+  webhook you didn't add.
+- **People**: remove anyone you don't recognise, and cancel any invite you
+  didn't send.
+- Anyone who says their password changed without them doing it: make them a
+  new reset link. An owner can make a reset link for anyone, so a stolen owner
+  session could have taken over another account.
 
 ## Update
 
