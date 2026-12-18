@@ -20,17 +20,24 @@ someone remembering each table.
   building it nor sending it holds the whole file in memory. Asking again
   while one is being made returns the same export, even if two requests
   arrive at once: they queue behind the person's membership row, and the
-  database allows one export in progress per person.
+  database allows one export in progress per person. Once that row is held,
+  the person must still be an owner: one removed or demoted meanwhile gets 403.
 - **An export is one moment.** The archive is read in one `REPEATABLE READ`
   transaction, so an edit made while it is written is either all in or all
   out: a draft's JSON and Markdown always agree, and an image listed is an
-  image included. A download is read the same way, so an archive replaced or
-  expired part way through a download is still sent whole. A part missing
+  image included. A download is read the same way, and the check that it may
+  be downloaded happens inside that same snapshot, so an archive replaced or
+  expired after the check, even before its first byte, is still sent whole.
+  Older archives the new one replaces are deleted after the snapshot ends, so
+  an archive expired meanwhile does not fail the export. A part missing
   from the archive ends the download with an error rather than a short file.
 - **A slow export keeps its job.** The worker holds the job's row locked while
   it writes the archive. The sweep that hands lost jobs to another worker
-  skips locked rows, so a long export is never built twice. Any job attempt
-  that has been handed on cannot mark the job done or failed.
+  skips locked rows, so a long export is never built twice. A job attempt
+  that has been handed on changes nothing, not even the export's status.
+- **Long downloads are not cut off.** The web server runs threaded workers
+  (`gthread`). A sync worker is killed once one request passes its timeout,
+  which a large archive on a slow line would.
 - **A download is for the owner who asked, and expires.** It is served only
   to that person, only while they are still an owner of the workspace, and
   only for `EXPORT_HOURS` (24) after it is ready. Anyone else, including
@@ -72,16 +79,25 @@ someone remembering each table.
   them. People who left the workspace appear only as the ids on rows they
   made.
 - **Credentials pasted into content are taken out.** People paste share
-  links, invite links and keys into drafts and notes. Every JSON row and
-  Markdown file is checked as text before it is written: the token in any
+  links, invite links and keys into drafts and notes. Every stored value is
+  checked string by string before it is turned into JSON or Markdown (either
+  can hide a token: JSON writes a line break as `\n`, Markdown escapes `_`),
+  then every file and every file name in the archive is checked again as
+  text: the token in any
   `/s/`, `/api/shared/`, `/invite/` or `/reset/` address, anything that starts
   like an access token (`oo_`) or webhook secret (`whsec_`), the workspace's
   share link tokens wherever they appear, and the install's own keys are
-  replaced with `redacted`.
-- **Odd documents still export.** Heading levels are kept between 1 and 6,
-  list numbers to a sensible range, and a document too deep or malformed to
-  turn into Markdown gets a one-line note in its Markdown file; its JSON is
-  still in the archive.
+  replaced with `redacted`. Known tokens are matched in any case, as file
+  names are lower-cased.
+- **Odd documents still export, at a sensible size.** A draft can be written
+  through a share link, so its shape is not trusted. Heading levels are kept
+  between 1 and 6 and list numbers to a sensible range. Text is escaped once,
+  however deeply it is nested; a mark repeated on one piece of text is
+  written once; only a table's header is padded to its widest row. A
+  document nested deeper than 40 levels, or whose Markdown would pass 32 MB,
+  or too malformed to convert, gets a one-line note in its Markdown file; its
+  JSON is still in the archive. JSON entries are written as ZIP64, so one
+  past 2 GiB is still written.
 - **Every model is decided.** `workspaces/archive.py` lists each model in
   `IN_ARCHIVE` or `LEFT_OUT`. A test finds every model with a foreign key to
   a workspace or organisation and fails if one is in neither, so a new table
@@ -95,29 +111,42 @@ someone remembering each table.
   delete the other one. The screen says it cannot be undone and suggests
   exporting first.
 - **Delete removes every row in the workspace in one transaction.** It locks
-  the workspace row first, then its memberships. Anything else that works on
-  the workspace (an export, an invite being accepted) holds the same row with
-  a lighter lock, so it either finishes before the delete starts or finds the
-  workspace gone. The delete removes
+  the workspace row first, then its memberships, then the accounts it may
+  delete. Everything else that locks a membership (making a token or webhook,
+  changing people, starting an export) or works on the workspace (an invite
+  being accepted) holds the workspace row first, with a lighter lock, so the
+  two never wait on each other in opposite orders: each either finishes
+  before the delete starts or finds the workspace gone. The delete removes
   briefs, drafts, uploads, share links, invites, reset links, API tokens,
-  webhooks and their log, queued and running jobs, and exports. Tables are
-  emptied children first, so a large table is never loaded to cascade from;
-  any other model with a workspace key is swept up after them. A worker part
-  way through a job of that workspace finds nothing left and stops quietly:
-  a brief build checks its brief is still there before each search or page
-  fetch, so it spends nothing more.
+  webhooks and their log, queued and running jobs, and exports.
+- **Delete touches nothing outside the workspace.** Each table's rows are
+  deleted by their own workspace id, never by following a foreign key, which
+  would reach a row in another workspace that points at one in this one. If
+  any such row exists, the foreign keys are checked before anything is
+  committed, the delete is refused (409) and nothing is deleted.
+- **A build stops paying once its brief is gone.** A worker part way through
+  a job of that workspace finds nothing left and stops quietly. A brief build
+  checks its brief is still there before it starts each search (at most four
+  run at once, and the next starts only after the check) and before a page
+  read turns to the paid fallback.
 - **People.** Memberships belong to the organisation, which holds one
   workspace in this release. When its last workspace goes, the organisation
   and its memberships go. Then every account the workspace named (members,
-  former members who authored its rows, and accounts made from its invites)
-  is deleted, unless another workspace still has it: as a member, or named on
+  former members who authored its rows, and whoever accepted its invites) is
+  deleted, unless another workspace still has it: as a member, or named on
   any of its rows, such as a brief they wrote there or an export they asked
   for. Deleting such an account would reach into the other workspace, so it
   stays. Someone also in another workspace keeps their account and that
-  membership.
+  membership. An invite never accepted names nobody, since its email may be
+  anyone's: invites record who accepted them. The accounts are held locked
+  while this is decided, so an invite accepted elsewhere at that moment, or
+  another workspace's delete, waits and then sees the result; two
+  workspaces deleted at once leave no account behind.
 - **Everyone is signed out.** Every session of every person the workspace
   named is deleted, including people who keep an account elsewhere, and the
-  browser that asked is signed out. On an install with no accounts left, the
+  browser that asked is signed out. Accepting an invite stores its new
+  session before it lets go of the workspace, so a delete that waited for it
+  finds and ends that session too. On an install with no accounts left, the
   next visit shows first-run setup.
 - **Shared cache files stay.** Search results and fetched pages under
   `.cache/` are shared by the install and hold no workspace data. Short-lived
@@ -132,6 +161,10 @@ someone remembering each table.
 - A large workspace makes a large archive in the database for up to a day.
 - A delete waits for an export of the same workspace that is being written,
   and a long download keeps one database transaction open while it is sent.
+- A workspace whose rows were already tied to another workspace's cannot be
+  deleted until someone who runs the install sorts those rows out.
+- The web server's workers each run four threads, and so may hold up to four
+  database connections.
 - A new model holding workspace data fails the tests until it is added to
   the archive or left out with a reason, and delete removes it either way.
 - Delete is final. There is no soft delete or grace period, and a database
