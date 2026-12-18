@@ -3,7 +3,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { Bold, Code, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, MoreHorizontal, Quote, Redo2, RemoveFormatting, Strikethrough, Table, Underline, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type FormEvent, useRef } from 'react'
 import { IMAGE_TYPES, limitText, uploadImages, uploadsOf, type Uploads } from '@/lib/image'
-import { keptAddresses, type ImageAddresses } from '@/lib/image-address'
+import { imageAt, keptAddresses, type ImageAddresses } from '@/lib/image-address'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -280,7 +280,7 @@ function AddImage({ editor }: { editor: TEditor }) {
     e.preventDefault()
     const address = src.trim()
     if (!webAddress(address)) return
-    const image = { type: 'image', attrs: { src: address, alt: alt.trim() } }
+    const image = imageAt(address, alt)
     const { $from } = editor.state.selection
     // From a heading the image goes below it: an empty title would otherwise be replaced.
     back.acted()

@@ -229,12 +229,20 @@ MAX_BRIEFS_IN_FLIGHT = 5
 # the same network as the server. Off unless set, or in development (docs/decisions/0033).
 WEBHOOKS_ALLOW_PRIVATE = _flag("OPENOPTIMIZE_WEBHOOKS_ALLOW_PRIVATE", DEBUG)
 
+_LOG_LEVEL = os.environ.get("OPENOPTIMIZE_LOG_LEVEL", "INFO")
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "filters": {"redact_tokens": {"()": "config.redact.RedactTokens"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "filters": ["redact_tokens"]}},
-    "root": {"handlers": ["console"], "level": os.environ.get("OPENOPTIMIZE_LOG_LEVEL", "INFO")},
-    # Receiver URLs can carry secrets in their paths and query strings.
-    "loggers": {"httpx": {"level": "WARNING"}, "httpcore": {"level": "WARNING"}},
+    "root": {"handlers": ["console"], "level": _LOG_LEVEL},
+    "loggers": {
+        # Receiver URLs can carry secrets in their paths and query strings.
+        "httpx": {"level": "WARNING"},
+        "httpcore": {"level": "WARNING"},
+        # Django's own handlers would print addresses, link tokens included, without the
+        # filter: "Forbidden: <address>" and, in development, each request line.
+        "django": {"handlers": ["console"], "level": _LOG_LEVEL, "propagate": False},
+        "django.server": {"handlers": ["console"], "level": _LOG_LEVEL, "propagate": False},
+    },
 }

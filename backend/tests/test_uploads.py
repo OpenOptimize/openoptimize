@@ -201,6 +201,7 @@ def test_a_share_link_that_can_write_uploads_to_its_brief_only(owner, brief_id):
     assert made.status_code == 201
     upload = Upload.objects.get()
     assert str(upload.brief_id) == brief_id and upload.created_by is None
+    in_draft(made.json()["url"])
     # A writer's copy carries no token: a key made for this link alone.
     outside = made.json()["outside"]
     assert link["token"] not in outside
@@ -226,6 +227,13 @@ def test_deleting_a_brief_removes_its_images(owner, brief_id):
 
 
 # --- who can see an image, and for how long (decision 0041) ------------------------
+
+
+def in_draft(*urls: str) -> None:
+    """Put images in the draft: a link lists only the images its brief shows."""
+    Draft.objects.update(
+        doc={"type": "doc", "content": [{"type": "image", "attrs": {"src": url}} for url in urls]}
+    )
 
 
 def shared_link(owner: Client, brief_id: str, **options) -> str:
@@ -272,6 +280,7 @@ def test_a_wrong_or_missing_key_finds_nothing(owner, brief_id):
 def test_an_image_stops_loading_everywhere_when_its_brief_is_deleted(owner, brief_id):
     token = shared_link(owner, brief_id)
     made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    in_draft(made["url"])
     writers_copy = Client().get(f"/api/shared/{token}").json()["images"][made["id"]]
     assert send(owner, "delete", f"/api/briefs/{brief_id}").status_code == 204
 
@@ -287,6 +296,7 @@ def test_revoking_a_link_ends_its_images_and_no_others(owner, brief_id):
     writer = Client(enforce_csrf_checks=True)
     sent = put(writer, f"/api/shared/{kim}/uploads").json()
     through_kim = f"/api/shared/{kim}/uploads/{sent['id']}"
+    in_draft(sent["url"])
     copied = sent["outside"]
     assert writer.get(through_kim).content == PNG
     assert Client().get(copied).content == PNG
@@ -359,6 +369,7 @@ def test_loading_images_through_a_link_has_its_own_budget(owner, brief_id, setti
     monkeypatch.setattr(limits.timezone, "now", lambda: now)
     token = shared_link(owner, brief_id)
     made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    in_draft(made["url"])
     writer = Client()
     shared = writer.get(f"/api/shared/{token}")
     assert shared.status_code == 200
@@ -377,6 +388,7 @@ def test_a_writers_copy_opens_only_with_its_own_link_and_image(owner, brief_id):
     made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
     other = put(owner, f"/api/briefs/{brief_id}/uploads", image_bytes("GIF")).json()
     token = shared_link(owner, brief_id)
+    in_draft(made["url"], other["url"])
     copied = Client().get(f"/api/shared/{token}").json()["images"][made["id"]]
     _, link_id, key = copied.rsplit("/", 2)
     assert kim.status_code == 200 and token not in copied
@@ -400,6 +412,7 @@ def test_a_writers_copy_opens_only_with_its_own_link_and_image(owner, brief_id):
 def test_an_image_whose_brief_moved_workspace_opens_nowhere(owner, brief_id):
     token = shared_link(owner, brief_id)
     made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    in_draft(made["url"])
     copied = Client().get(f"/api/shared/{token}").json()["images"][made["id"]]
     elsewhere = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
     # Rows that disagree: the brief moved, its image and link did not.
@@ -425,3 +438,124 @@ def test_a_wrong_key_never_reads_the_image(owner, brief_id):
     with CaptureQueriesContext(connection) as seen:
         assert Client().get(made["outside"]).status_code == 200
     assert any(data_column in query["sql"] for query in seen.captured_queries)
+
+
+# --- what a saved draft and a share link carry (second review) --------------------
+
+
+def draft_with(*srcs: str) -> dict:
+    return {
+        "type": "doc",
+        "content": [{"type": "image", "attrs": {"src": src, "alt": "A jar"}} for src in srcs],
+    }
+
+
+def srcs_of(doc: dict) -> list[str]:
+    return [node["attrs"]["src"] for node in doc["content"] if node["type"] == "image"]
+
+
+def test_a_saved_draft_keeps_no_key_or_link_in_an_image(owner, brief_id):
+    token = shared_link(owner, brief_id)
+    view = shared_link(owner, brief_id, can_edit=False)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    writers_copy = Client().get(f"/api/shared/{token}").json()["images"]
+    key = made["outside"].rsplit("/", 1)[1]
+    compact = made["id"].replace("-", "")
+    carried = [
+        f"http://testserver{made['outside']}",
+        made["outside"],
+        f"http://testserver/api/shared/{token}/uploads/{made['id']}",
+        f"/api/uploads/{compact}/{key}",
+        f"http://testserver/api/uploads/{made['id']}",
+        "https://a.example/a.png",
+        f"https://other.example/api/uploads/{made['id']}/elsewhere",
+    ]
+    stored = f"/api/uploads/{made['id']}"
+    expected = [stored] * 5 + carried[5:]
+    # Whoever saves, by whatever way the address got in (an HTML paste, Add image, the API).
+    assert (
+        send(
+            owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": draft_with(*carried), "revision": 0}
+        ).status_code
+        == 200
+    )
+    assert srcs_of(Draft.objects.get().doc) == expected
+    writer = Client()
+    saved = writer.put(
+        f"/api/shared/{token}/draft",
+        data={"doc": draft_with(*carried), "revision": 1},
+        content_type="application/json",
+    )
+    assert saved.status_code == 200
+    assert srcs_of(Draft.objects.get().doc) == expected
+    assert (
+        send(
+            owner, "put", f"/api/briefs/{brief_id}/writer-brief", {"doc": draft_with(*carried), "revision": 0}
+        ).status_code
+        == 200
+    )
+    assert srcs_of(Brief.objects.get().writer_brief) == expected
+    # A view-only reader is never handed another link's token or an image key.
+    seen = Client().get(f"/api/shared/{view}").content.decode()
+    assert token not in seen and key not in seen
+    assert writers_copy == {}
+
+
+def test_a_link_lists_only_the_images_the_draft_or_writers_brief_shows(owner, brief_id):
+    token = shared_link(owner, brief_id, can_edit=False)
+    shown = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    taken_out = put(owner, f"/api/briefs/{brief_id}/uploads", image_bytes("GIF")).json()
+    briefed = put(owner, f"/api/briefs/{brief_id}/uploads", image_bytes("WEBP")).json()
+    listed = lambda: set(Client().get(f"/api/shared/{token}").json()["images"])  # noqa: E731
+    assert listed() == set()
+    send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": draft_with(shown["url"]), "revision": 0})
+    assert listed() == {shown["id"]}
+    send(
+        owner,
+        "put",
+        f"/api/briefs/{brief_id}/writer-brief",
+        {"doc": draft_with(briefed["url"]), "revision": 0},
+    )
+    assert listed() == {shown["id"], briefed["id"]}
+    # A draft saved before this change, holding an absolute address, still counts.
+    Draft.objects.update(doc=draft_with(f"http://testserver{taken_out['url']}"))
+    assert listed() == {taken_out["id"], briefed["id"]}
+    assert taken_out["id"] in listed() and shown["id"] not in listed()
+
+
+def test_an_id_without_hyphens_is_redacted_and_kept_like_any_other(owner, brief_id):
+    from briefs.uploads import kept_doc
+    from config.redact import redact
+
+    token = shared_link(owner, brief_id)
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": draft_with(made["url"]), "revision": 0})
+    compact = made["id"].replace("-", "")
+    key = made["outside"].rsplit("/", 1)[1]
+    link_id, link_key = Client().get(f"/api/shared/{token}").json()["images"][made["id"]].rsplit("/", 2)[1:]
+    for address in (f"/api/uploads/{compact}/{key}", f"/api/uploads/{compact}/{link_id}/{link_key}"):
+        # The API takes the id either way, so the redactor and the draft do too.
+        assert Client().get(address).status_code == 200
+        line = redact(f'"GET {address} HTTP/1.1" 200')
+        assert key not in line and link_key not in line and f"/api/uploads/{compact}/[redacted]" in line
+        assert srcs_of(kept_doc(draft_with(address), "testserver")) == [f"/api/uploads/{made['id']}"]
+
+
+def test_the_development_servers_request_lines_hide_image_keys(settings):
+    import logging
+    from io import StringIO
+
+    image = "f7ddcaf2-efa3-4230-b9d2-da823302570f"
+    key = "Zx9_-aB3cD4eF5gH6iJ7kL8mN9oP0qR1"
+    logger = logging.getLogger("django.server")
+    handlers = [h for h in logger.handlers if isinstance(h, logging.StreamHandler)]
+    # The request line runserver writes goes through the filter, not a handler of its own.
+    assert handlers and not logger.propagate
+    written = StringIO()
+    old = [h.setStream(written) for h in handlers]
+    try:
+        logger.info('"%s" %s %s', f"GET /api/uploads/{image}/{key} HTTP/1.1", "200", "512")
+    finally:
+        for h, stream in zip(handlers, old, strict=True):
+            h.setStream(stream)
+    assert key not in written.getvalue() and f"/api/uploads/{image}/[redacted]" in written.getvalue()

@@ -1,6 +1,6 @@
 # 0041: Image links end with their brief or share link
 
-**Status:** accepted (2026-12-18), revised 2026-12-19 after review. Replaces the "served to anyone who has its
+**Status:** accepted (2026-12-18), revised twice on 2026-12-19 after review. Replaces the "served to anyone who has its
 address" and "stores an upload by its path" parts of
 [decision 0023](0023-images-in-a-draft.md).
 
@@ -50,17 +50,30 @@ draft does not change and survives a change of domain.
   revoking a link ends what its writer copied out, and nothing else. Giving
   writers the member's key address was considered and not chosen: revoking
   the link would not end it, against the per-link rule.
-- **A pasted copy goes back to the stored path.** An image pasted in from this
-  install, with a key, a writer's link key or a share-link address, is saved
-  as `/api/uploads/<id>`. A copy from one brief pasted into another therefore
-  carries no key or token that a later reader of the second brief could use.
-  Images from other sites are kept as they are.
+- **A draft never keeps a key or a token.** An image from this install, with
+  a key, a writer's link key or a share-link address, is saved as
+  `/api/uploads/<id>`, however it got in: an HTML paste, **Add image**, or a
+  direct API save. The editor does this when the image goes in, and the server
+  does it again on every draft and writer's-brief save, for addresses with no
+  host, the request's host, or a host in `DJANGO_ALLOWED_HOSTS`. A copy from
+  one brief pasted into another therefore carries no key or token that a later
+  reader could use. Images from other sites are kept as they are. A full
+  address from this install already in a draft from before this change is read
+  as the same upload, so it loads and exports as one.
+- **An id is read with or without hyphens**, as the API takes it, by the
+  redactor, the server's address handling and the editor alike.
+- **A share link lists only the images its brief shows.** The shared brief's
+  `images` holds a writer's key address for each upload the draft or the
+  writer's brief holds now, not every upload the brief ever had. An image
+  taken out of the draft, or never put in, is not listed. Its bytes still load
+  through the link for anyone who already has its id, as undo needs (0023).
 - **Every read checks the brief's workspace too.** An image whose row and
   brief disagree on the workspace opens nowhere, as a share link whose rows
   disagree opens nothing.
 - **Keys are kept out of logs.** The log redactor that hides share tokens also
-  hides everything after `/api/uploads/<id>/`, in the app's own lines and in
-  the web server's access log.
+  hides everything after `/api/uploads/<id>/`, in the app's own lines, in the
+  web server's access log, and in the request lines of Django's development
+  server, which now go through the same filtered handler.
 - **The page loads an image from where its reader may see it.** The member's
   editor uses the stored path. On a share link the editor loads each upload
   through the link, so revoking the link stops the images too.

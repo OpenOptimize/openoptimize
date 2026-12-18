@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import re
 from collections.abc import Callable
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.conf import settings
@@ -61,6 +62,76 @@ def outside_address(upload_id: UUID, key: str) -> str:
     return f"/api/uploads/{upload_id}/{key}"
 
 
+# An upload's id as the API takes it: with or without hyphens.
+_ID = r"[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{12}"
+# Any address this install gives an upload: the kept one, one with a key, or one through a link.
+_CARRIED = re.compile(rf"^/api/(?:uploads/({_ID})(?:/[^?#]*)?|shared/[^/?#]+/uploads/({_ID}))(?:[?#].*)?$")
+
+
+def _this_install(netloc: str, host: str) -> bool:
+    netloc = netloc.lower()
+    return netloc == host.lower() or (netloc in {h.lower() for h in settings.ALLOWED_HOSTS if h != "*"})
+
+
+def upload_of(src: object, host: str) -> UUID | None:
+    """The upload an image address on this install points to, by any of its addresses, or None."""
+    if not isinstance(src, str):
+        return None
+    try:
+        parts = urlsplit(src)
+    except ValueError:
+        return None
+    elsewhere = parts.scheme not in ("http", "https") or not _this_install(parts.netloc, host)
+    if (parts.scheme or parts.netloc) and elsewhere:
+        return None
+    path = parts.path + (f"?{parts.query}" if parts.query else "")
+    found = _CARRIED.match(path)
+    if not found:
+        return None
+    return UUID(found.group(1) or found.group(2))
+
+
+def kept_doc(doc: object, host: str) -> object:
+    """A draft with every image from this install at the address the draft keeps.
+
+    A copy pasted in, or an address typed into Add image, can carry a key or a share
+    link. Kept in the draft, it would go on working for whoever reads the draft later,
+    a writer on a view-only link included. Images from elsewhere are left as they are.
+    """
+    if isinstance(doc, list):
+        return [kept_doc(item, host) for item in doc]
+    if not isinstance(doc, dict):
+        return doc
+    kept = {key: kept_doc(value, host) if key == "content" else value for key, value in doc.items()}
+    attrs = doc.get("attrs")
+    if doc.get("type") == "image" and isinstance(attrs, dict):
+        upload_id = upload_of(attrs.get("src"), host)
+        if upload_id is not None:
+            kept["attrs"] = {**attrs, "src": address(upload_id)}
+    return kept
+
+
+def used_in(host: str, *docs: object) -> set[UUID]:
+    """The uploads these documents show."""
+    found: set[UUID] = set()
+
+    def walk(node: object) -> None:
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+        elif isinstance(node, dict):
+            attrs = node.get("attrs")
+            if node.get("type") == "image" and isinstance(attrs, dict):
+                upload_id = upload_of(attrs.get("src"), host)
+                if upload_id is not None:
+                    found.add(upload_id)
+            walk(node.get("content"))
+
+    for doc in docs:
+        walk(doc)
+    return found
+
+
 def link_key(key: str, link_id: UUID) -> str:
     """An image's key for one share link. It opens the image only while that link is live.
 
@@ -93,11 +164,15 @@ def outside_addresses(brief: Brief) -> dict[str, str]:
     return {str(upload_id): outside_address(upload_id, key) for upload_id, key in rows}
 
 
-def link_outside_addresses(link: ShareLink) -> dict[str, str]:
-    """Each of the link's brief's images by id, with the address a writer's copy carries."""
+def link_outside_addresses(link: ShareLink, shown: set[UUID]) -> dict[str, str]:
+    """The address a writer's copy carries, for each image the draft or the writer's brief shows.
+
+    Only those: an image uploaded and taken out again, or never put in, is not the
+    writer's to see.
+    """
     rows = (
         Upload.objects.in_workspace(link.workspace)
-        .filter(brief_id=link.brief_id, brief__workspace=link.workspace)
+        .filter(brief_id=link.brief_id, brief__workspace=link.workspace, id__in=shown)
         .values_list("id", "key")
     )
     return {str(upload_id): link_outside_address(upload_id, link.id, key) for upload_id, key in rows}

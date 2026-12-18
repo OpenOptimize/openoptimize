@@ -5,14 +5,23 @@
 // until their link is revoked. A writer's never carries the link's token.
 
 const STORED = /^\/api\/uploads\/([^/?#"\s]+)$/
-const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+// With or without hyphens: the API takes either.
+const UUID = '[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}'
 // Any address this install gives an upload: the kept one, one with a key, or one through a link.
 const CARRIED = new RegExp(`^/api/(?:uploads/(${UUID})(?:/[^?#]*)?|shared/[^/?#]+/uploads/(${UUID}))(?:[?#].*)?$`)
 
-/** The upload an address in the draft points to, or null for any other image. */
-export const uploadIdOf = (src: string): string | null => STORED.exec(src)?.[1] ?? null
-
 const here = () => (typeof window === 'undefined' ? null : window.location.origin)
+
+/**
+ * The upload an address in the draft points to, or null for any other image. A draft saved
+ * before 1.2 can hold a full address from this install: that is the same upload.
+ */
+export const uploadIdOf = (src: string): string | null => STORED.exec(keptAddress(src))?.[1] ?? null
+
+const canonical = (id: string) => {
+  const hex = id.replace(/-/g, '').toLowerCase()
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
 
 /**
  * The address the draft keeps for an image pasted in. A copy from this install carries a
@@ -34,7 +43,7 @@ export function keptAddress(src: string, origin: string | null = here()): string
   }
   const found = CARRIED.exec(path)
   const id = found?.[1] ?? found?.[2]
-  return id ? `/api/uploads/${id.toLowerCase()}` : src
+  return id ? `/api/uploads/${canonical(id)}` : src
 }
 
 export type ImageAddresses = {
@@ -43,6 +52,9 @@ export type ImageAddresses = {
   /** The full address a copy or an export carries. */
   outside: (src: string) => string
 }
+
+/** The image Add image puts in. An address copied from this install goes in as the upload's own, so no key or link is saved. */
+export const imageAt = (src: string, alt: string) => ({ type: 'image', attrs: { src: keptAddress(src.trim()), alt: alt.trim() } })
 
 /** Addresses left as the draft keeps them. */
 export const keptAddresses: ImageAddresses = { shown: (src) => src, outside: (src) => src }
@@ -56,10 +68,13 @@ const trim = (origin: string) => origin.replace(/\/+$/, '')
  */
 export function memberAddresses(origin: string, images: () => Record<string, string>): ImageAddresses {
   return {
-    shown: (src) => src,
+    shown: (src) => {
+      const id = uploadIdOf(src)
+      return id ? `/api/uploads/${id}` : src
+    },
     outside: (src) => {
       const id = uploadIdOf(src)
-      return id ? trim(origin) + (images()[id] ?? src) : src
+      return id ? trim(origin) + (images()[id] ?? `/api/uploads/${id}`) : src
     },
   }
 }
@@ -88,4 +103,8 @@ export const DELETE_IMAGES = 'Its images will stop loading everywhere they were 
 
 /** Every uploaded image in a piece of HTML, at its address outside the app. */
 export const outsideImages = (html: string, outside: ImageAddresses['outside']) =>
-  html.replace(/(<img\b[^>]*?\ssrc=")(\/api\/uploads\/[^"]+)"/g, (_, lead: string, src: string) => `${lead}${outside(src)}"`)
+  html.replace(/(<img\b[^>]*?\ssrc=")([^"]+)"/g, (whole: string, lead: string, src: string) => {
+    const raw = src.replace(/&amp;/g, '&')
+    const out = outside(raw)
+    return out === raw ? whole : `${lead}${out}"`
+  })

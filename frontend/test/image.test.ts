@@ -3,7 +3,7 @@ import { Editor } from '@tiptap/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { draftExtensions } from '../src/lib/draft-schema'
 import { toMarkdown } from '../src/lib/export'
-import { keptAddress, linkAddresses, memberAddresses, outsideImages, type ImageAddresses } from '../src/lib/image-address'
+import { imageAt, keptAddress, linkAddresses, memberAddresses, outsideImages, uploadIdOf, type ImageAddresses } from '../src/lib/image-address'
 import { limitText, uploadImages, type Uploads } from '../src/lib/image'
 
 // Closed after each test: an editor left open can run a timer after the test environment has gone.
@@ -221,5 +221,45 @@ describe('a copy made with the keyboard', () => {
     expect(fromWriter).not.toContain('tok')
     expect(member.getHTML()).toContain(`src="/api/uploads/${ID}"`)
     expect(writer.getHTML()).toContain(`src="/api/uploads/${ID}"`)
+  })
+})
+
+describe('second review', () => {
+  const here = () => window.location.origin
+  const COMPACT = ID.replace(/-/g, '')
+
+  it('Add image saves an address from this install as the upload\'s own, keeping no token or key', () => {
+    for (const typed of [
+      `${here()}/api/shared/tok/uploads/${ID}`,
+      `${here()}/api/uploads/${ID}/k3y`,
+      ` ${here()}/api/uploads/${ID}/${LINK}/l1k `,
+    ]) expect(imageAt(typed, ' A jar ')).toEqual({ type: 'image', attrs: { src: `/api/uploads/${ID}`, alt: 'A jar' } })
+    expect(imageAt('https://a.example/a.png', '').attrs.src).toBe('https://a.example/a.png')
+  })
+
+  it('reads an id without hyphens as the same upload', () => {
+    expect(keptAddress(`${here()}/api/uploads/${COMPACT}/k3y`)).toBe(`/api/uploads/${ID}`)
+    expect(keptAddress(`/api/uploads/${COMPACT.toUpperCase()}/${LINK}/l1k`)).toBe(`/api/uploads/${ID}`)
+    expect(keptAddress(`/api/shared/tok/uploads/${COMPACT}`)).toBe(`/api/uploads/${ID}`)
+    const editor = draft('<p>Start</p>')
+    editor.view.pasteHTML(`<img src="${here()}/api/uploads/${COMPACT}/k3y">`, new Event('paste') as ClipboardEvent)
+    expect(images(editor).map((a) => a?.src)).toEqual([`/api/uploads/${ID}`])
+  })
+
+  it('treats a full address from this install, saved before the upgrade, as the upload', () => {
+    const legacy = `${here()}/api/uploads/${ID}`
+    expect(uploadIdOf(legacy)).toBe(ID)
+    const writer = linkAddresses('https://oo.example', 'tok', () => ({ [ID]: `/api/uploads/${ID}/${LINK}/l1k` }))
+    const member = memberAddresses('https://oo.example', () => ({ [ID]: `/api/uploads/${ID}/k3y` }))
+    // Shown through the link for a writer, and carried at the address that works outside.
+    expect(writer.shown(legacy)).toBe(`/api/shared/tok/uploads/${ID}`)
+    expect(writer.outside(legacy)).toBe(`https://oo.example/api/uploads/${ID}/${LINK}/l1k`)
+    expect(member.shown(legacy)).toBe(`/api/uploads/${ID}`)
+    expect(outsideImages(`<img src="${legacy}" alt="a"><img src="https://a.example/a.png?x=1&amp;y=2">`, member.outside)).toBe(
+      `<img src="https://oo.example/api/uploads/${ID}/k3y" alt="a"><img src="https://a.example/a.png?x=1&amp;y=2">`,
+    )
+    expect(toMarkdown(image({ src: legacy, alt: 'A jar' }), writer.outside)).toBe(`![A jar](https://oo.example/api/uploads/${ID}/${LINK}/l1k)\n`)
+    // An upload the writer's link does not list keeps the in-app address, never a token.
+    expect(writer.outside(`${here()}/api/uploads/${LINK}`)).toBe(`${here()}/api/uploads/${LINK}`)
   })
 })

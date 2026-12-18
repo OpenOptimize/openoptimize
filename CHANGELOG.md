@@ -22,9 +22,10 @@ A brief keeps the builder version it was built with until you rebuild it.
   that works without signing in until the brief is deleted, so pasting into a
   publishing tool still works. A writer's copies carry an address made for
   their link, which stops when the link is ended and never contains the link
-  itself. Copying with the keyboard now does the same as **Copy draft**, and
-  pasting a copy back into a draft keeps no key in it. Image keys are kept out
-  of the logs. Images are no longer kept by shared caches:
+  itself. Copying with the keyboard now does the same as **Copy draft**. A
+  draft never keeps an image key or a link, however the image was added. A
+  share link lists only the images the draft and writer's brief show. Image
+  keys are kept out of the logs, including the development server's. Images are no longer kept by shared caches:
   they're sent as `private, max-age=300`. Deleting a brief now warns that
   published pages still linking to its images will break. See decision 0041.
 - Images loaded through a share link have their own request budget,

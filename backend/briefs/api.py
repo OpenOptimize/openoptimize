@@ -397,12 +397,13 @@ def _check_doc(doc: dict, what: str) -> None:
         raise HttpError(413, f"The {what} is too long to save")
 
 
-def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> dict:
+def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None, *, host: str = "") -> dict:
     """Store the draft and score it here, with the same scorer the browser runs.
 
     A save through a share link holds the link for the whole write (see `_lock`).
     """
     _check_doc(payload.doc, "draft")
+    payload.doc = uploads.kept_doc(payload.doc, host)
     with transaction.atomic():
         # The brief as it is now, locked before the draft (the order a rebuild takes), so the
         # score is never made against a brief a rebuild has since replaced.
@@ -443,12 +444,15 @@ def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -
         }
 
 
-def _save_writer_brief(brief: Brief, payload: DraftIn, link: ShareLink | None = None) -> dict:
+def _save_writer_brief(
+    brief: Brief, payload: DraftIn, link: ShareLink | None = None, *, host: str = ""
+) -> dict:
     """Store the writer's brief. It is instructions, not content: it is never scored.
 
     A save through a share link holds the link for the whole write (see `_lock`).
     """
     _check_doc(payload.doc, "writer's brief")
+    payload.doc = uploads.kept_doc(payload.doc, host)
     with transaction.atomic():
         locked = _lock(brief, link)
         if payload.revision != locked.writer_brief_revision:
@@ -799,7 +803,7 @@ def _queue_selected_pages(brief: Brief, selected_urls: list[str]) -> None:
 
 @private.put("/briefs/{brief_id}/draft", response=SavedOut)
 def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
-    return _save_draft(_brief(request, brief_id), payload)
+    return _save_draft(_brief(request, brief_id), payload, host=request.get_host())
 
 
 IMPORT_FAILED = "We couldn’t import that page. Try again."
@@ -848,7 +852,7 @@ def import_status(request: HttpRequest, brief_id: UUID, job_id: UUID):
 
 @private.put("/briefs/{brief_id}/writer-brief", response=WriterBriefSaved)
 def save_writer_brief(request: HttpRequest, brief_id: UUID, payload: DraftIn):
-    return _save_writer_brief(_brief(request, brief_id), payload)
+    return _save_writer_brief(_brief(request, brief_id), payload, host=request.get_host())
 
 
 # --- images -----------------------------------------------------------------
@@ -1011,7 +1015,9 @@ def get_shared(request: HttpRequest, token: str):
         "writer_brief": _writer_brief(brief),
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         # What a writer's copy carries: never the link's token, and only while the link is live.
-        "images": uploads.link_outside_addresses(link),
+        "images": uploads.link_outside_addresses(
+            link, uploads.used_in(request.get_host(), brief.draft.doc, brief.writer_brief)
+        ),
     }
 
 
@@ -1020,7 +1026,7 @@ def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
     link = _link(request, token, "save")
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
-    return _save_draft(_linked_brief(link), payload, link)
+    return _save_draft(_linked_brief(link), payload, link, host=request.get_host())
 
 
 @shared.put("/{token}/writer-brief", response=WriterBriefSaved)
@@ -1028,7 +1034,7 @@ def save_shared_writer_brief(request: HttpRequest, token: str, payload: DraftIn)
     link = _link(request, token, "save")
     if not (link.can_edit and link.can_edit_brief):
         raise HttpError(403, "This link cannot change the writer's brief")
-    return _save_writer_brief(_linked_brief(link), payload, link)
+    return _save_writer_brief(_linked_brief(link), payload, link, host=request.get_host())
 
 
 @shared.post("/{token}/uploads", response={201: UploadOut})
