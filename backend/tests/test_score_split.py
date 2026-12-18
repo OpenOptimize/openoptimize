@@ -2,16 +2,18 @@
 
 import threading
 import time
+from datetime import timedelta
 
 import pytest
 from django.core.management import call_command
 from django.db import OperationalError, connection, transaction
 from django.test import Client
+from ninja.errors import HttpError
 
 from accounts.models import Membership, Organisation, User, Workspace
 from briefs import api as briefs_api
 from briefs import jobs, sample, signals
-from briefs.models import Brief, Draft
+from briefs.models import Brief, Draft, Job
 from engine import build as build_mod
 from engine import scorer
 from engine.fetch import Fetched
@@ -551,3 +553,129 @@ def test_the_list_says_whether_the_draft_was_ever_saved(owner, offline_builder):
     meta = {"doc": empty, "revision": 0, "seo_title": "A title", "description": "A description"}
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", meta).status_code == 200
     assert listed()["started"] is True and listed()["words"] == 0
+
+
+def test_a_link_made_while_a_brief_is_deleted_cannot_deadlock_the_delete(owner, offline_builder, monkeypatch):
+    brief_id = _make_ready_brief(owner)
+    answers: dict[str, object] = {}
+    deleting, delete_go = threading.Event(), threading.Event()
+    saving, save_go = threading.Event(), threading.Event()
+    deleter = _in_a_thread(answers, "delete", lambda: send(owner, "delete", f"/api/briefs/{brief_id}"))
+    manager = type(Brief.objects)
+    real_in_workspace = manager.in_workspace
+    brief_reads = []
+
+    def in_workspace(self, workspace):
+        if self.model is Brief and threading.current_thread() is deleter:
+            brief_reads.append(1)
+            if len(brief_reads) == 2:
+                # The delete has looked the brief up and is about to lock it.
+                deleting.set()
+                delete_go.wait(30)
+        return real_in_workspace(self, workspace)
+
+    monkeypatch.setattr(manager, "in_workspace", in_workspace)
+    deleter.start()
+    assert deleting.wait(30)
+
+    # A new link is made, and a save through it starts, while the delete is under way.
+    link = send(owner, "post", f"/api/briefs/{brief_id}/links", {"label": "For Kim"}).json()
+    real_hold = briefs_api._hold
+
+    def hold(held_link):
+        real_hold(held_link)
+        saving.set()
+        save_go.wait(30)
+
+    monkeypatch.setattr(briefs_api, "_hold", hold)
+    writer = Client(enforce_csrf_checks=True)
+    saver = _in_a_thread(
+        answers,
+        "save",
+        lambda: send(writer, "put", f"/api/shared/{link['token']}/draft", {"doc": SHORT_DOC, "revision": 0}),
+    )
+    saver.start()
+    assert saving.wait(30)
+
+    delete_go.set()
+    assert _blocked_or_done(deleter) == "blocked"
+    save_go.set()
+    saver.join(timeout=30)
+    deleter.join(timeout=30)
+
+    for key in ("save", "delete"):
+        assert not isinstance(answers[key], Exception), f"the {key} failed: {answers[key]}"
+    assert answers["save"].status_code == 200, answers["save"].content
+    assert answers["delete"].status_code == 204
+    assert not Brief.objects.filter(id=brief_id).exists()
+
+
+def test_a_stalled_worker_publishes_nothing_once_its_job_was_run_again(owner, offline_builder, monkeypatch):
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"})
+    brief_id = made.json()["id"]
+    job = jobs.claim()
+    building, go = threading.Event(), threading.Event()
+    real_build = build_mod.build
+    answers: dict[str, object] = {}
+
+    def build(*args, **kwargs):
+        if threading.current_thread() is stalled:
+            building.set()
+            go.wait(60)
+        return real_build(*args, **kwargs)
+
+    monkeypatch.setattr(build_mod, "build", build)
+    stalled = _in_a_thread(answers, "run", lambda: jobs.run(job))
+    stalled.start()
+    assert building.wait(30)
+
+    # The worker looks lost, so its job is put back and run again at the new split.
+    Job.objects.filter(id=job.id).update(locked=job.locked - timedelta(days=1))
+    assert jobs.requeue_stale() == 1
+    assert send(owner, "put", "/api/settings", {"score_split": COVERAGE_ONLY}).status_code == 200
+    call_command("runworker", "--once")
+    saved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": SHORT_DOC, "revision": 0})
+    assert saved.status_code == 200, saved.content
+
+    go.set()
+    stalled.join(timeout=60)
+    assert not isinstance(answers.get("run"), Exception), answers.get("run")
+
+    brief = Brief.objects.get(id=brief_id)
+    assert brief.data["weights"] == {"coverage": 1.0, "usage": 0.0, "structure": 0.0}
+    draft = Draft.objects.get(brief_id=brief_id)
+    expected = scorer.score_doc(brief.data, SHORT_DOC, draft.seo_title, draft.description)
+    assert draft.score == expected["score"]
+    finished = Job.objects.get(id=job.id)
+    assert (finished.status, finished.attempts) == (Job.Status.DONE, 2)
+
+
+def test_a_save_the_scorer_cannot_score_keeps_no_score_from_the_last_revision(
+    owner, offline_builder, monkeypatch
+):
+    brief_id = _make_ready_brief(owner)
+    first = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0})
+    assert first.status_code == 200 and first.json()["score"] is not None
+
+    def times_out(*args, **kwargs):
+        raise scorer.ScorerError("timed out")
+
+    monkeypatch.setattr(scorer, "score_doc", times_out)
+    saved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": SHORT_DOC, "revision": 1})
+    assert saved.status_code == 200, saved.content
+    assert (saved.json()["score"], saved.json()["words"]) == (None, 0)
+    draft = Draft.objects.get(brief_id=brief_id)
+    assert (draft.revision, draft.score, draft.words, draft.doc) == (2, None, 0, SHORT_DOC)
+    listed = next(b for b in owner.get("/api/briefs").json()["items"] if b["id"] == brief_id)
+    assert listed["score"] is None and listed["started"] is True
+
+
+@pytest.mark.parametrize("save", [briefs_api._save_draft, briefs_api._save_writer_brief])
+def test_a_save_that_loses_to_a_delete_answers_not_found(owner, offline_builder, save):
+    brief_id = _make_ready_brief(owner)
+    # The save looked the brief up; the delete then finished first.
+    stale = Brief.objects.select_related("workspace").get(id=brief_id)
+    assert send(owner, "delete", f"/api/briefs/{brief_id}").status_code == 204
+    with pytest.raises(HttpError) as refused:
+        save(stale, briefs_api.DraftIn(doc=DOC, revision=0))
+    assert refused.value.status_code == 404

@@ -81,10 +81,21 @@ def run(job: Job) -> None:
         log.exception("Job %s (%s) failed", job.id, job.kind)
         _fail(job, f"{type(e).__name__}")
         return
-    job.status = Job.Status.DONE
-    job.finished = timezone.now()
-    job.save(update_fields=["status", "finished"])
-    _settled(job)
+    # Only the attempt that still owns the job marks it done; a superseded one changes nothing.
+    if _owned(job).update(status=Job.Status.DONE, finished=timezone.now()):
+        job.status = Job.Status.DONE
+        _settled(job)
+
+
+def _owned(job: Job):
+    """The job's row, if this attempt still owns it.
+
+    A worker that stalled past STALE_AFTER has its job put back and run again. Its attempt
+    number then no longer matches, so whatever it finishes later is dropped.
+    """
+    return Job.objects.in_workspace(job.workspace).filter(
+        id=job.id, status=Job.Status.RUNNING, attempts=job.attempts
+    )
 
 
 def run_next() -> bool:
@@ -97,6 +108,9 @@ def run_next() -> bool:
 
 @transaction.atomic
 def _fail(job: Job, message: str) -> None:
+    # The job before the brief, as in publication and stale recovery.
+    if not _owned(job).select_for_update().exists():
+        return
     job.status = Job.Status.FAILED
     job.error = message[:500]
     job.finished = timezone.now()
@@ -207,10 +221,10 @@ def build_brief(job: Job) -> None:
         return  # deleted while it waited
 
     def progress(message: str) -> None:
-        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(progress=message[:200])
         # A brief with many keywords can take longer than STALE_AFTER. Each step
         # shows the job is alive, so it is not handed to a second worker.
-        Job.objects.in_workspace(job.workspace).filter(id=job.id).update(locked=timezone.now())
+        if _owned(job).update(locked=timezone.now()):
+            Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(progress=message[:200])
 
     Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
         status=Brief.Status.BUILDING, progress="Starting", error=""
@@ -229,13 +243,21 @@ def build_brief(job: Job) -> None:
             off=brief.terms_off,
         )
     except engine_build.BuildError as e:
-        # The builder's own messages are written for the person reading them.
-        _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
+        with transaction.atomic():
+            if _owned(job).select_for_update().exists():
+                # The builder's own messages are written for the person reading them.
+                _keep_or_fail(Brief.objects.in_workspace(job.workspace).filter(id=brief.id), job, str(e))
         return
     # One transaction, so nobody reads the new brief beside the old brief's score.
     with transaction.atomic():
-        # Brief first, then draft (in `rescore`): the same order as a draft save.
-        Brief.objects.in_workspace(job.workspace).select_for_update().filter(id=brief.id).first()
+        # The job, then the brief, then the draft (in `rescore`): the order stale recovery and
+        # a draft save take. A superseded attempt publishes nothing: the attempt that replaced
+        # it was built from the workspace as it is now.
+        if not _owned(job).select_for_update().exists():
+            return
+        current = Brief.objects.in_workspace(job.workspace).select_for_update().filter(id=brief.id).first()
+        if current is None:
+            return  # deleted while it was built
         Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
             status=Brief.Status.READY,
             data=data,
@@ -243,7 +265,8 @@ def build_brief(job: Job) -> None:
             progress="",
             updated=timezone.now(),
         )
-        if brief.data:
+        # The brief as it was under the lock, not as this worker first read it.
+        if current.data:
             rescore(brief)
 
 
