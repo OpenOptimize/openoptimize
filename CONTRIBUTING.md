@@ -80,7 +80,7 @@ Then, each in its own terminal:
 ```bash
 source scripts/env.sh
 (cd backend && uv run python manage.py runserver 8000)   # the API
-(cd backend && uv run python manage.py runworker)        # builds briefs
+(cd backend && uv run python manage.py runworker)        # builds briefs, imports pages
 npm run dev --workspace @openoptimize/frontend           # the app, on :5173
 ```
 
