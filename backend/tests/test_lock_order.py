@@ -1329,14 +1329,14 @@ def test_a_new_brief_is_answered_inside_its_transaction(
     answered: list[bool] = []
 
     def inside(real):
-        def answer(brief):
+        def answer(brief, *args):
             # Built by the transaction that made the brief, before it commits. A read after the
             # commit can come back empty (a new brief has no links), so the late-read check alone
             # would not see it.
             answered.append(
                 connection.in_atomic_block and ("briefs_brief", brief.id) in row_locks.current().owned
             )
-            return real(brief)
+            return real(brief, *args)
 
         return answer
 
