@@ -90,6 +90,12 @@ is the same one the editor shows, with each term's count and target range and
 the list of next steps. Scoring through the API does not change the draft
 saved in OpenOptimize.
 
+Reading a brief also gives `facts`: the sentences that at least two AI
+answers said for its keyword, each with the engines that said it (`sources`),
+how many answers (`answers`), and whether the writer ticked it as covered in
+the draft (`ticked`). The ticks are the writer's own checklist, the same ones
+the editor shows. They are not part of the score.
+
 The full description of every request and answer is in
 [`openapi.json`](https://github.com/OpenOptimize/openoptimize/blob/main/docs/api/openapi.json),
 and your install serves it at `/api/v1/openapi.json`. Errors come back as

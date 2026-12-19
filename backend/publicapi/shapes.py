@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from briefs import groups
+from briefs import facts, groups
 from briefs.models import Brief
 
 
@@ -39,6 +39,7 @@ def _term(term: dict) -> dict:
 
 def full(brief: Brief) -> dict:
     data = brief.data or {}
+    draft = getattr(brief, "draft", None)
     return {
         **summary(brief),
         "also": brief.also,
@@ -48,5 +49,7 @@ def full(brief: Brief) -> dict:
         "terms": [_term(t) for t in data.get("terms", [])],
         "questions": data.get("questions", []),
         "words_guide": data.get("words"),
+        # The facts AI answers repeat, and which the writer ticked on the draft. A checklist, not a score.
+        "facts": facts.facts_out(brief.data, [] if draft is None else draft.facts_ticked),
         "data": brief.data,
     }

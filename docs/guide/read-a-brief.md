@@ -1,6 +1,6 @@
 ---
 title: Read a brief
-description: The score, the terms and their ranges, structure checks, the pages panel and the outline.
+description: The score, the terms and their ranges, structure checks, what AI answers say, the pages panel and the outline.
 ---
 
 Open a brief and the editor shows your draft on the left and the brief on the
@@ -65,6 +65,27 @@ Structure checks sit in the score's working. They look at the title, the
 opening, subheadings, paragraphs and images, and each says its target and
 where your draft stands, such as "Paragraphs: 18 to 41 (this draft has 12)".
 A check passes or fails. Word count is shown but never scored.
+
+## What AI answers say
+
+When a brief is built, OpenOptimize asks ChatGPT, Perplexity, Gemini and
+Claude the keyword, and reads Google's AI Overview and AI Mode. **What AI
+answers say** lists the sentences that at least two of those answers said.
+Each shows which engines said it and how many answers.
+
+Tick a fact once your draft covers it. You decide: OpenOptimize does not check
+the draft against the list. The row shows how many you have ticked, such as
+"4 of 6 ticked". This is your own checklist. It is not a score and never
+changes the score.
+
+Ticks are saved with the draft. They stay after a reload, are copied when you
+duplicate the brief, and are in a workspace export. A writer with a share link
+that can edit the draft can tick facts too. A view-only link shows the ticks
+but cannot change them.
+
+A brief built before AI answers were collected has no facts. Rebuild it from
+**Pages**, or add a term, to get them. If no two answers said the same thing,
+the list says so.
 
 ## Pages
 

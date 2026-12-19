@@ -153,6 +153,9 @@ class Draft(WorkspaceOwned):
     score = models.PositiveSmallIntegerField(null=True, blank=True)
     words = models.PositiveIntegerField(default=0)
     scorer = models.CharField(max_length=16, blank=True)
+    # The brief's AI answer facts the writer says the draft covers, by their text (decision 0049).
+    # The writer's own checklist: never matched, never scored.
+    facts_ticked = models.JSONField(default=list, blank=True)
     updated = models.DateTimeField(auto_now=True)
 
 

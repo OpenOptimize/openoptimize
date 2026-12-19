@@ -44,6 +44,7 @@ OPEN = {
     ("GET", "/api/uploads/{upload_id}/{link_id}/{key}"),  # a key made for one live link (0041)
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
     ("PUT", "/api/shared/{token}/draft"),
+    ("PUT", "/api/shared/{token}/draft/facts"),
     ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
     ("GET", "/api/shared/{token}/uploads/{upload_id}"),
@@ -114,6 +115,8 @@ BODIES = {
     ("PUT", "/api/briefs/{brief_id}/terms"): {"off": [], "added": []},
     ("POST", "/api/briefs/{brief_id}/pages"): {"urls": []},
     ("PUT", "/api/briefs/{brief_id}/draft"): {"doc": DOC, "revision": 0},
+    ("PUT", "/api/briefs/{brief_id}/draft/facts"): {"fact": "a fact", "ticked": True},
+    ("PUT", "/api/shared/{token}/draft/facts"): {"fact": "a fact", "ticked": True},
     ("POST", "/api/briefs/{brief_id}/draft/import"): {"url": "https://outside.example/"},
     ("PUT", "/api/briefs/{brief_id}/writer-brief"): {"doc": DOC, "revision": 0},
     ("POST", "/api/briefs/{brief_id}/links"): {},

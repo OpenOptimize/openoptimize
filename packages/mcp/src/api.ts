@@ -37,6 +37,9 @@ export type TermOut = {
   max: number
 }
 
+// A fact at least two AI answers repeat, and whether the writer ticked it as covered. Not scored.
+export type FactOut = { id: string; text: string; sources: string[]; answers: number; ticked: boolean }
+
 export type Brief = BriefSummary & {
   also: string[]
   pages: string[]
@@ -44,6 +47,7 @@ export type Brief = BriefSummary & {
   terms: TermOut[]
   questions: string[]
   words_guide: { min: number; max: number; median: number } | null
+  facts?: FactOut[]
   data: Record<string, unknown> | null
 }
 

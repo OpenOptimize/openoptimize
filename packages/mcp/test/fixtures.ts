@@ -31,6 +31,10 @@ export const brief: Brief = {
   ],
   questions: ['How often should I groom my dog?'],
   words_guide: { min: 1200, max: 1800, median: 1500 },
+  facts: [
+    { id: 'fact-1', text: 'Brush your dog before bathing.', sources: ['chat_gpt', 'ai_overview'], answers: 3, ticked: true },
+    { id: 'fact-2', text: 'Use a dog shampoo, not a human one.', sources: ['perplexity', 'claude'], answers: 2, ticked: false },
+  ],
   data: { huge: 'raw brief that should not be sent to the agent' },
 }
 

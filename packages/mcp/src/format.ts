@@ -10,6 +10,17 @@ const market = (b: BriefSummary) => `${b.country}/${b.language}/${b.device}`
 
 const range = (min: number, max: number) => (min === max ? `${min}` : `${min}–${max}`)
 
+// The answers' sources as people know them. One the list does not know is shown as it came.
+const ENGINES: Record<string, string> = {
+  chat_gpt: 'ChatGPT',
+  perplexity: 'Perplexity',
+  gemini: 'Gemini',
+  claude: 'Claude',
+  ai_overview: 'AI Overview',
+  ai_mode: 'AI Mode',
+}
+const engine = (id: string) => ENGINES[id] ?? id
+
 const percent = (part: number) => `${Math.round(part * 100)}%`
 
 const isCustom = (w: Weights | null | undefined): w is Weights =>
@@ -49,6 +60,8 @@ export type BriefDigest = {
   words_guide: Brief['words_guide']
   terms: { id: string; term: string; tier: string; weight: number; min: number; max: number }[]
   questions: string[]
+  // What AI answers repeat for the keyword, and the writer's own ticks. A checklist: never part of the score.
+  facts: { text: string; engines: string[]; answers: number; ticked: boolean }[]
 }
 
 export function digestBrief(b: Brief): BriefDigest {
@@ -70,6 +83,7 @@ export function digestBrief(b: Brief): BriefDigest {
     words_guide: b.words_guide ?? null,
     terms: (b.terms ?? []).map((t) => ({ id: t.id, term: t.term, tier: t.tier, weight: t.weight, min: t.min, max: t.max })),
     questions: b.questions ?? [],
+    facts: (b.facts ?? []).map((f) => ({ text: f.text, engines: f.sources.map(engine), answers: f.answers, ticked: f.ticked })),
   }
 }
 
@@ -100,6 +114,14 @@ export function formatBrief(d: BriefDigest): string {
   if (d.questions.length) {
     out.push('', 'Questions people ask:')
     for (const q of d.questions) out.push(`- ${q}`)
+  }
+
+  if (d.facts.length) {
+    const ticked = d.facts.filter((f) => f.ticked).length
+    out.push('', `What AI answers say (${ticked} of ${d.facts.length} ticked by the writer as covered; a checklist, not part of the score):`)
+    for (const f of d.facts) out.push(`- [${f.ticked ? 'x' : ' '}] ${f.text} (${f.engines.join(', ')}; ${f.answers} ${f.answers === 1 ? 'answer' : 'answers'})`)
+  } else if (d.status === 'ready') {
+    out.push('', 'What AI answers say: no facts. Briefs built before AI answers were collected have none, nor do ones where no two answers agreed. Rebuilding the brief collects them.')
   }
   return out.join('\n')
 }
