@@ -22,6 +22,9 @@ export async function loadModels() {
   const tokenizer = await AutoTokenizer.from_pretrained(NLI_MODEL);
   const model = await AutoModelForSequenceClassification.from_pretrained(NLI_MODEL, { dtype: "fp32", device: "cpu" });
   const id2label = model.config.id2label;
+  const names = Object.values(id2label).map((l) => String(l).toLowerCase());
+  for (const need of ["entailment", "contradiction"])
+    if (!names.includes(need)) throw new Error(`NLI model has no "${need}" label: ${names.join(", ")}`);
   const nli = async (pairs) => {
     const inputs = tokenizer(
       pairs.map((p) => p.text),
@@ -113,8 +116,11 @@ export async function matchDraft({ embed, nli }, draft, facts) {
       entailment: Math.max(...mine.map((p) => p.entailment)),
       contradiction: Math.max(...mine.map((p) => p.contradiction)),
     };
-    const top = mine.reduce((a, b) => (b.entailment > a.entailment ? b : a));
-    return { fact, label: decide(best), ...best, passage: top.passage };
+    const label = decide(best);
+    // Show the passage that drove the call: the most contradicting one for a contradiction.
+    const key = label === "contradicted" ? "contradiction" : "entailment";
+    const top = mine.reduce((a, b) => (b[key] > a[key] ? b : a));
+    return { fact, label, ...best, passage: top.passage };
   });
   return { results, ms: { embed: t1 - t0, nli: t2 - t1, total: t2 - t0 }, passages: passages.length, pairs: pairs.length };
 }

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadModels, matchDraft, EMBED_MODEL, NLI_MODEL } from "./match.mjs";
+import { loadModels, matchDraft, EMBED_MODEL, NLI_MODEL, TOP_K } from "./match.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixtureDir = path.join(here, "..", "fixtures");
@@ -26,17 +26,17 @@ console.log(`node ${process.version}, ${os.cpus()[0].model} x${os.cpus().length}
 console.log(`load average at start (1/5/15 min): ${os.loadavg().map((x) => x.toFixed(1)).join(" / ")}, NLI batch ${process.env.BATCH ?? 8}`);
 console.log(`models: ${EMBED_MODEL}, ${NLI_MODEL} (fp32, cpu)\n`);
 
-// --- cold start: fresh process, model files already on disk ---
+// Cold start: a fresh process with the model files already on disk. "Process time to loaded"
+// includes starting node and importing transformers.js and onnxruntime.
 const rss0 = process.memoryUsage().rss;
 const tLoad = performance.now();
 const models = await loadModels();
 const loadMs = performance.now() - tLoad;
-const tFirst = performance.now();
-await matchDraft(models, "Water boils at 100 degrees Celsius at sea level.", ["Water boils at 100 degrees."]);
-const firstMs = performance.now() - tFirst;
+const uptimeLoaded = process.uptime();
 const rssLoaded = process.memoryUsage().rss;
 
-// --- time per draft: 1,000 and 3,000 words against 30 facts ---
+// Time per draft: 1,000 and 3,000 words against 30 facts. The 3,000-word draft cycles the
+// ~1,600 words of page drafts, so its text repeats.
 const facts30 = fixtures.slice(0, 3).flatMap((f) => f.facts.map((x) => x.text));
 const pool = fixtures.flatMap((f) => f.drafts.page.text);
 function draftOfWords(n) {
@@ -50,6 +50,13 @@ function draftOfWords(n) {
   }
   return out.join(" ");
 }
+
+// The first real draft after load, timed on its own so it is not hidden inside the medians.
+const firstDraft = draftOfWords(1000);
+const tFirst = performance.now();
+await matchDraft(models, firstDraft, facts30);
+const firstMs = performance.now() - tFirst;
+const rssFirst = process.memoryUsage().rss;
 const timing = [];
 for (const n of [1000, 3000]) {
   const draft = draftOfWords(n);
@@ -72,27 +79,30 @@ for (const n of [1000, 3000]) {
     max: Math.max(...runs.map((r) => r.total)),
   });
 }
-const peakRssMb = mb(process.resourceUsage().maxRSS * 1024);
+const peakTimingMb = mb(process.resourceUsage().maxRSS * 1024);
 const rssAfter = process.memoryUsage().rss;
+globalThis.gc?.(); // only moves the number if node ran with --expose-gc, which the npm script does
+const rssAfterGc = process.memoryUsage().rss;
 
-// --- cost report ---
 console.log(`## Cost`);
 console.log(`| measure | value |\n|---|---|`);
-console.log(`| model load, files on disk | ${(loadMs / 1000).toFixed(2)} s |`);
-console.log(`| first match after load (warm-up) | ${(firstMs / 1000).toFixed(2)} s |`);
-console.log(`| load plus first match | ${((loadMs + firstMs) / 1000).toFixed(2)} s |`);
+console.log(`| model load alone, files on disk | ${(loadMs / 1000).toFixed(2)} s |`);
+console.log(`| process start to models loaded (includes imports) | ${uptimeLoaded.toFixed(2)} s |`);
+console.log(`| first 1,000-word draft, 30 facts, right after load | ${(firstMs / 1000).toFixed(2)} s |`);
+console.log(`| process start to first draft matched | ${(uptimeLoaded + firstMs / 1000).toFixed(2)} s |`);
 console.log(`| RSS before load | ${mb(rss0)} MB |`);
-console.log(`| RSS with both models loaded | ${mb(rssLoaded)} MB |`);
+console.log(`| RSS with both models loaded, no inference yet | ${mb(rssLoaded)} MB |`);
+console.log(`| RSS after the first draft | ${mb(rssFirst)} MB |`);
 console.log(`| RSS after the timing runs | ${mb(rssAfter)} MB |`);
-console.log(`| peak RSS, whole run | ${peakRssMb} MB |`);
-console.log(`\n## Time per draft (median of ${RUNS}, ${facts30.length} facts, ${TOP()} passages per fact)`);
+console.log(`| RSS after a forced garbage collection | ${mb(rssAfterGc)} MB |`);
+console.log(`| peak RSS through the timing runs | ${peakTimingMb} MB |`);
+console.log(`\n## Time per draft (median of ${RUNS}, ${facts30.length} facts, ${TOP_K} passages per fact)`);
 console.log(`| words | passages | NLI pairs | embed | NLI | total | min–max | CPU time |\n|---|---|---|---|---|---|---|---|`);
 for (const t of timing)
   console.log(`| ${t.words} | ${t.passages} | ${t.pairs} | ${(t.embed / 1000).toFixed(2)} s | ${(t.nli / 1000).toFixed(2)} s | ${(t.total / 1000).toFixed(2)} s | ${(t.min / 1000).toFixed(2)}–${(t.max / 1000).toFixed(2)} s | ${t.cpuSeconds.toFixed(1)} s |`);
 
 if (process.env.TIMING_ONLY) process.exit(0);
 
-// --- accuracy on the labelled set ---
 const confusion = Object.fromEntries(LABELS.map((a) => [a, Object.fromEntries(LABELS.map((b) => [b, 0]))]));
 const perDraft = [];
 const wrong = [];
@@ -114,7 +124,6 @@ for (const fx of fixtures) {
   }
 }
 
-// --- accuracy report ---
 const total = perDraft.reduce((a, d) => a + d.n, 0);
 const right = perDraft.reduce((a, d) => a + d.ok, 0);
 console.log(`\n## Accuracy (${fixtures.length} keywords × 2 drafts, ${total} labelled fact × draft cases): ${right}/${total} = ${((100 * right) / total).toFixed(1)}%`);
@@ -129,6 +138,7 @@ for (const b of LABELS) {
   const n = LABELS.reduce((s, a) => s + confusion[a][b], 0);
   console.log(`| ${b} | ${n} | ${n ? ((100 * confusion[b][b]) / n).toFixed(0) : "–"}% |`);
 }
+console.log(`\nPeak RSS, whole run including accuracy: ${mb(process.resourceUsage().maxRSS * 1024)} MB`);
 console.log(`\nBy draft kind`);
 for (const kind of ["page", "planted"]) {
   const ds = perDraft.filter((d) => d.kind === kind);
@@ -139,4 +149,3 @@ for (const w of wrong)
   console.log(`- [${w.keyword} / ${w.kind}] label ${w.truth}, got ${w.got} (E ${w.entail}, C ${w.contra}): "${w.fact}" ← "${w.passage}"`);
 
 if (process.env.JSON_OUT) fs.writeFileSync(process.env.JSON_OUT, JSON.stringify({ timing, confusion, perDraft, wrong }, null, 2));
-function TOP() { return 3; }
