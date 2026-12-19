@@ -3,21 +3,34 @@
 The order, outermost first. A transaction may skip any step, but never goes back to an
 earlier one once it holds a later one:
 
-    workspace -> job -> brief -> share links -> draft -> uploads -> webhooks -> deliveries
+    workspace -> job -> brief -> share links -> draft -> upload quota -> webhooks -> deliveries
 
-The check watches the SQL each transaction sends. A row is locked by SELECT ... FOR UPDATE
-(with or without NO KEY / OF), by UPDATE and by DELETE. The first time a transaction
-touches a table it must not rank below a table it already holds. Touching a table it
-already holds again is allowed: Django's cascade deletes rows the delete locked first.
+The check watches the SQL each transaction sends and works out which rows it locks. A row is
+locked by SELECT ... FOR UPDATE (with or without NO KEY / OF), by UPDATE and by DELETE, and the
+upload quota by its advisory lock. The rows are read back with the same conditions just before
+the statement runs, so the check knows the rows and not just the tables:
 
-It also checks that a request which locked a brief answers from inside that transaction: once
-the lock is released, the request may not read the brief, its draft or its links again, because
-a rebuild can publish in between and the answer would pair one brief with another's draft.
+- A new row must not rank below a row the transaction already holds, and rows of one table are
+  taken in id order. Writing a row it already holds is fine, which is how Django's cascade
+  deletes rows a brief delete locked first. So is writing a row it inserted itself.
+- One statement locks rows of one table. Several rows of it are locked in an ORDER BY order.
+- A locking query never joins the brief, its draft or its links without locking them: a joined
+  row can come from before the wait.
+- A transaction that loaded the brief, its draft or a link without a lock must not then lock or
+  write that row: what it decided was read before it held the row.
+
+It also checks that a request which locked or created a brief answers from inside that
+transaction: once it ends, the request may not read the brief, its draft or its links again
+outside a transaction that holds a brief, because a rebuild can publish in between and the
+answer would pair one brief with another's draft.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import time
+import uuid
 from datetime import timedelta
 
 import httpx
@@ -26,15 +39,20 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.signals import request_finished, request_started
 from django.db import connection, transaction
+from django.db.models.query import QuerySet
 from django.test import Client
 from django.utils import timezone
+from ninja.errors import HttpError
 
-from accounts.models import User, Workspace
-from briefs import jobs
-from briefs.models import Brief, Draft, Job
+from accounts.models import Membership, User, Workspace
+from briefs import api as briefs_api
+from briefs import jobs, uploads
+from briefs.models import Brief, Draft, Job, ShareLink
 from engine import build as build_mod
+from engine.fetch import Fetched
+from publicapi import api as publicapi_api
 from publicapi import webhooks
-from publicapi.models import ApiToken, Webhook
+from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
 from .helpers import DOC, send
 from .pages import URLS
@@ -43,34 +61,109 @@ from .test_uploads import PNG
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
+QUOTA = "upload quota"
 ORDER = [
     "accounts_workspace",
     "briefs_job",
     "briefs_brief",
     "briefs_sharelink",
     "briefs_draft",
-    "briefs_upload",
+    QUOTA,
     "publicapi_webhook",
     "publicapi_webhookdelivery",
 ]
 RANK = {table: n for n, table in enumerate(ORDER)}
+# Upload rows go with the quota lock that guards them.
+RANK["briefs_upload"] = RANK[QUOTA]
 # What an answer about a brief is read from: once the brief's lock is gone, these may have moved on.
 ANSWER_TABLES = {"briefs_brief", "briefs_draft", "briefs_sharelink"}
+# Rows a job decides on and then writes back: a row loaded without its lock is a stale decision.
+DECIDED_TABLES = {"publicapi_webhookdelivery"}
+# Foreign keys Postgres checks at commit (Django makes them deferred). The check takes KEY SHARE on
+# the parent then, after every other lock, and that waits for a FOR UPDATE or a delete of it.
+PARENTS = {"brief_id": "briefs_brief", "webhook_id": "publicapi_webhook"}
 
 _WRITE = re.compile(r'^\s*(?:UPDATE|DELETE FROM)\s+"(\w+)"')
-_LOCK = re.compile(r"\bFOR (?:NO KEY )?UPDATE\b(?: OF (?P<of>[^;]*?))?(?: SKIP LOCKED| NOWAIT)?\s*$")
+_INSERT = re.compile(r'^\s*INSERT INTO\s+"(\w+)"\s*\(([^)]*)\)\s*VALUES', re.S)
+_LOCK = re.compile(r"\s+FOR (?:NO KEY )?UPDATE\b(?: OF (?P<of>[^;]*?))?(?: SKIP LOCKED| NOWAIT)?\s*$")
 _TABLES = re.compile(r'(?:FROM|JOIN)\s+"(\w+)"')
+_ADVISORY = re.compile(r"pg_advisory_xact_lock\(\s*%s\s*,\s*hashtext\(\s*%s\s*\)\s*\)")
 
 
-def locked_tables(sql: str) -> list[str]:
-    """The ranked tables whose rows this statement locks."""
+def _top_level(sql: str, word: str, start: int = 0) -> int:
+    """Where `word` first appears outside brackets and quotes, or -1."""
+    depth, quoted = 0, False
+    for i in range(start, len(sql)):
+        c = sql[i]
+        if c == '"':
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif depth == 0 and sql.startswith(word, i):
+            return i
+    return -1
+
+
+def _rows(sql: str, params, tables: list[str], start: int) -> tuple[str, list]:
+    """The same query with the ids of `tables` added as its last columns. The statement's own
+    columns stay, so an ORDER BY that names one by position still means the same column."""
+    columns = ", ".join(f'"{t}"."id"' for t in tables)
+    return f"{sql[:start]}, {columns}{sql[start:]}", list(params or [])
+
+
+def locks_of(sql: str, params) -> tuple[str, list[str], tuple[str, list] | None]:
+    """What a statement does to ranked rows: its kind, the tables, and how to find the rows."""
     if match := _WRITE.match(sql):
-        tables = [match.group(1)]
-    elif match := _LOCK.search(sql):
-        tables = re.findall(r'"(\w+)"', match.group("of")) if match.group("of") else _TABLES.findall(sql)
-    else:
-        return []
-    return sorted({t for t in tables if t in RANK}, key=RANK.__getitem__)
+        table = match.group(1)
+        if table not in RANK:
+            return "", [], None
+        where = _top_level(sql, " WHERE ")
+        if sql.lstrip().upper().startswith("DELETE"):
+            probe = (f'SELECT "{table}"."id" FROM "{table}"{sql[where:] if where >= 0 else ""}', params)
+        else:
+            before = sql[:where] if where >= 0 else sql
+            rest = sql[where:] if where >= 0 else ""
+            probe = (f'SELECT "{table}"."id" FROM "{table}"{rest}', list(params or [])[before.count("%s") :])
+        return "write", [table], probe
+    if match := _LOCK.search(sql):
+        named = re.findall(r'"(\w+)"', match.group("of")) if match.group("of") else _TABLES.findall(sql)
+        tables = [t for t in dict.fromkeys(named) if t in RANK]
+        if not tables:
+            return "", [], None
+        query = sql[: match.start()]
+        return "lock", tables, _rows(query, params, tables, _top_level(query, " FROM "))
+    if _ADVISORY.search(sql) and params and params[0] == uploads._QUOTA_LOCK:
+        return "quota", [QUOTA], None
+    if match := _INSERT.match(sql):
+        return "insert", [match.group(1)], None
+    return "", [], None
+
+
+def _uuid(value) -> uuid.UUID:
+    return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+
+
+class Transaction:
+    def __init__(self) -> None:
+        self.held: list[tuple[str, uuid.UUID]] = []
+        self.owned: set[tuple[str, uuid.UUID]] = set()
+        self.read: set[tuple[str, uuid.UUID]] = set()
+        # Parents of inserted rows, which the deferred foreign key check locks at commit.
+        self.parents: list[tuple[str, uuid.UUID, str]] = []
+
+    def briefs(self) -> set[uuid.UUID]:
+        """The briefs this transaction holds, locked or made by it."""
+        return {i for t, i in [*self.held, *self.owned] if t == "briefs_brief"}
+
+    def copy(self) -> Transaction:
+        kept = Transaction()
+        kept.held, kept.owned, kept.read = list(self.held), set(self.owned), set(self.read)
+        kept.parents = list(self.parents)
+        return kept
 
 
 class LockOrder:
@@ -78,37 +171,208 @@ class LockOrder:
 
     def __init__(self) -> None:
         self.transaction = 0
-        self.held: dict[int, list[str]] = {}
+        self.open: dict[int, Transaction] = {}
         self.broken: list[str] = []
         self.checked = 0
-        # Within one request: whether a transaction that locked a brief has ended.
+        # Within one request: the briefs held by transactions that have ended.
         self.in_request = False
-        self.released = False
+        self.released: set[uuid.UUID] = set()
         self.late: list[str] = []
+        # What each savepoint started from, so a rollback to it gives back the locks taken since.
+        self.savepoints: list[tuple[Transaction, int]] = []
+        self.blocks: list[bool] = []
+        # Every lock and write still in force, in order: (transaction, kind, table, id).
+        self.events: list[tuple[int, str, str, uuid.UUID]] = []
+        # While a write goes through a share link: the link, and how many writes held it.
+        self.through: tuple[str, uuid.UUID] | None = None
+        self.through_writes = 0
+        # Within one job run: decided rows it loaded without holding their lock.
+        self.in_job = False
+        self.unlocked: set[tuple[str, uuid.UUID]] = set()
+        # Each webhook send: (transaction, events so far, delivery, job attempt's job).
+        self.sends: list[tuple[int, int, uuid.UUID, uuid.UUID]] = []
 
-    def ended(self) -> None:
+    def current(self) -> Transaction:
+        return self.open.setdefault(self.transaction, Transaction())
+
+    def ended(self, rolled_back: bool = False) -> None:
         """The outermost transaction has just ended, and its locks with it."""
-        if self.in_request and "briefs_brief" in self.held.get(self.transaction, []):
-            self.released = True
+        done = self.open.pop(self.transaction, None)
+        self.savepoints.clear()
+        if done is not None and not rolled_back:
+            self._check_parents(done)
+        if self.in_request and done is not None:
+            self.released |= done.briefs()
+
+    def savepoint(self) -> None:
+        self.savepoints.append((self.current().copy(), len(self.events)))
+
+    def savepoint_ended(self, rolled_back: bool) -> None:
+        kept, events = self.savepoints.pop()
+        if rolled_back:
+            # Postgres gives up the row locks a rolled-back savepoint took, and undoes its writes.
+            self.open[self.transaction] = kept
+            del self.events[events:]
+
+    def _check_parents(self, tx: Transaction) -> None:
+        """The commit locks each inserted row's parent last: it must not wait while later rows are held."""
+        for table, row_id, sql in tx.parents:
+            if (table, row_id) in tx.held or (table, row_id) in tx.owned:
+                continue
+            above = sorted({t for t, _ in tx.held if RANK[t] > RANK[table]}, key=RANK.__getitem__)
+            if above:
+                self.broken.append(f"{table} locked at commit by a foreign key, after {above}: {sql[:160]}")
+
+    def locked(self, table: str, row_id, kind: str = "lock") -> list[int]:
+        """The transactions that took this row with a lock (or with a write)."""
+        return [n for n, k, t, i in self.events if (k, t, i) == (kind, table, _uuid(row_id))]
+
+    def _probe(self, context, query: str, params, quiet: bool = False) -> list[tuple]:
+        """Run a read of the rows beside the application's statement, without disturbing it."""
+        raw = context["connection"].connection
+        in_atomic = context["connection"].in_atomic_block
+        with raw.cursor() as cursor:
+            if in_atomic:
+                cursor.execute("SAVEPOINT lock_order_probe")
+            try:
+                cursor.execute(query, params)
+                rows = cursor.fetchall()
+            except Exception as e:
+                if in_atomic:
+                    cursor.execute("ROLLBACK TO SAVEPOINT lock_order_probe")
+                if quiet:
+                    raise
+                self.broken.append(f"could not tell which rows this statement locks ({e}): {query[:160]}")
+                return []
+            if in_atomic:
+                cursor.execute("RELEASE SAVEPOINT lock_order_probe")
+        return rows
+
+    def _take(
+        self, tx: Transaction, table: str, ids: list[uuid.UUID], sql: str, ordered: bool, kind: str = "lock"
+    ) -> None:
+        before = list(tx.held)
+        for row_id in ids:
+            self.events.append((self.transaction, kind, table, row_id))
+            if kind == "write" and (table, row_id) in self.unlocked:
+                self.broken.append(f"{table} written from a read made without its lock: {sql[:160]}")
+        new = [i for i in dict.fromkeys(ids) if (table, i) not in tx.held and (table, i) not in tx.owned]
+        if not ordered and len(new) > 1:
+            # An UPDATE or DELETE takes its rows in whatever order the scan finds them.
+            self.broken.append(
+                f"writes {len(new)} {table} rows not locked first, in no set order: {sql[:160]}"
+            )
+        for row_id in ids:
+            key = (table, row_id)
+            if key in tx.held or key in tx.owned:
+                continue
+            self.checked += 1
+            above = sorted({t for t, _ in tx.held if RANK[t] > RANK[table]}, key=RANK.__getitem__)
+            if above:
+                self.broken.append(f"{table} after {above}: {sql[:160]}")
+            # Rows of one table in id order. Several rows in one write come in no set order, so
+            # only an ordered lock is checked against the rows it took itself.
+            earlier = tx.held if ordered else before
+            if any(t == table and held > row_id for t, held in earlier):
+                self.broken.append(f"{table} rows out of id order: {sql[:160]}")
+            if key in tx.read:
+                self.broken.append(f"{table} read before it was locked: {sql[:160]}")
+            tx.held.append(key)
+
+    def _note_reads(self, context, tx: Transaction, sql: str, params) -> None:
+        """Remember which brief, draft and link rows the transaction loaded without a lock."""
+        start = _top_level(sql, " FROM ")
+        if start < 0:
+            return
+        listed = [t for t in ANSWER_TABLES if f'"{t}"."id"' in sql[:start]]
+        if not listed:
+            return
+        query, args = _rows(sql, params, listed, start)
+        for row in self._probe(context, query, args):
+            for table, row_id in zip(listed, row[-len(listed) :], strict=True):
+                if row_id is not None and (table, _uuid(row_id)) not in self.current().held:
+                    tx.read.add((table, _uuid(row_id)))
+
+    def _note_loaded(self, context, sql: str, params, in_atomic: bool) -> None:
+        """Remember the decided rows a job loads without holding their lock, in any transaction."""
+        start = _top_level(sql, " FROM ")
+        listed = [t for t in DECIDED_TABLES if start >= 0 and f'"{t}"."id"' in sql[:start]]
+        if not listed:
+            return
+        held = self.current().held if in_atomic else []
+        query, args = _rows(sql, params, listed, start)
+        for row in self._probe(context, query, args):
+            for table, row_id in zip(listed, row[-len(listed) :], strict=True):
+                if row_id is not None and (table, _uuid(row_id)) not in held:
+                    self.unlocked.add((table, _uuid(row_id)))
+
+    def _check_through(self, kind: str, tables: list[str], sql: str, in_atomic: bool) -> None:
+        """A write through a share link happens while its own transaction holds the link."""
+        written = [t for t in tables if t in RANK and t != "briefs_sharelink"]
+        if self.through is None or kind not in ("write", "insert") or not written:
+            return
+        if in_atomic and self.through in self.current().held:
+            self.through_writes += 1
+        else:
+            self.broken.append(f"a write through a share link without the link held: {sql[:160]}")
 
     def __call__(self, execute, sql, params, many, context):
         in_atomic = context["connection"].in_atomic_block
-        if self.released and not in_atomic and sql.lstrip().upper().startswith("SELECT"):
-            read = set(_TABLES.findall(sql)) & ANSWER_TABLES
-            if read:
-                self.late.append(f"{sorted(read)} read after the brief's lock was released: {sql[:160]}")
-        tables = locked_tables(sql)
-        if tables and in_atomic:
-            held = self.held.setdefault(self.transaction, [])
-            for table in tables:
-                if table in held:
-                    continue
-                self.checked += 1
-                above = [h for h in held if RANK[h] > RANK[table]]
-                if above:
-                    self.broken.append(f"{table} after {above}: {sql[:160]}")
-                held.append(table)
+        kind, tables, probe = locks_of(sql, params) if not many else ("", [], None)
+        self._check_through(kind, tables, sql, in_atomic)
+        if self.in_job and not kind and sql.lstrip().upper().startswith("SELECT"):
+            self._note_loaded(context, sql, params, in_atomic)
+        if in_atomic and kind:
+            tx = self.current()
+            if kind == "insert":
+                columns = [c.strip().strip('"') for c in _INSERT.match(sql).group(2).split(",")]
+                width = len(columns)
+                for n in range(0, len(params or []), width):
+                    if "id" in columns:
+                        tx.owned.add((tables[0], _uuid(params[n + columns.index("id")])))
+                    for column, parent in PARENTS.items():
+                        if column in columns and params[n + columns.index(column)] is not None:
+                            tx.parents.append((parent, _uuid(params[n + columns.index(column)]), sql))
+            elif kind == "quota":
+                self._take(tx, QUOTA, [_uuid(params[1])], sql, ordered=True)
+            else:
+                if len(tables) > 1:
+                    self.broken.append(f"locks {tables} in one statement: {sql[:160]}")
+                joined = (set(_TABLES.findall(sql)) & ANSWER_TABLES) - set(tables)
+                if kind == "lock" and joined:
+                    self.broken.append(f"joins {sorted(joined)} into a locking query: {sql[:160]}")
+                rows = [row[-len(tables) :] for row in self._probe(context, *probe)]
+                for n, table in enumerate(tables):
+                    ids = [_uuid(row[n]) for row in rows if row[n] is not None]
+                    if kind == "lock" and len(ids) > 1 and _top_level(sql, " ORDER BY ") < 0:
+                        self.broken.append(f"locks several {table} rows in no set order: {sql[:160]}")
+                    self._take(tx, table, ids, sql, ordered=kind == "lock", kind=kind)
+        elif in_atomic and sql.lstrip().upper().startswith("SELECT"):
+            self._note_reads(context, self.current(), sql, params)
+
+        if self.released and sql.lstrip().upper().startswith("SELECT"):
+            self._check_late(context, sql, params, in_atomic)
         return execute(sql, params, many, context)
+
+    def _check_late(self, context, sql: str, params, in_atomic: bool) -> None:
+        """A read of a released brief, its draft or links, unless this transaction holds that brief."""
+        read = sorted(set(_TABLES.findall(sql)) & ANSWER_TABLES)
+        start = _top_level(sql, " FROM ")
+        if not read or start < 0:
+            return
+        columns = ", ".join(f'"{t}"."{"id" if t == "briefs_brief" else "brief_id"}"' for t in read)
+        query = f"{sql[:start]}, {columns}{sql[start:]}"
+        try:
+            rows = self._probe(context, query, list(params or []), quiet=True)
+        except Exception:
+            rows = None
+        holding = self.current().briefs() if in_atomic else set()
+        if rows is None:
+            briefs = self.released  # could not tell which brief: count it against all of them
+        else:
+            briefs = {_uuid(v) for row in rows for v in row[-len(read) :] if v is not None}
+        if (briefs & self.released) - holding:
+            self.late.append(f"{read} read after the brief's lock was released: {sql[:160]}")
 
 
 @pytest.fixture
@@ -118,25 +382,44 @@ def lock_order(monkeypatch):
     real_exit = transaction.Atomic.__exit__
 
     def enter(self):
-        if not transaction.get_connection(self.using).in_atomic_block:
+        db = transaction.get_connection(self.using)
+        if not db.in_atomic_block:
             watcher.transaction += 1
+        elif self.savepoint:
+            watcher.savepoint()
+        # Blocks nest, so a stack says which exit belongs to a savepoint.
+        watcher.blocks.append(db.in_atomic_block and self.savepoint)
         return real_enter(self)
 
     def exit(self, *exc):
+        db = transaction.get_connection(self.using)
+        rolled_back = exc[0] is not None or db.needs_rollback
         try:
             return real_exit(self, *exc)
         finally:
-            if not transaction.get_connection(self.using).in_atomic_block:
-                watcher.ended()
+            if watcher.blocks.pop():
+                watcher.savepoint_ended(rolled_back)
+            if not db.in_atomic_block:
+                watcher.ended(rolled_back)
+
+    real_run = jobs.run
+
+    def run(job):
+        watcher.in_job, watcher.unlocked = True, set()
+        try:
+            return real_run(job)
+        finally:
+            watcher.in_job, watcher.unlocked = False, set()
 
     def started(**kwargs):
-        watcher.in_request, watcher.released = True, False
+        watcher.in_request, watcher.released = True, set()
 
     def finished(**kwargs):
-        watcher.in_request, watcher.released = False, False
+        watcher.in_request, watcher.released = False, set()
 
     monkeypatch.setattr(transaction.Atomic, "__enter__", enter)
     monkeypatch.setattr(transaction.Atomic, "__exit__", exit)
+    monkeypatch.setattr(jobs, "run", run)
     request_started.connect(started, weak=False)
     request_finished.connect(finished, weak=False)
     try:
@@ -147,16 +430,10 @@ def lock_order(monkeypatch):
         request_finished.disconnect(finished)
 
 
-def test_the_check_catches_a_lock_taken_out_of_order(owner, offline_builder, lock_order):  # noqa: F811
+def _ready_brief(owner: Client) -> str:
     made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"})
     call_command("runworker", "--once")
-    lock_order.broken.clear()
-    with transaction.atomic():
-        Draft.objects.select_for_update().get(brief_id=made.json()["id"])
-        Brief.objects.select_for_update().get(id=made.json()["id"])
-    assert len(lock_order.broken) == 1 and lock_order.broken[0].startswith(
-        "briefs_brief after ['briefs_draft']"
-    )
+    return made.json()["id"]
 
 
 def _upload(client: Client, path: str):
@@ -166,6 +443,548 @@ def _upload(client: Client, path: str):
         {"file": SimpleUploadedFile("gutter.png", PNG, content_type="image/png")},
         headers={"X-CSRFToken": client.cookies["csrftoken"].value},
     )
+
+
+def _work() -> None:
+    while jobs.run_next():
+        pass
+
+
+def _member(workspace: Workspace, email: str) -> User:
+    user = User.objects.create_user(email, "a long enough passphrase", name=email)
+    Membership.objects.create(user=user, organisation=workspace.organisation, role=Membership.Role.MEMBER)
+    return user
+
+
+# --- the check itself --------------------------------------------------------
+
+
+def test_the_check_catches_a_lock_taken_out_of_order(owner, offline_builder, lock_order):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    lock_order.broken.clear()
+    with transaction.atomic():
+        Draft.objects.select_for_update().get(brief_id=brief_id)
+        Brief.objects.select_for_update().get(id=brief_id)
+    assert len(lock_order.broken) == 1 and lock_order.broken[0].startswith(
+        "briefs_brief after ['briefs_draft']"
+    )
+
+
+def test_the_check_catches_a_second_row_of_a_table_taken_after_a_later_step(owner, lock_order):
+    workspace = Workspace.objects.get()
+    first, second = (jobs.enqueue(workspace, "ping", {}) for _ in range(2))
+    hook = Webhook.objects.create(workspace=workspace, url="https://a.example.com/h", events=[], secret="s")
+    (delivery,) = webhooks.queue_event(workspace, "ping", None, only=hook)
+    lock_order.broken.clear()
+    with transaction.atomic():
+        Job.objects.select_for_update().get(id=first.id)
+        WebhookDelivery.objects.select_for_update().get(id=delivery.id)
+        Job.objects.select_for_update().get(id=second.id)
+    assert any(b.startswith("briefs_job after ['publicapi_webhookdelivery']") for b in lock_order.broken)
+
+
+def test_the_check_sees_the_upload_quota_lock(owner, offline_builder, lock_order):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    lock_order.broken.clear()
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [uploads._QUOTA_LOCK, brief_id])
+        Brief.objects.select_for_update().get(id=brief_id)
+    assert any(b.startswith(f"briefs_brief after ['{QUOTA}']") for b in lock_order.broken)
+
+
+def test_the_check_refuses_two_tables_locked_by_one_statement(owner, offline_builder, lock_order):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    lock_order.broken.clear()
+    with transaction.atomic():
+        Draft.objects.select_related("brief").select_for_update().get(brief_id=brief_id)
+    assert any("in one statement" in b for b in lock_order.broken)
+
+
+def test_the_check_refuses_a_draft_joined_into_a_locking_query(owner, offline_builder, lock_order):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    lock_order.broken.clear()
+    with transaction.atomic():
+        Brief.objects.select_related("draft").select_for_update(of=("self",)).get(id=brief_id)
+    assert any(b.startswith("joins ['briefs_draft']") for b in lock_order.broken)
+
+
+def test_the_check_refuses_a_write_to_a_row_read_without_its_lock(owner, offline_builder, lock_order):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    lock_order.broken.clear()
+    with transaction.atomic():
+        brief = Brief.objects.get(id=brief_id)
+        Brief.objects.filter(id=brief.id).update(title="Read before it was held")
+    assert any(b.startswith("briefs_brief read before it was locked") for b in lock_order.broken)
+
+
+def test_the_check_catches_an_answer_read_after_the_lock(owner, offline_builder, lock_order):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    lock_order.late.clear()
+    request_started.send(sender=None)
+    with transaction.atomic():
+        brief = Brief.objects.select_for_update().get(id=brief_id)
+    Draft.objects.filter(brief=brief).first()
+    request_finished.send(sender=None)
+    assert len(lock_order.late) == 1 and lock_order.late[0].startswith("['briefs_draft'] read after")
+
+
+def test_the_check_catches_an_answer_read_in_a_later_transaction(owner, offline_builder, lock_order):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    lock_order.late.clear()
+    request_started.send(sender=None)
+    with transaction.atomic():
+        brief = Brief.objects.select_for_update().get(id=brief_id)
+    with transaction.atomic():
+        Draft.objects.filter(brief=brief).first()
+    request_finished.send(sender=None)
+    assert len(lock_order.late) == 1 and lock_order.late[0].startswith("['briefs_draft'] read after")
+
+
+def test_the_check_gives_back_locks_a_savepoint_rolled_back(owner, offline_builder, lock_order):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    lock_order.broken.clear()
+    with transaction.atomic():
+        try:
+            with transaction.atomic():
+                Brief.objects.select_for_update().get(id=brief_id)
+                raise RuntimeError
+        except RuntimeError:
+            pass
+        Draft.objects.select_for_update().get(brief_id=brief_id)
+        Brief.objects.select_for_update().get(id=brief_id)
+    assert any(b.startswith("briefs_brief after ['briefs_draft']") for b in lock_order.broken)
+
+
+def test_the_check_catches_a_late_read_while_another_brief_is_held(owner, offline_builder, lock_order):  # noqa: F811
+    first = _ready_brief(owner)
+    second = _ready_brief(owner)
+    lock_order.late.clear()
+    request_started.send(sender=None)
+    with transaction.atomic():
+        Brief.objects.select_for_update().get(id=first)
+    with transaction.atomic():
+        Brief.objects.select_for_update().get(id=second)
+        Draft.objects.filter(brief_id=first).first()
+    request_finished.send(sender=None)
+    assert len(lock_order.late) == 1 and lock_order.late[0].startswith("['briefs_draft'] read after")
+
+
+# --- what each sensitive write must hold ---------------------------------------
+
+
+def _held_now(lock_order: LockOrder) -> list[tuple[str, uuid.UUID]]:
+    if not connection.in_atomic_block:
+        return []
+    return lock_order.current().held
+
+
+def _watch_sends(lock_order: LockOrder, monkeypatch, answers=None) -> list[str]:
+    """Each send must come from an attempt holding its job, of a delivery claimed under its lock."""
+    sent: list[str] = []
+
+    def post(url, body, headers, still_active):
+        delivery_id = uuid.UUID(headers["OpenOptimize-Delivery"])
+        sent.append(str(delivery_id))
+        # Only the claim is read here, not the row, so this check is not a stale load itself.
+        claimed_by = WebhookDelivery.objects.filter(id=delivery_id).values_list("claimed_by", flat=True).get()
+        job_id = uuid.UUID(claimed_by.partition(":")[0])
+        lock_order.sends.append((lock_order.transaction, len(lock_order.events), delivery_id, job_id))
+        if ("briefs_job", job_id) not in _held_now(lock_order):
+            lock_order.broken.append(f"a delivery sent without its job attempt held: {delivery_id}")
+        # The claim is the last write to the delivery so far; its transaction must have locked it.
+        claims = lock_order.locked("publicapi_webhookdelivery", delivery_id, kind="write")
+        if not claims or claims[-1] not in lock_order.locked("publicapi_webhookdelivery", delivery_id):
+            lock_order.broken.append(f"a delivery claimed without its lock: {delivery_id}")
+        return next(answers) if answers is not None else httpx.Response(200)
+
+    monkeypatch.setattr(webhooks, "_post", post)
+    return sent
+
+
+def _check_records(lock_order: LockOrder) -> None:
+    """The transaction that held the job through a send also records it and finishes the job,
+    so the queue cannot hand the delivery to another attempt between the answer and its record."""
+    for tx, start, delivery_id, job_id in lock_order.sends:
+        written = {(t, i) for n, k, t, i in lock_order.events[start:] if n == tx and k == "write"}
+        if not {("publicapi_webhookdelivery", delivery_id), ("briefs_job", job_id)} <= written:
+            lock_order.broken.append(
+                f"a send recorded outside the transaction that held its job: {delivery_id}"
+            )
+    lock_order.sends.clear()
+
+
+def _through_link(lock_order: LockOrder, link_id, call):
+    """Each write through a share link holds the link in its own transaction, so a revoke
+    either waits for the write or wins. A lock already given up protects nothing."""
+    lock_order.through, lock_order.through_writes = ("briefs_sharelink", _uuid(link_id)), 0
+    try:
+        answer = call()
+    finally:
+        lock_order.through = None
+    if lock_order.through_writes == 0:
+        lock_order.broken.append(
+            f"a write through a share link without the link held: nothing written ({link_id})"
+        )
+    return answer
+
+
+# --- the check catches real regressions --------------------------------------
+
+
+def _choosing_brief(owner: Client, monkeypatch) -> str:
+    found = [
+        {"rank": i + 1, "url": u, "domain": f"s{i}.example", "title": "T", "note": None, "suggested": True}
+        | {"choosable": True}
+        for i, u in enumerate(URLS)
+    ]
+    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also, **_: found)
+    made = send(
+        owner, "post", "/api/briefs", {"keyword": "rye starter", "country": "AU", "choose_pages": True}
+    )
+    _work()
+    return made.json()["id"]
+
+
+def _without_locks_on(monkeypatch, model) -> None:
+    real = QuerySet.select_for_update
+    monkeypatch.setattr(
+        QuerySet,
+        "select_for_update",
+        lambda self, *a, **k: self if self.model is model else real(self, *a, **k),
+    )
+
+
+def _public_page_choice(owner, lock_order, monkeypatch, mutate) -> None:
+    brief_id = _choosing_brief(owner, monkeypatch)
+    _, secret = ApiToken.issue(Workspace.objects.get(), "t", User.objects.get(email="sam@example.com"))
+    mutate()
+    picked = Client().post(
+        f"/api/v1/briefs/{brief_id}/pages",
+        {"urls": URLS[:3]},
+        content_type="application/json",
+        headers={"Authorization": f"Bearer {secret}"},
+    )
+    assert picked.status_code == 200, picked.content
+
+
+def _brief_delete_with_links(owner, lock_order, monkeypatch, mutate) -> None:
+    brief_id = _ready_brief(owner)
+    for label in ("One", "Two", "Three"):
+        assert send(owner, "post", f"/api/briefs/{brief_id}/links", {"label": label}).status_code == 201
+    mutate()
+    assert send(owner, "delete", f"/api/briefs/{brief_id}").status_code == 204
+
+
+def _upload_to_brief(owner, lock_order, monkeypatch, mutate) -> None:
+    brief_id = _ready_brief(owner)
+    mutate()
+    assert _upload(owner, f"/api/briefs/{brief_id}/uploads").status_code == 201
+
+
+def _shared_save(owner, lock_order, monkeypatch, mutate) -> None:
+    brief_id = _ready_brief(owner)
+    link = send(owner, "post", f"/api/briefs/{brief_id}/links", {"label": "For Kim"}).json()
+    mutate()
+    saved = _through_link(
+        lock_order,
+        link["id"],
+        lambda: send(
+            Client(enforce_csrf_checks=True),
+            "put",
+            f"/api/shared/{link['token']}/draft",
+            {"doc": DOC, "revision": 0},
+        ),
+    )
+    assert saved.status_code == 200, saved.content
+
+
+def _shared_upload(owner, lock_order, monkeypatch, mutate) -> None:
+    brief_id = _ready_brief(owner)
+    link = send(owner, "post", f"/api/briefs/{brief_id}/links", {"can_edit": True}).json()
+    mutate()
+    uploaded = _through_link(
+        lock_order, link["id"], lambda: _upload(Client(), f"/api/shared/{link['token']}/uploads")
+    )
+    assert uploaded.status_code == 201, uploaded.content
+
+
+def _webhook_send(owner, lock_order, monkeypatch, mutate) -> None:
+    workspace = Workspace.objects.get()
+    hook = Webhook.objects.create(workspace=workspace, url="https://a.example.com/h", events=[], secret="s")
+    sent = _watch_sends(lock_order, monkeypatch)
+    webhooks.queue_event(workspace, "ping", None, only=hook)
+    mutate()
+    _work()
+    _check_records(lock_order)
+    assert len(sent) == 1
+
+
+def _webhook_turned_off_with_deliveries_waiting(owner, lock_order, monkeypatch, mutate) -> None:
+    workspace = Workspace.objects.get()
+    hook = Webhook.objects.create(workspace=workspace, url="https://a.example.com/h", events=[], secret="s")
+    for _ in range(3):
+        webhooks.queue_event(workspace, "ping", None, only=hook)
+    mutate()
+    assert send(owner, "delete", f"/api/automation/webhooks/{hook.id}").status_code == 204
+
+
+def _expired_imports(workspace: Workspace, brief_id) -> None:
+    """Two finished imports from two days ago, which starting another one clears away."""
+    for _ in range(2):
+        old = jobs.enqueue(workspace, "import_page", {"brief_id": str(brief_id), "url": "https://a.example/"})
+        Job.objects.filter(id=old.id).update(
+            status=Job.Status.DONE, finished=timezone.now() - timedelta(days=2)
+        )
+
+
+def _import_with_expired_imports(owner, lock_order, monkeypatch, mutate) -> None:
+    brief_id = _ready_brief(owner)
+    _expired_imports(Workspace.objects.get(), brief_id)
+    mutate()
+    started = send(
+        owner, "post", f"/api/briefs/{brief_id}/draft/import", {"url": "https://article.example/a"}
+    )
+    assert started.status_code == 202, started.content
+    assert Job.objects.filter(kind="import_page").count() == 1
+
+
+def _record_after_commit(monkeypatch) -> None:
+    real = webhooks._record
+    monkeypatch.setattr(webhooks, "_record", lambda *args: transaction.on_commit(lambda: real(*args)))
+
+
+def _no_page_choice_lock(monkeypatch) -> None:
+    real = publicapi_api._workspace_brief
+    monkeypatch.setattr(
+        publicapi_api, "_workspace_brief", lambda workspace, brief_id, lock=False: real(workspace, brief_id)
+    )
+
+
+def _links_in_reverse(monkeypatch) -> None:
+    real = QuerySet.order_by
+
+    def reversed_links(self, *fields):
+        if self.model is ShareLink and fields == ("id",):
+            fields = ("-id",)
+        return real(self, *fields)
+
+    monkeypatch.setattr(QuerySet, "order_by", reversed_links)
+
+
+def _quota_first(monkeypatch) -> None:
+    real = uploads.store
+
+    def quota_first(request, brief, user, hold=None):
+        def hold_after_quota():
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [uploads._QUOTA_LOCK, str(brief.id)]
+                )
+            return hold()
+
+        return real(request, brief, user, hold=hold_after_quota)
+
+    monkeypatch.setattr(briefs_api.uploads, "store", quota_first)
+
+
+def _link_lock_only(monkeypatch) -> None:
+    # The link still locked and checked, but not the brief: the upload's foreign key then
+    # locks the brief at commit, after the quota.
+    real = briefs_api._lock
+
+    def lock(brief, link=None):
+        if link is None:
+            return real(brief)
+        briefs_api._hold(link)
+        return brief
+
+    monkeypatch.setattr(briefs_api, "_lock", lock)
+
+
+def _no_link_lock(monkeypatch) -> None:
+    def hold(link):
+        # `_hold` as it would be without its lock: the permission is read, the row not held.
+        can_edit = (
+            ShareLink.objects.in_workspace(link.workspace)
+            .filter(id=link.id, revoked__isnull=True)
+            .values_list("can_edit", flat=True)
+            .first()
+        )
+        if not can_edit:
+            raise HttpError(404, "This link is no longer active")
+
+    monkeypatch.setattr(briefs_api, "_hold", hold)
+
+
+class _Undo(Exception):
+    pass
+
+
+def _link_lock_rolled_back(monkeypatch) -> None:
+    real = briefs_api._hold
+
+    def hold(link):
+        # The link is checked under its lock, but in a savepoint that is then rolled back.
+        try:
+            with transaction.atomic():
+                real(link)
+                raise _Undo
+        except _Undo:
+            pass
+
+    monkeypatch.setattr(briefs_api, "_hold", hold)
+
+
+def _link_lock_released_early(monkeypatch) -> None:
+    real_hold, real_link = briefs_api._hold, briefs_api._link
+
+    def link(request, token, kind):
+        found = real_link(request, token, kind)
+        with transaction.atomic():  # checked under the lock, which goes before the write starts
+            real_hold(found)
+        return found
+
+    monkeypatch.setattr(briefs_api, "_link", link)
+    monkeypatch.setattr(briefs_api, "_hold", lambda link: None)
+
+
+def _claim_from_an_unlocked_read(monkeypatch, separate: bool) -> None:
+    def claim(job):
+        # `_claim` as it would be with its decision made before the lock: the delivery is read
+        # and checked without it, locked afterwards, and the claim saved from the first read.
+        if separate:
+            delivery = webhooks._pending(job).select_related("webhook", "workspace").first()
+        with transaction.atomic():
+            if not webhooks._running(job.workspace, webhooks._owner(job)).select_for_update().exists():
+                return None
+            if not separate:
+                delivery = webhooks._pending(job).select_related("webhook", "workspace").first()
+            if delivery is None:
+                return None
+            if delivery.claimed_by and webhooks._running(delivery.workspace, delivery.claimed_by).exists():
+                return None
+            webhooks._pending(job).select_for_update(of=("self",)).filter(id=delivery.id).first()
+            delivery.attempts += 1
+            delivery.last_attempt = timezone.now()
+            delivery.claimed_by = webhooks._owner(job)
+            delivery.save(update_fields=["attempts", "last_attempt", "claimed_by"])
+        body = json.dumps(delivery.payload).encode()
+        return (
+            delivery,
+            body,
+            {
+                "OpenOptimize-Delivery": str(delivery.id),
+                "OpenOptimize-Signature": webhooks.sign(delivery.webhook.secret, body, int(time.time())),
+            },
+        )
+
+    monkeypatch.setattr(webhooks, "_claim", claim)
+
+
+def _no_send_lock(monkeypatch) -> None:
+    def deliver(job):
+        claimed = webhooks._claim(job)
+        if claimed is not None:
+            webhooks._send_claimed(job, *claimed)
+
+    monkeypatch.setitem(jobs.HANDLERS, webhooks.JOB_KIND, deliver)
+
+
+REGRESSIONS = {
+    "public page choice without its brief lock": (
+        _public_page_choice,
+        _no_page_choice_lock,
+        "briefs_brief read before it was locked",
+    ),
+    "share links locked in reverse": (
+        _brief_delete_with_links,
+        _links_in_reverse,
+        "briefs_sharelink rows out of id order",
+    ),
+    "upload quota locked before the brief": (
+        _upload_to_brief,
+        _quota_first,
+        f"briefs_brief after ['{QUOTA}']",
+    ),
+    "shared upload holding its link but not its brief": (
+        _shared_upload,
+        _link_lock_only,
+        "briefs_brief locked at commit by a foreign key",
+    ),
+    "shared save without its link lock": (
+        _shared_save,
+        _no_link_lock,
+        "a write through a share link without the link held",
+    ),
+    "shared save with its link lock rolled back": (
+        _shared_save,
+        _link_lock_rolled_back,
+        "a write through a share link without the link held",
+    ),
+    "shared save with its link lock given up first": (
+        _shared_save,
+        _link_lock_released_early,
+        "a write through a share link without the link held",
+    ),
+    "delivery claimed from a read before its lock": (
+        _webhook_send,
+        lambda monkeypatch: _claim_from_an_unlocked_read(monkeypatch, separate=False),
+        "publicapi_webhookdelivery written from a read made without its lock",
+    ),
+    "delivery claimed from a read in an earlier transaction": (
+        _webhook_send,
+        lambda monkeypatch: _claim_from_an_unlocked_read(monkeypatch, separate=True),
+        "publicapi_webhookdelivery written from a read made without its lock",
+    ),
+    "delivery claimed without its lock": (
+        _webhook_send,
+        lambda monkeypatch: _without_locks_on(monkeypatch, WebhookDelivery),
+        "a delivery claimed without its lock",
+    ),
+    "delivery sent without its job held": (
+        _webhook_send,
+        _no_send_lock,
+        "a delivery sent without its job attempt held",
+    ),
+    "delivery recorded after its job was let go": (
+        _webhook_send,
+        _record_after_commit,
+        "a send recorded outside the transaction that held its job",
+    ),
+    "expired imports cleared without an ordered lock": (
+        _import_with_expired_imports,
+        lambda monkeypatch: _without_locks_on(monkeypatch, Job),
+        "writes 2 briefs_job rows not locked first",
+    ),
+    "waiting deliveries failed without an ordered lock": (
+        _webhook_turned_off_with_deliveries_waiting,
+        lambda monkeypatch: _without_locks_on(monkeypatch, WebhookDelivery),
+        "writes 3 publicapi_webhookdelivery rows not locked first",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(REGRESSIONS))
+def test_the_check_catches_an_injected_regression(owner, offline_builder, lock_order, monkeypatch, name):  # noqa: F811
+    scenario, mutation, expected = REGRESSIONS[name]
+
+    def mutate() -> None:
+        mutation(monkeypatch)
+        lock_order.broken.clear()
+
+    scenario(owner, lock_order, monkeypatch, mutate)
+    assert any(b.startswith(expected) for b in lock_order.broken), lock_order.broken
+
+
+@pytest.mark.parametrize("name", list(REGRESSIONS))
+def test_the_same_paths_pass_without_the_regression(owner, offline_builder, lock_order, monkeypatch, name):  # noqa: F811
+    scenario, _, _ = REGRESSIONS[name]
+    scenario(owner, lock_order, monkeypatch, lambda: lock_order.broken.clear())
+    assert lock_order.broken == [], "\n".join(lock_order.broken)
+
+
+# --- every path ----------------------------------------------------------------
 
 
 def test_every_path_locks_in_one_order(owner, offline_builder, lock_order, monkeypatch):  # noqa: F811
@@ -178,23 +997,32 @@ def test_every_path_locks_in_one_order(owner, offline_builder, lock_order, monke
         secret="whsec_x",
         created_by=user,
     )
-    outcomes = iter([httpx.Response(500), *[httpx.Response(200)] * 50])
-    monkeypatch.setattr(webhooks, "_post", lambda url, body, headers, still_active: next(outcomes))
-
-    def work() -> None:
-        while jobs.run_next():
-            pass
+    sent = _watch_sends(lock_order, monkeypatch, iter([httpx.Response(500), *[httpx.Response(200)] * 50]))
 
     # Builds, their settlement and webhook deliveries, a failed one retried.
     brief_id = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"}).json()[
         "id"
     ]
-    work()
+    _work()
     Job.objects.filter(status=Job.Status.QUEUED).update(run_after=timezone.now() - timedelta(seconds=1))
-    webhooks.WebhookDelivery.objects.update(next_attempt=timezone.now() - timedelta(seconds=1))
-    work()
+    WebhookDelivery.objects.update(next_attempt=timezone.now() - timedelta(seconds=1))
+    _work()
 
-    # Saves, renames, terms, retries and page choices in the app.
+    # A page imported into the empty draft.
+    monkeypatch.setattr(
+        jobs,
+        "fetch",
+        lambda url, usable=None, for_import=False: Fetched(url, "<p>An imported page</p>", "direct", None),
+    )
+    monkeypatch.setattr(jobs, "extract_draft_html", lambda html, url: "<p>An imported page</p>")
+    _expired_imports(workspace, brief_id)
+    started = send(
+        owner, "post", f"/api/briefs/{brief_id}/draft/import", {"url": "https://article.example/a"}
+    )
+    assert started.status_code == 202, started.content
+    _work()
+
+    # Saves, renames, terms, retries, page choices and a duplicate in the app.
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0}).status_code == 200
     assert send(owner, "patch", f"/api/briefs/{brief_id}", {"title": "Starter"}).status_code == 200
     term = owner.get(f"/api/briefs/{brief_id}").json()["data"]["terms"][0]["term"]
@@ -205,19 +1033,20 @@ def test_every_path_locks_in_one_order(owner, offline_builder, lock_order, monke
         send(owner, "put", f"/api/briefs/{brief_id}/terms", {"off": [], "added": ["rye flour"]}).status_code
         == 200
     )
-    work()
+    _work()
     assert send(owner, "post", f"/api/briefs/{brief_id}/pages", {"urls": URLS[:3]}).status_code == 200
-    work()
+    _work()
     Brief.objects.filter(id=brief_id).update(status=Brief.Status.FAILED)
     assert send(owner, "post", f"/api/briefs/{brief_id}/retry", {}).status_code == 200
-    work()
+    _work()
     assert (
         send(owner, "put", f"/api/briefs/{brief_id}/writer-brief", {"doc": DOC, "revision": 0}).status_code
         == 200
     )
     assert _upload(owner, f"/api/briefs/{brief_id}/uploads").status_code == 201
+    assert send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {}).status_code == 201
 
-    # A page search, its choice through the public API, and the build.
+    # A page search through the public API, its choice there, and the build.
     found = [
         {
             "rank": i + 1,
@@ -231,36 +1060,67 @@ def test_every_path_locks_in_one_order(owner, offline_builder, lock_order, monke
         for i, u in enumerate(URLS)
     ]
     monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also, **_: found)
-    chosen_id = send(
-        owner, "post", "/api/briefs", {"keyword": "rye starter", "country": "AU", "choose_pages": True}
-    ).json()["id"]
-    work()
     _, secret = ApiToken.issue(workspace, "test token", user)
+    bearer = {"Authorization": f"Bearer {secret}"}
+    made = Client().post(
+        "/api/v1/briefs",
+        {"keyword": "rye starter", "country": "AU", "choose_pages": True},
+        content_type="application/json",
+        headers=bearer,
+    )
+    assert made.status_code == 201, made.content
+    chosen_id = made.json()["id"]
+    _work()
     picked = Client().post(
         f"/api/v1/briefs/{chosen_id}/pages",
         {"urls": URLS[:3]},
         content_type="application/json",
-        headers={"Authorization": f"Bearer {secret}"},
+        headers=bearer,
     )
     assert picked.status_code == 200, picked.content
-    work()
+    _work()
 
-    # Share links: a shared save, a shared upload, the writer's brief, then revoking.
-    link = send(
-        owner, "post", f"/api/briefs/{brief_id}/links", {"label": "For Kim", "can_edit_brief": True}
-    ).json()
+    # Share links: several, a shared save, a shared upload, the writer's brief, then revoking one.
+    links = [
+        send(owner, "post", f"/api/briefs/{brief_id}/links", {"label": label, "can_edit_brief": True}).json()
+        for label in ("For Kim", "For Lee", "For Ash")
+    ]
+    link = links[0]
     writer = Client(enforce_csrf_checks=True)
     revision = Draft.objects.get(brief_id=brief_id).revision
-    shared = send(writer, "put", f"/api/shared/{link['token']}/draft", {"doc": DOC, "revision": revision})
-    assert shared.status_code == 200, shared.content
-    assert (
-        send(
-            writer, "put", f"/api/shared/{link['token']}/writer-brief", {"doc": DOC, "revision": 1}
-        ).status_code
-        == 200
+    shared = _through_link(
+        lock_order,
+        link["id"],
+        lambda: send(writer, "put", f"/api/shared/{link['token']}/draft", {"doc": DOC, "revision": revision}),
     )
-    assert _upload(writer, f"/api/shared/{link['token']}/uploads").status_code == 201
+    assert shared.status_code == 200, shared.content
+    instructions = _through_link(
+        lock_order,
+        link["id"],
+        lambda: send(writer, "put", f"/api/shared/{link['token']}/writer-brief", {"doc": DOC, "revision": 1}),
+    )
+    assert instructions.status_code == 200
+    uploaded = _through_link(
+        lock_order, link["id"], lambda: _upload(writer, f"/api/shared/{link['token']}/uploads")
+    )
+    assert uploaded.status_code == 201
     assert send(owner, "delete", f"/api/links/{link['id']}").status_code == 204
+
+    # A delivery whose webhook was turned off, and one whose last attempt was claimed by a worker
+    # that died: both fail when claimed.
+    for job_kind_state in ("off", "spent"):
+        spare = Webhook.objects.create(
+            workspace=workspace, url="https://b.example.com/h", events=[], secret="s"
+        )
+        (delivery,) = webhooks.queue_event(workspace, "ping", None, only=spare)
+        if job_kind_state == "off":
+            Webhook.objects.filter(id=spare.id).update(revoked=timezone.now())
+        else:
+            WebhookDelivery.objects.filter(id=delivery.id).update(
+                attempts=webhooks.MAX_ATTEMPTS, claimed_by="00000000-0000-0000-0000-000000000000:1"
+            )
+        _work()
+        assert WebhookDelivery.objects.get(id=delivery.id).status == WebhookDelivery.Status.FAILED
 
     # Recovery of several stale jobs at once, oldest first: a delivery, then a build, both out
     # of attempts. Failing the delivery must not leave its lock held while the build settles.
@@ -273,25 +1133,26 @@ def test_every_path_locks_in_one_order(owner, offline_builder, lock_order, monke
         )
     assert jobs.requeue_stale() >= 2
 
+    # Removing someone whose webhooks, with deliveries waiting, are in two workspaces.
+    second = Workspace.objects.create(organisation=workspace.organisation, name="Second")
+    leaving = _member(workspace, "kim@example.com")
+    for space in (workspace, second, workspace, second):
+        theirs = Webhook.objects.create(
+            workspace=space, url="https://c.example.com/h", events=[], secret="s", created_by=leaving
+        )
+        webhooks.queue_event(space, "ping", None, only=theirs)
+    assert send(owner, "delete", f"/api/people/{leaving.id}").status_code == 204
+    assert not Webhook.objects.filter(created_by=leaving, revoked__isnull=True).exists()
+
     # Turning the webhook off, then deleting a brief with its links, uploads and draft.
     assert send(owner, "delete", f"/api/automation/webhooks/{hook.id}").status_code == 204
     assert send(owner, "delete", f"/api/briefs/{brief_id}").status_code == 204
 
-    assert lock_order.checked > 50, "the check saw too few locks to mean anything"
+    assert len(sent) >= 5, "too few webhook sends to check their locks"
+    _check_records(lock_order)
+    assert lock_order.checked > 100, "the check saw too few locks to mean anything"
     assert lock_order.broken == [], "\n".join(lock_order.broken)
     assert lock_order.late == [], "\n".join(lock_order.late)
-
-
-def test_the_check_catches_an_answer_read_after_the_lock(owner, offline_builder, lock_order):  # noqa: F811
-    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"})
-    call_command("runworker", "--once")
-    brief_id = made.json()["id"]
-    request_started.send(sender=None)
-    with transaction.atomic():
-        brief = Brief.objects.select_for_update().get(id=brief_id)
-    Draft.objects.filter(brief=brief).first()
-    request_finished.send(sender=None)
-    assert len(lock_order.late) == 1 and lock_order.late[0].startswith("['briefs_draft'] read after")
 
 
 def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, lock_order, monkeypatch):  # noqa: F811
@@ -331,3 +1192,83 @@ def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, lock_orde
 
     assert lock_order.checked >= 7, "the check saw too few locks to mean anything"
     assert lock_order.broken == [], "\n".join(lock_order.broken)
+
+
+def test_removing_someone_locks_every_webhook_before_any_delivery(owner, lock_order):
+    """Two workspaces of one organisation, each with the leaver's webhooks and waiting deliveries."""
+    workspace = Workspace.objects.get()
+    second = Workspace.objects.create(organisation=workspace.organisation, name="Second")
+    leaving = _member(workspace, "kim@example.com")
+    for space in (workspace, second):
+        hook = Webhook.objects.create(
+            workspace=space, url="https://c.example.com/h", events=[], secret="s", created_by=leaving
+        )
+        webhooks.queue_event(space, "ping", None, only=hook)
+    lock_order.broken.clear()
+    assert send(owner, "delete", f"/api/people/{leaving.id}").status_code == 204
+    assert lock_order.broken == [], "\n".join(lock_order.broken)
+    assert set(WebhookDelivery.objects.values_list("status", flat=True)) == {WebhookDelivery.Status.FAILED}
+
+
+@pytest.mark.parametrize("route", ["private", "public", "duplicate"])
+def test_a_new_brief_is_answered_inside_its_transaction(
+    owner,
+    offline_builder,  # noqa: F811
+    lock_order,
+    monkeypatch,
+    route,
+):
+    workspace = Workspace.objects.get()
+    answered: list[bool] = []
+
+    def inside(real):
+        def answer(brief):
+            # Built by the transaction that made the brief, before it commits. A read after the
+            # commit can come back empty (a new brief has no links), so the late-read check alone
+            # would not see it.
+            answered.append(
+                connection.in_atomic_block and ("briefs_brief", brief.id) in lock_order.current().owned
+            )
+            return real(brief)
+
+        return answer
+
+    monkeypatch.setattr(briefs_api, "_full", inside(briefs_api._full))
+    monkeypatch.setattr(publicapi_api, "full", inside(publicapi_api.full))
+    if route == "duplicate":
+        source = _ready_brief(owner)
+        made = send(owner, "post", f"/api/briefs/{source}/duplicate", {})
+    elif route == "private":
+        made = send(owner, "post", "/api/briefs", {"keyword": "rye starter", "country": "AU"})
+    else:
+        _, secret = ApiToken.issue(workspace, "t", User.objects.get(email="sam@example.com"))
+        made = Client().post(
+            "/api/v1/briefs",
+            {"keyword": "rye starter", "country": "AU"},
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+    assert made.status_code == 201, made.content
+    assert answered and answered[-1], "the new brief was answered after its transaction ended"
+    assert lock_order.late == [], "\n".join(lock_order.late)
+
+
+def test_a_public_brief_deleted_as_it_commits_is_still_answered(owner, monkeypatch):
+    """The answer comes from the brief the request made, not from a read after the commit."""
+    workspace = Workspace.objects.get()
+    _, secret = ApiToken.issue(workspace, "t", User.objects.get(email="sam@example.com"))
+    real = jobs.enqueue
+
+    def enqueue_then_delete_on_commit(space, kind, payload):
+        transaction.on_commit(lambda: Brief.objects.filter(id=payload["brief_id"]).delete())
+        return real(space, kind, payload)
+
+    monkeypatch.setattr(jobs, "enqueue", enqueue_then_delete_on_commit)
+    made = Client().post(
+        "/api/v1/briefs",
+        {"keyword": "rye starter", "country": "AU"},
+        content_type="application/json",
+        headers={"Authorization": f"Bearer {secret}"},
+    )
+    assert made.status_code == 201, made.content
+    assert made.json()["keyword"] == "rye starter"

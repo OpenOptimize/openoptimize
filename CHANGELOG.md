@@ -79,6 +79,9 @@ can keep showing it from their own cache.
   that can't be read says so and can be tried again. The dialog can be
   closed while an import runs, and anything you type meanwhile is kept.
   See decision 0037.
+- A draft nobody has written in no longer keeps a score of 0 from an earlier
+  rebuild or term change. It says **Not started** and stays out of the
+  workspace's average score.
 
 ### Running it
 
@@ -126,6 +129,11 @@ can keep showing it from their own cache.
   before updating still holds the secrets readable: keep it safe, and delete
   it once you no longer need to go back. To go back to an older release,
   restore that backup. See decision 0044.
+- A brief's webhook delivery is no longer lost if it can't be queued when the
+  build finishes. A build's result is only kept together with its delivery;
+  otherwise the build fails with a delivery of its own, or is tried again.
+- Only one attempt of a delivery is sent at a time, even when a worker is slow.
+  A delivery can still arrive twice after a restart, so deduplicate on its ID.
 - Turning off a webhook, or removing the person who added it, no longer waits
   for a delivery being sent, and a delivery checks the webhook is still on
   just before it sends. The address lookup now counts towards the 10-second
