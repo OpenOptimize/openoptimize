@@ -257,7 +257,10 @@ def _convert(urls: list[str]) -> tuple[dict[str, str] | None, bool]:
     for task in tasks:
         if not isinstance(task, dict) or task.get("status_code") != 20000:
             return None, charged
-        for row in task.get("result") or []:
+        result = task.get("result")
+        if not isinstance(result, list):
+            return None, True  # ran, but sent nothing back: not kept
+        for row in result:
             for item in (row.get("items") or [row]) if isinstance(row, dict) else []:
                 if isinstance(item, dict) and item.get("goto") and item.get("url"):
                     out[item["goto"]] = item["url"]
@@ -327,6 +330,10 @@ def _request(
         return task
     if task.get("status_code") != 20000:
         raise SerpError(_refused(task.get("status_code")), maybe_charged=charged)
+    result = task.get("result")
+    if not isinstance(result, list) or not result or not isinstance(result[0], dict):
+        # Ran, but sent no result: not kept as a search that found nothing.
+        raise SerpError("DataForSEO sent a search that could not be read", maybe_charged=True)
     return task
 
 

@@ -2098,7 +2098,7 @@ def test_a_facts_text_is_the_one_most_like_the_others_among_the_best_backed():
         _sample("z-1", "Water gently warm outdoor rinse tiles clean."),
     ]
     found = answers.facts(samples, "home care")
-    assert [f["text"] for f in found] == ["Every clean water gently outdoor brush."]
+    assert found[0]["text"] == "Every clean water gently outdoor brush."
 
 
 def test_a_build_waits_for_an_answer_another_build_is_buying(keys, monkeypatch):
@@ -2177,3 +2177,75 @@ def test_an_ai_mode_parts_titles_are_kept():
     }
     sample = answers.sample_from_task("ai_mode", {"cost": 0.004, "result": [{"items": [item]}]})
     assert "Timber decking" in sample["text"]
+
+
+def test_two_close_claims_the_same_answers_make_are_both_facts():
+    samples = [
+        _sample("x-1", "Clean the tiles with a soft brush.\nClean the tiles with warm water."),
+        _sample("y-1", "Clean the tiles with a soft brush.\nClean the tiles with warm water."),
+    ]
+    texts = {f["text"] for f in answers.facts(samples, "home care")}
+    assert texts == {"Clean the tiles with a soft brush.", "Clean the tiles with warm water."}
+
+
+def test_square_and_cubic_metres_are_different_units():
+    samples = [
+        _sample("x-1", "Apply this product at 5 m² per litre."),
+        _sample("y-1", "Apply this product at 5 m³ per litre."),
+    ]
+    assert answers.facts(samples, "home care") == []
+
+
+def test_a_search_with_no_result_is_not_kept_as_finding_nothing(keys, monkeypatch):
+    sent = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        task = {"status_code": 20000, "cost": 0.006, "result": None}
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [task]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(serp.SerpError):
+        serp.search(KEYWORD, "AU", depth=20)
+    assert cache.get("serp", f"{KEYWORD}|AU|en|desktop|20") is None
+    with pytest.raises(serp.SerpError) as again:
+        serp.search(KEYWORD, "AU", depth=20)
+    assert "charged" in str(again.value) and len(sent) == 1
+
+
+def test_a_link_conversion_with_no_result_is_not_kept(keys, monkeypatch):
+    def post(url, json=None, auth=None, timeout=None):
+        if url == serp.CONVERTER:
+            data = {"status_code": 20000, "cost": 0.001, "tasks": [{"status_code": 20000, "result": None}]}
+        else:
+            data = {"status_code": 20000, "cost": 0.006, "tasks": [_wrapped_search()]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    serp.search(KEYWORD, "AU", depth=20)
+    assert cache.get(serp.LINKS, f"{KEYWORD}|AU|en|desktop|20") is None
+
+
+def test_engines_are_asked_the_keyword_as_typed(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    answers.ask("US tax rules", "AU")
+    prompts = {body.get("user_prompt") for url, body in fake.calls if "llm_responses" in url}
+    assert prompts == {"US tax rules"}
+
+
+def test_a_bound_at_the_start_of_a_line_is_not_a_quote():
+    samples = [
+        _sample("x-1", "> 5 litres of water are required for the tank."),
+        _sample("y-1", "More than 5 litres of water are required for the tank."),
+    ]
+    assert len(answers.facts(samples, "home care")) == 1
+
+
+def test_no_more_than_is_a_bound_not_a_negation():
+    samples = [
+        _sample("x-1", "Use no more than 5 litres of water in the tank."),
+        _sample("y-1", "Use at most 5 litres of water in the tank."),
+    ]
+    assert len(answers.facts(samples, "home care")) == 1

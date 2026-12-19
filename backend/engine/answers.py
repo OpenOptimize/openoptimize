@@ -86,7 +86,8 @@ class AnswerError(RuntimeError):
 
 
 def _tidy(keyword: str) -> str:
-    return " ".join(keyword.split()).lower()
+    # Case is kept: "US tax rules" is not "us tax rules" to an engine.
+    return " ".join(keyword.split())
 
 
 def _money(value: object) -> float:
@@ -651,7 +652,9 @@ def claims(text: str) -> list[str]:
     for raw in text.splitlines():
         if (
             not raw.strip()
-            or raw.lstrip().startswith(("#", "|", ">"))
+            or raw.lstrip().startswith(("#", "|"))
+            # A quote, but not "> 5 litres", which is a bound.
+            or re.match(r"\s*>(?!=?\s*-?[$€£¥]?\d)", raw)
             or re.fullmatch(r"\s*[-=*_]{3,}\s*", raw)
         ):
             continue
@@ -757,6 +760,15 @@ _NEGATIONS = frozenset(
     {"not", "never", "no", "nor", "none", "cannot", "without", "avoid", "don't", "doesn't"}
 )
 _NEGATED = "~not"
+
+
+def _negation(found: list[str], i: int) -> bool:
+    w = found[i]
+    if w == "no" and i + 1 < len(found) and found[i + 1] in {"more", "less", "fewer"}:
+        return False  # "no more than 5 litres" is a bound, like "at most"
+    return w in _NEGATIONS or w.endswith("n't")
+
+
 # Words that say the opposite of each other without a "not". Each word maps
 # to its pair and its side of it.
 _OPPOSITE_PAIRS = (
@@ -894,6 +906,8 @@ def _decimal(match: re.Match[str]) -> str:
 _DASHED_RANGE = re.compile(r"(\d)\s?[-\u2013\u2014]\s?(\d)")
 
 
+_POWERS = str.maketrans({"²": "2", "³": "3"})
+
 # "≥ 20" is "at least 20", and so on, so the bound is compared like the words.
 _SYMBOL_BOUNDS = {
     "≥": "at least",
@@ -908,6 +922,8 @@ _SYMBOL_BOUND = re.compile(r">=|<=|[≥≤<>]")
 
 def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
     text = _FRACTION.sub(_decimal, text.lower().replace("\u2019", "'").replace("\u2212", "-"))
+    # "m²" is not "m³": the power stays part of the unit.
+    text = text.translate(_POWERS)
     text = _DASHED_RANGE.sub(r"\1 to \2", text)
     text = _SYMBOL_BOUND.sub(lambda m: f" {_SYMBOL_BOUNDS[m.group(0)]} ", text)
     found = _WORD.findall(text)
@@ -916,7 +932,7 @@ def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
         for w in found
         if (w not in STOP_WORDS or w in _QUANTITIES) and not _weak(w)
     }
-    if any(w in _NEGATIONS or w.endswith("n't") for w in found):
+    if any(_negation(found, i) for i in range(len(found))):
         words.add(_NEGATED)
         words |= _negated(found)
     words |= {f"~{side}" for w in found for side in _OPPOSITES.get(w, ())}
@@ -928,8 +944,8 @@ def _negated(found: list[str]) -> set[str]:
     """What each "not" is about ("!use" in "do not use bleach"): "do not use
     bleach on painted timber" is not "use bleach on painted timber, not bare"."""
     out: set[str] = set()
-    for i, w in enumerate(found):
-        if w in _NEGATIONS or w.endswith("n't"):
+    for i in range(len(found)):
+        if _negation(found, i):
             # The action and what it is done to or with: "do not mix bleach
             # with vinegar" is not "do not mix bleach with ammonia".
             after = [_stem(x) for x in found[i + 1 :] if x not in STOP_WORDS and x not in _NEGATIONS]
@@ -1092,12 +1108,18 @@ def facts(samples: list[dict], keyword: str) -> list[dict]:
     for at, group in enumerate(groups):
         if len({sid for sid, _, _ in group}) < MIN_SAMPLES:
             continue
-        found = _best_supported(_supported(group), group)
-        if found is None:
-            continue
-        text, backing = found
-        seen = sorted(backing, key=order.__getitem__)
-        kept.append((-len(seen), at, text, seen))
+        # Answers that each say two close claims ("with a soft brush", "with
+        # warm water") put both in one group: each is a fact if backed.
+        candidates = _supported(group)
+        while candidates:
+            found = _best_supported(candidates, group)
+            if found is None:
+                break
+            text, backing = found
+            chosen = next(w for _, t, w in candidates if t == text)
+            seen = sorted(backing, key=order.__getitem__)
+            kept.append((-len(seen), at, text, seen))
+            candidates = [c for c in candidates if not _backs(c[2], chosen) and not _backs(chosen, c[2])]
     kept.sort(key=lambda k: (k[0], k[1]))
     return [
         {

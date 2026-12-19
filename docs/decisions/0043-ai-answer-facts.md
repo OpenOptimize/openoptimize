@@ -130,7 +130,10 @@ time, so one answer per engine is not enough to tell the two apart.
   before it, so "the deck needs 5 litres" is not "the fence needs 5
   litres". "½" and "¼" are compared as 0.5 and 0.25, keeping a minus sign.
   A range ("between 2 and 4", "2 to 4", "2–4") is not a choice of two ("2 or 4").
-  "≥ 20" reads as "at least 20", "< 5" as "less than 5", and so on.
+  "≥ 20" reads as "at least 20", "< 5" as "less than 5", and so on, and
+  "no more than" as "at most". "m²" and "m³" are different units. When the
+  same answers say two close claims, each is a fact. Engines are asked the
+  keyword as typed, case and all.
   An amount's words before and after it are kept apart, so "sand the deck,
   then 5 litres on the fence" is not the same as the deck and fence swapped.
   The words a "not" applies to keep their order: "do not replace copper
@@ -169,8 +172,9 @@ time, so one answer per engine is not enough to tell the two apart.
 
 ## Consequences
 
-- Facts cost a few US cents a brief, more with web search, and never cost
-  more on a rebuild.
+- Facts cost about US$0.19 a brief with web search on (measured above). A
+  rebuild with the same settings pays nothing more for answers already
+  saved.
 - Splitting is free, fast and repeatable, but rougher than a model's
   extraction: a long sentence holding two claims stays one fact, and two
   answers that say the same thing in very different words count as two
