@@ -20,7 +20,7 @@ answer anyone else.
   saves the page through the usual revision-checked save, as before.
 - The job is read through the workspace and checks again when it runs. The
   person who asked for it (kept in the job) must still be an active member
-  of that workspace, and the brief must still exist there, be ready and have
+  of that workspace's organisation (`has_access`, decision 0033), and the brief must still exist there, be ready and have
   an empty draft. Otherwise it fails without reading anything.
 - The job row keeps what it is doing (`progress`) and what it made
   (`result`). A failure the person can act on has a plain message; anything

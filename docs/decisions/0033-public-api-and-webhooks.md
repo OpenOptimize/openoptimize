@@ -60,7 +60,8 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   schedule the next try, but not while it sends: turning a webhook off never
   waits for a receiver. Before trying each address the lookup returned, it
   checks again that the webhook is on, the delivery still pending, the
-  attempt still its own and the person who made the webhook still has access. Each attempt records its owner: the queue job and
+  attempt still its own and the person who made the webhook still has
+  access. Each attempt records its owner: the queue job and
   that job's attempt number, matched exactly and only within the
   delivery's workspace. While the owner is still running, duplicate jobs
   leave the attempt alone; a claim whose owner has died counts as an

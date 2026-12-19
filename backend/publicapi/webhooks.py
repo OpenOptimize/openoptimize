@@ -300,6 +300,15 @@ def deliver(job: Job) -> None:
             return False
         # Access may end between the claim and the send, with no signal to turn the webhook off.
         lost_access = not has_access(hook.created_by_id, delivery.workspace)
+        if (
+            lost_access
+            and not Webhook.objects.in_workspace(delivery.workspace)
+            .filter(id=hook.id, revoked__isnull=True)
+            .exists()
+        ):
+            # The removal's own signal turned the webhook off between the two reads.
+            lost_access = False
+            return False
         return not lost_access
 
     code, error, retry = None, "", True

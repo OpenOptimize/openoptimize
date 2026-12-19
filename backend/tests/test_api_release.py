@@ -247,6 +247,22 @@ def test_member_removal_disables_webhooks_and_pending_deliveries(owner, delivery
     assert jobs.run_next()
 
 
+def test_a_send_stops_before_its_first_address_when_the_creator_loses_access(delivery, monkeypatch):
+    real = webhooks.socket.getaddrinfo
+
+    def lookup_then_lose_access(*args, **kwargs):
+        # Access ends while the address is being looked up, with no removal signal.
+        Membership.objects.filter(user__email="sam@example.com")._raw_delete("default")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", lookup_then_lose_access)
+    _transport(monkeypatch, lambda request: pytest.fail("A webhook whose creator lost access sent a request"))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert (delivery.status, delivery.error) == ("failed", webhooks.NO_ACCESS)
+    assert delivery.history[-1]["error"] == webhooks.NO_ACCESS
+
+
 def test_delivery_never_sends_through_another_workspaces_webhook(delivery, monkeypatch):
     other = Workspace.objects.create(organisation=delivery.workspace.organisation, name="Other")
     Webhook.objects.filter(id=delivery.webhook_id).update(workspace=other)

@@ -515,3 +515,35 @@ def test_a_send_stopped_by_a_removal_signal_logs_the_turned_off_reason(two, monk
     monkeypatch.setattr(webhooks, "_post", fake)
     assert _deliver(two, two["a"]["user"]) == [("failed", "The webhook was turned off")]
     assert WebhookDelivery.objects.get().history[-1]["error"] == "The webhook was turned off"
+
+
+def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, monkeypatch):
+    def fake(url, body, headers, still_active=None):
+        if not still_active():
+            raise webhooks.TurnedOff("The webhook was turned off")
+        return httpx.Response(200)
+
+    def access_ends_as_the_hook_goes_off(user_id, workspace):
+        # The removal's signal turns the webhook off just after the first read.
+        Webhook.objects.update(revoked="2026-01-01T00:00Z")
+        return False
+
+    monkeypatch.setattr(webhooks, "_post", fake)
+    _hook_for(two["a"]["workspace"], two["a"]["user"])
+    webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
+    real = webhooks.has_access
+    calls = []
+
+    def once_after_claim(user_id, workspace):
+        # The claim's own check passes; only the send-time check meets the race.
+        calls.append(1)
+        return (
+            real(user_id, workspace)
+            if len(calls) == 1
+            else access_ends_as_the_hook_goes_off(user_id, workspace)
+        )
+
+    monkeypatch.setattr(webhooks, "has_access", once_after_claim)
+    call_command("runworker", "--once")
+    delivery = WebhookDelivery.objects.get()
+    assert delivery.history[-1]["error"] == "The webhook was turned off"
