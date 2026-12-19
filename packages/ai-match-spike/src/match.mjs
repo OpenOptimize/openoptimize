@@ -93,8 +93,8 @@ export function decide(scores) {
  * `floor` similar to the fact (bge cosine, query prefix on the fact). Without a
  * floor this is `decide` over the fact's passages.
  */
-export function decideWithFloor(pairs, floor = -Infinity, threshold = THRESHOLD) {
-  if (Math.max(...pairs.map((p) => p.entailment)) >= threshold) return "covered";
+export function decideWithFloor(pairs, floor = -Infinity, entailThreshold = THRESHOLD) {
+  if (Math.max(...pairs.map((p) => p.entailment)) >= entailThreshold) return "covered";
   if (pairs.some((p) => p.contradiction >= THRESHOLD && p.sim >= floor)) return "contradicted";
   return "missing";
 }
@@ -103,6 +103,7 @@ export function decideWithFloor(pairs, floor = -Infinity, threshold = THRESHOLD)
 export async function matchDraft({ embed, nli }, draft, facts) {
   const t0 = performance.now();
   const passages = passagesOf(draft);
+  if (!passages.length) throw new Error("the draft has no sentences to match");
   const [passageVecs, factVecs] = await Promise.all([
     embedAll(embed, passages),
     embedAll(embed, facts.map((f) => QUERY_PREFIX + f)),

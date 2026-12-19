@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { decideWithFloor, loadModels, matchDraft, splitSentences } from "./match.mjs";
+import { THRESHOLD, decideWithFloor, loadModels, matchDraft, splitSentences } from "./match.mjs";
 import { pageProblem, pageTexts } from "./pages.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,7 +61,7 @@ for (const d of drafts) {
     // entailment score (all of them were).
     const seen = new Set(r.pairs.flatMap((p) => p.at));
     const shown = at.length ? at.every((j) => seen.has(j)) : null;
-    cases.push({ set: d.set, keyword: d.keyword, kind: d.kind, fact: r.fact, truth: label, pairs: r.pairs, shown });
+    cases.push({ set: d.set, keyword: d.keyword, kind: d.kind, fact: r.fact, truth: label, at, pairs: r.pairs, shown });
   });
 }
 
@@ -141,9 +141,10 @@ for (const c of rp) {
   if (got === c.truth) continue;
   const e = best(c.pairs, "entailment");
   const k = best(c.pairs, "contradiction");
-  const counted = c.pairs.filter((p) => p.contradiction >= 0.5 && p.sim >= FLOOR);
+  const counted = c.pairs.filter((p) => p.contradiction >= THRESHOLD && p.sim >= FLOOR);
   const shown = got === "covered" ? e : got === "contradicted" ? best(counted, "contradiction") : e;
-  const where = c.kind === "page" ? `sentences ${shown.at.join("–")}` : `"${shown.passage}"`;
+  // For a page, also give the sentences the labeller cited, to compare by hand.
+  const where = c.kind === "page" ? `sentences ${shown.at.join("–")} (labelled at ${c.at.join(", ") || "none"})` : `"${shown.passage}"`;
   console.log(
     `- [${c.keyword} / ${c.kind}] label ${c.truth}, got ${got} (E ${e.entailment.toFixed(2)}, C ${k.contradiction.toFixed(2)} at sim ${k.sim.toFixed(2)}): "${c.fact}" ← ${where}`,
   );

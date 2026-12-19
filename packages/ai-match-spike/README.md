@@ -35,4 +35,4 @@ fails), pins the text under `.cache/ai-match-spike/`, and leaves out and lists
 any page whose text no longer matches its hash.
 
 - `FLOOR=0.65` is the similarity floor a contradiction must clear.
-- `JSON_OUT=path` also writes every case with its passages and scores.
+- `JSON_OUT=path` also writes every case with its scores; a page's passages are given by sentence number, never as text.
