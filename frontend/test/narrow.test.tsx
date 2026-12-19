@@ -181,9 +181,11 @@ describe('narrow-window layout', () => {
     await act(async () => { back.click() })
     expect(host.querySelector('.brief-body .brief-terms')).not.toBeNull()
 
-    // Full-panel scrolling is gated to the narrow drawer so desktop keeps the score and filter bar pinned.
+    // A short panel scrolls as a whole at every width, with the filter bar pinned once reached. The
+    // layout itself is checked in a real browser (e2e/brief-scroll.pw.ts).
     const css = readFileSync(path.resolve(import.meta.dirname, '../src/styles/base.css'), 'utf8')
-    expect(css).toMatch(/@media\s*\(max-width:\s*1023px\)\s*\{[\s\S]*\.brief-panel\s*\{\s*container-type:\s*size;\s*\}[\s\S]*@container\s*\(max-height:\s*600px\)[\s\S]*\.brief-body\s*\{\s*overflow-y:\s*auto;\s*\}[\s\S]*\.brief-terms\s*\{\s*flex:\s*none;\s*overflow:\s*visible;\s*\}/)
+    expect(css).toMatch(/\.brief-panel\s*\{\s*container-type:\s*size;\s*\}\s*@container\s*\(max-height:\s*600px\)[\s\S]*\.brief-body\s*\{\s*overflow-y:\s*auto;\s*\}[\s\S]*\.brief-terms\s*\{\s*flex:\s*none;\s*overflow:\s*visible;\s*\}[\s\S]*\.brief-filter\s*\{\s*position:\s*sticky;/)
+    expect(css).not.toMatch(/@media[^{]*\{\s*\.brief-panel/)
   })
 
   it('scopes PagesPanel rebuild footer wrapping to phone widths', () => {
