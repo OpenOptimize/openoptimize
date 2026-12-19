@@ -1355,3 +1355,104 @@ def test_googles_whole_answer_text_is_not_used_when_it_has_an_advert():
     }
     sample = answers.sample_from_task("ai_mode", {"cost": 0.004, "result": [{"items": [item]}]})
     assert "Acme" not in sample["text"] and "downpipes" in sample["text"]
+
+
+def test_an_answer_lost_behind_a_gateway_error_is_not_bought_again_that_day(keys, monkeypatch):
+    calls = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        calls.append(url)
+        return httpx.Response(502, json={"error": "bad gateway"}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    answers.ask(KEYWORD, "AU")
+    first = len(calls)
+    answers.ask(KEYWORD, "AU")
+    assert len(calls) == first
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"status_code": 50000, "cost": 0.002},
+        {"status_code": 20000, "cost": 0.002, "tasks": [None]},
+    ],
+)
+def test_an_odd_charged_search_is_tallied_and_not_bought_again_at_once(keys, monkeypatch, data):
+    sent = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    for _ in range(2):
+        with pytest.raises(serp.SerpError):
+            serp.search(KEYWORD, "AU", depth=20)
+    assert len(sent) == 1
+    assert [line["usd"] for line in _spend_lines()] == [0.002]
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        (
+            "Apply 5 litres to the wooden deck and 10 litres to the wooden fence.",
+            "Apply 10 litres to the wooden deck and 5 litres to the wooden fence.",
+        ),
+        ("Add ½ cup of vinegar to the bucket of water.", "Add ¼ cup of vinegar to the bucket of water."),
+        ("Add 1½ cups of vinegar to the bucket of water.", "Add 1¼ cups of vinegar to the bucket of water."),
+    ],
+)
+def test_amounts_swapped_between_things_or_given_as_fractions_are_compared(a, b):
+    assert answers.facts([_sample("x-1", a), _sample("y-1", b)], "outdoor jobs") == []
+
+
+def test_a_not_about_the_same_action_with_a_different_object_is_not_one_fact():
+    samples = [
+        _sample("x-1", "Do not mix bleach with vinegar when cleaning tiles."),
+        _sample("y-1", "Do not mix bleach with ammonia when cleaning tiles."),
+    ]
+    assert answers.facts(samples, "bathroom cleaning") == []
+
+
+def _wrapped_search():
+    task = _fixture("organic_with_ai_overview.json")
+    item = next(i for i in task["result"][0]["items"] if i.get("type") == "organic")
+    item["url"] = "https://www.google.com/goto?url=CAESabc"
+    return task
+
+
+def test_wrapped_links_are_sent_to_the_converter_as_goto_urls(keys, monkeypatch):
+    bodies = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        if url == serp.CONVERTER:
+            bodies.append(json)
+            result = [{"goto": "https://www.google.com/goto?url=CAESabc", "url": "https://real.example/page"}]
+            data = {"status_code": 20000, "cost": 0.001, "tasks": [{"status_code": 20000, "result": result}]}
+        else:
+            data = {"status_code": 20000, "cost": 0.006, "tasks": [_wrapped_search()]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    found = serp.search(KEYWORD, "AU", depth=20)
+    assert bodies == [[{"goto_urls": ["https://www.google.com/goto?url=CAESabc"]}]]
+    assert "https://real.example/page" in [r.url for r in found.results]
+
+
+def test_a_refused_link_conversion_is_tried_again_next_time(keys, monkeypatch):
+    converter = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        if url == serp.CONVERTER:
+            converter.append(url)
+            data = {"status_code": 40501, "cost": 0}
+        else:
+            data = {"status_code": 20000, "cost": 0.006, "tasks": [_wrapped_search()]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    serp.search(KEYWORD, "AU", depth=20)
+    serp.search(KEYWORD, "AU", depth=20)
+    assert len(converter) == 2

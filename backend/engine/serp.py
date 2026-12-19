@@ -159,8 +159,11 @@ def _resolve_links(
         known = {}
     if known is None:
         before_paying()
-        known = _convert([r.url for r in wrapped])
-        cache.put("serp-links", key, known)
+        converted = _convert([r.url for r in wrapped])
+        # A refusal is not cached: the links are tried again next time.
+        known = converted or {}
+        if converted is not None:
+            cache.put("serp-links", key, known)
     for r in wrapped:
         target = known.get(r.url)
         if target:
@@ -170,20 +173,28 @@ def _resolve_links(
             r.unresolved = True
 
 
-def _convert(urls: list[str]) -> dict[str, str]:
+def _convert(urls: list[str]) -> dict[str, str] | None:
+    """Each wrapped link's target, or None when the converter could not be asked."""
     login, password = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
     if not login or not password:
-        return {}
+        return None
     try:
-        data = httpx.post(CONVERTER, json=[{"urls": urls}], auth=(login, password), timeout=300).json()
+        data = httpx.post(CONVERTER, json=[{"goto_urls": urls}], auth=(login, password), timeout=300).json()
     except (httpx.HTTPError, ValueError):
-        return {}
+        return None
+    if not isinstance(data, dict):
+        return None
     _record_spend(data, f"resolve {len(urls)} result links")
+    tasks = data.get("tasks")
+    if data.get("status_code") != 20000 or not isinstance(tasks, list):
+        return None
     out: dict[str, str] = {}
-    for task in data.get("tasks") or []:
+    for task in tasks:
+        if not isinstance(task, dict) or task.get("status_code") != 20000:
+            return None
         for row in task.get("result") or []:
-            for item in row.get("items") or [row]:
-                if item.get("goto") and item.get("url"):
+            for item in (row.get("items") or [row]) if isinstance(row, dict) else []:
+                if isinstance(item, dict) and item.get("goto") and item.get("url"):
                     out[item["goto"]] = item["url"]
     return out
 
@@ -233,17 +244,28 @@ def _request(
         data = response.json()
     except ValueError as e:
         raise SerpError(f"DataForSEO request failed: {type(e).__name__}", maybe_charged=True) from e
-    if not isinstance(data, dict):
+    if not response.is_success or not isinstance(data, dict) or not isinstance(data.get("status_code"), int):
+        # Not DataForSEO's own reply (a gateway's, say): it may have run.
         raise SerpError("DataForSEO sent a reply that could not be read", maybe_charged=True)
-    if data.get("status_code") != 20000:
-        raise SerpError(_refused(data.get("status_code")))
-    # Before the task's own status: a task that failed can still be charged.
+    # Before any status: a request that failed can still be charged.
     _record_spend(data, f"serp: {keyword} ({country})")
-    task = (data.get("tasks") or [{}])[0]
+    charged = _cost(data) > 0
+    if data.get("status_code") != 20000:
+        raise SerpError(_refused(data.get("status_code")), maybe_charged=charged)
+    tasks = data.get("tasks")
+    task = tasks[0] if isinstance(tasks, list) and tasks else None
+    if not isinstance(task, dict):
+        raise SerpError("DataForSEO sent a reply that could not be read", maybe_charged=True)
     if task.get("status_code") != 20000:
-        charged = float(data.get("cost") or 0) > 0
         raise SerpError(_refused(task.get("status_code")), maybe_charged=charged)
     return task
+
+
+def _cost(data: dict) -> float:
+    try:
+        return float(data.get("cost") or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _refused(code: object) -> str:
@@ -258,7 +280,7 @@ def _refused(code: object) -> str:
 
 def _record_spend(data: dict, what: str) -> None:
     try:
-        cache.record_spend("dataforseo", float(data.get("cost") or 0), what)
+        cache.record_spend("dataforseo", _cost(data), what)
     except (OSError, TypeError, ValueError) as e:
         # The search is paid for: losing it to a tally that cannot be written
         # would pay again next time.

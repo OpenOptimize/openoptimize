@@ -78,7 +78,8 @@ old setting).
 Perplexity's Sonar searches by default either way, so it can still be charged
 for searching. The brief's data records what its answers cost. The main
 keyword's search also waits for Google's AI Overview, which DataForSEO charges
-US$0.002 more for (refunded when there is none); that is counted with the
+US$0.002 more for (refunded when there is none, or when the overview did not
+need the wait); that is counted with the
 search, not in the answers' cost.
 
 Every search, page and answer is saved on disk and used again, so building the

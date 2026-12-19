@@ -116,14 +116,16 @@ def _post(url: str, body: dict, what: str) -> dict:
     if auth is None:
         raise AnswerError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
     try:
-        data = httpx.post(url, json=[body], auth=auth, timeout=TIMEOUT).json()
+        response = httpx.post(url, json=[body], auth=auth, timeout=TIMEOUT)
+        data = response.json()
     except (httpx.ConnectError, httpx.ConnectTimeout) as e:
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}") from e
     except (httpx.HTTPError, ValueError) as e:
         # Sent, but the reply was lost: DataForSEO may have charged for it.
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}", maybe_charged=True) from e
-    if not isinstance(data, dict):
-        # The request ran: it may have been charged for.
+    if not response.is_success or not isinstance(data, dict) or not isinstance(data.get("status_code"), int):
+        # Not DataForSEO's own reply (a gateway's, say): the request may
+        # have run and been charged for.
         raise AnswerError("DataForSEO sent a reply that could not be read", maybe_charged=True)
     cost = _money(data.get("cost"))
     # DataForSEO charges for a task that ran even when the answer is no use.
@@ -771,7 +773,14 @@ def _quantity_marks(found: list[str]) -> set[str]:
         if n is None:
             continue
         n = _bound(found[:i]) + n
-        rest = [w for w in found[i + 1 : i + 10] if w not in _COUNT_FILLER and _number(w) is None]
+        # Up to the next amount: in "5 litres to the deck and 10 litres to the
+        # fence", the deck is the 5 litres' and the fence the 10's.
+        rest = []
+        for w in found[i + 1 : i + 10]:
+            if _number(w) is not None:
+                break
+            if w not in _COUNT_FILLER:
+                rest.append(w)
         unit = _stem(rest[0]) if rest else ""
         marks.add(f"#{n}:{unit}")
         after = [_stem(w) for w in rest[1:] if w not in STOP_WORDS][:3]
@@ -780,8 +789,18 @@ def _quantity_marks(found: list[str]) -> set[str]:
     return marks
 
 
+# "½" and "¼" are amounts too: as decimals they are compared like any other.
+_FRACTIONS = {"½": ".5", "¼": ".25", "¾": ".75", "⅓": ".33", "⅔": ".67", "⅛": ".125"}
+_FRACTION = re.compile(r"(\d*)\s?([½¼¾⅓⅔⅛])")
+
+
+def _decimal(match: re.Match[str]) -> str:
+    return f" {match.group(1) or '0'}{_FRACTIONS[match.group(2)]}"
+
+
 def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
-    found = _WORD.findall(text.lower().replace("\u2019", "'").replace("\u2212", "-"))
+    text = _FRACTION.sub(_decimal, text.lower().replace("\u2019", "'").replace("\u2212", "-"))
+    found = _WORD.findall(text)
     words = {
         _NUMBERS.get(w) or _stem(w)
         for w in found
@@ -801,8 +820,10 @@ def _negated(found: list[str]) -> set[str]:
     out: set[str] = set()
     for i, w in enumerate(found):
         if w in _NEGATIONS or w.endswith("n't"):
-            after = (x for x in found[i + 1 :] if x not in STOP_WORDS and x not in _NEGATIONS)
-            out.add("!" + _stem(next(after, "")))
+            # The action and what it is done to or with: "do not mix bleach
+            # with vinegar" is not "do not mix bleach with ammonia".
+            after = [_stem(x) for x in found[i + 1 :] if x not in STOP_WORDS and x not in _NEGATIONS]
+            out.add("!" + ",".join(sorted(set(after[:3]))))
     return out
 
 
@@ -850,15 +871,10 @@ def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
     qa, qb = _quantities(a), _quantities(b)
     if qa and qb and qa != qb:
         return True
-    # The same amount of different things: nothing in common after it, or
-    # each sentence ties it to a word the other never uses ("the wooden
-    # deck", "the wooden fence").
+    # The same amount of different things: each sentence ties it to a word
+    # the other does not ("the wooden deck", "the wooden fence").
     ba, bb = _bindings(a), _bindings(b)
-    plain_a, plain_b = a - _marks(a), b - _marks(b)
-    return any(
-        ba[q] and bb[q] and (not ba[q] & bb[q] or (ba[q] - plain_b and bb[q] - plain_a))
-        for q in ba.keys() & bb.keys()
-    )
+    return any(ba[q] and bb[q] and ba[q] - bb[q] and bb[q] - ba[q] for q in ba.keys() & bb.keys())
 
 
 def _same(a: frozenset[str], b: frozenset[str]) -> float:

@@ -28,7 +28,7 @@ time, so one answer per engine is not enough to tell the two apart.
   search by default, and the request has no switch for it, though a response
   can still say it did not search. Google's AI Overview comes from
   the main keyword's search, which now asks DataForSEO to wait for an overview
-  that loads late ($0.002 more, refunded when there is none). A search already
+  that loads late ($0.002 more, refunded when there is none, or when Google's overview did not load late). A search already
   in the cache from before, or made first for an "also cover" keyword, was
   made without that wait and is not made again, so it may have no overview.
   "Also cover" keywords get no answers.
@@ -41,8 +41,7 @@ time, so one answer per engine is not enough to tell the two apart.
   (model, web search settings, country), so changing a setting asks again. A
   brief built again reads the cache and pays nothing. The brief records what
   all 13 requests cost (`ai.cost`, US dollars), counting those that gave no
-  answer. The AI Overview's surcharge on the main search ($0.002, refunded
-  when there is none) is counted with the search, not in `ai.cost`. DataForSEO charges $0.0006 a request plus what the engine charges,
+  answer. The AI Overview's surcharge on the main search ($0.002, refunded when there is none, or when Google's overview did not load late) is counted with the search, not in `ai.cost`. DataForSEO charges $0.0006 a request plus what the engine charges,
   and web search is charged on top at the engine's own rate, so the cost
   depends mostly on web search. Measured on 19 December 2026, one answer
   with web search cost US$0.027 from ChatGPT, US$0.026 from Claude,
@@ -74,7 +73,11 @@ time, so one answer per engine is not enough to tell the two apart.
   other searches finish. A search whose reply was lost after sending, or that
   was paid for but could not be saved, is noted for ten minutes, so a build
   waiting on it does not buy it again; a search DataForSEO charged for but
-  failed is counted in the spend tally. Keywords
+  failed, or sent a reply that was not DataForSEO's own (a gateway error),
+  is counted in the spend tally and noted the same way; an AI answer in
+  that state is remembered for a day. Google's wrapped result links are
+  sent to the converter as `goto_urls`, and a refused conversion is tried
+  again on the next build rather than cached as empty. Keywords
   are sent to Google's endpoints with "+" and "%" escaped, as DataForSEO
   asks, so "c++" is not read as "c  ". Once a build fails, or
   its brief is deleted, no more answers are bought for it. Without DataForSEO
@@ -99,11 +102,14 @@ time, so one answer per engine is not enough to tell the two apart.
   "3 or 4" are not. A quantity is compared with what it counts and the words
   after it: "2 weeks" is not "2 months", and "5 litres for the deck" is not
   "5 litres for the fence", nor "for the wooden deck" "for the wooden
-  fence" (each ties the amount to a word the other never uses). "At least 5"
+  fence": each amount is tied to the words after it, up to the next amount,
+  so "5 litres to the deck and 10 to the fence" is not the same sentence
+  with the amounts swapped. "½" and "¼" are compared as 0.5 and 0.25. "At least 5"
   is not "at most 5". A currency or percentage stays with its number
   ("$250" is not "€250"). A sentence that says not to ("never", "don't", "avoid")
   never matches one that says to, nor one whose "not" is about something
-  else ("do not use bleach" and "use bleach, not on bare timber"), and neither do sentences that differ only
+  else: a "not" is compared with the next three words it governs, so "do
+  not mix bleach with vinegar" is not "do not mix bleach with ammonia", and neither do sentences that differ only
   by a common opposite ("safe" and "unsafe", "required" and "optional"). A
   minus sign stays with its number. A fact's text never gives a quantity
   only one answer gave: the group's text is taken from sentences whose
