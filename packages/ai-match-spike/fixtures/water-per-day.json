@@ -27,7 +27,7 @@
     },
     {
       "id": "f7",
-      "text": "Tea, coffee and milk count toward your daily fluid"
+      "text": "Tea, coffee and milk count towards your daily fluid"
     },
     {
       "id": "f8",
@@ -44,7 +44,7 @@
   ],
   "drafts": {
     "page": {
-      "text": "How much water you need each day depends on who you are and what you are doing. A figure often quoted for adult women is about 2.7 litres of total water a day. For adult men the same guidance is about 3.7 litres. Those totals include everything you take in, and roughly 20 percent usually comes from food such as fruit, soup and vegetables. The old advice of eight glasses a day is a handy rule of thumb, but it is not a scientific requirement. Tea, coffee and milk all count toward your fluid intake. Hot weather, hard exercise, pregnancy and breastfeeding all raise your needs. For most healthy people, feeling thirsty is a good signal to drink. Keep a bottle on your desk so a drink is always within reach. Flavour plain water with lemon or mint if you find it dull. Plan to drink more on days when you will be outside.",
+      "text": "How much water you need each day depends on who you are and what you are doing. A figure often quoted for adult women is about 2.7 litres of total water a day. For adult men the same guidance is about 3.7 litres. Those totals include everything you take in, and roughly 20 percent usually comes from food such as fruit, soup and vegetables. The old advice of eight glasses a day is a handy rule of thumb, but it is not a scientific requirement. Tea, coffee and milk all count towards your fluid intake. Hot weather, hard exercise, pregnancy and breastfeeding all raise your needs. For most healthy people, feeling thirsty is a good signal to drink. Keep a bottle on your desk so a drink is always within reach. Flavour plain water with lemon or mint if you find it dull. Plan to drink more on days when you will be outside.",
       "labels": {
         "f1": "covered",
         "f2": "covered",
@@ -59,7 +59,7 @@
       }
     },
     "planted": {
-      "text": "How much water you need each day depends on who you are and what you are doing. A figure often quoted for adult women is about 1.2 litres of total water a day. For adult men the same guidance is about 3.7 litres. Those totals include everything you take in, but almost none of it comes from food. The old advice of eight glasses a day is a handy rule of thumb, but it is not a scientific requirement. Tea and coffee do not count toward your fluid intake because they dehydrate you. Hot weather, hard exercise, pregnancy and breastfeeding all raise your needs. For most healthy people, feeling thirsty is a good signal to drink. Keep a bottle on your desk so a drink is always within reach. Older adults often feel thirst less, so they should drink on a schedule. Plan to drink more on days when you will be outside.",
+      "text": "How much water you need each day depends on who you are and what you are doing. A figure often quoted for adult women is about 1.2 litres of total water a day. For adult men the same guidance is about 3.7 litres. Those totals include everything you take in, but almost none of it comes from food. The old advice of eight glasses a day is a handy rule of thumb, but it is not a scientific requirement. Tea and coffee do not count towards your fluid intake because they dehydrate you. Hot weather, hard exercise, pregnancy and breastfeeding all raise your needs. For most healthy people, feeling thirsty is a good signal to drink. Keep a bottle on your desk so a drink is always within reach. Older adults often feel thirst less, so they should drink on a schedule. Plan to drink more on days when you will be outside.",
       "labels": {
         "f1": "contradicted",
         "f2": "covered",
