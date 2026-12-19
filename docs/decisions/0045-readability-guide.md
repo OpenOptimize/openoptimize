@@ -75,7 +75,9 @@ as a sentence, and what counts as a long one.
 - Sentence splitting is a rule, not a language model, and some cases are
   counted a little off, the same way on the draft and on the pages:
   an abbreviation before a capital or a number ("Mr. Smith", "Jan. 5"), a
-  sentence that opens in lower case ("iPhone", "’s Avonds"), and a symbol
+  sentence that opens in lower case ("iPhone", "’s Avonds"), a stop
+  before a spaced ellipsis ("over. . . .Was", read as one four-dot
+  ellipsis), and a symbol
   after a stop. A symbol such as `#`, `@` or `/` starts a new sentence, so
   "ready. @alice" splits, as it should, and so does "e.g. #sourdough": no
   rule on the next character gets both right. Languages that end sentences differently are

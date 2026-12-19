@@ -90,8 +90,10 @@ export function sentencesOf(text: string): string[] {
     let first = k
     while (first < chars.length && LEADING.test(chars[first]!)) first++
     const atEnd = k >= chars.length
+    // French spaces ? and ! from what they end ("pensez . . . ?"): the sentence ends at that mark, not this one.
+    const moreMarks = !atEnd && '?!'.includes(chars[k]!)
     // A full-width stop ends a sentence whatever follows; the others need a space and no lower-case word after.
-    if (atEnd || wide || (spaced && !(first < chars.length && isLower(chars[first]!)))) {
+    if (atEnd || wide || (spaced && !moreMarks && !(first < chars.length && isLower(chars[first]!)))) {
       out.push(chars.slice(start, j).join(''))
       start = k
       i = k
