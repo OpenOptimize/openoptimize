@@ -38,7 +38,7 @@ from workspaces import api as workspaces_api
 from . import jobs, limits, linktokens, uploads
 from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, Job, ShareLink, Upload
 
-api = NinjaAPI(title="OpenOptimize", version="1.1.0", docs_url=None, openapi_url=None)
+api = NinjaAPI(title="OpenOptimize", version="1.2.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
 shared = Router()
 

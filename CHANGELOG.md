@@ -12,12 +12,35 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.2.0
 
-Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
+Builder 0.8.0, scorer 0.5.0. Every draft gets the same content score as
+under 0.4.0.
+
+**Before you upgrade:** take a database backup first and keep it safe: it is
+the only way back to 1.1.0, and it still holds webhook secrets readable. Image
+addresses copied out of 1.1.0 stop working wherever they were pasted, such as
+a CMS, an email or a Google Doc, unless the reader is signed in. Copy or export
+the draft again after upgrading, and purge any proxy or CDN cache in front of
+your install. Strictly this would be 2.0.0 under
+the rule above; it stays 1.2.0 because 1.1.0 had been out for two days. See
+**Upgrading** under **Security**.
 
 ### Security
 
+- Shared brief replies now tell browsers and proxies not to store them
+  (`Cache-Control: private, no-store`), and the shared brief and draft
+  replies vary on `Origin`, so an ended link's brief can't be served from a cache.
+- API tokens and webhooks check that the person who made them still has
+  access every time they are used, not only when the person is removed. A
+  deactivated person's tokens and webhooks stop at once, and work again if
+  their access comes back. Deliveries due while their access was gone fail
+  and are not sent again.
+- A brief build or page search started through the API or in the app
+  checks, before it spends anything, that the person who started it still
+  has access. If not, it fails with "The person who started this build no
+  longer has access. Try again." Jobs queued before the upgrade run as
+  before.
 - A workspace export now takes the link key out of text people pasted into a
   draft or note, as it does the install's other keys.
 - An uploaded image no longer loads for anyone, forever, from its address. In
@@ -77,6 +100,17 @@ can keep showing it from their own cache.
 
 ### Writing
 
+- Owners can change how a workspace's 100 points are split in **Settings**:
+  pick Default (65/10/25), No structure, Coverage only or No usage penalty,
+  or enter three whole numbers that add up to 100. Members can see the
+  split. New and rebuilt briefs keep the split they were built with;
+  existing briefs don't change. A score made with any other split is marked
+  **Custom weights** in the app, the shared view, the Google Docs sidebar and
+  the MCP server, and the API returns each brief's `weights`. See decision
+  0038.
+- A rebuild now rescores its draft in the same step, so a draft never shows
+  a score from the old split or terms. If scoring fails, the score is cleared
+  and the briefs list says **Score unavailable** until the next save.
 - **AI search advice** sits under the score. Five plain checks: a short
   answer first, at least two sections with text, some question headings, a
   list or table, and an SEO title and description of the right length. It is
@@ -97,6 +131,8 @@ can keep showing it from their own cache.
 - A draft nobody has written in no longer keeps a score of 0 from an earlier
   rebuild or term change. It says **Not started** and stays out of the
   workspace's average score.
+- Small fixes at phone widths, and the Outline's row counts read correctly in
+  the singular.
 
 ### Running it
 
@@ -127,9 +163,15 @@ can keep showing it from their own cache.
 - The worker now imports pages as well as building briefs, so imports need
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.
+- Page cache entries are moved to one spelling of each address the first
+  time the web container or the worker starts (`manage.py
+  normalise_page_cache`). It runs once.
 
 ### Scorer package
 
+- `@openoptimize/scorer` can now be installed from npm. Each release is
+  staged by the release workflow and approved by a maintainer before it goes
+  live.
 - `readiness()`, `readinessFromDoc()`, `tablesInDoc()`, `listsInDoc()` and
   `isQuestion()`, with the thresholds, are new exports, and the command line
   has a `readiness` operation. Nothing existing changed.
@@ -160,12 +202,6 @@ can keep showing it from their own cache.
 - A webhook host that does not exist yet, for example while DNS changes
   spread, is retried for the first four tries before the delivery fails.
 - Webhooks never use a proxy. The API guide and decision 0033 now say so.
-
-### Running it
-
-- Page cache entries are moved to one spelling of each address the first
-  time the web container or the worker starts (`manage.py
-  normalise_page_cache`). It runs once.
 
 ## 1.1.0
 
