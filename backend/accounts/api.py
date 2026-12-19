@@ -183,9 +183,12 @@ def _owner(request: HttpRequest, *, lock: bool = False) -> Workspace:
 
 def _lock_members(workspace: Workspace) -> list[Membership]:
     """Hold every membership of the workspace's organisation until the transaction ends,
-    so two owners demoting each other at once cannot leave nobody in charge. The
-    workspace row is held first, in the order a delete takes them."""
-    hold_workspace(workspace.id)
+    so two owners demoting each other at once cannot leave nobody in charge. Every
+    workspace of the organisation is held first, in id order, as a delete takes a
+    workspace before memberships: removing someone goes on to their webhooks in each."""
+    siblings = Workspace.objects.filter(organisation_id=workspace.organisation_id).order_by("id")
+    for workspace_id in siblings.values_list("id", flat=True):
+        hold_workspace(workspace_id)
     return list(
         Membership.objects.select_for_update()
         .filter(organisation_id=workspace.organisation_id)
