@@ -24,8 +24,9 @@ time, so one answer per engine is not enough to tell the two apart.
   DataForSEO offers it, and pointed at the brief's country where the engine
   allows it: the engines people use answer from the web, and the maintainer
   chose to keep it on by default despite the cost. `OPENOPTIMIZE_AI_WEB_SEARCH=false`
-  turns it off for ChatGPT, Gemini and Claude. Perplexity's Sonar models always
-  search; the request has no switch for it. Google's AI Overview comes from
+  turns it off for ChatGPT, Gemini and Claude. Perplexity's Sonar models
+  search by default, and the request has no switch for it, though a response
+  can still say it did not search. Google's AI Overview comes from
   the main keyword's search, which now asks DataForSEO to wait for an overview
   that loads late ($0.002 more, refunded when there is none). A search already
   in the cache from before, or made first for an "also cover" keyword, was
@@ -56,13 +57,18 @@ time, so one answer per engine is not enough to tell the two apart.
   refused for what was asked (a field it does not accept, a country AI Mode
   is not offered in) is remembered for a day and not asked again meanwhile;
   any other is asked again on the next build. An unexpected reply is listed
-  as a failure and the brief is built without it, and so is a cache entry
-  that cannot be read. The answers are asked for while the pages are read, so
+  as a failure and the brief is built without it, and so is a reply with no
+  list of items. A saved answer that cannot be read is listed as a failure
+  and not bought again: it was paid for, and buying it on every build would
+  pay each time. Delete it from `.cache/` to ask again. If the cache cannot be
+  locked, nothing is asked. The answers are asked for while the pages are read, so
   a build that fails part-way has already paid for some of them; they are
   cached, and a retry does not pay for them again. A country the search does
   not offer stops the build before anything is asked. Two builds of the same
-  keyword at once never buy the same answer: buying one holds a lock in the
-  cache folder, and the second build reads what the first bought. Keywords
+  keyword at once never buy the same answer or search: buying one holds a
+  lock in the cache folder, and the second build reads what the first bought.
+  A failed search stops the answers at once, not after the other searches
+  finish. Keywords
   are sent to Google's endpoints with "+" and "%" escaped, as DataForSEO
   asks, so "c++" is not read as "c  ". Once a build fails, or
   its brief is deleted, no more answers are bought for it. Without DataForSEO

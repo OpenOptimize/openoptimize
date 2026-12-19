@@ -26,7 +26,7 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
   Nothing is scored against the facts yet. Builder 0.8.0. See decision 0043.
 - The engines are asked to search the web for their answers where they can,
   which costs more per brief. Set `OPENOPTIMIZE_AI_WEB_SEARCH=false` to turn
-  that off; Perplexity searches either way.
+  that off; Perplexity's Sonar searches by default either way.
 
 ### Workspaces
 

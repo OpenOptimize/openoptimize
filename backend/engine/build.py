@@ -286,6 +286,7 @@ def _search_all(
     language: str,
     device: str,
     still_wanted: Callable[[], None] = lambda: None,
+    on_failure: Callable[[], None] = lambda: None,
 ) -> list[serp.Serp]:
     """One search per keyword, side by side: each takes a minute or more when it is not cached.
 
@@ -326,6 +327,9 @@ def _search_all(
                 try:
                     found[i] = job.result()
                 except serp.SerpError as e:
+                    # Said before the other searches are waited for, so no
+                    # more AI answers are bought for a build that has failed.
+                    on_failure()
                     k = keywords[i]
                     raise BuildError(str(e) if i == 0 else f'{e} (searching for "{k}")') from e
                 start_next()
@@ -505,6 +509,7 @@ def build(
             off,
             still_wanted,
             asking=asking,
+            on_failure=failed.set,
         )
     except BaseException:
         failed.set()
@@ -527,6 +532,7 @@ def _build(
     still_wanted: Callable[[], None] = lambda: None,
     *,
     asking: Future[answers.Asked],
+    on_failure: Callable[[], None] = lambda: None,
 ) -> dict:
     """The build itself. `asking` gives the AI answers, asked for by `build`."""
     keywords = _keywords(keyword, also)
@@ -538,7 +544,7 @@ def _build(
         read_pages(sources, progress, still_wanted=still_wanted)
     else:
         progress("Searching" if not also else f"Searching for {len(keywords)} keywords")
-        found = _search_all(keywords, country, language, device, still_wanted)
+        found = _search_all(keywords, country, language, device, still_wanted, on_failure)
         sources = _gather(keywords, found)
         questions = list(dict.fromkeys(q for f in found for q in f.questions))
         overview = found[0].ai_overview

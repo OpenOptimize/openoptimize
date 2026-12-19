@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
@@ -83,9 +85,14 @@ def search(
     if raw is None and cache_only:
         return None
     if raw is None:
-        before_paying()
-        raw = _request(keyword, country, language, device, depth, ai_overview)
-        cache.put("serp", key, raw)
+        # Two builds of the same keyword at once pay for one search.
+        with cache.locked(_lock_path(key)):
+            raw = cache.get("serp", key)
+            cached = raw is not None
+            if raw is None:
+                before_paying()
+                raw = _request(keyword, country, language, device, depth, ai_overview)
+                cache.put("serp", key, raw)
     found = _parse(raw, keyword, country, language, device, cached)
     _resolve_links(found, key, cache_only, before_paying)
     return found
@@ -145,6 +152,17 @@ def _convert(urls: list[str]) -> dict[str, str]:
                 if item.get("goto") and item.get("url"):
                     out[item["goto"]] = item["url"]
     return out
+
+
+# A fixed set of lock files keeps the folder from growing.
+_PAYING_LOCKS = 64
+
+
+def _lock_path(key: str) -> Path:
+    folder = cache.cache_dir() / "serp-paying"
+    folder.mkdir(exist_ok=True)
+    slot = int(hashlib.sha256(key.encode("utf-8")).hexdigest(), 16) % _PAYING_LOCKS
+    return folder / f"{slot}.lock"
 
 
 def request_keyword(keyword: str) -> str:

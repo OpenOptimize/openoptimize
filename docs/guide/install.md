@@ -72,8 +72,8 @@ DataForSEO. Each engine is asked to search the web for its answer where it
 can (Gemini decides for itself whether to), and DataForSEO charges that at
 each engine's own rate, so the answers can cost more than the searches: about
 US$0.19 a brief in December 2026. To turn web search off, set
-`OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and restart. Perplexity searches
-either way. The brief's data records what its answers cost.
+`OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and restart. Perplexity's Sonar
+searches by default either way, though it may answer without searching. The brief's data records what its answers cost.
 
 Every search, page and answer is saved on disk, so building the same brief again
 costs nothing the second time.

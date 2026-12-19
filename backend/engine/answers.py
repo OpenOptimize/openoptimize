@@ -50,7 +50,7 @@ class Engine:
 # search is charged on top at the engine's own rate (decision 0043).
 ENGINES = (
     Engine("chat_gpt", "ChatGPT", "gpt-4o-mini", {"web_search": True, "force_web_search": True}),
-    # Perplexity's Sonar models always search; the request has no switch for it.
+    # Perplexity's Sonar models search by default; the request has no switch for it.
     Engine("perplexity", "Perplexity", "sonar"),
     Engine("gemini", "Gemini", "gemini-3.5-flash-lite", {"web_search": True}, frozenset()),
     Engine(
@@ -157,7 +157,7 @@ _SEARCH_FIELDS = ("web_search", "force_web_search")
 
 
 def _llm_body(engine: Engine, keyword: str, country: str, searching: bool = True) -> dict:
-    # Perplexity's Sonar models search whatever the setting: the request has no switch for it.
+    # Sonar searches by default whatever the setting: the request has no switch for it.
     request = (
         engine.request if searching else {k: v for k, v in engine.request.items() if k not in _SEARCH_FIELDS}
     )
@@ -188,20 +188,39 @@ class _Outcome:
     cost: float = 0.0
 
 
+class _Unreadable(Exception):
+    pass
+
+
 def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
-    """A cached entry, or None when there is none or it cannot be read (it is asked again)."""
+    """A cached entry, or None when there is none. Raises `_Unreadable` when
+    there is one that cannot be read."""
     try:
         entry = cache.get(kind, key, max_age=max_age)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except FileNotFoundError:
         return None
-    return entry if isinstance(entry, dict) else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise _Unreadable from e
+    if entry is not None and not isinstance(entry, dict):
+        raise _Unreadable
+    return entry
+
+
+UNREADABLE_CACHE = "The saved answer could not be read. Delete it from the cache to ask again."
 
 
 def _from_cache(job: _Job) -> _Outcome | None:
-    task = _cached(job.kind, job.key)
+    try:
+        task = _cached(job.kind, job.key)
+    except _Unreadable:
+        # It was paid for: buying it again on every build would pay each time.
+        return _Outcome(job.id, error=UNREADABLE_CACHE)
     if task is not None:
         return _Outcome(job.id, task, cost=_money(task.get("cost")))
-    refused = _cached(FAILED, job.key, max_age=FAILURE_KEPT_FOR)
+    try:
+        refused = _cached(FAILED, job.key, max_age=FAILURE_KEPT_FOR)
+    except _Unreadable:
+        refused = None  # only a note that a request was refused: ask again
     if refused is not None and isinstance(refused.get("error"), str):
         return _Outcome(job.id, error=refused["error"], cost=_money(refused.get("cost")))
     return None
@@ -227,7 +246,12 @@ def _one(job: _Job) -> _Outcome:
         return found
     if _credentials() is None:
         return _Outcome(job.id)
-    with cache.locked(_lock_path(job.key)):
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(cache.locked(_lock_path(job.key)))
+        except OSError as e:
+            # Without the lock two builds could both pay: this one asks nothing.
+            return _Outcome(job.id, error=f"Could not lock the answer cache: {type(e).__name__}")
         # Another build may have bought it while this one waited.
         found = _from_cache(job)
         return found if found is not None else _buy(job)
@@ -322,6 +346,8 @@ def ask(
         found = None
         if outcome.task is not None:
             try:
+                if not _well_formed(outcome.task):
+                    raise ValueError("no items")
                 found = sample_from_task(outcome.id, outcome.task)
             except Exception as e:  # noqa: BLE001 - one odd answer must not fail the brief
                 asked.failed.append({"id": outcome.id, "error": f"Unreadable answer: {type(e).__name__}"})
@@ -333,6 +359,12 @@ def ask(
     return asked
 
 
+def _well_formed(task: dict) -> bool:
+    """A result with its list of items, even an empty one: AI Mode can have no answer."""
+    result = task.get("result")
+    return isinstance(result, list) and bool(result) and isinstance(result[0], dict) and "items" in result[0]
+
+
 def sample_from_task(sample_id: str, task: dict) -> dict | None:
     """One DataForSEO task as a sample, or None when it holds no answer."""
     return _ai_mode_sample(task) if sample_id == "ai_mode" else _llm_sample(sample_id, task)
@@ -340,7 +372,8 @@ def sample_from_task(sample_id: str, task: dict) -> dict | None:
 
 def _citations(annotations: list | None, seen: dict[str, dict]) -> None:
     for a in annotations or []:
-        url = (a or {}).get("url")
+        # Gemini's url is a redirect through Google; direct_url is the page.
+        url = (a or {}).get("direct_url") or (a or {}).get("url")
         if url and url not in seen:
             seen[url] = {"title": a.get("title") or "", "url": url}
 
@@ -353,10 +386,14 @@ def _llm_sample(sample_id: str, task: dict) -> dict | None:
         if item.get("type") != "message":
             continue  # a reasoning model's notes to itself are not its answer
         _citations(item.get("annotations"), cited)
+        # A section can be part of a sentence (Claude splits around each cited
+        # phrase), so a message's sections are joined as written.
+        message = ""
         for section in item.get("sections") or []:
-            if section.get("text"):
-                parts.append(section["text"])
+            message += section.get("text") or ""
             _citations(section.get("annotations"), cited)
+        if message.strip():
+            parts.append(message.strip())
     text = "\n\n".join(parts).strip()
     if not text:
         return None
@@ -453,7 +490,8 @@ _LIST_MARK = re.compile(r"^\s*(?:[-*•+]|\d{1,2}[.)])\s+")
 _LINK = re.compile(r"\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)")
 _CITE = re.compile(r"\[\d+(?:[,\s]+\d+)*\]|【[^】]*】|\[\^?\d+\]")
 _URL = re.compile(r"https?://\S+")
-_WORD = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
+# A decimal stays one number: "1.5 litres" is not "1" and "5".
+_WORD = re.compile(r"\d+(?:[.,]\d+)*|[a-z0-9]+(?:'[a-z]+)?")
 
 
 # Google's AI answers mark the quoted passage and name their sources inline:
