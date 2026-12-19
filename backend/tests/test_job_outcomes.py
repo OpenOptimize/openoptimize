@@ -261,7 +261,7 @@ def test_the_migration_takes_the_score_off_drafts_nobody_saved(owner):
     Draft.objects.filter(brief_id=untouched).update(score=0, scorer="0.6.0")
 
     executor = MigrationExecutor(connection)
-    executor.migrate([("briefs", "0011_share_link_token_sealed")])
+    executor.migrate([("briefs", "0012_upload_key")])
     executor = MigrationExecutor(connection)
     executor.migrate(executor.loader.graph.leaf_nodes())
 

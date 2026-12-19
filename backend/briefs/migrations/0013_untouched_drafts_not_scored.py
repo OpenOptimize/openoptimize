@@ -16,7 +16,7 @@ def clear(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("briefs", "0011_share_link_token_sealed"),
+        ("briefs", "0012_upload_key"),
     ]
 
     operations = [
