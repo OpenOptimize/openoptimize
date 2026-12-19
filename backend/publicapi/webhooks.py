@@ -544,6 +544,8 @@ def _record(job: Job, sent: WebhookDelivery, code: int | None, error: str, retry
     )
     if delivery is None:
         return
+    # The answer replaces any line already listed for this attempt, so it is never there twice.
+    delivery.history = [entry for entry in delivery.history if entry.get("number") != sent.attempts]
     delivery.history.append(
         {"number": sent.attempts, "at": sent.last_attempt.isoformat(), "response_code": code, "error": error}
     )

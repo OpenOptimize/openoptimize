@@ -128,3 +128,15 @@ def test_a_claim_left_on_a_settled_delivery_by_an_older_release_is_only_released
     assert jobs.run_next()
     assert _history(delivery) == [(1, 204, "")]
     assert delivery.claimed_by == ""
+
+
+def test_an_answer_replaces_an_interrupted_line_for_the_same_attempt(delivery):
+    job = jobs.claim()
+    claimed = webhooks._claim(job)
+    WebhookDelivery.objects.filter(id=delivery.id).update(
+        history=[
+            {"number": 1, "at": claimed[0].last_attempt.isoformat(), "response_code": None, "error": "x"}
+        ]
+    )
+    webhooks._record(job, claimed[0], 204, "", True)
+    assert _history(delivery) == [(1, 204, "")]
