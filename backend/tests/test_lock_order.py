@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import uuid
 from datetime import timedelta
@@ -48,7 +49,7 @@ from ninja.errors import HttpError
 from accounts.models import Membership, User, Workspace, hold_workspace
 from briefs import api as briefs_api
 from briefs import jobs, uploads
-from briefs.models import Brief, Draft, Job, ShareLink
+from briefs.models import Brief, Draft, Job, ShareLink, Upload
 from engine import build as build_mod
 from engine.fetch import Fetched
 from publicapi import api as publicapi_api
@@ -60,7 +61,7 @@ from workspaces import delete as workspace_delete
 from .helpers import DOC, send
 from .pages import URLS
 from .test_score_split import offline_builder  # noqa: F401 - a fixture
-from .test_uploads import PNG
+from .test_uploads import PNG, draft_with
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -251,6 +252,13 @@ class LockOrder:
         """The commit locks each inserted row's parent last: it must not wait while later rows are held."""
         for table, row_id, sql in tx.parents:
             if (table, row_id) in tx.held or (table, row_id) in tx.owned:
+                continue
+            if table == "accounts_workspace":
+                # The commit takes the workspace after the account and every other row the new
+                # ones point at, which a workspace delete takes after the workspace.
+                self.broken.append(
+                    f"accounts_workspace locked at commit by a foreign key, not held first: {sql[:160]}"
+                )
                 continue
             above = sorted({t for t, _ in tx.held if RANK[t] > RANK[table]}, key=RANK.__getitem__)
             if above:
@@ -532,6 +540,8 @@ def test_the_check_catches_a_lock_taken_out_of_order(owner, offline_builder, row
     )
 
 
+# Takes locks out of order on purpose, so the suite-wide check (decision 0040) stands aside.
+@pytest.mark.no_lock_order_check
 def test_the_check_catches_a_shared_lock_taken_for_update(owner, row_locks):
     # Two of these at once both hold the workspace shared and both wait to take it alone.
     workspace = Workspace.objects.get()
@@ -774,6 +784,12 @@ def _shared_save(owner, row_locks, monkeypatch, mutate) -> None:
     assert saved.status_code == 200, saved.content
 
 
+def _duplicate(owner, row_locks, monkeypatch, mutate) -> None:
+    source = _ready_brief(owner)
+    mutate()
+    assert send(owner, "post", f"/api/briefs/{source}/duplicate", {}).status_code == 201
+
+
 def _new_brief(owner, row_locks, monkeypatch, mutate) -> None:
     mutate()
     made = send(owner, "post", "/api/briefs", {"keyword": "rye starter", "country": "AU"})
@@ -897,6 +913,10 @@ def _build_queue_for_update(monkeypatch) -> None:
     )
 
 
+def _duplicate_without_its_workspace(monkeypatch) -> None:
+    monkeypatch.setattr(briefs_api, "hold_workspace", lambda w: Workspace.objects.filter(id=w).exists())
+
+
 def _no_link_lock(monkeypatch) -> None:
     def hold(link):
         # `_hold` as it would be without its lock: the permission is read, the row not held.
@@ -1011,6 +1031,11 @@ REGRESSIONS = {
         _new_brief,
         _build_queue_for_update,
         "accounts_workspace locked FOR UPDATE outside a delete",
+    ),
+    "duplicate without its workspace held": (
+        _duplicate,
+        _duplicate_without_its_workspace,
+        "accounts_workspace locked at commit by a foreign key, not held first",
     ),
     "upload without its workspace held": (
         _upload_to_brief,
@@ -1146,12 +1171,14 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     Brief.objects.filter(id=brief_id).update(status=Brief.Status.FAILED)
     assert send(owner, "post", f"/api/briefs/{brief_id}/retry", {}).status_code == 200
     _work()
-    assert (
-        send(owner, "put", f"/api/briefs/{brief_id}/writer-brief", {"doc": DOC, "revision": 0}).status_code
-        == 200
-    )
-    assert _upload(owner, f"/api/briefs/{brief_id}/uploads").status_code == 201
-    assert send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {}).status_code == 201
+    uploaded = _upload(owner, f"/api/briefs/{brief_id}/uploads")
+    assert uploaded.status_code == 201
+    # The writer's brief shows the image, so the duplicate copies it into the new brief.
+    shows = {"doc": draft_with(uploaded.json()["url"]), "revision": 0}
+    assert send(owner, "put", f"/api/briefs/{brief_id}/writer-brief", shows).status_code == 200
+    duplicated = send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {})
+    assert duplicated.status_code == 201
+    assert Upload.objects.filter(brief_id=duplicated.json()["id"]).count() == 1
 
     # A page search through the public API, its choice there, and the build.
     found = [
@@ -1381,3 +1408,34 @@ def test_a_public_brief_deleted_as_it_commits_is_still_answered(owner, monkeypat
     )
     assert made.status_code == 201, made.content
     assert made.json()["keyword"] == "rye starter"
+
+
+def test_a_duplicate_and_a_workspace_delete_never_deadlock(owner, offline_builder):  # noqa: F811
+    from workspaces.delete import delete_workspace, lock
+
+    from .test_workspace_export_delete_races import Worker, blocked_by
+
+    source = _ready_brief(owner)
+    workspace = Workspace.objects.get()
+    holding, go_on = threading.Event(), threading.Event()
+
+    def delete() -> None:
+        # A delete takes the workspace, then the people in it.
+        with transaction.atomic():
+            held = lock(workspace.id)
+            holding.set()
+            assert go_on.wait(10)
+            delete_workspace(held)
+
+    deleter = Worker(delete)
+    deleter.start()
+    assert holding.wait(10)
+    duplicate = Worker(lambda: send(owner, "post", f"/api/briefs/{source}/duplicate", {}).status_code)
+    duplicate.start()
+    # The duplicate waits for the workspace before it makes anything. Without that, its commit
+    # holds the person while it waits for the workspace, and the delete waits for the person.
+    assert blocked_by(duplicate, deleter.pid)
+    go_on.set()
+    deleter.outcome()
+    assert duplicate.outcome() == 404
+    assert not Workspace.objects.filter(id=workspace.id).exists()

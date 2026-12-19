@@ -707,6 +707,11 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
     if source.status != Brief.Status.READY or not source.data:
         raise HttpError(409, "Only a finished brief can be duplicated")
     with transaction.atomic():
+        # The workspace first (decision 0040, rule 1). The copy's rows point at it and at the
+        # person, and Postgres locks both at commit: without this, a workspace delete holding
+        # the workspace and waiting for the person deadlocks with the commit.
+        if not hold_workspace(source.workspace_id):
+            raise HttpError(404, "Brief not found")
         copy = Brief.objects.create(
             workspace=source.workspace,
             keyword=source.keyword,

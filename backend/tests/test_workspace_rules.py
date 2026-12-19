@@ -15,7 +15,7 @@ from django.test import Client
 from django.utils import timezone
 
 from accounts import api as accounts_api
-from accounts.models import Invite, Membership, ResetLink, User, Workspace, new_link_token
+from accounts.models import Invite, Membership, ResetLink, User, Workspace, hold_workspace, new_link_token
 from briefs import jobs
 from briefs.models import Brief, Draft, Job
 from workspaces import exports
@@ -104,6 +104,26 @@ def test_the_lock_order_check_catches_a_lock_taken_too_late(owner, two_workspace
         Invite.objects.filter(workspace=a).update(revoked=timezone.now())
         _invite(a, "late@example.com", sam)
     assert len(checker.problems) == 1
+
+
+@pytest.mark.no_lock_order_check
+def test_the_lock_order_check_catches_a_workspace_held_shared_then_taken_for_update(owner, two_workspaces):
+    a = two_workspaces["a"]
+    checker = LockOrder()
+    with watching(checker), transaction.atomic():
+        # Two of these at once each hold the workspace shared and wait to take it alone.
+        hold_workspace(a.id)
+        Workspace.objects.select_for_update().get(id=a.id)
+    assert len(checker.problems) == 1
+
+
+@pytest.mark.no_lock_order_check
+def test_the_lock_order_check_lets_a_workspace_delete_take_its_workspace_first(owner, two_workspaces):
+    a = two_workspaces["a"]
+    checker = LockOrder()
+    with watching(checker), transaction.atomic():
+        delete_workspace(lock(a.id))
+    assert checker.problems == []
 
 
 # --- rows tied across workspaces --------------------------------------------------

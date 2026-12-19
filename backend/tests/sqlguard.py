@@ -91,6 +91,8 @@ class _Txn:
     by_scope: dict[str, set[str]] = field(default_factory=dict)
     # Account ids locked so far, to check later ones come in id order.
     accounts: set[str] = field(default_factory=set)
+    # Workspaces this transaction holds shared (FOR KEY SHARE or FOR SHARE).
+    shared: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -206,6 +208,15 @@ class LockOrder:
             if new and txn.accounts and min(new) < max(txn.accounts):
                 problem = True
             txn.accounts.update(new)
+        if step == 1 and (mode := _LOCKS.search(sql)):
+            strength = re.sub(r"\s+", " ", mode.group(1).upper())
+            if strength == "UPDATE" and (ids & txn.shared or len(txn.seen) > 1):
+                # FOR UPDATE waits for every KEY SHARE, so two transactions that each hold a
+                # workspace shared and then take it FOR UPDATE wait for each other. Only a
+                # workspace delete takes it FOR UPDATE, and as its first lock.
+                problem = True
+            elif strength in ("KEY SHARE", "SHARE"):
+                txn.shared.update(ids)
         if problem:
             self.problems.append([*txn.seen])
         if step == 1 or implicit:
