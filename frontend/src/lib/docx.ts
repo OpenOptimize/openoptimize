@@ -2,13 +2,14 @@
 // loaded only when someone asks for a Word export.
 import type { JSONContent } from '@tiptap/react'
 import type { Paragraph, ParagraphChild, Table, IParagraphOptions, IRunOptions } from 'docx'
-import { absolute, safeLink } from './export'
+import { safeLink } from './export'
+import { keptAddresses, type ImageAddresses } from './image-address'
 
 type FileChild = Paragraph | Table
 
 export type Picture = { data: ArrayBuffer; type: 'png' | 'jpg' | 'gif' | 'bmp'; width: number; height: number }
-/** `origin` is this install's address: an uploaded image that cannot go in the file is linked by its full address. */
-type Options = { title: string; description?: string; picture?: (src: string) => Promise<Picture | null>; origin?: string }
+/** `addresses` says where an uploaded image is loaded from, and the full address that links to one that cannot go in the file. */
+type Options = { title: string; description?: string; picture?: (src: string) => Promise<Picture | null>; addresses?: ImageAddresses }
 
 const TYPES: Record<string, Picture['type']> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/bmp': 'bmp' }
 const PAGE_WIDTH = 600 // pixels of text width on a default page
@@ -29,7 +30,7 @@ export async function loadPicture(src: string): Promise<Picture | null> {
   }
 }
 
-export async function toDocx(doc: JSONContent, { title, description, picture, origin = '' }: Options): Promise<Blob> {
+export async function toDocx(doc: JSONContent, { title, description, picture, addresses = keptAddresses }: Options): Promise<Blob> {
   const d = await import('docx')
   let lists = 0
 
@@ -62,11 +63,11 @@ export async function toDocx(doc: JSONContent, { title, description, picture, or
     const align = node.attrs?.align === 'center' ? d.AlignmentType.CENTER : node.attrs?.align === 'right' ? d.AlignmentType.RIGHT : undefined
     const para = { ...frame.para, ...(align && { alignment: align }) }
     const under = caption ? [new d.Paragraph({ ...para, children: [new d.TextRun({ ...frame.run, text: caption, italics: true })] })] : []
-    const found = picture ? await picture(src) : null
+    const found = picture ? await picture(addresses.shown(src)) : null
     if (!found) {
       // Word needs the picture itself; when it cannot be read, the reader still gets where it is.
       const label = new d.TextRun({ text: alt ? `Image: ${alt}` : 'Image', style: 'Hyperlink' })
-      return [new d.Paragraph({ ...para, children: [safeLink(src) ? new d.ExternalHyperlink({ link: absolute(src, origin), children: [label] }) : label] }), ...under]
+      return [new d.Paragraph({ ...para, children: [safeLink(src) ? new d.ExternalHyperlink({ link: addresses.outside(src), children: [label] }) : label] }), ...under]
     }
     // As wide as it is in the draft: a share of the page, and never larger than the picture itself.
     const share = typeof node.attrs?.width === 'number' ? node.attrs.width / 100 : 1

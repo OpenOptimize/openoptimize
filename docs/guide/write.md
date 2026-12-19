@@ -104,9 +104,11 @@ Select an image to change it:
 The score counts each image once. It does not read the description or the
 caption.
 
-Uploaded images are stored in your install's database. Anyone who has an
-image's address can open it without signing in, which is what lets a shared
-draft and an export show it.
+Uploaded images are stored in your install's database. In the app, only
+people in your workspace can open them. A writer with a share link sees them
+through that link, until it is ended. A copy or export carries a long address
+that works without signing in until the brief is deleted. See
+[Images in what you take out](paste-and-export.md#images-in-what-you-take-out).
 
 ## Terms marked in the draft
 

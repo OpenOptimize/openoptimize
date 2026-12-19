@@ -22,6 +22,7 @@ MESSAGES = {
     "read": "Too many requests for this link.",
     "save": "Too many changes through this link.",
     "upload": "Too many images sent through this link.",
+    "image": "Too many images loaded through this link.",
     "miss": "Too many tries with links that do not work.",
 }
 

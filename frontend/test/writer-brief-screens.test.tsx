@@ -350,3 +350,88 @@ describe('a writer’s brief changed somewhere else', () => {
     expect(header()).toMatch(/writer’s brief/i)
   })
 })
+
+describe('what a copy of an image carries, as a person moves between links and briefs', () => {
+  const ID = '0b2f6b0e-3c1d-4a5e-9f00-1234567890ab'
+  const copied = (editor: Editor) => {
+    editor.commands.selectAll()
+    const put: Record<string, string> = {}
+    const event = new Event('copy', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { clearData: () => {}, setData: (type: string, value: string) => { put[type] = value }, getData: () => '' } })
+    editor.view.dom.dispatchEvent(event)
+    return put['text/html'] ?? ''
+  }
+  const withImage = () => act(() => { draftEditor()!.commands.setContent({ type: 'doc', content: [{ type: 'image', attrs: { src: `/api/uploads/${ID}` } }] }) })
+  const loaf = () => [new File(['x'], 'loaf.png', { type: 'image/png' })]
+
+  for (const late of [false, true]) {
+    it(`never gives link B what link A was given for an upload${late ? ', even when the answer comes after the move' : ''}`, async () => {
+      vi.spyOn(api, 'get').mockImplementation(async (path: string) => ({
+        ...shared('Instructions'),
+        images: path === '/shared/tb' ? { [ID]: `/api/uploads/${ID}/link-b/key-b` } : {},
+      }) as never)
+      const answer = later<unknown>()
+      vi.spyOn(api, 'upload').mockImplementation(() => answer.promise as never)
+      const router = await mount([{ path: '/s/:token', element: <Shared /> }], ['/s/tb', '/s/ta'])
+      act(() => { uploadImages(draftEditor()!, loaf()) })
+      const made = { id: ID, url: `/api/uploads/${ID}`, outside: `/api/uploads/${ID}/link-a/key-a` }
+      if (!late) await act(async () => { answer.settle(made); await vi.advanceTimersByTimeAsync(0) })
+
+      await act(async () => { await router.navigate(-1) })
+      await settle()
+      if (late) await act(async () => { answer.settle(made); await vi.advanceTimersByTimeAsync(0) })
+      withImage()
+
+      const copy = copied(draftEditor()!)
+      expect(copy).toContain(`/api/uploads/${ID}/link-b/key-b`)
+      expect(copy).not.toContain('key-a')
+    })
+  }
+
+  it('never gives brief B the key an upload to brief A was given', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (path: string) => ({ ...full(path.slice(-1), 'Instructions'), images: {} }) as never)
+    const answer = later<unknown>()
+    vi.spyOn(api, 'upload').mockImplementation(() => answer.promise as never)
+    const router = await mount([{ path: '/briefs/:id', element: <BriefEditor /> }], ['/briefs/b', '/briefs/a'])
+    act(() => { uploadImages(draftEditor()!, loaf()) })
+    await act(async () => { await router.navigate(-1) })
+    await settle()
+    await act(async () => { answer.settle({ id: ID, url: `/api/uploads/${ID}`, outside: `/api/uploads/${ID}/key-a` }); await vi.advanceTimersByTimeAsync(0) })
+    withImage()
+    expect(copied(draftEditor()!)).not.toContain('key-a')
+  })
+
+  it('learns the writer’s copy of an image put back after the page loaded, from the save', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ({ ...shared('Instructions'), images: {} }) as never)
+    vi.mocked(api.put).mockImplementation(async (path: string) => ({
+      revision: 2,
+      images: path === '/shared/ta/draft' ? { [ID]: `/api/uploads/${ID}/link-a/key-a` } : {},
+    }) as never)
+    await mount([{ path: '/s/:token', element: <Shared /> }], ['/s/ta'])
+    withImage()
+    // Saved at once, not after the usual pause, so a copy made straight away carries it.
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(vi.mocked(api.put)).toHaveBeenCalledWith('/shared/ta/draft', expect.anything())
+    expect(copied(draftEditor()!)).toContain(`/api/uploads/${ID}/link-a/key-a`)
+  })
+
+  it('waits for the save before Copy draft exports an image put back after the page loaded', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ({ ...shared('Instructions'), images: {} }) as never)
+    const answer = later<unknown>()
+    vi.mocked(api.put).mockImplementation(() => answer.promise as never)
+    const write = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true })
+    vi.stubGlobal('ClipboardItem', class { constructor(public items: Record<string, Blob>) {} })
+    await mount([{ path: '/s/:token', element: <Shared /> }], ['/s/ta'])
+    withImage()
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Export"]')!.click(); await vi.advanceTimersByTimeAsync(0) })
+    act(() => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Copy draft')!.click() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(write).not.toHaveBeenCalled()
+    await act(async () => { answer.settle({ revision: 2, images: { [ID]: `/api/uploads/${ID}/link-a/key-a` } }); await vi.advanceTimersByTimeAsync(0) })
+    expect(write).toHaveBeenCalledOnce()
+    const [[item]] = write.mock.calls[0] as unknown as [[{ items: Record<string, Blob> }]]
+    expect(await item.items['text/html'].text()).toContain(`/api/uploads/${ID}/link-a/key-a`)
+    vi.unstubAllGlobals()
+  })
+})
