@@ -51,15 +51,24 @@ same search once per server.
   copied from one to the other.
 - **Locks use conditional writes.** On disk, a lock is a locked file. In
   storage, a lock is an object only one server can create (`If-None-Match`), and
-  it is given back by deleting exactly that object (`If-Match`). A lock left by
-  a server that stopped is taken over after 15 minutes, judged by the storage's
-  own clock, by replacing exactly that object, so two waiting servers cannot
-  both take it. The longest paid request takes a little over five minutes.
+  it is given back by deleting exactly that object (`If-Match`). Its holder
+  rewrites it every minute, so only a lock whose server has stopped or frozen
+  grows old. One older than 15 minutes, by the storage's own clock, is taken
+  over by replacing exactly that object, so two waiting servers cannot both
+  take it. Just before a provider is called, every shared lock the caller
+  holds is checked to still be its own, so a server that froze long enough to
+  lose its lock buys nothing. A lock write whose reply was lost is recognised
+  as the server's own by the random token it holds.
 - **The spend tally is one small object per paid call** under `spend/`,
   because storage cannot append to a file.
 - **Storage errors count as a full disk.** They are raised as
   `CacheUnavailable`, an `OSError`, so every place that already refuses to pay
-  when it cannot write the cache refuses in the same way.
+  when it cannot write the cache refuses in the same way. Only storage that
+  names an object as missing counts as "no entry"; a bucket that has gone
+  is a failure, not an empty cache.
+- **A provider only runs for the kind of entry it fills.** The caller's miss
+  names the kind of entry (a search, an answer, a page) and, for pages, the
+  address. A miss for one never lets a different call through.
 - **The client library is boto3** (Apache-2.0), with moto (Apache-2.0) as an
   in-process stand-in for the tests. No test uses a real account.
 - **Credentials are never logged.** They are read from the environment, kept
@@ -79,5 +88,12 @@ same search once per server.
   `page-import/`, `page-paid/`, `serp-cut-off/` and `ai-failed/` after two days
   keeps the bucket tidy; it is optional.
 - Each wait for a held lock asks the storage at most four times a second.
+- Storage requests time out after a few seconds and are tried twice, so a
+  stalled bucket fails like a full disk instead of holding a build. In a page
+  import, cache reads run off the request's event loop so its deadline still
+  holds. Lock and payment writes there still run on it: each is one short
+  request, and one abandoned part-way could leave a lock or payment record
+  wrong. With a stalled bucket, an import can take a few seconds longer than
+  its deadline before it fails. It never pays twice.
 - Cost per brief and budgets can now be built on the replies' costs; that is a
   later change.

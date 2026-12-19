@@ -35,6 +35,9 @@ _AZURE_WIRESERVER = ipaddress.IPv4Address("168.63.129.16")
 # DNS lookup can finish in this pool without holding up the request. Leave room
 # for new imports while the system resolver finishes several slow lookups.
 _IMPORT_DNS = ThreadPoolExecutor(max_workers=16, thread_name_prefix="page-dns")
+# Reads from a shared cache, for the same reason: one that stalls past an import's
+# deadline finishes here without holding up the request.
+_CACHE_READS = ThreadPoolExecutor(max_workers=16, thread_name_prefix="cache-read")
 # What one Firecrawl credit costs on the entry paid plan, for the spend tally.
 FIRECRAWL_USD_PER_CREDIT = 0.001
 
@@ -267,7 +270,7 @@ class DirectRead(providers.Provider):
     role = "page"
 
     async def read(self, url: str, *, for_import: bool = False) -> providers.Reply:
-        self.check_cache(cache_key(url))
+        self.check_cache(providers.PAGES, cache_key(url))
         html, final_url = await _direct(url, for_import=for_import)
         return providers.Reply(data=(html, final_url), cost=0.0)
 
@@ -289,7 +292,7 @@ class Firecrawl(providers.Provider):
         """The service's reply, with `data` its JSON. `on_charged` runs once the
         service has accepted the request, so may have charged, before the page
         arrives. An import passes the `deadline` the whole request must meet."""
-        self.check_cache(cache_key(url))
+        self.check_cache(providers.PAID_PAGES, cache_key(url))
         key = os.environ.get("FIRECRAWL_API_KEY")
         if not key:
             raise httpx.HTTPError("No Firecrawl key set")
@@ -560,7 +563,7 @@ async def _read[T](read: Callable[..., T], *args: object, **kwargs: object) -> T
     wait. A read changes nothing, so one left running is harmless."""
     if cache.backend() == "disk":
         return read(*args, **kwargs)
-    return await asyncio.to_thread(read, *args, **kwargs)
+    return await asyncio.get_running_loop().run_in_executor(_CACHE_READS, partial(read, *args, **kwargs))
 
 
 def _keep_page(url: str, entry: dict) -> None:
@@ -581,13 +584,17 @@ async def _cached_import(
     # Each with whether it still has to be held to the import's size cap: only
     # the import's own direct reads were read under it.
     candidates: list[tuple[str, str, str, bool]] = []
-    direct = await _read(cache.get, IMPORT_CACHE, key, max_age=IMPORT_MAX_AGE)
+    try:
+        async with asyncio.timeout_at(deadline):
+            direct = await _read(cache.get, IMPORT_CACHE, key, max_age=IMPORT_MAX_AGE)
+            page = await _read(cache.get, "page", key)
+            paid = await _read(_paid, url, locked=False)
+    except TimeoutError:
+        return Fetched(url, None, "none", "Page took too long to read", cached=True)
     if direct is not None and direct["via"] == "direct" and direct["html"]:
         candidates.append((_clean(direct["html"]), "direct", direct.get("final_url") or url, False))
-    page = await _read(cache.get, "page", key)
     if page is not None and isinstance(page["html"], str) and page["html"]:
         candidates.append((_clean(page["html"]), page["via"], page.get("final_url") or url, True))
-    paid = await _read(_paid, url, locked=False)
     if paid is not None and paid[0]:
         candidates.append((paid[0], "firecrawl", paid[1], True))
     for html, via, final_url, capped in candidates:

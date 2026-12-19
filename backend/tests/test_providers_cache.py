@@ -110,16 +110,16 @@ def test_every_registered_provider_checks_the_cache():
             provider = providers._makers[role][name]()
             assert isinstance(provider, providers.Provider), (role, name)
             with pytest.raises(providers.NotCached):
-                provider.check_cache()
+                provider.check_cache(("page",))
 
 
 def test_the_engine_asks_providers_only_after_a_cache_miss(keys, monkeypatch):
     seen: list[tuple[str, tuple[str, str] | None]] = []
     real = providers.Provider.check_cache
 
-    def check(self, key=None):
+    def check(self, kinds, key=None):
         seen.append((self.name, cache.miss()))
-        real(self, key)
+        real(self, kinds, key)
 
     monkeypatch.setattr(providers.Provider, "check_cache", check)
     fake = FakeDataForSEO()
@@ -141,9 +141,9 @@ def test_page_reads_go_through_the_cache(keys, monkeypatch):
     seen = []
     real = providers.Provider.check_cache
 
-    def check(self, key=None):
+    def check(self, kinds, key=None):
         seen.append((self.name, cache.miss()))
-        real(self, key)
+        real(self, kinds, key)
 
     monkeypatch.setattr(providers.Provider, "check_cache", check)
     monkeypatch.setattr(
@@ -209,6 +209,20 @@ def test_the_page_fetch_service_reports_its_credits_as_cost(keys, monkeypatch):
 def test_a_page_reader_refuses_a_miss_for_another_page(keys):
     with cache.missed("page", fetch.cache_key("https://other.example/")), pytest.raises(providers.NotCached):
         asyncio.run(providers.get("page").read("https://article.example/"))
+
+
+def test_a_miss_for_one_kind_of_entry_lets_no_other_call_through(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    url = "https://article.example/"
+    with cache.missed("page", fetch.cache_key(url)):
+        with pytest.raises(providers.NotCached):
+            providers.get("search").search({"keyword": KEYWORD})
+        with pytest.raises(providers.NotCached):
+            asyncio.run(providers.get("page_fallback").read(url, deadline=None))
+    with cache.missed("serp", "k"), pytest.raises(providers.NotCached):
+        providers.get("answers").ask("chat_gpt", {"user_prompt": KEYWORD}, timeout=1)
+    assert fake.calls == []
 
 
 def test_a_provider_switch_naming_nothing_stops_the_server(monkeypatch):
@@ -358,6 +372,41 @@ def test_a_server_whose_lock_was_taken_over_pays_for_nothing(shared, keys, monke
     assert fake.calls == []
 
 
+def test_a_lock_whose_reply_was_lost_is_still_its_holders(shared, monkeypatch):
+    lock = s3cache.store().lock("y.lock")
+    real_write = lock.store._write
+
+    def write(name, body, **conditions):
+        # The first write lands, its reply is lost, and the retry is refused.
+        real_write(name, body, **conditions)
+        raise s3cache._Held
+
+    monkeypatch.setattr(lock.store, "_write", write)
+    assert lock.try_acquire()
+    monkeypatch.setattr(lock.store, "_write", real_write)
+    assert lock.still_held()
+    lock.release()
+    assert _objects(shared) == []
+
+
+def test_a_lock_in_use_is_renewed_and_never_taken_over(shared, monkeypatch):
+    monkeypatch.setattr(s3cache, "LOCK_RENEW_EVERY", 0.05)
+    # Storage times are to the second, so this is the shortest age that is reliable.
+    monkeypatch.setattr(s3cache, "LOCK_ABANDONED_AFTER", 2.5)
+    store = s3cache.store()
+    holder, waiter = store.lock("z.lock"), store.lock("z.lock")
+    assert holder.try_acquire()
+    deadline = time.monotonic() + 4
+    while time.monotonic() < deadline:
+        assert not waiter.try_acquire()
+        time.sleep(0.05)
+    assert holder.still_held()
+    holder.release()
+    time.sleep(0.02)
+    assert waiter.try_acquire()
+    waiter.release()
+
+
 def test_a_storage_failure_is_never_read_as_an_entry_that_expired(shared, monkeypatch):
     cache.put(answers.FAILED, "k", {"error": answers.PENDING, "cost": 0})
     monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_BUCKET", "a-bucket-that-does-not-exist")
@@ -388,4 +437,6 @@ def test_a_shared_cache_that_cannot_be_reached_buys_nothing(shared, keys, monkey
 def test_the_storage_settings_never_show_the_secret(shared):
     settings = s3cache.Settings.from_env()
     assert SECRET not in repr(settings) and SECRET not in str(settings)
+    with_endpoint = s3cache.Settings(BUCKET, endpoint="https://storage.example/?token=abc123")
+    assert "abc123" not in repr(with_endpoint)
     assert SECRET not in repr(s3cache.store().settings)

@@ -54,12 +54,12 @@ class Provider:
     name = ""
     role = ""
 
-    def check_cache(self, key: str | None = None) -> None:
-        """Refuse unless the caller is acting on a cache miss (for `key`, when the
-        provider knows the key its request is cached under), and still holds
-        every shared lock it took, so it is still the one to pay."""
+    def check_cache(self, kinds: tuple[str, ...], key: str | None = None) -> None:
+        """Refuse unless the caller is acting on a cache miss for one of the kinds of
+        entry this call's reply is kept as (and for `key`, when the provider knows
+        it), and still holds every shared lock it took, so it is still the one to pay."""
         missed = cache.miss()
-        if missed is None or (key is not None and missed[1] != key):
+        if missed is None or missed[0] not in kinds or (key is not None and missed[1] != key):
             raise NotCached(f"{self.name} was called without the cache being checked first")
         cache.confirm_held()
 
@@ -74,6 +74,15 @@ def reported_cost(value: object) -> float | None:
         return None
     return cost if math.isfinite(cost) and cost >= 0 else None
 
+
+# The cache kinds each call's reply is kept as, so a miss for one kind of entry
+# never lets a different call through.
+SEARCHES = ("serp",)
+LINKS = ("serp-goto",)
+ANSWERS = ("ai-answer",)
+AI_MODE = ("ai-mode",)
+PAGES = ("page", "page-import")
+PAID_PAGES = ("page-paid",)
 
 DATAFORSEO_SERP = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
 DATAFORSEO_CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
@@ -94,10 +103,10 @@ class DataForSEO(Provider):
     def ready(self) -> bool:
         return self.credentials() is not None
 
-    def _post(self, endpoint: str, task: dict, timeout: float) -> Reply:
+    def _post(self, endpoint: str, task: dict, timeout: float, kinds: tuple[str, ...]) -> Reply:
         """One task sent. Raises httpx's errors as they are: the caller decides
         whether a lost reply may have been charged for."""
-        self.check_cache()
+        self.check_cache(kinds)
         auth = self.credentials()
         if auth is None:
             raise RuntimeError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
@@ -110,15 +119,16 @@ class DataForSEO(Provider):
         return Reply(response, data, cost)
 
     def search(self, task: dict) -> Reply:
-        return self._post(DATAFORSEO_SERP, task, timeout=320)
+        return self._post(DATAFORSEO_SERP, task, timeout=320, kinds=SEARCHES)
 
     def resolve_links(self, urls: list[str]) -> Reply:
-        return self._post(DATAFORSEO_CONVERTER, {"goto_urls": urls}, timeout=300)
+        return self._post(DATAFORSEO_CONVERTER, {"goto_urls": urls}, timeout=300, kinds=LINKS)
 
     def ask(self, source: str, task: dict, timeout: float) -> Reply:
         """`source` is an engine id (chat_gpt, perplexity...) or "ai_mode"."""
-        endpoint = DATAFORSEO_AI_MODE if source == "ai_mode" else DATAFORSEO_LLM.format(engine=source)
-        return self._post(endpoint, task, timeout=timeout)
+        if source == "ai_mode":
+            return self._post(DATAFORSEO_AI_MODE, task, timeout=timeout, kinds=AI_MODE)
+        return self._post(DATAFORSEO_LLM.format(engine=source), task, timeout=timeout, kinds=ANSWERS)
 
 
 ROLES = ("search", "answers", "page", "page_fallback")

@@ -38,15 +38,22 @@ LOCK_ABANDONED_AFTER = 15 * 60
 # A waiting server asks for a held lock at most this often.
 LOCK_RETRY_SECONDS = 0.25
 
+# A lock held by another server, renewed by its holder this often while held, so
+# only a server that has stopped or frozen ever loses one.
+LOCK_RENEW_EVERY = 60
+
 _HELD = {"PreconditionFailed", "ConditionalRequestConflict", "412", "409"}
-_MISSING = {"NoSuchKey", "404", "NotFound"}
+# Only a read that names the object as missing means "no entry". A bare 404 can
+# also mean the bucket is gone, which must not read as an entry that expired.
+_MISSING = {"NoSuchKey"}
 
 
 @dataclass(frozen=True)
 class Settings:
     bucket: str
     prefix: str = ""
-    endpoint: str | None = None
+    # Kept out of the repr too: an endpoint can carry a token.
+    endpoint: str | None = field(default=None, repr=False)
     region: str | None = None
     # Left out of the repr, so a settings object printed by mistake shows no secret.
     access_key: str | None = field(default=None, repr=False)
@@ -115,10 +122,12 @@ class Store:
 
     # Plain object operations, each turning a storage failure into CacheUnavailable.
 
-    def _read(self, name: str) -> bytes | None:
+    def _get(self, name: str) -> dict | None:
+        """The object with its body read into `Body`, or None when it does not exist."""
         try:
             reply = self.client.get_object(Bucket=self.settings.bucket, Key=self._name(name))
-            return reply["Body"].read()
+            reply["Body"] = reply["Body"].read()
+            return reply
         except ClientError as e:
             if _code(e) in _MISSING:
                 return None
@@ -126,15 +135,9 @@ class Store:
         except BotoCoreError as e:
             raise _failed(e) from None
 
-    def _head(self, name: str) -> dict | None:
-        try:
-            return self.client.head_object(Bucket=self.settings.bucket, Key=self._name(name))
-        except ClientError as e:
-            if _code(e) in _MISSING:
-                return None
-            raise _failed(e) from None
-        except BotoCoreError as e:
-            raise _failed(e) from None
+    def _read(self, name: str) -> bytes | None:
+        found = self._get(name)
+        return None if found is None else found["Body"]
 
     def _write(self, name: str, body: bytes, **conditions: Any) -> dict:
         try:
@@ -153,7 +156,7 @@ class Store:
             self.client.delete_object(Bucket=self.settings.bucket, Key=self._name(name), **conditions)
         except ClientError as e:
             if _code(e) in _MISSING or (conditions and _code(e) in _HELD):
-                return
+                return  # gone already, or no longer the object it was asked to remove
             raise _failed(e) from None
         except BotoCoreError as e:
             raise _failed(e) from None
@@ -188,7 +191,7 @@ class Store:
         self._delete(self._entry_name(kind, key))
 
     def age(self, kind: str, key: str) -> float:
-        head = self._head(self._entry_name(kind, key))
+        head = self._get(self._entry_name(kind, key))
         if head is None:
             return float("inf")
         try:
@@ -210,7 +213,7 @@ class Store:
                 yield Ref(self, name), found
 
     def has_flag(self, name: str) -> bool:
-        return self._head(name) is not None
+        return self._get(name) is not None
 
     def set_flag(self, name: str) -> None:
         self._write(name, b"")
@@ -247,14 +250,19 @@ class _Held(Exception):
 
 class RemoteLock:
     """A lock every server sharing the cache sees: an object only one of them can
-    create. One left by a server that stopped is taken over once it is clearly
-    abandoned, by replacing exactly that object, so two waiters cannot both."""
+    create. Its holder rewrites it every minute, so only a lock whose server has
+    stopped or frozen grows old. One older than LOCK_ABANDONED_AFTER is taken
+    over by replacing exactly that object, so two waiters cannot both take it."""
 
     def __init__(self, store: Store, name: str):
         self.store = store
         self.name = name
         self.etag: str | None = None
+        self._token = b""
         self._last_try = 0.0
+        self._guard = threading.Lock()
+        self._stop = threading.Event()
+        self._renewer: threading.Thread | None = None
 
     def __enter__(self) -> RemoteLock:
         return self
@@ -273,31 +281,65 @@ class RemoteLock:
         self._last_try = now
         token = uuid4().hex.encode("ascii")
         try:
-            self.etag = self.store._write(self.name, token, IfNoneMatch="*")["ETag"]
-            return True
+            etag = self.store._write(self.name, token, IfNoneMatch="*")["ETag"]
         except _Held:
-            pass
-        head = self.store._head(self.name)
-        if head is None or _held_for(head) < LOCK_ABANDONED_AFTER:
+            etag = self._take_over(token)
+        if etag is None:
             return False
-        try:
-            self.etag = self.store._write(self.name, token, IfMatch=head["ETag"])["ETag"]
-        except _Held:
-            return False
+        self._held(token, etag)
         return True
+
+    def _take_over(self, token: bytes) -> str | None:
+        found = self.store._get(self.name)
+        if found is None:
+            return None
+        if found["Body"] == token:
+            # This attempt's own write landed but its reply was lost, and the
+            # library's retry was refused: the lock is already this holder's.
+            return found["ETag"]
+        if _held_for(found) < LOCK_ABANDONED_AFTER:
+            return None
+        try:
+            return self.store._write(self.name, token, IfMatch=found["ETag"])["ETag"]
+        except _Held:
+            return None
+
+    def _held(self, token: bytes, etag: str) -> None:
+        self._token, self.etag = token, etag
+        self._stop = threading.Event()
+        self._renewer = threading.Thread(target=self._renew, name="cache-lock-renew", daemon=True)
+        self._renewer.start()
+
+    def _renew(self) -> None:
+        while not self._stop.wait(LOCK_RENEW_EVERY):
+            with self._guard:
+                if self.etag is None or self._stop.is_set():
+                    return
+                try:
+                    self.etag = self.store._write(self.name, self._token, IfMatch=self.etag)["ETag"]
+                except _Held:
+                    return  # taken over: `still_held` now says so
+                except CacheUnavailable as e:
+                    log.warning("Could not renew a shared cache lock: %s", e)
 
     def still_held(self) -> bool:
         """Whether the lock object is still the one this holder wrote."""
         if self.etag is None:
             return False
         try:
-            head = self.store._head(self.name)
+            found = self.store._get(self.name)
         except CacheUnavailable:
             return False
-        return head is not None and head.get("ETag") == self.etag
+        # The token, not the tag: a renewal changes the tag but not the holder.
+        return found is not None and found["Body"] == self._token
 
     def release(self) -> None:
-        etag, self.etag = self.etag, None
+        self._stop.set()
+        with self._guard:
+            etag, self.etag = self.etag, None
+        if self._renewer is not None:
+            self._renewer.join(timeout=30)
+            self._renewer = None
         if etag is None:
             return
         try:
