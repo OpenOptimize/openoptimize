@@ -17,8 +17,12 @@ export function useGroups() {
   // Each list counts as loaded only once it has come back: a failed load must not make a
   // filter look like it names a folder or tag that is gone.
   const [loaded, setLoaded] = useState({ folders: false, tags: false })
+  // Only the latest load counts: an older answer arriving last must not show a stale list.
+  const latest = useRef(0)
   const reload = async () => {
+    const at = ++latest.current
     const [f, t] = await Promise.allSettled([api.get<Group[]>('/folders'), api.get<Group[]>('/tags')])
+    if (at !== latest.current) return
     // The list still works without them; the filters just offer nothing new to pick.
     if (f.status === 'fulfilled') setFolders(f.value)
     if (t.status === 'fulfilled') setTags(t.value)
@@ -204,15 +208,13 @@ export function FilingDialog({ brief, folders, tags, onClose, onSaved, onGroupsC
   const [folder, setFolder] = useState('')
   const [chosen, setChosen] = useState<string[]>([])
   const [problem, setProblem] = useState<string | null>(null)
-  // The brief the dialog shows now. A folder or tag added for one brief, whose answer comes
-  // back after the dialog has moved on to another, is not picked for that other one.
-  const showing = useRef<string | null>(null)
-  showing.current = brief?.id ?? null
-  const forThisBrief = (pick: () => void) => {
-    const asked = brief?.id ?? null
-    return () => { if (showing.current === asked) pick() }
-  }
+  // Counts each opening of the dialog. A folder or tag added in one opening, whose answer
+  // comes back after the dialog was closed (and perhaps opened again), is not picked.
+  const opened = useRef(0)
+  const opening = opened.current
+  const forThisBrief = (pick: () => void) => () => { if (opened.current === opening) pick() }
   useEffect(() => {
+    opened.current += 1
     setFolder(brief?.folder?.id ?? '')
     setChosen(brief?.tags.map((t) => t.id) ?? [])
     setProblem(null)

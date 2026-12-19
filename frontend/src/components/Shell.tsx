@@ -71,7 +71,7 @@ function BriefSearch() {
           next.delete('page')
           if (e.target.value) next.set('q', e.target.value)
           else next.delete('q')
-          navigate(next.size ? `/briefs?${next}` : '/briefs', { replace: onList })
+          navigate(next.toString() ? `/briefs?${next}` : '/briefs', { replace: onList })
         }}
         placeholder="Search briefs and keywords"
         aria-label="Search briefs and keywords"

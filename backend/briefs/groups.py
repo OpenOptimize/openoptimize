@@ -207,7 +207,7 @@ def _rename(request: HttpRequest, model, row_id: UUID, payload: GroupIn) -> dict
                 row.save(update_fields=["name"])
         except IntegrityError as e:
             raise HttpError(409, f"There is already a {NOUN[model]} called {name}") from e
-    counts = _counts(model, workspace.id)
+        counts = _counts(model, workspace.id)
     return {"id": row.id, "name": row.name, "briefs": counts.get(row.id, 0)}
 
 

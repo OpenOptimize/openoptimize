@@ -137,12 +137,14 @@ def _top_level(sql: str, word: str, start: int = 0) -> int:
 
 def _split_top_level(sql: str) -> list[str]:
     """Split on the commas outside brackets and quotes."""
-    parts, depth, quoted, start = [], 0, False, 0
+    parts, depth, quote, start = [], 0, "", 0
     for i, c in enumerate(sql):
-        if c in "\"'":
-            quoted = not quoted
-        elif quoted:
+        if quote:
+            if c == quote:
+                quote = ""
             continue
+        if c in "\"'":
+            quote = c
         elif c == "(":
             depth += 1
         elif c == ")":

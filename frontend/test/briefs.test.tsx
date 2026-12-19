@@ -239,7 +239,7 @@ it('drops a deleted folder from the address even while clamping the page', async
   })
 })
 
-it('does not pick a tag for another brief when its answer comes back late', async () => {
+it.each([['another brief', 'spelt loaf'], ['the same brief, opened again', 'rye bread']])('does not pick a tag for %s when its answer comes back late', async (_case, reopened) => {
   const other = { ...filed, id: 'other', keyword: 'spelt loaf', folder: null, tags: [] }
   const lists = { '/folders': [], '/tags': [] }
   let answer: (made: unknown) => void = () => {}
@@ -257,7 +257,7 @@ it('does not pick a tag for another brief when its answer comes back late', asyn
       const add = [...dialog.querySelectorAll('button')].filter((b) => b.textContent === 'Add').at(-1) as HTMLButtonElement
       await act(async () => add.click())
       await act(async () => ([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Cancel') as HTMLButtonElement).click())
-      await act(async () => (host.querySelector('button[aria-label="Folder and tags for spelt loaf"]') as HTMLButtonElement).click())
+      await act(async () => (host.querySelector(`button[aria-label="Folder and tags for ${reopened}"]`) as HTMLButtonElement).click())
       await act(async () => answer({ id: 'late', name: 'Late' }))
       dialog = document.body.querySelector('[role="dialog"]')!
       await act(async () => ([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Save') as HTMLButtonElement).click())

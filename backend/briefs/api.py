@@ -746,6 +746,8 @@ def get_brief(request: HttpRequest, brief_id: UUID):
 def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
     workspace = _workspace(request)
     move = "folder" in payload.model_fields_set
+    # A brief that is not there is a 404 whatever else was sent; its lock comes later.
+    _workspace_brief(workspace, brief_id)
     with transaction.atomic():
         # New tag rows point at the workspace, so it is held first (decision 0040), then the
         # folder and tags, then the brief (decision 0038).

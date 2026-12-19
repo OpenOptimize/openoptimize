@@ -238,6 +238,8 @@ def test_another_workspace_cannot_see_use_or_attach_folders_and_tags_in_the_app(
     assert _list(client, tag=str(tag.id))["items"] == []
     # And their brief, folder and tag are not mine to move.
     assert send(client, "patch", f"/api/briefs/{theirs['brief'].id}", {"folder": None}).status_code == 404
+    stray = {"folder": "00000000-0000-0000-0000-000000000001"}
+    assert send(client, "patch", f"/api/briefs/{theirs['brief'].id}", stray).status_code == 404
 
     # The other way round, their owner cannot reach mine.
     mine_folder = _make(client, "folders", "Alpha client")
