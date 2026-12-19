@@ -288,7 +288,7 @@ def deliver(job: Job) -> None:
         nonlocal lost_access
         lost_access = False
         # Turned off, or the attempt replaced, is the cause that counts; access is asked last so a
-        # send stopped by a removal signal keeps the reason that signal recorded.
+        # send stopped by a removal signal logs the same reason that signal wrote on the delivery.
         if not (
             Webhook.objects.in_workspace(delivery.workspace).filter(id=hook.id, revoked__isnull=True).exists()
             and WebhookDelivery.objects.in_workspace(delivery.workspace)

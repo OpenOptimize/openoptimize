@@ -497,10 +497,12 @@ def test_a_send_under_way_stops_and_says_why_when_the_creator_loses_access(two, 
     assert sent_to == []
 
 
-def test_a_send_stopped_by_a_removal_signal_keeps_the_turned_off_reason(two, monkeypatch):
+def test_a_send_stopped_by_a_removal_signal_logs_the_turned_off_reason(two, monkeypatch):
+    workspace = two["a"]["workspace"]
+
     def fake(url, body, headers, still_active=None):
         # What removing a person does: the webhook goes off, and the membership goes with it.
-        Webhook.objects.update(revoked="2026-01-01T00:00Z")
+        webhooks.disable(workspace, Webhook.objects.in_workspace(workspace))
         Membership.objects.filter(user=two["a"]["user"])._raw_delete("default")
         if not still_active():
             raise webhooks.TurnedOff("The webhook was turned off")
@@ -508,3 +510,4 @@ def test_a_send_stopped_by_a_removal_signal_keeps_the_turned_off_reason(two, mon
 
     monkeypatch.setattr(webhooks, "_post", fake)
     assert _deliver(two, two["a"]["user"]) == [("failed", "The webhook was turned off")]
+    assert WebhookDelivery.objects.get().history[-1]["error"] == "The webhook was turned off"

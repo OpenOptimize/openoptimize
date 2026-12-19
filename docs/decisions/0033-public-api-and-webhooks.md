@@ -115,17 +115,18 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
 - Removing a member revokes their tokens and webhooks, but that signal is
   not the only guard. Every token use and webhook delivery also asks
   `accounts.models.has_access` whether the person who made it is still an
-  active account with access to the workspace, and refuses (401, or a failed
-  delivery that sends nothing) when not, and also when the creator is gone
-  altogether (only possible from a shell). Import jobs ask the same function. Per-workspace access
-  lists replace the test inside that one function. A refusal is a suspension,
-  not a revocation: the token or webhook stays listed as on, a webhook's
-  later events fail with "no longer has access" until an owner turns it off,
-  and both work again if the person's access returns. A send already under
-  way stops before its next address is tried and is logged with the same
-  "no longer has access" message. Import jobs ask about the
-  organisation, not the first workspace of the person's oldest membership;
-  the two only differ for someone in two organisations.
+  active account with access to the workspace. It refuses (401, or a failed
+  delivery that sends nothing) when not, or when the creator no longer
+  exists (only possible from a shell). Import jobs ask the same function, and
+  per-workspace access lists replace the test inside it. A refusal is a
+  suspension, not a revocation: the token or webhook stays listed as on, a
+  webhook's later events fail with "no longer has access" until an owner
+  turns it off, and both work again if the person's access returns. A send
+  already under way stops before its next address is tried. Its log entry
+  says "no longer has access", or "turned off" when the removal also turned
+  the webhook off. Import jobs ask about the organisation, not the first
+  workspace of the person's oldest membership; the two only differ for
+  someone in two organisations.
 - `/api/v1` is a promise. Removing or renaming a field in it needs `/api/v2`.
 - Webhook receivers must check the signature and timestamp. They deduplicate
   on the signed body's `id` and reject a conflicting
