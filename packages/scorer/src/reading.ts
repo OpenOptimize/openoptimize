@@ -18,7 +18,9 @@ const PROSE = new Set<Block['type']>(['p'])
 const ENDS = '.!?…。！？'
 const WIDE = '。！？'
 /** “ and ‘ close a German quote („So.“), so they are taken as closing when they follow a stop. */
-const CLOSERS = '"\'”’“‘)]»›」』'
+const CLOSERS = '"\'”’“‘)]»›«‹」』'
+/** French sets a space before its closing guillemet: « Tu viens ? » */
+const SPACED_CLOSERS = '»›'
 /** Opening quotes and brackets are passed over to find the letter a sentence starts with. */
 const OPENERS = '"\'“‘„‚([«‹「『'
 /** Space within a line: the kinds a browser and the page extractor may each leave, no-break ones included. */
@@ -61,7 +63,15 @@ export function sentencesOf(text: string): string[] {
       if (WIDE.includes(chars[j]!)) wide = true
       j++
     }
-    while (j < chars.length && CLOSERS.includes(chars[j]!)) j++
+    for (;;) {
+      if (j < chars.length && CLOSERS.includes(chars[j]!)) j++
+      else {
+        let t = j
+        while (t < chars.length && SPACE.test(chars[t]!)) t++
+        if (t > j && t < chars.length && SPACED_CLOSERS.includes(chars[t]!)) j = t + 1
+        else break
+      }
+    }
     let k = j
     while (k < chars.length && SPACE.test(chars[k]!)) k++
     const spaced = k > j

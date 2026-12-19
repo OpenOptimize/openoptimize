@@ -32,6 +32,11 @@ describe('sentencesOf', () => {
   it('ends a sentence at a Unicode line or paragraph separator', () => {
     expect(sentencesOf('Add flour\u2028Stir well.')).toEqual(['Add flour', 'Stir well.'])
   })
+  it('reads French and German guillemets either way round', () => {
+    expect(sentencesOf('« Tu viens ? » demanda-t-elle.')).toHaveLength(1)
+    expect(sentencesOf('« Tu viens\u00a0? »\u00a0Oui.')).toHaveLength(2)
+    expect(sentencesOf('Sie fragte: »Kommst du?« Dann wartete sie.')).toEqual(['Sie fragte: »Kommst du?«', 'Dann wartete sie.'])
+  })
   it('keeps a German closing quote with its sentence', () => {
     expect(sentencesOf('Er sagte: „Es ist fertig.“ Dann ging er.')).toEqual(['Er sagte: „Es ist fertig.“', 'Dann ging er.'])
   })
