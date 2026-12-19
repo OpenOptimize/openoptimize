@@ -18,6 +18,8 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 
 ### Security
 
+- A workspace export now takes the link key out of text people pasted into a
+  draft or note, as it does the install's other keys.
 - An uploaded image no longer loads for anyone, forever, from its address. In
   the app it needs a sign-in to its workspace. Through a share link it loads
   only while that link is active. Copies and exports carry a long address

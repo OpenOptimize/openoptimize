@@ -90,7 +90,8 @@ someone remembering each table.
   anything that starts like an access token (`oo_`) or webhook secret
   (`whsec_`) wherever it starts, even straight after other text, and the
   workspace's share link tokens wherever they appear, in any case. Each is
-  replaced with `redacted`, and so are the install's own keys. Two kinds of
+  replaced with `redacted`, and so are the install's own keys: the Django
+  secret key, the link key (decision 0042) and the search provider keys. Two kinds of
   string are told apart:
   - **Text people wrote**: every string value in a document or a free-text
     column. Every credential and every install key, however short, is
