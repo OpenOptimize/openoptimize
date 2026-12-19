@@ -100,6 +100,8 @@ can keep showing it from their own cache.
 
 ### Running it
 
+- `docker compose` no longer warns that `OPENOPTIMIZE_BIND` is not set when your
+  `.env` has no such line. The port still listens on all addresses, as before.
 - Share link tokens are no longer stored readable. The database keeps a hash
   to find each link and a copy encrypted with the link key, so the links in a
   leaked database or backup can't be opened without the key. Links made before the upgrade are

@@ -96,6 +96,56 @@ jobs:
         run: |
           curl -fsS http://localhost:8000/api/session | grep -q '"setup_needed": true'
           curl -fsS http://localhost:8000/ | grep -q '<div id="root">'
+      - name: The port binding follows OPENOPTIMIZE_BIND, with no warning
+        shell: bash
+        run: |
+          # The runner's Compose may skip the nested lookup that warned, so every
+          # check also runs on Compose 2.33.0 (docker:27-cli), which prints it.
+          cli=docker:27-cli@sha256:851f91d241214e7c6db86513b270d58776379aacc5eb9c4a87e5b47115e3065c
+          unset OPENOPTIMIZE_BIND
+          # Pull first: its progress goes to stderr, which the checks treat as a warning.
+          docker pull -q "$cli" >/dev/null
+
+          # ports <bind> <engine>: the web port mapping as JSON, stderr in err.txt.
+          # A bind of - leaves OPENOPTIMIZE_BIND unset; an empty one sets it empty.
+          ports() {
+            local env=() renv=() cmd=(docker compose)
+            if [ "$1" != - ]; then env=(-e "OPENOPTIMIZE_BIND=$1"); renv=("OPENOPTIMIZE_BIND=$1"); fi
+            if [ "$2" = old ]; then
+              docker run --rm "${env[@]}" -v "$PWD/compose.yaml:/w/compose.yaml:ro" -w /w \
+                "$cli" docker compose config --format json 2>err.txt \
+                | jq -c '.services.web.ports | map([.host_ip, .published, .target])'
+            else
+              env "${renv[@]}" "${cmd[@]}" config --format json 2>err.txt \
+                | jq -c '.services.web.ports | map([.host_ip, .published, .target])'
+            fi
+          }
+          expect() { # expect <bind> <engine> <json>
+            local got
+            got=$(ports "$1" "$2")
+            if [ -s err.txt ]; then cat err.txt; exit 1; fi
+            if [ "$got" != "$3" ]; then echo "$2 compose, bind='$1': got $got, want $3"; exit 1; fi
+          }
+
+          # Unset (an install whose .env predates the setting) and set but empty:
+          # all addresses. Compose 2.33.0 reports a blank host_ip as null, newer
+          # ones leave it out.
+          unset OPENOPTIMIZE_BIND
+          for bind in - ""; do
+            for engine in old new; do
+              expect "$bind" "$engine" '[[null,"8000",8000]]'
+            done
+          done
+          live=$(docker compose port web 8000 2>err.txt)
+          if [ -s err.txt ]; then cat err.txt; exit 1; fi
+          echo "$live"
+          test -n "$live"
+          if grep -vqE '^(0\.0\.0\.0|\[::\]|::):8000$' <<<"$live"; then exit 1; fi
+
+          # Set to localhost: that address only.
+          for engine in old new; do
+            expect 127.0.0.1 "$engine" '[["127.0.0.1","8000",8000]]'
+          done
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail 200
