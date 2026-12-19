@@ -16,6 +16,7 @@ const events: { value: WebhookEvent; label: string }[] = [
   { value: 'brief.ready', label: 'A brief is ready' },
   { value: 'brief.failed', label: 'A brief failed' },
   { value: 'brief.choosing', label: 'A brief is waiting for pages to be chosen' },
+  { value: 'draft.done', label: 'A draft is marked done' },
 ]
 
 const deliveryTone = { delivered: 'ok', failed: 'over', pending: 'low' } as const

@@ -28,6 +28,11 @@ export class Autosave<T = JSONContent> {
     this.onState = onState
   }
 
+  /** The revision the server last kept for this document. */
+  get saved(): number {
+    return this.revision
+  }
+
   /** Something is still to be sent, or on its way, or was refused as stale and is only on this screen. */
   get pending(): boolean {
     return this.dirty || this.running !== null || this.state === 'conflict'

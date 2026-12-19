@@ -122,7 +122,7 @@ it('starts the Scoring screen at the workspace split and notes where it came fro
     total: 1,
     page: 1,
     page_size: 200,
-    counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0 },
+    counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0, done: 0 },
     stats: { briefs: 1, at_target: 0, with_writer: 0, average_score: 72 },
   }
   const full: BriefFull = {
@@ -224,7 +224,7 @@ it('keeps the briefs list free of the Custom weights badge', async () => {
     total: 2,
     page: 1,
     page_size: 50,
-    counts: { all: 2, building: 0, choosing: 0, ready: 2, failed: 0 },
+    counts: { all: 2, building: 0, choosing: 0, ready: 2, failed: 0, done: 0 },
     stats: { briefs: 2, at_target: 0, with_writer: 0, average_score: 71 },
   }
   vi.spyOn(api, 'get').mockImplementation(async (path: string) => (path.startsWith('/briefs') ? page : []) as never)
@@ -246,7 +246,7 @@ function mountScoring(settings: () => Promise<WorkspaceSettings>) {
     progress: '', error: '', target: 80, score: 72, weights, words: 4, started: true, shared_with: null, folder: null, tags: [],
     created: '2026-12-17T00:00:00Z', updated: '2026-12-17T00:00:00Z',
   } as BriefPage['items'][number]
-  const page = { items: [item], total: 1, page: 1, page_size: 200, counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0 }, stats: { briefs: 1, at_target: 0, with_writer: 0, average_score: 72 } } as BriefPage
+  const page = { items: [item], total: 1, page: 1, page_size: 200, counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0, done: 0 }, stats: { briefs: 1, at_target: 0, with_writer: 0, average_score: 72 } } as BriefPage
   const full = {
     ...item,
     data: makeBrief(weights),

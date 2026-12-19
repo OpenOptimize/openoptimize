@@ -59,7 +59,7 @@ describe('narrow-window layout', () => {
       total: 0,
       page: 1,
       page_size: 50,
-      counts: { all: 0, building: 0, choosing: 0, ready: 0, failed: 0 },
+      counts: { all: 0, building: 0, choosing: 0, ready: 0, failed: 0, done: 0 },
       stats: { briefs: 0, at_target: 0, with_writer: 0, average_score: null },
     })
     let host = await mount(<MemoryRouter><Briefs /></MemoryRouter>)
@@ -88,7 +88,7 @@ describe('narrow-window layout', () => {
         const split = { coverage: 65, usage: 10, structure: 25 }
         return { can_manage: true, score_split: split, default_score_split: split } as never
       }
-      return { items: [], total: 0, page: 1, page_size: 200, counts: { all: 0, building: 0, choosing: 0, ready: 0, failed: 0 }, stats: { briefs: 0, at_target: 0, with_writer: 0, average_score: null } } as never
+      return { items: [], total: 0, page: 1, page_size: 200, counts: { all: 0, building: 0, choosing: 0, ready: 0, failed: 0, done: 0 }, stats: { briefs: 0, at_target: 0, with_writer: 0, average_score: null } } as never
     })
     const host = await mount(
       <MemoryRouter>

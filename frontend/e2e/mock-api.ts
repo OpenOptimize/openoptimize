@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { BriefFull, BriefPage, BriefRow, Cost, People, Session, SharedBrief, ShareLink, Usage, WorkspaceSettings } from '../src/lib/types.ts'
+import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, People, Session, SharedBrief, ShareLink, Usage, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -164,6 +164,8 @@ export class MockApi {
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
   ticked: string[] = []
+  /** Whether the first brief's draft is marked done, and who by, as the server keeps it. */
+  done: DoneInfo | null = null
   /** Link ids ended through the API, in order. */
   ended: string[] = []
   /** Monthly budgets set through the API, in order. */
@@ -205,18 +207,25 @@ export class MockApi {
       return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false })
     }
     if (method === 'GET' && path === '/briefs') {
+      const doneRows = this.briefs.map((b) => (b.id === BRIEF_ID ? { ...b, done: this.done } : b))
+      const wanted = url.searchParams.get('state') === 'done' ? doneRows.filter((b) => b.done) : doneRows
       const page: BriefPage = {
-        items: this.briefs,
-        total: this.briefs.length,
+        items: wanted,
+        total: wanted.length,
         page: 1,
         page_size: 50,
-        counts: { all: this.briefs.length, building: 0, choosing: 0, ready: this.briefs.length, failed: 0 },
+        counts: { all: this.briefs.length, building: 0, choosing: 0, ready: this.briefs.length, failed: 0, done: this.done ? 1 : 0 },
         stats: { briefs: this.briefs.length, at_target: 4, with_writer: 10, average_score: 61 },
       }
       return json(page)
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
-    if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) return json(fullBrief(this.ticked))
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) return json({ ...fullBrief(this.ticked), done: this.done, draft: { ...fullBrief(this.ticked).draft, done: this.done } })
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
+      const { done } = request.postDataJSON() as { done: boolean }
+      this.done = done ? { at: new Date().toISOString(), by: 'Sam Owner', edited_since: false } : null
+      return json({ done: this.done })
+    }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft/facts`) {
       const { fact, ticked } = request.postDataJSON() as { fact: string; ticked: boolean }
       const held = new Set(this.ticked)
@@ -226,7 +235,8 @@ export class MockApi {
       return json({ facts_ticked: this.ticked })
     }
     if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
-      const full = fullBrief(this.ticked)
+      const full = { ...fullBrief(this.ticked) }
+      full.draft = { ...full.draft, done: this.done }
       const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
       return json(shared)
     }

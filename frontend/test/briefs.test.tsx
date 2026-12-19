@@ -32,7 +32,7 @@ it('includes the row details in the brief link’s accessible name', async () =>
     total: 1,
     page: 1,
     page_size: 50,
-    counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0 },
+    counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0, done: 0 },
     stats: { briefs: 1, at_target: 0, with_writer: 0, average_score: 8 },
   }
   const get = vi.spyOn(api, 'get').mockImplementation(async (path: string) => (path.startsWith('/briefs') ? page : []) as never)
@@ -66,7 +66,7 @@ it('says a saved draft with no score has its score unavailable, not that it has 
     total: 3,
     page: 1,
     page_size: 50,
-    counts: { all: 3, building: 0, choosing: 0, ready: 3, failed: 0 },
+    counts: { all: 3, building: 0, choosing: 0, ready: 3, failed: 0, done: 0 },
     stats: { briefs: 3, at_target: 0, with_writer: 0, average_score: null },
   }
   const get = vi.spyOn(api, 'get').mockImplementation(async (path: string) => (path.startsWith('/briefs') ? page : []) as never)
@@ -103,7 +103,7 @@ it('filters by folder and tag, shows them on the row and files a brief', async (
     total: 1,
     page: 1,
     page_size: 50,
-    counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0 },
+    counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0, done: 0 },
     stats: { briefs: 1, at_target: 0, with_writer: 0, average_score: 50 },
   }
   const asked: string[] = []
@@ -160,7 +160,7 @@ function pageOf(items: BriefPage['items'], total: number): BriefPage {
     total,
     page: 1,
     page_size: 50,
-    counts: { all: total, building: 0, choosing: 0, ready: total, failed: 0 },
+    counts: { all: total, building: 0, choosing: 0, ready: total, failed: 0, done: 0 },
     stats: { briefs: total, at_target: 0, with_writer: 0, average_score: null },
   }
 }
