@@ -105,14 +105,13 @@ def search(
         raw = cache.get("serp", key)
         if raw is None:
             return None
-        found = _parse(raw, keyword, country, language, device, True)
+        found = _readable(raw, keyword, country, language, device, True)
         _resolve_links(found, key, cache_only, before_paying)
         return found
     # Two builds of the same keyword at once pay for one search, and for one
     # conversion of any links it leaves wrapped.
     with cache.locked(_lock_path(key)):
         raw = cache.get("serp", key)
-        cached = raw is not None
         if raw is None:
             if cache.get(CUT_OFF, key, max_age=CUT_OFF_KEPT_FOR) is not None:
                 raise SerpError(
@@ -143,6 +142,10 @@ def search(
                     with contextlib.suppress(OSError):
                         cache.remove(CUT_OFF, key)
                 raise
+            # Read before it is kept: a reply that can't be read is not
+            # saved for every later build to fail on. The note stays: it
+            # was paid for.
+            found = _readable(raw, keyword, country, language, device, False)
             try:
                 cache.put("serp", key, raw)
             except OSError as e:
@@ -151,7 +154,8 @@ def search(
             else:
                 with contextlib.suppress(OSError):
                     cache.remove(CUT_OFF, key)
-        found = _parse(raw, keyword, country, language, device, cached)
+        else:
+            found = _readable(raw, keyword, country, language, device, True)
         _resolve_links(found, key, cache_only, before_paying)
     return found
 
@@ -361,6 +365,13 @@ def _record_spend(data: dict, what: str) -> None:
         # The search is paid for: losing it to a tally that cannot be written
         # would pay again next time.
         log.warning("Could not record search spend: %s", type(e).__name__)
+
+
+def _readable(task: object, keyword: str, country: str, language: str, device: str, cached: bool) -> Serp:
+    try:
+        return _parse(task, keyword, country, language, device, cached)  # type: ignore[arg-type]
+    except (AttributeError, TypeError, KeyError, IndexError) as e:
+        raise SerpError("DataForSEO sent a search that could not be read") from e
 
 
 def _parse(task: dict, keyword: str, country: str, language: str, device: str, cached: bool) -> Serp:

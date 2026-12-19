@@ -283,7 +283,9 @@ def _lock_path(key: str) -> Path:
 def _one(job: _Job) -> _Outcome:
     """One request, from the cache when it has been made before."""
     found = _from_cache(job)
-    if found is not None:
+    # A note that it is being bought may be another build's, still waiting
+    # on DataForSEO: read under the lock, once that build has finished.
+    if found is not None and found.error != PENDING:
         return found
     if _credentials() is None:
         return _Outcome(job.id)
@@ -510,7 +512,10 @@ def _overview_text(item: dict) -> tuple[str, list[dict]]:
         # An expanded element holds its answer in components.
         for component in element.get("components") or []:
             if not element.get("markdown") and (component.get("markdown") or component.get("text")):
-                text += "\n\n" + (component.get("markdown") or component.get("text"))
+                body = component.get("markdown") or component.get("text")
+                if component.get("title") and not component.get("markdown"):
+                    body = f"{component['title']}\n{body}"  # what the part is about
+                text += "\n\n" + body
             _citations(component.get("references"), cited)
         if text.strip():
             parts.append(text.strip())
@@ -889,9 +894,22 @@ def _decimal(match: re.Match[str]) -> str:
 _DASHED_RANGE = re.compile(r"(\d)\s?[-\u2013\u2014]\s?(\d)")
 
 
+# "≥ 20" is "at least 20", and so on, so the bound is compared like the words.
+_SYMBOL_BOUNDS = {
+    "≥": "at least",
+    ">=": "at least",
+    "≤": "at most",
+    "<=": "at most",
+    ">": "more than",
+    "<": "less than",
+}
+_SYMBOL_BOUND = re.compile(r">=|<=|[≥≤<>]")
+
+
 def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
     text = _FRACTION.sub(_decimal, text.lower().replace("\u2019", "'").replace("\u2212", "-"))
     text = _DASHED_RANGE.sub(r"\1 to \2", text)
+    text = _SYMBOL_BOUND.sub(lambda m: f" {_SYMBOL_BOUNDS[m.group(0)]} ", text)
     found = _WORD.findall(text)
     words = {
         _NUMBERS.get(w) or _stem(w)

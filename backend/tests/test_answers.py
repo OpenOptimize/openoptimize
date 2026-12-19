@@ -2099,3 +2099,81 @@ def test_a_facts_text_is_the_one_most_like_the_others_among_the_best_backed():
     ]
     found = answers.facts(samples, "home care")
     assert [f["text"] for f in found] == ["Every clean water gently outdoor brush."]
+
+
+def test_a_build_waits_for_an_answer_another_build_is_buying(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    release = threading.Event()
+
+    def post(url, json=None, auth=None, timeout=None):
+        release.wait(5)  # DataForSEO is slow to answer the first build
+        return fake(url, json=json, auth=auth, timeout=timeout)
+
+    monkeypatch.setattr(httpx, "post", post)
+    results = {}
+    first = threading.Thread(target=lambda: results.setdefault("a", answers.ask(KEYWORD, "AU")))
+    first.start()
+    noted = cache.cache_dir() / answers.FAILED
+    for _ in range(200):
+        if len(list(noted.glob("*.json"))) >= 4:
+            break
+        time.sleep(0.01)
+    second = threading.Thread(target=lambda: results.setdefault("b", answers.ask(KEYWORD, "AU")))
+    second.start()
+    time.sleep(0.2)
+    release.set()
+    first.join(10)
+    second.join(10)
+    a, b = results["a"], results["b"]
+    assert [s["id"] for s in b.samples] == [s["id"] for s in a.samples]
+    assert b.failed == a.failed == [] and b.cost == a.cost
+    assert len(fake.calls) == 4 * answers.SAMPLES + 1
+
+
+@pytest.mark.parametrize(("low", "high"), [("≥", "≤"), (">=", "<="), (">", "<")])
+def test_a_bound_written_as_a_symbol_is_kept(low, high):
+    samples = [
+        _sample("x-1", f"Keep the room temperature {low} 20 degrees during curing."),
+        _sample("y-1", f"Keep the room temperature {high} 20 degrees during curing."),
+    ]
+    assert answers.facts(samples, "home care") == []
+
+
+def test_a_bound_written_as_a_symbol_matches_one_in_words():
+    samples = [
+        _sample("x-1", "Keep the room temperature ≥ 20 degrees during curing."),
+        _sample("y-1", "Keep the room temperature at least 20 degrees during curing."),
+    ]
+    assert len(answers.facts(samples, "home care")) == 1
+
+
+def test_a_search_that_cannot_be_read_is_not_kept_or_bought_again(keys, monkeypatch):
+    sent = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        task = {"status_code": 20000, "cost": 0.006, "result": [{"items": [None]}]}
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [task]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(serp.SerpError) as first:
+        serp.search(KEYWORD, "AU", depth=20)
+    with pytest.raises(serp.SerpError) as again:
+        serp.search(KEYWORD, "AU", depth=20)
+    assert "could not be read" in str(first.value) and "charged" in str(again.value)
+    assert len(sent) == 1 and cache.get("serp", f"{KEYWORD}|AU|en|desktop|20") is None
+
+
+def test_an_ai_mode_parts_titles_are_kept():
+    item = {
+        "type": "ai_overview",
+        "items": [
+            {
+                "type": "ai_overview_expanded_element",
+                "components": [{"title": "Timber decking", "text": "Apply two coats before sealing."}],
+            }
+        ],
+    }
+    sample = answers.sample_from_task("ai_mode", {"cost": 0.004, "result": [{"items": [item]}]})
+    assert "Timber decking" in sample["text"]

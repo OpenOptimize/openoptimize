@@ -93,7 +93,10 @@ time, so one answer per engine is not enough to tell the two apart.
   When a search fails, the build reports that failure, not a search it
   stopped as a result. A search waiting on the check that its brief is
   still wanted checks again afterwards that no other search has failed.
-  The link converter is noted before paying in the same way. Whether the
+  The link converter is noted before paying in the same way. A build that
+  finds another build's note waits for that build under the lock, so it
+  gets the answer once it is saved. A search reply that can't be read is
+  not saved, and its note stays, since it was paid for. Whether the
   build still wants it is checked again after the note is written, just
   before paying. A note of a paid answer that can no longer be read is
   treated as the note itself, until it would have lapsed. Keywords
@@ -127,6 +130,7 @@ time, so one answer per engine is not enough to tell the two apart.
   before it, so "the deck needs 5 litres" is not "the fence needs 5
   litres". "½" and "¼" are compared as 0.5 and 0.25, keeping a minus sign.
   A range ("between 2 and 4", "2 to 4", "2–4") is not a choice of two ("2 or 4").
+  "≥ 20" reads as "at least 20", "< 5" as "less than 5", and so on.
   An amount's words before and after it are kept apart, so "sand the deck,
   then 5 litres on the fence" is not the same as the deck and fence swapped.
   The words a "not" applies to keep their order: "do not replace copper
