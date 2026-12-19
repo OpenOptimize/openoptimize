@@ -1,0 +1,78 @@
+import { test as base, expect, type Locator, type Page } from '@playwright/test'
+import { MockApi } from './mock-api.ts'
+
+export { expect }
+
+export const PHONES = [360, 375, 390] as const
+export const TABLET = 640
+export const DESKTOPS = [
+  { width: 1366, height: 768 },
+  { width: 1440, height: 900 },
+] as const
+
+/** Each test gets its own stand-in API, and fails if the app asked it for anything it does not answer. */
+// Automatic, so no test can reach past it to a real server by forgetting to ask for it.
+export const test = base.extend<{ api: MockApi }>({
+  api: [async ({ page }, use) => {
+    const api = new MockApi()
+    await api.install(page)
+    await use(api)
+    expect(api.unhandled, 'requests the test API does not answer').toEqual([])
+  }, { auto: true }],
+})
+
+export type Box = { x: number; y: number; width: number; height: number }
+
+export async function box(locator: Locator): Promise<Box> {
+  const b = await locator.boundingBox()
+  if (!b) throw new Error('The element is not shown')
+  return b
+}
+
+/** True when `inner` sits wholly inside `outer`, give or take a pixel of rounding. */
+export function within(inner: Box, outer: Box) {
+  return inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1
+}
+
+/** The page itself never scrolls sideways: wide content scrolls in its own region. */
+export async function expectNoPageOverflow(page: Page) {
+  const sizes = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
+  expect(sizes.scroll, 'the page is wider than the window').toBeLessThanOrEqual(sizes.client)
+}
+
+/** True when `locator` is wholly inside the window. */
+export async function inViewport(page: Page, locator: Locator) {
+  const size = page.viewportSize()
+  if (!size) throw new Error('No viewport')
+  return within(await box(locator), { x: 0, y: 0, width: size.width, height: size.height })
+}
+
+/** True when a click at the middle of `locator` lands on it: not clipped away or covered. */
+export async function hittable(locator: Locator) {
+  return locator.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return !!hit && (hit === el || el.contains(hit))
+  })
+}
+
+/** On screen and not clipped or covered: somewhere a person can see and press. */
+export async function reachable(page: Page, locator: Locator) {
+  return (await inViewport(page, locator)) && (await hittable(locator))
+}
+
+/**
+ * Scrolls the way a person does, with the wheel over `over`, until `target` is wholly on screen.
+ * Playwright's own clicks scroll elements into view by script, which works even inside a clipped
+ * box nobody can scroll by hand, so the tests scroll this way before they look or click.
+ */
+export async function wheelUntilVisible(page: Page, over: Locator, target: Locator, step = 200, tries = 40) {
+  const area = await box(over)
+  await page.mouse.move(area.x + area.width / 2, area.y + Math.min(area.height / 2, 40))
+  for (let i = 0; i < tries; i++) {
+    if (await reachable(page, target)) return
+    await page.mouse.wheel(0, step)
+    await page.waitForTimeout(50)
+  }
+  expect(await reachable(page, target), 'scrolling with the wheel brings it on screen, unclipped').toBe(true)
+}

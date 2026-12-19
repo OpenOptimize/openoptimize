@@ -13,6 +13,8 @@ step "scorer and frontend tests"
 npm test
 step "build"
 npm run build
+step "browser tests"
+npm run test:browser --workspace @openoptimize/frontend
 
 cd backend
 step "Python lint"

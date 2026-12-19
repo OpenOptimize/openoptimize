@@ -1,0 +1,182 @@
+// A stand-in for the Django API, answered inside the browser so the tests need no server,
+// no database and no search keys. Every request the app makes must be answered here: one that
+// is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
+import type { Page, Route } from '@playwright/test'
+import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
+import type { BriefFull, BriefPage, BriefRow, People, Session, ShareLink, WorkspaceSettings } from '../src/lib/types.ts'
+
+const WHEN = '2026-12-01T00:00:00Z'
+export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
+
+const TIERS: Tier[] = ['essential', 'important', 'nice', 'longtail']
+
+/** A long brief: enough terms that the list runs well past a phone screen. */
+export function longBrief(termCount = 80): Brief {
+  const terms: Term[] = Array.from({ length: termCount }, (_, i) => {
+    const word = `gutter term ${i + 1}`
+    return {
+      id: `term-${i + 1}`,
+      term: word,
+      variants: [word],
+      tier: TIERS[i % TIERS.length]!,
+      weight: 1,
+      min: 1,
+      max: 3,
+      uses: [1, 2, 1],
+      usedBy: 3,
+      inHeadings: 0,
+      signals: { prevalence: 1, headings: 0, specificity: 0.5, relevance: 0.5 },
+    }
+  })
+  return {
+    schema: 1,
+    builder: 'test',
+    keyword: 'how to clean gutters',
+    keywordTokens: ['clean', 'gutters'],
+    locale: { country: 'AU', language: 'en', device: 'desktop' },
+    fetchedAt: WHEN,
+    weights: { coverage: 0.65, usage: 0.1, structure: 0.25 },
+    terms,
+    checks: [
+      { id: 'title', kind: 'keyword_in_title' },
+      { id: 'subheadings', kind: 'min_subheadings', min: 2 },
+    ],
+    words: { min: 900, max: 3000, median: 1800 },
+    competitors: [1, 2, 3].map((rank) => ({ rank, url: `https://site${rank}.example/`, domain: `site${rank}.example`, title: `Page ${rank}`, words: 1500, subheadings: 5, excluded: null, score: 60 })),
+    questions: [],
+  }
+}
+
+const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+
+function row(i: number): BriefRow {
+  return {
+    id: i === 1 ? BRIEF_ID : `b0000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    keyword: `how to clean gutters ${i}`,
+    title: '',
+    country: 'AU',
+    language: 'en',
+    device: 'desktop',
+    status: 'ready',
+    progress: '',
+    error: '',
+    target: 70,
+    score: 40 + (i % 50),
+    words: 1200,
+    started: true,
+    shared_with: i % 3 === 0 ? 'Alex Writer' : null,
+    created: WHEN,
+    updated: WHEN,
+  }
+}
+
+function fullBrief(): BriefFull {
+  return {
+    ...row(1),
+    keyword: 'how to clean gutters',
+    data: longBrief(),
+    draft: {
+      doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to clean gutters' }] }, paragraph('Start at the downpipe and work along the gutter.')] },
+      seo_title: '',
+      description: '',
+      revision: 3,
+      score: 20,
+      words: 9,
+      scorer: 'test',
+      updated: WHEN,
+    },
+    also: [],
+    found: [],
+    pages: [],
+    terms_added: [],
+    max_upload_bytes: 5_000_000,
+    // A long writer's brief, so the drawer has the most to fit above the terms.
+    writer_brief: { doc: { type: 'doc', content: Array.from({ length: 30 }, (_, i) => paragraph(`Writer note ${i + 1}: keep it practical and plain.`)) }, revision: 1 },
+    images: {},
+  }
+}
+
+export function shareLinks(count: number): ShareLink[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `l${i + 1}`,
+    token: `token-${i + 1}`,
+    label: `Writer ${i + 1}`,
+    can_edit: true,
+    can_edit_brief: i % 2 === 0,
+    created: WHEN,
+    revoked: null,
+    last_used: i % 4 === 0 ? WHEN : null,
+    brief_id: BRIEF_ID,
+    keyword: `how to clean gutters ${i + 1}`,
+  }))
+}
+
+const split = { coverage: 65, usage: 10, structure: 25 }
+
+export class MockApi {
+  links = shareLinks(20)
+  briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
+  /** When true, every draft save answers 503, as when the server is down. */
+  failSaves = false
+  /** Paths of requests the app made that nothing here answers. */
+  unhandled: string[] = []
+  /** Link ids ended through the API, in order. */
+  ended: string[] = []
+
+  async install(page: Page) {
+    await page.route('**/api/**', (route) => this.answer(route))
+  }
+
+  private async answer(route: Route) {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname.replace(/^\/api/, '')
+    const method = request.method()
+    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+
+    if (method === 'GET' && path === '/session') {
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace' } } satisfies Session)
+    }
+    if (method === 'GET' && path === '/meta') {
+      return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false })
+    }
+    if (method === 'GET' && path === '/briefs') {
+      const page: BriefPage = {
+        items: this.briefs,
+        total: this.briefs.length,
+        page: 1,
+        page_size: 50,
+        counts: { all: this.briefs.length, building: 0, choosing: 0, ready: this.briefs.length, failed: 0 },
+        stats: { briefs: this.briefs.length, at_target: 4, with_writer: 10, average_score: 61 },
+      }
+      return json(page)
+    }
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) return json(fullBrief())
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
+      if (this.failSaves) return json({ detail: 'Offline' }, 503)
+      return json({ revision: 4, score: 20, words: 9, scorer: 'test', updated: WHEN })
+    }
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}/links`) return json(this.links)
+    if (method === 'GET' && path === '/links') return json(this.links)
+    const end = /^\/links\/([^/]+)$/.exec(path)
+    if (method === 'DELETE' && end) {
+      this.ended.push(end[1]!)
+      this.links = this.links.filter((l) => l.id !== end[1])
+      return route.fulfill({ status: 204 })
+    }
+    if (method === 'GET' && path === '/people') {
+      const people: People = {
+        can_manage: true,
+        can_email: false,
+        me: 'u1',
+        members: Array.from({ length: 12 }, (_, i) => ({ id: i === 0 ? 'u1' : `u${i + 1}`, email: `person${i + 1}@example.com`, name: `Person ${i + 1}`, role: i === 0 ? 'owner' : 'member', joined: WHEN })),
+        invites: [{ id: 'i1', email: 'invited@example.com', role: 'member', created: WHEN, expires: '2026-12-31T00:00:00Z' }],
+      }
+      return json(people)
+    }
+    if (method === 'GET' && path === '/settings') return json({ can_manage: true, score_split: split, default_score_split: split } satisfies WorkspaceSettings)
+
+    this.unhandled.push(`${method} ${path}${url.search}`)
+    return json({ detail: 'Not answered by the test API.' }, 404)
+  }
+}
