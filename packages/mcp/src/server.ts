@@ -20,7 +20,7 @@ export type ServerOptions = {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
 }
 
-const STATES = ['building', 'choosing', 'ready', 'failed'] as const
+const STATES = ['building', 'choosing', 'ready', 'failed', 'done'] as const
 // A brief stops changing on its own once it reaches one of these.
 const SETTLED: ReadonlySet<Brief['status']> = new Set(['ready', 'failed', 'choosing'])
 
@@ -213,6 +213,25 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
       }
       const result = await api.score(args.id, body)
       return ok(formatScore(result), { ...result })
+    }),
+  )
+
+  server.registerTool(
+    'set_done',
+    {
+      title: 'Mark a draft done',
+      description:
+        'Mark a brief\'s draft as done when the writing is finished, or undo it with done set to false. It shows in the app and in list_briefs with state done, and sends a draft.done webhook. It never changes the score. The token\'s owner must be able to edit the draft.',
+      inputSchema: {
+        id: z.string().min(1).describe('The brief ID'),
+        done: z.boolean().describe('True to mark the draft done, false to undo it'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    guarded(async ({ id, done }: { id: string; done: boolean }) => {
+      const summary = await api.setDone(id, done)
+      const state = summary.done ? `Marked done by ${summary.done.by}.` : 'Not marked done.'
+      return ok(`Brief ${summary.id}: "${summary.keyword}". ${state}`, { id: summary.id, done: summary.done ?? null })
     }),
   )
 

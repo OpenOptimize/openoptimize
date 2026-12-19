@@ -2,7 +2,7 @@
 // The brief's raw `data` is left out on purpose; it is large and the agent
 // needs the targets, not the evidence behind them.
 
-import type { Brief, BriefList, BriefSummary, ScoreOut, Weights } from './api.ts'
+import type { Brief, BriefList, BriefSummary, DoneOut, ScoreOut, Weights } from './api.ts'
 
 const TIERS = ['essential', 'important', 'nice', 'longtail']
 
@@ -32,7 +32,8 @@ export function briefLine(b: BriefSummary): string {
   const custom = isCustom(b.weights) ? ` (custom weights: ${split(b.weights)})` : ''
   const score = b.score === null ? '' : `, score ${b.score}${custom}`
   const note = b.status === 'failed' && b.error ? ` (${b.error})` : ''
-  return `- ${b.keyword} [${b.id}]: ${b.status}${note}, ${market(b)}${score}`
+  const done = b.done ? (b.done.edited_since ? ', done (edited since)' : ', done') : ''
+  return `- ${b.keyword} [${b.id}]: ${b.status}${note}, ${market(b)}${score}${done}`
 }
 
 export function formatBriefList(list: BriefList): string {
@@ -52,6 +53,8 @@ export type BriefDigest = {
   language: string
   device: string
   score: number | null
+  // Marked done by the team when the writing is finished. Never part of the score.
+  done: DoneOut | null
   // The split the brief scores with, so an agent can tell a custom one from 65/10/25.
   weights: Weights | null
   also: string[]
@@ -76,6 +79,7 @@ export function digestBrief(b: Brief): BriefDigest {
     language: b.language,
     device: b.device,
     score: b.score,
+    done: b.done ?? null,
     weights: b.weights ?? null,
     also: b.also ?? [],
     pages: b.pages ?? [],
@@ -92,6 +96,7 @@ export function formatBrief(d: BriefDigest): string {
   if (d.error) out.push(`Error: ${d.error}`)
   if (d.score !== null) out.push(`Draft score: ${d.score}/100${isCustom(d.weights) ? `. Custom weights (${split(d.weights)}).` : ''}`)
   else if (isCustom(d.weights)) out.push(`Custom weights (${split(d.weights)}).`)
+  if (d.done) out.push(`Marked done by ${d.done.by} on ${d.done.at.slice(0, 10)}${d.done.edited_since ? '. The draft has been edited since' : ''}.`)
   if (d.also.length) out.push(`Also covers: ${d.also.join(', ')}`)
 
   if (d.status === 'choosing') {

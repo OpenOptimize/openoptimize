@@ -55,11 +55,12 @@ editing. Use the full path to `node` if the client cannot find it.
 
 | Tool | What it does |
 | --- | --- |
-| `list_briefs` | Lists briefs, newest first. Optional `q` (text in the keyword), `state` (`building`, `choosing`, `ready`, `failed`), `page`, `page_size` (up to 200). |
+| `list_briefs` | Lists briefs, newest first. Optional `q` (text in the keyword), `state` (`building`, `choosing`, `ready`, `failed`, `done`), `page`, `page_size` (up to 200). |
 | `get_brief` | One brief by `id`: status, error, the terms with how many times to use each (by tier), the questions people ask, the word count to aim for, the draft's score with the `weights` it was made with (marked Custom weights when not 65/10/25), and the facts AI answers repeat, each with the engines behind it and whether the writer ticked it as covered (a checklist, not part of the score). While the brief is choosing it lists the pages found. The raw brief data is left out. |
 | `create_brief` | Starts a brief for a `keyword`. Optional `country` (default `AU`), `language` (`en`), `device` (`desktop` or `mobile`), `also` (other keywords to cover) and `choose_pages` (stop after the search to pick the pages). This searches and fetches pages, which costs credits. |
 | `choose_pages` | Picks the pages (`urls`) a brief is built from, for a brief that is choosing or to rebuild a ready one. |
 | `wait_for_brief` | Checks a brief every 5 seconds until it is ready, has failed or is waiting for pages, or until `timeout_seconds` (default 300) runs out. Sends progress to clients that ask for it. |
+| `set_done` | Marks a brief's draft as done when the writing is finished (`done` true), or undoes it (`done` false). A `draft.done` webhook is sent. It never changes the score. |
 | `score_draft` | Scores a draft against a ready brief (`id`), out of 100. Send the draft as `markdown` or as Tiptap JSON in `doc`, not both, with optional `seo_title` and `description`. Returns the score, the terms missing, short or over, failed checks and the next steps. Nothing is saved. |
 
 Each tool answers with readable text and the same facts as structured JSON.

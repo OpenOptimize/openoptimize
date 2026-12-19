@@ -54,10 +54,10 @@ describe('readConfig', () => {
 })
 
 describe('the tools', () => {
-  it('lists the six tools', async () => {
+  it('lists the seven tools', async () => {
     await connect([])
     const { tools } = await client!.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'get_brief', 'list_briefs', 'score_draft', 'wait_for_brief'])
+    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'get_brief', 'list_briefs', 'score_draft', 'set_done', 'wait_for_brief'])
     const score = tools.find((t) => t.name === 'score_draft')
     expect(Object.keys(score?.inputSchema.properties ?? {})).toEqual(['id', 'markdown', 'doc', 'seo_title', 'description'])
   })
@@ -120,6 +120,33 @@ describe('the tools', () => {
     expect(text(plain)).toContain('Draft score: 42/100')
     expect(text(plain)).not.toContain('Custom weights')
     expect(plain.structuredContent).toMatchObject({ weights: standard })
+  })
+
+  it('shows a draft marked done, and set_done marks it and undoes it', async () => {
+    const done = { at: '2026-12-02T03:00:00Z', by: 'Sam Owner', edited_since: false }
+    const { calls, call } = await connect([
+      { body: { items: [{ ...summary, done }, { ...summary, id: 'b2', done: { ...done, edited_since: true } }], total: 2, page: 1, page_size: 20 } },
+      { body: { ...brief, done } },
+      { body: { ...summary, done } },
+      { body: { ...summary, done: null } },
+    ])
+    const listed = text(await call('list_briefs', { state: 'done' }))
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/briefs?state=done`)
+    expect(listed).toMatch(/\[b1\]: ready, AU\/en\/desktop, score 42, done$/m)
+    expect(listed).toContain('done (edited since)')
+
+    const got = await call('get_brief', { id: 'b1' })
+    expect(text(got)).toContain('Marked done by Sam Owner on 2026-12-02.')
+    expect(got.structuredContent).toMatchObject({ done })
+
+    const marked = await call('set_done', { id: 'b1', done: true })
+    expect(calls[2]).toMatchObject({ method: 'PUT', url: `${BASE}/api/v1/briefs/b1/done`, body: { done: true } })
+    expectAuth(calls[2]!)
+    expect(text(marked)).toContain('Marked done by Sam Owner.')
+    const undone = await call('set_done', { id: 'b1', done: false })
+    expect(calls[3]?.body).toEqual({ done: false })
+    expect(text(undone)).toContain('Not marked done.')
+    expect(undone.structuredContent).toMatchObject({ done: null })
   })
 
   it('create_brief posts the keyword and options', async () => {

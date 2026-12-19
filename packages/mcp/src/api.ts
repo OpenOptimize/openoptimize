@@ -7,6 +7,9 @@ export type Config = { baseUrl: string; token: string }
 
 export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed'
 
+/** A draft marked done: when, by whom, and whether it was edited after. Never part of the score. */
+export type DoneOut = { at: string; by: string; edited_since: boolean }
+
 export type Weights = { coverage: number; usage: number; structure: number }
 
 export type BriefSummary = {
@@ -23,6 +26,7 @@ export type BriefSummary = {
   score: number | null
   weights?: Weights | null
   words: number
+  done?: DoneOut | null
   created: string
   updated: string
 }
@@ -175,7 +179,11 @@ export class OpenOptimizeApi {
     return this.#request('POST', `/briefs/${encodeURIComponent(id)}/score`, input)
   }
 
-  async #request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  setDone(id: string, done: boolean): Promise<BriefSummary> {
+    return this.#request('PUT', `/briefs/${encodeURIComponent(id)}/done`, { done })
+  }
+
+  async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json', Authorization: `Bearer ${this.#token}` }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     let res: Response
