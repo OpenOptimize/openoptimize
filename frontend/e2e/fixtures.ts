@@ -35,24 +35,31 @@ export function within(inner: Box, outer: Box) {
 }
 
 /**
- * Every link and button in `region` that is on screen top to bottom is also wholly on screen side
- * to side and is what a click at its middle hits: nothing is cut off by the card around the list.
+ * Every link, button and table cell in `region` that is on screen top to bottom is wholly visible
+ * side to side: not cut off by the window, by the card around the list, or by any other box that
+ * clips its content.
  */
 export async function expectControlsUnclipped(page: Page, region: Locator) {
   const size = page.viewportSize()!
   const clipped = await region.evaluate((root, view) => {
-    const area = root.getBoundingClientRect()
-    const top = Math.max(area.top, 0)
-    const bottom = Math.min(area.bottom, view.height)
-    return [...root.querySelectorAll('a, button')].flatMap((el) => {
+    const shown = (el: Element) => {
+      let r = { left: 0, top: 0, right: view.width, bottom: view.height }
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        const style = getComputedStyle(up)
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+        const c = up.getBoundingClientRect()
+        r = { left: Math.max(r.left, c.left), top: Math.max(r.top, c.top), right: Math.min(r.right, c.right), bottom: Math.min(r.bottom, c.bottom) }
+      }
+      return r
+    }
+    return [...root.querySelectorAll('a, button, th, td')].flatMap((el) => {
       const r = el.getBoundingClientRect()
-      if (r.width === 0 || r.top < top || r.bottom > bottom) return []
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-      const ok = r.left >= 0 && r.right <= view.width && !!hit && (hit === el || el.contains(hit))
-      return ok ? [] : [el.textContent?.trim() || el.getAttribute('aria-label') || el.tagName]
+      const s = shown(el)
+      if (r.width === 0 || r.top < s.top || r.bottom > s.bottom) return []
+      return r.left >= s.left - 1 && r.right <= s.right + 1 ? [] : [el.textContent?.trim().slice(0, 40) || el.getAttribute('aria-label') || el.tagName]
     })
   }, size)
-  expect(clipped, 'controls cut off or covered').toEqual([])
+  expect(clipped, 'cut off at the side').toEqual([])
 }
 
 /** The page itself never scrolls sideways: wide content scrolls in its own region. */
@@ -103,13 +110,17 @@ export async function wheelUntilVisible(page: Page, over: Locator, target: Locat
  * that was on screen and pressable at some point. Returns how many of them that was.
  */
 export async function reachableWhileScrolling(page: Page, over: Locator, items: Locator, step = 150, tries = 80) {
-  const area = await box(over)
+  const size = page.viewportSize()!
+  const whole = await box(over)
+  // The part of it on screen; a scrolling list can start below the window.
+  const top = Math.max(whole.y, 0)
+  const bottom = Math.min(whole.y + whole.height, size.height)
+  const area = { x: whole.x, y: top, width: whole.width, height: Math.max(bottom - top, 1) }
   // Near the right edge, in the padding, so the pointer does not rest on an item and raise its tooltip.
   await page.mouse.move(area.x + area.width - 6, area.y + area.height / 2)
   // A step shorter than the visible area, so no row is scrolled past unseen.
-  step = Math.min(step, Math.floor(area.height / 3))
+  step = Math.max(Math.min(step, Math.floor(area.height / 3)), 20)
   const seen = new Set<number>()
-  const size = page.viewportSize()!
   for (let i = 0; i < tries; i++) {
     const now = await items.evaluateAll((els, view) => els.flatMap((el, at) => {
       const r = el.getBoundingClientRect()

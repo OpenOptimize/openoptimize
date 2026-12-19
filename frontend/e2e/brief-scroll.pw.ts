@@ -92,6 +92,7 @@ for (const size of DESKTOPS) {
     await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
     // A fix may let the whole panel scroll on a short desktop, so scroll before judging.
     await wheelUntilVisible(page, panel.locator('.brief-panel'), panel.getByRole('button', { name: 'All terms' }))
-    expect(await reachableWhileScrolling(page, panel.locator('.brief-panel'), panel.locator('.brief-terms .tag'))).toBe(80)
+    // Wheel over the term list: it scrolls the list, or the whole panel if that is what scrolls.
+    expect(await reachableWhileScrolling(page, panel.locator('.brief-terms'), panel.locator('.brief-terms .tag'))).toBe(80)
   })
 }

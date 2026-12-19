@@ -96,7 +96,13 @@ It runs what CI runs: types, tests and a build for the scorer and the
 frontend, the browser layout tests, then lint, format, migration and test
 checks for the backend. The layout tests run the app in headless Chromium,
 which `npm run setup` downloads (see
-[decision 0045](docs/decisions/0045-browser-layout-tests.md)).
+[decision 0045](docs/decisions/0045-browser-layout-tests.md)). On Linux
+outside the dev container, Chromium also needs some system libraries.
+Install them once:
+
+```bash
+sudo env "PATH=$PATH" npm exec --workspace @openoptimize/frontend -- playwright install-deps chromium-headless-shell
+```
 
 Search results and fetched pages are cached under `.cache/`, so building the
 same brief twice costs nothing the second time.
