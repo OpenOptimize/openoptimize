@@ -38,9 +38,9 @@ the network before a tunnel or reverse proxy was put in front.
   `${OPENOPTIMIZE_BIND:+${OPENOPTIMIZE_BIND:-}:}${OPENOPTIMIZE_PORT:-8000}:8000`,
   and `.env.example` sets `OPENOPTIMIZE_BIND=127.0.0.1`. A new install copies
   that line; an install whose `.env` predates it keeps listening on every
-  interface, as in 1.0 (an empty `OPENOPTIMIZE_BIND=` does the same), so nobody's proxy breaks on upgrade and the change
-  does not need a major version. Local
-  browser access (`http://localhost:8000`), a reverse proxy on the same host
+  interface, as in 1.0 (an empty `OPENOPTIMIZE_BIND=` does the same), so
+  nobody's proxy breaks on upgrade and the change does not need a major
+  version. Local browser access (`http://localhost:8000`), a reverse proxy on the same host
   (`http://127.0.0.1:8000`), and the `tunnel` profile (`cloudflared` connecting
   to `http://web:8000` over Docker's internal network) all keep working without
   changes. Installs that need direct access from another machine set

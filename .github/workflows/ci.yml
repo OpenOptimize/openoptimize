@@ -97,6 +97,7 @@ jobs:
           curl -fsS http://localhost:8000/api/session | grep -q '"setup_needed": true'
           curl -fsS http://localhost:8000/ | grep -q '<div id="root">'
       - name: The port binding follows OPENOPTIMIZE_BIND, with no warning
+        shell: bash
         run: |
           # The runner's Compose may skip the nested lookup that warned, so every
           # check also runs on Compose 2.33.0 (docker:27-cli), which prints it.
@@ -114,7 +115,7 @@ jobs:
                 "$cli" docker compose config --format json 2>err.txt \
                 | jq -c '.services.web.ports | map([.host_ip, .published, .target])'
             else
-              OPENOPTIMIZE_BIND=$1 "${cmd[@]}" config --format json 2>err.txt \
+              env ${1:+OPENOPTIMIZE_BIND=$1} "${cmd[@]}" config --format json 2>err.txt \
                 | jq -c '.services.web.ports | map([.host_ip, .published, .target])'
             fi
           }
@@ -136,7 +137,8 @@ jobs:
               *) echo "$engine compose, unset: got $got"; exit 1 ;;
             esac
           done
-          live=$(docker compose port web 8000)
+          live=$(docker compose port web 8000 2>err.txt)
+          if [ -s err.txt ]; then cat err.txt; exit 1; fi
           echo "$live"
           test -n "$live"
           if grep -vqE '^(0\.0\.0\.0|\[::\]|::):8000$' <<<"$live"; then exit 1; fi
