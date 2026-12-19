@@ -230,7 +230,8 @@ class LinkIn(Schema):
 
 class LinkOut(Schema):
     id: UUID
-    # None when the link key changed since the link was made: it still opens, but cannot be shown.
+    # None when the link has ended, or when the link key changed since it was made: such a link
+    # still opens, but cannot be shown.
     token: str | None
     label: str
     can_edit: bool

@@ -202,6 +202,19 @@ def test_the_links_list_never_shows_a_brief_from_another_workspace(owner):
     assert [row["keyword"] for row in listed.json()] == ["sourdough starter"]
 
 
+def test_a_briefs_links_list_never_opens_another_workspaces_brief(owner):
+    # The same mismatched row, reached through the brief's own list: the brief is not ours, so 404.
+    mine = ShareLink.objects.get(id=make_link(owner)["id"]).workspace
+    other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
+    theirs = Brief.objects.create(workspace=other, keyword="their secret keyword", country="AU")
+    ShareLink.objects.create(workspace=mine, brief=theirs, can_edit=True)
+
+    listed = send(owner, "get", f"/api/briefs/{theirs.id}/links")
+
+    assert listed.status_code == 404
+    assert "their secret keyword" not in listed.content.decode()
+
+
 def _other_workspace() -> Workspace:
     return Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
 
