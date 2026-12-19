@@ -746,14 +746,18 @@ def get_brief(request: HttpRequest, brief_id: UUID):
 def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
     workspace = _workspace(request)
     move = "folder" in payload.model_fields_set
-    # A brief that is not there is a 404 whatever else was sent; its lock comes later.
-    _workspace_brief(workspace, brief_id)
     with transaction.atomic():
         # New tag rows point at the workspace, so it is held first (decision 0040), then the
         # folder and tags, then the brief (decision 0038).
         if payload.tags is not None and not hold_workspace(workspace.id):
             raise HttpError(404, "Brief not found")
-        groups.hold_all(workspace.id, payload.folder if move else None, payload.tags)
+        try:
+            groups.hold_all(workspace.id, payload.folder if move else None, payload.tags)
+        except HttpError:
+            # A brief that is not there is a 404, whatever folder or tag was sent with it.
+            if not Brief.objects.in_workspace(workspace).filter(id=brief_id).exists():
+                raise HttpError(404, "Brief not found") from None
+            raise
         brief = _workspace_brief(workspace, brief_id, lock=True)
         fields = []
         if payload.target is not None:
