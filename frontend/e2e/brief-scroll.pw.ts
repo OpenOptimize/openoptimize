@@ -92,5 +92,7 @@ for (const size of DESKTOPS) {
     await wheelUntilVisible(page, panel.locator('.brief-panel'), panel.getByRole('button', { name: 'All terms' }))
     // Wheel over the term list: it scrolls the list, or the whole panel if that is what scrolls.
     expect(await reachableWhileScrolling(page, panel.locator('.brief-terms'), panel.locator('.brief-terms .tag'))).toBe(80)
+    // Down among the last terms, the filter bar is still pinned in view.
+    expect(await reachable(panel.getByRole('button', { name: 'All terms' }))).toBe(true)
   })
 }
