@@ -85,7 +85,9 @@ draft does not change and survives a change of domain.
   none of the brief's images, is taken out. A spelling nobody thought of
   therefore still cannot keep a token in a draft. Share-link tokens are kept
   sealed (decision 0042), so they are found by their lookup hash, which still
-  works if the link key has changed.
+  works if the link key has changed. A token is looked for only where it would
+  still work: a whole run of URL-safe characters, or its start or end, so a
+  draft costs at most a few hashes for each run.
 - **Documents are sent the same way.** The draft and writer's brief in the
   brief's and the shared brief's responses go through the same clean-up. A
   full address from before this change, on any of the install's host names,
@@ -119,7 +121,8 @@ draft does not change and survives a change of domain.
   handler. It reads percent-encoded letters, digits and marks first, as the
   server does before it routes a request. Database queries are never logged:
   they carry keys and tokens as values. A workspace export (decision 0040) leaves
-  image keys out of `images.json`, as it leaves out tokens.
+  image keys out of `images.json`, and takes every image key and link key in
+  the workspace out of any text it writes, as it does share-link tokens.
 - **The page loads an image from where its reader may see it.** The member's
   editor uses the stored path. On a share link the editor loads each upload
   through the link, so revoking the link stops the images too.

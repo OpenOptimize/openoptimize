@@ -161,12 +161,15 @@ def upload_of(src: object, host: str) -> UUID | None:
 
 # A share link's token: 32 URL-safe characters (decision 0042).
 _TOKEN_LENGTH = 32
-# A run of URL-safe characters a token is looked for in: the token with up to as many again
-# run on to it. A longer run, such as an image's bytes in base64, is passed over, so a large
-# draft costs no more to read or save than its length.
-_TOKEN_RUN = re.compile(
-    rf"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{{{_TOKEN_LENGTH},{_TOKEN_LENGTH * 2}}}(?![A-Za-z0-9_-])"
-)
+# A run of URL-safe characters a token is looked for in.
+_TOKEN_RUN = re.compile(rf"[A-Za-z0-9_-]{{{_TOKEN_LENGTH},}}")
+
+
+def _token_places(run: str) -> set[str]:
+    """Where a token can sit in a run so that it still works: the whole run, or its start or
+    end with letters run on to the other side. Two places at most, so a draft made of many
+    runs costs at most two hashes a run, and a token buried mid-run opens nothing."""
+    return {run[:_TOKEN_LENGTH], run[-_TOKEN_LENGTH:]}
 
 
 class _Credentials:
@@ -203,10 +206,13 @@ class _Credentials:
         held, hashes, images = self._load()
         plain = _decoded(_as_followed(src))
         carries = any(secret in plain or secret in src for secret in held) or any(
-            hash_token(run[at : at + _TOKEN_LENGTH]) in hashes
-            for text in {plain, src}
-            for run in _TOKEN_RUN.findall(text)
-            for at in range(len(run) - _TOKEN_LENGTH + 1)
+            hash_token(place) in hashes
+            for place in {
+                place
+                for text in {plain, src}
+                for run in _TOKEN_RUN.findall(text)
+                for place in _token_places(run)
+            }
         )
         if not carries:
             return False, None

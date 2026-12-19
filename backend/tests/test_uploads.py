@@ -817,7 +817,11 @@ def test_a_link_token_is_found_in_an_image_address_even_when_it_can_no_longer_be
     # As after the link key changes: the link still opens, but its token cannot be read back.
     ShareLink.objects.filter(brief_id=brief_id).update(token_sealed="")
     assert ShareLink.objects.get(brief_id=brief_id).token is None
-    srcs = [f"http://elsewhere.example/a.png?t={token}", f"http://elsewhere.example/x{token}y.png"]
+    srcs = [
+        f"http://elsewhere.example/a.png?t={token}",
+        f"http://elsewhere.example/x{token}.png",
+        f"http://elsewhere.example/{token}-y.png",
+    ]
     doc = draft_with(*srcs, "http://elsewhere.example/b.png")
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": doc, "revision": 0}).status_code == 200
     assert srcs_of(Draft.objects.get(brief_id=brief_id).doc) == ["http://elsewhere.example/b.png"]
@@ -834,3 +838,16 @@ def test_a_long_run_of_letters_costs_no_token_hashing(owner, brief_id, monkeypat
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": doc, "revision": 0}).status_code == 200
     assert owner.get(f"/api/briefs/{brief_id}").status_code == 200
     assert len(calls) < 100
+
+
+def test_a_draft_made_of_many_short_runs_costs_at_most_a_few_hashes_a_run(owner, brief_id, monkeypatch):
+    shared_link(owner, brief_id)
+    calls = []
+    real = uploads.hash_token
+    monkeypatch.setattr(uploads, "hash_token", lambda text: calls.append(text) or real(text))
+    runs = 2_000
+    text = "/" + "%2F".join(f"{i:062d}" for i in range(runs))
+    doc = {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]}
+    assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": doc, "revision": 0}).status_code == 200
+    # Two places a run, in each of the two forms an address is read in.
+    assert len(calls) <= 4 * runs
