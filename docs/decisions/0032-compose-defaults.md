@@ -35,7 +35,7 @@ the network before a tunnel or reverse proxy was put in front.
   local checkout without pulling from ghcr.io first.
 - **New installs bind the web port to `127.0.0.1`; existing installs keep
   theirs.** `compose.yaml` publishes
-  `${OPENOPTIMIZE_BIND:+${OPENOPTIMIZE_BIND}:}${OPENOPTIMIZE_PORT:-8000}:8000`,
+  `${OPENOPTIMIZE_BIND:+${OPENOPTIMIZE_BIND:-}:}${OPENOPTIMIZE_PORT:-8000}:8000`,
   and `.env.example` sets `OPENOPTIMIZE_BIND=127.0.0.1`. A new install copies
   that line; an install whose `.env` predates it keeps listening on every
   interface, as in 1.0, so nobody's proxy breaks on upgrade and the change

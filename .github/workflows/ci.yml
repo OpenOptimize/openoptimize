@@ -96,6 +96,18 @@ jobs:
         run: |
           curl -fsS http://localhost:8000/api/session | grep -q '"setup_needed": true'
           curl -fsS http://localhost:8000/ | grep -q '<div id="root">'
+      - name: The port binding follows OPENOPTIMIZE_BIND, with no warning
+        run: |
+          # Unset (an install whose .env predates the setting): all addresses.
+          unset OPENOPTIMIZE_BIND
+          out=$(docker compose config 2>&1)
+          if grep -qiE 'warn|OPENOPTIMIZE_BIND' <<<"$out"; then echo "$out"; exit 1; fi
+          if grep -q 'host_ip' <<<"$out"; then echo "$out"; exit 1; fi
+          docker compose port web 8000 | grep -qE '^(0\.0\.0\.0|\[::\]):8000$'
+          # Set to localhost: that address only.
+          out=$(OPENOPTIMIZE_BIND=127.0.0.1 docker compose config 2>&1)
+          if grep -qi 'warn' <<<"$out"; then echo "$out"; exit 1; fi
+          grep -q 'host_ip: 127.0.0.1' <<<"$out"
       - name: Logs on failure
         if: failure()
         run: docker compose logs --tail 200
