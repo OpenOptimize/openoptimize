@@ -294,6 +294,35 @@ def test_the_server_command_makes_a_reset_link_for_an_owner(owner, settings):
         call_command("reset_link", "nobody@example.com", stdout=StringIO())
 
 
+def test_the_server_command_ends_every_session(owner, settings):
+    # A session copied out of a database backup works from any browser until it ends.
+    copied = browser()
+    copied.cookies[settings.SESSION_COOKIE_NAME] = owner.cookies[settings.SESSION_COOKIE_NAME].value
+    assert signed_in(copied)
+
+    out = StringIO()
+    call_command("end_sessions", stdout=out)
+
+    assert out.getvalue().startswith("Ended 1 session and 0 unused password reset links.")
+    assert not signed_in(copied)
+    assert not signed_in(owner)
+
+
+def test_ending_every_session_ends_unused_reset_links_too(owner, settings):
+    # A copied owner session can make a reset link for anyone and keep it for after recovery.
+    _, alex_id = member(owner)
+    copied = browser()
+    copied.cookies[settings.SESSION_COOKIE_NAME] = owner.cookies[settings.SESSION_COOKIE_NAME].value
+    kept = send(copied, "post", f"/api/people/{alex_id}/reset-link").json()["token"]
+
+    out = StringIO()
+    call_command("end_sessions", stdout=out)
+
+    assert "and 1 unused password reset link." in out.getvalue()
+    assert browser().get(f"/api/access/reset/{kept}").status_code == 404
+    assert send(browser(), "post", f"/api/access/reset/{kept}", {"password": PASSWORD}).status_code == 404
+
+
 def test_link_guessing_is_limited_and_says_nothing_about_accounts(owner, settings):
     settings.SIGN_IN_ATTEMPTS_PER_ADDRESS = 3
     guesser = browser()

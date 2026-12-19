@@ -1,0 +1,44 @@
+"""Share link tokens at rest: a hash to find a link, and a sealed copy to show it again.
+
+A copy of the database alone opens no shared brief. See docs/decisions/0042.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+from functools import lru_cache
+
+from cryptography.fernet import Fernet, InvalidToken
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from django.conf import settings
+
+# Part of the derived key. Changing it makes every sealed token unreadable.
+_PURPOSE = b"openoptimize share link tokens"
+
+
+def hash_token(token: str) -> str:
+    """The lookup hash. Unkeyed, so links keep opening if the link key changes.
+
+    A token is 192 random bits, so its SHA-256 cannot be worked back, as in decision 0020.
+    """
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+@lru_cache(maxsize=4)
+def _fernet(key: str) -> Fernet:
+    derived = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_PURPOSE).derive(key.encode())
+    return Fernet(base64.urlsafe_b64encode(derived))
+
+
+def seal(token: str, key: str | None = None) -> str:
+    return _fernet(key or settings.LINK_KEY).encrypt(token.encode()).decode()
+
+
+def unseal(sealed: str, key: str | None = None) -> str | None:
+    """The token, or None when it was sealed with a key this server no longer has."""
+    try:
+        return _fernet(key or settings.LINK_KEY).decrypt(sealed.encode()).decode()
+    except InvalidToken:
+        return None

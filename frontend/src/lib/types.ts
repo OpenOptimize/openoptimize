@@ -79,7 +79,8 @@ export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description'> & { we
 
 export type ShareLink = {
   id: string
-  token: string
+  /** Null for an ended link, and when the server's link key changed since the link was made: it still opens, but cannot be copied. */
+  token: string | null
   label: string
   can_edit: boolean
   /** Can also change the writer's brief. Only ever true with `can_edit`. */
