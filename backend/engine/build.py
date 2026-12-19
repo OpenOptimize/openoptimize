@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -432,6 +433,10 @@ def leave_out(brief: dict, off: list[str]) -> dict:
     return brief
 
 
+class _Failed(Exception):
+    """The build failed, so no more of its AI answers are bought."""
+
+
 def build(
     keyword: str,
     country: str = "AU",
@@ -445,8 +450,8 @@ def build(
     also: list[str] | None = None,
     add: list[str] | None = None,
     off: list[str] | None = None,
-    answers_cache_only: bool = False,
     still_wanted: Callable[[], None] = lambda: None,
+    given_answers: answers.Asked | None = None,
 ) -> dict:
     """Build a brief.
 
@@ -460,18 +465,69 @@ def build(
     usual but read only those results. Each keyword in `also` gets its own
     search, its pages join the brief, and it is kept as a term.
 
-    AI engines are asked the main keyword while the pages are read. With
-    `answers_cache_only`, only answers already in the cache are used.
+    AI engines are asked the main keyword while the pages are read, and stop
+    being asked as soon as the build fails. `given_answers` stands in for them,
+    so nothing is asked (the sample brief uses it).
     """
+    main = _keywords(keyword, also)[0]
+    failed = threading.Event()
+
+    def answers_wanted() -> None:
+        if failed.is_set():
+            raise _Failed
+        still_wanted()
+
+    asking: Future[answers.Asked] = Future()
+    if given_answers is not None:
+        asking.set_result(given_answers)
+    else:
+        # The answers take as long as the slowest engine, so they are asked for
+        # first and collected once the pages are read. Each is cached as it comes.
+        background = ThreadPoolExecutor(max_workers=1)
+        asking = background.submit(answers.ask, main, country, language, device, answers_wanted)
+        background.shutdown(wait=False)
+    try:
+        return _build(
+            keyword,
+            country,
+            language,
+            device,
+            urls,
+            weights,
+            term_limit,
+            progress,
+            only,
+            also,
+            add,
+            off,
+            still_wanted,
+            asking=asking,
+        )
+    except BaseException:
+        failed.set()
+        raise
+
+
+def _build(
+    keyword: str,
+    country: str = "AU",
+    language: str = "en",
+    device: str = "desktop",
+    urls: list[str] | None = None,
+    weights: dict[str, float] | None = None,
+    term_limit: int = 60,
+    progress: Callable[[str], None] = lambda _: None,
+    only: list[str] | None = None,
+    also: list[str] | None = None,
+    add: list[str] | None = None,
+    off: list[str] | None = None,
+    still_wanted: Callable[[], None] = lambda: None,
+    *,
+    asking: Future[answers.Asked],
+) -> dict:
+    """The build itself. `asking` gives the AI answers, asked for by `build`."""
     keywords = _keywords(keyword, also)
     keyword, also = keywords[0], keywords[1:]
-    # The answers take as long as the slowest engine, so they are asked for
-    # first and collected once the pages are read. Each is cached as it comes.
-    background = ThreadPoolExecutor(max_workers=1)
-    asking = background.submit(
-        answers.ask, keyword, country, language, device, answers_cache_only, still_wanted
-    )
-    background.shutdown(wait=False)
     questions: list[str] = []
     overview: dict | None = None
     if urls:
@@ -694,7 +750,7 @@ def build(
         asked.samples, key=lambda s: s["id"] != "ai_mode"
     )
     # Evidence for the AI search score. Nothing scores against it yet.
-    brief["ai"] = answers.summary(samples, asked.failed, keyword)
+    brief["ai"] = answers.summary(samples, asked.failed, keyword, asked.cost)
     # Before the pages are scored, so their scores are against the terms in force.
     leave_out(brief, off or [])
     # `uses` lists follow the order of the pages that were read.

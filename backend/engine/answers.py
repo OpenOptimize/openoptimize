@@ -12,6 +12,7 @@ thing. Nothing here scores a draft.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Callable
@@ -39,7 +40,8 @@ class Engine:
     countries: frozenset[str] | None = None
 
 
-# Small, cheap models: a sample costs about a tenth of a US cent.
+# Small models. A request costs $0.0006 plus what the engine charges, and web
+# search is charged on top at the engine's own rate (decision 0043).
 ENGINES = (
     Engine("chat_gpt", "ChatGPT", "gpt-4o-mini", {"web_search": True, "force_web_search": True}),
     # Perplexity's Sonar models always search; the request has no switch for it.
@@ -62,31 +64,43 @@ MAX_PROMPT = 500
 TIMEOUT = 150
 
 
+# A request DataForSEO turned down for good (a field it does not accept, a
+# country AI Mode is not offered in) is not asked again for a day.
+FAILED = "ai-failed"
+FAILURE_KEPT_FOR = 24 * 60 * 60
+
+
 class AnswerError(RuntimeError):
-    pass
-
-
-def _key(engine: Engine, keyword: str, country: str, n: int) -> str:
-    return f"{engine.id}|{engine.model}|{keyword}|{country}|{n}"
-
-
-def answer_key(engine_id: str, keyword: str, country: str, n: int) -> str:
-    """The cache key of one sample, so a fixture can stand in for it."""
-    engine = next(e for e in ENGINES if e.id == engine_id)
-    return _key(engine, _tidy(keyword), country, n)
-
-
-def ai_mode_key(keyword: str, country: str, language: str, device: str) -> str:
-    return f"{_tidy(keyword)}|{country}|{language}|{device}"
+    def __init__(self, message: str, cost: float = 0.0, lasting: bool = False):
+        super().__init__(message)
+        self.cost = cost
+        self.lasting = lasting
 
 
 def _tidy(keyword: str) -> str:
     return " ".join(keyword.split()).lower()
 
 
+def _money(value: object) -> float:
+    try:
+        return float(value or 0)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _key(source: str, n: int, body: dict) -> str:
+    """The whole request is in the key, so a change to a model or a setting asks again."""
+    return f"{source}|{n}|{json.dumps(body, sort_keys=True)}"
+
+
 def _credentials() -> tuple[str, str] | None:
     login, password = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
     return (login, password) if login and password else None
+
+
+def _lasting(code: object) -> bool:
+    """A task DataForSEO refused for what was asked, not for the account or a busy moment."""
+    return isinstance(code, int) and (40400 <= code < 40600 or code == 40102)
 
 
 def _post(url: str, body: dict, what: str) -> dict:
@@ -97,13 +111,19 @@ def _post(url: str, body: dict, what: str) -> dict:
         data = httpx.post(url, json=[body], auth=auth, timeout=TIMEOUT).json()
     except (httpx.HTTPError, ValueError) as e:
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}") from e
+    if not isinstance(data, dict):
+        raise AnswerError("DataForSEO sent a reply that could not be read")
+    cost = _money(data.get("cost"))
     # DataForSEO charges for a task that ran even when the answer is no use.
-    cache.record_spend("dataforseo", float(data.get("cost") or 0), what)
+    cache.record_spend("dataforseo", cost, what)
     if data.get("status_code") != 20000:
-        raise AnswerError(f"DataForSEO: {data.get('status_message', 'unknown error')}")
-    task = (data.get("tasks") or [{}])[0]
-    if task.get("status_code") != 20000:
-        raise AnswerError(f"DataForSEO: {task.get('status_message', 'unknown error')}")
+        raise AnswerError(f"DataForSEO: {data.get('status_message', 'unknown error')}", cost)
+    tasks = data.get("tasks")
+    task = tasks[0] if isinstance(tasks, list) and tasks and isinstance(tasks[0], dict) else {}
+    code = task.get("status_code")
+    if code != 20000:
+        message = f"DataForSEO: {task.get('status_message', 'unknown error')}"
+        raise AnswerError(message, cost, lasting=_lasting(code))
     return task
 
 
@@ -116,28 +136,60 @@ def _llm_body(engine: Engine, keyword: str, country: str) -> dict:
     return body
 
 
-def _one(job: tuple) -> tuple[str, dict | None, str | None]:
-    """One cached request. Returns its id, the task and any error."""
-    sample_id, kind, key, url, body, what, cache_only, before_paying = job
-    task = cache.get(kind, key)
+@dataclass(frozen=True)
+class _Job:
+    id: str
+    kind: str
+    key: str
+    url: str
+    body: dict
+    what: str
+    before_paying: Callable[[], None]
+
+
+@dataclass
+class _Outcome:
+    id: str
+    task: dict | None = None
+    error: str | None = None
+    cost: float = 0.0
+
+
+def _one(job: _Job) -> _Outcome:
+    """One request, from the cache when it has been made before."""
+    task = cache.get(job.kind, job.key)
     if task is not None:
-        return sample_id, task, None
-    if cache_only or _credentials() is None:
-        return sample_id, None, None
-    # Raises when the brief was deleted meanwhile, so nothing more is paid for.
-    before_paying()
+        return _Outcome(job.id, task, cost=_money(task.get("cost")))
+    refused = cache.get(FAILED, job.key, max_age=FAILURE_KEPT_FOR)
+    if refused is not None:
+        return _Outcome(job.id, error=refused["error"], cost=_money(refused.get("cost")))
+    if _credentials() is None:
+        return _Outcome(job.id)
+    # Raises when the build should stop (the brief was deleted, or the build
+    # failed), so nothing more is paid for. Not caught: it ends the asking.
+    job.before_paying()
     try:
-        task = _post(url, body, what)
+        task = _post(job.url, job.body, job.what)
     except AnswerError as e:
-        return sample_id, None, str(e)
-    cache.put(kind, key, task)
-    return sample_id, task, None
+        if e.lasting:
+            cache.put(FAILED, job.key, {"error": str(e), "cost": e.cost}, max_age=FAILURE_KEPT_FOR)
+        return _Outcome(job.id, error=str(e), cost=e.cost)
+    except Exception as e:  # noqa: BLE001 - an odd reply must not cost the person their brief
+        return _Outcome(job.id, error=f"Unexpected error: {type(e).__name__}")
+    cost = _money(task.get("cost"))
+    try:
+        cache.put(job.kind, job.key, task)
+    except OSError as e:
+        return _Outcome(job.id, task, error=f"Could not cache the answer: {type(e).__name__}", cost=cost)
+    return _Outcome(job.id, task, cost=cost)
 
 
 @dataclass
 class Asked:
     samples: list[dict]
     failed: list[dict]
+    # Every task that was paid for, kept or not, in US dollars.
+    cost: float = 0.0
 
 
 def ask(
@@ -145,64 +197,67 @@ def ask(
     country: str = "AU",
     language: str = "en",
     device: str = "desktop",
-    cache_only: bool = False,
     before_paying: Callable[[], None] = lambda: None,
 ) -> Asked:
     """Every engine's answers to the keyword, and AI Mode's, cached or fresh.
 
-    Without DataForSEO keys, or with `cache_only`, only answers already in the
-    cache are used. A request that fails is listed in `failed` and not cached,
-    so the next build tries it again. `before_paying` runs before each paid
-    request and raises to stop.
+    Without DataForSEO keys, only answers already in the cache are used. A
+    request that fails is listed in `failed`; it is asked again next time
+    unless DataForSEO refused it for what was asked. `before_paying` runs
+    before each paid request and raises to stop.
     """
     keyword = _tidy(keyword)
-    jobs: list[tuple] = []
+    jobs: list[_Job] = []
     for engine in ENGINES:
+        body = _llm_body(engine, keyword, country)
         for n in range(1, SAMPLES + 1):
             jobs.append(
-                (
+                _Job(
                     f"{engine.id}-{n}",
                     "ai-answer",
-                    _key(engine, keyword, country, n),
+                    _key(engine.id, n, body),
                     LLM_ENDPOINT.format(engine=engine.id),
-                    _llm_body(engine, keyword, country),
+                    body,
                     f"ai answer: {engine.id} {n} ({keyword})",
-                    cache_only,
                     before_paying,
                 )
             )
     location = serp.LOCATIONS.get(country)
     if location is not None:
-        mode_body = {
-            "keyword": keyword,
-            "location_code": location[0],
-            "language_code": language,
-            "device": device,
-        }
+        body = {"keyword": keyword, "location_code": location[0], "language_code": language, "device": device}
         jobs.append(
-            (
+            _Job(
                 "ai_mode",
                 "ai-mode",
-                ai_mode_key(keyword, country, language, device),
+                _key("ai_mode", 1, body),
                 AI_MODE_ENDPOINT,
-                mode_body,
+                body,
                 f"ai mode: {keyword} ({country})",
-                cache_only,
                 before_paying,
             )
         )
     with ThreadPoolExecutor(max_workers=REQUESTS_AT_ONCE) as pool:
         done = list(pool.map(_one, jobs))
-    samples: list[dict] = []
-    failed: list[dict] = []
-    for sample_id, task, error in done:
-        if error is not None:
-            failed.append({"id": sample_id, "error": error})
-        elif task is not None:
-            found = _ai_mode_sample(task) if sample_id == "ai_mode" else _llm_sample(sample_id, task)
-            if found is not None:
-                samples.append(found)
-    return Asked(samples, failed)
+    asked = Asked([], [])
+    for outcome in done:
+        asked.cost += outcome.cost
+        found = None
+        if outcome.task is not None:
+            try:
+                found = sample_from_task(outcome.id, outcome.task)
+            except Exception as e:  # noqa: BLE001 - one odd answer must not fail the brief
+                asked.failed.append({"id": outcome.id, "error": f"Unreadable answer: {type(e).__name__}"})
+                continue
+        if outcome.error is not None:
+            asked.failed.append({"id": outcome.id, "error": outcome.error})
+        if found is not None:
+            asked.samples.append(found)
+    return asked
+
+
+def sample_from_task(sample_id: str, task: dict) -> dict | None:
+    """One DataForSEO task as a sample, or None when it holds no answer."""
+    return _ai_mode_sample(task) if sample_id == "ai_mode" else _llm_sample(sample_id, task)
 
 
 def _citations(annotations: list | None, seen: dict[str, dict]) -> None:
@@ -305,12 +360,14 @@ MAX_WORDS = 40
 # keyword's, overlap this much (Dice coefficient).
 SAME_FACT = 0.5
 _ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "approx.", "vs.", "dr.", "mr.", "mrs.", "st.", "no.", "u.s.")
+# Chat around the answer, never a claim.
 _FILLER = re.compile(
     r"^(sure|certainly|of course|great question|i hope|i'm|i am|let me|here are|here's|here is|"
-    r"in summary|in conclusion|overall|to summarise|to summarize|feel free|if you have any|"
-    r"these steps|this guide|following these)\b",
+    r"feel free|if you have any|these steps|this guide|following these)\b",
     re.I,
 )
+# A summing-up opener: the sentence after it is often the answer's main claim.
+_LEAD_IN = re.compile(r"^(in summary|in short|in conclusion|overall|to summarise|to summarize)\s*,?\s*", re.I)
 _LIST_MARK = re.compile(r"^\s*(?:[-*•+]|\d{1,2}[.)])\s+")
 _LINK = re.compile(r"\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)")
 _CITE = re.compile(r"\[\d+(?:[,\s]+\d+)*\]|【[^】]*】|\[\^?\d+\]")
@@ -328,16 +385,21 @@ def _plain(line: str) -> str:
     return re.sub(r"\s+([.,;:!?])", r"\1", line)
 
 
+_ABBREVIATION = re.compile(
+    # Only as a word of its own: "st." must not match the end of "first.".
+    r"(?<![A-Za-z])(?:" + "|".join(re.escape(a) for a in _ABBREVIATIONS) + ")",
+    re.I,
+)
+
+
 def _sentences(text: str) -> list[str]:
     """Sentences, split after . ! or ? and a capital, with common abbreviations left whole."""
-    guarded = text
-    for i, abbr in enumerate(_ABBREVIATIONS):
-        guarded = re.sub(re.escape(abbr), f"\x00{i}\x00", guarded, flags=re.I)
+    # The full stops in an abbreviation are hidden while splitting, as written.
+    guarded = _ABBREVIATION.sub(lambda m: m.group(0).replace(".", "\x00"), text)
     parts = re.split(r"(?<=[.!?])\s+(?=[\"“(A-Z0-9])", guarded)
     out = []
     for part in parts:
-        for i, abbr in enumerate(_ABBREVIATIONS):
-            part = part.replace(f"\x00{i}\x00", abbr)
+        part = part.replace("\x00", ".")
         out += [p.strip() for p in part.split("; ") if p.strip()]
     return out
 
@@ -356,12 +418,15 @@ def claims(text: str) -> list[str]:
             or re.fullmatch(r"\s*[-=*_]{3,}\s*", raw)
         ):
             continue
-        line = _plain(_LIST_MARK.sub("", raw))
-        # A bold label on its own line ("**Tools**") is a heading by another name.
-        if not line or (raw.strip().startswith(("**", "__")) and raw.strip().endswith(("**", "__"))):
+        item = _LIST_MARK.sub("", raw).strip()
+        line = _plain(item)
+        # A bold label on its own line ("**Tools**") is a heading by another
+        # name. A bold sentence ("**Always wear gloves.**") is still a claim.
+        bold = item.startswith(("**", "__")) and item.endswith(("**", "__"))
+        if not line or (bold and not line.endswith((".", "!"))):
             continue
         for s in _sentences(line):
-            s = s.strip(" -–—")
+            s = _LEAD_IN.sub("", s.strip(" -–—"))
             words = s.split()
             if not MIN_WORDS <= len(words) <= MAX_WORDS:
                 continue
@@ -489,13 +554,14 @@ def facts(samples: list[dict], keyword: str) -> list[dict]:
     ]
 
 
-def summary(samples: list[dict], failed: list[dict], keyword: str) -> dict:
+def summary(samples: list[dict], failed: list[dict], keyword: str, cost: float) -> dict:
     """The brief's `ai` section: the facts, the answers they came from, and what the answers cost."""
     return {
         "facts": facts(samples, keyword),
         "samples": samples,
         **({"failed": failed} if failed else {}),
-        # What the answers cost when they were bought, in US dollars. A brief
-        # built again from the cache costs nothing more, but still shows it.
-        "cost": round(sum(s["cost"] for s in samples), 6),
+        # What every request cost when it was bought, in US dollars, kept or
+        # not. A brief built again from the cache costs nothing more, but
+        # still shows it.
+        "cost": round(cost, 6),
     }

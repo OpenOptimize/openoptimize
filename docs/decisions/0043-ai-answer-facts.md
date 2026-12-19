@@ -19,24 +19,40 @@ time, so one answer per engine is not enough to tell the two apart.
 - **Answers.** Each of ChatGPT, Perplexity, Gemini and Claude is asked the
   main keyword 3 times through DataForSEO's LLM responses endpoint, using the
   DataForSEO account that already pays for searches, so nobody needs a key for
-  an AI service. Small models keep each answer near a tenth of a US cent:
-  `gpt-4o-mini`, `sonar`, `gemini-2.5-flash` and `claude-haiku-4-5`. Web search
-  is asked for wherever DataForSEO offers it (Perplexity always searches), and
-  pointed at the brief's country where the engine allows it. Google's AI
-  Overview comes from the main keyword's search, which now asks DataForSEO to
-  wait for an overview that loads late ($0.002 more, refunded when there is
-  none). AI Mode is not in that search, so it is one more DataForSEO request
-  (about $0.004). "Also cover" keywords get no answers.
+  an AI service. The models are small ones: `gpt-4o-mini`, `sonar`,
+  `gemini-2.5-flash` and `claude-haiku-4-5`. Web search is asked for wherever
+  DataForSEO offers it (Perplexity always searches), and pointed at the
+  brief's country where the engine allows it. Google's AI Overview comes from
+  the main keyword's search, which now asks DataForSEO to wait for an overview
+  that loads late ($0.002 more, refunded when there is none). A search already
+  in the cache from before, or made first for an "also cover" keyword, was
+  made without that wait and is not made again, so it may have no overview.
+  "Also cover" keywords get no answers.
+- **AI Mode is one more request.** The issue expected AI Mode's answer in the
+  search already made, but DataForSEO serves it from its own endpoint, so it
+  costs one more request ($0.004). This departs from the issue and is the
+  maintainer's to keep or drop.
 - **Cost and cache.** Every answer is cached under `.cache/` and written to
-  the spend tally, like a search. A brief built again reads the cache and pays
-  nothing. The brief records what its answers cost (`ai.cost`, US dollars),
-  about 2 US cents in all. A failed request is listed in the brief and not
-  cached, so the next build asks again. Without DataForSEO keys, only answers
-  already in the cache are used and the brief is built without the rest.
+  the spend tally, like a search. The cache key holds the whole request
+  (model, web search settings, country), so changing a setting asks again. A
+  brief built again reads the cache and pays nothing. The brief records what
+  all 13 requests cost (`ai.cost`, US dollars), counting those that gave no
+  answer. DataForSEO charges $0.0006 a request plus what the engine charges,
+  and web search is charged on top at the engine's own rate, so the cost
+  depends mostly on web search: a few US cents a brief without it, and
+  several times that with it (see the pull request for measured figures).
+- **Failures.** A failed request is listed in the brief. One DataForSEO
+  refused for what was asked (a field it does not accept, a country AI Mode
+  is not offered in) is remembered for a day and not asked again meanwhile;
+  any other is asked again on the next build. An unexpected reply is listed
+  as a failure and the brief is built without it. Once a build fails, or its
+  brief is deleted, no more answers are bought for it. Without DataForSEO
+  keys, only answers already in the cache are used.
 - **Facts are split locally, not by a model.** The other option was to send
   the answers back to an engine with an extraction prompt, which gives cleaner
   single claims. DataForSEO caps every prompt and message at 500 characters,
-  and 13 answers run to several thousand, so the answers cannot be sent
+  and the answers (up to 14, from 13 requests and the AI Overview) run to
+  several thousand, so they cannot be sent
   together. One call per answer could not see which claims the answers share,
   and would add a model's own variation to every brief. Instead, each answer is
   split into its sentences and list items. Headings, questions, lead-ins
@@ -54,12 +70,16 @@ time, so one answer per engine is not enough to tell the two apart.
 - **Stored in the brief.** The brief's `ai` section holds the facts (each with
   the answers that gave it and their engines), every answer with its model,
   citations, cost and whether the engine says it searched the web, and any
-  requests that failed. It is evidence only: nothing scores against it yet.
-  Builder version `0.8.0`.
+  requests that failed. It is evidence only: nothing scores against it yet,
+  and it is left out of what is sent to the scorer. Builder version `0.8.0`.
+- **The sample brief** has its own invented answers, handed to the builder
+  directly. They never go into the cache, so a real brief for the same
+  keyword never finds them, and they cost nothing.
 
 ## Consequences
 
-- Facts cost about 2 US cents a brief and never cost more on a rebuild.
+- Facts cost a few US cents a brief, more with web search, and never cost
+  more on a rebuild.
 - Splitting is free, fast and repeatable, but rougher than a model's
   extraction: a long sentence holding two claims stays one fact, and two
   answers that say the same thing in very different words count as two

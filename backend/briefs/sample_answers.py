@@ -7,7 +7,7 @@ AI engine.
 
 from __future__ import annotations
 
-from engine import answers, cache
+from engine import answers
 
 # Several answers per engine, as the builder asks for. Each repeats some
 # claims in its own words and adds some of its own, like real answers do.
@@ -79,12 +79,13 @@ _AI_MODE = (
 def _llm_task(engine: answers.Engine, text: str) -> dict:
     return {
         "status_code": 20000,
-        "cost": 0.0012,
+        # Nothing was paid for these.
+        "cost": 0,
         "result": [
             {
                 "model_name": engine.model,
                 "web_search": False,
-                "money_spent": 0.0006,
+                "money_spent": 0,
                 "items": [{"type": "message", "sections": [{"type": "text", "text": text}]}],
             }
         ],
@@ -93,13 +94,19 @@ def _llm_task(engine: answers.Engine, text: str) -> dict:
 
 def _ai_mode_task(text: str) -> dict:
     item = {"type": "ai_overview", "markdown": text, "items": [], "references": []}
-    return {"status_code": 20000, "cost": 0.004, "result": [{"items": [item]}]}
+    return {"status_code": 20000, "cost": 0, "result": [{"items": [item]}]}
 
 
-def put_in_cache(keyword: str, country: str, language: str = "en", device: str = "desktop") -> None:
-    """Put the sample's answers where the builder looks, so it never asks an engine."""
+def asked() -> answers.Asked:
+    """The sample's answers, read the way the builder reads DataForSEO's.
+
+    They go straight to the builder, never into the cache, so a real brief for
+    the same keyword never finds them there.
+    """
+    tasks = [("ai_mode", _ai_mode_task(_AI_MODE))]
     for engine in answers.ENGINES:
-        for n, text in enumerate(_ANSWERS[engine.id], start=1):
-            key = answers.answer_key(engine.id, keyword, country, n)
-            cache.put("ai-answer", key, _llm_task(engine, text))
-    cache.put("ai-mode", answers.ai_mode_key(keyword, country, language, device), _ai_mode_task(_AI_MODE))
+        tasks += [
+            (f"{engine.id}-{n}", _llm_task(engine, t)) for n, t in enumerate(_ANSWERS[engine.id], start=1)
+        ]
+    samples = [answers.sample_from_task(sample_id, task) for sample_id, task in tasks]
+    return answers.Asked([s for s in samples if s is not None], [])

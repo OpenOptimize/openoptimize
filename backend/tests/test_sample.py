@@ -9,6 +9,7 @@ from django.core.management.base import CommandError
 from accounts.models import Membership, User, Workspace
 from briefs import sample
 from briefs.models import Brief, Draft
+from engine import cache
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -48,7 +49,9 @@ def test_the_sample_builds_a_scored_brief_without_keys_or_network(owner, setting
     facts = brief.data["ai"]["facts"]
     assert len(facts) >= 5 and all(len(f["samples"]) >= 2 for f in facts)
     assert any("twice a year" in f["text"] for f in facts)
-    assert brief.data["ai"]["cost"] > 0
+    # Nothing was paid for them, and none went into the cache a real brief reads.
+    assert brief.data["ai"]["cost"] == 0
+    assert not list(cache.entries("ai-answer")) and not list(cache.entries("ai-mode"))
     draft = Draft.objects.get(brief=brief)
     assert 0 < draft.score < 100 and draft.words > 50
     # It comes with instructions for the writer, so the writer's brief has something to show.

@@ -420,10 +420,11 @@ keyword. ChatGPT, Perplexity, Gemini and Claude are each asked the keyword 3
 times through DataForSEO, with web search asked for where it is offered. Google's
 AI Overview comes from the main keyword's search and AI Mode from one more
 request. Every answer is cached and costs nothing on a rebuild; the brief
-records what they cost, about 2 US cents.
+records what they cost.
 
 Each answer is split into its sentences and list items, leaving out headings,
-questions, lead-ins, chat filler and anything under 4 or over 40 words. Two
+questions, lead-ins ending in a colon, chat filler and anything under 4 or over
+40 words. A summing-up opener such as "Overall," is dropped and the rest kept. Two
 sentences say the same thing when at least half their content words match,
 leaving out the keyword's own words, and never when they give different
 quantities. A sentence is kept as a fact when at least 2 answers say it, and

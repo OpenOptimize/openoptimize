@@ -317,10 +317,11 @@ def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool
     # The builder reads pages through the cache, so putting them there keeps it off the network.
     for address, title, opening, sections in _PAGES:
         cache.put("page", address, {"html": _html(title, opening, sections), "via": "sample", "error": None})
-    sample_answers.put_in_cache(KEYWORD, "AU")
     fresh = Workspace.objects.get(id=workspace.id)
-    # Only the cached answers: the sample never asks an engine, even with keys set.
-    data = engine_build.build(KEYWORD, urls=URLS, weights=fresh.score_weights(), answers_cache_only=True)
+    # The sample's own answers: it never asks an engine, even with keys set.
+    data = engine_build.build(
+        KEYWORD, urls=URLS, weights=fresh.score_weights(), given_answers=sample_answers.asked()
+    )
     result = scorer.score_doc(data, DOC, SEO_TITLE, DESCRIPTION)
     with transaction.atomic():
         brief = Brief.objects.create(
