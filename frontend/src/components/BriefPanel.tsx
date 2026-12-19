@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Brief, Result } from '@openoptimize/scorer'
+import type { Brief, Readiness, Result } from '@openoptimize/scorer'
 import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { addedIn, pct, pts, termHint, withoutAdded } from '@/lib/format'
@@ -9,8 +9,12 @@ import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
 import { CustomWeightsTag } from './CustomWeightsTag'
+import { adviceSummary, ReadinessEvidence } from './Readiness'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { isCustomWeights } from '@/lib/weights'
+
+// A term's ID can be any slug, "readiness" or "pages" included, so an open term is kept apart from the panel's own views.
+const TERM = 'term:'
 
 const covered = (list: ScoredTerm[]) => list.filter((t) => t.status === 'ok' || t.status === 'over').length
 
@@ -22,11 +26,11 @@ export type TermsControl = { added: string[]; set: (off: string[], added: string
 /** Shows a term's uses in the draft and steps through them; `null` stops. Says which use is current. */
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
 
-export function BriefPanel({ brief, result, target, footer, pages, edit, addHeading, showTerm }: { brief: Brief; result: Result | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm }) {
+export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm }) {
   const [open, setOpen] = useState<string | null>(null)
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
-  const openTerm = brief.terms.some((t) => t.id === open) ? open : null
+  const openTerm = open?.startsWith(TERM) && brief.terms.some((t) => TERM + t.id === open) ? open.slice(TERM.length) : null
   useEffect(() => {
     if (!showTerm || !openTerm) return
     setPlace(showTerm(openTerm, 0))
@@ -75,7 +79,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
 
   if (!result) return <div className="card grid min-h-0 flex-1 place-items-center text-muted-foreground">Scoring…</div>
 
-  const term = terms.find((t) => t.id === open)
+  const term = terms.find((t) => TERM + t.id === open)
   const met = result.score >= target
 
   return (
@@ -84,7 +88,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
             <button onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
-            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : 'How the score adds up'}</span>
+            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
@@ -105,6 +109,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
             {term ? <TermEvidence brief={brief} term={term} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
+              : open === 'readiness' && readiness ? <ReadinessEvidence readiness={readiness} />
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
           </div>
         </>
@@ -126,6 +131,17 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
               ))}
             </div>
           </button>
+
+          {readiness && (
+            <button onClick={() => setOpen('readiness')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`AI search advice: ${adviceSummary(readiness)}. Advice only, separate from the content score. Explain`}>
+              <span className="ev-dot" data-pass={readiness.checks.every((c) => c.pass)} />
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="truncate font-medium">AI search advice</span>
+                <span className="truncate text-[12.5px] text-muted-foreground">{adviceSummary(readiness)}</span>
+              </span>
+              <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
+            </button>
+          )}
 
           {isCustomWeights(result.weights) && (
             <div className="mx-2 mb-1 flex flex-none items-center px-3 py-1">
@@ -155,7 +171,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
               <ul className="mt-1.5">
                 {result.actions.slice(0, 3).map((a) => (
                   <li key={a.id}>
-                    <button onClick={() => setOpen(a.termId ?? 'score')} title={a.detail} className="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2.5 rounded-lg px-2 text-left hover:bg-muted">
+                    <button onClick={() => setOpen(a.termId ? TERM + a.termId : 'score')} title={a.detail} className="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2.5 rounded-lg px-2 text-left hover:bg-muted">
                       <span className="min-w-0 flex-1 truncate font-medium">{a.text}</span>
                       <span className="rounded-full bg-(--ok-bg) px-2 py-px text-[12px] font-semibold tabular-nums text-(--ok-fg)">{pts(a.gain)}</span>
                     </button>
@@ -184,7 +200,7 @@ export function BriefPanel({ brief, result, target, footer, pages, edit, addHead
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {list.map((t) => (
                       <Tooltip key={t.id}>
-                        <TooltipTrigger className="tag" data-status={t.status} aria-label={`${t.term}. ${termHint(t)}`} onClick={() => setOpen(t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></TooltipTrigger>
+                        <TooltipTrigger className="tag" data-status={t.status} aria-label={`${t.term}. ${termHint(t)}`} onClick={() => setOpen(TERM + t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></TooltipTrigger>
                         <TooltipContent>{termHint(t)}</TooltipContent>
                       </Tooltip>
                     ))}

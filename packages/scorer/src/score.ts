@@ -2,7 +2,7 @@ import { compile, countTokens, hasAllTokens, tokenizeBlocks, type Matcher } from
 import { BREAK, tokenize } from './tokenize.ts'
 import type { Action, Block, Brief, CheckResult, Guide, PageMeta, Result, Shape, Status, TermResult } from './types.ts'
 
-export const SCORER_VERSION = '0.4.0'
+export const SCORER_VERSION = '0.5.0'
 
 /** How quickly credit saturates. See docs/methodology/scoring.md. */
 export const K = 2

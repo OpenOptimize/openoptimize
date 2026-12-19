@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Brief, PageMeta, PMNode, Result } from '@openoptimize/scorer'
+import type { Brief, PageMeta, PMNode, Readiness, Result } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 import type { FromWorker, ToWorker } from './worker'
 
 type Draft = { doc: JSONContent; meta: PageMeta }
 
-/** The live score of `doc` and its SEO title and description against `brief`. Only the newest draft is ever waiting to be scored. */
-export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta): Result | null {
-  const [result, setResult] = useState<Result | null>(null)
+export type Scored = { result: Result; readiness: Readiness }
+
+/** The live score and AI search readiness of `doc` and its SEO title and description against `brief`. Only the newest draft is ever waiting to be scored. */
+export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta): Scored | null {
+  const [result, setResult] = useState<Scored | null>(null)
   const worker = useRef<Worker | null>(null)
   const busy = useRef(false)
   const waiting = useRef<Draft | null>(null)
@@ -20,7 +22,7 @@ export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta): Result
     busy.current = false
     post({ type: 'brief', brief })
     w.onmessage = (event: MessageEvent<FromWorker>) => {
-      setResult(event.data.result)
+      setResult({ result: event.data.result, readiness: event.data.readiness })
       const next = waiting.current
       waiting.current = null
       if (next) post({ type: 'doc', id: ++sent.current, doc: next.doc as PMNode, meta: next.meta })

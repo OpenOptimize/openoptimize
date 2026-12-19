@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { blocksFromDoc, credit, K, score, type PMNode } from '@openoptimize/scorer'
+import { blocksFromDoc, credit, K, readiness, readinessFromDoc, score, type PMNode } from '@openoptimize/scorer'
 import { Minus, Plus } from 'lucide-react'
 import { CustomWeightsTag } from '@/components/CustomWeightsTag'
 import { Head } from '@/components/Head'
@@ -56,6 +56,13 @@ export function Scoring() {
     if (!example?.data || total === 0) return null
     return score({ ...example.data, weights: weightsFromSplit(w) }, blocksFromDoc(example.draft.doc as PMNode), { title: example.draft.seo_title, description: example.draft.description })
   }, [example, w, total])
+  // Worked out on its own, from the same draft: the split above never touches it.
+  const aiReady = useMemo(() => {
+    if (!example?.data) return null
+    return readinessFromDoc(example.data, example.draft.doc as PMNode, { title: example.draft.seo_title, description: example.draft.description })
+  }, [example])
+  // The checks as they read for any draft, so the recipe shows before a brief is built.
+  const aiChecks = aiReady?.checks ?? readiness({ checks: [] }, []).checks
   const lines = parts.map((p) => ({ ...p, share: result?.[p.id] ?? 0, points: ((result?.[p.id] ?? 0) * w[p.id] * 100) / (total || 1) }))
   const sample = 4
   const briefSplit = example?.data ? splitFromWeights(example.data.weights) : null
@@ -113,6 +120,16 @@ export function Scoring() {
             <p className="mt-2 break-words font-mono text-[12px] text-muted-foreground">credit = (uses ÷ (uses + {K})) ÷ (min ÷ (min + {K})), capped at 1</p>
           </div>
 
+          <h2 className="mt-8 font-semibold">AI search advice</h2>
+          <p className="mt-1 text-muted-foreground">Plain checks on how easy a draft is to quote in an AI answer. Advice only: they give no number and never change the score.</p>
+          <div className="box mt-3 divide-y">
+            {aiChecks.map((c) => (
+              <div key={c.id} className="flex items-start gap-4 px-4 py-3.5 max-sm:px-3.5">
+                <div className="min-w-0 flex-1"><div className="font-medium">{c.name}</div><p className="text-muted-foreground">{c.about}</p></div>
+              </div>
+            ))}
+          </div>
+
           <h2 className="mt-8 font-semibold">The rest of the recipe</h2>
           <div className="box mt-3 divide-y">
             {facts.map(([name, text]) => (
@@ -164,6 +181,14 @@ export function Scoring() {
                   <div className="h-full rounded-full bg-foreground transition-[width] duration-200" style={{ width: `${result?.score ?? 0}%` }} />
                   <div className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${example?.target ?? 80}% - 1.5px)` }} />
                 </div>
+                {aiReady && (
+                  <div className="mt-5 border-t pt-4">
+                    <div className="font-semibold">AI search advice</div>
+                    <ul className="ev-checks">
+                      {aiReady.checks.map((c) => <li key={c.id} data-pass={c.pass}><span className="ev-dot" /><span className="min-w-0 flex-1">{c.name}</span><span>{c.pass ? 'Done' : 'To do'}</span></li>)}
+                    </ul>
+                  </div>
+                )}
                 <p className="mt-4 text-[12.5px] text-muted-foreground">Writers see the same working when they click a score in the editor.</p>
               </>
             )}

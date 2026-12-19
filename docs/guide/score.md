@@ -77,6 +77,25 @@ The terms are sorted into essential, important and nice to have. Phrases that
 only two pages use appear after them as a long tail. They carry the lowest
 weight and prompt you without steering the score.
 
+## AI search advice
+
+Under the score is **AI search advice**: five plain checks on how easy your
+draft is for an AI answer to quote. It is advice only. It gives no number, it
+never changes the score, and changing the score split never changes it.
+
+| Check | What it asks |
+| --- | --- |
+| **Answers first** | Does the opening paragraph answer the question on its own, in 10 to 60 words, before the first subheading? |
+| **Sections** | Are there at least two H2 sections, each with text under it? |
+| **Question headings** | Are a quarter of the subheadings, at least one, phrased as questions? |
+| **Lists or tables** | Is there at least one list or table? |
+| **Title and description** | Are the SEO title and meta description both a length in range? |
+
+The row shows how many suggestions are open. Click it to see what each check
+found and how to fix it. Like the score, it uses no language model and the
+same draft always gets the same advice. It checks form, not meaning: a draft
+can pass every check and still not answer the question well.
+
 ## Use it well
 
 - Treat the score as a checklist of what you have not covered, not a goal in

@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
+
 ### Workspaces
 
 - Owners can export everything in a workspace as one zip file from
@@ -33,6 +35,13 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ### Writing
 
+- **AI search advice** sits under the score. Five plain checks: a short
+  answer first, at least two sections with text, some question headings, a
+  list or table, and an SEO title and description of the right length. It is
+  advice only, with no number. Click it to see what each check found and how
+  to fix it. It never changes the score or the workspace's split. The
+  **Scoring** screen lists the checks and shows them for its worked example.
+  See decision 0039.
 - Importing a page the brief builder already paid the page-fetch service for
   no longer pays for it again. Every payment is kept as its own record,
   so no reply, retry or race leads to paying twice for a page within a day. A reply
@@ -71,6 +80,12 @@ A brief keeps the builder version it was built with until you rebuild it.
 - The worker now imports pages as well as building briefs, so imports need
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.
+
+### Scorer package
+
+- `readiness()`, `readinessFromDoc()`, `tablesInDoc()`, `listsInDoc()` and
+  `isQuestion()`, with the thresholds, are new exports, and the command line
+  has a `readiness` operation. Nothing existing changed.
 
 ### API and webhooks
 
