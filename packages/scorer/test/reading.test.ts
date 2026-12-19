@@ -21,7 +21,12 @@ describe('sentencesOf', () => {
   it('splits after a full-width stop with no space', () => {
     expect(sentencesOf('一句。两句。')).toEqual(['一句。', '两句。'])
   })
-  it('looks past an opening quote for a lower-case continuation', () => {
+  it('ends a sentence at a full-width stop whatever follows it', () => {
+    expect(sentencesOf('Try this。then stir.')).toHaveLength(2)
+    expect(sentencesOf('Try this?！”Next step.')).toHaveLength(2)
+  })
+  it('looks past an opening quote or bracket, and space inside it, for a lower-case continuation', () => {
+    expect(sentencesOf('Use e.g. [ rye flour ] for this.')).toHaveLength(1)
     expect(sentencesOf('Use e.g. “rye flour” for this.')).toHaveLength(1)
     expect(sentencesOf('He stopped. “Then go.”')).toEqual(['He stopped.', '“Then go.”'])
   })
@@ -53,6 +58,8 @@ describe('reading', () => {
   it('skips pieces with no words and gives zeros for no sentences', () => {
     expect(reading([p('... !!')])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
     expect(reading([p('。')]).sentences).toBe(0)
+    expect(reading([p('«…»')]).sentences).toBe(0)
+    expect(reading([p('“Isn’t it?”')]).words).toBe(2)
     expect(reading([p('Wait… Then stir。')])).toMatchObject({ sentences: 2, words: 3 })
     expect(reading([])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
   })

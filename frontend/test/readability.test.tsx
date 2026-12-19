@@ -37,6 +37,10 @@ describe('the readability guide', () => {
     expect(html).toContain('This brief has no range from the ranking pages')
   })
 
+  it('rounds an exact half percent up', () => {
+    expect(longText({ sentences: 40, words: 800, long: 23, average: 20, longShare: 23 / 40 }, older)).toContain('58% of yours')
+  })
+
   it('has nothing to compare before the draft has a sentence', () => {
     const none = reading([])
     expect(readabilitySummary(none, guided)).toBe('No sentences yet')
@@ -57,8 +61,10 @@ describe('the readability guide', () => {
     const html = renderToStaticMarkup(<ReadabilityEvidence brief={also} reading={r} />)
     expect(html).toContain('site3.example')
     expect(html).not.toContain('site4.example')
-    // With no range there is no list to explain one.
-    expect(renderToStaticMarkup(<ReadabilityEvidence brief={older} reading={r} />)).not.toContain('middle half')
+    // With no range the pages are still listed, with nothing said of a range.
+    const html2 = renderToStaticMarkup(<ReadabilityEvidence brief={older} reading={r} />)
+    expect(html2).toContain('site1.example')
+    expect(html2).not.toContain('middle half')
   })
 
   it('lists each ranking page with its own figures', () => {

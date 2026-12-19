@@ -25,12 +25,13 @@ as a sentence, and what counts as a long one.
   opening quote or bracket. So `3.5`, `example.com`, `e.g. the` and
   `e.g. “rye flour”` do not split a sentence. Any space within a line counts,
   no-break ones included, since a browser and the extractor may each leave a
-  different kind. A full-width stop (`。！？`) ends one with no space after it. The end of a block ends the last
+  different kind. A full-width stop (`。！？`) ends one whatever follows it. The end of a block ends the last
   sentence. "Mr. Smith" still splits; a rule list of abbreviations would be
   English-only and never complete.
 - **Words are counted as the word count counts them**, with the scorer's own
-  tokeniser, leaving out the sentence marks (the tokeniser would keep a lone
-  `…` or `。` as a word). A piece with no words (a stray "...") is not a
+  tokeniser, leaving out sentence marks and double quotes (the tokeniser
+  would keep a lone `…`, `。` or `«` as a word). Apostrophes stay, since
+  they join a word. A piece with no words (a stray "...") is not a
   sentence.
 - **A long sentence has more than 25 words.** Common plain-language guidance
   puts the warning between 20 and 25 words. At 20, ordinary web prose with a
@@ -46,6 +47,8 @@ as a sentence, and what counts as a long one.
   them. The average is in whole words and the long share in whole percent,
   with halves rounded up in the builder as the browser rounds the draft's
   figures (Python's own rounding sends 12.5 to 12, the browser's to 13).
+  Percentages are worked out from the counts, not the share, since
+  100 × 0.575 is not quite 57.5 in floating point.
 - **The scorer measures; nothing else does.** `reading()` in
   `packages/scorer` measures the draft, and the builder calls the same
   function through the scorer's `reading` operation for every ranking page.

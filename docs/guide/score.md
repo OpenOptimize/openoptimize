@@ -105,7 +105,7 @@ is a guide only and never changes the score.
 
 The range is where the middle half of the ranking pages sit, so a few run
 shorter or longer. A dot that is not filled in means your draft is outside
-it. Click the row to see each page's own figures. Only paragraphs are read:
+it. Click the row to see each ranking page's own figures. Only paragraphs are read:
 headings, lists, quotes and tables are left out. A brief built before this
 guide was added shows your figures with no range until you rebuild it from
 **Pages**.

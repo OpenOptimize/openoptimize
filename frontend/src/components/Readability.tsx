@@ -6,8 +6,8 @@ const words = (n: number) => `${n} ${n === 1 ? 'word' : 'words'}`
 
 /** The draft's average sentence length, in whole words. */
 export const averageOf = (r: Reading) => Math.round(r.average)
-/** The draft's share of long sentences, as a whole percent. */
-export const longOf = (r: Reading) => Math.round(100 * r.longShare)
+/** The draft's share of long sentences, as a whole percent. From the counts: 100 × 0.575 is not quite 57.5 in floating point. */
+export const longOf = (r: Reading) => (r.sentences ? Math.round((100 * r.long) / r.sentences) : 0)
 
 const span = (s: { min: number; max: number }, unit = '') => (s.min === s.max ? `${s.min}${unit}` : `${s.min}${unit} to ${s.max}${unit}`)
 
@@ -64,7 +64,7 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
           </div>
         )}
       </div>
-      {brief.reading && pages.length > 0 && (
+      {pages.length > 0 && (
         <div className="ev-parts">
           <div className="ev-part-top"><span>The ranking pages</span><span className="ev-calc">words a sentence · long</span></div>
           <ol className="ev-list mt-0!">
@@ -77,7 +77,7 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
               </li>
             ))}
           </ol>
-          <div className="ev-part-note">The range is the middle half of these pages, so a few run shorter or longer.</div>
+          {brief.reading && <div className="ev-part-note">The range is the middle half of these pages, so a few run shorter or longer.</div>}
         </div>
       )}
       <p className="ev-note">

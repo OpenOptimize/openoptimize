@@ -146,7 +146,8 @@ def reading_guide(measured: list[dict[str, float]]) -> dict | None:
 
     return {
         "average": span([m["average"] for m in read]),
-        "long": span([100 * m["longShare"] for m in read]),
+        # From the counts: 100 * 0.575 is not quite 57.5 in floating point.
+        "long": span([100 * m["long"] / m["sentences"] for m in read]),
     }
 
 
@@ -717,7 +718,7 @@ def build(
         comp["reading"] = {
             "sentences": m["sentences"],
             "average": half_up(10 * m["average"]) / 10,
-            "long": half_up(100 * m["longShare"]),
+            "long": half_up(100 * m["long"] / m["sentences"]) if m["sentences"] else 0,
         }
         # Evidence for the outline view. Nothing reads these to score.
         comp["headings"] = page.outline

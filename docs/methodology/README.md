@@ -562,10 +562,10 @@ differently in the editor and on a ranking page.
 - A sentence ends at a line break, or at `.`, `!`, `?` or `…` (closing quotes
   and brackets kept with it) followed by a space and a word that does not
   start in lower case, past any opening quote. So `3.5`, `example.com` and
-  `e.g. the` stay in one sentence. A full-width stop (`。！？`) needs no
-  space after it.
+  `e.g. the` stay in one sentence. A full-width stop (`。！？`) ends one
+  whatever follows it.
 - Words are counted as the word count counts them, leaving out sentence
-  marks. A piece with no words is not a sentence.
+  marks and double quotes. A piece with no words is not a sentence.
 - A long sentence has more than 25 words (`LONG_SENTENCE`).
 
 The panel says the draft's average and long share beside the pages' range, in

@@ -22,8 +22,12 @@ const CLOSERS = '"\'”’)]»'
 const OPENERS = '"\'“‘([«'
 /** Space within a line: the kinds a browser and the page extractor may each leave, no-break ones included. */
 const SPACE = /^[^\S\n\r]$/u
-/** Sentence marks are not words, though the tokeniser keeps a full-width one or an ellipsis as one. */
-const MARKS = /[.!?…。！？]/g
+/**
+ * Sentence marks and double quotes are not words, though the tokeniser keeps a
+ * full-width stop, an ellipsis or a curly quote as one. Apostrophes stay: they
+ * join a word ("isn’t").
+ */
+const MARKS = /[.!?…。！？"“”«»‹›„]/g
 
 /** A letter a sentence would not start with: "e.g. the" is one sentence, "3.5" is never split. */
 const isLower = (ch: string) => ch !== ch.toUpperCase() && ch === ch.toLowerCase()
@@ -51,17 +55,17 @@ export function sentencesOf(text: string): string[] {
       continue
     }
     let j = i
-    while (j < chars.length && ENDS.includes(chars[j]!)) j++
+    let wide = false
+    while (j < chars.length && ENDS.includes(chars[j]!)) wide ||= WIDE.includes(chars[j++]!)
     while (j < chars.length && CLOSERS.includes(chars[j]!)) j++
-    // Full-width stops need no space after them.
-    const wide = WIDE.includes(chars[j - 1]!) || WIDE.includes(ch)
     let k = j
     while (k < chars.length && SPACE.test(chars[k]!)) k++
     const spaced = k > j
     let first = k
-    while (first < chars.length && OPENERS.includes(chars[first]!)) first++
+    while (first < chars.length && (OPENERS.includes(chars[first]!) || SPACE.test(chars[first]!))) first++
     const atEnd = k >= chars.length
-    if (atEnd || ((spaced || wide) && !(first < chars.length && isLower(chars[first]!)))) {
+    // A full-width stop ends a sentence whatever follows; the others need a space and no lower-case word after.
+    if (atEnd || wide || (spaced && !(first < chars.length && isLower(chars[first]!)))) {
       out.push(chars.slice(start, j).join(''))
       start = k
       i = k
