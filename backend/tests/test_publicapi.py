@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import threading
 
 import httpx
 import pytest
@@ -413,6 +414,30 @@ def _hook_for(workspace, user) -> Webhook:
     )
 
 
+def _elsewhere(fn) -> None:
+    """Run `fn` on a connection of its own, as another request would. A send holds its job
+    until it is recorded (decision 0038), so a removal run inside the send would be part of
+    the send's transaction, not one racing it."""
+    from django.db import connection
+
+    errors = []
+
+    def run() -> None:
+        try:
+            fn()
+        except BaseException as e:  # noqa: BLE001 - handed back below
+            errors.append(e)
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    thread.join(30)
+    assert not thread.is_alive(), "the removal waited on the send"
+    if errors:
+        raise errors[0]
+
+
 def _deliver(two, user) -> list:
     _hook_for(two["a"]["workspace"], user)
     webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
@@ -490,7 +515,7 @@ def test_a_send_under_way_stops_and_says_why_when_the_creator_loses_access(two, 
     sent_to = []
 
     def fake(url, body, headers, still_active=None):
-        Membership.objects.filter(user=two["a"]["user"])._raw_delete("default")
+        _elsewhere(lambda: Membership.objects.filter(user=two["a"]["user"])._raw_delete("default"))
         if not still_active():
             raise webhooks.TurnedOff("The webhook was turned off")
         sent_to.append(url)
@@ -508,9 +533,12 @@ def test_a_send_stopped_by_a_removal_signal_logs_the_turned_off_reason(two, monk
     def fake(url, body, headers, still_active=None):
         # What removing a person does: the webhook goes off, and the membership goes with it.
         # The workspace first, as the app removes someone (decision 0040, rule 1).
-        with transaction.atomic():
-            hold_workspace(workspace.id)
-            Membership.objects.filter(user=two["a"]["user"]).delete()
+        def remove() -> None:
+            with transaction.atomic():
+                hold_workspace(workspace.id)
+                Membership.objects.filter(user=two["a"]["user"]).delete()
+
+        _elsewhere(remove)
         if not still_active():
             raise webhooks.TurnedOff("The webhook was turned off")
         return httpx.Response(200)
@@ -529,9 +557,12 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
     def access_ends_as_the_hook_goes_off(user_id, workspace):
         # A real removal lands just after the first read: the membership goes, and its signal
         # turns the webhook off and fails the delivery, all in one transaction.
-        with transaction.atomic():
-            hold_workspace(workspace.id)
-            Membership.objects.filter(user_id=user_id).delete()
+        def remove() -> None:
+            with transaction.atomic():
+                hold_workspace(workspace.id)
+                Membership.objects.filter(user_id=user_id).delete()
+
+        _elsewhere(remove)
         return False
 
     monkeypatch.setattr(webhooks, "_post", fake)

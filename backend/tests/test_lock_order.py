@@ -558,7 +558,13 @@ def test_the_check_catches_a_shared_lock_taken_for_update(owner, row_locks):
 def test_the_check_catches_a_second_row_of_a_table_taken_after_a_later_step(owner, row_locks):
     workspace = Workspace.objects.get()
     first, second = (jobs.enqueue(workspace, "ping", {}) for _ in range(2))
-    hook = Webhook.objects.create(workspace=workspace, url="https://a.example.com/h", events=[], secret="s")
+    hook = Webhook.objects.create(
+        workspace=workspace,
+        url="https://a.example.com/h",
+        events=[],
+        secret="s",
+        created_by=User.objects.get(),
+    )
     (delivery,) = webhooks.queue_event(workspace, "ping", None, only=hook)
     row_locks.broken.clear()
     with transaction.atomic():
@@ -808,7 +814,13 @@ def _shared_upload(owner, row_locks, monkeypatch, mutate) -> None:
 
 def _webhook_send(owner, row_locks, monkeypatch, mutate) -> None:
     workspace = Workspace.objects.get()
-    hook = Webhook.objects.create(workspace=workspace, url="https://a.example.com/h", events=[], secret="s")
+    hook = Webhook.objects.create(
+        workspace=workspace,
+        url="https://a.example.com/h",
+        events=[],
+        secret="s",
+        created_by=User.objects.get(),
+    )
     sent = _watch_sends(row_locks, monkeypatch)
     webhooks.queue_event(workspace, "ping", None, only=hook)
     mutate()
@@ -819,7 +831,13 @@ def _webhook_send(owner, row_locks, monkeypatch, mutate) -> None:
 
 def _webhook_turned_off_with_deliveries_waiting(owner, row_locks, monkeypatch, mutate) -> None:
     workspace = Workspace.objects.get()
-    hook = Webhook.objects.create(workspace=workspace, url="https://a.example.com/h", events=[], secret="s")
+    hook = Webhook.objects.create(
+        workspace=workspace,
+        url="https://a.example.com/h",
+        events=[],
+        secret="s",
+        created_by=User.objects.get(),
+    )
     for _ in range(3):
         webhooks.queue_event(workspace, "ping", None, only=hook)
     mutate()
