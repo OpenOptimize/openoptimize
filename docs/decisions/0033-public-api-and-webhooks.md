@@ -50,8 +50,8 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   the webhook code turns that into one delivery row and one job per webhook
   of that brief's workspace. Each request carries
   `OpenOptimize-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "t.body">`
-  with the webhook's secret. The secret must be kept as written to sign with,
-  so it is stored, sealed (decision 0043), but shown only when it is made. Any 2xx is delivered.
+  with the webhook's secret. The secret is needed to sign, so it is stored
+  sealed (decision 0043) and shown only when it is made. Any 2xx is delivered.
   Other statuses, connection errors and temporary DNS failures are retried
   after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours and 12 hours, seven
   tries in all. A host that does not exist may be new and not yet in DNS, so

@@ -362,7 +362,15 @@ def test_no_secret_or_token_appears_in_the_archive(owner, two_workspaces, monkey
             assert secret.lower() not in name.lower(), f"a secret is in the file name {name}"
         if name.endswith(".json"):
             text = data.decode()
-            for key in ('"password"', '"token"', '"token_hash"', '"secret"', '"session'):
+            for key in (
+                '"password"',
+                '"token"',
+                '"token_hash"',
+                '"token_sealed"',
+                '"secret"',
+                '"secret_sealed"',
+                '"session',
+            ):
                 assert key not in text, f"{key} in {name}"
 
 

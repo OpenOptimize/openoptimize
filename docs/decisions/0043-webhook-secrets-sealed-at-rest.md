@@ -19,6 +19,9 @@ as real. It was the last secret the database held in plain text.
   holds it encrypted with the link key, with the same helpers as share links
   (`briefs.linktokens`: HKDF-SHA256 from `OPENOPTIMIZE_LINK_KEY`, else
   `DJANGO_SECRET_KEY`, then Fernet). No new key and no new crypto.
+- **A sealed secret belongs to its row.** The webhook's id is sealed inside it, so a
+  sealed copy moved to another webhook, or a share link's sealed token put in its place, reads as
+  unreadable instead of signing with another workspace's secret.
 - **Each seal is different.** Fernet adds a random IV, so two webhooks with
   the same secret store different ciphertexts.
 - **It is unsealed in one place.** `Webhook.secret` seals on write and
@@ -33,7 +36,7 @@ as real. It was the last secret the database held in plain text.
   A secret sealed with an old key cannot be read, so nothing can sign for
   that webhook. Its deliveries fail at once, without retrying, with "The
   webhook's secret can't be read, because the link key changed. Make it
-  again." Setting the old key back makes it work again. This is a harder
+  again." The server log notes it too, without the secret. Setting the old key back makes it work again. This is a harder
   failure than share links, which still open, because a webhook cannot send
   without its secret.
 - **The workspace export never holds it.** Webhooks are left out of the

@@ -1,6 +1,8 @@
-"""Share link tokens at rest: a hash to find a link, and a sealed copy to show it again.
+"""Secrets at rest: share link tokens (a hash to find a link, and a sealed copy to show it again)
+and webhook secrets (sealed only).
 
-A copy of the database alone opens no shared brief. See docs/decisions/0042.
+A copy of the database alone opens no shared brief and signs no webhook delivery. See
+docs/decisions/0042 and 0043. The key label below is shared, so changing it unseals neither.
 """
 
 from __future__ import annotations

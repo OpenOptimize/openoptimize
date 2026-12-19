@@ -3,7 +3,7 @@ See docs/decisions/0043."""
 
 from django.db import migrations, models
 
-from briefs import linktokens
+from publicapi.models import read_secret, seal_secret
 
 BATCH = 500
 
@@ -13,7 +13,7 @@ def seal_secrets(apps, schema_editor):
     # Every webhook in every workspace, on purpose: the migration converts the whole table.
     changed = []
     for hook in Webhook.objects.filter(secret__isnull=False).only("id", "secret").iterator(chunk_size=BATCH):
-        hook.secret_sealed = linktokens.seal(hook.secret)
+        hook.secret_sealed = seal_secret(hook.id, hook.secret)
         hook.secret = None
         changed.append(hook)
         if len(changed) >= BATCH:
@@ -27,11 +27,12 @@ def unseal_secrets(apps, schema_editor):
     Webhook = apps.get_model("publicapi", "Webhook")
     changed = []
     for hook in Webhook.objects.only("id", "secret_sealed").iterator(chunk_size=BATCH):
-        secret = linktokens.unseal(hook.secret_sealed)
+        secret = read_secret(hook.id, hook.secret_sealed)
         if secret is None:
             raise RuntimeError(
-                "A webhook secret was sealed with a different link key, so it cannot be made readable "
-                "again. Set OPENOPTIMIZE_LINK_KEY (or DJANGO_SECRET_KEY) to the key it was made with."
+                f"Webhook {hook.id} holds a secret that cannot be read: it was sealed with a different link "
+                "key, or is not its own. Set OPENOPTIMIZE_LINK_KEY (or DJANGO_SECRET_KEY) to the key it "
+                "was made with."
             )
         hook.secret = secret
         changed.append(hook)
@@ -45,7 +46,6 @@ def unseal_secrets(apps, schema_editor):
 class Migration(migrations.Migration):
     dependencies = [
         ("publicapi", "0003_delivery_claimed_by"),
-        ("briefs", "0011_share_link_token_sealed"),
     ]
 
     operations = [

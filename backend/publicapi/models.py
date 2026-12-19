@@ -25,6 +25,20 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def seal_secret(hook_id, secret: str) -> str:
+    """Seal a secret for one webhook. The row's id goes inside, so a sealed copy moved to another
+    row (a bad repair or import, or a share link's sealed token) is not read as that row's secret."""
+    return linktokens.seal(f"{hook_id}:{secret}")
+
+
+def read_secret(hook_id, sealed: str) -> str | None:
+    opened = linktokens.unseal(sealed)
+    if opened is None:
+        return None
+    owner, _, secret = opened.partition(":")
+    return secret if owner == str(hook_id) else None
+
+
 class ApiToken(WorkspaceOwned):
     """A key for scripts and agents. Only its hash is kept, so a copy of the database opens nothing."""
 
@@ -80,12 +94,13 @@ class Webhook(WorkspaceOwned):
     # Reading it unseals: do that only where a delivery is signed (`webhooks._claim`).
     @property
     def secret(self) -> str | None:
-        """The signing secret, or None when it was sealed with a link key this server no longer has."""
-        return linktokens.unseal(self.secret_sealed)
+        """The signing secret, or None when it can't be read: it was sealed with a link key this
+        server no longer has, or it was sealed for another row."""
+        return read_secret(self.id, self.secret_sealed)
 
     @secret.setter
     def secret(self, value: str) -> None:
-        self.secret_sealed = linktokens.seal(value)
+        self.secret_sealed = seal_secret(self.id, value)
 
 
 class WebhookDelivery(WorkspaceOwned):

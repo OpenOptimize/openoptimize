@@ -171,9 +171,84 @@ def test_the_secret_is_only_unsealed_to_sign_a_delivery(two, sent, monkeypatch):
     real = linktokens.unseal
     monkeypatch.setattr(linktokens, "unseal", lambda *a, **k: opened.append(1) or real(*a, **k))
 
-    send_client = two["a"]
-    webhooks.queue_event(send_client["workspace"], "brief.ready", send_client["brief"])
+    mine = two["a"]
+    webhooks.queue_event(mine["workspace"], "brief.ready", mine["brief"])
     assert opened == []
     call_command("runworker", "--once")
 
     assert opened == [1]
+
+
+def test_a_sealed_secret_moved_to_another_webhook_is_not_read(two):  # noqa: F811
+    workspace = two["a"]["workspace"]
+    mine = Webhook.objects.create(workspace=workspace, url=URL, events=["brief.ready"], secret="whsec_mine")
+    theirs = Webhook.objects.create(
+        workspace=two["b"]["workspace"],
+        url="https://b.example.com/hook",
+        events=["brief.ready"],
+        secret="whsec_theirs",
+    )
+
+    Webhook.objects.filter(id=mine.id).update(secret_sealed=theirs.secret_sealed)
+
+    assert Webhook.objects.get(id=mine.id).secret is None
+    assert Webhook.objects.get(id=theirs.id).secret == "whsec_theirs"
+
+
+def test_a_share_links_sealed_token_is_not_read_as_a_webhook_secret(two):  # noqa: F811
+    hook = Webhook.objects.create(
+        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="s"
+    )
+    Webhook.objects.filter(id=hook.id).update(secret_sealed=linktokens.seal("a-share-link-token"))
+
+    assert Webhook.objects.get(id=hook.id).secret is None
+
+
+def test_a_swapped_secret_fails_the_delivery_instead_of_signing_with_it(two, sent):  # noqa: F811
+    mine = Webhook.objects.create(
+        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_mine"
+    )
+    other = Webhook.objects.create(
+        workspace=two["b"]["workspace"],
+        url="https://b.example.com/hook",
+        events=["brief.ready"],
+        secret="whsec_b",
+    )
+    Webhook.objects.filter(id=mine.id).update(secret_sealed=other.secret_sealed)
+    (delivery,) = webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
+
+    call_command("runworker", "--once")
+
+    assert sent == []
+    delivery.refresh_from_db()
+    assert delivery.status == WebhookDelivery.Status.FAILED
+
+
+def test_losing_the_key_is_logged_without_the_secret(two, sent, caplog):  # noqa: F811
+    hook = Webhook.objects.create(
+        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_log"
+    )
+    webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
+
+    with (
+        override_settings(LINK_KEY="a different key"),
+        caplog.at_level("WARNING", logger="publicapi.webhooks"),
+    ):
+        call_command("runworker", "--once")
+
+    assert any(str(hook.id) in r.getMessage() and "can't be read" in r.getMessage() for r in caplog.records)
+    assert "whsec_log" not in caplog.text
+
+
+def test_the_api_never_unseals_a_secret(owner, monkeypatch):
+    made = send(owner, "post", "/api/automation/webhooks", {"url": URL, "events": ["brief.ready"]}).json()
+    hook_id = made["webhook"]["id"]
+    opened = []
+    real = linktokens.unseal
+    monkeypatch.setattr(linktokens, "unseal", lambda *a, **k: opened.append(1) or real(*a, **k))
+
+    assert owner.get("/api/automation/").status_code == 200
+    assert owner.get(f"/api/automation/webhooks/{hook_id}/deliveries").status_code == 200
+    assert send(owner, "post", f"/api/automation/webhooks/{hook_id}/test", {}).status_code == 202
+
+    assert opened == []

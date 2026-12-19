@@ -75,8 +75,9 @@ def _database(url: str) -> dict:
 
 
 SECRET_KEY = _secret_key()
-# Seals share link tokens in the database (docs/decisions/0042). Changing it keeps links
-# working but stops them being copied again.
+# Seals share link tokens and webhook secrets in the database (docs/decisions/0042, 0043).
+# Changing it keeps links opening but stops them being copied again, and stops every webhook
+# sealed with the old key from sending until it is made again.
 LINK_KEY = os.environ.get("OPENOPTIMIZE_LINK_KEY") or SECRET_KEY
 DEBUG = _flag("DJANGO_DEBUG")
 ALLOWED_HOSTS = _list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")

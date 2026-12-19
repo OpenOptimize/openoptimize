@@ -55,7 +55,7 @@ must stay copyable.
   copying links included. For when a copy may have got out,
   `manage.py end_sessions` ends every session and `manage.py end_links` ends
   every share link in every workspace. A copy also holds the briefs, drafts and
-  webhook signing secrets. An owner's session that was used can also have made
+  webhook signing secrets (sealed since [0043](0043-webhook-secrets-sealed-at-rest.md)). An owner's session that was used can also have made
   access tokens and invites that outlast it, so the install guide lists those to
   check.
 - Changing the link key does not end links. If the key got out with a copy of

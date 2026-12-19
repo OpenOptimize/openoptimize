@@ -56,7 +56,7 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 ### Running it
 
 - Webhook signing secrets are no longer stored readable. They are encrypted
-  with the link key, so a leaked database or backup can't sign deliveries.
+  with the link key, so whoever holds a leaked database or backup can't sign deliveries.
   Existing webhooks are converted when you update and keep signing as before.
   Secrets are still shown once, when the webhook is made. If the link key is
   lost or changed, webhooks sealed with the old key can't send: their
