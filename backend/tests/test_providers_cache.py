@@ -389,6 +389,38 @@ def test_a_lock_whose_reply_was_lost_is_still_its_holders(shared, monkeypatch):
     assert _objects(shared) == []
 
 
+def test_a_lock_write_that_failed_after_landing_is_still_its_holders(shared, monkeypatch):
+    lock = s3cache.store().lock("w.lock")
+    real_write = lock.store._write
+
+    def write(name, body, **conditions):
+        real_write(name, body, **conditions)
+        raise cache.CacheUnavailable("The shared cache refused a request (RequestTimeout)")
+
+    monkeypatch.setattr(lock.store, "_write", write)
+    assert lock.try_acquire()
+    monkeypatch.setattr(lock.store, "_write", real_write)
+    lock.release()
+    assert _objects(shared) == []
+
+
+def test_a_renewed_lock_cannot_be_replaced_with_its_old_tag(shared, monkeypatch):
+    monkeypatch.setattr(s3cache, "LOCK_RENEW_EVERY", 0.05)
+    store = s3cache.store()
+    holder = store.lock("v.lock")
+    assert holder.try_acquire()
+    before = holder.etag
+    deadline = time.monotonic() + 5
+    while holder.etag == before and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert holder.etag != before
+    # A waiter that read the lock before the renewal cannot take it with that read.
+    with pytest.raises(s3cache._Held):
+        store._write("v.lock", b"someone-else.0", IfMatch=before)
+    assert holder.still_held()
+    holder.release()
+
+
 def test_a_lock_in_use_is_renewed_and_never_taken_over(shared, monkeypatch):
     monkeypatch.setattr(s3cache, "LOCK_RENEW_EVERY", 0.05)
     # Storage times are to the second, so this is the shortest age that is reliable.

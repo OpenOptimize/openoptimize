@@ -68,7 +68,10 @@ same search once per server.
   is a failure, not an empty cache.
 - **A provider only runs for the kind of entry it fills.** The caller's miss
   names the kind of entry (a search, an answer, a page) and, for pages, the
-  address. A miss for one never lets a different call through.
+  address. A miss for one kind never lets a different kind of call through.
+  A search or answer provider cannot rebuild its caller's cache key from the
+  request, so for those the check is the kind only: it catches a call made
+  with no cache check at all, not one made under the wrong keyword's.
 - **The client library is boto3** (Apache-2.0), with moto (Apache-2.0) as an
   in-process stand-in for the tests. No test uses a real account.
 - **Credentials are never logged.** They are read from the environment, kept
@@ -91,9 +94,13 @@ same search once per server.
 - Storage requests time out after a few seconds and are tried twice, so a
   stalled bucket fails like a full disk instead of holding a build. In a page
   import, cache reads run off the request's event loop so its deadline still
-  holds. Lock and payment writes there still run on it: each is one short
-  request, and one abandoned part-way could leave a lock or payment record
-  wrong. With a stalled bucket, an import can take a few seconds longer than
-  its deadline before it fails. It never pays twice.
+  holds. Lock and payment writes, and the reads made while a lock is held,
+  still run on it: each is one short request, and one abandoned part-way could
+  leave a lock or payment record wrong. With a stalled bucket, an import can
+  take some seconds longer than its deadline before it fails. It never pays
+  twice for that.
+- As on disk, the record that a page was paid for is written once the
+  page-fetch service has accepted the request. If that write fails, the next
+  attempt can pay again. This is unchanged by this decision.
 - Cost per brief and budgets can now be built on the replies' costs; that is a
   later change.

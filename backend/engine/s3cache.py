@@ -281,28 +281,38 @@ class RemoteLock:
         self._last_try = now
         token = uuid4().hex.encode("ascii")
         try:
-            etag = self.store._write(self.name, token, IfNoneMatch="*")["ETag"]
+            etag = self.store._write(self.name, _body(token, 0), IfNoneMatch="*")["ETag"]
         except _Held:
             etag = self._take_over(token)
+        except CacheUnavailable:
+            # The write may have landed with its reply lost: then the lock is this
+            # holder's and must be renewed and given back, not left to lapse.
+            etag = self._if_mine(token)
+            if etag is None:
+                raise
         if etag is None:
             return False
         self._held(token, etag)
         return True
 
+    def _if_mine(self, token: bytes) -> str | None:
+        """The lock's tag when its object holds this token: a write whose reply was
+        lost, or whose retry the storage refused because the first try had landed."""
+        found = self.store._get(self.name)
+        return found["ETag"] if found is not None and _token(found["Body"]) == token else None
+
     def _take_over(self, token: bytes) -> str | None:
         found = self.store._get(self.name)
         if found is None:
             return None
-        if found["Body"] == token:
-            # This attempt's own write landed but its reply was lost, and the
-            # library's retry was refused: the lock is already this holder's.
+        if _token(found["Body"]) == token:
             return found["ETag"]
         if _held_for(found) < LOCK_ABANDONED_AFTER:
             return None
         try:
-            return self.store._write(self.name, token, IfMatch=found["ETag"])["ETag"]
-        except _Held:
-            return None
+            return self.store._write(self.name, _body(token, 0), IfMatch=found["ETag"])["ETag"]
+        except (_Held, CacheUnavailable):
+            return self._if_mine(token)
 
     def _held(self, token: bytes, etag: str) -> None:
         self._token, self.etag = token, etag
@@ -311,16 +321,29 @@ class RemoteLock:
         self._renewer.start()
 
     def _renew(self) -> None:
+        count = 0
         while not self._stop.wait(LOCK_RENEW_EVERY):
             with self._guard:
-                if self.etag is None or self._stop.is_set():
-                    return
-                try:
-                    self.etag = self.store._write(self.name, self._token, IfMatch=self.etag)["ETag"]
-                except _Held:
-                    return  # taken over: `still_held` now says so
-                except CacheUnavailable as e:
-                    log.warning("Could not renew a shared cache lock: %s", e)
+                etag = self.etag
+            if etag is None:
+                return
+            count += 1
+            # New content each time, so the tag changes: a waiter that read the
+            # lock before this renewal cannot then replace it with the old tag.
+            try:
+                renewed = self.store._write(self.name, _body(self._token, count), IfMatch=etag)["ETag"]
+            except _Held:
+                return  # taken over: `still_held` now says so
+            except CacheUnavailable as e:
+                log.warning("Could not renew a shared cache lock: %s", e)
+                continue
+            with self._guard:
+                if self.etag == etag:
+                    self.etag = renewed
+                    continue
+            # Given back while this renewal was being written: give back what it wrote.
+            self._delete(renewed)
+            return
 
     def still_held(self) -> bool:
         """Whether the lock object is still the one this holder wrote."""
@@ -331,23 +354,35 @@ class RemoteLock:
         except CacheUnavailable:
             return False
         # The token, not the tag: a renewal changes the tag but not the holder.
-        return found is not None and found["Body"] == self._token
+        return found is not None and _token(found["Body"]) == self._token
 
     def release(self) -> None:
         self._stop.set()
-        with self._guard:
-            etag, self.etag = self.etag, None
+        # Not waited for under a lock: a renewal stalled on the storage must not
+        # keep the holder from carrying on. One still running gives back its own write.
         if self._renewer is not None:
             self._renewer.join(timeout=30)
             self._renewer = None
-        if etag is None:
-            return
+        with self._guard:
+            etag, self.etag = self.etag, None
+        if etag is not None:
+            self._delete(etag)
+
+    def _delete(self, etag: str) -> None:
         try:
             # Only this holder's object: one taken over in the meantime is left alone.
             self.store._delete(self.name, IfMatch=etag)
         except CacheUnavailable as e:
             # Not raised over whatever the holder was doing: the lock lapses on its own.
             log.warning("Could not give back a shared cache lock: %s", e)
+
+
+def _body(token: bytes, count: int) -> bytes:
+    return token + b"." + str(count).encode("ascii")
+
+
+def _token(body: bytes) -> bytes:
+    return body.split(b".", 1)[0]
 
 
 def _held_for(head: dict) -> float:
