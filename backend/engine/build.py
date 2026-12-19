@@ -308,6 +308,9 @@ def _search_all(
         if stopped.is_set():
             raise _Failed
         still_wanted()
+        # The check above can wait on the database while another search fails.
+        if stopped.is_set():
+            raise _Failed
 
     first_failure: list[tuple[int, BaseException]] = []
     noting = threading.Lock()

@@ -210,7 +210,7 @@ def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
         text = cache.path_for(kind, key).read_text("utf-8")
     except FileNotFoundError:
         return None
-    except OSError as e:
+    except (OSError, UnicodeError) as e:
         raise _Unreadable from e
     try:
         entry = json.loads(text)
@@ -493,8 +493,9 @@ def _overview_text(item: dict) -> tuple[str, list[dict]]:
             parts.append(text.strip())
         _citations(element.get("references"), cited)
     # Google's own whole-answer text can carry the adverts too.
-    adverts = any("paid" in str(e.get("type") or "") for e in item.get("items") or [])
-    text = ("" if adverts else item.get("markdown")) or "\n\n".join(parts)
+    # The answer's own parts first: they are what is read above, with adverts
+    # left out. Google's whole-answer text is used only when they hold none.
+    text = "\n\n".join(parts) or item.get("markdown") or ""
     return text.strip(), list(cited.values())
 
 
@@ -792,6 +793,19 @@ def _bound(before: list[str]) -> str:
     return ""
 
 
+def _joined(found: list[str], i: int) -> str:
+    """ "~" when the amount at i starts a range with the next one, "|" when
+    they are alternatives, "" when neither."""
+    if i + 2 >= len(found) or _number(found[i + 2]) is None:
+        return ""
+    word = found[i + 1]
+    if word == "to" or (word == "and" and i > 0 and found[i - 1] in {"between", "from"}):
+        return "~" + (_number(found[i + 2]) or "")
+    if word == "or":
+        return "|" + (_number(found[i + 2]) or "")
+    return ""
+
+
 def _quantity_marks(found: list[str]) -> set[str]:
     """Each quantity with what it counts ("#2:week"), and the words that follow
     ("@2:week=deck"): "2 weeks" is not "2 months", and "5 litres for the deck"
@@ -822,6 +836,11 @@ def _quantity_marks(found: list[str]) -> set[str]:
                 rest.append(w)
         unit = _stem(rest[0]) if rest else ""
         marks.add(f"#{n}:{unit}")
+        # How it joins the next amount: "between 2 and 4" allows 3, "2 or 4"
+        # does not.
+        joined = _joined(found, i)
+        if joined:
+            marks.add(f"#{n}{joined}")
         after = [_stem(w) for w in rest[1:] if w not in STOP_WORDS][:3]
         if after or before:
             marks.add(f"@{n}:{unit}=" + ",".join(sorted(set(after + before))))

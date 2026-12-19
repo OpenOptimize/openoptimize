@@ -1223,16 +1223,17 @@ def test_a_failed_brief_check_while_scheduling_stops_the_answers_at_once(keys, m
     assert stopped.is_set()
 
 
+@pytest.mark.parametrize("code", [40506, 40507])
 @pytest.mark.parametrize("where", ["envelope", "task"])
-def test_an_unsupported_parameter_is_remembered_for_a_day(keys, monkeypatch, where):
+def test_an_unsupported_parameter_is_remembered_for_a_day(keys, monkeypatch, where, code):
     calls = []
 
     def post(url, json=None, auth=None, timeout=None):
         calls.append(url)
         if where == "envelope":
-            data = {"status_code": 40507, "cost": 0}
+            data = {"status_code": code, "cost": 0}
         else:
-            data = {"status_code": 20000, "cost": 0, "tasks": [{"status_code": 40507, "cost": 0}]}
+            data = {"status_code": 20000, "cost": 0, "tasks": [{"status_code": code, "cost": 0}]}
         return httpx.Response(200, json=data, request=httpx.Request("POST", url))
 
     monkeypatch.setattr(httpx, "post", post)
@@ -1753,3 +1754,103 @@ def test_a_keyword_with_a_plus_is_searched_again_rather_than_read_from_before_th
     cache.put("serp", "c++ jobs|AU|en|desktop|20", _fixture("organic_with_ai_overview.json"))
     serp.search("c++ jobs", "AU", depth=20)
     assert sent == ["c%2B%2B jobs"]
+
+
+def test_a_cached_answer_with_bad_bytes_is_listed_and_the_brief_keeps_the_rest(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    first = answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    path = sorted((cache.cache_dir() / "ai-answer").glob("*.json"))[0]
+    path.write_bytes(b'{"key": "\xff\xfe"}')
+    again = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked
+    assert [f["error"] for f in again.failed] == [answers.UNREADABLE_CACHE]
+    assert len(again.samples) == len(first.samples) - 1
+
+
+def test_a_link_conversion_is_not_bought_when_the_cache_cannot_note_it(keys, monkeypatch):
+    converter = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        if url == serp.CONVERTER:
+            converter.append(url)
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [_wrapped_search()]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    real_put = cache.put
+
+    def put(kind, key, value, **kwargs):
+        if kind == serp.CUT_OFF and key.startswith(serp.LINKS):
+            raise OSError("disk full")
+        return real_put(kind, key, value, **kwargs)
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(cache, "put", put)
+    found = serp.search(KEYWORD, "AU", depth=20)
+    assert converter == [] and any(r.unresolved for r in found.results)
+
+
+def test_a_search_held_in_the_brief_check_does_not_pay_once_another_fails(keys, monkeypatch):
+    paid = []
+    failed = threading.Event()
+
+    def still_wanted():
+        if threading.current_thread().name.startswith("ThreadPoolExecutor") and not failed.is_set():
+            failed.wait(1)  # held here while the other search fails
+
+    def search(keyword, country, language, device, depth=10, before_paying=lambda: None, **_):
+        if keyword == "rye starter":
+            raise serp.SerpError("refused")
+        before_paying()
+        paid.append(keyword)
+        return serp.Serp(keyword, country, language, device, [], [], [], True)
+
+    real = build_mod._search_all
+
+    def watched(*args, **kwargs):
+        failure = kwargs["on_failure"] if "on_failure" in kwargs else args[5]
+
+        def on_failure():
+            failure()
+            failed.set()
+
+        return real(*args[:4], still_wanted=args[4], on_failure=on_failure)
+
+    monkeypatch.setattr(build_mod, "_search_all", watched)
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO())
+    with pytest.raises(build_mod.BuildError):
+        build_mod.build(KEYWORD, also=["rye starter"], still_wanted=still_wanted)
+    assert paid == []
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Apply between 2 and 4 coats of primer to the deck.", "Apply 2 or 4 coats of primer to the deck."),
+        ("Apply 2 to 4 coats of primer to the deck.", "Apply 2 or 4 coats of primer to the deck."),
+    ],
+)
+def test_a_range_is_not_a_choice_of_two(a, b):
+    assert answers.facts([_sample("x-1", a), _sample("y-1", b)], "outdoor jobs") == []
+
+
+def test_the_same_range_in_other_words_is_one_fact():
+    samples = [
+        _sample("x-1", "Apply between 2 and 4 coats of primer to the deck."),
+        _sample("y-1", "Apply 2 to 4 coats of primer to the deck."),
+    ]
+    assert len(answers.facts(samples, "outdoor jobs")) == 1
+
+
+def test_googles_answer_parts_come_before_its_whole_answer_text():
+    item = {
+        "type": "ai_overview",
+        "markdown": "An older summary that says something else entirely.",
+        "items": [
+            {"type": "ai_overview_element", "text": "Clear the downpipes before the first heavy rain."}
+        ],
+    }
+    sample = answers.sample_from_task("ai_mode", {"cost": 0.004, "result": [{"items": [item]}]})
+    assert "downpipes" in sample["text"] and "older summary" not in sample["text"]

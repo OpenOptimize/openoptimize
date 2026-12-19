@@ -182,7 +182,15 @@ def _resolve_links(
         known = {}
     if known is None:
         before_paying()
-        converted, maybe_charged = _convert([r.url for r in wrapped])
+        # Noted before paying, as a search is, and removed once the links are
+        # saved or the converter plainly was not charged. If the note cannot
+        # be saved, the links stay wrapped this time and nothing is bought.
+        try:
+            cache.put(CUT_OFF, LINKS + key, {"error": "pending"}, max_age=CUT_OFF_KEPT_FOR)
+        except OSError:
+            converted, maybe_charged = None, True
+        else:
+            converted, maybe_charged = _convert([r.url for r in wrapped])
         # A refusal is not cached: the links are tried again next time.
         known = converted or {}
         saved = False
@@ -191,11 +199,10 @@ def _resolve_links(
                 cache.put(LINKS, key, known)
                 saved = True
             except OSError:
-                maybe_charged = True  # it was paid for
-        if maybe_charged and not saved:
-            # Charged, or may have been, but not saved: not bought again at once.
+                pass  # paid for but not saved: the note stays
+        if saved or (converted is None and not maybe_charged):
             with contextlib.suppress(OSError):
-                cache.put(CUT_OFF, LINKS + key, {"error": "not saved"}, max_age=CUT_OFF_KEPT_FOR)
+                cache.remove(CUT_OFF, LINKS + key)
     for r in wrapped:
         target = known.get(r.url)
         if target:
