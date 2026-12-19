@@ -21,9 +21,8 @@ const WIDE = '。！？'
 const CLOSERS = '"\'”’“‘)]»›«‹」』'
 /** French sets a space before its closing guillemet: « Tu viens ? » */
 const SPACED_CLOSERS = '»›'
+/** A letter or digit: the next word starts at the first one, past any quote, bracket, dash or space. */
 const WORDLIKE = /^[\p{L}\p{N}]$/u
-/** Opening quotes and brackets are passed over to find the letter a sentence starts with. */
-const OPENERS = '"\'“‘„‚([«‹「『'
 /** Space within a line: the kinds a browser and the page extractor may each leave, no-break ones included. */
 const SPACE = /^[^\S\n\r\u2028\u2029]$/u
 /**
@@ -69,8 +68,9 @@ export function sentencesOf(text: string): string[] {
       else {
         let t = j
         while (t < chars.length && SPACE.test(chars[t]!)) t++
-        // A German » opens a quote and runs straight into its first word: »Komm.
-        if (t > j && t < chars.length && SPACED_CLOSERS.includes(chars[t]!) && !WORDLIKE.test(chars[t + 1] ?? '')) j = t + 1
+        // A spaced » closes only when a space or the end follows it; a German » opens a quote: ». »Komm«, ». »‚Nein‘«.
+        const after = chars[t + 1]
+        if (t > j && t < chars.length && SPACED_CLOSERS.includes(chars[t]!) && (after === undefined || SPACE.test(after))) j = t + 1
         else break
       }
     }
@@ -78,7 +78,7 @@ export function sentencesOf(text: string): string[] {
     while (k < chars.length && SPACE.test(chars[k]!)) k++
     const spaced = k > j
     let first = k
-    while (first < chars.length && (OPENERS.includes(chars[first]!) || SPACE.test(chars[first]!))) first++
+    while (first < chars.length && !WORDLIKE.test(chars[first]!) && !ENDS.includes(chars[first]!) && chars[first] !== '\n') first++
     const atEnd = k >= chars.length
     // A full-width stop ends a sentence whatever follows; the others need a space and no lower-case word after.
     if (atEnd || wide || (spaced && !(first < chars.length && isLower(chars[first]!)))) {

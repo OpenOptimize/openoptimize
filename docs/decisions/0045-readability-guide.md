@@ -22,7 +22,7 @@ as a sentence, and what counts as a long one.
 - **A sentence ends** at a line break (Unicode line and paragraph separators included), or at a run of `.`, `!`, `?` or `…`
   (with any closing quote or bracket kept with it, German „…“ and »…«, French « … » with its inner spaces, and corner brackets 「…」 included) followed by a space,
   unless the next word starts with a lower-case letter, looking past any
-  opening quote or bracket. So `3.5`, `example.com`, `e.g. the` and
+  quote, bracket, dash or space to its first letter. So `3.5`, `example.com`, `e.g. the` and
   `e.g. “rye flour”` do not split a sentence. Any space within a line counts,
   no-break ones included, since a browser and the extractor may each leave a
   different kind. A full-width stop (`。！？`) ends one whatever follows it. The end of a block ends the last

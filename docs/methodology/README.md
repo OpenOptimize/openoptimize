@@ -587,7 +587,7 @@ differently in the editor and on a ranking page.
 
 - A sentence ends at a line break, or at `.`, `!`, `?` or `…` (closing quotes
   and brackets kept with it) followed by a space and a word that does not
-  start in lower case, past any opening quote. So `3.5`, `example.com` and
+  start in lower case, past any quote, bracket or dash. So `3.5`, `example.com` and
   `e.g. the` stay in one sentence. A full-width stop (`。！？`) ends one
   whatever follows it.
 - Words are counted as the word count counts them, leaving out sentence
