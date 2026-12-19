@@ -23,8 +23,10 @@ for (const size of DESKTOPS) {
         await expectNoPageOverflow(page)
         // At desktop widths the whole table fits; sideways scrolling is for narrow windows.
         expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
-        // The menu shows its labels, not the icon rail.
-        await expect(page.getByRole('link', { name: 'Briefs', exact: true }).first()).toBeVisible()
+        // The menu shows its labels, not the icon rail: a labelled link is far wider than an icon.
+        const menuLink = page.getByRole('navigation', { name: 'Content' }).getByRole('link', { name: 'Briefs', exact: true })
+        expect((await box(menuLink)).width).toBeGreaterThanOrEqual(150)
+        await expect(menuLink.getByText('Briefs', { exact: true })).toBeVisible()
       })
     }
 

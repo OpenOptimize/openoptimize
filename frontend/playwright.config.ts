@@ -9,7 +9,8 @@ export default defineConfig({
   testMatch: '**/*.pw.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  // No retries: a test that passes only sometimes should fail, not pass on a second go.
+  retries: 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://127.0.0.1:${port}`,
@@ -20,6 +21,9 @@ export default defineConfig({
   webServer: {
     // No API behind it: every /api request is answered in the browser by the test.
     command: `npx vite --port ${port} --strictPort --host 127.0.0.1`,
+    // Point Vite's /api pass-through at a closed port, so even a request the tests miss cannot
+    // reach a Django server running on this machine.
+    env: { OPENOPTIMIZE_API: 'http://127.0.0.1:9' },
     url: `http://127.0.0.1:${port}`,
     // Never reuse: a server already on this port may be another checkout, with other code.
     reuseExistingServer: false,

@@ -1,7 +1,7 @@
 // A stand-in for the Django API, answered inside the browser so the tests need no server,
 // no database and no search keys. Every request the app makes must be answered here: one that
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
-import type { Page, Route } from '@playwright/test'
+import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { BriefFull, BriefPage, BriefRow, People, Session, ShareLink, WorkspaceSettings } from '../src/lib/types.ts'
 
@@ -123,8 +123,20 @@ export class MockApi {
   /** Link ids ended through the API, in order. */
   ended: string[] = []
 
-  async install(page: Page) {
-    await page.route('**/api/**', (route) => this.answer(route))
+  /**
+   * Answers for every page in the browser context, popups included. Anything that would leave the
+   * test's own Vite server (fonts, images, other sites) is refused and recorded, so it fails the test.
+   */
+  async install(context: BrowserContext, origin: string) {
+    await context.route('**/*', (route) => {
+      const url = new URL(route.request().url())
+      if (url.origin !== origin) {
+        this.unhandled.push(`${route.request().method()} ${url.origin}${url.pathname} (outside the test server)`)
+        return route.abort('blockedbyclient')
+      }
+      if (url.pathname.startsWith('/api/')) return this.answer(route)
+      return route.continue()
+    })
   }
 
   private async answer(route: Route) {

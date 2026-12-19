@@ -13,9 +13,9 @@ export const DESKTOPS = [
 /** Each test gets its own stand-in API, and fails if the app asked it for anything it does not answer. */
 // Automatic, so no test can reach past it to a real server by forgetting to ask for it.
 export const test = base.extend<{ api: MockApi }>({
-  api: [async ({ page }, use) => {
+  api: [async ({ page, baseURL }, use) => {
     const api = new MockApi()
-    await api.install(page)
+    await api.install(page.context(), new URL(baseURL!).origin)
     await use(api)
     expect(api.unhandled, 'requests the test API does not answer').toEqual([])
   }, { auto: true }],
@@ -75,4 +75,31 @@ export async function wheelUntilVisible(page: Page, over: Locator, target: Locat
     await page.waitForTimeout(50)
   }
   expect(await reachable(page, target), 'scrolling with the wheel brings it on screen, unclipped').toBe(true)
+}
+
+/**
+ * Scrolls with the wheel over `over` from the top to the bottom, noting every element of `items`
+ * that was on screen and pressable at some point. Returns how many of them that was.
+ */
+export async function reachableWhileScrolling(page: Page, over: Locator, items: Locator, step = 150, tries = 80) {
+  const area = await box(over)
+  // Near the right edge, in the padding, so the pointer does not rest on an item and raise its tooltip.
+  await page.mouse.move(area.x + area.width - 6, area.y + area.height / 2)
+  // A step shorter than the visible area, so no row is scrolled past unseen.
+  step = Math.min(step, Math.floor(area.height / 3))
+  const seen = new Set<number>()
+  const size = page.viewportSize()!
+  for (let i = 0; i < tries; i++) {
+    const now = await items.evaluateAll((els, view) => els.flatMap((el, at) => {
+      const r = el.getBoundingClientRect()
+      if (r.top < 0 || r.left < 0 || r.bottom > view.height || r.right > view.width) return []
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return hit && (hit === el || el.contains(hit)) ? [at] : []
+    }), size)
+    now.forEach((at) => seen.add(at))
+    if (seen.size === (await items.count())) break
+    await page.mouse.wheel(0, step)
+    await page.waitForTimeout(50)
+  }
+  return seen.size
 }

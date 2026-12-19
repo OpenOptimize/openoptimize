@@ -1,5 +1,6 @@
+import type { Page } from '@playwright/test'
 import { BRIEF_ID } from './mock-api.ts'
-import { box, DESKTOPS, expect, PHONES, reachable, TABLET, test, wheelUntilVisible, within } from './fixtures.ts'
+import { box, DESKTOPS, expect, PHONES, reachable, reachableWhileScrolling, TABLET, test, wheelUntilVisible, within } from './fixtures.ts'
 
 const DRAWER_SIZES = [...PHONES.map((width) => ({ width, height: 640 })), { width: TABLET, height: 800 }]
 
@@ -20,6 +21,8 @@ for (const size of DRAWER_SIZES) {
     const last = terms.last()
     expect(await reachable(page, last)).toBe(false)
 
+    // Every term, not only the last, comes on screen unclipped at some point while scrolling down.
+    expect(await reachableWhileScrolling(page, drawer.locator('.brief-panel'), terms)).toBe(80)
     await wheelUntilVisible(page, drawer.locator('.brief-panel'), last)
     expect(within(await box(last), await box(drawer))).toBe(true)
 
@@ -29,42 +32,65 @@ for (const size of DRAWER_SIZES) {
   })
 }
 
-const CASES = [
-  { writer: 'closed', known: null },
-  // A long, open writer's brief squeezes the term list to nothing on desktop: issue #218.
-  { writer: 'open', known: 'https://github.com/OpenOptimize/openoptimize/issues/218' },
-] as const
+/** Starts the page with the writer's brief card open or collapsed, as if chosen on an earlier visit. */
+async function writerBrief(page: Page, state: 'open' | 'closed') {
+  await page.addInitScript((value) => localStorage.setItem('openoptimize.writer-brief', value), state)
+}
 
 for (const size of DESKTOPS) {
-  for (const { writer, known } of CASES) {
-    test(`on desktop at ${size.width} × ${size.height}, with a long writer's brief ${writer}, the score and filter bar stay put while terms scroll`, async ({ page }) => {
-      test.fail(known !== null, `Known bug: ${known}`)
-      await page.addInitScript((state) => localStorage.setItem('openoptimize.writer-brief', state), writer)
-      await page.setViewportSize(size)
-      await page.goto(`/briefs/${BRIEF_ID}`)
+  test(`on desktop at ${size.width} × ${size.height} the score and filter bar stay put while every term scrolls into view`, async ({ page }) => {
+    await writerBrief(page, 'closed')
+    await page.setViewportSize(size)
+    await page.goto(`/briefs/${BRIEF_ID}`)
 
-      const panel = page.getByRole('complementary', { name: 'Brief' })
-      const score = panel.getByLabel(/^Score \d+ of 100$/)
-      const filter = panel.getByRole('button', { name: 'All terms' })
-      const list = panel.locator('.brief-terms')
-      await expect(score).toBeVisible()
-      await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', String(writer === 'open'))
+    const panel = page.getByRole('complementary', { name: 'Brief' })
+    const score = panel.getByLabel(/^Score \d+ of 100$/)
+    const filter = panel.getByRole('button', { name: 'All terms' })
+    const list = panel.locator('.brief-terms')
+    await expect(score).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', 'false')
 
-      const scoreBefore = await box(score)
-      const filterBefore = await box(filter)
-      expect(await reachable(page, score)).toBe(true)
-      expect(await reachable(page, filter)).toBe(true)
+    const scoreBefore = await box(score)
+    const filterBefore = await box(filter)
+    expect(await reachable(page, score)).toBe(true)
+    expect(await reachable(page, filter)).toBe(true)
 
-      const last = list.locator('.tag').last()
-      expect(await reachable(page, last)).toBe(false)
-      await wheelUntilVisible(page, list, last)
+    const terms = list.locator('.tag')
+    expect(await reachable(page, terms.last())).toBe(false)
+    expect(await reachableWhileScrolling(page, list, terms)).toBe(80)
+    await wheelUntilVisible(page, list, terms.last())
 
-      // Only the term list moved.
-      expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
-      expect(await box(score)).toEqual(scoreBefore)
-      expect(await box(filter)).toEqual(filterBefore)
-      expect(await reachable(page, score)).toBe(true)
-      expect(await reachable(page, filter)).toBe(true)
-    })
-  }
+    // Only the term list moved.
+    expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    expect(await box(score)).toEqual(scoreBefore)
+    expect(await box(filter)).toEqual(filterBefore)
+    expect(await reachable(page, score)).toBe(true)
+    expect(await reachable(page, filter)).toBe(true)
+  })
+
+  // Everything about the open writer's brief that works today, checked apart from the known bug
+  // below, so an unrelated break here cannot hide behind that test's expected failure.
+  test(`on desktop at ${size.width} × ${size.height} a long writer's brief opens beside the score`, async ({ page }) => {
+    await writerBrief(page, 'open')
+    await page.setViewportSize(size)
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    const panel = page.getByRole('complementary', { name: 'Brief' })
+    const score = panel.getByLabel(/^Score \d+ of 100$/)
+    await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', 'true')
+    await expect(score).toBeVisible()
+    expect(await reachable(page, score)).toBe(true)
+    expect(await reachable(page, panel.getByText('Writer note 1:'))).toBe(true)
+    await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
+  })
+
+  test(`on desktop at ${size.width} × ${size.height} with a long writer's brief open, the filter bar and terms can be reached`, async ({ page }) => {
+    test.fail(true, 'Known bug: https://github.com/OpenOptimize/openoptimize/issues/218')
+    await writerBrief(page, 'open')
+    await page.setViewportSize(size)
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    const panel = page.getByRole('complementary', { name: 'Brief' })
+    await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
+    expect(await reachable(page, panel.getByRole('button', { name: 'All terms' }))).toBe(true)
+    expect(await reachableWhileScrolling(page, panel.locator('.brief-panel'), panel.locator('.brief-terms .tag'))).toBe(80)
+  })
 }
