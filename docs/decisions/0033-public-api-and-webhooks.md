@@ -118,7 +118,12 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   active account with access to the workspace, and refuses (401, or a failed
   delivery that sends nothing) when not. A token or webhook whose creator is
   gone is refused too. Import jobs ask the same function. Per-workspace access
-  lists replace the test inside that one function.
+  lists replace the test inside that one function. A refusal is a suspension,
+  not a revocation: the token or webhook stays listed as on, a webhook's
+  later events fail with "no longer has access" until an owner turns it off,
+  and both work again if the person's access returns. A send already under
+  way stops before its next address is tried. Rows with no creator (only
+  possible from a shell) are refused the same way.
 - `/api/v1` is a promise. Removing or renaming a field in it needs `/api/v2`.
 - Webhook receivers must check the signature and timestamp. They deduplicate
   on the signed body's `id` and reject a conflicting

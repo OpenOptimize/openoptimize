@@ -282,6 +282,8 @@ def deliver(job: Job) -> None:
     def still_active() -> bool:
         return (
             Webhook.objects.in_workspace(delivery.workspace).filter(id=hook.id, revoked__isnull=True).exists()
+            # Access may end between the claim and the send, with no signal to turn the webhook off.
+            and has_access(hook.created_by_id, delivery.workspace)
             and WebhookDelivery.objects.in_workspace(delivery.workspace)
             .filter(id=delivery.id, status=WebhookDelivery.Status.PENDING, claimed_by=delivery.claimed_by)
             .exists()

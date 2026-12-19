@@ -154,7 +154,7 @@ def workspace_for(user: User) -> Workspace | None:
     return membership.organisation.workspaces.first()
 
 
-def has_access(user_id, workspace: Workspace) -> bool:
+def has_access(user_id: uuid.UUID | int | str | None, workspace: Workspace) -> bool:
     """Whether this person may still act in this workspace: an active account with a membership.
 
     The one place API tokens, webhook deliveries and import jobs ask, each time they are used,
