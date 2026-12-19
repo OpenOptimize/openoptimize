@@ -21,6 +21,13 @@ describe('sentencesOf', () => {
   it('splits after a full-width stop with no space', () => {
     expect(sentencesOf('一句。两句。')).toEqual(['一句。', '两句。'])
   })
+  it('gets through a run of mixed stops', () => {
+    expect(sentencesOf('準備完了！？次。')).toEqual(['準備完了！？', '次。'])
+    expect(sentencesOf('Really?!… Yes.')).toEqual(['Really?!…', 'Yes.'])
+  })
+  it('keeps a German closing quote with its sentence', () => {
+    expect(sentencesOf('Er sagte: „Es ist fertig.“ Dann ging er.')).toEqual(['Er sagte: „Es ist fertig.“', 'Dann ging er.'])
+  })
   it('ends a sentence at a full-width stop whatever follows it', () => {
     expect(sentencesOf('Try this。then stir.')).toHaveLength(2)
     expect(sentencesOf('Try this?！”Next step.')).toHaveLength(2)

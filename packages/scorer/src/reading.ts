@@ -17,7 +17,8 @@ const PROSE = new Set<Block['type']>(['p'])
 
 const ENDS = '.!?…。！？'
 const WIDE = '。！？'
-const CLOSERS = '"\'”’)]»'
+/** “ and ‘ close a German quote („So.“), so they are taken as closing when they follow a stop. */
+const CLOSERS = '"\'”’“‘)]»›'
 /** Opening quotes and brackets are passed over to find the letter a sentence starts with. */
 const OPENERS = '"\'“‘([«'
 /** Space within a line: the kinds a browser and the page extractor may each leave, no-break ones included. */
@@ -56,7 +57,10 @@ export function sentencesOf(text: string): string[] {
     }
     let j = i
     let wide = false
-    while (j < chars.length && ENDS.includes(chars[j]!)) wide ||= WIDE.includes(chars[j++]!)
+    while (j < chars.length && ENDS.includes(chars[j]!)) {
+      if (WIDE.includes(chars[j]!)) wide = true
+      j++
+    }
     while (j < chars.length && CLOSERS.includes(chars[j]!)) j++
     let k = j
     while (k < chars.length && SPACE.test(chars[k]!)) k++

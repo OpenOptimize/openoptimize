@@ -127,7 +127,9 @@ def half_up(value: float) -> int:
     """Round to a whole number with halves going up, as the browser rounds the draft's
     figures. Python's own round() sends halves to the even number: 12.5 would be 12
     on the page range and 13 for the same draft."""
-    return math.floor(value + 0.5)
+    # A hair over a half, so an exact half the arithmetic left a hair under
+    # (37.5 from a quartile can come out as 37.49999...) still goes up.
+    return math.floor(value + 0.5 + 1e-9)
 
 
 def reading_guide(measured: list[dict[str, float]]) -> dict | None:

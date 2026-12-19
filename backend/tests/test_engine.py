@@ -1171,6 +1171,11 @@ def test_reading_guide_is_the_middle_half_of_the_pages_with_sentences():
         "average": {"min": 13, "max": 13},
         "long": {"min": 58, "max": 58},
     }
+    # A half the quartile arithmetic leaves a hair under still goes up: 1, 17 and 17 of 24.
+    assert build_mod.reading_guide([m(10, 1 / 24, 24), m(10, 17 / 24, 24), m(10, 17 / 24, 24)])["long"] == {
+        "min": 38,
+        "max": 71,
+    }
     # Fewer than three pages with sentences give no guide, not a guess.
     assert build_mod.reading_guide([m(12, 0.0), m(14, 0.1), m(0, 0, sentences=0)]) is None
 

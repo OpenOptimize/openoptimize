@@ -20,7 +20,7 @@ as a sentence, and what counts as a long one.
   each paragraph of a quote apart, but the extractor reads a ranking page's
   quote as one block, so a quote could not be measured alike on both.
 - **A sentence ends** at a line break, or at a run of `.`, `!`, `?` or `…`
-  (with any closing quote or bracket kept with it) followed by a space,
+  (with any closing quote or bracket kept with it, German „…“ included) followed by a space,
   unless the next word starts with a lower-case letter, looking past any
   opening quote or bracket. So `3.5`, `example.com`, `e.g. the` and
   `e.g. “rye flour”` do not split a sentence. Any space within a line counts,
@@ -48,7 +48,8 @@ as a sentence, and what counts as a long one.
   with halves rounded up in the builder as the browser rounds the draft's
   figures (Python's own rounding sends 12.5 to 12, the browser's to 13).
   Percentages are worked out from the counts, not the share, since
-  100 × 0.575 is not quite 57.5 in floating point.
+  100 × 0.575 is not quite 57.5 in floating point, and a quartile that
+  lands a hair under a half still rounds up.
 - **The scorer measures; nothing else does.** `reading()` in
   `packages/scorer` measures the draft, and the builder calls the same
   function through the scorer's `reading` operation for every ranking page.
