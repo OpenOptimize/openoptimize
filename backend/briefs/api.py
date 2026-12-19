@@ -38,7 +38,7 @@ from workspaces import api as workspaces_api
 from . import jobs, limits, linktokens, uploads
 from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, Job, ShareLink, Upload
 
-api = NinjaAPI(title="OpenOptimize", version="1.1.0", docs_url=None, openapi_url=None)
+api = NinjaAPI(title="OpenOptimize", version="1.2.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
 shared = Router()
 
@@ -674,7 +674,7 @@ def create_brief(request: HttpRequest, payload: BriefIn):
             created_by=request.user,
         )
         Draft.objects.create(workspace=workspace, brief=brief)
-        jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
+        jobs.enqueue(workspace, jobs.kind_for(brief), jobs.build_payload(brief, request.user.pk))
         # Answered before the commit: once it lands, a worker or a delete can change the brief.
         return Status(201, _full(brief, request.get_host()))
 
@@ -793,7 +793,9 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
             _room_to_build(workspace)
             brief.terms_added, brief.status = added, Brief.Status.QUEUED
             brief.save(update_fields=["terms_added", "terms_off", "status", "error", "updated"])
-            jobs.enqueue(workspace, "build_brief", {"brief_id": str(brief.id), "previous": previous})
+            jobs.enqueue(
+                workspace, "build_brief", jobs.build_payload(brief, request.user.pk, previous=previous)
+            )
             return _full(brief, request.get_host())
         brief.data = leave_out(brief.data, off)
         brief.save(update_fields=["data", "terms_off", "error", "updated"])
@@ -816,7 +818,7 @@ def retry_brief(request: HttpRequest, brief_id: UUID):
         _room_to_build(workspace)
         brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
         brief.save(update_fields=["status", "error", "progress", "updated"])
-        jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
+        jobs.enqueue(workspace, jobs.kind_for(brief), jobs.build_payload(brief, request.user.pk))
         return _full(brief, request.get_host())
 
 
@@ -831,11 +833,11 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
     with transaction.atomic():
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
-        _queue_selected_pages(brief, payload.urls)
+        _queue_selected_pages(brief, payload.urls, request.user.pk)
         return _full(brief, request.get_host())
 
 
-def _queue_selected_pages(brief: Brief, selected_urls: list[str]) -> None:
+def _queue_selected_pages(brief: Brief, selected_urls: list[str], user_id: UUID) -> None:
     if brief.status == Brief.Status.CHOOSING:
         offered = {f["url"] for f in brief.found if f["choosable"]}
     elif brief.status == Brief.Status.READY and brief.data:
@@ -852,7 +854,9 @@ def _queue_selected_pages(brief: Brief, selected_urls: list[str]) -> None:
     previous = brief.pages
     brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
     brief.save(update_fields=["pages", "status", "found", "error", "updated"])
-    jobs.enqueue(brief.workspace, "build_brief", {"brief_id": str(brief.id), "previous": {"pages": previous}})
+    jobs.enqueue(
+        brief.workspace, "build_brief", jobs.build_payload(brief, user_id, previous={"pages": previous})
+    )
 
 
 @private.put("/briefs/{brief_id}/draft", response=SavedOut)

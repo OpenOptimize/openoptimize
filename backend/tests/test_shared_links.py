@@ -237,6 +237,87 @@ def test_private_network_access_can_be_turned_on_and_caches_see_it_varies(owner,
     assert "Access-Control-Request-Private-Network" in answer.headers["Vary"]
 
 
+# --- cache policy ---------------------------------------------------------------------
+
+NO_STORE = "private, no-store"
+REFUSED_ORIGIN = "https://evil.example"
+
+
+def vary_of(response) -> set[str]:
+    return {part.strip() for part in response.headers.get("Vary", "").split(",")}
+
+
+@pytest.mark.parametrize("origin", [SIDEBAR, REFUSED_ORIGIN, None])
+def test_a_shared_read_is_never_cached_and_always_varies_on_origin(owner, origin):
+    link = make_link(owner)
+    extra = {"HTTP_ORIGIN": origin} if origin else {}
+    got = Client().get(f"/api/shared/{link['token']}", **extra)
+    assert got.status_code == 200
+    assert got.headers["Cache-Control"] == NO_STORE
+    assert "Origin" in vary_of(got)
+
+
+@pytest.mark.parametrize("origin", [SIDEBAR, REFUSED_ORIGIN, None])
+def test_a_shared_save_is_never_cached_and_always_varies_on_origin(owner, origin):
+    link = make_link(owner)
+    extra = {"HTTP_ORIGIN": origin} if origin else {}
+    saved = save(Client(), link["token"], 0, **extra)
+    assert saved.status_code == 200
+    assert saved.headers["Cache-Control"] == NO_STORE
+    assert "Origin" in vary_of(saved)
+
+
+@pytest.mark.parametrize("origin", [SIDEBAR, REFUSED_ORIGIN, None])
+def test_a_shared_link_that_does_not_work_is_never_cached_either(owner, origin):
+    extra = {"HTTP_ORIGIN": origin} if origin else {}
+    missing = Client().get("/api/shared/not-a-real-link", **extra)
+    assert missing.status_code == 404
+    assert missing.headers["Cache-Control"] == NO_STORE
+    assert "Origin" in vary_of(missing)
+
+
+def test_every_preflight_is_uncached_and_varies_on_origin(owner):
+    link = make_link(owner)
+    refused = preflight(REFUSED_ORIGIN, link["token"])
+    allowed = preflight(SIDEBAR, link["token"])
+    absent = Client().options(f"/api/shared/{link['token']}/draft")
+    assert refused.status_code == 403 and allowed.status_code == 204
+    for answer in (refused, allowed, absent):
+        assert answer.headers["Cache-Control"] == NO_STORE
+        assert "Origin" in vary_of(answer)
+
+
+def test_an_upload_response_is_never_cached(owner):
+    link = make_link(owner)
+    made = upload(Client(), link["token"])
+    assert made.status_code == 201
+    assert made.headers["Cache-Control"] == NO_STORE
+
+
+def test_a_shared_image_keeps_its_own_short_private_cache(owner):
+    link = make_link(owner)
+    writer = Client()
+    made = upload(writer, link["token"]).json()
+    got = writer.get(f"/api/shared/{link['token']}/uploads/{made['id']}")
+    assert got.status_code == 200
+    assert got.headers["Cache-Control"] == "private, max-age=300"
+
+
+def test_a_refused_writer_brief_save_is_never_cached(owner):
+    link = make_link(owner, can_edit=False)
+    refused = Client().put(
+        f"/api/shared/{link['token']}/writer-brief",
+        data={"doc": DOC, "revision": 0},
+        content_type="application/json",
+    )
+    assert refused.status_code == 403
+    assert refused.headers["Cache-Control"] == NO_STORE
+
+
+def test_other_api_routes_keep_their_own_cache_headers(owner):
+    assert "no-store" not in owner.get("/api/briefs").headers.get("Cache-Control", "")
+
+
 # --- request limits -----------------------------------------------------------------
 
 

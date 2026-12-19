@@ -43,9 +43,10 @@ writers to create an account.
   `/api/shared/{token}` and `/api/shared/{token}/draft` from the Google Apps
   Script sandbox origin plus any origin listed in `OPENOPTIMIZE_ADDON_ORIGINS`.
   It never sets `Access-Control-Allow-Credentials`, and answers
-  `Access-Control-Request-Private-Network: true` for allowed origins so an
-  HTTPS sidebar can reach a self-hosted `localhost` or private-network
-  install. Authenticated routes and upload routes never receive CORS headers.
+  `Access-Control-Request-Private-Network: true` for allowed origins with
+  `Access-Control-Allow-Private-Network: true`, only when
+  the install opts in with `OPENOPTIMIZE_ADDON_PRIVATE_NETWORK` (off by
+  default, see [0031](0031-shared-link-hardening.md)). Authenticated routes and upload routes never receive CORS headers.
   *The origin rule and its settings are in
   [0031](0031-shared-link-hardening.md)*, which narrowed the first version's
   `https://*.googleusercontent.com` and `https://*.usercontent.google.com`.

@@ -67,7 +67,8 @@ _ESCAPE = re.compile(r"\\(.)", re.DOTALL)
 
 
 def install_secrets() -> list[str]:
-    return [settings.SECRET_KEY, *(os.environ.get(name, "") for name in _INSTALL_KEYS)]
+    # The link key unseals share link tokens and webhook secrets (decisions 0042, 0044).
+    return [settings.SECRET_KEY, settings.LINK_KEY, *(os.environ.get(name, "") for name in _INSTALL_KEYS)]
 
 
 def hash_share_token(token: str) -> str:
