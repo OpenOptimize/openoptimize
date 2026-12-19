@@ -57,10 +57,14 @@ export function sentencesOf(text: string): string[] {
       i++
       continue
     }
-    // A spaced ellipsis (". . .", with any kind of space) is read as one mark: a dot followed by " ." does not end anything yet.
-    if (ch === '.' && SPACE.test(chars[i + 1] ?? '') && chars[i + 2] === '.') {
-      i += 2
-      continue
+    // A spaced ellipsis (". . .", with any kind and number of spaces) is read as one mark: a dot followed by spaces and a dot does not end anything yet.
+    if (ch === '.') {
+      let gap = i + 1
+      while (gap < chars.length && SPACE.test(chars[gap]!)) gap++
+      if (gap > i + 1 && chars[gap] === '.') {
+        i = gap
+        continue
+      }
     }
     let j = i
     let wide = false
