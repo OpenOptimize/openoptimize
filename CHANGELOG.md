@@ -47,6 +47,12 @@ under 0.4.0.
   text people pasted into a draft or note, as it does the install's other
   keys. See decision 0040.
 
+### API and webhooks
+
+- A delivery attempt cut off by a crash or restart now shows in the delivery's
+  attempt history as interrupted, instead of disappearing once a later attempt
+  succeeds.
+
 ## 1.2.0
 
 Builder 0.8.0, scorer 0.5.0. Every draft gets the same content score as

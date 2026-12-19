@@ -870,6 +870,7 @@ def test_giving_up_on_a_delivery_job_releases_a_claim_from_its_earlier_attempt(o
     assert jobs.requeue_stale((webhooks.JOB_KIND,)) == 1
     delivery.refresh_from_db()
     assert delivery.status == WebhookDelivery.Status.FAILED and delivery.claimed_by == ""
+    assert [(entry["number"], entry["error"]) for entry in delivery.history] == [(1, webhooks.INTERRUPTED)]
 
 
 def test_a_rename_that_waited_for_a_build_answers_with_its_draft(owner, offline_builder):
