@@ -66,7 +66,12 @@ function BriefSearch() {
         value={text}
         onChange={(e) => {
           setText(e.target.value)
-          navigate(e.target.value ? `/briefs?q=${encodeURIComponent(e.target.value)}` : '/briefs', { replace: onList })
+          // On the list, a search keeps its folder, tag and other filters and starts from page one.
+          const next = new URLSearchParams(onList ? params : undefined)
+          next.delete('page')
+          if (e.target.value) next.set('q', e.target.value)
+          else next.delete('q')
+          navigate(next.size ? `/briefs?${next}` : '/briefs', { replace: onList })
         }}
         placeholder="Search briefs and keywords"
         aria-label="Search briefs and keywords"

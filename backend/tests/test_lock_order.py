@@ -3,7 +3,8 @@
 The order, outermost first. A transaction may skip any step, but never goes back to an
 earlier one once it holds a later one:
 
-    workspace -> job -> brief -> share links -> draft -> upload quota -> webhooks -> deliveries
+    workspace -> job -> folder -> tag -> brief -> share links -> brief tags -> draft
+        -> upload quota -> webhooks -> deliveries
 
 The check watches the SQL each transaction sends and works out which rows it locks. A row is
 locked by SELECT ... FOR UPDATE (with or without NO KEY / OF), by UPDATE and by DELETE, and the
@@ -49,7 +50,7 @@ from ninja.errors import HttpError
 from accounts.models import Membership, User, Workspace, hold_workspace
 from briefs import api as briefs_api
 from briefs import jobs, uploads
-from briefs.models import Brief, Draft, Job, ShareLink, Upload
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from engine import build as build_mod
 from engine.fetch import Fetched
 from publicapi import api as publicapi_api
@@ -69,8 +70,11 @@ QUOTA = "upload quota"
 ORDER = [
     "accounts_workspace",
     "briefs_job",
+    "briefs_folder",
+    "briefs_tag",
     "briefs_brief",
     "briefs_sharelink",
+    "briefs_brieftag",
     "briefs_draft",
     QUOTA,
     "publicapi_webhook",
@@ -1198,6 +1202,17 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert duplicated.status_code == 201
     assert Upload.objects.filter(brief_id=duplicated.json()["id"]).count() == 1
 
+    # Folders and tags: made, renamed, a brief filed and tagged, and a duplicate that keeps them.
+    folder = send(owner, "post", "/api/folders", {"name": "Acme"}).json()
+    tags = [send(owner, "post", "/api/tags", {"name": name}).json() for name in ("Launch", "Evergreen")]
+    assert send(owner, "patch", f"/api/folders/{folder['id']}", {"name": "Acme Co"}).status_code == 200
+    assert send(owner, "patch", f"/api/tags/{tags[0]['id']}", {"name": "Launch 2027"}).status_code == 200
+    filed = {"folder": folder["id"], "tags": [t["id"] for t in tags]}
+    assert send(owner, "patch", f"/api/briefs/{brief_id}", filed).status_code == 200
+    filed_copy = send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {})
+    assert filed_copy.status_code == 201 and filed_copy.json()["folder"]["id"] == folder["id"]
+    assert send(owner, "patch", f"/api/briefs/{brief_id}", {"tags": [tags[0]["id"]]}).status_code == 200
+
     # A page search through the public API, its choice there, and the build.
     found = [
         {
@@ -1216,7 +1231,13 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     bearer = {"Authorization": f"Bearer {secret}"}
     made = Client().post(
         "/api/v1/briefs",
-        {"keyword": "rye starter", "country": "AU", "choose_pages": True},
+        {
+            "keyword": "rye starter",
+            "country": "AU",
+            "choose_pages": True,
+            "folder": folder["id"],
+            "tags": [tags[1]["id"]],
+        },
         content_type="application/json",
         headers=bearer,
     )
@@ -1296,7 +1317,11 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert send(owner, "delete", f"/api/people/{leaving.id}").status_code == 204
     assert not Webhook.objects.filter(created_by=leaving, revoked__isnull=True).exists()
 
-    # Turning the webhook off, then deleting a brief with its links, uploads and draft.
+    # A tag and a folder deleted: their briefs stay, untagged and out of the folder.
+    assert send(owner, "delete", f"/api/tags/{tags[1]['id']}").status_code == 204
+    assert send(owner, "delete", f"/api/folders/{folder['id']}").status_code == 204
+
+    # Turning the webhook off, then deleting a brief with its links, uploads, tags and draft.
     assert send(owner, "delete", f"/api/automation/webhooks/{hook.id}").status_code == 204
     assert send(owner, "delete", f"/api/briefs/{brief_id}").status_code == 204
 
@@ -1336,13 +1361,17 @@ def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, row_locks
         workspace=workspace, brief_id=brief_id, name="a.png", kind="image/png", size=1, data=b"x"
     )
     WebhookDelivery.objects.create(workspace=workspace, webhook=hook, event="brief.ready", payload={})
+    folder = Folder.objects.create(workspace=workspace, name="Acme")
+    tag = Tag.objects.create(workspace=workspace, name="Launch")
+    Brief.objects.filter(id=brief_id).update(folder=folder)
+    BriefTag.objects.create(workspace=workspace, brief_id=brief_id, tag=tag)
     row_locks.broken.clear()
     row_locks.checked = 0
 
     with transaction.atomic():
         delete_workspace(lock(workspace.id))
 
-    assert row_locks.checked >= 7, "the check saw too few locks to mean anything"
+    assert row_locks.checked >= 10, "the check saw too few locks to mean anything"
     assert row_locks.broken == [], "\n".join(row_locks.broken)
 
 

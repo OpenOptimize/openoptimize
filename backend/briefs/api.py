@@ -35,8 +35,20 @@ from engine.serp import LOCATIONS
 from engine.terms import clean_also
 from workspaces import api as workspaces_api
 
-from . import jobs, limits, linktokens, uploads
-from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, Job, ShareLink, Upload
+from . import groups, jobs, limits, linktokens, uploads
+from .groups import GroupOut
+from .models import (
+    DESCRIPTION_MAX,
+    SEO_TITLE_MAX,
+    Brief,
+    BriefTag,
+    Draft,
+    Folder,
+    Job,
+    ShareLink,
+    Tag,
+    Upload,
+)
 
 api = NinjaAPI(title="OpenOptimize", version="1.2.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
@@ -99,6 +111,9 @@ class BriefIn(Schema):
     device: str = "desktop"
     also: list[str] = []
     choose_pages: bool = False
+    # Grouping only, and optional: the folder to put the brief in and the tags it carries.
+    folder: UUID | None = None
+    tags: list[UUID] = []
 
 
 class PagesIn(Schema):
@@ -127,6 +142,8 @@ class BriefRow(Schema):
     words: int
     started: bool
     shared_with: str | None
+    folder: GroupOut | None
+    tags: list[GroupOut]
     created: datetime
     updated: datetime
 
@@ -169,6 +186,10 @@ class BriefPatch(Schema):
     target: int | None = Field(default=None, ge=1, le=100)
     # Blank clears the name, so the list shows the keyword again.
     title: str | None = Field(default=None, max_length=120)
+    # Sent as null, the brief leaves its folder. Left out, it stays where it is.
+    folder: UUID | None = None
+    # The brief's whole set of tags. Left out, they stay as they are.
+    tags: list[UUID] | None = None
 
 
 class BriefPage(Schema):
@@ -346,6 +367,7 @@ def _row(brief: Brief) -> dict:
         "words": draft.words,
         "started": draft.revision > 0,
         "shared_with": _shared_with(brief),
+        **groups.grouping(brief),
         "created": brief.created,
         "updated": max(brief.updated, draft.updated),
     }
@@ -574,6 +596,29 @@ STATES = {
 }
 SORTS = {"updated", "created", "keyword", "score"}
 MAX_PAGE_SIZE = 200
+# The folder filter's value for briefs in no folder.
+NO_FOLDER = "none"
+
+
+def _uuid_or_400(value: str, what: str) -> UUID:
+    try:
+        return UUID(value)
+    except ValueError as e:
+        raise HttpError(400, f"Unknown {what}") from e
+
+
+def in_groups(rows, workspace: Workspace, folder: str = "", tag: str = ""):
+    """Narrow briefs to a folder (or to none) and to a tag, inside the workspace.
+
+    A folder or tag of another workspace matches nothing: no brief here points at one."""
+    if folder == NO_FOLDER:
+        rows = rows.filter(folder=None)
+    elif folder:
+        rows = rows.filter(folder_id=_uuid_or_400(folder, "folder"))
+    if tag:
+        tagged = BriefTag.objects.in_workspace(workspace).filter(tag_id=_uuid_or_400(tag, "tag"))
+        rows = rows.filter(id__in=tagged.values("brief_id"))
+    return rows
 
 
 @private.get("/briefs", response=BriefPage)
@@ -585,6 +630,8 @@ def list_briefs(
     direction: str = "",
     page: int = 1,
     page_size: int = 50,
+    folder: str = "",
+    tag: str = "",
 ):
     if state and state not in STATES:
         raise HttpError(400, "Unknown state")
@@ -597,7 +644,7 @@ def list_briefs(
 
     workspace = _workspace(request)
     everything = Brief.objects.in_workspace(workspace)
-    searched = everything
+    searched = in_groups(everything, workspace, folder, tag)
     term = " ".join(q.split())
     if term:
         searched = searched.filter(Q(keyword__icontains=term) | Q(title__icontains=term))
@@ -615,13 +662,14 @@ def list_briefs(
 
     total = filtered.count()
     start = (page - 1) * page_size
-    rows = (
+    rows = list(
         filtered.select_related("draft")
         .prefetch_related("links")
         .annotate(weights_data=F("data__weights"))
         .defer("data", "found", "writer_brief", "draft__doc")
         .order_by(order, "-created", "id")[start : start + page_size]
     )
+    groups.attach(rows, workspace.id)
 
     by_status = dict(searched.order_by().values_list("status").annotate(n=Count("id")))
     counts = {"all": sum(by_status.values())}
@@ -662,6 +710,7 @@ def create_brief(request: HttpRequest, payload: BriefIn):
     also = _also(payload.also, keyword)
     with transaction.atomic():
         _lock_build_queue(workspace)
+        groups.hold_all(workspace.id, payload.folder, payload.tags)
         _room_to_build(workspace)
         brief = Brief.objects.create(
             workspace=workspace,
@@ -671,8 +720,11 @@ def create_brief(request: HttpRequest, payload: BriefIn):
             device=payload.device,
             also=also,
             choose_pages=payload.choose_pages,
+            folder_id=payload.folder,
             created_by=request.user,
         )
+        if payload.tags:
+            groups.set_tags(brief, payload.tags)
         Draft.objects.create(workspace=workspace, brief=brief)
         jobs.enqueue(workspace, jobs.kind_for(brief), jobs.build_payload(brief, request.user.pk))
         # Answered before the commit: once it lands, a worker or a delete can change the brief.
@@ -686,16 +738,31 @@ def get_brief(request: HttpRequest, brief_id: UUID):
 
 @private.patch("/briefs/{brief_id}", response=BriefOut)
 def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
+    workspace = _workspace(request)
+    move = "folder" in payload.model_fields_set
     with transaction.atomic():
-        brief = _workspace_brief(_workspace(request), brief_id, lock=True)
-        fields = ["updated"]
+        # New tag rows point at the workspace, so it is held first (decision 0040), then the
+        # folder and tags, then the brief (decision 0038).
+        if payload.tags is not None and not hold_workspace(workspace.id):
+            raise HttpError(404, "Brief not found")
+        groups.hold_all(workspace.id, payload.folder if move else None, payload.tags)
+        brief = _workspace_brief(workspace, brief_id, lock=True)
+        fields = []
         if payload.target is not None:
             brief.target = payload.target
             fields.append("target")
         if payload.title is not None:
             brief.title = " ".join(payload.title.split())
             fields.append("title")
+        if fields or (not move and payload.tags is None):
+            fields.append("updated")
+        # Filing a brief is not an edit to it, so it leaves "Last edited" alone.
+        if move:
+            brief.folder_id = payload.folder
+            fields.append("folder")
         brief.save(update_fields=fields)
+        if payload.tags is not None:
+            groups.set_tags(brief, payload.tags)
         # Answered under the lock, so the draft read with it is the one that goes with this brief.
         return _full(brief, request.get_host())
 
@@ -712,6 +779,11 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         # the workspace and waiting for the person deadlocks with the commit.
         if not hold_workspace(source.workspace_id):
             raise HttpError(404, "Brief not found")
+        # The copy keeps the folder and tags that still exist, held before it is made.
+        folder = None
+        if source.folder_id and groups.hold(Folder, source.workspace_id, [source.folder_id]):
+            folder = source.folder_id
+        tags = groups.hold(Tag, source.workspace_id, groups.tag_ids(source))
         copy = Brief.objects.create(
             workspace=source.workspace,
             keyword=source.keyword,
@@ -729,8 +801,11 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             terms_added=source.terms_added,
             terms_off=source.terms_off,
             target=source.target,
+            folder_id=folder,
             created_by=request.user,
         )
+        if tags:
+            groups.set_tags(copy, sorted(tags))
         # The copy's images are its own, so they load through its links and outlive the source.
         host = request.get_host()
         copy.writer_brief = uploads.copied_into(copy, source, source.writer_brief, host, request.user)
@@ -752,6 +827,14 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
             return Status(204, None)
         list(
             ShareLink.objects.in_workspace(brief.workspace)
+            .select_for_update()
+            .filter(brief=locked)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        # Its tags go with it, in one statement: lock them by id first, after the links.
+        list(
+            BriefTag.objects.in_workspace(brief.workspace)
             .select_for_update()
             .filter(brief=locked)
             .order_by("id")
@@ -1146,3 +1229,4 @@ api.add_router("/shared", shared)
 api.add_router("", people_api.people)
 api.add_router("/access", people_api.links)
 api.add_router("", workspaces_api.router)
+api.add_router("", groups.router)

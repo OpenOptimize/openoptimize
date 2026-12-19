@@ -56,8 +56,11 @@ def _with_workspace_key() -> set[str]:
 # tables have no place in it and may come at any point in step 4.
 ORDER_0038 = (
     "briefs_job",
+    "briefs_folder",
+    "briefs_tag",
     "briefs_brief",
     "briefs_sharelink",
+    "briefs_brieftag",
     "briefs_draft",
     "briefs_upload",
     "publicapi_webhook",

@@ -50,11 +50,16 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | --- | --- |
 | Check the token | `GET /api/v1/me` |
 | Countries and versions | `GET /api/v1/meta` |
-| List briefs, newest first | `GET /api/v1/briefs?q=&state=ready&page=1&page_size=50` |
-| Create a brief | `POST /api/v1/briefs` with `{"keyword": "sourdough starter", "country": "AU"}` |
+| List briefs, newest first | `GET /api/v1/briefs?q=&state=ready&folder=&tag=&page=1&page_size=50` |
+| List folders or tags | `GET /api/v1/folders`, `GET /api/v1/tags` |
+| Create a brief | `POST /api/v1/briefs` with `{"keyword": "sourdough starter", "country": "AU"}`, and optionally `"folder"` and `"tags"` ids |
 | Read a brief, its status and terms | `GET /api/v1/briefs/{id}` |
 | Choose the pages a brief reads | `POST /api/v1/briefs/{id}/pages` with `{"urls": [...]}` |
 | Score a draft | `POST /api/v1/briefs/{id}/score` |
+
+`folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
+tag's id. Folders and tags are made in the app, under **Folders and tags** on
+the briefs list.
 
 A new brief starts as `queued`, then `building`. It ends as `ready` or
 `failed`, or as `choosing` if you asked to choose the pages yourself

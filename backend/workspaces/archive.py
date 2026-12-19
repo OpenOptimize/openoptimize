@@ -21,7 +21,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 
 from accounts.models import Invite, Membership, Organisation, ResetLink, Workspace
-from briefs.models import Brief, Draft, Job, ShareLink, Upload, empty_doc
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
@@ -40,6 +40,9 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Draft: "drafts.json",
     Upload: "images.json",
     ShareLink: "share-links.json",
+    Folder: "folders.json",
+    Tag: "tags.json",
+    BriefTag: "brief-tags.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -288,6 +291,20 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
                 ),
             )
 
+        # Folders and tags by name; each brief names its folder in briefs.json, and its tags
+        # are pairs of ids in brief-tags.json.
+        for model, file, key in ((Folder, "folders.json", "folders"), (Tag, "tags.json", "tags")):
+            listed = _JsonList(archive, path(file), redactor)
+            for row in model.objects.in_workspace(workspace).order_by("created", "id"):
+                listed.add(_row(row), _named(model))
+                counts[key] = counts.get(key, 0) + 1
+            listed.close()
+        tagged = _JsonList(archive, path("brief-tags.json"), redactor)
+        for row in BriefTag.objects.in_workspace(workspace).order_by("brief_id", "tag_id"):
+            tagged.add(_row(row), _named(BriefTag))
+            counts["brief_tags"] = counts.get("brief_tags", 0) + 1
+        tagged.close()
+
         links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
             links.add(_row(link), _named(ShareLink))
@@ -315,7 +332,10 @@ README = """OpenOptimize workspace export
 workspace.json     The workspace's name and its score split.
 people.json        Everyone in the workspace: name, email and role.
 invites.json       Invites made, without their links.
-briefs.json        Every brief, as built, with its writer's brief.
+briefs.json        Every brief, as built, with its writer's brief and its folder.
+folders.json       The folders briefs are grouped in.
+tags.json          The tags briefs carry.
+brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
 drafts/            Every draft as Markdown, with its SEO title and description.
 writers-briefs/    Each writer's brief as Markdown.

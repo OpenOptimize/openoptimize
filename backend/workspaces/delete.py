@@ -1,6 +1,6 @@
 """Permanently delete a workspace. See docs/decisions/0040.
 
-Everything that belongs to the workspace goes: briefs, drafts, uploads, share links,
+Everything that belongs to the workspace goes: briefs, drafts, folders, tags, uploads, share links,
 invites, reset links, access tokens, webhooks and their log, queued jobs and exports.
 Shared cache files under `.cache/` are not workspace data and stay.
 """
@@ -18,7 +18,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F
 
 from accounts.models import Membership, Organisation, Workspace
-from briefs.models import Brief, Draft, Job, ShareLink, Upload
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
 from .models import ExportPart, WorkspaceExport
@@ -27,7 +27,7 @@ from .tenancy import tenant_models, user_fields, workspace_field
 # The order decision 0038 locks these rows in. A delete takes them all in this order
 # before it deletes any, so a save, build or delivery that locks some of them in the same
 # order either finishes first or waits for the delete and then finds them gone.
-LOCK_ORDER = (Job, Brief, ShareLink, Draft, Upload, Webhook, WebhookDelivery)
+LOCK_ORDER = (Job, Folder, Tag, Brief, ShareLink, BriefTag, Draft, Upload, Webhook, WebhookDelivery)
 
 # Children before parents. Any model not named here is still swept up after these.
 ORDER = (
@@ -40,7 +40,10 @@ ORDER = (
     ShareLink,
     Upload,
     Draft,
+    BriefTag,
     Brief,
+    Tag,
+    Folder,
 )
 
 
