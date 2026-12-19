@@ -79,7 +79,7 @@ for (const n of [1000, 3000]) {
     max: Math.max(...runs.map((r) => r.total)),
   });
 }
-const peakTimingMb = mb(process.resourceUsage().maxRSS * 1024);
+const peakSoFarMb = mb(process.resourceUsage().maxRSS * 1024);
 const rssAfter = process.memoryUsage().rss;
 globalThis.gc?.(); // only moves the number if node ran with --expose-gc, which the npm script does
 const rssAfterGc = process.memoryUsage().rss;
@@ -95,7 +95,7 @@ console.log(`| RSS with both models loaded, no inference yet | ${mb(rssLoaded)} 
 console.log(`| RSS after the first draft | ${mb(rssFirst)} MiB |`);
 console.log(`| RSS after the timing runs | ${mb(rssAfter)} MiB |`);
 console.log(`| RSS after a forced garbage collection | ${mb(rssAfterGc)} MiB |`);
-console.log(`| peak RSS so far (includes model load) | ${peakTimingMb} MiB |`);
+console.log(`| peak RSS so far (includes model load) | ${peakSoFarMb} MiB |`);
 console.log(`\n## Time per draft (median of ${RUNS}, ${facts30.length} facts, ${TOP_K} passages per fact)`);
 console.log(`| words | passages | NLI pairs | embed | NLI | total | min–max | CPU time |\n|---|---|---|---|---|---|---|---|`);
 for (const t of timing)

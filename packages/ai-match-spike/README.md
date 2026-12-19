@@ -19,7 +19,7 @@ service is called.
 - `RUNS=5` repeats per timing measurement.
 - `BATCH=8` is the NLI batch size.
 - `TIMING_ONLY=1` skips the accuracy pass.
-- `JSON_OUT=path` also writes the numbers as JSON.
+- `JSON_OUT=path` also writes the timing and accuracy numbers as JSON (not memory or load time; skipped with `TIMING_ONLY=1`).
 
 `fixtures/` is the labelled test set: one file per keyword, ten facts each, and
 two drafts (`page`, `planted`) with a label for every fact.

@@ -62,7 +62,9 @@ at the end):
 | Peak memory, whole run | 1,704 MiB |
 
 Memory varied a lot between runs of the same script, so size for the worst one.
-Across five runs, memory with both models loaded and no inference yet was 1,564
+Runs 1 and 2 used earlier versions of the script (same matching logic, fewer
+measurements, batches of 12 with no length sorting in run 1); the others used the checked-in code
+up to a cosmetic label change. Across five runs, memory with both models loaded and no inference yet was 1,564
 to 2,101 MiB, and peak memory was 1,704 to 2,211 MiB (1.7 to 2.2 GiB). Model
 files are 831 MiB on disk (127 MiB and 704 MiB), so the process needs about 1.9 to
 2.7 times that. The cause of the gap and of the run-to-run
@@ -96,7 +98,7 @@ before setting a budget.
 Sorting NLI pairs by length and batching them (batch of 8) looked faster than one
 at a time: a `BATCH=1 TIMING_ONLY=1` run measured about 9 s for 1,000 words
 against about 5 s at batch 8. That was not a controlled comparison (different
-load) and the figure is not in the checked-in output.
+load) and the figure is not in the recorded runs.
 
 The timing drafts are built from fixture text. The 3,000-word draft cycles the
 1,600 words of page drafts, so its text repeats and its passages are not all
@@ -140,14 +142,16 @@ printed is the one that drove the call):
   covered calls.
 - **Contradicted is the weak label, as in the earlier tests.** Of 39 contradicted
   calls, 12 were wrong. Eight were facts labelled missing (six distinct facts,
-  two of them in both
-  drafts), which the draft does not state: for seven of them the model
-  scores an unrelated passage as a contradiction (contradiction 0.91 or more,
-  entailment 0) rather than neutral. For example "frozen for about a month"
-  against a sentence about three to four days in the fridge. Most of these score
-  near 1, so a higher threshold would fix few of them. A relevance gate, such as
-  requiring the closest passage to clear a similarity floor before a
-  contradiction counts, is the idea to test next. This spike did not test it.
+  two of them in both drafts). In seven of the eight, no passage states the fact,
+  yet the model scores one as a contradiction (0.92 or more, entailment 0) rather
+  than neutral. Some are on the same topic ("frozen for about a month" against a
+  sentence about three to four days in the fridge), some are a different method
+  for the same job ("baking soda paste" against a peroxide and dish soap mix). The
+  eighth ("pour the resting juices back", 0.91) sits next to a planted sentence
+  about the juices and is arguable. Most of these score near 1, so a higher
+  threshold would fix few of them. A relevance gate, such as requiring the closest
+  passage to clear a similarity floor before a contradiction counts, is the idea
+  to test next. This spike did not test it.
 - **Four covered facts were called contradicted**, by a close but differently
   framed passage: "Add the eggs once the water is already boiling" against the
   ice-water sentence, "Press a cloth on the stain to soak it up" against the
@@ -156,21 +160,23 @@ printed is the one that drove the call):
   cloth example scored 0.98), and
   "Resting for more than about ten minutes lets a steak go cold" against a
   planted sentence about one minute of rest.
-- **Missed calls were of two kinds, and the first is worse than "loose
-  paraphrase".** Seven covered facts were called missing. The model gave low
+- **Seven covered facts were called missing, and the misses are worse than
+  "loose paraphrase".** They are five distinct facts, and the model gave low
   entailment to close paraphrases and even near-verbatim matches: "If the stalled
   car does not start straight away, wait and try again" against "if it does not
-  start, wait a minute and try again" (entailment 0.04, in both jump-start
-  drafts; five distinct facts account for the seven misses), and "pull it off
-  the heat slightly early" against "take it off the
-  heat a little before your target" (0.02). The egg case ("add the eggs once the
-  water is already boiling") may be
+  start, wait a minute and try again" (0.04, in both jump-start drafts), "Starting
+  early matters because growth builds on itself" against "starting early beats
+  starting big" (0), "Salt piled on a fresh stain pulls the wine out" against a
+  near-verbatim salt sentence in one planted draft (0.01), and "pull it off the
+  heat slightly early" against "take it off the heat a little before your target"
+  (0.02). The egg case ("add the eggs once the water is already boiling") may be
   a retrieval miss rather than low entailment; the run prints only the most
-  entailing passage of the three, so this was not checked.
-  So a low entailment score is weak evidence that a fact is absent; covered
-  recall (91%) is the figure to watch on real pages. Three contradictions were also
-  missed: debt "does not apply", "almost none of it comes from food", and "put the
-  item straight in the dryer", with contradiction 0.05 or less.
+  entailing passage of the three, so this was not checked. A low entailment score
+  is therefore weak evidence that a fact is absent, and covered recall (91%) is
+  the figure to watch on real pages.
+- **Three contradictions were missed:** debt "does not apply", "almost none of it
+  comes from food", and "put the item straight in the dryer", with contradiction
+  0.05 or less.
 
 ## What this does and does not show
 
