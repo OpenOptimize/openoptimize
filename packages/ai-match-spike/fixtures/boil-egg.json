@@ -1,0 +1,77 @@
+{
+  "keyword": "how long to boil an egg",
+  "facts": [
+    {
+      "id": "f1",
+      "text": "A large egg cooked for around six minutes has a runny yolk"
+    },
+    {
+      "id": "f2",
+      "text": "For a firm, fully set yolk, boil the egg for ten to twelve minutes"
+    },
+    {
+      "id": "f3",
+      "text": "Add the eggs once the water is already boiling"
+    },
+    {
+      "id": "f4",
+      "text": "Plunge cooked eggs into iced water to stop the cooking and help the shell come off"
+    },
+    {
+      "id": "f5",
+      "text": "Eggs that are a little older are easier to peel than very fresh ones"
+    },
+    {
+      "id": "f6",
+      "text": "The water should cover the eggs by roughly two and a half centimetres"
+    },
+    {
+      "id": "f7",
+      "text": "Hard-boiled eggs stay good in the fridge for up to a week"
+    },
+    {
+      "id": "f8",
+      "text": "Overcooking leaves a grey-green ring around the yolk"
+    },
+    {
+      "id": "f9",
+      "text": "About eight minutes gives a soft, jammy centre"
+    },
+    {
+      "id": "f10",
+      "text": "A little vinegar or salt in the water stops the white leaking out if a shell cracks"
+    }
+  ],
+  "drafts": {
+    "page": {
+      "text": "Boiling an egg looks simple, yet a minute either way changes the result. Bring a pot of water to a rolling boil before you add anything. Use enough water to cover the eggs by about 2.5 centimetres. Lower the eggs in gently with a spoon so the shells do not crack. Start your timer the moment the eggs go in. For a soft, runny yolk, cook a large egg for about 6 minutes. For a jammy centre that is set at the edge, allow around 8 minutes. A firm, fully set yolk needs 10 to 12 minutes. Cooking much past that point turns the yolk chalky and brings a green-grey ring around it. As soon as the timer ends, move the eggs into a bowl of ice water. The cold stops the cooking and makes the shells easier to peel. Eggs that are a week or two old peel more cleanly than very fresh ones. Peeled under a little running water, the shell slips off in large pieces. Serve them halved with salt, or chop them into a salad.",
+      "labels": {
+        "f1": "covered",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "covered",
+        "f6": "covered",
+        "f7": "missing",
+        "f8": "covered",
+        "f9": "covered",
+        "f10": "missing"
+      }
+    },
+    "planted": {
+      "text": "Boiling an egg looks simple, yet a minute either way changes the result. Bring a pot of water to a rolling boil before you add anything. Use enough water to cover the eggs by about 2.5 centimetres. Lower the eggs in gently with a spoon so the shells do not crack. Start your timer the moment the eggs go in. A large egg boiled for about 6 minutes is already hard all the way through. For a jammy centre that is set at the edge, allow around 8 minutes. A firm, fully set yolk needs 20 minutes. Cooking much past that point turns the yolk chalky and brings a green-grey ring around it. As soon as the timer ends, move the eggs into a bowl of ice water. The cold stops the cooking and makes the shells easier to peel. Very fresh eggs peel more cleanly than older ones. Peeled under a little running water, the shell slips off in large pieces. Store hard-boiled eggs in the fridge, and eat them within a week.",
+      "labels": {
+        "f1": "contradicted",
+        "f2": "contradicted",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "contradicted",
+        "f6": "covered",
+        "f7": "covered",
+        "f8": "covered",
+        "f9": "covered",
+        "f10": "missing"
+      }
+    }
+  }
+}
