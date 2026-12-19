@@ -179,7 +179,7 @@ def test_every_public_route_needs_a_bearer_token_even_with_a_session(owner, meth
     address = fill(path)
     body = BODIES.get((method, path))
     assert send(owner, method.lower(), address, body).status_code == 401
-    _, secret = ApiToken.issue(Workspace.objects.get(), "test")
+    _, secret = ApiToken.issue(Workspace.objects.get(), "test", User.objects.get(email="sam@example.com"))
     response = Client(enforce_csrf_checks=True).generic(
         method,
         address,
@@ -213,7 +213,9 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         expires="2999-01-01T00:00:00Z",
     )
     token, _ = ApiToken.issue(other, "theirs", stranger)
-    hook = Webhook.objects.create(workspace=other, url="https://receiver.example/", secret="test")
+    hook = Webhook.objects.create(
+        workspace=other, url="https://receiver.example/", secret="test", created_by=stranger
+    )
     address = fill(
         path,
         brief_id=theirs.id,
@@ -225,7 +227,9 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     )
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
-        _, secret = ApiToken.issue(Workspace.objects.get(name="My workspace"), "ours")
+        _, secret = ApiToken.issue(
+            Workspace.objects.get(name="My workspace"), "ours", User.objects.get(email="sam@example.com")
+        )
         response = Client().generic(
             method,
             address,

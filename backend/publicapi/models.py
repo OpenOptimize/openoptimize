@@ -12,7 +12,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 
-from accounts.models import Workspace
+from accounts.models import User, Workspace
 from briefs import linktokens
 from briefs.models import WorkspaceOwned
 
@@ -67,7 +67,7 @@ class ApiToken(WorkspaceOwned):
         ordering = ["-created"]
 
     @classmethod
-    def issue(cls, workspace: Workspace, name: str, user=None) -> tuple[ApiToken, str]:
+    def issue(cls, workspace: Workspace, name: str, user: User) -> tuple[ApiToken, str]:
         """Make a token. The secret is returned this once and never stored."""
         secret = TOKEN_START + secrets.token_urlsafe(32)
         row = cls.objects.create(

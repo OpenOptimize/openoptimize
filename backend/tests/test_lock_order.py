@@ -176,6 +176,7 @@ def test_every_path_locks_in_one_order(owner, offline_builder, lock_order, monke
         url="https://a.example.com/hook",
         events=["brief.ready", "brief.failed", "brief.choosing"],
         secret="whsec_x",
+        created_by=user,
     )
     outcomes = iter([httpx.Response(500), *[httpx.Response(200)] * 50])
     monkeypatch.setattr(webhooks, "_post", lambda url, body, headers, still_active: next(outcomes))
@@ -307,7 +308,11 @@ def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, lock_orde
     monkeypatch.setattr(webhooks.socket, "getaddrinfo", no_lookup)
     workspace = Workspace.objects.get()
     hook = Webhook.objects.create(
-        workspace=workspace, url="https://a.example.com/hook", events=["brief.ready"], secret="whsec_x"
+        workspace=workspace,
+        url="https://a.example.com/hook",
+        events=["brief.ready"],
+        secret="whsec_x",
+        created_by=User.objects.get(email="sam@example.com"),
     )
     brief_id = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"}).json()[
         "id"

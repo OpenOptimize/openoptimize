@@ -11,6 +11,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test.utils import override_settings
 
+from accounts.models import Membership
 from briefs import linktokens
 from publicapi import webhooks
 from publicapi.models import Webhook, WebhookDelivery, read_secret, seal_secret
@@ -48,7 +49,11 @@ def signature_checks(call: dict, secret: str) -> bool:
 def test_a_sealed_secret_round_trips(two):  # noqa: F811
     secret = Webhook.new_secret()
     hook = Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret=secret
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret=secret,
     )
 
     stored = Webhook.objects.get(id=hook.id)
@@ -63,7 +68,11 @@ def test_a_sealed_secret_round_trips(two):  # noqa: F811
 def test_two_webhooks_with_one_secret_store_different_ciphertexts(two):  # noqa: F811
     first, second = (
         Webhook.objects.create(
-            workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_same"
+            workspace=two["a"]["workspace"],
+            created_by=two["a"]["user"],
+            url=URL,
+            events=["brief.ready"],
+            secret="whsec_same",
         )
         for _ in range(2)
     )
@@ -90,7 +99,11 @@ def test_no_column_holds_the_readable_secret_and_it_is_shown_once(owner):
 
 def test_a_delivery_is_signed_with_the_unsealed_secret(two, sent):  # noqa: F811
     Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_signing"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_signing",
     )
     webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
 
@@ -106,9 +119,10 @@ def test_a_webhook_made_before_the_upgrade_is_sealed_and_still_signs(two, sent):
     try:
         with connection.cursor() as cursor:
             cursor.execute(
-                "INSERT INTO publicapi_webhook (id, workspace_id, url, events, secret, created)"
-                " VALUES (gen_random_uuid(), %s, %s, '[\"brief.ready\"]', 'whsec_old', now())",
-                [workspace.id, URL],
+                "INSERT INTO publicapi_webhook"
+                " (id, workspace_id, created_by_id, url, events, secret, created)"
+                " VALUES (gen_random_uuid(), %s, %s, %s, '[\"brief.ready\"]', 'whsec_old', now())",
+                [workspace.id, two["a"]["user"].id, URL],
             )
     finally:
         migrate()
@@ -124,7 +138,11 @@ def test_a_webhook_made_before_the_upgrade_is_sealed_and_still_signs(two, sent):
 
 def test_undoing_the_migration_gives_the_readable_secret_back(two):  # noqa: F811
     Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_back"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_back",
     )
     migrate(BEFORE)
     try:
@@ -139,7 +157,11 @@ def test_undoing_the_migration_gives_the_readable_secret_back(two):  # noqa: F81
 
 def test_undoing_the_migration_stops_when_the_link_key_changed(two):  # noqa: F811
     Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_lost"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_lost",
     )
     try:
         with override_settings(LINK_KEY="a different key"), pytest.raises(RuntimeError, match="link key"):
@@ -152,7 +174,11 @@ def test_undoing_the_migration_stops_when_the_link_key_changed(two):  # noqa: F8
 
 def test_after_the_link_key_changes_a_delivery_fails_and_says_to_make_the_webhook_again(two, sent):  # noqa: F811
     hook = Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_gone"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_gone",
     )
     (delivery,) = webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
 
@@ -170,7 +196,11 @@ def test_after_the_link_key_changes_a_delivery_fails_and_says_to_make_the_webhoo
 
 def test_the_secret_is_only_unsealed_to_sign_a_delivery(two, sent, monkeypatch):  # noqa: F811
     Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_once"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_once",
     )
     opened = []
     real = linktokens.unseal
@@ -186,9 +216,12 @@ def test_the_secret_is_only_unsealed_to_sign_a_delivery(two, sent, monkeypatch):
 
 def test_a_sealed_secret_moved_to_another_webhook_is_not_read(two):  # noqa: F811
     workspace = two["a"]["workspace"]
-    mine = Webhook.objects.create(workspace=workspace, url=URL, events=["brief.ready"], secret="whsec_mine")
+    mine = Webhook.objects.create(
+        workspace=workspace, created_by=two["a"]["user"], url=URL, events=["brief.ready"], secret="whsec_mine"
+    )
     theirs = Webhook.objects.create(
         workspace=two["b"]["workspace"],
+        created_by=two["b"]["user"],
         url="https://b.example.com/hook",
         events=["brief.ready"],
         secret="whsec_theirs",
@@ -202,7 +235,11 @@ def test_a_sealed_secret_moved_to_another_webhook_is_not_read(two):  # noqa: F81
 
 def test_a_share_links_sealed_token_is_not_read_as_a_webhook_secret(two):  # noqa: F811
     hook = Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="s"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="s",
     )
     Webhook.objects.filter(id=hook.id).update(secret_sealed=linktokens.seal("a-share-link-token"))
 
@@ -211,10 +248,15 @@ def test_a_share_links_sealed_token_is_not_read_as_a_webhook_secret(two):  # noq
 
 def test_a_swapped_secret_fails_the_delivery_instead_of_signing_with_it(two, sent):  # noqa: F811
     mine = Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_mine"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_mine",
     )
     other = Webhook.objects.create(
         workspace=two["b"]["workspace"],
+        created_by=two["b"]["user"],
         url="https://b.example.com/hook",
         events=["brief.ready"],
         secret="whsec_b",
@@ -227,11 +269,18 @@ def test_a_swapped_secret_fails_the_delivery_instead_of_signing_with_it(two, sen
     assert sent == []
     delivery.refresh_from_db()
     assert delivery.status == WebhookDelivery.Status.FAILED
+    # Not "no longer has access": the secret itself is what is refused.
+    assert delivery.attempts == 0
+    assert "can't be read" in delivery.error
 
 
 def test_losing_the_key_is_logged_without_the_secret(two, sent, caplog):  # noqa: F811
     hook = Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_log"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_log",
     )
     webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
 
@@ -270,6 +319,7 @@ def test_the_id_may_be_spelled_any_way_when_the_secret_is_set(two):  # noqa: F81
     hook = Webhook(
         id=str(hook_id).upper(),
         workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
         url=URL,
         events=["brief.ready"],
         secret="whsec_case",
@@ -300,7 +350,11 @@ def test_the_migration_converts_more_than_one_batch_both_ways(two, monkeypatch):
     wanted = {}
     for number in range(5):
         hook = Webhook.objects.create(
-            workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret=f"whsec_{number}"
+            workspace=two["a"]["workspace"],
+            created_by=two["a"]["user"],
+            url=URL,
+            events=["brief.ready"],
+            secret=f"whsec_{number}",
         )
         wanted[hook.id] = f"whsec_{number}"
     migrate(BEFORE)
@@ -316,7 +370,11 @@ def test_the_migration_converts_more_than_one_batch_both_ways(two, monkeypatch):
 
 def test_the_export_writes_no_sealed_secret_if_webhooks_are_ever_exported(two):  # noqa: F811
     hook = Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_row"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_row",
     )
 
     row = archive._row(hook)
@@ -327,14 +385,20 @@ def test_the_export_writes_no_sealed_secret_if_webhooks_are_ever_exported(two): 
 
 def test_a_webhook_without_a_secret_is_refused(two):  # noqa: F811
     with pytest.raises(ValueError, match="needs a secret"):
-        Webhook.objects.create(workspace=two["a"]["workspace"], url=URL, events=["brief.ready"])
+        Webhook.objects.create(
+            workspace=two["a"]["workspace"], created_by=two["a"]["user"], url=URL, events=["brief.ready"]
+        )
 
 
 def test_undoing_the_migration_skips_a_turned_off_webhook_that_cannot_be_read(two):  # noqa: F811
     from django.utils import timezone
 
     hook = Webhook.objects.create(
-        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_off"
+        workspace=two["a"]["workspace"],
+        created_by=two["a"]["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_off",
     )
     Webhook.objects.filter(id=hook.id).update(revoked=timezone.now())
     try:
@@ -345,3 +409,28 @@ def test_undoing_the_migration_skips_a_turned_off_webhook_that_cannot_be_read(tw
                 assert cursor.fetchall() == [("unreadable",)]
     finally:
         migrate()
+
+
+def test_a_creator_without_access_never_has_the_secret_unsealed(two, sent, monkeypatch):  # noqa: F811
+    mine = two["a"]
+    Webhook.objects.create(
+        workspace=mine["workspace"],
+        created_by=mine["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_none",
+    )
+    opened = []
+    real = linktokens.unseal
+    monkeypatch.setattr(linktokens, "unseal", lambda *a, **k: opened.append(1) or real(*a, **k))
+    Membership.objects.filter(user=mine["user"])._raw_delete("default")
+    (delivery,) = webhooks.queue_event(mine["workspace"], "brief.ready", mine["brief"])
+
+    # Access is asked first, so a lost link key is not what the person is told.
+    with override_settings(LINK_KEY="a different key"):
+        call_command("runworker", "--once")
+
+    delivery.refresh_from_db()
+    assert opened == []
+    assert sent == []
+    assert (delivery.status, delivery.error) == (WebhookDelivery.Status.FAILED, webhooks.NO_ACCESS)

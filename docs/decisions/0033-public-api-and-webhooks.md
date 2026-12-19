@@ -60,15 +60,15 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   locks the delivery to claim an attempt and again to record its result and
   schedule the next try, but not while it sends: turning a webhook off never
   waits for a receiver. Before trying each address the lookup returned, it
-  checks again that the webhook is on, the delivery still pending and the
-  attempt still its own. Each attempt records its owner: the queue job and
-  that job's attempt number, matched exactly and only within the
-  delivery's workspace. While the owner is still running, duplicate jobs
-  leave the attempt alone; a claim whose owner has died counts as an
-  attempt made, and the next job sends again at once. A job attempt the
-  queue has already replaced claims nothing, and its job row stays locked
-  while it claims, so a worker that claims an attempt is always the one
-  that sends it. Jobs also respect the
+  checks again that the webhook is on, the delivery still pending, the
+  attempt still its own and the person who made the webhook still has
+  access. Each attempt records its owner: the queue job and that job's
+  attempt number, matched exactly and only within the delivery's workspace.
+  While the owner is still running, duplicate jobs leave the attempt alone;
+  a claim whose owner has died counts as an attempt made, and the next job
+  sends again at once. A job attempt the queue has already replaced claims
+  nothing, and its job row stays locked while it claims, so a worker that
+  claims an attempt is always the one that sends it. Jobs also respect the
   delivery's retry time, and never send past the seventh try. Every update
   an attempt makes checks it still owns the delivery. If the queue gives up
   on a job, its pending delivery fails too, unless another job owns it or a
@@ -113,6 +113,21 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
 - A script stops when the person who made its token leaves. Teams that want
   a script to outlast one person should have an owner who is staying make its
   token.
+- Removing a member revokes their tokens and webhooks, but that signal is
+  not the only guard. Every token use and webhook delivery also asks
+  `accounts.models.has_access` whether the person who made it is still an
+  active account with access to the workspace. It refuses (401, or a failed
+  delivery that sends nothing) when not, or when the creator no longer
+  exists (only possible from a shell). Import jobs ask the same function, and
+  per-workspace access lists replace the test inside it. A refusal is a
+  suspension, not a revocation: the token or webhook stays listed as on, a
+  webhook's later events fail with "no longer has access" until an owner
+  turns it off, and both work again if the person's access returns. A send
+  already under way stops before its next address is tried. Its log entry
+  says "no longer has access", or "turned off" when the removal also turned
+  the webhook off. Import jobs ask about the organisation, not the first
+  workspace of the person's oldest membership; the two only differ for
+  someone in two organisations.
 - `/api/v1` is a promise. Removing or renaming a field in it needs `/api/v2`.
 - Webhook receivers must check the signature and timestamp. They deduplicate
   on the signed body's `id` and reject a conflicting

@@ -21,7 +21,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import Membership, Workspace, hold_workspace
+from accounts.models import Membership, Workspace, has_access, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Job, WorkspaceQuerySet
 from engine.fetch import pinned_request
@@ -42,6 +42,9 @@ NOT_FOUND_ATTEMPTS = 4
 # A pending delivery with no retry time, tried more recently than this, is being sent now.
 # asyncio.run waits for its default executor at shutdown, so a stuck lookup gets its own pool.
 _DNS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="webhook-dns")
+
+
+NO_ACCESS = "The person who made the webhook no longer has access"
 
 
 class Refused(ValueError):
@@ -194,7 +197,8 @@ def _post(
     url: str, body: bytes, headers: dict[str, str], still_active: Callable[[], bool] = lambda: True
 ) -> httpx.Response:
     """Look up, check and send within one deadline. `still_active` is asked before
-    each address is tried, so a webhook turned off meanwhile sends nothing more."""
+    each address is tried, so a webhook turned off, or whose creator lost access, meanwhile
+    sends nothing more."""
     deadline = time.monotonic() + TIMEOUT_SECONDS
     addresses = asyncio.run(_within(deadline, _lookup(url)))
     if not addresses:
@@ -279,21 +283,40 @@ def deliver(job: Job) -> None:
     delivery, body, headers = claimed
     hook = delivery.webhook
 
+    lost_access = False
+
     def still_active() -> bool:
-        return (
+        nonlocal lost_access
+        lost_access = False
+        # Turned off, or the attempt replaced, is the cause that counts; access is asked last so a
+        # send stopped by a removal signal logs the same reason that signal wrote on the delivery.
+        if not (
             Webhook.objects.in_workspace(delivery.workspace).filter(id=hook.id, revoked__isnull=True).exists()
             and WebhookDelivery.objects.in_workspace(delivery.workspace)
             .filter(id=delivery.id, status=WebhookDelivery.Status.PENDING, claimed_by=delivery.claimed_by)
             .exists()
             # The queue may have replaced this attempt before its replacement claimed the delivery.
             and _running(delivery.workspace, delivery.claimed_by).exists()
-        )
+        ):
+            return False
+        # Access may end between the claim and the send, with no signal to turn the webhook off.
+        lost_access = not has_access(hook.created_by_id, delivery.workspace)
+        if (
+            lost_access
+            and not Webhook.objects.in_workspace(delivery.workspace)
+            .filter(id=hook.id, revoked__isnull=True)
+            .exists()
+        ):
+            # The removal's own signal turned the webhook off between the two reads.
+            lost_access = False
+            return False
+        return not lost_access
 
     code, error, retry = None, "", True
     try:
         response = _post(hook.url, body, headers, still_active)
     except Refused as e:
-        error = str(e)
+        error = NO_ACCESS if lost_access else str(e)
         retry = isinstance(e, NotFound) and delivery.attempts < NOT_FOUND_ATTEMPTS
     except TimeoutError:
         error = "The receiver took too long to answer"
@@ -330,15 +353,21 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
     if delivery.claimed_by and _running(delivery.workspace, delivery.claimed_by).exists():
         return None  # Another worker is sending this attempt.
     # Any other claim was left by a job attempt that died: that attempt counts as made.
-    if hook.workspace_id != delivery.workspace_id or hook.revoked is not None:
+    # Access may have ended without the member-removed signal, so ask every time (decision 0033).
+    if (
+        hook.workspace_id != delivery.workspace_id
+        or hook.revoked is not None
+        or not has_access(hook.created_by_id, delivery.workspace)
+    ):
         delivery.status = WebhookDelivery.Status.FAILED
         delivery.next_attempt = None
         delivery.claimed_by = ""
-        delivery.error = (
-            "The webhook belongs to another workspace"
-            if hook.workspace_id != delivery.workspace_id
-            else "The webhook was turned off"
-        )
+        if hook.workspace_id != delivery.workspace_id:
+            delivery.error = "The webhook belongs to another workspace"
+        elif hook.revoked is not None:
+            delivery.error = "The webhook was turned off"
+        else:
+            delivery.error = NO_ACCESS
         delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
         return None
 

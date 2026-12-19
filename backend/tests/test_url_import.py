@@ -16,6 +16,7 @@ from django.core.management import call_command
 from django.db import connection, transaction
 from lxml import html
 
+from accounts.models import Membership, User
 from briefs import jobs
 from briefs.models import Brief, Draft
 from engine import cache, fetch
@@ -931,7 +932,7 @@ def test_two_imports_of_one_page_at_the_same_time_pay_once(web, monkeypatch):
 
 
 def test_an_import_stops_when_its_requester_has_left_the_workspace(owner, ready_draft, web):
-    from accounts.models import Membership, hold_workspace
+    from accounts.models import hold_workspace
 
     _, requests, _ = web
     started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
@@ -941,6 +942,29 @@ def test_an_import_stops_when_its_requester_has_left_the_workspace(owner, ready_
     with transaction.atomic():
         hold_workspace(jobs.Job.objects.get(id=started["id"]).workspace_id)
         gone.delete()
+    jobs.run_next()
+    job = jobs.Job.objects.get(id=started["id"])
+    assert (job.status, job.error) == ("failed", jobs.NO_ACCESS)
+    assert not requests
+
+
+def test_an_import_stops_when_its_requester_is_deactivated(owner, ready_draft, web):
+    _, requests, _ = web
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    user_id = jobs.Job.objects.get(id=started["id"]).payload["user_id"]
+    User.objects.filter(pk=user_id).update(is_active=False)
+    jobs.run_next()
+    job = jobs.Job.objects.get(id=started["id"])
+    assert (job.status, job.error) == ("failed", jobs.NO_ACCESS)
+    assert not requests
+
+
+def test_an_import_stops_when_its_requester_loses_access_without_the_signal(owner, ready_draft, web):
+    _, requests, _ = web
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    user_id = jobs.Job.objects.get(id=started["id"]).payload["user_id"]
+    # A raw delete sends no post_delete, so nothing else turns the job off.
+    Membership.objects.filter(user_id=user_id)._raw_delete("default")
     jobs.run_next()
     job = jobs.Job.objects.get(id=started["id"])
     assert (job.status, job.error) == ("failed", jobs.NO_ACCESS)

@@ -735,7 +735,11 @@ def _hook_and_delivery(owner: Client) -> tuple[WebhookDelivery, Job]:
     brief_id = _make_ready_brief(owner)
     workspace = Workspace.objects.get()
     Webhook.objects.create(
-        workspace=workspace, url="https://a.example.com/hook", events=["brief.ready"], secret="whsec_x"
+        workspace=workspace,
+        url="https://a.example.com/hook",
+        events=["brief.ready"],
+        secret="whsec_x",
+        created_by=User.objects.get(email="sam@example.com"),
     )
     (delivery,) = webhooks.queue_event(workspace, "brief.ready", Brief.objects.get(id=brief_id))
     return delivery, jobs.claim((webhooks.JOB_KIND,))
@@ -864,7 +868,11 @@ def test_a_page_search_whose_results_are_visible_is_never_run_again(owner, monke
 def test_a_build_and_its_webhook_delivery_are_written_together(owner, offline_builder):
     workspace = Workspace.objects.get()
     Webhook.objects.create(
-        workspace=workspace, url="https://a.example.com/hook", events=["brief.ready"], secret="whsec_x"
+        workspace=workspace,
+        url="https://a.example.com/hook",
+        events=["brief.ready"],
+        secret="whsec_x",
+        created_by=User.objects.get(email="sam@example.com"),
     )
     send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"})
     job = jobs.claim(("build_brief",))

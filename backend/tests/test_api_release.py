@@ -103,6 +103,7 @@ def delivery(owner, settings, monkeypatch):
         url="https://receiver.example:8443/secret-path?key=private-value",
         secret="test-secret",
         events=["brief.ready"],
+        created_by=User.objects.get(email="sam@example.com"),
     )
     (delivery,) = webhooks.queue_event(workspace, "ping", None, only=hook)
     return delivery
@@ -246,6 +247,24 @@ def test_member_removal_disables_webhooks_and_pending_deliveries(owner, delivery
     assert jobs.run_next()
 
 
+def test_a_send_stops_before_its_first_address_when_the_creator_loses_access(delivery, monkeypatch):
+    real = webhooks.has_access
+    asked = []
+
+    def access_ends_after_the_claim(user_id, workspace):
+        # The claim's own check passes; access ends before the send-time check, with no removal signal.
+        asked.append(1)
+        return real(user_id, workspace) if len(asked) == 1 else False
+
+    monkeypatch.setattr(webhooks, "has_access", access_ends_after_the_claim)
+    _transport(monkeypatch, lambda request: pytest.fail("A webhook whose creator lost access sent a request"))
+    assert jobs.run_next()
+    delivery.refresh_from_db()
+    assert len(asked) == 2
+    assert (delivery.status, delivery.error) == ("failed", webhooks.NO_ACCESS)
+    assert delivery.history[-1]["error"] == webhooks.NO_ACCESS
+
+
 def test_delivery_never_sends_through_another_workspaces_webhook(delivery, monkeypatch):
     other = Workspace.objects.create(organisation=delivery.workspace.organisation, name="Other")
     Webhook.objects.filter(id=delivery.webhook_id).update(workspace=other)
@@ -279,7 +298,7 @@ def test_delivery_history_retains_failure_after_success(owner, delivery, monkeyp
 def capacity(owner, settings):
     settings.MAX_BRIEFS_IN_FLIGHT = 5
     workspace = Workspace.objects.get()
-    _, secret = ApiToken.issue(workspace, "CI")
+    _, secret = ApiToken.issue(workspace, "CI", User.objects.get(email="sam@example.com"))
     for n in range(4):
         Brief.objects.create(workspace=workspace, keyword=f"queued {n}", status=Brief.Status.QUEUED)
     return workspace, bearer(secret)
