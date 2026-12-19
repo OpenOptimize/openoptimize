@@ -16,6 +16,33 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 
+### Security
+
+- An uploaded image no longer loads for anyone, forever, from its address. In
+  the app it needs a sign-in to its workspace. Through a share link it loads
+  only while that link is active. Copies and exports carry a long address
+  that works without signing in until the brief is deleted, so pasting into a
+  publishing tool still works. A writer's copies carry an address made for
+  their link, which stops when the link is ended and never contains the link
+  itself. Copying with the keyboard now does the same as **Copy draft**. A
+  draft never keeps an image key or a link, however the image was added or
+  its address was written, nor in a link or written text. A duplicated
+  brief gets its own copy of each image in its writer's brief. A share link
+  lists only the images the draft and writer's brief show. Image keys are
+  kept out of the logs, including the development server's, and database
+  queries are never logged. Images are no longer kept by shared caches:
+  they're sent as `private, max-age=300`. Deleting a brief now warns that
+  published pages still linking to its images will break. See decision 0041.
+- Images loaded through a share link have their own request budget,
+  `OPENOPTIMIZE_SHARED_IMAGES_PER_LINK` (600 a minute by default).
+
+**Upgrading:** image addresses copied out of 1.1.0 stop working wherever they
+were pasted, unless the reader is signed in. Copy or export the draft again to
+get addresses that work, or let your publishing tool copy the images in. If a
+proxy or CDN sits in front of your install, purge its cache: it may still hold
+images under 1.1.0's year-long cache header. Browsers that already hold an image
+can keep showing it from their own cache.
+
 ### Briefs
 
 - A brief now keeps the facts AI engines give for its keyword. ChatGPT,

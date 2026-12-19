@@ -12,6 +12,7 @@ import type { BriefFull, BriefPage, BriefRow, BriefSort, BriefState } from '@/li
 import { useLoad } from '@/lib/useLoad'
 import { useTitle } from '@/lib/page'
 import { isCustomWeights } from '@/lib/weights'
+import { DELETE_IMAGES } from '@/lib/image-address'
 
 const PAGE_SIZE = 50
 const states: [BriefState | '', string][] = [['', 'All'], ['building', 'Building'], ['choosing', 'Choose pages'], ['ready', 'Ready'], ['failed', 'Failed']]
@@ -244,7 +245,7 @@ export function Briefs() {
             <DialogTitle className="text-[16px] font-semibold">{action?.kind === 'delete' ? 'Delete this brief?' : 'Duplicate this brief?'}</DialogTitle>
             <DialogDescription className="text-[13.5px]">
               {action?.kind === 'delete'
-                ? `"${action.brief.title || action.brief.keyword}", its draft and its share links will be deleted. This cannot be undone.`
+                ? `"${action.brief.title || action.brief.keyword}", its draft and its share links will be deleted. ${DELETE_IMAGES} This cannot be undone.`
                 : `Makes a copy of "${action?.brief.title || action?.brief.keyword}" with the same brief and settings and an empty draft. It does not search again, so it costs nothing.`}
             </DialogDescription>
           </DialogHeader>

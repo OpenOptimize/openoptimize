@@ -1,5 +1,8 @@
 // Turn the editor's document into Markdown. HTML comes straight from the editor.
 import type { Editor, JSONContent } from '@tiptap/react'
+import { keptAddresses, outsideImages, type ImageAddresses } from './image-address'
+
+type Outside = ImageAddresses['outside']
 
 // A draft can be saved by anyone holding a share link that can write, so an address
 // that would run as code is never written into an export. No scheme means a
@@ -40,13 +43,10 @@ function inline(nodes: JSONContent[] | undefined): string {
     .join('')
 }
 
-// An uploaded image is kept by a path on this install. Outside the app that path
-// means nothing, so anything that leaves carries the full address. `origin`
-// is set for the length of one Markdown export.
-let origin = ''
-const UPLOADED = '/api/uploads/'
-export const absolute = (src: string, from: string) => (from && src.startsWith(UPLOADED) ? from.replace(/\/+$/, '') + src : src)
-export const absoluteImages = (html: string, from: string) => (from ? html.replaceAll(`src="${UPLOADED}`, `src="${from.replace(/\/+$/, '')}${UPLOADED}`) : html)
+// An uploaded image is kept by a path on this install that needs a session. Anything
+// that leaves the app carries the image's address outside it instead (decision 0041).
+// `outside` is set for the length of one Markdown export.
+let outside: Outside = (src) => src
 
 const indent = (text: string, pad: string) => text.split('\n').map((line, i) => (i === 0 || !line ? line : pad + line)).join('\n')
 
@@ -82,7 +82,7 @@ function block(node: JSONContent): string {
       return [line(rows[0]!), line(Array<string>(width).fill('---')), ...rows.slice(1).map(line)].join('\n')
     }
     case 'image': {
-      const src = typeof node.attrs?.src === 'string' && safeLink(node.attrs.src) ? absolute(node.attrs.src, origin) : ''
+      const src = typeof node.attrs?.src === 'string' && safeLink(node.attrs.src) ? outside(node.attrs.src) : ''
       const alt = typeof node.attrs?.alt === 'string' ? node.attrs.alt : ''
       const caption = typeof node.attrs?.caption === 'string' && node.attrs.caption.trim() ? `\n*${escapeText(node.attrs.caption.trim())}*` : ''
       return src ? `![${escapeText(alt)}](${src.replace(/[()\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})${caption}` : ''
@@ -101,11 +101,11 @@ export type Head = { title: string; description: string }
 const yaml = (text: string) => JSON.stringify(text)
 
 /**
- * `from` is this install's address, for uploaded images; without it they keep
+ * `to` gives each uploaded image its address outside the app; without it they keep
  * their path. The SEO title and meta description, when written, go in front matter.
  */
-export function toMarkdown(doc: JSONContent, from = '', head?: Head): string {
-  origin = from
+export function toMarkdown(doc: JSONContent, to: Outside = keptAddresses.outside, head?: Head): string {
+  outside = to
   try {
     const title = head?.title.trim() ?? ''
     const description = head?.description.trim() ?? ''
@@ -114,14 +114,14 @@ export function toMarkdown(doc: JSONContent, from = '', head?: Head): string {
       : ''
     return `${front}${blocks(doc.content)}\n`
   } finally {
-    origin = ''
+    outside = keptAddresses.outside
   }
 }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 /** A whole HTML page: the editor's HTML as its body, the SEO title as its title and the description as its meta tag. */
-export function toHtml(body: string, head: Head, from = ''): string {
+export function toHtml(body: string, head: Head, to: Outside = keptAddresses.outside): string {
   const title = head.title.trim()
   const description = head.description.trim()
   return [
@@ -133,7 +133,7 @@ export function toHtml(body: string, head: Head, from = ''): string {
     ...(description ? [`<meta name="description" content="${escapeHtml(description)}">`] : []),
     '</head>',
     '<body>',
-    absoluteImages(body, from),
+    outsideImages(body, to),
     '</body>',
     '</html>',
     '',
@@ -156,13 +156,13 @@ export function download(name: string, data: string | Blob, type: string): void 
  * Everything the export menu hands out, read from the draft's editor and nothing else. The
  * writer's brief lives in its own editor beside the draft, so it cannot end up in an export.
  */
-export function draftExports(editor: Pick<Editor, 'getHTML' | 'getText' | 'getJSON'>, from: string, head: Head = { title: '', description: '' }) {
+export function draftExports(editor: Pick<Editor, 'getHTML' | 'getText' | 'getJSON'>, to: Outside, head: Head = { title: '', description: '' }) {
   const json = editor.getJSON()
   return {
     json,
-    html: absoluteImages(editor.getHTML(), from),
+    html: outsideImages(editor.getHTML(), to),
     text: editor.getText({ blockSeparator: '\n\n' }),
-    markdown: toMarkdown(json, from, head),
-    page: toHtml(editor.getHTML(), head, from),
+    markdown: toMarkdown(json, to, head),
+    page: toHtml(editor.getHTML(), head, to),
   }
 }

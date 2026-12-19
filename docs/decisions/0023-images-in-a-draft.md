@@ -1,6 +1,7 @@
 # 0023: Images in a draft
 
-**Status:** accepted (2026-12-15)
+**Status:** accepted (2026-12-15). Who may see an image, and by which address,
+is superseded by [decision 0041](0041-image-links-end-with-the-brief.md).
 
 ## Context
 

@@ -48,7 +48,6 @@ _KEY = re.compile(r"(oo_|whsec_)[A-Za-z0-9_-]{20,}")
 _INSTALL_KEYS = ("DATAFORSEO_PASSWORD", "FIRECRAWL_API_KEY")
 # Share link tokens all have one length, from one alphabet.
 _SHARE_TOKEN_LENGTH = len(new_token())
-_TOKEN_RUN = re.compile(rf"[A-Za-z0-9_-]{{{_SHARE_TOKEN_LENGTH},}}")
 # A value that is exactly an id, or the address of an uploaded image.
 _NAMED_VALUE = re.compile(
     r"(?:/api/uploads/)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -77,10 +76,17 @@ def hash_share_token(token: str) -> str:
 
 
 class Redactor:
-    def __init__(self, share_token_hashes: Iterable[str] = ()) -> None:
+    def __init__(self, share_token_hashes: Iterable[str] = (), secrets: Iterable[str] = ()) -> None:
         # Share tokens are found by hash: one lookup per place a token could start, so
         # the cost grows with the text, not with how many links a workspace has.
-        self.share_hashes = frozenset(share_token_hashes)
+        # `secrets` (image keys and link keys, decision 0041) are found the same way,
+        # by the hash of each in lower case, grouped by length.
+        by_length: dict[int, set[str]] = {_SHARE_TOKEN_LENGTH: set(share_token_hashes)}
+        for secret in secrets:
+            if secret:
+                by_length.setdefault(len(secret), set()).add(hash_share_token(secret.lower()))
+        self.hashed = {n: frozenset(found) for n, found in by_length.items() if found}
+        self.share_hashes = self.hashed.get(_SHARE_TOKEN_LENGTH, frozenset())
         # Longest first, so a key that contains another is replaced whole.
         keys = sorted({k for k in install_secrets() if k}, key=len, reverse=True)
         self.every_key = _alternation(keys)
@@ -94,18 +100,14 @@ class Redactor:
         keys = self.long_keys if name else self.every_key
         if keys is not None:
             found += [m.span() for m in keys.finditer(text)]
-        if self.share_hashes:
-            n = _SHARE_TOKEN_LENGTH
-            for run in _TOKEN_RUN.finditer(text):
+        for n, hashes in self.hashed.items():
+            for run in re.finditer(rf"[A-Za-z0-9_-]{{{n},}}", text):
                 word, start = run.group(), run.start()
                 for i in range(len(word) - n + 1):
                     # In any case: a file name is lower-cased, and a token in it must
                     # still be found.
                     piece = word[i : i + n]
-                    if (
-                        hash_share_token(piece.lower()) in self.share_hashes
-                        or hash_share_token(piece) in self.share_hashes
-                    ):
+                    if hash_share_token(piece.lower()) in hashes or hash_share_token(piece) in hashes:
                         found.append((start + i, start + i + n))
         merged: list[tuple[int, int]] = []
         for start, end in sorted(found):

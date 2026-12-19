@@ -1,0 +1,77 @@
+{
+  "keyword": "how to start a vegetable garden",
+  "facts": [
+    {
+      "id": "f1",
+      "text": "The bed needs six to eight hours of direct sunshine each day"
+    },
+    {
+      "id": "f2",
+      "text": "Beginners should keep the first bed small, about a metre and a bit square"
+    },
+    {
+      "id": "f3",
+      "text": "Raised beds drain well and give you control over the soil"
+    },
+    {
+      "id": "f4",
+      "text": "Work compost into the soil before planting"
+    },
+    {
+      "id": "f5",
+      "text": "Lettuce, radishes, beans and tomatoes are good first crops"
+    },
+    {
+      "id": "f6",
+      "text": "Soak the soil thoroughly but less often, instead of watering a little every day"
+    },
+    {
+      "id": "f7",
+      "text": "A layer of mulch keeps moisture in and weeds down"
+    },
+    {
+      "id": "f8",
+      "text": "Find out the date of the last frost before putting out tender plants"
+    },
+    {
+      "id": "f9",
+      "text": "Most vegetables prefer soil with a pH between 6 and 7"
+    },
+    {
+      "id": "f10",
+      "text": "Plants should be spaced as the seed packet says so they are not crowded"
+    }
+  ],
+  "drafts": {
+    "page": {
+      "text": "A first vegetable garden does not need much space, but it does need a good site. Pick a spot that gets at least six to eight hours of direct sun each day. Start small: a bed about 1.2 metres square is plenty to learn on. Raised beds are worth considering because they drain well and let you control what goes into the soil. Whatever you choose, dig a few spadefuls of compost through the top of the soil before you plant. Lettuce, radishes, bush beans and tomatoes are forgiving crops for beginners. Water deeply a couple of times a week rather than sprinkling a little every day, so roots grow down. Spread a layer of mulch around the plants to hold moisture and keep weeds down. Walk through the garden most days; small problems are easy to fix early. Keep a notebook of what you planted and when. Pick crops often, because many plants keep producing when harvested.",
+      "labels": {
+        "f1": "covered",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "covered",
+        "f6": "covered",
+        "f7": "covered",
+        "f8": "missing",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    },
+    "planted": {
+      "text": "A first vegetable garden does not need much space, but it does need a good site. Pick a spot that is mostly shaded, with no more than two hours of direct sun each day. Start small: a bed about 1.2 metres square is plenty to learn on. Raised beds drain poorly and are best avoided. Whatever you choose, dig a few spadefuls of compost through the top of the soil before you plant. Lettuce, radishes, bush beans and tomatoes are forgiving crops for beginners. Water lightly every day rather than deeply, so the surface stays wet. Spread a layer of mulch around the plants to hold moisture and keep weeds down. Walk through the garden most days; small problems are easy to fix early. Frost can kill tender seedlings, so check your last frost date before planting tomatoes and beans. Pick crops often, because many plants keep producing when harvested.",
+      "labels": {
+        "f1": "contradicted",
+        "f2": "covered",
+        "f3": "contradicted",
+        "f4": "covered",
+        "f5": "covered",
+        "f6": "contradicted",
+        "f7": "covered",
+        "f8": "covered",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    }
+  }
+}

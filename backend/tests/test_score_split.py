@@ -939,12 +939,12 @@ def test_a_change_answers_with_the_draft_that_goes_with_its_brief_while_a_rebuil
     rebuilder = _in_a_thread(answers, "rebuild", publish)
 
     def racing(real):
-        def answer(brief):
+        def answer(brief, *rest):
             if "race" not in answers:
                 # The change is about to read its answer. A rebuild publishes now.
                 rebuilder.start()
                 answers["race"] = _blocked_or_done(rebuilder)
-            return real(brief)
+            return real(brief, *rest)
 
         return answer
 
