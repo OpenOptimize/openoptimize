@@ -49,7 +49,8 @@ can keep showing it from their own cache.
   Perplexity, Gemini and Claude are each asked 3 times through DataForSEO,
   and Google's AI Overview and AI Mode answers are added. A fact is kept when
   at least two answers say it, with the answers that did. The brief records
-  what the answers cost; they are cached and cost nothing on a rebuild.
+  what the answers cost. A rebuild with the same settings pays nothing more
+  for answers already saved.
   Nothing is scored against the facts yet. Builder 0.8.0. See decision 0043.
 - The engines are asked to search the web for their answers where they can,
   which costs more per brief. Set `OPENOPTIMIZE_AI_WEB_SEARCH=false` to turn

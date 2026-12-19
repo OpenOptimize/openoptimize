@@ -346,6 +346,8 @@ def _search_all(
                 return  # a search has failed: the loop below raises it
             try:
                 search_wanted()
+            except _Failed:
+                return  # a search has failed: the loop below reports it
             except BaseException:
                 # Said before the running searches are waited for.
                 stop()

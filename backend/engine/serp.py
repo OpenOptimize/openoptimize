@@ -129,6 +129,13 @@ def search(
                 raise SerpError(
                     f"Could not write to the search cache, so nothing was bought: {type(e).__name__}"
                 ) from e
+            # The note can wait on the disk while the build stops: checked again.
+            try:
+                before_paying()
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    cache.remove(CUT_OFF, key)
+                raise
             try:
                 raw = _request(keyword, country, language, device, depth, ai_overview)
             except SerpError as e:
@@ -190,6 +197,13 @@ def _resolve_links(
         except OSError:
             converted, maybe_charged = None, True
         else:
+            # The note can wait on the disk while the build stops: checked again.
+            try:
+                before_paying()
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    cache.remove(CUT_OFF, LINKS + key)
+                raise
             converted, maybe_charged = _convert([r.url for r in wrapped])
         # A refusal is not cached: the links are tried again next time.
         known = converted or {}

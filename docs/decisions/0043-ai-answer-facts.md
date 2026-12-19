@@ -93,7 +93,10 @@ time, so one answer per engine is not enough to tell the two apart.
   When a search fails, the build reports that failure, not a search it
   stopped as a result. A search waiting on the check that its brief is
   still wanted checks again afterwards that no other search has failed.
-  The link converter is noted before paying in the same way. Keywords
+  The link converter is noted before paying in the same way. Whether the
+  build still wants it is checked again after the note is written, just
+  before paying. A note of a paid answer that can no longer be read is
+  treated as the note itself, until it would have lapsed. Keywords
   are sent to Google's endpoints with "+" and "%" escaped, as DataForSEO
   asks, so "c++" is not read as "c  ". Once a build fails, or
   its brief is deleted, no more answers are bought for it. Without DataForSEO
@@ -123,7 +126,9 @@ time, so one answer per engine is not enough to tell the two apart.
   with the amounts swapped. The first amount is also tied to the two words
   before it, so "the deck needs 5 litres" is not "the fence needs 5
   litres". "½" and "¼" are compared as 0.5 and 0.25, keeping a minus sign.
-  A range ("between 2 and 4", "2 to 4") is not a choice of two ("2 or 4"). "At least 5", "more
+  A range ("between 2 and 4", "2 to 4", "2–4") is not a choice of two ("2 or 4").
+  The words a "not" applies to keep their order: "do not replace copper
+  with aluminium" is not "do not replace aluminium with copper". "At least 5", "more
   than 5", "at most 5" and "less than 5" are all different. A currency or percentage stays with its number
   ("$250" is not "€250"). A sentence that says not to ("never", "don't", "avoid")
   never matches one that says to, nor one whose "not" is about something
@@ -134,7 +139,8 @@ time, so one answer per engine is not enough to tell the two apart.
   only one answer gave: the group's text is taken from sentences whose
   quantities at least two answers give, or that give none. Google's
   answer text is built from its answer parts, leaving out adverts; its
-  whole-answer text is used only when the parts hold none, and an overview Google puts inside its knowledge panel is
+  whole-answer text is used only when the parts hold none and there was no
+  advert, and an overview Google puts inside its knowledge panel is
   used when there is no other. A sentence is kept as a fact when at least 2
   answers back it: a sentence backs a fact when it has all the fact's
   content words but at most a third of them (any word of a fact of one or

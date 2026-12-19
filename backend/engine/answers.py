@@ -233,6 +233,13 @@ def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
 UNREADABLE_CACHE = "The saved answer could not be read. Delete it from the cache to ask again."
 
 
+def _age(path) -> float:
+    try:
+        return time.time() - path.stat().st_mtime
+    except OSError:
+        return float("inf")
+
+
 def _from_cache(job: _Job) -> _Outcome | None:
     try:
         task = _cached(job.kind, job.key)
@@ -244,7 +251,11 @@ def _from_cache(job: _Job) -> _Outcome | None:
     try:
         refused = _cached(FAILED, job.key, max_age=FAILURE_KEPT_FOR)
     except _Unreadable:
-        refused = None  # only a note that a request was refused: ask again
+        # It may be the only record of an answer that was paid for: not
+        # bought again until it would have lapsed.
+        if _age(cache.path_for(FAILED, job.key)) < FAILURE_KEPT_FOR:
+            return _Outcome(job.id, error=UNREADABLE_CACHE)
+        refused = None
     if refused is not None and isinstance(refused.get("error"), str):
         return _Outcome(job.id, error=refused["error"], cost=_money(refused.get("cost")))
     return None
@@ -296,6 +307,12 @@ def _buy(job: _Job) -> _Outcome:
         return _Outcome(
             job.id, error=f"Could not write to the answer cache, so it was not asked: {type(e).__name__}"
         )
+    # The note can wait on the disk while the build stops: checked again.
+    try:
+        job.before_paying()
+    except BaseException:
+        _forget_pending(job)
+        raise
     try:
         task = _post(job.url, job.body, job.what)
     except AnswerError as e:
@@ -495,7 +512,9 @@ def _overview_text(item: dict) -> tuple[str, list[dict]]:
     # Google's own whole-answer text can carry the adverts too.
     # The answer's own parts first: they are what is read above, with adverts
     # left out. Google's whole-answer text is used only when they hold none.
-    text = "\n\n".join(parts) or item.get("markdown") or ""
+    # It may hold an advert left out above, so it is not used when there was one.
+    adverts = any("paid" in str(e.get("type") or "") for e in item.get("items") or [])
+    text = "\n\n".join(parts) or ("" if adverts else item.get("markdown")) or ""
     return text.strip(), list(cited.values())
 
 
@@ -857,8 +876,13 @@ def _decimal(match: re.Match[str]) -> str:
     return f" {match.group(1)}{match.group(2) or '0'}{_FRACTIONS[match.group(3)]}"
 
 
+# "2–4 coats" is "2 to 4 coats". A minus after a space ("-4") is left alone.
+_DASHED_RANGE = re.compile(r"(\d)\s?[-\u2013\u2014]\s?(\d)")
+
+
 def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
     text = _FRACTION.sub(_decimal, text.lower().replace("\u2019", "'").replace("\u2212", "-"))
+    text = _DASHED_RANGE.sub(r"\1 to \2", text)
     found = _WORD.findall(text)
     words = {
         _NUMBERS.get(w) or _stem(w)
@@ -882,7 +906,8 @@ def _negated(found: list[str]) -> set[str]:
             # The action and what it is done to or with: "do not mix bleach
             # with vinegar" is not "do not mix bleach with ammonia".
             after = [_stem(x) for x in found[i + 1 :] if x not in STOP_WORDS and x not in _NEGATIONS]
-            out.add("!" + ",".join(sorted(set(after[:3]))))
+            # In order: "replace copper with aluminium" is not the reverse.
+            out.add("!" + ",".join(dict.fromkeys(after[:3])))
     return out
 
 

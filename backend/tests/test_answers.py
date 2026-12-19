@@ -1,5 +1,7 @@
 import concurrent.futures
+import inspect
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -1854,3 +1856,185 @@ def test_googles_answer_parts_come_before_its_whole_answer_text():
     }
     sample = answers.sample_from_task("ai_mode", {"cost": 0.004, "result": [{"items": [item]}]})
     assert "downpipes" in sample["text"] and "older summary" not in sample["text"]
+
+
+class _Stopped(Exception):
+    pass
+
+
+def test_an_answer_is_not_bought_when_the_build_stops_while_it_is_noted(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    real_put = cache.put
+    stopped = threading.Event()
+
+    def put(kind, key, value, **kwargs):
+        real_put(kind, key, value, **kwargs)
+        if kind == answers.FAILED:
+            stopped.set()  # the brief is deleted while the note is written
+
+    def still_wanted():
+        if stopped.is_set():
+            raise _Stopped
+
+    monkeypatch.setattr(cache, "put", put)
+    with pytest.raises(_Stopped):
+        answers.ask(KEYWORD, "AU", before_paying=still_wanted)
+    assert fake.calls == []
+    assert not list((cache.cache_dir() / answers.FAILED).glob("*.json"))
+
+
+def test_a_search_is_not_bought_when_the_build_stops_while_it_is_noted(keys, monkeypatch):
+    sent = []
+    real_put = cache.put
+    stopped = threading.Event()
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [_wrapped_search()]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    def put(kind, key, value, **kwargs):
+        real_put(kind, key, value, **kwargs)
+        if kind == serp.CUT_OFF:
+            stopped.set()
+
+    def still_wanted():
+        if stopped.is_set():
+            raise _Stopped
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(cache, "put", put)
+    with pytest.raises(_Stopped):
+        serp.search(KEYWORD, "AU", depth=20, before_paying=still_wanted)
+    assert sent == []
+    assert cache.get(serp.CUT_OFF, f"{KEYWORD}|AU|en|desktop|20") is None
+
+
+def test_links_are_not_converted_when_the_build_stops_while_they_are_noted(keys, monkeypatch):
+    sent = []
+    real_put = cache.put
+    stopped = threading.Event()
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [_wrapped_search()]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    def put(kind, key, value, **kwargs):
+        real_put(kind, key, value, **kwargs)
+        if kind == serp.CUT_OFF and key.startswith(serp.LINKS):
+            stopped.set()
+
+    def still_wanted():
+        if stopped.is_set():
+            raise _Stopped
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(cache, "put", put)
+    with pytest.raises(_Stopped):
+        serp.search(KEYWORD, "AU", depth=20, before_paying=still_wanted)
+    assert serp.CONVERTER not in sent
+
+
+def test_an_unreadable_note_of_a_paid_answer_is_not_bought_again(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    real_put = cache.put
+
+    def put(kind, key, value, **kwargs):
+        # Every answer is paid for but none can be saved; only the notes are.
+        if kind == answers.FAILED:
+            return real_put(kind, key, value, **kwargs)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cache, "put", put)
+    answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    for path in (cache.cache_dir() / answers.FAILED).glob("*.json"):
+        path.write_text("{not json")
+    again = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked
+    assert {f["error"] for f in again.failed} == {answers.UNREADABLE_CACHE}
+
+
+def test_an_unreadable_note_from_long_ago_is_asked_again(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    first = answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    path = sorted((cache.cache_dir() / "ai-answer").glob("*.json"))[0]
+    key = json.loads(path.read_text())["key"]
+    path.unlink()
+    note = cache.path_for(answers.FAILED, key)
+    note.parent.mkdir(exist_ok=True)
+    note.write_text("{not json")
+    old = time.time() - answers.FAILURE_KEPT_FOR - 60
+    os.utime(note, (old, old))
+    again = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked + 1 and len(again.samples) == len(first.samples)
+
+
+def test_a_search_stopped_by_the_scheduler_does_not_hide_the_failed_one(keys, monkeypatch):
+    failed = threading.Event()
+    held = threading.Event()
+    checks = []
+
+    def still_wanted():
+        if any(f.function == "start_next" for f in inspect.stack()):
+            checks.append(1)
+            if len(checks) == 2:
+                held.set()
+                failed.wait(2)  # the scheduler is held while the first search fails
+                time.sleep(0.1)
+
+    def search(keyword, country, language, device, depth=10, before_paying=lambda: None, **_):
+        if keyword == KEYWORD:
+            held.wait(2)
+            try:
+                raise serp.SerpError("DataForSEO refused the search (status 40501)")
+            finally:
+                failed.set()
+        before_paying()
+        return serp.Serp(keyword, country, language, device, [], [], [], True)
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO())
+    with pytest.raises(build_mod.BuildError) as e:
+        build_mod.build(KEYWORD, also=["rye starter"], still_wanted=still_wanted)
+    assert "40501" in str(e.value)
+
+
+def test_reversed_objects_of_a_negated_instruction_are_not_one_fact():
+    samples = [
+        _sample("x-1", "Do not replace copper with aluminium in outdoor wiring."),
+        _sample("y-1", "Do not replace aluminium with copper in outdoor wiring."),
+    ]
+    assert answers.facts(samples, "home care") == []
+
+
+def test_an_advert_is_not_brought_back_by_the_whole_answer_text():
+    item = {
+        "type": "ai_overview",
+        "markdown": "Buy GutterPro guards today for $49.",
+        "items": [{"type": "ai_overview_paid", "text": "Buy GutterPro guards today for $49."}],
+    }
+    sample = answers.sample_from_task("ai_mode", {"cost": 0.004, "result": [{"items": [item]}]})
+    assert sample is None or "GutterPro" not in sample["text"]
+
+
+@pytest.mark.parametrize("dash", ["-", "\u2013", " \u2013 "])
+def test_a_range_written_with_a_dash_matches_one_in_words(dash):
+    samples = [
+        _sample("x-1", f"Apply 2{dash}4 coats of primer to the deck."),
+        _sample("y-1", "Apply 2 to 4 coats of primer to the deck."),
+    ]
+    assert len(answers.facts(samples, "outdoor jobs")) == 1
+
+
+def test_a_negative_amount_after_a_space_is_not_a_range():
+    samples = [
+        _sample("x-1", "Set the freezer between 2 and -4 degrees."),
+        _sample("y-1", "Set the freezer between 2 and 4 degrees."),
+    ]
+    assert answers.facts(samples, "home care") == []
