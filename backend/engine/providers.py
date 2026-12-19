@@ -1,0 +1,162 @@
+"""Every outside service the brief builder calls, behind one interface (decision 0047).
+
+There are four roles, each filled by one provider chosen in the environment:
+
+- search: search results, and the targets of Google's wrapped links (DataForSEO)
+- answers: what AI engines say about a keyword (DataForSEO)
+- page: a plain request for a page (this server, free)
+- page_fallback: a page the plain request could not read (Firecrawl)
+
+The rest of the engine asks `get(role)` for its provider and never calls a
+service's client itself. A provider only sends: the caller reads the cache
+first, keeps what comes back, records spend and decides what a failure means.
+Each call returns the cost in US dollars when the service reports one.
+
+A provider refuses to run unless its caller is acting on a cache miss
+(`cache.missed`), so no call can skip the cache.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from . import cache
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What a provider sent back. `cost` is in US dollars, as the service reported
+    it; None when it did not say."""
+
+    response: httpx.Response | None = None
+    data: Any = None
+    cost: float | None = None
+    # Why the reply could not be read as JSON, when it could not.
+    unreadable: ValueError | None = None
+
+    def json(self) -> Any:
+        if self.unreadable is not None:
+            raise self.unreadable
+        return self.data
+
+
+class NotCached(RuntimeError):
+    """A provider was asked for something without the cache being read first."""
+
+
+class Provider:
+    name = ""
+    role = ""
+
+    def check_cache(self) -> None:
+        if cache.miss() is None:
+            raise NotCached(f"{self.name} was called without the cache being checked first")
+
+
+def reported_cost(value: object) -> float | None:
+    """A cost a service reported, or None when it did not report a usable one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        cost = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return cost if math.isfinite(cost) and cost >= 0 else None
+
+
+DATAFORSEO_SERP = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
+DATAFORSEO_CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
+DATAFORSEO_LLM = "https://api.dataforseo.com/v3/ai_optimization/{engine}/llm_responses/live"
+DATAFORSEO_AI_MODE = "https://api.dataforseo.com/v3/serp/google/ai_mode/live/advanced"
+
+
+class DataForSEO(Provider):
+    """Search results, wrapped-link targets and AI answers, all from one account."""
+
+    name = "dataforseo"
+
+    @staticmethod
+    def credentials() -> tuple[str, str] | None:
+        login, password = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
+        return (login, password) if login and password else None
+
+    def ready(self) -> bool:
+        return self.credentials() is not None
+
+    def _post(self, endpoint: str, task: dict, timeout: float) -> Reply:
+        """One task sent. Raises httpx's errors as they are: the caller decides
+        whether a lost reply may have been charged for."""
+        self.check_cache()
+        auth = self.credentials()
+        if auth is None:
+            raise RuntimeError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
+        response = httpx.post(endpoint, json=[task], auth=auth, timeout=timeout)
+        try:
+            data = response.json()
+        except ValueError as e:
+            return Reply(response, unreadable=e)
+        cost = reported_cost(data.get("cost")) if isinstance(data, dict) else None
+        return Reply(response, data, cost)
+
+    def search(self, task: dict) -> Reply:
+        return self._post(DATAFORSEO_SERP, task, timeout=320)
+
+    def resolve_links(self, urls: list[str]) -> Reply:
+        return self._post(DATAFORSEO_CONVERTER, {"goto_urls": urls}, timeout=300)
+
+    def ask(self, source: str, task: dict, timeout: float) -> Reply:
+        """`source` is an engine id (chat_gpt, perplexity...) or "ai_mode"."""
+        endpoint = DATAFORSEO_AI_MODE if source == "ai_mode" else DATAFORSEO_LLM.format(engine=source)
+        return self._post(endpoint, task, timeout=timeout)
+
+
+ROLES = ("search", "answers", "page", "page_fallback")
+SWITCHES = {
+    "search": "OPENOPTIMIZE_SEARCH_PROVIDER",
+    "answers": "OPENOPTIMIZE_ANSWERS_PROVIDER",
+    "page": "OPENOPTIMIZE_PAGE_PROVIDER",
+    "page_fallback": "OPENOPTIMIZE_PAGE_FALLBACK_PROVIDER",
+}
+DEFAULTS = {"search": "dataforseo", "answers": "dataforseo", "page": "direct", "page_fallback": "firecrawl"}
+
+_makers: dict[str, dict[str, Callable[[], Provider]]] = {role: {} for role in ROLES}
+
+
+def register(role: str, name: str, make: Callable[[], Provider]) -> None:
+    """Offer a provider for a role. A new service is added by writing one and
+    registering it here; nothing else in the engine changes."""
+    _makers[role][name] = make
+
+
+register("search", "dataforseo", DataForSEO)
+register("answers", "dataforseo", DataForSEO)
+
+
+def choice(role: str) -> str:
+    """The provider the environment picks for a role, or the default."""
+    return os.environ.get(SWITCHES[role], "").strip().lower() or DEFAULTS[role]
+
+
+def get(role: str) -> Any:
+    """The provider for a role. Raises ValueError for a name nothing registered."""
+    if role.startswith("page"):
+        from . import fetch  # noqa: F401 - registers the page readers it holds
+
+    name = choice(role)
+    make = _makers[role].get(name)
+    if make is None:
+        raise ValueError(f"{SWITCHES[role]}: no provider called {name!r}")
+    return make()
+
+
+def offered(role: str) -> list[str]:
+    if role.startswith("page"):
+        from . import fetch  # noqa: F401
+
+    return sorted(_makers[role])

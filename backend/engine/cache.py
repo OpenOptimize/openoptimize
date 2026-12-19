@@ -1,4 +1,9 @@
-"""On-disk cache and spend tally, so a rerun costs nothing."""
+"""The cache and spend tally, so a rerun costs nothing.
+
+Entries live on this machine's disk unless OPENOPTIMIZE_CACHE_BACKEND is "s3",
+when they live in S3-compatible storage that several servers can share
+(`engine/s3cache.py`, decision 0047). Every function here works with either.
+"""
 
 from __future__ import annotations
 
@@ -9,17 +14,67 @@ import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, TYPE_CHECKING, Any
 from uuid import uuid4
+
+if TYPE_CHECKING:
+    from .s3cache import RemoteLock, Store
+
+
+class CacheUnavailable(OSError):
+    """The shared cache could not be reached or refused a request. An OSError, so
+    every caller that already treats a full or read-only disk as "nothing was
+    saved, so nothing is bought" treats this the same way."""
+
+
+BACKENDS = ("disk", "s3")
+
+
+def backend() -> str:
+    """Where the cache lives: "disk" (the default) or "s3"."""
+    chosen = os.environ.get("OPENOPTIMIZE_CACHE_BACKEND", "").strip().lower() or "disk"
+    if chosen not in BACKENDS:
+        raise CacheUnavailable("OPENOPTIMIZE_CACHE_BACKEND must be disk or s3")
+    return chosen
+
+
+def _remote() -> Store | None:
+    if backend() == "disk":
+        return None
+    from . import s3cache
+
+    return s3cache.store()
+
+
+# Set while a caller is acting on a cache miss: each provider refuses to run
+# without it, so no paid or outside call can skip the cache (decision 0047).
+_missed: ContextVar[tuple[str, str] | None] = ContextVar("cache_missed", default=None)
+
+
+@contextmanager
+def missed(kind: str, key: str) -> Iterator[None]:
+    """Mark the code inside as acting on a miss for this entry: the cache was read
+    first and did not have it, so a provider may be asked."""
+    token = _missed.set((kind, key))
+    try:
+        yield
+    finally:
+        _missed.reset(token)
+
+
+def miss() -> tuple[str, str] | None:
+    """The entry the running code is fetching after a cache miss, if any."""
+    return _missed.get()
+
 
 # Every lock in the cache is taken through these two functions, so a platform
 # without one kind of lock never finds out only after a paid request.
 if sys.platform == "win32":
     import msvcrt
 
-    def try_lock(handle: IO[str]) -> bool:
-        """Take an exclusive lock on an open lock file without waiting."""
+    def _try_file_lock(handle: IO[str]) -> bool:
         handle.seek(0)
         try:
             msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
@@ -27,7 +82,7 @@ if sys.platform == "win32":
             return False
         return True
 
-    def unlock(handle: IO[str]) -> None:
+    def _unlock_file(handle: IO[str]) -> None:
         handle.seek(0)
         msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
@@ -41,8 +96,7 @@ else:
     # One left behind by a crash is taken over once it is clearly abandoned.
     _HELD_FOR_AT_MOST = 15 * 60
 
-    def try_lock(handle: IO[str]) -> bool:
-        """Take an exclusive lock on an open lock file without waiting."""
+    def _try_file_lock(handle: IO[str]) -> bool:
         if fcntl is not None:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -61,17 +115,50 @@ else:
             return False
         return True
 
-    def unlock(handle: IO[str]) -> None:
+    def _unlock_file(handle: IO[str]) -> None:
         if fcntl is not None:
             fcntl.flock(handle, fcntl.LOCK_UN)
         else:
             Path(f"{handle.name}.held").rmdir()
 
 
+def try_lock(handle: IO[str] | RemoteLock) -> bool:
+    """Take an exclusive lock on an open lock handle without waiting."""
+    if hasattr(handle, "fileno"):
+        return _try_file_lock(handle)  # type: ignore[arg-type]
+    return handle.try_acquire()  # type: ignore[union-attr]
+
+
+def unlock(handle: IO[str] | RemoteLock) -> None:
+    if hasattr(handle, "fileno"):
+        _unlock_file(handle)  # type: ignore[arg-type]
+    else:
+        handle.release()  # type: ignore[union-attr]
+
+
 @contextmanager
-def locked(path: Path) -> Iterator[None]:
-    """Hold an exclusive lock on a lock file, waiting for it if need be."""
+def lock_handle(name: str) -> Iterator[IO[str] | RemoteLock]:
+    """An exclusive lock, named like a file in the cache folder, ready to take
+    with `try_lock` and give back with `unlock`. On a shared cache every server
+    sees the same lock."""
+    remote = _remote()
+    if remote is not None:
+        with remote.lock(name) as handle:
+            yield handle
+        return
+    path = cache_dir() / name
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+") as handle:
+        yield handle
+
+
+@contextmanager
+def locked(path: Path | str) -> Iterator[None]:
+    """Hold an exclusive lock, waiting for it if need be. A name is a path in
+    the cache folder, so it is shared when the cache is; a path is always a
+    file on this machine."""
+    handles = path.open("a+") if isinstance(path, Path) else lock_handle(path)
+    with handles as handle:
         while not try_lock(handle):
             time.sleep(0.02)
         try:
@@ -95,17 +182,57 @@ def _path(kind: str, key: str) -> Path:
 
 
 def path_for(kind: str, key: str) -> Path:
-    """Where an entry is saved, for a caller that must tell a missing file from
-    one that holds nothing."""
+    """Where an entry is saved on disk. Disk only: use `read_text` and `age` to
+    work with either backend."""
     return _path(kind, key)
 
 
 def remove(kind: str, key: str) -> None:
+    if (remote := _remote()) is not None:
+        remote.remove(kind, key)
+        return
     _path(kind, key).unlink(missing_ok=True)
+
+
+def read_text(kind: str, key: str) -> str | None:
+    """An entry as it was saved, or None when there is none, for a caller that
+    must tell an entry it cannot read from a missing one."""
+    if (remote := _remote()) is not None:
+        return remote.read_text(kind, key)
+    try:
+        return _path(kind, key).read_text("utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def age(kind: str, key: str) -> float:
+    """Seconds since an entry was saved, readable or not; infinite when there is none."""
+    if (remote := _remote()) is not None:
+        return remote.age(kind, key)
+    try:
+        return time.time() - _path(kind, key).stat().st_mtime
+    except OSError:
+        return float("inf")
+
+
+def has_flag(name: str) -> bool:
+    """Whether a one-off job has been marked done in this cache."""
+    if (remote := _remote()) is not None:
+        return remote.has_flag(name)
+    return (cache_dir() / name).exists()
+
+
+def set_flag(name: str) -> None:
+    if (remote := _remote()) is not None:
+        remote.set_flag(name)
+        return
+    (cache_dir() / name).touch()
 
 
 def entry(kind: str, key: str) -> dict | None:
     """The whole entry, with the time it was saved, however old."""
+    if (remote := _remote()) is not None:
+        return remote.entry(kind, key)
     try:
         return json.loads(_path(kind, key).read_text("utf-8"))
     except FileNotFoundError:
@@ -113,6 +240,11 @@ def entry(kind: str, key: str) -> dict | None:
 
 
 def get(kind: str, key: str, *, max_age: float | None = None) -> Any | None:
+    if (remote := _remote()) is not None:
+        found = remote.entry(kind, key)
+        if found is None or (max_age is not None and time.time() - found["saved"] >= max_age):
+            return None
+        return found["value"]
     path = _path(kind, key)
     try:
         entry = json.loads(path.read_text("utf-8"))
@@ -138,6 +270,11 @@ def _prune_abandoned(folder: Path) -> None:
 
 
 def put(kind: str, key: str, value: Any, *, max_age: float | None = None) -> None:
+    if (remote := _remote()) is not None:
+        # Reads already ignore an entry past its age: shared storage is pruned by
+        # its own expiry rules, not by every writer listing the folder.
+        remote.put(kind, key, value, time.time())
+        return
     path = _path(kind, key)
     # A worker and a web request can write the same entry at the same time.
     tmp = path.with_suffix(f".{uuid4().hex}.tmp")
@@ -170,7 +307,11 @@ def put(kind: str, key: str, value: Any, *, max_age: float | None = None) -> Non
 
 
 def entries(kind: str) -> Iterator[tuple[Path, dict]]:
-    """Every entry of one kind, with the key it was written under."""
+    """Every entry of one kind, with the key it was written under. What comes
+    with each can be `unlink`ed, like a path."""
+    if (remote := _remote()) is not None:
+        yield from remote.entries(kind)  # type: ignore[misc]
+        return
     folder = cache_dir() / kind
     if not folder.is_dir():
         return
@@ -185,6 +326,9 @@ def entries(kind: str) -> Iterator[tuple[Path, dict]]:
 
 def put_saved(kind: str, key: str, value: Any, saved: float) -> None:
     """Write an entry keeping the time it was first saved, so it expires when it would have."""
+    if (remote := _remote()) is not None:
+        remote.put(kind, key, value, saved)
+        return
     path = _path(kind, key)
     tmp = path.with_suffix(f".{uuid4().hex}.tmp")
     try:
@@ -205,16 +349,23 @@ def record_spend(provider: str, usd: float, what: str, units: float = 1) -> None
         "units": units,
         "what": what,
     }
+    if (remote := _remote()) is not None:
+        remote.record_spend(line)
+        return
     with (cache_dir() / "spend.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")
 
 
 def spend_total() -> dict[str, float]:
-    path = cache_dir() / "spend.jsonl"
     totals: dict[str, float] = {}
-    if path.exists():
-        for line in path.read_text("utf-8").splitlines():
-            row = json.loads(line)
-            totals[row["provider"]] = totals.get(row["provider"], 0.0) + row["usd"]
+    remote = _remote()
+    if remote is not None:
+        rows: Iterator[dict] = remote.spend_rows()
+    elif (path := cache_dir() / "spend.jsonl").exists():
+        rows = (json.loads(line) for line in path.read_text("utf-8").splitlines())
+    else:
+        rows = iter(())
+    for row in rows:
+        totals[row["provider"]] = totals.get(row["provider"], 0.0) + row["usd"]
     totals["total"] = sum(totals.values())
     return totals

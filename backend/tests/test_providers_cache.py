@@ -1,0 +1,354 @@
+"""Providers behind one interface, and the cache in shared (S3-compatible) storage.
+
+The shared cache runs against moto's in-process stand-in for S3: no cloud
+account, no network. No provider is ever really called.
+"""
+
+import asyncio
+import hashlib
+import json
+import logging
+import threading
+import time
+from pathlib import Path
+
+import boto3
+import httpx
+import pytest
+from django.core.exceptions import ImproperlyConfigured
+from moto import mock_aws
+
+from config import settings as app_settings
+from engine import answers, cache, fetch, providers, s3cache, serp
+
+FIXTURES = Path(__file__).parent / "fixtures" / "dataforseo"
+KEYWORD = "how to make sourdough starter"
+BUCKET = "openoptimize-test-cache"
+SECRET = "made-up-secret-for-the-stand-in"
+PUBLIC = "93.184.216.34"
+PAGE = (Path(__file__).parent / "fixtures" / "import-page.html").read_text("utf-8")
+
+
+def _fixture(name: str) -> dict:
+    return json.loads((FIXTURES / name).read_text("utf-8"))
+
+
+@pytest.fixture
+def keys(monkeypatch):
+    # Made-up values: every request is answered by a fake.
+    monkeypatch.setenv("DATAFORSEO_LOGIN", "login@example.com")
+    monkeypatch.setenv("DATAFORSEO_PASSWORD", "not-a-real-password")
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "not-a-real-key")
+
+
+class FakeDataForSEO:
+    def __init__(self, delay: float = 0):
+        self.calls: list[str] = []
+        self.delay = delay
+
+    def __call__(self, url, json=None, auth=None, timeout=None):
+        self.calls.append(url)
+        time.sleep(self.delay)
+        if "ai_mode" in url:
+            data = _fixture("ai_mode.json")
+        elif "ai_optimization" in url:
+            data = _fixture("llm_response.json")
+        else:
+            data = {"status_code": 20000, "cost": 0.006, "tasks": [_fixture("organic_with_ai_overview.json")]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+
+@pytest.fixture
+def shared(monkeypatch, tmp_path):
+    """The cache in a stand-in bucket, as a hosted install would set it."""
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_BACKEND", "s3")
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_BUCKET", BUCKET)
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_PREFIX", "team-cache")
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_REGION", "us-east-1")
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_ACCESS_KEY_ID", "made-up-key-id")
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_SECRET_ACCESS_KEY", SECRET)
+    monkeypatch.setattr(s3cache, "LOCK_RETRY_SECONDS", 0.01)
+    s3cache._stores.clear()
+    with mock_aws():
+        client = boto3.client("s3", region_name="us-east-1")
+        client.create_bucket(Bucket=BUCKET)
+        yield client
+    # A client made inside the stand-in must never be reused outside it.
+    s3cache._stores.clear()
+
+
+def _objects(client) -> list[str]:
+    listed = client.list_objects_v2(Bucket=BUCKET)
+    return sorted(item["Key"] for item in listed.get("Contents", []))
+
+
+def _local_files() -> list[Path]:
+    root = Path(cache.cache_dir())
+    return [p for p in root.rglob("*") if p.is_file()]
+
+
+# The provider interface.
+
+
+def test_every_provider_refuses_to_run_unless_the_cache_was_read_first(keys):
+    with pytest.raises(providers.NotCached):
+        providers.get("search").search({"keyword": KEYWORD})
+    with pytest.raises(providers.NotCached):
+        providers.get("search").resolve_links(["https://www.google.com/goto?url=x"])
+    with pytest.raises(providers.NotCached):
+        providers.get("answers").ask("chat_gpt", {"user_prompt": KEYWORD}, timeout=1)
+    with pytest.raises(providers.NotCached):
+        asyncio.run(providers.get("page").read("https://article.example/"))
+    with pytest.raises(providers.NotCached):
+        asyncio.run(providers.get("page_fallback").read("https://article.example/", deadline=None))
+
+
+def test_every_registered_provider_checks_the_cache():
+    """A provider added later inherits the check; this fails if one skips it."""
+    for role in providers.ROLES:
+        for name in providers.offered(role):
+            provider = providers._makers[role][name]()
+            assert isinstance(provider, providers.Provider), (role, name)
+            with pytest.raises(providers.NotCached):
+                provider.check_cache()
+
+
+def test_the_engine_asks_providers_only_after_a_cache_miss(keys, monkeypatch):
+    seen: list[tuple[str, tuple[str, str] | None]] = []
+    real = providers.Provider.check_cache
+
+    def check(self):
+        seen.append((self.name, cache.miss()))
+        real(self)
+
+    monkeypatch.setattr(providers.Provider, "check_cache", check)
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    serp.search(KEYWORD, "AU")
+    asked = answers.ask(KEYWORD, "AU")
+    assert not asked.failed
+    kinds = {miss[0] for name, miss in seen if miss is not None}
+    assert {"serp", "ai-answer", "ai-mode"} <= kinds
+    assert all(miss is not None for _name, miss in seen)
+    # The second time, everything comes from the cache and no provider is asked.
+    before = len(seen)
+    serp.search(KEYWORD, "AU")
+    answers.ask(KEYWORD, "AU")
+    assert len(seen) == before
+
+
+def test_page_reads_go_through_the_cache(keys, monkeypatch):
+    seen = []
+    real = providers.Provider.check_cache
+
+    def check(self):
+        seen.append((self.name, cache.miss()))
+        real(self)
+
+    monkeypatch.setattr(providers.Provider, "check_cache", check)
+    monkeypatch.setattr(
+        fetch.socket, "getaddrinfo", lambda host, port, **_: [(None, None, None, "", (PUBLIC, port))]
+    )
+    real_client = httpx.AsyncClient
+
+    async def respond(request):
+        if request.url.path == "/v2/scrape":
+            return httpx.Response(
+                200, json={"success": True, "data": {"rawHtml": PAGE, "metadata": {"creditsUsed": 1}}}
+            )
+        return httpx.Response(503)
+
+    monkeypatch.setattr(
+        fetch.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(respond), **kw)
+    )
+    got = fetch.fetch("https://article.example/guide")
+    assert got.via == "firecrawl" and got.html
+    key = fetch.cache_key("https://article.example/guide")
+    assert seen == [("direct", ("page", key)), ("firecrawl", (fetch.PAID, key))]
+    assert fetch.fetch("https://article.example/guide").cached
+    assert len(seen) == 2
+
+
+def test_each_call_returns_the_cost_the_service_reported(keys, monkeypatch):
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO())
+    with cache.missed("serp", "x"):
+        reply = providers.get("search").search({"keyword": KEYWORD})
+    assert reply.cost == 0.006
+
+    def silent(url, json=None, auth=None, timeout=None):
+        return httpx.Response(200, json={"status_code": 20000}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", silent)
+    with cache.missed("serp", "x"):
+        assert providers.get("search").search({"keyword": KEYWORD}).cost is None
+
+
+def test_the_page_fetch_service_reports_its_credits_as_cost(keys, monkeypatch):
+    real_client = httpx.AsyncClient
+    metadata: dict = {"creditsUsed": 5}
+
+    async def respond(request):
+        return httpx.Response(200, json={"success": True, "data": {"rawHtml": PAGE, "metadata": metadata}})
+
+    monkeypatch.setattr(
+        fetch.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(respond), **kw)
+    )
+    with cache.missed(fetch.PAID, "x"):
+        reply = asyncio.run(providers.get("page_fallback").read("https://article.example/", deadline=None))
+    assert reply.cost == pytest.approx(5 * fetch.FIRECRAWL_USD_PER_CREDIT)
+    metadata.clear()
+    with cache.missed(fetch.PAID, "x"):
+        reply = asyncio.run(providers.get("page_fallback").read("https://article.example/", deadline=None))
+    assert reply.cost is None
+
+
+def test_a_provider_switch_naming_nothing_stops_the_server(monkeypatch):
+    monkeypatch.setenv("OPENOPTIMIZE_SEARCH_PROVIDER", "nobody")
+    with pytest.raises(ValueError):
+        providers.get("search")
+    with pytest.raises(ImproperlyConfigured, match="OPENOPTIMIZE_SEARCH_PROVIDER"):
+        app_settings._check_engine_choices()
+
+
+def test_a_cache_backend_that_is_not_offered_stops_the_server(monkeypatch):
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_BACKEND", "floppy")
+    with pytest.raises(ImproperlyConfigured, match="disk or s3"):
+        app_settings._check_engine_choices()
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_BACKEND", "s3")
+    monkeypatch.delenv("OPENOPTIMIZE_CACHE_S3_BUCKET", raising=False)
+    with pytest.raises(ImproperlyConfigured, match="OPENOPTIMIZE_CACHE_S3_BUCKET"):
+        app_settings._check_engine_choices()
+
+
+def test_the_default_cache_is_the_disk_with_the_same_layout():
+    cache.put("serp", "a key", {"x": 1})
+    digest = hashlib.sha256(b"a key").hexdigest()[:32]
+    saved = json.loads((Path(cache.cache_dir()) / "serp" / f"{digest}.json").read_text("utf-8"))
+    assert saved["key"] == "a key" and saved["value"] == {"x": 1}
+
+
+# The shared cache.
+
+
+def test_shared_cache_keeps_entries_where_the_disk_would(shared):
+    cache.put("serp", "a key", {"x": 1})
+    digest = hashlib.sha256(b"a key").hexdigest()[:32]
+    assert _objects(shared) == [f"team-cache/serp/{digest}.json"]
+    assert cache.get("serp", "a key") == {"x": 1}
+    assert cache.entry("serp", "a key")["key"] == "a key"
+    assert json.loads(cache.read_text("serp", "a key"))["value"] == {"x": 1}
+    assert cache.get("serp", "another key") is None
+    assert cache.read_text("serp", "another key") is None
+    cache.remove("serp", "a key")
+    assert cache.get("serp", "a key") is None
+    assert _objects(shared) == []
+    assert _local_files() == []
+
+
+def test_shared_cache_entries_expire_like_disk_ones(shared):
+    cache.put("serp-cut-off", "k", {"error": "pending"}, max_age=600)
+    assert cache.get("serp-cut-off", "k", max_age=600) is not None
+    assert cache.age("serp-cut-off", "k") < 5
+    cache.put_saved("serp-cut-off", "k", {"error": "pending"}, time.time() - 900)
+    assert cache.get("serp-cut-off", "k", max_age=600) is None
+    assert 890 < cache.age("serp-cut-off", "k") < 910
+    assert cache.age("serp-cut-off", "never saved") == float("inf")
+
+
+def test_shared_cache_lists_and_removes_entries(shared):
+    cache.put("page", "https://a.example/", {"html": "a"})
+    cache.put("page", "https://b.example/", {"html": "b"})
+    found = {entry["key"]: ref for ref, entry in cache.entries("page")}
+    assert set(found) == {"https://a.example/", "https://b.example/"}
+    found["https://a.example/"].unlink(missing_ok=True)
+    assert [entry["key"] for _ref, entry in cache.entries("page")] == ["https://b.example/"]
+
+
+def test_shared_cache_keeps_the_spend_tally_and_flags(shared):
+    cache.record_spend("dataforseo", 0.006, "serp: x")
+    cache.record_spend("firecrawl", 0.001, "scrape: y")
+    totals = cache.spend_total()
+    assert totals["dataforseo"] == pytest.approx(0.006)
+    assert totals["total"] == pytest.approx(0.007)
+    assert not cache.has_flag("page-keys-normalised")
+    assert fetch.normalise_cache() == 0
+    assert cache.has_flag("page-keys-normalised")
+    assert _local_files() == []
+
+
+def test_a_search_is_paid_for_once_across_servers_sharing_the_cache(shared, keys, monkeypatch):
+    fake = FakeDataForSEO(delay=0.2)
+    monkeypatch.setattr(httpx, "post", fake)
+    found = []
+    threads = [threading.Thread(target=lambda: found.append(serp.search(KEYWORD, "AU"))) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    assert len(found) == 3 and len(fake.calls) == 1
+    assert sum(not f.cached for f in found) == 1
+    # The paying lock was given back, and the search is kept where every server reads it.
+    assert not [name for name in _objects(shared) if name.endswith(".lock")]
+    assert any(name.startswith("team-cache/serp/") for name in _objects(shared))
+    assert _local_files() == []
+
+
+def test_answers_are_paid_for_once_with_a_shared_cache(shared, keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    first = answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    assert asked and not first.failed
+    again = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked
+    assert len(again.samples) == len(first.samples)
+
+
+def test_a_shared_lock_is_held_by_one_server_at_a_time(shared):
+    one, two = s3cache.Store(s3cache.Settings.from_env()), s3cache.Store(s3cache.Settings.from_env())
+    first, second = one.lock("serp-paying/1.lock"), two.lock("serp-paying/1.lock")
+    assert first.try_acquire()
+    time.sleep(0.02)
+    assert not second.try_acquire()
+    first.release()
+    time.sleep(0.02)
+    assert second.try_acquire()
+    second.release()
+
+
+def test_an_abandoned_shared_lock_is_taken_over_once(shared, monkeypatch):
+    store = s3cache.store()
+    stopped, waiting, late = store.lock("x.lock"), store.lock("x.lock"), store.lock("x.lock")
+    assert stopped.try_acquire()
+    monkeypatch.setattr(s3cache, "LOCK_ABANDONED_AFTER", -1)
+    assert waiting.try_acquire()
+    monkeypatch.setattr(s3cache, "LOCK_ABANDONED_AFTER", 15 * 60)
+    time.sleep(0.02)
+    assert not late.try_acquire()
+    # The server that stopped comes back: it must not free the lock it lost.
+    stopped.release()
+    time.sleep(0.02)
+    assert not late.try_acquire()
+    waiting.release()
+    time.sleep(0.02)
+    assert late.try_acquire()
+    late.release()
+
+
+def test_a_shared_cache_that_cannot_be_reached_buys_nothing(shared, keys, monkeypatch, caplog):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_BUCKET", "a-bucket-that-does-not-exist")
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(cache.CacheUnavailable) as raised:
+        serp.search(KEYWORD, "AU")
+    assert fake.calls == []
+    assert isinstance(raised.value, OSError)
+    assert SECRET not in str(raised.value) and "made-up-key-id" not in str(raised.value)
+    assert SECRET not in caplog.text
+
+
+def test_the_storage_settings_never_show_the_secret(shared):
+    settings = s3cache.Settings.from_env()
+    assert SECRET not in repr(settings) and SECRET not in str(settings)
+    assert SECRET not in repr(s3cache.store().settings)
