@@ -64,13 +64,14 @@ at the end):
 Memory varied a lot between runs, so size for the worst one. Runs 1 and 2 used
 earlier versions of the script (same matching logic, fewer measurements; run 1
 used batches of 12 with no length sorting). Runs 3 to 5 used the checked-in code,
-up to a cosmetic label change and a `flatMap` to `map` fix that behaves the same.
+up to output-only changes (MiB labels, a load-average line at the end, a
+renamed peak-memory label) and a `flatMap` to `map` fix that behaves the same.
 The fixtures were also edited between runs, which is why accuracy moved from 174
-(runs 1 and 2) to 175 (run 3) to 176 (runs 4 and 5); the timing inputs did not
-change. Across five runs, memory with both models loaded and no inference yet was
+(runs 1 and 2) to 175 (run 3) to 176 (runs 4 and 5); the timing inputs were the same apart from one word ("toward" to
+"towards") in a draft that the 3,000-word timing text cycles through. Across five runs, memory with both models loaded and no inference yet was
 1,564 to 2,101 MiB, and peak memory was 1,704 to 2,211 MiB (1.7 to 2.2 GiB). Model
-files are 831 MiB on disk (127 MiB and 704 MiB), so the process needs about 1.9 to
-2.7 times that. The cause of the gap and of the run-to-run
+files are 831 MiB on disk (127 MiB and 704 MiB), so the process needs about 1.9 times that once loaded and 2.1 to 2.7 times
+at peak. The cause of the gap and of the run-to-run
 variation was not investigated. Memory after the first draft and after the timing
 runs also moved (after the first draft 1,177 to 2,175 MiB, after the timing runs
 883 to 1,519 MiB), and a forced garbage collection changed nothing in the last
@@ -170,7 +171,7 @@ printed is the one that drove the call):
   planted sentence about one minute of rest.
 - **Seven covered facts were called missing, and the misses are worse than
   "loose paraphrase".** They are five distinct facts, and the model gave low
-  entailment to close paraphrases and even near-verbatim matches: "If the stalled
+  entailment to looser paraphrases, close ones and even near-verbatim matches: "If the stalled
   car does not start straight away, wait and try again" against "if it does not
   start, wait a minute and try again" (0.04, in both jump-start drafts), "Starting
   early matters because growth builds on itself" against "starting early beats
