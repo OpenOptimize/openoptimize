@@ -39,6 +39,9 @@ describe('sentencesOf', () => {
     expect(sentencesOf('Er ging. »‚Nein‘ ist keine Antwort.«')).toHaveLength(2)
     expect(sentencesOf('Verwenden Sie ggf. »feines Mehl«.')).toHaveLength(1)
     expect(sentencesOf('— ¿Vienes? —preguntó Ana.')).toHaveLength(1)
+    expect(sentencesOf('The patch is ready. @alice will test it.')).toHaveLength(2)
+    expect(sentencesOf('Wait . . . what happened?')).toHaveLength(1)
+    expect(sentencesOf('Wait . . . Then go.')).toHaveLength(2)
     expect(sentencesOf('Sie fragte: »Kommst du?« Dann wartete sie.')).toEqual(['Sie fragte: »Kommst du?«', 'Dann wartete sie.'])
   })
   it('keeps a German closing quote with its sentence', () => {
@@ -85,6 +88,7 @@ describe('reading', () => {
     expect(reading([p('“Isn’t it?”')]).words).toBe(2)
     expect(reading([p('Wait… Then stir。')])).toMatchObject({ sentences: 2, words: 3 })
     expect(reading([])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
+    expect(reading([{ type: 'p', text: null as unknown as string }]).sentences).toBe(0)
   })
   it('counts words as the word count does', () => {
     const blocks = [p("Isn't it all-purpose flour? Yes.")]

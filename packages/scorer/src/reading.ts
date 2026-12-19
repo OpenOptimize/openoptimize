@@ -21,8 +21,8 @@ const WIDE = '。！？'
 const CLOSERS = '"\'”’“‘)]»›«‹」』'
 /** French sets a space before its closing guillemet: « Tu viens ? » */
 const SPACED_CLOSERS = '»›'
-/** A letter or digit: the next word starts at the first one, past any quote, bracket, dash or space. */
-const WORDLIKE = /^[\p{L}\p{N}]$/u
+/** What may come before the next word's first letter: quotes, opening brackets, dashes, ¿ ¡ and space within a line. */
+const LEADING = /^[\p{Ps}\p{Pi}\p{Pf}\p{Pd}"'¿¡]$|^[^\S\n\r\u2028\u2029]$/u
 /** Space within a line: the kinds a browser and the page extractor may each leave, no-break ones included. */
 const SPACE = /^[^\S\n\r\u2028\u2029]$/u
 /**
@@ -57,6 +57,11 @@ export function sentencesOf(text: string): string[] {
       i++
       continue
     }
+    // A spaced ellipsis (". . .") is read as one mark: a dot followed by " ." does not end anything yet.
+    if (ch === '.' && chars[i + 1] === ' ' && chars[i + 2] === '.') {
+      i += 2
+      continue
+    }
     let j = i
     let wide = false
     while (j < chars.length && ENDS.includes(chars[j]!)) {
@@ -78,7 +83,7 @@ export function sentencesOf(text: string): string[] {
     while (k < chars.length && SPACE.test(chars[k]!)) k++
     const spaced = k > j
     let first = k
-    while (first < chars.length && !WORDLIKE.test(chars[first]!) && !ENDS.includes(chars[first]!) && chars[first] !== '\n') first++
+    while (first < chars.length && LEADING.test(chars[first]!)) first++
     const atEnd = k >= chars.length
     // A full-width stop ends a sentence whatever follows; the others need a space and no lower-case word after.
     if (atEnd || wide || (spaced && !(first < chars.length && isLower(chars[first]!)))) {
@@ -107,7 +112,8 @@ export function reading(blocks: Block[]): Reading {
   let words = 0
   let long = 0
   for (const b of blocks) {
-    if (!PROSE.has(b.type)) continue
+    // A block always has text; a server caller could still send none.
+    if (!PROSE.has(b.type) || typeof b.text !== 'string') continue
     for (const s of sentencesOf(b.text)) {
       const n = wordsIn(s)
       if (n === 0) continue
