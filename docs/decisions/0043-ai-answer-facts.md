@@ -56,7 +56,8 @@ time, so one answer per engine is not enough to tell the two apart.
   shared with writers. One DataForSEO
   refused for what was asked (a field it does not accept, a country AI Mode
   is not offered in) is remembered for a day and not asked again meanwhile;
-  any other is asked again on the next build. An unexpected reply is listed
+  so is one DataForSEO charged for, and one paid for but not saved; any
+  other is asked again on the next build. An unexpected reply is listed
   as a failure and the brief is built without it, and so is a reply with no
   list of items. A saved answer that cannot be read is listed as a failure
   and not bought again: it was paid for, and buying it on every build would
@@ -90,7 +91,9 @@ time, so one answer per engine is not enough to tell the two apart.
   "three or four times a year") never match, and a sentence never joins a
   group in which any sentence gives a different quantity. A number in words
   and in digits ("twice", "2 times") is the same quantity; "2 or 3" and
-  "3 or 4" are not. A sentence that says not to ("never", "don't", "avoid")
+  "3 or 4" are not. A quantity is compared with what it counts and the words
+  after it: "2 weeks" is not "2 months", and "5 litres for the deck" is not
+  "5 litres for the fence". A sentence that says not to ("never", "don't", "avoid")
   never matches one that says to. A sentence is kept as a fact when
   sentences like it come from at least 2 of the answers. The fact's text is
   the sentence most like the others in its group. Answers are read in a fixed
@@ -99,7 +102,8 @@ time, so one answer per engine is not enough to tell the two apart.
   the answers that gave it and their engines), every answer with its model,
   citations, cost and whether the engine says it searched the web, and any
   requests that failed. It is evidence only: nothing scores against it yet,
-  and it is left out of what is sent to the scorer. Builder version `0.8.0`.
+  and it is left out of what is sent to the scorer, on the server and in the
+  editor. Builder version `0.8.0`.
 - **The sample brief** has its own invented answers, handed to the builder
   directly. They never go into the cache, so a real brief for the same
   keyword never finds them, and they cost nothing.

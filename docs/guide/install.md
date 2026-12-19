@@ -71,12 +71,14 @@ keyword, three times each, and asks Google's AI Mode once, all through
 DataForSEO. Each engine is asked to search the web for its answer where it
 can (Gemini decides for itself whether to), and DataForSEO charges that at
 each engine's own rate, so the answers can cost more than the searches: about
-US$0.19 a brief in December 2026. To turn web search off, set
-`OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and restart. Perplexity's Sonar
-searches by default either way, though it may answer without searching. The brief's data records what its answers cost.
+US$0.19 a brief in December 2026. To stop ChatGPT, Gemini and Claude
+searching, set `OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and restart.
+Perplexity's Sonar searches by default either way, so it can still be charged
+for searching. The brief's data records what its answers cost.
 
-Every search, page and answer is saved on disk, so building the same brief again
-costs nothing the second time.
+Every search, page and answer is saved on disk and used again, so building the
+same brief again pays nothing for what was saved. A request that failed and
+can be retried is asked again, and can be charged again.
 
 The app does not show a running total yet. To see what has been spent, run
 this while OpenOptimize is up:

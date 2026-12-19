@@ -80,21 +80,24 @@ def search(
     if country not in LOCATIONS:
         raise SerpError(f"Unsupported country: {country}")
     key = f"{keyword}|{country}|{language}|{device}|{depth}"
-    raw = cache.get("serp", key)
-    cached = raw is not None
-    if raw is None and cache_only:
-        return None
-    if raw is None:
-        # Two builds of the same keyword at once pay for one search.
-        with cache.locked(_lock_path(key)):
-            raw = cache.get("serp", key)
-            cached = raw is not None
-            if raw is None:
-                before_paying()
-                raw = _request(keyword, country, language, device, depth, ai_overview)
-                cache.put("serp", key, raw)
-    found = _parse(raw, keyword, country, language, device, cached)
-    _resolve_links(found, key, cache_only, before_paying)
+    if cache_only:
+        raw = cache.get("serp", key)
+        if raw is None:
+            return None
+        found = _parse(raw, keyword, country, language, device, True)
+        _resolve_links(found, key, cache_only, before_paying)
+        return found
+    # Two builds of the same keyword at once pay for one search, and for one
+    # conversion of any links it leaves wrapped.
+    with cache.locked(_lock_path(key)):
+        raw = cache.get("serp", key)
+        cached = raw is not None
+        if raw is None:
+            before_paying()
+            raw = _request(keyword, country, language, device, depth, ai_overview)
+            cache.put("serp", key, raw)
+        found = _parse(raw, keyword, country, language, device, cached)
+        _resolve_links(found, key, cache_only, before_paying)
     return found
 
 

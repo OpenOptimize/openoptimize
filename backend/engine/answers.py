@@ -201,6 +201,8 @@ def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
         return None
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise _Unreadable from e
+    if entry is None and max_age is None and cache.has(kind, key):
+        raise _Unreadable  # saved, but holding nothing
     if entry is not None and not isinstance(entry, dict):
         raise _Unreadable
     return entry
@@ -264,10 +266,10 @@ def _buy(job: _Job) -> _Outcome:
     try:
         task = _post(job.url, job.body, job.what)
     except AnswerError as e:
-        if e.lasting:
-            # Not remembered when the disk refuses: it is only asked again next time.
-            with contextlib.suppress(OSError):
-                cache.put(FAILED, job.key, {"error": str(e), "cost": e.cost}, max_age=FAILURE_KEPT_FOR)
+        # A refusal of what was asked, or one that was charged for, is not
+        # asked again for a day: asking again would fail or pay again.
+        if e.lasting or e.cost > 0:
+            _remember_failure(job, str(e), e.cost)
         return _Outcome(job.id, error=str(e), cost=e.cost)
     except Exception as e:  # noqa: BLE001 - an odd reply must not cost the person their brief
         return _Outcome(job.id, error=f"Unexpected error: {type(e).__name__}")
@@ -275,8 +277,18 @@ def _buy(job: _Job) -> _Outcome:
     try:
         cache.put(job.kind, job.key, task)
     except OSError as e:
-        return _Outcome(job.id, task, error=f"Could not cache the answer: {type(e).__name__}", cost=cost)
+        error = f"Could not cache the answer: {type(e).__name__}"
+        # Paid for but not saved: a note that it was, if that can be saved,
+        # keeps the next build from buying it again within the day.
+        _remember_failure(job, error, cost)
+        return _Outcome(job.id, task, error=error, cost=cost)
     return _Outcome(job.id, task, cost=cost)
+
+
+def _remember_failure(job: _Job, error: str, cost: float) -> None:
+    # Not remembered when the disk refuses: it is only asked again next time.
+    with contextlib.suppress(OSError):
+        cache.put(FAILED, job.key, {"error": error, "cost": cost}, max_age=FAILURE_KEPT_FOR)
 
 
 @dataclass
@@ -362,7 +374,12 @@ def ask(
 def _well_formed(task: dict) -> bool:
     """A result with its list of items, even an empty one: AI Mode can have no answer."""
     result = task.get("result")
-    return isinstance(result, list) and bool(result) and isinstance(result[0], dict) and "items" in result[0]
+    return (
+        isinstance(result, list)
+        and bool(result)
+        and isinstance(result[0], dict)
+        and isinstance(result[0].get("items"), list)
+    )
 
 
 def sample_from_task(sample_id: str, task: dict) -> dict | None:
@@ -421,6 +438,11 @@ def _overview_text(item: dict) -> tuple[str, list[dict]]:
         text = element.get("markdown") or element.get("text") or ""
         if element.get("title") and not element.get("markdown"):
             text = f"{element['title']}\n{text}"
+        # An expanded element holds its answer in components.
+        for component in element.get("components") or []:
+            if not element.get("markdown") and (component.get("markdown") or component.get("text")):
+                text += "\n\n" + (component.get("markdown") or component.get("text"))
+            _citations(component.get("references"), cited)
         if text.strip():
             parts.append(text.strip())
         _citations(element.get("references"), cited)
@@ -656,6 +678,32 @@ _NEGATIONS = frozenset(
 _NEGATED = "~not"
 
 
+# Words between a number and what it counts: "2 times a year", "3 or 4 months".
+_COUNT_FILLER = frozenset({"a", "an", "per", "times", "time", "or", "to", "and", "x", "every", "each"})
+
+
+def _number(word: str) -> str | None:
+    return _NUMBERS.get(word) or (word if word[0].isdigit() or word in _QUANTITIES else None)
+
+
+def _quantity_marks(found: list[str]) -> set[str]:
+    """Each quantity with what it counts ("#2:week"), and the words that follow
+    ("@2:week=deck"): "2 weeks" is not "2 months", and "5 litres for the deck"
+    is not "5 litres for the fence"."""
+    marks: set[str] = set()
+    for i, word in enumerate(found):
+        n = _number(word)
+        if n is None:
+            continue
+        rest = [w for w in found[i + 1 : i + 8] if w not in _COUNT_FILLER and _number(w) is None]
+        unit = _stem(rest[0]) if rest else ""
+        marks.add(f"#{n}:{unit}")
+        after = [_stem(w) for w in rest[1:] if w not in STOP_WORDS][:2]
+        if after:
+            marks.add(f"@{n}:{unit}=" + ",".join(sorted(set(after))))
+    return marks
+
+
 def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
     found = _WORD.findall(text.lower().replace("\u2019", "'"))
     words = {
@@ -665,11 +713,25 @@ def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
     }
     if any(w in _NEGATIONS or w.endswith("n't") for w in found):
         words.add(_NEGATED)
-    return frozenset(w for w in words if w not in skip and w not in _WEAK)
+    words = {w for w in words if w not in skip and w not in _WEAK}
+    return frozenset(words | _quantity_marks(found))
 
 
 def _quantities(words: frozenset[str]) -> frozenset[str]:
-    return frozenset(w for w in words if w in _QUANTITIES or w[0].isdigit())
+    return frozenset(w for w in words if w.startswith("#"))
+
+
+def _bindings(words: frozenset[str]) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for w in words:
+        if w.startswith("@"):
+            quantity, after = w[1:].split("=", 1)
+            out[quantity] = set(after.split(","))
+    return out
+
+
+def _marks(words: frozenset[str]) -> frozenset[str]:
+    return frozenset(w for w in words if w.startswith(("#", "@")) or w == _NEGATED)
 
 
 def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
@@ -678,14 +740,17 @@ def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
     if (_NEGATED in a) != (_NEGATED in b):
         return True
     qa, qb = _quantities(a), _quantities(b)
-    return bool(qa and qb and qa != qb)
+    if qa and qb and qa != qb:
+        return True
+    ba, bb = _bindings(a), _bindings(b)
+    return any(ba[q] and bb[q] and not ba[q] & bb[q] for q in ba.keys() & bb.keys())
 
 
 def _same(a: frozenset[str], b: frozenset[str]) -> float:
     if _conflict(a, b):
         return 0.0
-    # The negation mark agrees by now; it is not a word in common.
-    a, b = a - {_NEGATED}, b - {_NEGATED}
+    # The marks agree by now; they are not words in common.
+    a, b = a - _marks(a), b - _marks(b)
     shared = len(a & b)
     # One word in common is enough only when a sentence has just one to give.
     if shared < min(2, len(a), len(b)) or shared == 0:

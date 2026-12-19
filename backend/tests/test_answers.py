@@ -47,7 +47,11 @@ class FakeDataForSEO:
             if engine in self.texts:
                 data["tasks"][0]["result"][0]["items"][0]["sections"][0]["text"] = self.texts[engine]
             if engine in self.failing:
-                data["tasks"][0].update(status_code=self.code, status_message="Invalid Field: 'model_name'.")
+                # DataForSEO charges nothing for a task it refused.
+                data["cost"] = 0
+                data["tasks"][0].update(
+                    status_code=self.code, status_message="Invalid Field: 'model_name'.", cost=0
+                )
         return httpx.Response(200, json=data, request=httpx.Request("POST", url))
 
 
@@ -334,7 +338,7 @@ def test_an_odd_reply_is_listed_and_the_brief_is_still_built(keys, from_urls, mo
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
     errors = {f["id"]: f["error"] for f in ai["failed"]}
     assert errors["chat_gpt-1"] == "DataForSEO sent a reply that could not be read"
-    assert errors["gemini-1"] == "Unreadable answer: AttributeError"
+    assert errors["gemini-1"] == "Unreadable answer: ValueError"
     assert {s["source"] for s in ai["samples"]} == {"ai_mode", "perplexity", "claude"}
 
 
@@ -790,3 +794,169 @@ def test_gemini_citations_keep_the_page_not_googles_redirect():
         cited,
     )
     assert list(cited) == ["https://page.example/a"]
+
+
+def test_a_charged_failure_is_not_bought_again_that_day(keys, monkeypatch):
+    calls = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        calls.append(url)
+        data = {
+            "status_code": 20000,
+            "cost": 0.027,
+            "tasks": [{"status_code": 50000, "status_message": "x", "cost": 0.027}],
+        }
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    answers.ask(KEYWORD, "AU")
+    first = len(calls)
+    answers.ask(KEYWORD, "AU")
+    assert len(calls) == first
+
+
+def test_a_paid_answer_that_cannot_be_saved_is_not_bought_again_that_day(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    real_put = cache.put
+
+    def put(kind, *args, **kwargs):
+        if kind == "ai-answer":
+            raise OSError("disk full")
+        return real_put(kind, *args, **kwargs)
+
+    monkeypatch.setattr(cache, "put", put)
+    answers.ask(KEYWORD, "AU")
+    first = len(fake.calls)
+    answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == first
+
+
+def test_a_saved_null_answer_is_listed_and_not_bought_again(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    for path in cache.cache_dir().glob("ai-answer/**/*.json"):
+        path.write_text('{"key": "k", "saved": 0, "value": null}', "utf-8")
+    result = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked
+    assert {f["error"] for f in result.failed} == {answers.UNREADABLE_CACHE}
+
+
+def test_two_searches_at_once_convert_wrapped_links_once(keys, monkeypatch):
+    converted = []
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, json=None, auth=None, timeout=None: httpx.Response(
+            200,
+            json={"status_code": 20000, "cost": 0.006, "tasks": [_fixture("organic_with_ai_overview.json")]},
+            request=httpx.Request("POST", url),
+        ),
+    )
+
+    def resolve(found, key, cache_only=False, before_paying=lambda: None):
+        if cache.get("serp-links", key) is None:
+            time.sleep(0.2)
+            converted.append(key)
+            cache.put("serp-links", key, {})
+
+    monkeypatch.setattr(serp, "_resolve_links", resolve)
+    threads = [
+        threading.Thread(target=serp.search, args=(KEYWORD, "AU"), kwargs={"depth": 20}) for _ in range(2)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(converted) == 1
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        (
+            "Clean your gutters every 2 weeks in the autumn.",
+            "Clean your gutters every 2 months in the autumn.",
+        ),
+        (
+            "Use 5 litres of stain for the deck and 10 litres for the fence.",
+            "Use 10 litres of stain for the deck and 5 litres for the fence.",
+        ),
+    ],
+)
+def test_quantities_are_compared_with_what_they_count(a, b):
+    assert answers.facts([_sample("x-1", a), _sample("y-1", b)], "outdoor jobs") == []
+
+
+def test_the_same_quantity_in_other_words_still_matches():
+    samples = [
+        _sample("x-1", "Clean the gutters twice a year, in spring and autumn."),
+        _sample("y-1", "Clean the gutters 2 times a year in spring and autumn."),
+    ]
+    assert [f["samples"] for f in answers.facts(samples, "gutter cleaning")] == [["x-1", "y-1"]]
+
+
+def test_an_expanded_ai_mode_answer_is_read_from_its_components():
+    item = {
+        "type": "ai_overview",
+        "items": [
+            {
+                "type": "ai_overview_expanded_element",
+                "components": [
+                    {
+                        "type": "ai_overview_expanded_component",
+                        "text": "Clear the downpipes before the first heavy rain of the season.",
+                        "references": [{"url": "https://page.example/rain", "title": "Rain"}],
+                    }
+                ],
+            }
+        ],
+    }
+    sample = answers.sample_from_task("ai_mode", {"cost": 0.004, "result": [{"items": [item]}]})
+    assert "Clear the downpipes" in sample["text"]
+    assert sample["citations"] == [{"title": "Rain", "url": "https://page.example/rain"}]
+
+
+def test_a_reply_whose_items_are_null_is_listed(keys, monkeypatch):
+    def reply(engine):
+        return {
+            "status_code": 20000,
+            "cost": 0.001,
+            "tasks": [{"status_code": 20000, "cost": 0.001, "result": [{"items": None}]}],
+        }
+
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO(reply=reply))
+    result = answers.ask(KEYWORD, "AU")
+    assert {f["error"] for f in result.failed if f["id"] != "ai_mode"} == {"Unreadable answer: ValueError"}
+
+
+def test_any_search_error_stops_the_answers_at_once(keys, monkeypatch):
+    seen = {}
+    stopped = threading.Event()
+
+    def search(keyword, country, language, device, depth=10, before_paying=lambda: None, **_):
+        if keyword == "rye starter":
+            time.sleep(0.5)
+            seen["stopped"] = stopped.is_set()
+            return serp.Serp(keyword, country, language, device, [], [], [], True)
+        raise OSError("cache unreadable")
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    real = build_mod._search_all
+
+    def watched(*args, **kwargs):
+        failure = kwargs["on_failure"] if "on_failure" in kwargs else args[5]
+
+        def on_failure():
+            stopped.set()
+            failure()
+
+        return real(*args[:5], on_failure=on_failure)
+
+    monkeypatch.setattr(build_mod, "_search_all", watched)
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO(delay={"chat_gpt": 1}))
+    with pytest.raises(OSError):
+        build_mod.build(KEYWORD, also=["rye starter"])
+    assert seen["stopped"] is True

@@ -332,6 +332,9 @@ def _search_all(
                     on_failure()
                     k = keywords[i]
                     raise BuildError(str(e) if i == 0 else f'{e} (searching for "{k}")') from e
+                except BaseException:
+                    on_failure()
+                    raise
                 start_next()
     return [found[i] for i in range(len(keywords))]
 
