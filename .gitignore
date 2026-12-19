@@ -33,3 +33,8 @@ dist/
 
 # Local tool settings
 /.claude/
+
+# Browser test output
+/frontend/test-results/
+/frontend/playwright-report/
+/frontend/blob-report/
