@@ -87,7 +87,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     <div className={flow ? 'card brief-panel brief-flow flex flex-none flex-col' : 'card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden'}>
       {open ? (
         <>
-          <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
+          <div className={flow ? 'sticky top-0 z-10 flex h-12 flex-none items-center gap-2 border-b bg-(--panel) px-3' : 'flex h-12 flex-none items-center gap-2 border-b px-3'}>
             <button onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
             <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : open === 'readability' ? 'Readability' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>

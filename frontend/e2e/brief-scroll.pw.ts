@@ -91,6 +91,10 @@ for (const size of DESKTOPS) {
       await wheelUntilVisible(page, scroller, terms.last())
       await terms.last().click()
       await expect(panel.getByText('Why this term')).toBeVisible()
+      // Scrolling the evidence does not take Back out of reach.
+      await wheelUntilVisible(page, scroller, panel.getByRole('button', { name: 'Back' }))
+      await panel.getByRole('button', { name: 'Back' }).click()
+      await expect(filter).toBeVisible()
     })
   }
 }
