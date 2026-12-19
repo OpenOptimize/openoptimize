@@ -12,6 +12,7 @@ from django.conf import settings
 from django.db import models
 
 from accounts.models import Workspace
+from briefs import linktokens
 from briefs.models import WorkspaceOwned
 
 TOKEN_START = "oo_"
@@ -58,8 +59,9 @@ class ApiToken(WorkspaceOwned):
 class Webhook(WorkspaceOwned):
     url = models.URLField(max_length=500)
     events = models.JSONField(default=list)
-    # Kept as written: every delivery is signed with it, so it cannot be a one-way hash.
-    secret = models.CharField(max_length=80)
+    # Every delivery is signed with the secret, so it cannot be a one-way hash. It is kept
+    # sealed with the link key (decision 0043) and unsealed only to sign a delivery.
+    secret_sealed = models.CharField(max_length=300, editable=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -73,6 +75,17 @@ class Webhook(WorkspaceOwned):
     @staticmethod
     def new_secret() -> str:
         return SECRET_START + secrets.token_urlsafe(32)
+
+    # Setting `secret` seals it, so `Webhook(secret=...)` and `objects.create(secret=...)` work.
+    # Reading it unseals: do that only where a delivery is signed (`webhooks._claim`).
+    @property
+    def secret(self) -> str | None:
+        """The signing secret, or None when it was sealed with a link key this server no longer has."""
+        return linktokens.unseal(self.secret_sealed)
+
+    @secret.setter
+    def secret(self, value: str) -> None:
+        self.secret_sealed = linktokens.seal(value)
 
 
 class WebhookDelivery(WorkspaceOwned):

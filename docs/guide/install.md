@@ -181,20 +181,23 @@ copy them again; end them and make new ones to send.
 
 ### The link key
 
-Share links are kept encrypted in the database, so the links in a backup
-can't be read or opened without the link key. This holds for backups made
-after the update that added it; an older backup holds every link readable.
+Share links and webhook secrets are kept encrypted in the database, so the
+links and secrets in a backup can't be read or used without the link key.
+This holds for backups made after the update that added it; an older backup
+holds every link and webhook secret readable.
 The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
 `.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
 set. Keep it apart from your database backups. If the key changes, links
 still open, but the Links screen shows **Can't copy** for links made before
-the change. Set the old key back to copy them again.
+the change. Set the old key back to copy them again. Webhooks are harder hit:
+one made before the change can't be signed, so its deliveries fail until you
+set the old key back or make the webhook again.
 
 ### If a backup gets out
 
-The link key protects share links only. A backup still holds every brief,
-draft and image, everyone's email address, the secrets that sign webhooks, and
-the session of everyone who was signed in when it was made. A session works as
+The link key protects share links and webhook secrets only. A backup still
+holds every brief, draft and image, everyone's email address, and the session
+of everyone who was signed in when it was made. A session works as
 that person, Links screen included, for up to 30 days. To end every session
 at once:
 
@@ -206,7 +209,9 @@ Everyone signs in again with their password. It also ends every password
 reset link not yet used, since a session from the backup could have made one
 for any account and kept it for later. Make new reset links for anyone who
 still needs one. Then end and remake any webhooks
-on the Automation screen, so receivers stop trusting the old secrets.
+on the Automation screen, so receivers stop trusting the old secrets. This
+matters most when the backup was made before webhook secrets were encrypted,
+or when the link key got out with it.
 
 End every share link too if any of these is true:
 

@@ -202,6 +202,8 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
             api_secret,
             token_row.token_hash,
             webhook.secret,
+            # Sealed is not safe to hand over either: with the link key it is the secret.
+            webhook.secret_sealed,
         ],
     }
 

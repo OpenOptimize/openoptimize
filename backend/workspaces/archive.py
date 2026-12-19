@@ -53,7 +53,7 @@ LEFT_OUT: dict[type[models.Model], str] = {
 }
 
 # Never written, whatever model they turn up on.
-SECRET_FIELDS = {"token", "token_hash", "token_sealed", "secret", "password"}
+SECRET_FIELDS = {"token", "token_hash", "token_sealed", "secret", "secret_sealed", "password"}
 
 UPLOAD_PATH = re.compile(r"^/api/uploads/([0-9a-fA-F-]{36})$")
 
