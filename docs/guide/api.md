@@ -56,6 +56,7 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Read a brief, its status and terms | `GET /api/v1/briefs/{id}` |
 | Choose the pages a brief reads | `POST /api/v1/briefs/{id}/pages` with `{"urls": [...]}` |
 | Score a draft | `POST /api/v1/briefs/{id}/score` |
+| Mark a draft done, or undo it | `PUT /api/v1/briefs/{id}/done` with `{"done": true}` |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -99,6 +100,11 @@ is the same one the editor shows, with each term's count and target range and
 the list of next steps. Scoring through the API does not change the draft
 saved in OpenOptimize.
 
+A brief's `done` is null, or `{"at", "by", "edited_since"}` once its draft is
+marked done. Marking a draft done is a label the team sets: it never changes
+the score. `state=done` lists the briefs whose draft is done. The token's
+owner must be able to edit the draft.
+
 Reading a brief also gives `facts`: the sentences that at least two AI
 answers said for its keyword, each with the engines that said it (`sources`),
 how many answers (`answers`), and whether the writer ticked it as covered in
@@ -119,6 +125,7 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
      what it had and says why in `error`.
    - **brief.choosing**: the search is done and the pages are waiting to be
      chosen.
+   - **draft.done**: a draft was marked done. Undoing it sends nothing.
 3. Copy the signing secret. It starts with `whsec_` and is shown only this
    once.
 
@@ -215,7 +222,7 @@ webhooks.
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
-create, wait for, read and score briefs with a token. It is in
+create, wait for, read and score briefs, and mark a draft done, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's

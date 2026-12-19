@@ -13,8 +13,8 @@ are with a writer and the average score.
 
 - **Search.** Type in the search box at the top of the app. It matches a
   brief's keyword and its name.
-- **Filter.** Choose **All**, **Building**, **Choose pages**, **Ready** or
-  **Failed**.
+- **Filter.** Choose **All**, **Building**, **Choose pages**, **Ready**,
+  **Failed** or **Done**. A done brief is still under **All** and **Ready**.
 - **Folder and tag.** Pick a folder, or **No folder**, and a tag from the two
   lists beside **Sort**. They work together with the search and the status
   filter, and the status counts follow them.
@@ -24,6 +24,22 @@ are with a writer and the average score.
 
 Each row shows the keyword, its folder and tags, its status, whether it is with
 a writer, the word count, the score and when it was last edited.
+
+## Mark a draft done
+
+When the writing is finished, press **Mark as done** in the editor's header.
+The header then shows **Done**, who marked it and when, and the brief's row
+in the list shows a **Done** pill. Press the button again to undo it.
+
+- Editing a done draft keeps it done, and the header adds "Edited since done".
+  Undo it and mark it again to say the new version is finished.
+- Anyone in the workspace who can edit the draft can mark it done or undo it.
+  So can a writer with a share link that can edit the draft. A view-only link
+  shows the status and no button.
+- It is a label you set by hand. It never changes the score, and a draft
+  below its target can still be marked done.
+- The API and the MCP server can set it too, and a webhook can tell you when
+  a draft is marked done. See [API, webhooks and agents](api.md).
 
 ## Group briefs in folders and tags
 
