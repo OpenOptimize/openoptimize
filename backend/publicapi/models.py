@@ -28,7 +28,10 @@ def hash_token(token: str) -> str:
 
 def _id(hook_id) -> str:
     """One spelling of an id, whether it is a UUID or text in any case, with or without hyphens."""
-    return str(uuid.UUID(str(hook_id)))
+    try:
+        return str(uuid.UUID(str(hook_id)))
+    except ValueError:
+        return str(hook_id)
 
 
 def seal_secret(hook_id, secret: str) -> str:

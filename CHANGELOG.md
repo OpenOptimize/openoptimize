@@ -95,7 +95,9 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
   as before. Secrets are still shown once, when the webhook is made. If the
   link key is lost or changed, webhooks sealed with the old key can't send:
   their deliveries fail, and the webhooks have to be made again, or the old
-  key set back. See decision 0043.
+  key set back. Going back to an older release needs
+  `manage.py migrate publicapi 0003` first, or the backup made before the
+  update. See decision 0043.
 
 - Turning off a webhook, or removing the person who added it, no longer waits
   for a delivery being sent, and a delivery checks the webhook is still on

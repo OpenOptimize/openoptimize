@@ -11,7 +11,7 @@ must be able to read it again and it cannot be a one-way hash. It was stored
 readable. A copy of the database, such as a leaked backup, therefore let its
 holder sign `brief.ready` deliveries for any workspace's receivers. A receiver
 that acts on them, by publishing a draft or pulling it into a CMS, takes them
-as real. It was the last secret the database held in plain text.
+as real. It was the last secret kept for the app to use again that the database still held in plain text.
 
 ## Decision
 
@@ -19,9 +19,10 @@ as real. It was the last secret the database held in plain text.
   holds it encrypted with the link key, with the same helpers as share links
   (`briefs.linktokens`: HKDF-SHA256 from `OPENOPTIMIZE_LINK_KEY`, else
   `DJANGO_SECRET_KEY`, then Fernet). No new key and no new crypto.
-- **A sealed secret belongs to its row.** The webhook's id is sealed inside it, so a
-  sealed copy moved to another webhook, or a share link's sealed token put in its place, reads as
-  unreadable instead of signing with another workspace's secret.
+- **A sealed secret belongs to its row.** The webhook's id is sealed inside
+  it, so a sealed copy moved to another webhook, or a share link's sealed token
+  put in its place, reads as unreadable instead of signing with another
+  workspace's secret.
 - **Each seal is different.** Fernet adds a random IV, so two webhooks with
   the same secret store different ciphertexts.
 - **It is unsealed in one place.** `Webhook.secret` seals on write and
@@ -35,7 +36,7 @@ as real. It was the last secret the database held in plain text.
 - **If the link key is lost or changed, webhooks have to be made again.**
   A secret sealed with an old key cannot be read, so nothing can sign for
   that webhook. Its deliveries fail at once, without retrying, with "The
-  webhook's secret can't be read. Make the webhook again." The server log
+  webhook's secret can't be read; make the webhook again." The server log
   notes it too, without the secret. Setting the old key back makes new
   deliveries work again, but a delivery that failed meanwhile is not sent
   again. This is a harder failure than share links, which still open,

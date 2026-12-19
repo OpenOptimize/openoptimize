@@ -159,7 +159,7 @@ def test_after_the_link_key_changes_a_delivery_fails_and_says_to_make_the_webhoo
     delivery.refresh_from_db()
     assert delivery.status == WebhookDelivery.Status.FAILED
     assert delivery.attempts == 0
-    assert "Make the webhook again" in delivery.error
+    assert "make the webhook again" in delivery.error
     with override_settings(LINK_KEY="a different key"):
         assert Webhook.objects.get(id=hook.id).secret is None
 
@@ -274,3 +274,12 @@ def test_the_id_may_be_spelled_any_way_when_the_secret_is_set(two):  # noqa: F81
 
     assert Webhook.objects.get(id=hook_id).secret == "whsec_case"
     assert read_secret(hook_id.hex, seal_secret(hook_id, "whsec_x")) == "whsec_x"
+
+
+def test_a_webhook_with_no_id_yet_seals_and_reads_without_raising():
+    hook = Webhook(id=None, url=URL, events=["brief.ready"])
+
+    hook.secret = "whsec_unsaved"
+
+    assert hook.secret == "whsec_unsaved"
+    assert read_secret("not-a-uuid", seal_secret("not-a-uuid", "whsec_x")) == "whsec_x"

@@ -39,14 +39,14 @@ otherwise.
   of everyone signed in when it was made, and a session works as that person,
   Links screen included, until it ends. It also holds every brief and draft
   and the secrets that sign webhooks. Those are sealed with the link key in
-  copies made since the upgrade that added it
+  copies made since the upgrade that sealed them
   ([decision 0043](docs/decisions/0043-webhook-secrets-sealed-at-rest.md)).
   If the link key is lost or changed, webhooks have to be made again. If a
   copy may have got out, `manage.py end_sessions` signs everyone out (and ends
   unused password reset links) and `manage.py end_links` ends every share
   link. Turn off and remake webhooks too, if the copy was made before their
-  secrets were sealed or the link key got out with it. Ending links matters too if the link key got out with the
-  copy, since changing the key does not stop links already read. A session
+  secrets were sealed or the link key got out with it. Ending links matters
+  too if the link key got out with the copy, since changing the key does not stop links already read. A session
   that was used may have made access tokens or invites, so check those as
   well; the install guide's backup section has the steps.
   Revoking waits for a save already under way, and nothing sent through the

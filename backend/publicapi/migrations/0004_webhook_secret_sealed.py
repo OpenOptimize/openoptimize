@@ -10,6 +10,7 @@ BATCH = 500
 
 # The format is written out here, not imported from the model, so a later change to the model's
 # helpers can't change what this migration does. Each secret is sealed as "<webhook id>:<secret>".
+# The sealing itself is `briefs.linktokens`, which this migration relies on staying as it is.
 def _seal(hook_id, secret: str) -> str:
     return linktokens.seal(f"{hook_id}:{secret}")
 
