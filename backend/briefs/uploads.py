@@ -12,6 +12,8 @@ from django.db.models import Sum
 from django.http import HttpRequest, HttpResponse
 from ninja.errors import HttpError
 
+from accounts.models import hold_workspace
+
 from .image_metadata import clean_image
 from .models import Brief, Upload
 
@@ -90,6 +92,9 @@ def store(request: HttpRequest, brief: Brief, user=None, hold: Callable[[], None
         raise HttpError(415, f"That file is not an image this draft can hold. Use {TYPES}.") from error
     name = _UNSAFE.sub("-", (file.name or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]).strip(" .-")[:120]
     with transaction.atomic():
+        # The workspace before the link or brief `hold` locks (decision 0040, rule 1).
+        if not hold_workspace(brief.workspace_id):
+            raise HttpError(404, "Brief not found")
         if hold is not None:
             hold()
         # One upload to a brief at a time from here to the insert, whichever link or

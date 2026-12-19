@@ -21,7 +21,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import Membership, Workspace
+from accounts.models import Membership, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Job, WorkspaceQuerySet
 from engine.fetch import pinned_request
@@ -148,6 +148,9 @@ def queue_event(
         hooks = hooks.filter(id=only.id)
     made = []
     with transaction.atomic():
+        # The workspace before its hooks (decision 0040, rule 1).
+        if not hold_workspace(workspace.id):
+            return made
         for hook in hooks.select_for_update(no_key=True):
             if only is None and event not in hook.events:
                 continue
@@ -173,6 +176,7 @@ def on_brief_settled(sender, brief: Brief, **kwargs) -> None:
 
 @transaction.atomic
 def disable(workspace: Workspace, hooks: WorkspaceQuerySet) -> None:
+    hold_workspace(workspace.id)
     # Lock the hooks before touching their deliveries, the same order as queue_event.
     ids = list(hooks.filter(revoked__isnull=True).select_for_update(no_key=True).values_list("id", flat=True))
     hooks.filter(id__in=ids).update(revoked=timezone.now())
@@ -307,10 +311,14 @@ def deliver(job: Job) -> None:
 
 @transaction.atomic
 def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
-    # A job attempt the queue has replaced claims nothing: its replacement sends instead.
-    # Locking the job row keeps the queue from replacing it until this claim is committed. The
-    # job comes before the delivery, the order stale recovery takes when it fails a delivery.
-    if not _running(job.workspace, _owner(job)).select_for_update().exists():
+    # The workspace first (decision 0040, rule 1). A job attempt the queue has replaced claims
+    # nothing: its replacement sends instead. Locking the job row keeps the queue from replacing
+    # it until this claim is committed. The job comes before the delivery, the order stale
+    # recovery takes when it fails a delivery.
+    if (
+        not hold_workspace(job.workspace_id)
+        or not _running(job.workspace, _owner(job)).select_for_update().exists()
+    ):
         return None
     delivery = _pending(job).select_for_update(of=("self",)).select_related("webhook", "workspace").first()
     if delivery is None:
@@ -370,6 +378,9 @@ def _record(job: Job, sent: WebhookDelivery, code: int | None, error: str, retry
 
     The job attempt finishes in the same transaction, so a crash never sends this attempt twice.
     """
+    # The workspace first (decision 0040, rule 1); gone, it took the job and delivery with it.
+    if not hold_workspace(sent.workspace_id):
+        return
     # The job before the delivery, as in claiming and stale recovery.
     still_running = _running(sent.workspace, sent.claimed_by).select_for_update().exists()
     delivery = (

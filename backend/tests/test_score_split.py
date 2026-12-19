@@ -33,15 +33,32 @@ def offline_builder(monkeypatch):
     """Four canned pages stand in for search and web fetches."""
     by_url = dict(zip(URLS, pages(), strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
-    monkeypatch.setattr(build_mod, "fetch", lambda url, usable=None: Fetched(url, url, "direct", None))
+    monkeypatch.setattr(build_mod, "fetch", lambda url, usable=None, **_: Fetched(url, url, "direct", None))
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html])
     real = build_mod.build
 
     def fake_build(
-        keyword, country, language, device, progress, weights=None, only=None, also=None, add=None, off=None
+        keyword,
+        country,
+        language,
+        device,
+        progress,
+        weights=None,
+        only=None,
+        also=None,
+        add=None,
+        off=None,
+        still_wanted=lambda: None,
     ):
         return real(
-            keyword, urls=only or URLS, weights=weights, also=also, add=add, off=off, progress=progress
+            keyword,
+            urls=only or URLS,
+            weights=weights,
+            also=also,
+            add=add,
+            off=off,
+            progress=progress,
+            still_wanted=still_wanted,
         )
 
     monkeypatch.setattr(build_mod, "build", fake_build)
@@ -832,7 +849,7 @@ def test_a_page_search_whose_results_are_visible_is_never_run_again(owner, monke
         {"url": u, "domain": "x", "title": "T", "note": None, "suggested": True, "choosable": True}
         for u in [f"https://example.com/{n}" for n in range(3)]
     ]
-    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also: found)
+    monkeypatch.setattr(build_mod, "find_pages", lambda keyword, country, language, device, also, **_: found)
     made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "choose_pages": True})
     brief_id = made.json()["id"]
     job = jobs.claim(("find_pages",))

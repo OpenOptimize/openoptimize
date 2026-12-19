@@ -16,6 +16,23 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 
+### Workspaces
+
+- Owners can export everything in a workspace as one zip file from
+  **Settings**: briefs, drafts as JSON and Markdown, writer's briefs, uploaded
+  images, share links, people and settings. Passwords, tokens and secrets are
+  never included, and links or keys pasted into drafts are replaced with
+  `redacted`. The download is for the owner who asked and works for 24
+  hours. See decision 0040.
+- Owners can delete a workspace for good by typing its name. Everything in it
+  goes, everyone in it is signed out, and people in no other workspace lose
+  their account. Shared cache files stay. A delete that would touch another
+  workspace's data is refused and deletes nothing, in either direction.
+  Brief builds and page imports in that workspace stop before paying for
+  anything more.
+- The web server now runs threaded workers (four threads each), so a long
+  download is not cut off by the request timeout.
+
 ### Writing
 
 - **AI search advice** sits under the score. Five plain checks: a short

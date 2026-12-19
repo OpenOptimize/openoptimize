@@ -33,6 +33,7 @@ from .models import (
     User,
     Workspace,
     hash_link_token,
+    hold_workspace,
     new_link_token,
     workspace_for,
 )
@@ -163,7 +164,9 @@ class WorkspaceSettingsOut(Schema):
 
 def _membership(request: HttpRequest, *, lock: bool = False) -> tuple[Workspace, Membership]:
     workspace = workspace_for(request.user)
-    if workspace is not None:
+    # Locking: the workspace row first, then the membership. A delete takes them in
+    # that order too, so the two can never wait on each other.
+    if workspace is not None and (not lock or hold_workspace(workspace.id)):
         memberships = Membership.objects.select_for_update() if lock else Membership.objects.all()
         membership = memberships.filter(user=request.user, organisation_id=workspace.organisation_id).first()
         if membership is not None:
@@ -180,7 +183,9 @@ def _owner(request: HttpRequest, *, lock: bool = False) -> Workspace:
 
 def _lock_members(workspace: Workspace) -> list[Membership]:
     """Hold every membership of the workspace's organisation until the transaction ends,
-    so two owners demoting each other at once cannot leave nobody in charge."""
+    so two owners demoting each other at once cannot leave nobody in charge. The
+    workspace row is held first, in the order a delete takes them."""
+    hold_workspace(workspace.id)
     return list(
         Membership.objects.select_for_update()
         .filter(organisation_id=workspace.organisation_id)
@@ -272,11 +277,43 @@ def _send_link(request: HttpRequest, message_for, to: str, path: str, what: str)
     return {"to": to}
 
 
-def make_reset_link(user: User, workspace: Workspace, created_by: User | None) -> tuple[str, ResetLink]:
-    """A new reset link for this person. Any older unused one stops working."""
+class NoLongerOwner(Exception):
+    """The person asking for a reset link stopped being an owner while it was made."""
+
+
+def make_reset_link(
+    user: User, workspace: Workspace, created_by: User | None
+) -> tuple[str, ResetLink] | None:
+    """A new reset link for this person. Any older unused one stops working. None when
+    the workspace, the account or their membership of it has gone meanwhile; raises
+    `NoLongerOwner` when `created_by` is no longer an owner of the workspace."""
     token, token_hash = new_link_token()
     now = timezone.now()
+    people = sorted({user.id} | ({created_by.id} if created_by else set()))
     with transaction.atomic():
+        # Decision 0040, rule 1: the workspace, then memberships, then accounts in id
+        # order, then the links. The new link points at whoever made it, and Postgres
+        # checks that account itself when the row goes in, so it is taken here, in its
+        # place, not later and out of order.
+        if not hold_workspace(workspace.id):
+            return None
+        held = {
+            m.user_id: m
+            for m in Membership.objects.select_for_update(no_key=True)
+            .filter(organisation_id=workspace.organisation_id, user_id__in=people)
+            .order_by("id")
+        }
+        accounts = {u.id: u for u in User.objects.select_for_update().filter(id__in=people).order_by("id")}
+        if created_by is not None:
+            # Checked again under lock: a demotion that came first is seen, and one that
+            # comes later waits for this link to be made.
+            mine = held.get(created_by.id)
+            maker = accounts.get(created_by.id)
+            if mine is None or mine.role != Membership.Role.OWNER or maker is None or not maker.is_active:
+                raise NoLongerOwner
+        target = accounts.get(user.id)
+        if target is None or not target.is_active or user.id not in held:
+            return None
         ResetLink.objects.filter(user=user, used__isnull=True).update(used=now)
         link = ResetLink.objects.create(
             workspace=workspace,
@@ -336,6 +373,9 @@ def create_invite(request: HttpRequest, payload: InviteIn):
     token, token_hash = new_link_token()
     now = timezone.now()
     with transaction.atomic():
+        # The workspace before its invites (decision 0040, rule 1).
+        if not hold_workspace(workspace.id):
+            raise HttpError(404, "Workspace not found")
         # One live link per email: asking again replaces the old one.
         Invite.objects.filter(
             workspace=workspace, email=email, accepted__isnull=True, revoked__isnull=True
@@ -418,7 +458,8 @@ def remove_person(request: HttpRequest, user_id: UUID):
         owners = [m for m in members if m.role == Membership.Role.OWNER and m.user.is_active]
         if owners == [target]:
             raise HttpError(409, "A workspace needs at least one owner")
-        user = target.user
+        # The account before anything else of theirs is changed (decision 0040, rule 1).
+        user = User.objects.select_for_update().get(id=target.user_id)
         target.delete()
         ResetLink.objects.filter(user=user, used__isnull=True).update(used=timezone.now())
         if not user.memberships.exists():
@@ -444,7 +485,13 @@ def create_reset_link(request: HttpRequest, user_id: UUID):
     )
     if target is None:
         raise HttpError(404, "Person not found")
-    token, link = make_reset_link(target.user, workspace, request.user)
+    try:
+        made = make_reset_link(target.user, workspace, request.user)
+    except NoLongerOwner as e:
+        raise HttpError(403, "Only an owner can do that") from e
+    if made is None:
+        raise HttpError(404, "Person not found")
+    token, link = made
     return Status(201, {"token": token, "expires": link.expires})
 
 
@@ -475,11 +522,23 @@ def email_reset_link(request: HttpRequest, user_id: UUID, payload: EmailLinkIn):
 
 @people.patch("/account", response=UserOut)
 def change_name(request: HttpRequest, payload: NameIn):
-    user = request.user
-    user.name = payload.name.strip()
-    if not user.name:
+    name = payload.name.strip()
+    if not name:
         raise HttpError(400, "Enter your name")
-    user.save(update_fields=["name"])
+    with transaction.atomic():
+        user = _held_account(request)
+        user.name = name
+        user.save(update_fields=["name"])
+    return user
+
+
+def _held_account(request: HttpRequest) -> User:
+    """The signed-in account, locked until the transaction ends. A workspace delete can
+    remove it after the request signed in: then the request is answered as signed out,
+    not with an error."""
+    user = User.objects.select_for_update().filter(id=request.user.id, is_active=True).first()
+    if user is None:
+        raise HttpError(401, "Unauthorized")
     return user
 
 
@@ -495,10 +554,12 @@ def change_password(request: HttpRequest, payload: PasswordIn):
         raise HttpError(400, "Your current password is not right")
     attempt.succeeded()
     _check_password(payload.new, user)
-    user.set_password(payload.new)
-    user.save(update_fields=["password"])
-    # Sessions are tied to the password hash; this one is moved to the new hash.
-    update_session_auth_hash(request, user)
+    with transaction.atomic():
+        user = _held_account(request)
+        user.set_password(payload.new)
+        user.save(update_fields=["password"])
+        # Sessions are tied to the password hash; this one is moved to the new hash.
+        update_session_auth_hash(request, user)
     return Status(204, None)
 
 
@@ -561,9 +622,16 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
         raise HttpError(400, "Enter your name")
     _check_password(payload.password, User(email=invite.email, name=name))
     with transaction.atomic():
+        # Locks in the order of decision 0040, rule 1: the workspace, then the account,
+        # then the invite. A delete takes the workspace first, so an invite accepted
+        # while its workspace is being deleted waits, then finds it gone.
+        if not hold_workspace(invite.workspace_id):
+            raise HttpError(404, GONE)
+        # A delete of another workspace this person was in decides whether to keep
+        # their account while holding it, so it sees this membership or none.
+        user = User.objects.select_for_update().filter(email=invite.email).first()
         # Again, locked: two tabs accepting at once must not both get in.
         invite = _live_invite(token, lock=True)
-        user = User.objects.filter(email=invite.email).first()
         if user is not None and user.is_active:
             raise HttpError(
                 409, "This email already has an account. Ask the owner to invite a different email."
@@ -578,8 +646,12 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
             user=user, organisation_id=invite.workspace.organisation_id, role=invite.role
         )
         invite.accepted = timezone.now()
-        invite.save(update_fields=["accepted"])
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        invite.accepted_by = user
+        invite.save(update_fields=["accepted", "accepted_by"])
+        # The session carries the account's session epoch as read here, under its lock.
+        # A delete that ends this account's sessions waits for this to commit, then
+        # raises the epoch: the session, stored now or after, no longer counts.
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}
 
 
@@ -600,11 +672,17 @@ def use_reset_link(request: HttpRequest, token: str, payload: NewPasswordIn):
     attempt.succeeded()
     _check_password(payload.password, link.user)
     with transaction.atomic():
+        # Locks in the order of decision 0040, rule 1: the workspace, the account, then
+        # the link. A delete holds them in that order too, so neither waits on the other.
+        if not hold_workspace(link.workspace_id):
+            raise HttpError(404, GONE)
+        User.objects.select_for_update().filter(id=link.user_id).values_list("id", flat=True).first()
         link = _live_reset(token, lock=True)
         user = link.user
         user.set_password(payload.password)
         user.save(update_fields=["password"])
         link.used = timezone.now()
         link.save(update_fields=["used"])
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        # As for an invite: the session carries the epoch read under the account's lock.
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}

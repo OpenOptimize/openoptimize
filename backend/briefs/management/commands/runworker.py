@@ -7,6 +7,7 @@ from collections.abc import Callable
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections, connection
+from django.utils import timezone
 
 from briefs import jobs
 
@@ -18,11 +19,17 @@ MAX_RETRY_PAUSE = 30
 
 def work(kinds: tuple[str, ...] | None, once: bool) -> None:
     """Run jobs until stopped, or until none is left when `once` is set."""
+    tidied = None
     while True:
         close_old_connections()
         # Import threads put back lost imports themselves, so a retry never waits
         # for the main thread to finish a long brief build.
         jobs.requeue_stale(kinds)
+        # Housekeeping, such as deleting expired exports, is the main thread's alone.
+        if kinds is None and (tidied is None or timezone.now() - tidied > jobs.HOUSEKEEPING_EVERY):
+            for task in jobs.HOUSEKEEPING:
+                task()
+            tidied = timezone.now()
         if jobs.run_next(kinds):
             continue
         if once:
