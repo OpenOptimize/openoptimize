@@ -9,7 +9,7 @@ import { api } from '@/lib/api'
 import { draftExtensions } from '@/lib/draft-schema'
 import { DELETE_IMAGES, memberAddresses } from '@/lib/image-address'
 import { runImport } from '@/lib/import'
-import { Centered } from '@/lib/session'
+import { Centered, useCan } from '@/lib/session'
 import { generateJSON, type JSONContent } from '@tiptap/react'
 import type { BriefFull, DraftBody, Saved } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
@@ -41,6 +41,10 @@ function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (targ
 
 export function BriefEditor() {
   const { id = '' } = useParams()
+  // A viewer reads; a guest writes the draft and the writer's brief; a member also changes the brief.
+  const can = useCan()
+  const writes = can('write')
+  const changes = can('change')
   const navigate = useNavigate()
   const [waiting, setWaiting] = useState(true)
   const { data: loaded, fresh, error, set: setLoaded } = useLoad(async () => {
@@ -75,14 +79,15 @@ export function BriefEditor() {
   if (!brief) return <div className="card h-full"><Centered>Loading…</Centered></div>
 
   if (brief.status === 'choosing') {
+    if (!changes) return <BuildState keyword={brief.keyword} status={brief.status} progress="The pages for this brief are still being chosen" error={brief.error} />
     return <ChoosePages brief={brief} onChosen={(b) => { set(b); setWaiting(true) }} onDelete={() => void remove()} />
   }
 
   if (brief.status !== 'ready' || !brief.data) {
     return (
       <BuildState keyword={brief.keyword} status={brief.status} progress={brief.progress} error={brief.error}>
-        <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setWaiting(true) }}>Try again</button>
-        <button className="btn" onClick={() => void remove()}>Delete</button>
+        {changes && <><button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={async () => { set(await api.post<BriefFull>(`/briefs/${id}/retry`)); setWaiting(true) }}>Try again</button>
+        <button className="btn" onClick={() => void remove()}>Delete</button></>}
       </BuildState>
     )
   }
@@ -102,26 +107,26 @@ export function BriefEditor() {
       keyword={brief.keyword}
       target={brief.target}
       draft={brief.draft}
-      canEdit
+      canEdit={writes}
       save={save}
-      readImport={blank ? readImport : undefined}
-      upload={upload}
+      readImport={blank && changes ? readImport : undefined}
+      upload={writes ? upload : undefined}
       addresses={addresses}
-      writerBrief={{ ...brief.writer_brief, canEdit: true, save: saveWriterBrief }}
-      pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
-      edit={{
+      writerBrief={{ ...brief.writer_brief, canEdit: writes, save: saveWriterBrief }}
+      pages={changes ? { error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } } : undefined}
+      edit={changes ? {
         added: brief.terms_added,
         set: async (off, added) => {
           const next = await api.put<BriefFull>(`/briefs/${id}/terms`, { off, added })
           set(next)
           if (next.status !== 'ready') setWaiting(true)
         },
-      }}
+      } : undefined}
       crumb={<><Link to="/briefs" className="text-muted-foreground hover:text-foreground">Briefs</Link><span className="text-muted-foreground opacity-50">/</span></>}
-      actions={<>
+      actions={changes ? <>
         <More brief={brief} onTarget={async (target) => set({ ...brief, target: (await api.patch<BriefFull>(`/briefs/${id}`, { target })).target })} onDelete={() => void remove()} />
         <ShareDialog briefId={brief.id} keyword={brief.keyword} />
-      </>}
+      </> : undefined}
     />
   )
 }

@@ -16,14 +16,31 @@ export type WorkspaceExport = {
 export type WorkspaceExports = { workspace: string; workspace_id: string; exports: WorkspaceExport[]; hours: number }
 
 export type User = { id: string; email: string; name: string }
-export type Workspace = { id: string; name: string }
+/** Owner and admin reach every workspace of the organisation; the rest only those given to them. */
+export type Role = 'owner' | 'admin' | 'member' | 'viewer' | 'guest'
+export type Workspace = { id: string; name: string; role: Role }
 export type Session = { setup_needed: boolean; user: User | null; workspace: Workspace | null }
 
-export type Role = 'owner' | 'member'
 export type Person = { id: string; email: string; name: string; role: Role; joined: string }
+/** Someone removed, who can be restored with the role they had until `restore_until`. */
+export type RemovedPerson = { id: string; email: string; name: string; role: Role; removed: string; restore_until: string }
 export type PendingInvite = { id: string; email: string; role: Role; created: string; expires: string }
-/** `can_email` is true only for owners, and only when the install has mail settings. */
-export type People = { can_manage: boolean; can_email: boolean; me: string; members: Person[]; invites: PendingInvite[] }
+/** `can_manage` is true for owners and admins; `can_own` for owners alone. `can_email` also needs mail settings. */
+export type People = {
+  can_manage: boolean
+  can_own: boolean
+  can_email: boolean
+  me: string
+  my_role: Role
+  members: Person[]
+  removed: RemovedPerson[]
+  invites: PendingInvite[]
+}
+/** A guest of the workspace, and whether this brief is given to them. */
+export type Guest = { id: string; name: string; email: string; assigned: boolean }
+/** A brief given to this login as a guest, in any organisation. */
+export type MyBrief = { id: string; keyword: string; title: string; status: BriefStatus; workspace_id: string; workspace: string; organisation: string; updated: string }
+export type InvitePreview = { email: string; workspace: string; role: Role; has_login: boolean; signed_in: boolean }
 /** A new invite or reset link. The token is shown once; the server keeps only its hash. */
 export type MadeLink = { token: string; expires: string }
 export type MadeInvite = MadeLink & { invite: PendingInvite }

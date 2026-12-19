@@ -4,6 +4,7 @@ import { api, ApiError } from '@/lib/api'
 import { ago } from '@/lib/format'
 import type { ShareLink } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { Guests } from './Guests'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Input } from './ui/input'
 
@@ -100,6 +101,7 @@ export function ShareDialog({ briefId, keyword, onChange }: { briefId: string; k
           <DialogDescription className="text-[13.5px]">A link opens "{keyword}" and its draft in the browser. The person needs no account and sees nothing else in your workspace.</DialogDescription>
         </DialogHeader>
         <Links briefId={briefId} onChange={onChange} />
+        <Guests briefId={briefId} />
       </DialogContent>
     </Dialog>
   )

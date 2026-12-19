@@ -1,8 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api } from './api'
+import { allows, type Action } from './roles'
 import type { Meta, Session, User, Workspace } from './types'
 
-type Signed = { user: User; workspace: Workspace; meta: Meta | null; signOut: () => Promise<void>; setUser: (user: User) => void }
+type Signed = {
+  user: User
+  workspace: Workspace
+  meta: Meta | null
+  signOut: () => Promise<void>
+  setUser: (user: User) => void
+  /** Whether this person's role in the workspace allows `action`. The server checks again. */
+  can: (action: Action) => boolean
+  /** Work in another workspace this login can open: one a guest was given a brief in. */
+  switchTo: (workspaceId: string) => Promise<void>
+}
 const Ctx = createContext<Signed | null>(null)
 
 export function useSession(): Signed {
@@ -15,6 +26,13 @@ export function useSession(): Signed {
 export function useSignedIn(): Signed | null {
   return useContext(Ctx)
 }
+
+/** What the person's role allows, for screens that also render on their own (in tests). With
+ * no session it offers everything, and the server still refuses what the role does not allow. */
+export function useCan(): (action: Action) => boolean {
+  return useContext(Ctx)?.can ?? everything
+}
+const everything = () => true
 
 /** Shows first-run setup or sign-in until there is a signed-in person, then the app. */
 export function SessionGate({ children, setup, signIn }: {
@@ -39,12 +57,31 @@ export function SessionGate({ children, setup, signIn }: {
   }, [])
 
   const setUser = useCallback((user: User) => setSession((s) => (s ? { ...s, user } : s)), [])
+  const switchTo = useCallback(async (workspaceId: string) => {
+    setSession(await api.post<Session>('/session/workspace', { workspace: workspaceId }))
+  }, [])
+  const role = session?.workspace?.role
+  const can = useCallback((action: Action) => (role ? allows(role, action) : false), [role])
 
   if (failed) return <Centered>Cannot reach OpenOptimize. Check the server is running, then reload.</Centered>
   if (!session) return <Centered>Loading…</Centered>
   if (session.setup_needed) return <>{setup(setSession)}</>
-  if (!session.user || !session.workspace) return <>{signIn(setSession)}</>
-  return <Ctx.Provider value={{ user: session.user, workspace: session.workspace, meta, signOut, setUser }}>{children}</Ctx.Provider>
+  if (!session.user) return <>{signIn(setSession)}</>
+  if (!session.workspace) return <NoWorkspace email={session.user.email} signOut={signOut} />
+  return <Ctx.Provider value={{ user: session.user, workspace: session.workspace, meta, signOut, setUser, can, switchTo }}>{children}</Ctx.Provider>
+}
+
+/** Signed in, but no workspace is open to this login: everything it had was taken away. */
+function NoWorkspace({ email, signOut }: { email: string; signOut: () => Promise<void> }) {
+  return (
+    <Centered>
+      <div className="grid max-w-[380px] gap-3">
+        <p className="text-foreground">{email} is not in any workspace now.</p>
+        <p>Ask an owner or admin to invite you again, then open their link.</p>
+        <button className="btn mx-auto" onClick={() => void signOut()}>Sign out</button>
+      </div>
+    </Centered>
+  )
 }
 
 export function Centered({ children }: { children: ReactNode }) {
