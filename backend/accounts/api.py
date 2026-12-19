@@ -522,11 +522,23 @@ def email_reset_link(request: HttpRequest, user_id: UUID, payload: EmailLinkIn):
 
 @people.patch("/account", response=UserOut)
 def change_name(request: HttpRequest, payload: NameIn):
-    user = request.user
-    user.name = payload.name.strip()
-    if not user.name:
+    name = payload.name.strip()
+    if not name:
         raise HttpError(400, "Enter your name")
-    user.save(update_fields=["name"])
+    with transaction.atomic():
+        user = _held_account(request)
+        user.name = name
+        user.save(update_fields=["name"])
+    return user
+
+
+def _held_account(request: HttpRequest) -> User:
+    """The signed-in account, locked until the transaction ends. A workspace delete can
+    remove it after the request signed in: then the request is answered as signed out,
+    not with an error."""
+    user = User.objects.select_for_update().filter(id=request.user.id, is_active=True).first()
+    if user is None:
+        raise HttpError(401, "Unauthorized")
     return user
 
 
@@ -542,10 +554,12 @@ def change_password(request: HttpRequest, payload: PasswordIn):
         raise HttpError(400, "Your current password is not right")
     attempt.succeeded()
     _check_password(payload.new, user)
-    user.set_password(payload.new)
-    user.save(update_fields=["password"])
-    # Sessions are tied to the password hash; this one is moved to the new hash.
-    update_session_auth_hash(request, user)
+    with transaction.atomic():
+        user = _held_account(request)
+        user.set_password(payload.new)
+        user.save(update_fields=["password"])
+        # Sessions are tied to the password hash; this one is moved to the new hash.
+        update_session_auth_hash(request, user)
     return Status(204, None)
 
 

@@ -343,10 +343,17 @@ def _kind(table: str, column: str) -> str:
     return "workspace"
 
 
+# `NOT` right before a condition or its bracket (what `exclude()` writes).
+_NEGATED = re.compile(r"\bNOT\s*$", re.I)
+
+
 def _unconditional(sql: str, position: int) -> bool:
     """Whether a condition at `position` must hold for every row: no `OR` beside it, at
-    its own level of brackets or any level around it. `a = %s OR b = %s` holds no row to
-    either."""
+    its own level of brackets or any level around it, and no `NOT` before it or before
+    any bracket around it. `a = %s OR b = %s` holds no row to either, and
+    `NOT (a = %s)` holds rows to everything else."""
+    if _NEGATED.search(sql, 0, position):
+        return False
     depth_at = []
     depth = 0
     for ch in sql:
@@ -367,6 +374,8 @@ def _unconditional(sql: str, position: int) -> bool:
             end += 1
         spans.append((start + 1, end, level))
         level -= 1
+    if any(_NEGATED.search(sql, 0, begin - 1) for begin, _, _ in spans):
+        return False
     spans.append((0, len(sql), 0))
     for begin, end, lvl in spans:
         for m in re.finditer(r"\bOR\b", sql[begin:end], re.I):

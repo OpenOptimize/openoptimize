@@ -97,20 +97,31 @@ someone remembering each table.
   - **Names the app gives things**: object keys, a document node's `type`,
     the values of fields with a fixed set of values (a role, a status, an
     image's content type), the archive's own file paths, and a value that is
-    exactly an id or an uploaded image's address. A short install key could
+    exactly an id or an uploaded image's address. So are a document's
+    attributes, except those people write (`alt`, `title`, `caption`,
+    `href`, `src`): an alignment, a link's target and a code block's language
+    are the app's. A short install key could
     be any word (`text`, `png`), so it is not looked for in these, and the
     archive's structure, image links and node types stay intact.
     Credentials, and install keys of 16 characters or more, are: no name
     the app gives contains one by chance, and a draft's keys come from
     people too (a draft is JSON anyone with a share link can write), so a
     token used as a key is taken out. Two keys that both held a secret are
-    kept apart (`redacted`, `redacted-2`).
+    kept apart (`redacted`, `redacted-2`). Each name remembers the last
+    number it gave, so thousands of such keys take time in proportion to
+    their number.
 
-  In a document, the text a reader sees as one run is checked as one text:
-  pieces split by formatting (half a token in bold) and pieces wrapped in
-  other inline nodes, the way the Markdown writer reads them. A line break is
-  counted at the edge of each block, so text in two paragraphs never runs
-  together. Each document is read once, so redaction takes time in proportion
+  In a document, the text a reader sees as one run is checked as one text. A
+  document is read the way the Markdown writer reads it: inside a paragraph
+  or heading, every node but a hard break runs into the text around it (half
+  a token in bold, an image between two halves, even a paragraph nested
+  there), and a code block runs together the text of every child, whatever
+  its type. A line break is counted at the edge of each block and at a hard
+  break, so text the writer keeps apart is never checked as one. Then each
+  Markdown file is checked once more as a whole, with its escapes undone,
+  for credentials, share link tokens and long install keys: a credential
+  that reads whole in the file is taken out, whatever shape the document
+  had. Each document is read once, so redaction takes time in proportion
   to its size, however many pieces or credentials it holds. Share link tokens
   are found by hash, one lookup per place a token could start, so a workspace
   with thousands of links redacts as fast as one with none. They are read
@@ -196,7 +207,8 @@ someone remembering each table.
   that table's own workspace column (memberships: the organisation),
   including every table it joins. Each is held to this workspace's id (an
   organisation column to its organisation's id, never the other way round)
-  by a condition no `OR` can bypass. Rows are deleted table by table on that
+  by a condition no `OR` can bypass and no `NOT` turns around (what
+  `exclude()` writes). Rows are deleted table by table on that
   column alone, never through Django's cascade, which follows foreign keys
   into whatever workspace the other end is in. Before anything is deleted,
   every foreign key between workspace tables is checked in both directions: a
@@ -213,9 +225,11 @@ someone remembering each table.
   search, the search provider's link converter, and a page read's paid
   fallback, after it has waited for that address's paying lock. A page
   import checks the same way before its paid fallback: its brief, and the
-  person's access to the workspace. It looks up the page's and the service's
-  addresses first, so nothing slow comes between that check and the
-  request. A brief that has gone stops the import quietly; access that has
+  person's access to the workspace. When it will pay, it looks up the
+  page's and the service's addresses first, so nothing slow comes between
+  that check and the request. One with a page already paid for looks
+  nothing up, so a lookup that fails never fails an import that sends
+  nothing. A brief that has gone stops the import quietly; access that has
   gone fails it, as it does before the read (decision 0037). A paid read that fails keeps its result
   under the lock it already holds, never waiting on it again. At most four
   searches run at once, and the next starts only after the check.
@@ -247,7 +261,9 @@ someone remembering each table.
   as a wrong password would, and one that comes after waits and then ends
   the new session. A request whose session a delete removes while it runs
   is answered as it would have been, and the browser is signed out, rather
-  than failing with an error. On an install with no accounts left, the
+  than failing with an error. Changing your name or password holds the
+  account the same way: if a delete has removed it, the request is answered
+  as signed out (401). On an install with no accounts left, the
   next visit shows first-run setup.
 - **A reset link is made only by an owner, checked under lock.** Making one
   checks the requester is still an owner while holding their membership, so

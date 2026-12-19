@@ -248,7 +248,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             if not _is_empty(brief.writer_brief):
                 text(
                     f"writers-briefs/{names[str(brief.id)]}.md",
-                    to_markdown(clean_doc(brief.writer_brief), image_src=image_src(1)),
+                    redactor.markdown(to_markdown(clean_doc(brief.writer_brief), image_src=image_src(1))),
                 )
 
         drafts = _JsonList(archive, path("drafts.json"), redactor)
@@ -263,11 +263,13 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             text(
                 f"drafts/{names.get(str(draft.brief_id), str(draft.brief_id))}.md",
-                to_markdown(
-                    clean_doc(draft.doc),
-                    title=redactor.text(draft.seo_title),
-                    description=redactor.text(draft.description),
-                    image_src=image_src(1),
+                redactor.markdown(
+                    to_markdown(
+                        clean_doc(draft.doc),
+                        title=redactor.text(draft.seo_title),
+                        description=redactor.text(draft.description),
+                        image_src=image_src(1),
+                    )
                 ),
             )
 

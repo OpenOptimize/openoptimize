@@ -349,9 +349,10 @@ def fetch(
             try:
                 with _holding_now(url, timeout=IMPORT_FALLBACK_TIMEOUT if for_import else None):
                     addresses = None
-                    if for_import:
-                        # An import looks addresses up first, so the check that it is
-                        # still wanted comes straight before the request.
+                    if for_import and _paid(url, locked=True, read_since=True) is None:
+                        # An import that will pay looks addresses up first, so the check
+                        # that it is still wanted comes straight before the request. One
+                        # with a page already paid for sends nothing and looks up nothing.
                         left = IMPORT_FALLBACK_TIMEOUT - (time.monotonic() - started)
                         addresses = asyncio.run(asyncio.wait_for(_fallback_addresses(url), max(left, 0)))
                     before_paying()

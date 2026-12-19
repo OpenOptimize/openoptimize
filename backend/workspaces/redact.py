@@ -17,9 +17,11 @@ touched. Two kinds of string are told apart:
   are, since no name the app gives contains one by chance. Keys come from people too
   (a draft is JSON anyone with a share link can write), so they are checked as well.
 
-In a document, the text a reader sees as one run, split into pieces by formatting or
-wrapped in other inline nodes, is checked as one text: a token half in bold is still
-found. The check takes time in proportion to the document's size.
+In a document, the text a reader sees as one run is checked as one text: a document
+is read as the Markdown writer reads it, so pieces split by formatting or by other
+inline nodes, or that a code block runs together, are checked together. Markdown made
+from a document is checked once more as a whole (`Redactor.markdown`). The check takes
+time in proportion to the document's size.
 """
 
 from __future__ import annotations
@@ -54,28 +56,15 @@ _NAMED_VALUE = re.compile(
 # An install key this long is looked for in names too: no name the app gives contains
 # one by chance (an id's longest run without a hyphen is 12 characters).
 LONG_KEY = 16
-# Where Markdown starts a new line. Text either side of one never reads as one word.
-_BLOCKS = frozenset(
-    {
-        "doc",
-        "paragraph",
-        "heading",
-        "bulletList",
-        "orderedList",
-        "listItem",
-        "taskList",
-        "taskItem",
-        "blockquote",
-        "codeBlock",
-        "horizontalRule",
-        "hardBreak",
-        "table",
-        "tableRow",
-        "tableCell",
-        "tableHeader",
-        "image",
-    }
-)
+# How the Markdown writer reads a node's `content`: as inline text, as a code block's
+# text, or (any other node) as blocks. The redactor reads a document the same way, so
+# text the writer runs together is checked together (`_role`).
+_CHILD = {"paragraph": "inline", "heading": "inline", "codeBlock": "code"}
+# Attributes whose values people write. Every other attribute holds a name the app
+# chose (an alignment, a link's target, a code block's language).
+_FREE_TEXT_ATTRS = frozenset({"alt", "title", "caption", "href", "src"})
+# A Markdown escape: the backslash goes, the character after it stays.
+_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
 
 
 def install_secrets() -> list[str]:
@@ -134,6 +123,23 @@ class Redactor:
         """A name the app gives something (see the module's notes)."""
         return _replace(value, self._spans(value, name=True))
 
+    def markdown(self, text: str) -> str:
+        """A last check of Markdown made from redacted values, with its escapes undone:
+        whatever shape a document had, a credential that reads whole in the file is
+        taken out. As names, so a short install key never changes an image's path."""
+        plain = _ESCAPE.sub(r"\1", text)
+        spans = self._spans(plain, name=True)
+        if not spans:
+            return text
+        where = []  # for each character of `plain`, where it is in `text`
+        i = 0
+        while i < len(text):
+            if text[i] == "\\" and i + 1 < len(text):
+                i += 1
+            where.append(i)
+            i += 1
+        return _replace(text, [(where[start], where[end - 1] + 1) for start, end in spans])
+
     def _value(self, value: str) -> str:
         return self.name(value) if _NAMED_VALUE.fullmatch(value) else self.text(value)
 
@@ -157,20 +163,23 @@ class Redactor:
         new = _split(joined, self._spans(joined), pieces) if pieces else []
         return self._rebuild(value, iter(new))
 
-    def _rebuild(self, value: Any, texts) -> Any:
+    def _rebuild(self, value: Any, texts, context: str = "block") -> Any:
         if isinstance(value, str):
             return self._value(value)
         if isinstance(value, (list, tuple)):
             out = []
             for item in value:
-                if _is_text(item):
+                role, child = _role(item, context)
+                if role == "piece":
                     node = self._node(item, next(texts))
                     if node is not None:
                         out.append(node)
-                elif _is_block(item):
+                elif role == "edge":
                     next(texts)  # the line break that stands for its edges
-                    out.append(self._dict(item, texts))
+                    out.append(self._dict(item, texts, child))
                     next(texts)
+                elif isinstance(item, dict):
+                    out.append(self._dict(item, texts, child))
                 else:
                     out.append(self._rebuild(item, texts))
             return out
@@ -178,21 +187,42 @@ class Redactor:
             return self._dict(value, texts)
         return value
 
-    def _dict(self, value: dict, texts) -> dict:
+    def _dict(self, value: dict, texts, child: str = "block") -> dict:
         out: dict = {}
+        renamed: dict[str, int] = {}
         for key, item in value.items():
-            name = self.name(key) if isinstance(key, str) else key
-            # Two keys that both held a secret must not become one and lose a value.
-            if name in out:
-                n = 2
-                while f"{name}-{n}" in out:
-                    n += 1
-                name = f"{name}-{n}"
+            name = self._key(key, out, renamed)
             if key == "type" and isinstance(item, str):
+                out[name] = self.name(item)
+            elif key == "attrs" and isinstance(item, dict):
+                out[name] = self._attrs(item, texts)
+            else:
+                out[name] = self._rebuild(item, texts, child if key == "content" else "block")
+        return out
+
+    def _attrs(self, value: dict, texts) -> dict:
+        out: dict = {}
+        renamed: dict[str, int] = {}
+        for key, item in value.items():
+            name = self._key(key, out, renamed)
+            if isinstance(item, str) and key not in _FREE_TEXT_ATTRS:
                 out[name] = self.name(item)
             else:
                 out[name] = self._rebuild(item, texts)
         return out
+
+    def _key(self, key: Any, out: dict, renamed: dict[str, int]) -> Any:
+        """The key with its secrets out. Two keys that both held one must not become one
+        and lose a value: the second is `redacted-2`. Each name remembers its last
+        number, so thousands of such keys take time in proportion to their number."""
+        name = self.name(key) if isinstance(key, str) else key
+        if name not in out:
+            return name
+        n = renamed.get(name, 1) + 1
+        while f"{name}-{n}" in out:
+            n += 1
+        renamed[name] = n
+        return f"{name}-{n}"
 
     def _node(self, node: dict, text: str) -> dict | None:
         if not text:
@@ -218,28 +248,56 @@ def _replace(value: str, spans: list[tuple[int, int]]) -> str:
     return "".join(out)
 
 
-def _collect(value: Any, pieces: list[str]) -> None:
-    """A document's text pieces in reading order, with a line break at the edges of each
-    block. Other values hold no text pieces."""
+def _role(item: Any, context: str) -> tuple[str | None, str]:
+    """How the Markdown writer reads `item`, found in a list it reads in `context`:
+    whether it is a piece of text ("piece"), a node with a line break at each edge
+    ("edge") or neither, and how its own `content` is read.
+
+    - Blocks: a text node is a piece; any other node is a block with edges, whose
+      content is read as `_CHILD` says.
+    - Inline: a text node is a piece; a hard break has edges; any other node (an
+      image, even a paragraph) runs into the text around it.
+    - A code block: the `text` of every child is a piece, whatever its type.
+    """
+    if not isinstance(item, dict):
+        return None, "block"
+    if context == "code":
+        return ("piece" if isinstance(item.get("text"), str) else None), "block"
+    kind = item.get("type")
+    if kind == "text" and isinstance(item.get("text"), str):
+        return "piece", "block"
+    if context == "inline":
+        return ("edge" if kind == "hardBreak" else None), "inline"
+    if isinstance(kind, str):
+        return "edge", _CHILD.get(kind, "block")
+    return None, "block"
+
+
+def _collect(value: Any, pieces: list[str], context: str = "block") -> None:
+    """A document's text pieces in reading order, as `_role` finds them, with a line
+    break at the edges of each block. Other values hold no text pieces."""
     if isinstance(value, (list, tuple)):
         for item in value:
-            if _is_text(item):
+            role, child = _role(item, context)
+            if role == "piece":
                 pieces.append(item["text"])
-            elif _is_block(item):
+            elif role == "edge":
                 pieces.append("\n")
-                _collect_dict(item, pieces)
+                _collect_dict(item, pieces, child)
                 pieces.append("\n")
+            elif isinstance(item, dict):
+                _collect_dict(item, pieces, child)
             else:
                 _collect(item, pieces)
     elif isinstance(value, dict):
         _collect_dict(value, pieces)
 
 
-def _collect_dict(value: dict, pieces: list[str]) -> None:
+def _collect_dict(value: dict, pieces: list[str], child: str = "block") -> None:
     # In the order `_rebuild` reads them; a text node's own marks hold no text pieces.
     for key, item in value.items():
         if not (key == "type" and isinstance(item, str)):
-            _collect(item, pieces)
+            _collect(item, pieces, child if key == "content" else "block")
 
 
 def _split(joined: str, spans: list[tuple[int, int]], pieces: list[str]) -> list[str]:
@@ -267,11 +325,3 @@ def _split(joined: str, spans: list[tuple[int, int]], pieces: list[str]) -> list
         out.append("".join(kept))
         offset = end
     return out
-
-
-def _is_block(node: Any) -> bool:
-    return isinstance(node, dict) and node.get("type") in _BLOCKS
-
-
-def _is_text(node: Any) -> bool:
-    return isinstance(node, dict) and node.get("type") == "text" and isinstance(node.get("text"), str)
