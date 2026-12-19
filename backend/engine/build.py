@@ -122,6 +122,27 @@ def count_range(values: list[float]) -> tuple[int, int]:
     return low, max(low, round(top))
 
 
+def reading_guide(measured: list[dict[str, float]]) -> dict | None:
+    """The middle half of the ranking pages for sentence length: average words a
+    sentence, and the share of long sentences as a whole percent.
+
+    A guide, never scored, so it uses the first to third quartile like the word
+    guide. Pages with no sentences are left out; with fewer than three left
+    there is no guide, as with the title and description lengths.
+    """
+    read = [m for m in measured if m["sentences"] > 0]
+    if len(read) < 3:
+        return None
+
+    def span(values: list[float]) -> dict[str, int]:
+        return {"min": round(quantile(values, 0.25)), "max": round(quantile(values, 0.75))}
+
+    return {
+        "average": span([m["average"] for m in read]),
+        "long": span([100 * m["longShare"] for m in read]),
+    }
+
+
 def _points(value: float) -> float | int:
     """A weight as a whole number when it is one, so a brief reads 1 rather than 1.0."""
     return int(value) if value == int(value) else value
@@ -633,6 +654,9 @@ def build(
     # Only the main keyword's results set the lengths: with fewer than three,
     # the general guides (decision 0029), never another keyword's results.
     checks += _meta_checks([used[d] for d in main_pages])
+    # How long the pages' sentences run. Measured by the scorer, never scored.
+    measured = scorer.readings(docs)
+    guide = reading_guide([measured[d] for d in structure_from])
     brief = {
         "schema": SCHEMA_VERSION,
         "builder": BUILDER_VERSION,
@@ -651,6 +675,7 @@ def build(
         "competitors": [],
         "questions": questions,
         **({"also": also} if also else {}),
+        **({"reading": guide} if guide else {}),
     }
     brief["competitors"] = [
         {
@@ -677,9 +702,15 @@ def build(
     # `uses` lists follow the order of the pages that were read.
     progress("Scoring the ranking pages")
     read = [(c, s) for c, s in zip(brief["competitors"], sources, strict=True) if c["excluded"] is None]
-    for (comp, src), page, w, shape in zip(read, pages, words, shapes, strict=True):
+    for (comp, src), page, w, shape, m in zip(read, pages, words, shapes, measured, strict=True):
         comp["words"] = w
         comp["paragraphs"], comp["images"] = shape["paragraphs"], shape["images"]
+        # Evidence for the readability guide. Nothing reads these to score.
+        comp["reading"] = {
+            "sentences": m["sentences"],
+            "average": round(m["average"], 1),
+            "long": round(100 * m["longShare"]),
+        }
         # Evidence for the outline view. Nothing reads these to score.
         comp["headings"] = page.outline
         # Scored with what the search showed for it, as a draft is with its fields.

@@ -1144,3 +1144,44 @@ def test_an_asked_for_term_stays_marked_as_added_when_it_is_also_the_keyword_par
     chosen = terms.choose(pages(), URLS, "how to make sourdough starter", also=["sourdough starter"])
     starter = next(c for c in chosen if c.term == "sourdough starter")
     assert starter.added and starter.keyword_part
+
+
+def test_scorer_bridge_measures_sentences_like_the_scorer():
+    doc = [
+        {"type": "h1", "text": "A title is not a sentence"},
+        {"type": "p", "text": "Feed it daily. Use 3.5 g of flour, e.g. rye."},
+        {"type": "li", "text": "A list item is not read"},
+    ]
+    assert scorer.readings([doc, []]) == [
+        {"sentences": 2, "words": 12, "long": 0, "average": 6, "longShare": 0},
+        {"sentences": 0, "words": 0, "long": 0, "average": 0, "longShare": 0},
+    ]
+
+
+def test_reading_guide_is_the_middle_half_of_the_pages_with_sentences():
+    def m(average, share, sentences=10):
+        return {"sentences": sentences, "average": average, "longShare": share}
+
+    guide = build_mod.reading_guide([m(12, 0.0), m(14, 0.1), m(18, 0.2), m(30, 0.5), m(0, 0, sentences=0)])
+    # The page with no sentences is left out: quartiles of 12, 14, 18 and 30.
+    assert guide == {"average": {"min": 14, "max": 21}, "long": {"min": 8, "max": 28}}
+    # Fewer than three pages with sentences give no guide, not a guess.
+    assert build_mod.reading_guide([m(12, 0.0), m(14, 0.1), m(0, 0, sentences=0)]) is None
+
+
+def test_build_stores_the_pages_sentence_lengths_and_their_range(monkeypatch):
+    made = pages()
+    brief = _build_with(monkeypatch, made)
+    measured = scorer.readings([p.blocks for p in made])
+    assert brief["reading"] == build_mod.reading_guide(measured)
+    assert [c["reading"]["sentences"] for c in brief["competitors"]] == [m["sentences"] for m in measured]
+    assert [c["reading"]["average"] for c in brief["competitors"]] == [
+        round(m["average"], 1) for m in measured
+    ]
+    # Evidence only: the same pages score the same with or without the guide.
+    without = {k: v for k, v in brief.items() if k != "reading"}
+    for page in made:
+        assert (
+            scorer.score_blocks(brief, page.blocks)["score"]
+            == scorer.score_blocks(without, page.blocks)["score"]
+        )

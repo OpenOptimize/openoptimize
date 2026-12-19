@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import { LONG_SENTENCE, reading, score, sentencesOf, type Block, type Brief } from '../src/index.ts'
+import { brief } from './fixture.ts'
+
+const p = (text: string): Block => ({ type: 'p', text })
+const words = (n: number) => Array.from({ length: n }, (_, i) => `Word${i}`).join(' ')
+
+describe('sentencesOf', () => {
+  it('ends a sentence at . ! ? followed by space, and at the end of the block', () => {
+    expect(sentencesOf('Feed it daily. Use flour! Is it bubbling? Good')).toEqual(['Feed it daily.', 'Use flour!', 'Is it bubbling?', 'Good'])
+  })
+  it('does not split a decimal, an address or a lower-case continuation', () => {
+    expect(sentencesOf('Feed it 3.5 times at example.com, e.g. on Monday.')).toHaveLength(1)
+  })
+  it('keeps closing quotes and brackets with the sentence they close', () => {
+    expect(sentencesOf('He said "stop." Then he left.')).toEqual(['He said "stop."', 'Then he left.'])
+  })
+  it('ends a sentence at a line break', () => {
+    expect(sentencesOf('First line\nSecond line')).toEqual(['First line', 'Second line'])
+  })
+  it('splits after a full-width stop with no space', () => {
+    expect(sentencesOf('一句。两句。')).toEqual(['一句。', '两句。'])
+  })
+})
+
+describe('reading', () => {
+  it('reads only paragraphs and quotes', () => {
+    const r = reading([
+      { type: 'h1', text: 'A long title that is not a sentence' },
+      { type: 'h2', text: 'A heading' },
+      { type: 'li', text: 'Rye flour' },
+      { type: 'other', text: 'A table cell' },
+      { type: 'image', text: '' },
+      p('One two three. Four five.'),
+      { type: 'quote', text: 'Patience is the main ingredient.' },
+    ])
+    expect(r).toEqual({ sentences: 3, words: 10, long: 0, average: 10 / 3, longShare: 0 })
+  })
+  it('counts a sentence of more than the mark as long, and one at the mark as not', () => {
+    const r = reading([p(`${words(LONG_SENTENCE)}. ${words(LONG_SENTENCE + 1)}.`)])
+    expect(r.long).toBe(1)
+    expect(r.longShare).toBe(0.5)
+  })
+  it('skips pieces with no words and gives zeros for no sentences', () => {
+    expect(reading([p('... !!')])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
+    expect(reading([])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
+  })
+  it('counts words as the word count does', () => {
+    const blocks = [p("Isn't it all-purpose flour? Yes.")]
+    expect(reading(blocks).words).toBe(score(brief, blocks).words)
+  })
+})
+
+// Pinned from scorer 0.5.0, before sentence length was measured: the same
+// brief and draft must score exactly as they did then.
+describe('the content score is unchanged', () => {
+  const draft: Block[] = [
+    { type: 'h1', text: 'How to make a sourdough starter at home' },
+    p('A sourdough starter is flour and water left to ferment. It takes about a week, e.g. seven days, before it is ready to bake with and you will need to feed it every day at roughly the same time so that the yeast and bacteria settle into a rhythm that you can rely on.'),
+    { type: 'h2', text: 'Feeding your starter' },
+    p('Feed it daily. Use 50 g of flour and 50 g of water! Is it bubbling? Good.'),
+    { type: 'li', text: 'Rye flour' },
+    { type: 'quote', text: 'Patience is the main ingredient.' },
+    { type: 'h2', text: 'Storing it' },
+    p('Keep it in the fridge between bakes, and feed it 3.5 times a week.'),
+  ]
+
+  it('scores a fixed draft as scorer 0.5.0 did', () => {
+    const r = score(brief, draft)
+    expect(r.score).toBe(89)
+    expect(r.coverage).toBe(0.9166666666666666)
+    expect(r.usage).toBe(0.75)
+    expect(r.structure).toBe(1)
+    expect(r.terms.map((t) => [t.count, t.status, t.gain])).toEqual([[2, 'low', 10.83333333333333], [4, 'ok', 0], [3, 'ok', 0]])
+    expect([r.words, r.subheadings, r.paragraphs, r.images]).toEqual([107, 2, 3, 0])
+    expect(r.actions.map((a) => a.id)).toEqual(['sourdough-starter'])
+  })
+
+  it('measures the draft without the brief having a guide', () => {
+    expect(score(brief, draft).reading).toEqual({ sentences: 8, words: 92, long: 1, average: 11.5, longShare: 0.125 })
+  })
+
+  it('scores the same whether or not the brief has a reading guide', () => {
+    const guided: Brief = { ...brief, reading: { average: { min: 1, max: 2 }, long: { min: 0, max: 0 } } }
+    expect(score(guided, draft)).toEqual(score(brief, draft))
+  })
+})

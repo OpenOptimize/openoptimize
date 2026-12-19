@@ -10,6 +10,7 @@ import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
 import { CustomWeightsTag } from './CustomWeightsTag'
 import { adviceSummary, ReadinessEvidence } from './Readiness'
+import { ReadabilityEvidence, readabilitySummary, withinRange } from './Readability'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { isCustomWeights } from '@/lib/weights'
 
@@ -88,7 +89,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
             <button onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
-            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : 'How the score adds up'}</span>
+            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : open === 'readability' ? 'Readability' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
@@ -110,6 +111,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
               : open === 'readiness' && readiness ? <ReadinessEvidence readiness={readiness} />
+              : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
           </div>
         </>
@@ -142,6 +144,21 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
             </button>
           )}
+
+          {result.reading && (() => {
+            const inside = withinRange(result.reading, brief)
+            const summary = readabilitySummary(result.reading, brief)
+            return (
+              <button onClick={() => setOpen('readability')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`Readability: ${summary}. A guide only, never scored. Explain`}>
+                {inside === null ? <span className="w-[7px] flex-none" /> : <span className="ev-dot" data-pass={inside} />}
+                <span className="flex min-w-0 flex-col leading-tight">
+                  <span className="truncate font-medium">Readability</span>
+                  <span className="truncate text-[12.5px] text-muted-foreground">{summary}</span>
+                </span>
+                <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
+              </button>
+            )
+          })()}
 
           {isCustomWeights(result.weights) && (
             <div className="mx-2 mb-1 flex flex-none items-center px-3 py-1">

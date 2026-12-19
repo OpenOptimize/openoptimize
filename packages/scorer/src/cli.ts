@@ -8,12 +8,14 @@
 //   { "op": "readiness", "brief": Brief, "blocks": Block[], "meta"?: PageMeta, "tables"?: number, "lists"?: number } -> Readiness
 //   { "op": "count", "terms": [{variants}], "docs": Block[][] } -> { counts: number[][], words: number[] }
 //   { "op": "shape", "docs": Block[][] }                     -> Shape[]
+//   { "op": "reading", "docs": Block[][] }                   -> Reading[]
 //   { "op": "chars", "texts": string[] }                     -> number[]
 //   { "op": "keys", "texts": string[] }                      -> string[] (texts with equal keys match the same uses)
 //   { "op": "version" }                                      -> { scorer, schema }
 import { compile, countTokens, tokenizeBlocks } from './match.ts'
 import { SCORER_VERSION, chars, score, shape } from './score.ts'
 import { readiness, readinessFromDoc } from './readiness.ts'
+import { reading } from './reading.ts'
 import { blocksFromDoc } from './tiptap.ts'
 import { BREAK, tokenize } from './tokenize.ts'
 import { SCHEMA_VERSION, type Block, type Brief, type PageMeta } from './types.ts'
@@ -24,6 +26,7 @@ type Request =
   | { op: 'readiness'; brief: Brief; doc?: unknown; blocks?: Block[]; meta?: Partial<PageMeta>; tables?: number; lists?: number }
   | { op: 'count'; terms: { variants: string[] }[]; docs: Block[][] }
   | { op: 'shape'; docs: Block[][] }
+  | { op: 'reading'; docs: Block[][] }
   | { op: 'chars'; texts: string[] }
   | { op: 'keys'; texts: string[] }
 
@@ -54,6 +57,8 @@ function handle(req: Request): unknown {
     }
     case 'shape':
       return req.docs.map(shape)
+    case 'reading':
+      return req.docs.map(reading)
     case 'chars':
       return req.texts.map(chars)
     case 'keys':
