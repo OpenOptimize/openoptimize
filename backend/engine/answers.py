@@ -122,7 +122,8 @@ def _post(url: str, body: dict, what: str) -> dict:
         # Sent, but the reply was lost: DataForSEO may have charged for it.
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}", maybe_charged=True) from e
     if not isinstance(data, dict):
-        raise AnswerError("DataForSEO sent a reply that could not be read")
+        # The request ran: it may have been charged for.
+        raise AnswerError("DataForSEO sent a reply that could not be read", maybe_charged=True)
     cost = _money(data.get("cost"))
     # DataForSEO charges for a task that ran even when the answer is no use.
     try:
@@ -520,7 +521,8 @@ _CITE = re.compile(r"\[\d+(?:[,\s]+\d+)*\]|【[^】]*】|\[\^?\d+\]")
 _URL = re.compile(r"https?://\S+")
 # A decimal stays one number: "1.5 litres" is not "1" and "5".
 # A currency and a percentage stay with their number: "$250" is not "€250".
-_WORD = re.compile(r"[$€£¥]?\d+(?:[.,]\d+)*%?|[a-z0-9]+(?:'[a-z]+)?")
+# A minus sign stays too, but not the dash of a range ("3-4").
+_WORD = re.compile(r"(?<![a-z0-9])-?[$€£¥]?\d+(?:[.,]\d+)*%?|[a-z0-9]+(?:'[a-z]+)?")
 
 
 # Google's AI answers mark the quoted passage and name their sources inline:
@@ -704,17 +706,17 @@ _OPPOSITE_PAIRS = (
     ("recommended", "discouraged"),
     ("required", "optional"),
 )
-_OPPOSITES: dict[str, str] = {}
+_OPPOSITES: dict[str, list[str]] = {}
 for _at, (_yes, _no) in enumerate(_OPPOSITE_PAIRS):
-    _OPPOSITES.setdefault(_yes, f"{_at}y")
-    _OPPOSITES.setdefault(_no, f"{_at}n")
+    _OPPOSITES.setdefault(_yes, []).append(f"{_at}y")
+    _OPPOSITES.setdefault(_no, []).append(f"{_at}n")
 
 
 # Words between a number and what it counts: "2 times a year", "3 or 4 months".
 _COUNT_FILLER = frozenset({"a", "an", "per", "times", "time", "or", "to", "and", "x", "every", "each"})
 
 
-_DIGIT = re.compile(r"[$€£¥]?\d")
+_DIGIT = re.compile(r"-?[$€£¥]?\d")
 
 
 def _number(word: str) -> str | None:
@@ -740,7 +742,7 @@ def _quantity_marks(found: list[str]) -> set[str]:
 
 
 def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
-    found = _WORD.findall(text.lower().replace("\u2019", "'"))
+    found = _WORD.findall(text.lower().replace("\u2019", "'").replace("\u2212", "-"))
     words = {
         _NUMBERS.get(w) or _stem(w)
         for w in found
@@ -748,7 +750,7 @@ def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
     }
     if any(w in _NEGATIONS or w.endswith("n't") for w in found):
         words.add(_NEGATED)
-    words |= {f"~{_OPPOSITES[w]}" for w in found if w in _OPPOSITES}
+    words |= {f"~{side}" for w in found for side in _OPPOSITES.get(w, ())}
     words = {w for w in words if w not in skip and w not in _WEAK}
     return frozenset(words | _quantity_marks(found))
 
@@ -768,6 +770,14 @@ def _bindings(words: frozenset[str]) -> dict[str, set[str]]:
     return out
 
 
+def _sides(words: frozenset[str]) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for w in words:
+        if w.startswith("~") and w != _NEGATED:
+            out.setdefault(w[1:-1], set()).add(w[-1])
+    return out
+
+
 def _marks(words: frozenset[str]) -> frozenset[str]:
     return frozenset(w for w in words if w.startswith(("#", "@", "~")))
 
@@ -777,9 +787,9 @@ def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
     one sentence saying not to."""
     if (_NEGATED in a) != (_NEGATED in b):
         return True
-    # "safe" and "unsafe": the same pair, opposite sides.
-    sides_a = {w[1:-1]: w[-1] for w in a if w.startswith("~") and w != _NEGATED}
-    sides_b = {w[1:-1]: w[-1] for w in b if w.startswith("~") and w != _NEGATED}
+    # "safe" and "unsafe": the same pair, different sides. A sentence with
+    # both sides of a pair only matches one with both too.
+    sides_a, sides_b = _sides(a), _sides(b)
     if any(sides_a[p] != sides_b[p] for p in sides_a.keys() & sides_b.keys()):
         return True
     qa, qb = _quantities(a), _quantities(b)
@@ -799,6 +809,17 @@ def _same(a: frozenset[str], b: frozenset[str]) -> float:
     if shared < min(2, len(a), len(b)) or shared == 0:
         return 0.0
     return 2 * shared / (len(a) + len(b))
+
+
+def _supported(group: list[tuple[str, str, frozenset[str]]]) -> list[tuple[str, str, frozenset[str]]]:
+    """The sentences whose quantities at least two answers give, so a fact
+    never states a number only one answer said."""
+    by_quantities: dict[frozenset[str], set[str]] = {}
+    for sid, _, words in group:
+        by_quantities.setdefault(_quantities(words), set()).add(sid)
+    return [
+        m for m in group if not _quantities(m[2]) or len(by_quantities[_quantities(m[2])]) >= MIN_SAMPLES
+    ] or group
 
 
 def _central(group: list[tuple[str, str, frozenset[str]]]) -> str:
@@ -847,7 +868,7 @@ def facts(samples: list[dict], keyword: str) -> list[dict]:
         seen = sorted({sid for sid, _, _ in group}, key=order.__getitem__)
         if len(seen) < MIN_SAMPLES:
             continue
-        text = _central(group)
+        text = _central(_supported(group))
         kept.append((-len(seen), at, text, seen))
     kept.sort(key=lambda k: (k[0], k[1]))
     return [

@@ -69,8 +69,11 @@ time, so one answer per engine is not enough to tell the two apart.
   not offer stops the build before anything is asked. Two builds of the same
   keyword at once never buy the same answer or search: buying one holds a
   lock in the cache folder, and the second build reads what the first bought.
-  A failed search stops the answers at once, not after the other searches
-  finish. Keywords
+  A failed search, or a failed check that the brief is still wanted, stops
+  the answers at once, not after the other searches finish. A search whose
+  reply was lost after sending is noted for ten minutes, so a build waiting
+  on it does not buy it again; a search DataForSEO charged for but failed is
+  counted in the spend tally. Keywords
   are sent to Google's endpoints with "+" and "%" escaped, as DataForSEO
   asks, so "c++" is not read as "c  ". Once a build fails, or
   its brief is deleted, no more answers are bought for it. Without DataForSEO
@@ -97,7 +100,10 @@ time, so one answer per engine is not enough to tell the two apart.
   "5 litres for the fence". A currency or percentage stays with its number
   ("$250" is not "€250"). A sentence that says not to ("never", "don't", "avoid")
   never matches one that says to, and neither do sentences that differ only
-  by a common opposite ("safe" and "unsafe", "required" and "optional"). A sentence is kept as a fact when
+  by a common opposite ("safe" and "unsafe", "required" and "optional"). A
+  minus sign stays with its number. A fact's text never gives a quantity
+  only one answer gave: the group's text is taken from sentences whose
+  quantities at least two answers give, or that give none. A sentence is kept as a fact when
   sentences like it come from at least 2 of the answers. The fact's text is
   the sentence most like the others in its group. Answers are read in a fixed
   order, so the same answers always give the same facts.

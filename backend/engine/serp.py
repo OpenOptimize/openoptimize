@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import os
@@ -34,7 +35,15 @@ LOCATIONS = {
 
 
 class SerpError(RuntimeError):
-    pass
+    def __init__(self, message: str, maybe_charged: bool = False):
+        super().__init__(message)
+        self.maybe_charged = maybe_charged
+
+
+# A search sent but cut off before its reply, noted so a build waiting on the
+# same search does not buy it again at once.
+CUT_OFF = "serp-cut-off"
+CUT_OFF_KEPT_FOR = 10 * 60
 
 
 @dataclass
@@ -96,8 +105,20 @@ def search(
         raw = cache.get("serp", key)
         cached = raw is not None
         if raw is None:
+            if cache.get(CUT_OFF, key, max_age=CUT_OFF_KEPT_FOR) is not None:
+                raise SerpError(
+                    "The last search for this keyword was cut off and may have been charged. "
+                    "Try again in a few minutes."
+                )
             before_paying()
-            raw = _request(keyword, country, language, device, depth, ai_overview)
+            try:
+                raw = _request(keyword, country, language, device, depth, ai_overview)
+            except SerpError as e:
+                if e.maybe_charged:
+                    # A build waiting on this lock would otherwise buy it again at once.
+                    with contextlib.suppress(OSError):
+                        cache.put(CUT_OFF, key, {"error": str(e)}, max_age=CUT_OFF_KEPT_FOR)
+                raise
             cache.put("serp", key, raw)
         found = _parse(raw, keyword, country, language, device, cached)
         _resolve_links(found, key, cache_only, before_paying)
@@ -197,15 +218,24 @@ def _request(
     ]
     try:
         response = httpx.post(ENDPOINT, json=body, auth=(login, password), timeout=320)
-        data = response.json()
-    except (httpx.HTTPError, ValueError) as e:
+    except (httpx.ConnectError, httpx.ConnectTimeout) as e:
         raise SerpError(f"DataForSEO request failed: {type(e).__name__}") from e
+    except httpx.HTTPError as e:
+        raise SerpError(f"DataForSEO request failed: {type(e).__name__}", maybe_charged=True) from e
+    try:
+        data = response.json()
+    except ValueError as e:
+        raise SerpError(f"DataForSEO request failed: {type(e).__name__}", maybe_charged=True) from e
+    if not isinstance(data, dict):
+        raise SerpError("DataForSEO sent a reply that could not be read", maybe_charged=True)
     if data.get("status_code") != 20000:
         raise SerpError(_refused(data.get("status_code")))
+    # Before the task's own status: a task that failed can still be charged.
+    _record_spend(data, f"serp: {keyword} ({country})")
     task = (data.get("tasks") or [{}])[0]
     if task.get("status_code") != 20000:
-        raise SerpError(_refused(task.get("status_code")))
-    _record_spend(data, f"serp: {keyword} ({country})")
+        charged = float(data.get("cost") or 0) > 0
+        raise SerpError(_refused(task.get("status_code")), maybe_charged=charged)
     return task
 
 

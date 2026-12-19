@@ -303,7 +303,12 @@ def _search_all(
             i = next(left, None)
             if i is None:
                 return
-            still_wanted()
+            try:
+                still_wanted()
+            except BaseException:
+                # Said before the running searches are waited for.
+                on_failure()
+                raise
             running[
                 pool.submit(
                     serp.search,
