@@ -9,7 +9,6 @@ import pytest
 from django.core.management import call_command
 from django.db import transaction
 from django.test import Client
-from django.utils import timezone
 
 from accounts.models import Membership, Organisation, User, Workspace, hold_workspace
 from briefs import jobs, sample
@@ -525,8 +524,11 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
         return httpx.Response(200)
 
     def access_ends_as_the_hook_goes_off(user_id, workspace):
-        # The removal's signal turns the webhook off just after the first read.
-        Webhook.objects.in_workspace(workspace).update(revoked=timezone.now())
+        # A real removal lands just after the first read: the membership goes, and its signal
+        # turns the webhook off and fails the delivery, all in one transaction.
+        with transaction.atomic():
+            hold_workspace(workspace.id)
+            Membership.objects.filter(user_id=user_id).delete()
         return False
 
     monkeypatch.setattr(webhooks, "_post", fake)

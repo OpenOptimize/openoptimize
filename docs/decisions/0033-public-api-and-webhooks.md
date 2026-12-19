@@ -63,9 +63,9 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   attempt still its own and the person who made the webhook still has
   access. Each attempt records its owner: the queue job and that job's
   attempt number, matched exactly and only within the delivery's workspace.
-  While the owner is still running, duplicate jobs
-  leave the attempt alone; a claim whose owner has died counts as an
-  attempt made, and the next job sends again at once. A job attempt the
+  While the owner is still running, duplicate jobs leave the attempt alone;
+  a claim whose owner has died counts as an attempt made, and the next job
+  sends again at once. A job attempt the
   queue has already replaced claims nothing, and its job row stays locked
   while it claims, so a worker that claims an attempt is always the one
   that sends it. Jobs also respect the
