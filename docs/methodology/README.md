@@ -420,8 +420,10 @@ For the AI search score, the brief keeps the facts AI engines give for the main
 keyword. ChatGPT, Perplexity, Gemini and Claude are each asked the keyword 3
 times through DataForSEO, with web search asked for where it is offered. Google's
 AI Overview comes from the main keyword's search and AI Mode from one more
-request. Every answer is cached and costs nothing on a rebuild; the brief
-records what they cost.
+request. Every answer is cached, and a rebuild with the same settings pays
+nothing more for answers already saved. A request that was paid for but failed
+is remembered for a day, then asked again and paid for again. The brief records
+what the answers cost.
 
 Each answer is split into its sentences and list items, leaving out headings,
 questions, lead-ins ending in a colon, chat filler and anything under 4 or over
