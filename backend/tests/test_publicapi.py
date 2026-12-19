@@ -377,7 +377,10 @@ def test_members_and_other_workspaces_cannot_manage(owner, two):
     # Another workspace's token and webhook cannot be touched from here.
     other_token = ApiToken.objects.get(workspace=two["b"]["workspace"])
     other_hook = Webhook.objects.create(
-        workspace=two["b"]["workspace"], url="https://b.example.com", secret="s"
+        workspace=two["b"]["workspace"],
+        url="https://b.example.com",
+        secret="s",
+        created_by=two["b"]["user"],
     )
     assert send(owner, "delete", f"/api/automation/tokens/{other_token.id}").status_code == 404
     assert send(owner, "delete", f"/api/automation/webhooks/{other_hook.id}").status_code == 404

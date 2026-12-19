@@ -213,7 +213,9 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         expires="2999-01-01T00:00:00Z",
     )
     token, _ = ApiToken.issue(other, "theirs", stranger)
-    hook = Webhook.objects.create(workspace=other, url="https://receiver.example/", secret="test")
+    hook = Webhook.objects.create(
+        workspace=other, url="https://receiver.example/", secret="test", created_by=stranger
+    )
     address = fill(
         path,
         brief_id=theirs.id,

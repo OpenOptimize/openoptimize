@@ -11,6 +11,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test.utils import override_settings
 
+from accounts.models import Membership
 from briefs import linktokens
 from publicapi import webhooks
 from publicapi.models import Webhook, WebhookDelivery, read_secret, seal_secret
@@ -187,6 +188,7 @@ def test_after_the_link_key_changes_a_delivery_fails_and_says_to_make_the_webhoo
     assert sent == []
     delivery.refresh_from_db()
     assert delivery.status == WebhookDelivery.Status.FAILED
+    assert "Turn it off and add it again" in delivery.error
     assert delivery.attempts == 0
     assert "Turn it off and add it again" in delivery.error
     with override_settings(LINK_KEY="a different key"):
@@ -405,3 +407,28 @@ def test_undoing_the_migration_skips_a_turned_off_webhook_that_cannot_be_read(tw
                 assert cursor.fetchall() == [("unreadable",)]
     finally:
         migrate()
+
+
+def test_a_creator_without_access_never_has_the_secret_unsealed(two, sent, monkeypatch):  # noqa: F811
+    mine = two["a"]
+    Webhook.objects.create(
+        workspace=mine["workspace"],
+        created_by=mine["user"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_none",
+    )
+    opened = []
+    real = linktokens.unseal
+    monkeypatch.setattr(linktokens, "unseal", lambda *a, **k: opened.append(1) or real(*a, **k))
+    Membership.objects.filter(user=mine["user"])._raw_delete("default")
+    (delivery,) = webhooks.queue_event(mine["workspace"], "brief.ready", mine["brief"])
+
+    # Access is asked first, so a lost link key is not what the person is told.
+    with override_settings(LINK_KEY="a different key"):
+        call_command("runworker", "--once")
+
+    delivery.refresh_from_db()
+    assert opened == []
+    assert sent == []
+    assert (delivery.status, delivery.error) == (WebhookDelivery.Status.FAILED, webhooks.NO_ACCESS)

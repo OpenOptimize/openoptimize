@@ -43,7 +43,9 @@ as real. It was the last signing secret the database held in plain text.
   webhook's secret can't be read. Turn it off and add it again." The server log
   notes it too, without the secret. Setting the old key back makes new
   deliveries work again, but a delivery that failed meanwhile is not sent
-  again. This is a harder failure than share links, which still open,
+  again. If the person who made the webhook has also lost access, that is what
+  the delivery says instead (decision 0033): access is checked before the
+  secret is unsealed. This is a harder failure than share links, which still open,
   because a webhook cannot send without its secret.
 - **The workspace export never holds it.** Webhooks are left out of the
   archive, and `secret_sealed` is on its list of fields that are never
