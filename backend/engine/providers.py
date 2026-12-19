@@ -54,9 +54,14 @@ class Provider:
     name = ""
     role = ""
 
-    def check_cache(self) -> None:
-        if cache.miss() is None:
+    def check_cache(self, key: str | None = None) -> None:
+        """Refuse unless the caller is acting on a cache miss (for `key`, when the
+        provider knows the key its request is cached under), and still holds
+        every shared lock it took, so it is still the one to pay."""
+        missed = cache.miss()
+        if missed is None or (key is not None and missed[1] != key):
             raise NotCached(f"{self.name} was called without the cache being checked first")
+        cache.confirm_held()
 
 
 def reported_cost(value: object) -> float | None:

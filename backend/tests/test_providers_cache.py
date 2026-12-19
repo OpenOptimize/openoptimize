@@ -117,9 +117,9 @@ def test_the_engine_asks_providers_only_after_a_cache_miss(keys, monkeypatch):
     seen: list[tuple[str, tuple[str, str] | None]] = []
     real = providers.Provider.check_cache
 
-    def check(self):
+    def check(self, key=None):
         seen.append((self.name, cache.miss()))
-        real(self)
+        real(self, key)
 
     monkeypatch.setattr(providers.Provider, "check_cache", check)
     fake = FakeDataForSEO()
@@ -141,9 +141,9 @@ def test_page_reads_go_through_the_cache(keys, monkeypatch):
     seen = []
     real = providers.Provider.check_cache
 
-    def check(self):
+    def check(self, key=None):
         seen.append((self.name, cache.miss()))
-        real(self)
+        real(self, key)
 
     monkeypatch.setattr(providers.Provider, "check_cache", check)
     monkeypatch.setattr(
@@ -193,13 +193,22 @@ def test_the_page_fetch_service_reports_its_credits_as_cost(keys, monkeypatch):
     monkeypatch.setattr(
         fetch.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(respond), **kw)
     )
-    with cache.missed(fetch.PAID, "x"):
-        reply = asyncio.run(providers.get("page_fallback").read("https://article.example/", deadline=None))
-    assert reply.cost == pytest.approx(5 * fetch.FIRECRAWL_USD_PER_CREDIT)
+    url = "https://article.example/"
+
+    def cost() -> float | None:
+        with cache.missed(fetch.PAID, fetch.cache_key(url)):
+            return asyncio.run(providers.get("page_fallback").read(url, deadline=None)).cost
+
+    assert cost() == pytest.approx(5 * fetch.FIRECRAWL_USD_PER_CREDIT)
+    metadata["creditsUsed"] = 0
+    assert cost() == 0
     metadata.clear()
-    with cache.missed(fetch.PAID, "x"):
-        reply = asyncio.run(providers.get("page_fallback").read("https://article.example/", deadline=None))
-    assert reply.cost is None
+    assert cost() is None
+
+
+def test_a_page_reader_refuses_a_miss_for_another_page(keys):
+    with cache.missed("page", fetch.cache_key("https://other.example/")), pytest.raises(providers.NotCached):
+        asyncio.run(providers.get("page").read("https://article.example/"))
 
 
 def test_a_provider_switch_naming_nothing_stops_the_server(monkeypatch):
@@ -333,6 +342,34 @@ def test_an_abandoned_shared_lock_is_taken_over_once(shared, monkeypatch):
     time.sleep(0.02)
     assert late.try_acquire()
     late.release()
+
+
+def test_a_server_whose_lock_was_taken_over_pays_for_nothing(shared, keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    with cache.locked("serp-paying/7.lock"), cache.missed("serp", "k"):
+        # This server stalls for longer than a lock is kept; another takes it over.
+        monkeypatch.setattr(s3cache, "LOCK_ABANDONED_AFTER", -1)
+        other = s3cache.Store(s3cache.Settings.from_env()).lock("serp-paying/7.lock")
+        assert other.try_acquire()
+        with pytest.raises(cache.CacheUnavailable, match="taken over"):
+            providers.get("search").search({"keyword": KEYWORD})
+        other.release()
+    assert fake.calls == []
+
+
+def test_a_storage_failure_is_never_read_as_an_entry_that_expired(shared, monkeypatch):
+    cache.put(answers.FAILED, "k", {"error": answers.PENDING, "cost": 0})
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_BUCKET", "a-bucket-that-does-not-exist")
+    with pytest.raises(cache.CacheUnavailable):
+        cache.age(answers.FAILED, "k")
+
+
+def test_storage_settings_that_cannot_be_used_do_not_repeat_the_endpoint(shared, monkeypatch):
+    monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_ENDPOINT", "not a url with-token-abc123")
+    with pytest.raises(cache.CacheUnavailable) as raised:
+        cache.get("serp", "k")
+    assert "token-abc123" not in str(raised.value)
 
 
 def test_a_shared_cache_that_cannot_be_reached_buys_nothing(shared, keys, monkeypatch, caplog):

@@ -88,16 +88,24 @@ def _digest(key: str) -> str:
 class Store:
     def __init__(self, settings: Settings):
         self.settings = settings
-        self.client = boto3.client(
-            "s3",
-            endpoint_url=settings.endpoint,
-            region_name=settings.region,
-            aws_access_key_id=settings.access_key,
-            aws_secret_access_key=settings.secret_key,
-            config=Config(
-                connect_timeout=10, read_timeout=60, retries={"max_attempts": 3, "mode": "standard"}
-            ),
-        )
+        try:
+            self.client = boto3.client(
+                "s3",
+                endpoint_url=settings.endpoint,
+                region_name=settings.region,
+                aws_access_key_id=settings.access_key,
+                aws_secret_access_key=settings.secret_key,
+                # Short: a cache read sits inside a page import's few seconds, and a
+                # stalled request should fail like a full disk, not hold a build.
+                config=Config(
+                    connect_timeout=3, read_timeout=5, retries={"max_attempts": 2, "mode": "standard"}
+                ),
+            )
+        except (BotoCoreError, ValueError) as e:
+            # The library's message repeats the endpoint, which can hold a token.
+            raise CacheUnavailable(
+                f"The shared cache settings could not be used ({type(e).__name__})"
+            ) from None
 
     def _name(self, name: str) -> str:
         return f"{self.settings.prefix}{name}"
@@ -180,10 +188,7 @@ class Store:
         self._delete(self._entry_name(kind, key))
 
     def age(self, kind: str, key: str) -> float:
-        try:
-            head = self._head(self._entry_name(kind, key))
-        except CacheUnavailable:
-            return float("inf")
+        head = self._head(self._entry_name(kind, key))
         if head is None:
             return float("inf")
         try:
@@ -280,6 +285,16 @@ class RemoteLock:
         except _Held:
             return False
         return True
+
+    def still_held(self) -> bool:
+        """Whether the lock object is still the one this holder wrote."""
+        if self.etag is None:
+            return False
+        try:
+            head = self.store._head(self.name)
+        except CacheUnavailable:
+            return False
+        return head is not None and head.get("ETag") == self.etag
 
     def release(self) -> None:
         etag, self.etag = self.etag, None

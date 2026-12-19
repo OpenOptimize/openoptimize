@@ -253,7 +253,11 @@ def _from_cache(job: _Job) -> _Outcome | None:
     except _Unreadable:
         # It may be the only record of an answer that was paid for: not
         # bought again until it would have lapsed.
-        if cache.age(FAILED, job.key) < FAILURE_KEPT_FOR:
+        try:
+            recent = cache.age(FAILED, job.key) < FAILURE_KEPT_FOR
+        except OSError:
+            recent = True  # shared storage could not say: not bought on a guess
+        if recent:
             return _Outcome(job.id, error=UNREADABLE_CACHE)
         refused = None
     if refused is None:

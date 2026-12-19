@@ -228,13 +228,22 @@ def _scrape_reply(body: bytes | bytearray) -> dict:
     return data
 
 
+def _reported_credits(metadata: dict) -> float | None:
+    """Credits the service says it used, or None when it does not say clearly."""
+    value = metadata.get("creditsUsed")
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        credits = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return credits if math.isfinite(credits) and credits >= 0 else None
+
+
 def _credits(metadata: dict) -> float:
     """Credits the service says it used, or one when it does not say clearly."""
-    try:
-        credits = float(metadata.get("creditsUsed") or 1)
-    except (TypeError, ValueError, OverflowError):
-        return 1.0
-    return credits if math.isfinite(credits) and credits > 0 else 1.0
+    reported = _reported_credits(metadata)
+    return 1.0 if reported is None else reported
 
 
 FIRECRAWL_ENDPOINT = "https://api.firecrawl.dev/v2/scrape"
@@ -258,7 +267,7 @@ class DirectRead(providers.Provider):
     role = "page"
 
     async def read(self, url: str, *, for_import: bool = False) -> providers.Reply:
-        self.check_cache()
+        self.check_cache(cache_key(url))
         html, final_url = await _direct(url, for_import=for_import)
         return providers.Reply(data=(html, final_url), cost=0.0)
 
@@ -280,7 +289,7 @@ class Firecrawl(providers.Provider):
         """The service's reply, with `data` its JSON. `on_charged` runs once the
         service has accepted the request, so may have charged, before the page
         arrives. An import passes the `deadline` the whole request must meet."""
-        self.check_cache()
+        self.check_cache(cache_key(url))
         key = os.environ.get("FIRECRAWL_API_KEY")
         if not key:
             raise httpx.HTTPError("No Firecrawl key set")
@@ -316,8 +325,8 @@ class Firecrawl(providers.Provider):
             finally:
                 await response.aclose()
         metadata = data["data"].get("metadata")
-        reported = metadata.get("creditsUsed") if isinstance(metadata, dict) else None
-        cost = None if reported is None else _credits(metadata) * FIRECRAWL_USD_PER_CREDIT
+        credits = _reported_credits(metadata) if isinstance(metadata, dict) else None
+        cost = None if credits is None else credits * FIRECRAWL_USD_PER_CREDIT
         return providers.Reply(data=data, cost=cost)
 
 
@@ -526,7 +535,8 @@ def _holding_now(url: str, *, timeout: float | None = None) -> Iterator[None]:
                 raise TimeoutError
             time.sleep(0.05)
         try:
-            yield
+            with cache.hold(handle):
+                yield
         finally:
             cache.unlock(handle)
 
@@ -538,9 +548,19 @@ async def _holding(url: str) -> AsyncIterator[None]:
         while not cache.try_lock(handle):
             await asyncio.sleep(0.05)
         try:
-            yield
+            with cache.hold(handle):
+                yield
         finally:
             cache.unlock(handle)
+
+
+async def _read[T](read: Callable[..., T], *args: object, **kwargs: object) -> T:
+    """A cache read from the event loop. Shared storage can stall where a disk does
+    not, so there it runs in a thread and an import's deadline can still end the
+    wait. A read changes nothing, so one left running is harmless."""
+    if cache.backend() == "disk":
+        return read(*args, **kwargs)
+    return await asyncio.to_thread(read, *args, **kwargs)
 
 
 def _keep_page(url: str, entry: dict) -> None:
@@ -561,13 +581,13 @@ async def _cached_import(
     # Each with whether it still has to be held to the import's size cap: only
     # the import's own direct reads were read under it.
     candidates: list[tuple[str, str, str, bool]] = []
-    direct = cache.get(IMPORT_CACHE, key, max_age=IMPORT_MAX_AGE)
+    direct = await _read(cache.get, IMPORT_CACHE, key, max_age=IMPORT_MAX_AGE)
     if direct is not None and direct["via"] == "direct" and direct["html"]:
         candidates.append((_clean(direct["html"]), "direct", direct.get("final_url") or url, False))
-    page = cache.get("page", key)
+    page = await _read(cache.get, "page", key)
     if page is not None and isinstance(page["html"], str) and page["html"]:
         candidates.append((_clean(page["html"]), page["via"], page.get("final_url") or url, True))
-    paid = _paid(url, locked=False)
+    paid = await _read(_paid, url, locked=False)
     if paid is not None and paid[0]:
         candidates.append((paid[0], "firecrawl", paid[1], True))
     for html, via, final_url, capped in candidates:
@@ -657,7 +677,7 @@ async def _fetch(
                 async with nullcontext() if lock_held else _holding(url):
                     if not for_import and (hit := cache.get("page", cache_key(url))) is not None:
                         return _from_builder(url, hit)
-                    paid = _paid(url, locked=True, read_since=True)
+                    paid = await _read(_paid, url, locked=True, read_since=True)
                     bought = paid is None
                     if paid is None:
                         with cache.missed(PAID, cache_key(url)):

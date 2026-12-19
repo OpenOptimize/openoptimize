@@ -69,6 +69,33 @@ def miss() -> tuple[str, str] | None:
     return _missed.get()
 
 
+# The shared locks the running code holds, checked again just before it pays.
+_holding: ContextVar[tuple[RemoteLock, ...]] = ContextVar("cache_holding", default=())
+
+
+@contextmanager
+def hold(handle: IO[str] | RemoteLock) -> Iterator[None]:
+    """Note a lock just taken as held by the code inside, until it ends."""
+    if hasattr(handle, "fileno"):
+        yield
+        return
+    token = _holding.set((*_holding.get(), handle))  # type: ignore[arg-type]
+    try:
+        yield
+    finally:
+        _holding.reset(token)
+
+
+def confirm_held() -> None:
+    """Raise unless every shared lock the running code holds is still its own.
+    A server that stalled long enough to have its lock taken over must not then
+    pay for what the server that took it over has bought. A lock on disk is held
+    until its process ends, so there is nothing to check."""
+    for handle in _holding.get():
+        if not handle.still_held():
+            raise CacheUnavailable("A shared cache lock was taken over, so nothing was bought")
+
+
 # Every lock in the cache is taken through these two functions, so a platform
 # without one kind of lock never finds out only after a paid request.
 if sys.platform == "win32":
@@ -162,7 +189,8 @@ def locked(path: Path | str) -> Iterator[None]:
         while not try_lock(handle):
             time.sleep(0.02)
         try:
-            yield
+            with hold(handle):
+                yield
         finally:
             unlock(handle)
 
@@ -206,7 +234,8 @@ def read_text(kind: str, key: str) -> str | None:
 
 
 def age(kind: str, key: str) -> float:
-    """Seconds since an entry was saved, readable or not; infinite when there is none."""
+    """Seconds since an entry was saved, readable or not; infinite when there is none.
+    Raises CacheUnavailable when shared storage cannot say: that is not "none"."""
     if (remote := _remote()) is not None:
         return remote.age(kind, key)
     try:
