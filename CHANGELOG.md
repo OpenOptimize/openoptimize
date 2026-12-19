@@ -28,9 +28,10 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
   draft never keeps an image key or a link, however the image was added or
   its address was written, nor in a link or written text. A duplicated
   brief gets its own copy of each image in its writer's brief. A share link
-  lists only the images the draft and writer's brief show. Image keys are kept out of the logs, including the
-  development server's, and database queries are never logged. Images are no
-  longer kept by shared caches: they're sent as `private, max-age=300`. Deleting a brief now warns that
+  lists only the images the draft and writer's brief show. Image keys are
+  kept out of the logs, including the development server's, and database
+  queries are never logged. Images are no longer kept by shared caches:
+  they're sent as `private, max-age=300`. Deleting a brief now warns that
   published pages still linking to its images will break. See decision 0041.
 - Images loaded through a share link have their own request budget,
   `OPENOPTIMIZE_SHARED_IMAGES_PER_LINK` (600 a minute by default).
@@ -41,6 +42,23 @@ get addresses that work, or let your publishing tool copy the images in. If a
 proxy or CDN sits in front of your install, purge its cache: it may still hold
 images under 1.1.0's year-long cache header. Browsers that already hold an image
 can keep showing it from their own cache.
+
+### Workspaces
+
+- Owners can export everything in a workspace as one zip file from
+  **Settings**: briefs, drafts as JSON and Markdown, writer's briefs, uploaded
+  images, share links, people and settings. Passwords, tokens and secrets are
+  never included, and links or keys pasted into drafts are replaced with
+  `redacted`. The download is for the owner who asked and works for 24
+  hours. See decision 0040.
+- Owners can delete a workspace for good by typing its name. Everything in it
+  goes, everyone in it is signed out, and people in no other workspace lose
+  their account. Shared cache files stay. A delete that would touch another
+  workspace's data is refused and deletes nothing, in either direction.
+  Brief builds and page imports in that workspace stop before paying for
+  anything more.
+- The web server now runs threaded workers (four threads each), so a long
+  download is not cut off by the request timeout.
 
 ### Writing
 

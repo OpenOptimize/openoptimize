@@ -11,6 +11,11 @@ export function useSession(): Signed {
   return value
 }
 
+/** The signed-in person and workspace, or null outside the signed-in app. */
+export function useSignedIn(): Signed | null {
+  return useContext(Ctx)
+}
+
 /** Shows first-run setup or sign-in until there is a signed-in person, then the app. */
 export function SessionGate({ children, setup, signIn }: {
   children: ReactNode

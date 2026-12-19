@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -60,8 +61,13 @@ def search(
     device: str = "desktop",
     depth: int = 10,
     cache_only: bool = False,
+    before_paying: Callable[[], None] = lambda: None,
 ) -> Serp | None:
-    """The results for a keyword. With `cache_only`, None when the search was never paid for."""
+    """The results for a keyword. With `cache_only`, None when the search was never paid for.
+
+    `before_paying` runs just before each paid request (the search, and the converter
+    for wrapped links). It raises to stop: the brief it was for may have been deleted.
+    """
     keyword = " ".join(keyword.split()).lower()
     if country not in LOCATIONS:
         raise SerpError(f"Unsupported country: {country}")
@@ -71,10 +77,11 @@ def search(
     if raw is None and cache_only:
         return None
     if raw is None:
+        before_paying()
         raw = _request(keyword, country, language, device, depth)
         cache.put("serp", key, raw)
     found = _parse(raw, keyword, country, language, device, cached)
-    _resolve_links(found, key, cache_only)
+    _resolve_links(found, key, cache_only, before_paying)
     return found
 
 
@@ -90,7 +97,9 @@ def _clean_url(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
-def _resolve_links(found: Serp, key: str, cache_only: bool = False) -> None:
+def _resolve_links(
+    found: Serp, key: str, cache_only: bool = False, before_paying: Callable[[], None] = lambda: None
+) -> None:
     """Google wraps result links in a redirect (google.com/goto?url=...) that
     cannot be decoded. The search request asks DataForSEO to resolve them;
     any it leaves wrapped go to its converter, once, and the answer is cached.
@@ -102,6 +111,7 @@ def _resolve_links(found: Serp, key: str, cache_only: bool = False) -> None:
     if known is None and cache_only:
         known = {}
     if known is None:
+        before_paying()
         known = _convert([r.url for r in wrapped])
         cache.put("serp-links", key, known)
     for r in wrapped:

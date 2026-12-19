@@ -118,7 +118,8 @@ draft does not change and survives a change of domain.
   lines of Django's development server, which now go through the same filtered
   handler. It reads percent-encoded letters, digits and marks first, as the
   server does before it routes a request. Database queries are never logged:
-  they carry keys and tokens as values.
+  they carry keys and tokens as values. A workspace export (decision 0040) leaves
+  image keys out of `images.json`, as it leaves out tokens.
 - **The page loads an image from where its reader may see it.** The member's
   editor uses the stored path. On a share link the editor loads each upload
   through the link, so revoking the link stops the images too.

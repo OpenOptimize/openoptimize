@@ -30,7 +30,10 @@ class Command(BaseCommand):
         workspace = workspace_for(user) if user else None
         if user is None or workspace is None:
             raise CommandError(f"No account in a workspace uses {email}")
-        token, link = make_reset_link(user, workspace, created_by=None)
+        made = make_reset_link(user, workspace, created_by=None)
+        if made is None:
+            raise CommandError(f"No account in a workspace uses {email}")
+        token, link = made
         address = base.rstrip("/") if base else install_address()
         self.stdout.write(f"{address}/reset/{token}")
         self.stdout.write(f"Works once, until {link.expires:%Y-%m-%d %H:%M} UTC.")

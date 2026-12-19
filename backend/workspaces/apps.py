@@ -1,0 +1,15 @@
+from django.apps import AppConfig
+
+
+class WorkspacesConfig(AppConfig):
+    name = "workspaces"
+
+    def ready(self) -> None:
+        from briefs import jobs
+
+        from . import exports
+
+        jobs.HANDLERS[exports.JOB_KIND] = exports.run
+        jobs.FAILURE_HANDLERS[exports.JOB_KIND] = exports.failed
+        if exports.purge_expired not in jobs.HOUSEKEEPING:
+            jobs.HOUSEKEEPING.append(exports.purge_expired)

@@ -25,6 +25,8 @@ from django.http.request import split_domain_port, validate_host
 from django.utils.crypto import constant_time_compare
 from ninja.errors import HttpError
 
+from accounts.models import hold_workspace
+
 from . import limits
 from .image_metadata import clean_image
 from .linktokens import hash_token
@@ -159,7 +161,12 @@ def upload_of(src: object, host: str) -> UUID | None:
 
 # A share link's token: 32 URL-safe characters (decision 0042).
 _TOKEN_LENGTH = 32
-_TOKEN_RUN = re.compile(rf"[A-Za-z0-9_-]{{{_TOKEN_LENGTH},}}")
+# A run of URL-safe characters a token is looked for in: the token with up to as many again
+# run on to it. A longer run, such as an image's bytes in base64, is passed over, so a large
+# draft costs no more to read or save than its length.
+_TOKEN_RUN = re.compile(
+    rf"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{{{_TOKEN_LENGTH},{_TOKEN_LENGTH * 2}}}(?![A-Za-z0-9_-])"
+)
 
 
 class _Credentials:
@@ -197,7 +204,7 @@ class _Credentials:
         plain = _decoded(_as_followed(src))
         carries = any(secret in plain or secret in src for secret in held) or any(
             hash_token(run[at : at + _TOKEN_LENGTH]) in hashes
-            for text in (plain, src)
+            for text in {plain, src}
             for run in _TOKEN_RUN.findall(text)
             for at in range(len(run) - _TOKEN_LENGTH + 1)
         )
@@ -432,6 +439,9 @@ def store(request: HttpRequest, brief: Brief, user=None, hold: Callable[[], None
         raise HttpError(415, f"That file is not an image this draft can hold. Use {TYPES}.") from error
     name = _UNSAFE.sub("-", (file.name or "").rsplit("/", 1)[-1].rsplit("\\", 1)[-1]).strip(" .-")[:120]
     with transaction.atomic():
+        # The workspace before the link or brief `hold` locks (decision 0040, rule 1).
+        if not hold_workspace(brief.workspace_id):
+            raise HttpError(404, "Brief not found")
         if hold is not None:
             hold()
         # One upload to a brief at a time from here to the insert, whichever link or

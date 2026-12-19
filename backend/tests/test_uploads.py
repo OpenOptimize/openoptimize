@@ -8,7 +8,7 @@ from django.test import Client
 from PIL import ExifTags, Image, PngImagePlugin
 
 from accounts.models import Membership, Organisation, User, Workspace
-from briefs import limits
+from briefs import limits, uploads
 from briefs.linktokens import hash_token
 from briefs.models import Brief, Draft, ShareLink, Upload
 
@@ -821,3 +821,16 @@ def test_a_link_token_is_found_in_an_image_address_even_when_it_can_no_longer_be
     doc = draft_with(*srcs, "http://elsewhere.example/b.png")
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": doc, "revision": 0}).status_code == 200
     assert srcs_of(Draft.objects.get(brief_id=brief_id).doc) == ["http://elsewhere.example/b.png"]
+
+
+def test_a_long_run_of_letters_costs_no_token_hashing(owner, brief_id, monkeypatch):
+    shared_link(owner, brief_id)
+    calls = []
+    real = uploads.hash_token
+    monkeypatch.setattr(uploads, "hash_token", lambda text: calls.append(text) or real(text))
+    big = "A" * 200_000
+    doc = draft_with(f"data:image/png;base64,{big}", f"http://elsewhere.example/{big}.png")
+    doc["content"].append({"type": "paragraph", "content": [{"type": "text", "text": f"/{big}"}]})
+    assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": doc, "revision": 0}).status_code == 200
+    assert owner.get(f"/api/briefs/{brief_id}").status_code == 200
+    assert len(calls) < 100

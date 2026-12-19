@@ -8,17 +8,18 @@ any number of workers can run without handing out the same job twice
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
 from functools import cache
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import User, Workspace, workspace_for
+from accounts.models import User, Workspace, hold_workspace, workspace_for
 from engine import build as engine_build
 from engine import scorer
 from engine.extract import extract_draft_html
@@ -64,8 +65,12 @@ def claim(kinds: tuple[str, ...] | None = None) -> Job | None:
     """Take the next job, of the given kinds if any. The queue is shared by every
     workspace, so this is not workspace-scoped."""
     with transaction.atomic():
-        queued = Job.objects.select_for_update(skip_locked=True).filter(
-            status=Job.Status.QUEUED, run_after__lte=timezone.now()
+        queued = (
+            # The workspace is read now, so a job whose workspace is deleted while it runs
+            # still knows which workspace to look in, and finds nothing there.
+            Job.objects.select_for_update(skip_locked=True, of=("self",))
+            .select_related("workspace")
+            .filter(status=Job.Status.QUEUED, run_after__lte=timezone.now())
         )
         if kinds is not None:
             queued = queued.filter(kind__in=kinds)
@@ -92,9 +97,20 @@ def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
     )
     if kinds is not None:
         stale = stale.filter(kind__in=kinds)
-    for job_id in list(stale.order_by("created").values_list("id", flat=True)):
+    # Found without locks, then each taken in its own transaction, workspace first (rule
+    # 1 of decision 0040): a job's row locked before its workspace could deadlock a delete.
+    for job_id, workspace_id in list(stale.order_by("created").values_list("id", "workspace_id")):
         with transaction.atomic():
-            job = stale.select_for_update(skip_locked=True).filter(id=job_id).first()
+            if not hold_workspace(workspace_id):
+                continue
+            job = (
+                # The job's row only, as `claim` does: the workspace is already held, and
+                # an export holding it while it writes must not hide this job.
+                stale.select_for_update(skip_locked=True, of=("self",))
+                .select_related("workspace")
+                .filter(id=job_id)
+                .first()
+            )
             if job is None:
                 continue  # another worker is recovering it, or it finished meanwhile
             if job.attempts < MAX_ATTEMPTS:
@@ -106,12 +122,18 @@ def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
     return moved
 
 
+class Gone(Exception):
+    """What a job was working on has been deleted, so the rest of its work is pointless."""
+
+
 def run(job: Job) -> None:
     handler = HANDLERS.get(job.kind)
     try:
         if handler is None:
             raise ValueError(f"No handler for job kind {job.kind!r}")
         handler(job)
+    except Gone:
+        pass
     except LeaseLost:
         log.warning("Job %s (%s) attempt %s was replaced; it stops", job.id, job.kind, job.attempts)
         return
@@ -157,7 +179,9 @@ def leased(job: Job) -> Iterator[None]:
     are done, so it cannot be taken in between.
     """
     with transaction.atomic():
-        if not _current(job).select_for_update().exists():
+        # The workspace before the job's row (decision 0040, rule 1). A workspace deleted
+        # meanwhile took the job with it.
+        if not hold_workspace(job.workspace_id) or not _current(job).select_for_update().exists():
             raise LeaseLost
         yield
 
@@ -258,6 +282,24 @@ def kind_for(brief: Brief) -> str:
     return "find_pages" if brief.choose_pages and not brief.pages else "build_brief"
 
 
+def _still_wanted(rows):
+    """A check the builder runs before each search and paid page read. The brief, or
+    its whole workspace, may have been deleted: then stop, rather than pay for nothing."""
+
+    home = threading.get_ident()
+
+    def check() -> None:
+        try:
+            if not rows.exists():
+                raise Gone
+        finally:
+            # A search runs on a thread of its own, which opens its own connection.
+            if threading.get_ident() != home:
+                connection.close()
+
+    return check
+
+
 def find_pages(job: Job) -> None:
     """Run the search and stop, so the person can pick which results the brief reads."""
     mine = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
@@ -266,10 +308,16 @@ def find_pages(job: Job) -> None:
         return  # deleted while it waited
     # Every write checks first that no newer attempt has taken the job.
     with leased(job):
-        mine.update(status=Brief.Status.BUILDING, progress="Searching", error="")
+        if not mine.update(status=Brief.Status.BUILDING, progress="Searching", error=""):
+            return  # deleted since it was read
     try:
         found = engine_build.find_pages(
-            brief.keyword, brief.country, brief.language, brief.device, also=brief.also
+            brief.keyword,
+            brief.country,
+            brief.language,
+            brief.device,
+            also=brief.also,
+            still_wanted=_still_wanted(mine),
         )
     except engine_build.BuildError as e:
         with leased(job):
@@ -303,15 +351,25 @@ def build_brief(job: Job) -> None:
     def progress(message: str) -> None:
         # Every write checks first that no newer attempt has taken the job.
         with leased(job):
-            Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(progress=message[:200])
+            if (
+                not Brief.objects.in_workspace(job.workspace)
+                .filter(id=brief.id)
+                .update(progress=message[:200])
+            ):
+                # The brief, or its whole workspace, was deleted. Stop before the next
+                # search or page fetch, which would cost money for nothing.
+                raise Gone
             # A brief with many keywords can take longer than STALE_AFTER. Each step
             # shows this attempt is alive, so it is not handed to a second worker.
             _current(job).update(locked=timezone.now())
 
     with leased(job):
-        Brief.objects.in_workspace(job.workspace).filter(id=brief.id).update(
-            status=Brief.Status.BUILDING, progress="Starting", error=""
-        )
+        if (
+            not Brief.objects.in_workspace(job.workspace)
+            .filter(id=brief.id)
+            .update(status=Brief.Status.BUILDING, progress="Starting", error="")
+        ):
+            return  # deleted since it was read
     try:
         data = engine_build.build(
             brief.keyword,
@@ -324,6 +382,7 @@ def build_brief(job: Job) -> None:
             also=brief.also,
             add=brief.terms_added,
             off=brief.terms_off,
+            still_wanted=_still_wanted(Brief.objects.in_workspace(job.workspace).filter(id=brief.id)),
         )
     except engine_build.BuildError as e:
         # The builder's own messages are written for the person reading them.
@@ -414,10 +473,22 @@ def import_page(job: Job) -> None:
     progress("Reading the page")
     # Keep the extract used to judge the plain fetch so the editor gets that same content.
     extract = cache(extract_draft_html)
+
+    def still_wanted() -> None:
+        # Checked again right before paying: the workspace, the brief or the person's
+        # membership may have gone while the plain read ran.
+        wanted = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
+        if not wanted.exists():
+            raise Gone
+        # Losing access fails the import, as it does before the read (decision 0037).
+        if not _still_allowed(job):
+            raise JobFailed(NO_ACCESS)
+
     source = fetch(
         job.payload["url"],
         usable=lambda html, url: bool(extract(html, url)),
         for_import=True,
+        before_paying=still_wanted,
     )
     progress("Taking out the main content")
     html = extract(source.html, source.final_url or source.url) if source.html else None
@@ -435,4 +506,7 @@ HANDLERS: dict[str, Callable[[Job], None]] = {
     "find_pages": find_pages,
     "import_page": import_page,
 }
+# Tidying the worker does every few minutes, such as deleting expired exports.
+HOUSEKEEPING: list[Callable[[], object]] = []
+HOUSEKEEPING_EVERY = timedelta(minutes=5)
 FAILURE_HANDLERS: dict[str, Callable[[Job], None]] = {}

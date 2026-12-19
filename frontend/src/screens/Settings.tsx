@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
+import { WorkspaceData } from '@/components/WorkspaceData'
 import { api, ApiError } from '@/lib/api'
 import type { ScoreSplit, WorkspaceSettings } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { useSignedIn } from '@/lib/session'
 import { useTitle } from '@/lib/page'
 import { DEFAULT_SPLIT, isDefaultSplit, matchingPreset, sameSplit, SCORE_PARTS, SCORE_PRESETS, shortSplit } from '@/lib/weights'
 
@@ -58,6 +60,7 @@ function WeightControl({ label, value, onChange, disabled }: { label: string; va
 
 export function Settings() {
   const { data, error, loading, set } = useLoad(() => api.get<WorkspaceSettings>('/settings'), [])
+  const signedIn = useSignedIn()?.workspace
   const [split, setSplit] = useState<ScoreSplit>(DEFAULT_SPLIT)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ tone: 'low' | 'over'; text: string } | null>(null)
@@ -198,6 +201,7 @@ export function Settings() {
               {said && <div className="mt-4"><Notice tone={said.tone}>{said.text}</Notice></div>}
             </form>
           )}
+          {manage && <WorkspaceData signedIn={signedIn} />}
         </div>
       </div>
     </div>

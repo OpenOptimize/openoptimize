@@ -30,7 +30,7 @@ export default defineConfig({
         { label: 'Start here', items: ['index', 'install'] },
         { label: 'Briefs', items: ['create-a-brief', 'read-a-brief', 'manage-briefs'] },
         { label: 'Writing', items: ['write', 'paste-and-export', 'share', 'google-docs'] },
-        { label: 'Your team', items: ['people', 'api'] },
+        { label: 'Your team', items: ['people', 'api', 'export-or-delete'] },
         { label: 'The score', items: ['score'] },
       ],
     }),
