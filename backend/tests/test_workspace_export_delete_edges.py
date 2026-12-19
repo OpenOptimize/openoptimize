@@ -789,7 +789,7 @@ def test_a_page_read_checks_again_after_waiting_for_the_paying_lock(web, monkeyp
 
 def test_wrapped_result_links_are_not_converted_once_the_brief_is_deleted(monkeypatch):
     converted = []
-    monkeypatch.setattr(serp, "_convert", lambda urls: converted.append(urls) or {})
+    monkeypatch.setattr(serp, "_convert", lambda urls: converted.append(urls) or ({}, False))
     found = serp.Serp(
         "kw",
         "AU",

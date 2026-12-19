@@ -1,3 +1,4 @@
+import concurrent.futures
 import json
 import threading
 import time
@@ -571,7 +572,7 @@ def test_real_answers_give_facts_from_more_than_one_engine():
     found = answers.facts(samples, "how to clean gutters")
     assert len(found) >= 5
     assert all(len(f["samples"]) >= answers.MIN_SAMPLES for f in found)
-    assert found[0]["samples"] == ["chat_gpt-1", "perplexity-1", "gemini-1", "ai_mode"]
+    assert found[0]["samples"] == ["chat_gpt-1", "perplexity-1", "ai_mode"]
 
 
 def test_two_builds_at_once_buy_each_answer_once(keys, monkeypatch):
@@ -708,6 +709,7 @@ def test_a_failed_main_search_stops_the_answers_before_the_others_finish(keys, m
             time.sleep(0.5)
             seen["stopped"] = stopped.is_set()
             return serp.Serp(keyword, country, language, device, [], [], [], True)
+        time.sleep(0.1)  # both searches are under way when it fails
         raise serp.SerpError("DataForSEO: refused")
 
     stopped = threading.Event()
@@ -941,6 +943,7 @@ def test_any_search_error_stops_the_answers_at_once(keys, monkeypatch):
             time.sleep(0.5)
             seen["stopped"] = stopped.is_set()
             return serp.Serp(keyword, country, language, device, [], [], [], True)
+        time.sleep(0.1)  # both searches are under way when it fails
         raise OSError("cache unreadable")
 
     monkeypatch.setattr(build_mod.serp, "search", search)
@@ -1310,11 +1313,33 @@ def test_an_answer_saved_by_another_build_while_this_one_looked_is_used(keys, mo
     monkeypatch.setattr(httpx, "post", fake)
     first = answers.ask(KEYWORD, "AU")
     asked = len(fake.calls)
-    # As if each read came just before the other build saved the answer.
-    monkeypatch.setattr(cache, "get", lambda *a, **k: None)
+    saved = {
+        p: p.read_bytes()
+        for kind in ("ai-answer", "ai-mode")
+        for p in (cache.cache_dir() / kind).glob("*.json")
+    }
+    for path in saved:
+        path.unlink()
+    real = answers._cached
+    publishing = threading.Lock()
+
+    def cached(kind, key, max_age=None):
+        found = real(kind, key, max_age)
+        if kind in ("ai-answer", "ai-mode"):
+            # Another build saves the answers just after this one missed them,
+            # written whole, as the cache writes.
+            with publishing:
+                for path, data in saved.items():
+                    if not path.exists():
+                        tmp = path.with_suffix(".tmp")
+                        tmp.write_bytes(data)
+                        tmp.replace(path)
+        return found
+
+    monkeypatch.setattr(answers, "_cached", cached)
     again = answers.ask(KEYWORD, "AU")
     assert len(fake.calls) == asked
-    assert again.failed == first.failed and len(again.samples) == len(first.samples)
+    assert again.failed == first.failed and again.samples == first.samples
 
 
 @pytest.mark.parametrize(
@@ -1456,3 +1481,145 @@ def test_a_refused_link_conversion_is_tried_again_next_time(keys, monkeypatch):
     serp.search(KEYWORD, "AU", depth=20)
     serp.search(KEYWORD, "AU", depth=20)
     assert len(converter) == 2
+
+
+def test_a_fact_is_credited_only_to_answers_that_say_most_of_it():
+    samples = [
+        _sample("x-1", "Clean and dry outdoor tiles before sealing."),
+        _sample("y-1", "Clean outdoor tiles before applying grout."),
+        _sample("z-1", "Dry outdoor tiles before sealing."),
+    ]
+    found = answers.facts(samples, "home care")
+    assert [f["samples"] for f in found] == [["x-1", "z-1"]]
+
+
+@pytest.mark.parametrize("failure", ["timeout", "unsaved"])
+def test_a_link_conversion_that_may_have_been_charged_is_not_bought_again_at_once(keys, monkeypatch, failure):
+    converter = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        if url == serp.CONVERTER:
+            converter.append(url)
+            if failure == "timeout":
+                raise httpx.ReadTimeout("lost", request=httpx.Request("POST", url))
+            result = [{"goto": "https://www.google.com/goto?url=CAESabc", "url": "https://real.example/page"}]
+            data = {"status_code": 20000, "cost": 0.001, "tasks": [{"status_code": 20000, "result": result}]}
+        else:
+            data = {"status_code": 20000, "cost": 0.006, "tasks": [_wrapped_search()]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    real_put = cache.put
+
+    def put(kind, key, value, **kwargs):
+        if failure == "unsaved" and kind == serp.LINKS:
+            raise OSError("disk full")
+        return real_put(kind, key, value, **kwargs)
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(cache, "put", put)
+    serp.search(KEYWORD, "AU", depth=20)
+    serp.search(KEYWORD, "AU", depth=20)
+    assert len(converter) == 1
+
+
+def test_an_empty_link_conversion_saved_before_the_fix_is_asked_again(keys, monkeypatch):
+    converter = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        if url == serp.CONVERTER:
+            converter.append(url)
+            result = [{"goto": "https://www.google.com/goto?url=CAESabc", "url": "https://real.example/page"}]
+            data = {"status_code": 20000, "cost": 0.001, "tasks": [{"status_code": 20000, "result": result}]}
+        else:
+            data = {"status_code": 20000, "cost": 0.006, "tasks": [_wrapped_search()]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    key = f"{KEYWORD}|AU|en|desktop|20"
+    cache.put(serp.OLD_LINKS, key, {})
+    found = serp.search(KEYWORD, "AU", depth=20)
+    assert len(converter) == 1 and "https://real.example/page" in [r.url for r in found.results]
+
+
+def test_a_cached_answer_of_just_null_is_listed_and_not_bought_again(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    for path in (cache.cache_dir() / "ai-answer").glob("*.json"):
+        path.write_text("null", "utf-8")
+    again = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked
+    assert answers.UNREADABLE_CACHE in [f["error"] for f in again.failed]
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        (
+            "The deck requires 5 litres of sealant for an even coat.",
+            "The fence requires 5 litres of sealant for an even coat.",
+        ),
+        ("Apply at least 5 litres of primer to the deck.", "Apply more than 5 litres of primer to the deck."),
+    ],
+)
+def test_the_same_amount_for_another_subject_or_bound_is_not_one_fact(a, b):
+    assert answers.facts([_sample("x-1", a), _sample("y-1", b)], "outdoor jobs") == []
+
+
+def test_a_search_that_fails_beside_one_that_succeeds_stops_the_build_before_another_starts(
+    keys, monkeypatch
+):
+    started = []
+    lock = threading.Lock()
+    both = threading.Barrier(2)
+
+    def search(keyword, country, language, device, depth=10, before_paying=lambda: None, **_):
+        with lock:
+            started.append(keyword)
+        both.wait(2)
+        if keyword == "rye starter":
+            raise serp.SerpError("refused")
+        return serp.Serp(keyword, country, language, device, [], [], [], True)
+
+    def together(futures, return_when=None):
+        # Both finish before the build looks: one batch, the success maybe first.
+        return concurrent.futures.wait(futures, return_when=concurrent.futures.ALL_COMPLETED)
+
+    monkeypatch.setattr(build_mod, "wait", together)
+    monkeypatch.setattr(build_mod, "SEARCHES_AT_ONCE", 2)
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO())
+    with pytest.raises(build_mod.BuildError):
+        build_mod.build(KEYWORD, also=["rye starter", "wholemeal starter"])
+    assert "wholemeal starter" not in started
+
+
+def test_an_overview_inside_the_knowledge_panel_is_used_when_there_is_no_other():
+    task = {
+        "result": [
+            {
+                "items": [
+                    {
+                        "type": "knowledge_graph",
+                        "items": [
+                            {
+                                "type": "knowledge_graph_ai_overview_item",
+                                "markdown": "Clear the downpipes before the first heavy rain.",
+                                "references": [{"url": "https://a.example/gutters", "title": "Gutters"}],
+                            }
+                        ],
+                    }
+                ]
+            }
+        ]
+    }
+    found = serp._parse(task, KEYWORD, "AU", "en", "desktop", True)
+    sample = answers.overview_sample(found.ai_overview)
+    assert sample is not None and "downpipes" in sample["text"]
+
+
+@pytest.mark.parametrize(("value", "searching"), [("", True), ("  ", True), ("false", False), ("on", True)])
+def test_an_empty_web_search_setting_takes_the_default(monkeypatch, value, searching):
+    monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", value)
+    assert answers.web_search() is searching

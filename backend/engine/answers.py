@@ -157,8 +157,11 @@ def _refused(code: object) -> str:
 
 def web_search() -> bool:
     """Whether the engines are asked to search the web. On unless
-    OPENOPTIMIZE_AI_WEB_SEARCH is set to something other than 1, true, yes or on."""
-    return os.environ.get("OPENOPTIMIZE_AI_WEB_SEARCH", "true").strip().lower() in {"1", "true", "yes", "on"}
+    OPENOPTIMIZE_AI_WEB_SEARCH is set to something other than 1, true, yes or on;
+    unset or empty, it is on."""
+    # Left empty in .env, it takes the default.
+    value = os.environ.get("OPENOPTIMIZE_AI_WEB_SEARCH", "").strip().lower() or "true"
+    return value in {"1", "true", "yes", "on"}
 
 
 _SEARCH_FIELDS = ("web_search", "force_web_search")
@@ -204,11 +207,15 @@ def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
     """A cached entry, or None when there is none. Raises `_Unreadable` when
     there is one that cannot be read."""
     try:
-        entry = cache.entry(kind, key)
-    except (OSError, ValueError) as e:
-        raise _Unreadable from e
-    if entry is None:
+        text = cache.path_for(kind, key).read_text("utf-8")
+    except FileNotFoundError:
         return None
+    except OSError as e:
+        raise _Unreadable from e
+    try:
+        entry = json.loads(text)
+    except ValueError as e:
+        raise _Unreadable from e
     if not isinstance(entry, dict) or "value" not in entry:
         raise _Unreadable
     if max_age is not None:
@@ -738,22 +745,23 @@ def _number(word: str) -> str | None:
 
 # "at least 5" and "at most 5" are different amounts.
 _BOUNDS = (
-    (("no", "more", "than"), "<"),
-    (("no", "less", "than"), ">"),
-    (("no", "fewer", "than"), ">"),
-    (("at", "least"), ">"),
-    (("at", "most"), "<"),
+    (("no", "more", "than"), "<="),
+    (("no", "less", "than"), ">="),
+    (("no", "fewer", "than"), ">="),
+    (("at", "least"), ">="),
+    (("at", "most"), "<="),
     (("more", "than"), ">"),
     (("less", "than"), "<"),
     (("fewer", "than"), "<"),
-    (("up", "to"), "<"),
-    (("minimum",), ">"),
-    (("maximum",), "<"),
+    (("up", "to"), "<="),
+    (("minimum",), ">="),
+    (("maximum",), "<="),
     (("over",), ">"),
     (("above",), ">"),
     (("under",), "<"),
     (("below",), "<"),
 )
+_BOUND_WORDS = frozenset(w for words, _ in _BOUNDS for w in words)
 
 
 def _bound(before: list[str]) -> str:
@@ -768,10 +776,20 @@ def _quantity_marks(found: list[str]) -> set[str]:
     ("@2:week=deck"): "2 weeks" is not "2 months", and "5 litres for the deck"
     is not "5 litres for the fence"."""
     marks: set[str] = set()
+    first = True
     for i, word in enumerate(found):
         n = _number(word)
         if n is None:
             continue
+        # And what has the first amount, from the words before it: "the deck
+        # needs 5 litres" is not "the fence needs 5 litres". A later amount's
+        # words before it are the earlier amount's words after it.
+        before = []
+        if first:
+            before = [
+                _stem(w) for w in found[:i] if w not in STOP_WORDS and w not in _BOUND_WORDS and not _weak(w)
+            ][-2:]
+            first = False
         n = _bound(found[:i]) + n
         # Up to the next amount: in "5 litres to the deck and 10 litres to the
         # fence", the deck is the 5 litres' and the fence the 10's.
@@ -784,8 +802,8 @@ def _quantity_marks(found: list[str]) -> set[str]:
         unit = _stem(rest[0]) if rest else ""
         marks.add(f"#{n}:{unit}")
         after = [_stem(w) for w in rest[1:] if w not in STOP_WORDS][:3]
-        if after:
-            marks.add(f"@{n}:{unit}=" + ",".join(sorted(set(after))))
+        if after or before:
+            marks.add(f"@{n}:{unit}=" + ",".join(sorted(set(after + before))))
     return marks
 
 
@@ -900,6 +918,33 @@ def _supported(group: list[tuple[str, str, frozenset[str]]]) -> list[tuple[str, 
     ] or group
 
 
+def _backs(member: frozenset[str], claim: frozenset[str]) -> bool:
+    """Whether a sentence says (nearly) all a claim does: "apply grout to the
+    tiles" does not back "clean and dry the tiles before sealing". Up to a
+    third of a claim's words may be missing, so answers worded differently
+    still back each other; a claim of one or two words needs them all."""
+    missing = (claim - _marks(claim)) - (member - _marks(member))
+    plain = claim - _marks(claim)
+    return len(missing) <= max(1, len(plain) // 3) if len(plain) >= 3 else not missing
+
+
+def _best_supported(
+    candidates: list[tuple[str, str, frozenset[str]]], group: list[tuple[str, str, frozenset[str]]]
+) -> tuple[str, set[str]] | None:
+    """The sentence the most answers back in full, with those answers; the most
+    central, then the shorter, on a tie. None when no sentence has two."""
+    central = _central(candidates)
+    best: tuple[tuple[int, int, int], str, set[str]] | None = None
+    for _, text, words in candidates:
+        backing = {sid for sid, _, other in group if _backs(other, words)}
+        rank = (len(backing), text == central, -len(text))
+        if best is None or rank > best[0]:
+            best = (rank, text, backing)
+    if best is None or len(best[2]) < MIN_SAMPLES:
+        return None
+    return best[1], best[2]
+
+
 def _central(group: list[tuple[str, str, frozenset[str]]]) -> str:
     """The sentence most like the others in its group, the shorter on a tie."""
 
@@ -943,10 +988,13 @@ def facts(samples: list[dict], keyword: str) -> list[dict]:
     source = {s["id"]: s["source"] for s in samples}
     kept = []
     for at, group in enumerate(groups):
-        seen = sorted({sid for sid, _, _ in group}, key=order.__getitem__)
-        if len(seen) < MIN_SAMPLES:
+        if len({sid for sid, _, _ in group}) < MIN_SAMPLES:
             continue
-        text = _central(_supported(group))
+        found = _best_supported(_supported(group), group)
+        if found is None:
+            continue
+        text, backing = found
+        seen = sorted(backing, key=order.__getitem__)
         kept.append((-len(seen), at, text, seen))
     kept.sort(key=lambda k: (k[0], k[1]))
     return [

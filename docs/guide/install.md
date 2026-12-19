@@ -39,7 +39,7 @@ following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 | --- | --- | --- |
 | `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` | Yes | Search results. Use the API login and API password from your DataForSEO [API access page](https://app.dataforseo.com/api-access), not your account password. |
 | `FIRECRAWL_API_KEY` | No | Reading pages that a plain request cannot fetch. OpenOptimize always tries a plain request first. |
-| `OPENOPTIMIZE_AI_WEB_SEARCH` | No | On unless set to `false`. Lets ChatGPT, Gemini and Claude search the web when a brief asks them about its keyword. See [What searches cost](#what-searches-cost). |
+| `OPENOPTIMIZE_AI_WEB_SEARCH` | No | On when unset or empty, or set to `true`, `1`, `yes` or `on`; any other value, such as `false`, turns it off. Lets ChatGPT, Gemini and Claude search the web when a brief asks them about its keyword. See [What searches cost](#what-searches-cost). |
 
 Keep `.env` private and never commit it. Without the DataForSEO keys the
 **New brief** page says a brief cannot be built yet. Add the keys and restart.

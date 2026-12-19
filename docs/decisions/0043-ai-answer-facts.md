@@ -70,14 +70,18 @@ time, so one answer per engine is not enough to tell the two apart.
   lock in the cache folder, and the second build reads what the first bought.
   A failed search, or a failed check that the brief is still wanted (in a
   search or in any one answer), stops the answers at once, not after the
-  other searches finish. A search whose reply was lost after sending, or that
+  other searches finish, and no other search starts once one has failed,
+  whatever order the finished searches are seen in. A search whose reply was lost after sending, or that
   was paid for but could not be saved, is noted for ten minutes, so a build
   waiting on it does not buy it again; a search DataForSEO charged for but
   failed, or sent a reply that was not DataForSEO's own (a gateway error),
   is counted in the spend tally and noted the same way; an AI answer in
   that state is remembered for a day. Google's wrapped result links are
   sent to the converter as `goto_urls`, and a refused conversion is tried
-  again on the next build rather than cached as empty. Keywords
+  again on the next build rather than cached as empty; one whose reply was
+  lost, or that was paid for but not saved, is noted for ten minutes too.
+  Conversions cached before this change are kept only when they found
+  something, since an empty one may be a refusal of the old request. Keywords
   are sent to Google's endpoints with "+" and "%" escaped, as DataForSEO
   asks, so "c++" is not read as "c  ". Once a build fails, or
   its brief is deleted, no more answers are bought for it. Without DataForSEO
@@ -104,8 +108,10 @@ time, so one answer per engine is not enough to tell the two apart.
   "5 litres for the fence", nor "for the wooden deck" "for the wooden
   fence": each amount is tied to the words after it, up to the next amount,
   so "5 litres to the deck and 10 to the fence" is not the same sentence
-  with the amounts swapped. "½" and "¼" are compared as 0.5 and 0.25. "At least 5"
-  is not "at most 5". A currency or percentage stays with its number
+  with the amounts swapped. The first amount is also tied to the two words
+  before it, so "the deck needs 5 litres" is not "the fence needs 5
+  litres". "½" and "¼" are compared as 0.5 and 0.25. "At least 5", "more
+  than 5", "at most 5" and "less than 5" are all different. A currency or percentage stays with its number
   ("$250" is not "€250"). A sentence that says not to ("never", "don't", "avoid")
   never matches one that says to, nor one whose "not" is about something
   else: a "not" is compared with the next three words it governs, so "do
@@ -115,9 +121,15 @@ time, so one answer per engine is not enough to tell the two apart.
   only one answer gave: the group's text is taken from sentences whose
   quantities at least two answers give, or that give none. Google's
   answer text is built from its answer parts, leaving out adverts, whenever
-  it holds one. A sentence is kept as a fact when
-  sentences like it come from at least 2 of the answers. The fact's text is
-  the sentence most like the others in its group. Answers are read in a fixed
+  it holds one, and an overview Google puts inside its knowledge panel is
+  used when there is no other. A sentence is kept as a fact when at least 2
+  answers back it: a sentence backs a fact when it has all the fact's
+  content words but at most a third of them (any word of a fact of one or
+  two words is needed). The fact's text is the sentence in its group that
+  the most answers back, then the one most like the others, then the
+  shorter, and only the answers that back it are credited. Requiring every
+  word would leave real answers with no facts at all: answers that agree
+  rarely use quite the same words. Answers are read in a fixed
   order, so the same answers always give the same facts.
 - **Stored in the brief.** The brief's `ai` section holds the facts (each with
   the answers that gave it and their engines), every answer with its model,
@@ -138,6 +150,26 @@ time, so one answer per engine is not enough to tell the two apart.
   answers that say the same thing in very different words count as two
   sentences, each seen once. The matcher (#206) labels each fact against a
   draft with its own models, so a fact worded loosely here can still be found.
+- Known limits of grouping by shared words. Each rule above closes a case
+  that was found, but the method cannot understand a sentence, so others
+  remain. Among those known:
+  - An answer missing a third of a fact's words still backs it, so it can be
+    credited with a fact that says a little more than it did ("clean and dry
+    the tiles" backed by "dry the tiles").
+  - What an amount is for is read from the words near it. A subject far from
+    its amount, or a later amount's subject, is not seen.
+  - A "not" is compared with the three words after it, so a "not" whose
+    meaning depends on words further on can be misread.
+  - Opposites are a fixed list of common pairs. Others ("wet" and "dry") are
+    not known.
+  - Units are compared as words, so "5 litres" and "5000 millilitres" are
+    different amounts, and "5 L" and "5 litres" are too.
+  - Two sentences that say the same thing in quite different words are not
+    matched, and two that share their words but differ in meaning in a way
+    none of the rules catches can be.
+  When one of these matters, the fix is a narrower rule with its own test,
+  or a model-based extraction, which the 500-character prompt cap rules out
+  for now (see Context).
 - The models, the number of answers per engine, and the rules for matching
   sentences are constants in `backend/engine/answers.py`. Changing any of them
   changes the facts a keyword gets, so it bumps the builder version.

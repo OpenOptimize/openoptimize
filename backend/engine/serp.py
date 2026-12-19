@@ -43,6 +43,10 @@ class SerpError(RuntimeError):
 # A search sent but cut off before its reply, or paid for but not saved, noted
 # so a build waiting on the same search does not buy it again at once.
 CUT_OFF = "serp-cut-off"
+# Wrapped links resolved by the converter. The old kind was written when the
+# links were sent under the wrong field, so an empty one there is not trusted.
+LINKS = "serp-goto"
+OLD_LINKS = "serp-links"
 CUT_OFF_KEPT_FOR = 10 * 60
 
 
@@ -86,7 +90,8 @@ def search(
     for wrapped links). It raises to stop: the brief it was for may have been deleted.
 
     With `ai_overview`, a new search also waits for an AI Overview that loads
-    after the page (a fifth of a US cent more, refunded when there is none).
+    after the page (a fifth of a US cent more, refunded when there is none or
+    when it did not need the wait).
     """
     keyword = " ".join(keyword.split()).lower()
     if country not in LOCATIONS:
@@ -154,16 +159,31 @@ def _resolve_links(
     wrapped = [r for r in found.results if _is_redirect(r.url)]
     if not wrapped:
         return
-    known: dict[str, str] | None = cache.get("serp-links", key)
-    if known is None and cache_only:
+    known: dict[str, str] | None = cache.get(LINKS, key)
+    if known is None:
+        # Kept from before links were sent the right way, but only when it
+        # found something: an empty one may be a refusal of the old request.
+        known = cache.get(OLD_LINKS, key) or None
+    if known is None and (
+        cache_only or cache.get(CUT_OFF, LINKS + key, max_age=CUT_OFF_KEPT_FOR) is not None
+    ):
         known = {}
     if known is None:
         before_paying()
-        converted = _convert([r.url for r in wrapped])
+        converted, maybe_charged = _convert([r.url for r in wrapped])
         # A refusal is not cached: the links are tried again next time.
         known = converted or {}
+        saved = False
         if converted is not None:
-            cache.put("serp-links", key, known)
+            try:
+                cache.put(LINKS, key, known)
+                saved = True
+            except OSError:
+                maybe_charged = True  # it was paid for
+        if maybe_charged and not saved:
+            # Charged, or may have been, but not saved: not bought again at once.
+            with contextlib.suppress(OSError):
+                cache.put(CUT_OFF, LINKS + key, {"error": "not saved"}, max_age=CUT_OFF_KEPT_FOR)
     for r in wrapped:
         target = known.get(r.url)
         if target:
@@ -173,30 +193,38 @@ def _resolve_links(
             r.unresolved = True
 
 
-def _convert(urls: list[str]) -> dict[str, str] | None:
-    """Each wrapped link's target, or None when the converter could not be asked."""
+def _convert(urls: list[str]) -> tuple[dict[str, str] | None, bool]:
+    """Each wrapped link's target, or None when the converter could not be
+    asked; and whether a failed request may have been charged for."""
     login, password = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
     if not login or not password:
-        return None
+        return None, False
     try:
-        data = httpx.post(CONVERTER, json=[{"goto_urls": urls}], auth=(login, password), timeout=300).json()
-    except (httpx.HTTPError, ValueError):
-        return None
-    if not isinstance(data, dict):
-        return None
+        response = httpx.post(CONVERTER, json=[{"goto_urls": urls}], auth=(login, password), timeout=300)
+    except (httpx.ConnectError, httpx.ConnectTimeout):
+        return None, False
+    except httpx.HTTPError:
+        return None, True  # sent, but the reply was lost
+    try:
+        data = response.json()
+    except ValueError:
+        return None, True
+    if not response.is_success or not isinstance(data, dict):
+        return None, True
     _record_spend(data, f"resolve {len(urls)} result links")
+    charged = _cost(data) > 0
     tasks = data.get("tasks")
     if data.get("status_code") != 20000 or not isinstance(tasks, list):
-        return None
+        return None, charged
     out: dict[str, str] = {}
     for task in tasks:
         if not isinstance(task, dict) or task.get("status_code") != 20000:
-            return None
+            return None, charged
         for row in task.get("result") or []:
             for item in (row.get("items") or [row]) if isinstance(row, dict) else []:
                 if isinstance(item, dict) and item.get("goto") and item.get("url"):
                     out[item["goto"]] = item["url"]
-    return out
+    return out, False
 
 
 # A fixed set of lock files keeps the folder from growing.
@@ -293,6 +321,7 @@ def _parse(task: dict, keyword: str, country: str, language: str, device: str, c
     questions: list[str] = []
     related: list[str] = []
     overview: dict | None = None
+    nested: dict | None = None
     for item in items:
         kind = item.get("type")
         if kind == "organic" and item.get("url"):
@@ -311,4 +340,14 @@ def _parse(task: dict, keyword: str, country: str, language: str, device: str, c
             related += [str(r) for r in item.get("items") or []]
         elif kind == "ai_overview" and overview is None:
             overview = item
-    return Serp(keyword, country, language, device, results, questions, related, cached, overview)
+        elif kind == "knowledge_graph" and nested is None:
+            # Google can put its overview inside the knowledge panel instead.
+            nested = next(
+                (
+                    {**i, "type": "ai_overview"}
+                    for i in item.get("items") or []
+                    if isinstance(i, dict) and i.get("type") == "knowledge_graph_ai_overview_item"
+                ),
+                None,
+            )
+    return Serp(keyword, country, language, device, results, questions, related, cached, overview or nested)

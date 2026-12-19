@@ -297,49 +297,74 @@ def _search_all(
     found: dict[int, serp.Serp] = {}
     running: dict[Future[serp.Serp], int] = {}
     left = iter(range(len(keywords)))
+    stopped = threading.Event()
+
+    def stop() -> None:
+        stopped.set()
+        on_failure()
+
+    def search_wanted() -> None:
+        # Another search failing stops this one paying, as well as a deleted brief.
+        if stopped.is_set():
+            raise _Failed
+        still_wanted()
+
+    def search_one(i: int) -> serp.Serp:
+        try:
+            return serp.search(
+                keywords[i],
+                country,
+                language,
+                device,
+                depth=FIRST_DEPTH,
+                # Only the main keyword's AI Overview goes into the brief.
+                ai_overview=i == 0,
+                before_paying=search_wanted,
+            )
+        except BaseException:
+            # Said by the search itself, before the build hears of it, so
+            # nothing more is paid for in the meantime.
+            stop()
+            raise
+
     with ThreadPoolExecutor(max_workers=at_once) as pool:
 
         def start_next() -> None:
             i = next(left, None)
-            if i is None:
-                return
+            if i is None or stopped.is_set():
+                return  # a search has failed: the loop below raises it
             try:
-                still_wanted()
+                search_wanted()
             except BaseException:
                 # Said before the running searches are waited for.
-                on_failure()
+                stop()
                 raise
-            running[
-                pool.submit(
-                    serp.search,
-                    keywords[i],
-                    country,
-                    language,
-                    device,
-                    depth=FIRST_DEPTH,
-                    # Only the main keyword's AI Overview goes into the brief.
-                    ai_overview=i == 0,
-                    before_paying=still_wanted,
-                )
-            ] = i
+            running[pool.submit(search_one, i)] = i
 
         for _ in range(at_once):
             start_next()
         while running:
             done, _ = wait(running, return_when=FIRST_COMPLETED)
-            for job in done:
+            # Every finished search is looked at before another starts: a
+            # failure among them stops the build, whatever order they come in.
+            # A search stopped because another failed says less than the
+            # failure itself, which is the one raised.
+            failures: list[tuple[int, BaseException]] = []
+            for job in sorted(done, key=running.__getitem__):
                 i = running.pop(job)
                 try:
                     found[i] = job.result()
-                except serp.SerpError as e:
-                    # Said before the other searches are waited for, so no
-                    # more AI answers are bought for a build that has failed.
-                    on_failure()
+                except BaseException as e:  # noqa: BLE001 - raised below
+                    failures.append((i, e))
+            if failures:
+                stop()
+                failures.sort(key=lambda f: isinstance(f[1], _Failed))
+                i, e = failures[0]
+                if isinstance(e, serp.SerpError):
                     k = keywords[i]
                     raise BuildError(str(e) if i == 0 else f'{e} (searching for "{k}")') from e
-                except BaseException:
-                    on_failure()
-                    raise
+                raise e
+            for _ in done:
                 start_next()
     return [found[i] for i in range(len(keywords))]
 
