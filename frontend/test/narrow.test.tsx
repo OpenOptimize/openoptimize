@@ -52,6 +52,8 @@ describe('narrow-window layout', () => {
 
   it('keeps wide lists inside keyboard-scrollable regions on Briefs, SharedLinks and People', async () => {
     const get = vi.spyOn(api, 'get')
+    // The folders and tags load first, then the page.
+    get.mockResolvedValueOnce([]).mockResolvedValueOnce([])
     get.mockResolvedValueOnce({
       items: [],
       total: 0,

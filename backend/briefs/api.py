@@ -614,9 +614,13 @@ def in_groups(rows, workspace: Workspace, folder: str = "", tag: str = ""):
     if folder == NO_FOLDER:
         rows = rows.filter(folder=None)
     elif folder:
-        rows = rows.filter(folder_id=_uuid_or_400(folder, "folder"))
+        # The folder's own workspace too: a row a bad import tied to another workspace's
+        # folder must not answer to that folder's id.
+        rows = rows.filter(folder_id=_uuid_or_400(folder, "folder"), folder__workspace=workspace)
     if tag:
-        tagged = BriefTag.objects.in_workspace(workspace).filter(tag_id=_uuid_or_400(tag, "tag"))
+        tagged = BriefTag.objects.in_workspace(workspace).filter(
+            tag_id=_uuid_or_400(tag, "tag"), tag__workspace=workspace
+        )
         rows = rows.filter(id__in=tagged.values("brief_id"))
     return rows
 
@@ -779,11 +783,14 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         # the workspace and waiting for the person deadlocks with the commit.
         if not hold_workspace(source.workspace_id):
             raise HttpError(404, "Brief not found")
-        # The copy keeps the folder and tags that still exist, held before it is made.
+        # The copy keeps the folder and tags that still exist, held before it is made. Both are
+        # read in one statement, so the copy never mixes the source's folder from before a
+        # filing change with its tags from after it.
+        source_folder, source_tags = groups.snapshot(source)
         folder = None
-        if source.folder_id and groups.hold(Folder, source.workspace_id, [source.folder_id]):
-            folder = source.folder_id
-        tags = groups.hold(Tag, source.workspace_id, groups.tag_ids(source))
+        if source_folder and groups.hold(Folder, source.workspace_id, [source_folder]):
+            folder = source_folder
+        tags = groups.hold(Tag, source.workspace_id, source_tags)
         copy = Brief.objects.create(
             workspace=source.workspace,
             keyword=source.keyword,
@@ -833,13 +840,17 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
             .values_list("id", flat=True)
         )
         # Its tags go with it, in one statement: lock them by id first, after the links.
-        list(
-            BriefTag.objects.in_workspace(brief.workspace)
-            .select_for_update()
-            .filter(brief=locked)
-            .order_by("id")
-            .values_list("id", flat=True)
+        tagged = BriefTag.objects.in_workspace(brief.workspace)
+        held = list(
+            tagged.select_for_update().filter(brief=locked).order_by("id").values_list("id", flat=True)
         )
+        # Django's cascade follows the foreign key into any workspace. A tag link another
+        # workspace holds on this brief (only a bad import makes one) is not this delete's to take.
+        elsewhere = BriefTag._base_manager.filter(brief_id=locked.id).exclude(workspace_id=brief.workspace_id)
+        if elsewhere.exists():
+            raise HttpError(409, "Another workspace still uses this brief. Nothing was deleted.")
+        gone = tagged.filter(id__in=held)
+        gone._raw_delete(gone.db)
         Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=locked).first()
         # The cascade deletes several uploads in one statement, in no set order: lock them by id first.
         list(

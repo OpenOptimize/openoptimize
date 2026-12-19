@@ -72,14 +72,12 @@ export function Briefs() {
   const refine = (next: Record<string, string>) => change({ page: '', ...next })
 
   // A folder or tag deleted while the list was showing it: show everything again.
-  const gone = groups.loaded && ((folder && folder !== 'none' && !groups.folders.some((f) => f.id === folder)) || (tag && !groups.tags.some((t) => t.id === tag)))
+  const folderGone = groups.loaded.folders && folder !== '' && folder !== 'none' && !groups.folders.some((f) => f.id === folder)
+  const tagGone = groups.loaded.tags && tag !== '' && !groups.tags.some((t) => t.id === tag)
   useEffect(() => {
-    if (!gone) return
-    refine({
-      folder: folder === 'none' || groups.folders.some((f) => f.id === folder) ? folder : '',
-      tag: groups.tags.some((t) => t.id === tag) ? tag : '',
-    })
-  }, [gone])
+    if (!folderGone && !tagGone) return
+    refine({ folder: folderGone ? '' : folder, tag: tagGone ? '' : tag })
+  }, [folderGone, tagGone])
   const regroup = async () => {
     await Promise.all([groups.reload(), reload()])
   }
@@ -88,6 +86,10 @@ export function Briefs() {
   const counts = data?.counts
   const stats = data?.stats
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1
+  // Filing or deleting the last brief on the last page: go back to the page that is now last.
+  useEffect(() => {
+    if (data && page > pages) change({ page: pages > 1 ? String(pages) : '' })
+  }, [data, page, pages])
   const cards = [
     ['Briefs', stats?.briefs ?? '–'],
     ['At target', stats?.at_target ?? '–'],

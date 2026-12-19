@@ -106,7 +106,10 @@ def _parents() -> dict[str, dict[str, str]]:
 PARENTS = _parents()
 
 _WRITE = re.compile(r'^\s*(?:UPDATE|DELETE FROM)\s+"(\w+)"')
-_INSERT = re.compile(r'^\s*INSERT INTO\s+"(\w+)"\s*\(([^)]*)\)\s*VALUES', re.S)
+# Several rows come as VALUES (...), (...) or, from bulk_create, as one array per column
+# unnested: INSERT ... SELECT * FROM UNNEST((%s)::uuid[], ...).
+_INSERT = re.compile(r'^\s*INSERT INTO\s+"(\w+)"\s*\(([^)]*)\)\s*(VALUES|SELECT \* FROM UNNEST)', re.S)
+_SET = re.compile(r'^\s*UPDATE\s+"\w+"\s+SET\s+')
 _LOCK = re.compile(
     r"\s+FOR (?:NO KEY UPDATE|UPDATE|KEY SHARE|SHARE)\b(?: OF (?P<of>[^;]*?))?(?: SKIP LOCKED| NOWAIT)?\s*$"
 )
@@ -360,6 +363,24 @@ class LockOrder:
                 if row_id is not None and (table, _uuid(row_id)) not in held:
                     self.unlocked.add((table, _uuid(row_id)))
 
+    def _note_set_parents(self, context, tx: Transaction, table: str, sql: str, params, probe) -> None:
+        """An UPDATE that points a row at a new parent, as an insert does: the commit locks it.
+        Postgres skips the check when the key is unchanged, as in a whole-row save."""
+        start = _SET.match(sql)
+        if not start or table not in PARENTS:
+            return
+        where = _top_level(sql, " WHERE ")
+        assignments = sql[start.end() : where if where >= 0 else len(sql)]
+        used = 0
+        for column, value in re.findall(r'"(\w+)"\s*=\s*([^,]+)', assignments):
+            if column in PARENTS[table] and value.strip() == "%s" and params[used] is not None:
+                new = _uuid(params[used])
+                query, args = probe
+                current = query.replace(f'SELECT "{table}"."id"', f'SELECT "{table}"."{column}"', 1)
+                if any(row[0] is None or _uuid(row[0]) != new for row in self._probe(context, current, args)):
+                    tx.parents.append((PARENTS[table][column], new, sql))
+            used += value.count("%s")
+
     def _check_through(self, kind: str, tables: list[str], sql: str, in_atomic: bool) -> None:
         """A write through a share link happens while its own transaction holds the link."""
         written = [t for t in tables if t in RANK and t != "briefs_sharelink"]
@@ -379,14 +400,19 @@ class LockOrder:
         if in_atomic and kind:
             tx = self.current()
             if kind == "insert":
-                columns = [c.strip().strip('"') for c in _INSERT.match(sql).group(2).split(",")]
-                width = len(columns)
-                for n in range(0, len(params or []), width):
+                match = _INSERT.match(sql)
+                columns = [c.strip().strip('"') for c in match.group(2).split(",")]
+                if match.group(3) == "VALUES":
+                    width = len(columns)
+                    rows = [params[n : n + width] for n in range(0, len(params or []), width)]
+                else:
+                    rows = list(zip(*params, strict=True))
+                for row in rows:
                     if "id" in columns:
-                        tx.owned.add((tables[0], _uuid(params[n + columns.index("id")])))
+                        tx.owned.add((tables[0], _uuid(row[columns.index("id")])))
                     for column, parent in PARENTS.get(tables[0], {}).items():
-                        if column in columns and params[n + columns.index(column)] is not None:
-                            tx.parents.append((parent, _uuid(params[n + columns.index(column)]), sql))
+                        if column in columns and row[columns.index(column)] is not None:
+                            tx.parents.append((parent, _uuid(row[columns.index(column)]), sql))
             elif kind == "quota":
                 self._take(tx, QUOTA, [_uuid(params[1])], sql, ordered=True)
             else:
@@ -409,6 +435,8 @@ class LockOrder:
                         elif not shared:
                             tx.shared.discard((table, row_id))
                     self._take(tx, table, ids, sql, ordered=kind == "lock", kind=kind, shared=shared)
+                if kind == "write":
+                    self._note_set_parents(context, tx, tables[0], sql, params, probe)
         elif in_atomic and sql.lstrip().upper().startswith("SELECT"):
             self._note_reads(context, self.current(), sql, params)
 
@@ -663,6 +691,38 @@ def test_the_check_catches_a_late_read_while_another_brief_is_held(owner, offlin
         Draft.objects.filter(brief_id=first).first()
     request_finished.send(sender=None)
     assert len(row_locks.late) == 1 and row_locks.late[0].startswith("['briefs_draft'] read after")
+
+
+# Skips the tag locks on purpose, so the suite-wide check (decision 0040) stands aside.
+@pytest.mark.no_lock_order_check
+def test_the_check_sees_the_tags_of_a_several_row_insert(owner, offline_builder, row_locks):  # noqa: F811
+    # bulk_create sends one array per column (INSERT ... SELECT * FROM UNNEST), not VALUES.
+    brief_id = _ready_brief(owner)
+    workspace = Workspace.objects.get()
+    tags = [Tag.objects.create(workspace=workspace, name=n) for n in ("one", "two")]
+    row_locks.broken.clear()
+    with transaction.atomic():
+        hold_workspace(workspace.id)
+        Brief.objects.select_for_update().get(id=brief_id)
+        BriefTag.objects.bulk_create([BriefTag(workspace=workspace, brief_id=brief_id, tag=t) for t in tags])
+    expected = "briefs_tag locked at commit by a foreign key, after ['briefs_brief']"
+    assert sum(b.startswith(expected) for b in row_locks.broken) == 2, row_locks.broken
+
+
+# Skips the folder lock on purpose, so the suite-wide check (decision 0040) stands aside.
+@pytest.mark.no_lock_order_check
+def test_the_check_sees_the_folder_an_update_points_at(owner, offline_builder, row_locks):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    workspace = Workspace.objects.get()
+    folder = Folder.objects.create(workspace=workspace, name="Acme")
+    row_locks.broken.clear()
+    with transaction.atomic():
+        Brief.objects.select_for_update().get(id=brief_id)
+        Brief.objects.filter(id=brief_id).update(folder=folder)
+        # Setting it to what it already is takes no lock at commit.
+        Brief.objects.filter(id=brief_id).update(folder=folder)
+    expected = "briefs_folder locked at commit by a foreign key, after ['briefs_brief']"
+    assert sum(b.startswith(expected) for b in row_locks.broken) == 1, row_locks.broken
 
 
 # --- what each sensitive write must hold ---------------------------------------

@@ -20,7 +20,10 @@ row, survive export and delete, and fit the lock order every path follows.
   row. A brief only ever points at its own workspace's folder and tags: a
   folder or tag id from another workspace is refused (400) when filing a brief
   or making one, and matches nothing as a list filter. A row tied to another
-  workspace's folder or tag (from a bad repair or import) is never shown.
+  workspace's folder or tag (from a bad repair or import) is never shown,
+  never matches a filter and is left out of an export. Deleting a folder, tag
+  or brief that another workspace's rows still point at is refused (409) and
+  deletes nothing, as a workspace delete is.
 - **Names are unique in a workspace, whatever their case,** up to 60
   characters, with spaces tidied. Making or renaming to a name in use is
   refused (409). Any member can make, rename and delete them, as they can
@@ -28,9 +31,12 @@ row, survive export and delete, and fit the lock order every path follows.
 - **Deleting never deletes a brief.** Deleting a folder takes its briefs out
   of it; deleting a tag takes it off its briefs. Both in one transaction.
 - **Filing is not an edit.** Moving a brief or changing its tags leaves its
-  **Last edited** time alone, so filing a batch does not reorder the list.
+  **Last edited** time alone, so filing a batch does not reorder the list. The
+  app sends only what was changed, the folder or the tags, so two people
+  filing one brief at once do not undo each other's folder move.
 - **A duplicate keeps its folder and tags,** the ones that still exist when it
-  is made.
+  is made, read together in one statement so the copy never mixes the folder
+  from before a filing change with the tags from after it.
 - **The list filters by folder (or no folder) and by tag,** with its search,
   state, sort and paging: `GET /briefs?folder=<id>|none&tag=<id>`. The state
   counts follow the folder and tag; the cards stay workspace-wide. Each row
@@ -52,7 +58,9 @@ row, survive export and delete, and fit the lock order every path follows.
   then its briefs or brief tags in id order, either finishes first and the
   change is refused, or waits. A rename takes `FOR NO KEY UPDATE`, which waits
   for nobody filing. A brief delete locks its brief tags after its share links.
-  Paths that insert brief tags hold the workspace first (decision 0040).
+  Paths that insert brief tags hold the workspace first (decision 0040). The
+  lock-order test reads bulk inserts (one array per column) and updates that
+  point a row at a new parent, so it sees every lock the commit takes.
 
 ## Consequences
 

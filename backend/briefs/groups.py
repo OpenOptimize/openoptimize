@@ -25,6 +25,7 @@ from ninja.security import django_auth
 from pydantic import Field
 
 from accounts.models import Workspace, hold_workspace, workspace_for
+from workspaces.delete import Mixed, check_constraints
 
 from .models import GROUP_NAME_MAX, Brief, BriefTag, Folder, Tag
 
@@ -102,13 +103,22 @@ def set_tags(brief: Brief, tags: Iterable[UUID]) -> None:
     )
 
 
-def tag_ids(brief: Brief) -> list[UUID]:
-    return list(
-        BriefTag.objects.in_workspace(brief.workspace_id)
-        .filter(brief_id=brief.id)
-        .order_by("tag_id")
-        .values_list("tag_id", flat=True)
-    )
+def snapshot(brief: Brief) -> tuple[UUID | None, list[UUID]]:
+    """The brief's folder and tag ids as they are now, read in one statement so the two
+    agree. Only this workspace's links are read."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            'SELECT "b"."folder_id", COALESCE(array_agg("t"."tag_id" ORDER BY "t"."tag_id") '
+            'FILTER (WHERE "t"."tag_id" IS NOT NULL), \'{}\') '
+            'FROM "briefs_brief" "b" LEFT JOIN "briefs_brieftag" "t" '
+            'ON "t"."brief_id" = "b"."id" AND "t"."workspace_id" = "b"."workspace_id" '
+            'WHERE "b"."workspace_id" = %s AND "b"."id" = %s GROUP BY "b"."folder_id"',
+            [brief.workspace_id, brief.id],
+        )
+        row = cursor.fetchone()
+    if row is None:
+        return None, []
+    return row[0], [UUID(str(t)) for t in row[1]]
 
 
 def attach(briefs: list[Brief], workspace_id) -> None:
@@ -210,6 +220,13 @@ def _delete(request: HttpRequest, model, row_id: UUID) -> None:
         # Not through Django's cascade, which would follow the foreign key into any workspace.
         gone = model._base_manager.filter(workspace=workspace, id=row.id)
         gone._raw_delete(gone.db)
+        # A row of another workspace still pointing at it (only a bad import makes one) would
+        # fail the foreign key at commit. Check now and refuse, so nothing is deleted.
+        try:
+            check_constraints()
+        except Mixed as e:
+            message = f"Another workspace still uses this {NOUN[model]}. Nothing was deleted."
+            raise HttpError(409, message) from e
 
 
 @router.get("/folders", response=list[GroupRow])

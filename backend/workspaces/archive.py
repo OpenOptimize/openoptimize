@@ -254,11 +254,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         # A zip takes one open file at a time, so each table is written as JSON first and
         # read again, a few columns at a time, for its Markdown.
         names: dict[str, str] = {}
+        # A folder of another workspace (only a bad import ties one on) is not this archive's to name.
+        own_folders = set(Folder.objects.in_workspace(workspace).values_list("id", flat=True))
         briefs = _JsonList(archive, path("briefs.json"), redactor)
         for brief in Brief.objects.in_workspace(workspace).order_by("created").iterator(chunk_size=50):
             # The whole id: two briefs with one title must never share a file name.
             names[str(brief.id)] = f"{_slug(redactor.text(brief.title or brief.keyword))}-{brief.id}"
-            briefs.add(_row(brief), _named(Brief))
+            row = _row(brief)
+            if row["folder"] not in own_folders:
+                row["folder"] = None
+            briefs.add(row, _named(Brief))
             counts["briefs"] = counts.get("briefs", 0) + 1
         briefs.close()
         writer_briefs = Brief.objects.in_workspace(workspace).only("id", "writer_brief").order_by("created")
@@ -300,7 +305,10 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
                 counts[key] = counts.get(key, 0) + 1
             listed.close()
         tagged = _JsonList(archive, path("brief-tags.json"), redactor)
-        for row in BriefTag.objects.in_workspace(workspace).order_by("brief_id", "tag_id"):
+        own_links = BriefTag.objects.in_workspace(workspace).filter(
+            brief__workspace=workspace, tag__workspace=workspace
+        )
+        for row in own_links.order_by("brief_id", "tag_id"):
             tagged.add(_row(row), _named(BriefTag))
             counts["brief_tags"] = counts.get("brief_tags", 0) + 1
         tagged.close()

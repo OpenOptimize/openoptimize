@@ -14,21 +14,22 @@ const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.mes
 export function useGroups() {
   const [folders, setFolders] = useState<Group[]>([])
   const [tags, setTags] = useState<Group[]>([])
-  const [loaded, setLoaded] = useState(false)
+  // Each list counts as loaded only once it has come back: a failed load must not make a
+  // filter look like it names a folder or tag that is gone.
+  const [loaded, setLoaded] = useState({ folders: false, tags: false })
   const reload = async () => {
-    try {
-      const [f, t] = await Promise.all([api.get<Group[]>('/folders'), api.get<Group[]>('/tags')])
-      setFolders(f)
-      setTags(t)
-    } catch {
-      // The list still works without them; the filters just offer nothing to pick.
-    } finally {
-      setLoaded(true)
-    }
+    const [f, t] = await Promise.allSettled([api.get<Group[]>('/folders'), api.get<Group[]>('/tags')])
+    // The list still works without them; the filters just offer nothing new to pick.
+    if (f.status === 'fulfilled') setFolders(f.value)
+    if (t.status === 'fulfilled') setTags(t.value)
+    setLoaded((now) => ({ folders: now.folders || f.status === 'fulfilled', tags: now.tags || t.status === 'fulfilled' }))
   }
   useEffect(() => { void reload() }, [])
   return { folders, tags, loaded, reload }
 }
+
+// Tags shown by name on a brief's line; the rest are counted (decision 0046).
+const SHOWN_TAGS = 2
 
 /** A brief's folder and tags, on a quiet line under its name in the list. */
 export function GroupLine({ brief }: { brief: BriefRow }) {
@@ -42,7 +43,9 @@ export function GroupLine({ brief }: { brief: BriefRow }) {
       )}
       {brief.tags.length > 0 && (
         <span className="flex min-w-0 items-center gap-1">
-          <TagIcon className="size-3 flex-none" /><span className="truncate">{brief.tags.map((t) => t.name).join(', ')}</span>
+          <TagIcon className="size-3 flex-none" />
+          <span className="truncate">{brief.tags.slice(0, SHOWN_TAGS).map((t) => t.name).join(', ')}</span>
+          {brief.tags.length > SHOWN_TAGS && <span className="flex-none tabular-nums">+{brief.tags.length - SHOWN_TAGS}</span>}
         </span>
       )}
     </span>
@@ -209,7 +212,13 @@ export function FilingDialog({ brief, folders, tags, onClose, onSaved, onGroupsC
   const save = async () => {
     if (!brief) return
     try {
-      await api.patch(`/briefs/${brief.id}`, { folder: folder || null, tags: chosen })
+      // Only what was changed here, so saving tags never moves back a brief someone else
+      // just filed in another folder, and the reverse.
+      const change: { folder?: string | null; tags?: string[] } = {}
+      if (folder !== (brief.folder?.id ?? '')) change.folder = folder || null
+      const before = brief.tags.map((t) => t.id)
+      if (chosen.length !== before.length || chosen.some((t) => !before.includes(t))) change.tags = chosen
+      if (Object.keys(change).length > 0) await api.patch(`/briefs/${brief.id}`, change)
       onClose()
       await onSaved()
     } catch (e) {

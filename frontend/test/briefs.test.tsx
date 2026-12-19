@@ -153,3 +153,79 @@ it('filters by folder and tag, shows them on the row and files a brief', async (
     vi.unstubAllGlobals()
   }
 })
+
+function pageOf(items: BriefPage['items'], total: number): BriefPage {
+  return {
+    items,
+    total,
+    page: 1,
+    page_size: 50,
+    counts: { all: total, building: 0, choosing: 0, ready: total, failed: 0 },
+    stats: { briefs: total, at_target: 0, with_writer: 0, average_score: null },
+  }
+}
+
+async function shown(entry: string, answer: (path: string) => unknown, run: (host: HTMLElement, asked: string[]) => Promise<void>) {
+  const asked: string[] = []
+  const get = vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    asked.push(path)
+    const found = answer(path)
+    if (found instanceof Error) throw found
+    return found as never
+  })
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  try {
+    await act(async () => root.render(<MemoryRouter initialEntries={[entry]}><Briefs /></MemoryRouter>))
+    await run(host, asked)
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    get.mockRestore()
+    vi.unstubAllGlobals()
+  }
+}
+
+const filed: BriefPage['items'][number] = {
+  id: 'filed', keyword: 'rye bread', title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready',
+  progress: '', error: '', target: 70, score: 50, words: 10, started: true, shared_with: null,
+  folder: { id: 'f1', name: 'Acme' }, tags: [{ id: 't1', name: 'Launch' }, { id: 't2', name: 'Evergreen' }, { id: 't3', name: 'Spring' }],
+  created: new Date().toISOString(), updated: new Date().toISOString(),
+}
+
+it('files only what was changed, so a tag change never moves the brief back', async () => {
+  const patch = vi.spyOn(api, 'patch').mockResolvedValue({} as never)
+  const groups = { '/folders': [{ id: 'f1', name: 'Acme', briefs: 1 }], '/tags': [{ id: 't1', name: 'Launch' }, { id: 't2', name: 'Evergreen' }, { id: 't3', name: 'Spring' }] }
+  try {
+    await shown('/briefs', (path) => groups[path as keyof typeof groups] ?? pageOf([filed], 1), async (host) => {
+      // Two tags by name and a count of the rest.
+      expect(host.querySelector('a[href="/briefs/filed"]')?.textContent).toContain('Launch, Evergreen+1')
+      await act(async () => (host.querySelector('button[aria-label="Folder and tags for rye bread"]') as HTMLButtonElement).click())
+      const dialog = document.body.querySelector('[role="dialog"]')!
+      const spring = [...dialog.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent === 'Spring') as HTMLButtonElement
+      await act(async () => spring.click())
+      await act(async () => ([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Save') as HTMLButtonElement).click())
+      expect(patch).toHaveBeenCalledWith('/briefs/filed', { tags: ['t1', 't2'] })
+    })
+  } finally {
+    patch.mockRestore()
+  }
+})
+
+it('keeps the folder and tag filters when their lists fail to load', async () => {
+  await shown('/briefs?folder=f1&tag=t1', (path) => (path.startsWith('/briefs') ? pageOf([filed], 1) : new Error('offline')), async (_host, asked) => {
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    const lists = asked.filter((p) => p.startsWith('/briefs?')).map((p) => new URLSearchParams(p.split('?')[1]))
+    expect(lists.every((l) => l.get('folder') === 'f1' && l.get('tag') === 't1')).toBe(true)
+  })
+})
+
+it('goes back to the last page when the page it showed has emptied', async () => {
+  await shown('/briefs?folder=f1&page=2', (path) => (path.startsWith('/briefs') ? pageOf([], 50) : []), async (_host, asked) => {
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    const last = new URLSearchParams(asked.filter((p) => p.startsWith('/briefs?')).at(-1)!.split('?')[1])
+    expect([last.get('page'), last.get('folder')]).toEqual(['1', 'f1'])
+  })
+})
