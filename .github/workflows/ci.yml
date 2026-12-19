@@ -107,15 +107,16 @@ jobs:
           docker pull -q "$cli" >/dev/null
 
           # ports <bind> <engine>: the web port mapping as JSON, stderr in err.txt.
+          # A bind of - leaves OPENOPTIMIZE_BIND unset; an empty one sets it empty.
           ports() {
-            local env=() cmd=(docker compose)
-            [ -n "$1" ] && env=(-e "OPENOPTIMIZE_BIND=$1")
+            local env=() renv=() cmd=(docker compose)
+            if [ "$1" != - ]; then env=(-e "OPENOPTIMIZE_BIND=$1"); renv=("OPENOPTIMIZE_BIND=$1"); fi
             if [ "$2" = old ]; then
               docker run --rm "${env[@]}" -v "$PWD/compose.yaml:/w/compose.yaml:ro" -w /w \
                 "$cli" docker compose config --format json 2>err.txt \
                 | jq -c '.services.web.ports | map([.host_ip, .published, .target])'
             else
-              env ${1:+OPENOPTIMIZE_BIND=$1} "${cmd[@]}" config --format json 2>err.txt \
+              env "${renv[@]}" "${cmd[@]}" config --format json 2>err.txt \
                 | jq -c '.services.web.ports | map([.host_ip, .published, .target])'
             fi
           }
@@ -126,16 +127,14 @@ jobs:
             if [ "$got" != "$3" ]; then echo "$2 compose, bind='$1': got $got, want $3"; exit 1; fi
           }
 
-          # Unset (an install whose .env predates the setting): all addresses.
-          # Compose 2.33.0 reports a blank host_ip as null, newer ones leave it out.
+          # Unset (an install whose .env predates the setting) and set but empty:
+          # all addresses. Compose 2.33.0 reports a blank host_ip as null, newer
+          # ones leave it out.
           unset OPENOPTIMIZE_BIND
-          for engine in old new; do
-            got=$(ports "" "$engine")
-            if [ -s err.txt ]; then cat err.txt; exit 1; fi
-            case "$got" in
-              '[[null,"8000",8000]]') ;;
-              *) echo "$engine compose, unset: got $got"; exit 1 ;;
-            esac
+          for bind in - ""; do
+            for engine in old new; do
+              expect "$bind" "$engine" '[[null,"8000",8000]]'
+            done
           done
           live=$(docker compose port web 8000 2>err.txt)
           if [ -s err.txt ]; then cat err.txt; exit 1; fi
