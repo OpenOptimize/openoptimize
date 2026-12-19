@@ -103,6 +103,7 @@ def delivery(owner, settings, monkeypatch):
         url="https://receiver.example:8443/secret-path?key=private-value",
         secret="test-secret",
         events=["brief.ready"],
+        created_by=User.objects.get(email="sam@example.com"),
     )
     (delivery,) = webhooks.queue_event(workspace, "ping", None, only=hook)
     return delivery
@@ -279,7 +280,7 @@ def test_delivery_history_retains_failure_after_success(owner, delivery, monkeyp
 def capacity(owner, settings):
     settings.MAX_BRIEFS_IN_FLIGHT = 5
     workspace = Workspace.objects.get()
-    _, secret = ApiToken.issue(workspace, "CI")
+    _, secret = ApiToken.issue(workspace, "CI", User.objects.get(email="sam@example.com"))
     for n in range(4):
         Brief.objects.create(workspace=workspace, keyword=f"queued {n}", status=Brief.Status.QUEUED)
     return workspace, bearer(secret)

@@ -23,7 +23,7 @@ from ninja.security import HttpBearer, django_auth
 from pydantic import Field
 
 from accounts.api import _membership, _owner
-from accounts.models import Membership
+from accounts.models import Membership, has_access
 from briefs import jobs
 from briefs.api import (
     DEVICES,
@@ -56,7 +56,8 @@ class TokenAuth(HttpBearer):
             .filter(token_hash=hash_token(token), revoked__isnull=True)
             .first()
         )
-        if row is None:
+        # Access may have ended without the member-removed signal (decision 0033).
+        if row is None or not has_access(row.created_by_id, row.workspace):
             return None
         now = timezone.now()
         if row.last_used is None or now - row.last_used > timedelta(minutes=1):

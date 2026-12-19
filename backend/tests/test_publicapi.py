@@ -148,6 +148,7 @@ def test_webhooks_only_hear_about_their_own_workspace(two, sent):
             url=f"https://{name}.example.com/hook",
             events=["brief.ready", "brief.failed"],
             secret=f"whsec_{name}",
+            created_by=two[name]["user"],
         )
     brief = two["a"]["brief"]
     # As if a build of brief A had just finished.
@@ -231,6 +232,7 @@ def test_delivery_is_signed_over_the_exact_body(two, sent):
         url="https://a.example.com/hook",
         events=["brief.ready"],
         secret="whsec_x",
+        created_by=two["a"]["user"],
     )
     webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
     call_command("runworker", "--once")
@@ -249,7 +251,11 @@ def test_delivery_is_signed_over_the_exact_body(two, sent):
 def test_a_failed_delivery_is_retried_later_then_given_up(two, sent, monkeypatch):
     monkeypatch.setattr(webhooks, "_post", lambda url, body, headers, still_active: httpx.Response(500))
     Webhook.objects.create(
-        workspace=two["a"]["workspace"], url="https://a.example.com/hook", events=["brief.failed"], secret="s"
+        workspace=two["a"]["workspace"],
+        url="https://a.example.com/hook",
+        events=["brief.failed"],
+        secret="s",
+        created_by=two["a"]["user"],
     )
     (delivery,) = webhooks.queue_event(two["a"]["workspace"], "brief.failed", two["a"]["brief"])
     call_command("runworker", "--once")
@@ -301,7 +307,11 @@ def test_events_follow_how_the_build_ended(two):
 def test_a_failed_build_sends_brief_failed(owner, sent):
     workspace = Workspace.objects.get()
     Webhook.objects.create(
-        workspace=workspace, url="https://x.example.com", events=["brief.failed"], secret="s"
+        workspace=workspace,
+        url="https://x.example.com",
+        events=["brief.failed"],
+        secret="s",
+        created_by=User.objects.get(email="sam@example.com"),
     )
     # No search keys in tests, so the real builder fails.
     send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"})
@@ -384,3 +394,77 @@ def test_openapi_description_is_up_to_date():
     assert SPEC.read_text("utf-8") == spec_text(), (
         "Run: (cd backend && uv run python manage.py openapi --write)"
     )
+
+
+# --- access is checked on every use (issue 212) -------------------------------
+
+
+def _hook_for(workspace, user) -> Webhook:
+    return Webhook.objects.create(
+        workspace=workspace,
+        url="https://a.example.com/hook",
+        events=["brief.ready"],
+        secret="whsec_x",
+        created_by=user,
+    )
+
+
+def _deliver(two, user) -> list:
+    _hook_for(two["a"]["workspace"], user)
+    webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
+    call_command("runworker", "--once")
+    return list(WebhookDelivery.objects.values_list("status", "error"))
+
+
+def test_a_token_stops_when_its_creator_is_deactivated(two):
+    headers = bearer(two["a"]["secret"])
+    assert Client().get("/api/v1/me", headers=headers).status_code == 200
+    User.objects.filter(pk=two["a"]["user"].pk).update(is_active=False)
+    assert Client().get("/api/v1/me", headers=headers).status_code == 401
+
+
+def test_a_token_stops_when_access_ends_without_the_removal_signal(two):
+    headers = bearer(two["a"]["secret"])
+    # A raw delete sends no post_delete, so the revoke handler never runs.
+    Membership.objects.filter(user=two["a"]["user"])._raw_delete("default")
+    assert ApiToken.objects.get(workspace=two["a"]["workspace"]).revoked is None
+    assert Client().get("/api/v1/me", headers=headers).status_code == 401
+
+
+def test_a_token_with_no_creator_left_is_refused(two):
+    ApiToken.objects.filter(workspace=two["a"]["workspace"]).update(created_by=None)
+    assert Client().get("/api/v1/me", headers=bearer(two["a"]["secret"])).status_code == 401
+
+
+def test_a_token_for_someone_with_access_keeps_working(two):
+    # Another person's access ending leaves this one alone.
+    Membership.objects.filter(user=two["b"]["user"])._raw_delete("default")
+    assert Client().get("/api/v1/me", headers=bearer(two["a"]["secret"])).status_code == 200
+    assert Client().get("/api/v1/me", headers=bearer(two["b"]["secret"])).status_code == 401
+
+
+def test_a_webhook_sends_nothing_when_its_creator_is_deactivated(two, sent):
+    User.objects.filter(pk=two["a"]["user"].pk).update(is_active=False)
+    assert _deliver(two, two["a"]["user"]) == [
+        ("failed", "The person who made the webhook no longer has access")
+    ]
+    assert sent == []
+
+
+def test_a_webhook_sends_nothing_when_access_ends_without_the_removal_signal(two, sent):
+    Membership.objects.filter(user=two["a"]["user"])._raw_delete("default")
+    assert _deliver(two, two["a"]["user"]) == [
+        ("failed", "The person who made the webhook no longer has access")
+    ]
+    assert Webhook.objects.get().revoked is None
+    assert sent == []
+
+
+def test_a_webhook_with_no_creator_left_sends_nothing(two, sent):
+    assert _deliver(two, None) == [("failed", "The person who made the webhook no longer has access")]
+    assert sent == []
+
+
+def test_a_webhook_for_someone_with_access_still_sends(two, sent):
+    assert _deliver(two, two["a"]["user"]) == [("delivered", "")]
+    assert len(sent) == 1

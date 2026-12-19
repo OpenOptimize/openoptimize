@@ -19,7 +19,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import User, Workspace, hold_workspace, workspace_for
+from accounts.models import User, Workspace, has_access, hold_workspace
 from engine import build as engine_build
 from engine import scorer
 from engine.extract import extract_draft_html
@@ -447,8 +447,7 @@ def enqueue_import(brief: Brief, url: str, user: User) -> Job:
 
 def _still_allowed(job: Job) -> bool:
     """Whether the person who asked for the import may still work in the job's workspace."""
-    user = User.objects.filter(pk=job.payload.get("user_id"), is_active=True).first()
-    return user is not None and workspace_for(user) == job.workspace
+    return has_access(job.payload.get("user_id"), job.workspace)
 
 
 def import_page(job: Job) -> None:

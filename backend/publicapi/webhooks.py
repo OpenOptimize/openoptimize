@@ -21,7 +21,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import Membership, Workspace, hold_workspace
+from accounts.models import Membership, Workspace, has_access, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Job, WorkspaceQuerySet
 from engine.fetch import pinned_request
@@ -330,15 +330,21 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
     if delivery.claimed_by and _running(delivery.workspace, delivery.claimed_by).exists():
         return None  # Another worker is sending this attempt.
     # Any other claim was left by a job attempt that died: that attempt counts as made.
-    if hook.workspace_id != delivery.workspace_id or hook.revoked is not None:
+    # Access may have ended without the member-removed signal, so ask every time (decision 0033).
+    if (
+        hook.workspace_id != delivery.workspace_id
+        or hook.revoked is not None
+        or not has_access(hook.created_by_id, delivery.workspace)
+    ):
         delivery.status = WebhookDelivery.Status.FAILED
         delivery.next_attempt = None
         delivery.claimed_by = ""
-        delivery.error = (
-            "The webhook belongs to another workspace"
-            if hook.workspace_id != delivery.workspace_id
-            else "The webhook was turned off"
-        )
+        if hook.workspace_id != delivery.workspace_id:
+            delivery.error = "The webhook belongs to another workspace"
+        elif hook.revoked is not None:
+            delivery.error = "The webhook was turned off"
+        else:
+            delivery.error = "The person who made the webhook no longer has access"
         delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
         return None
 

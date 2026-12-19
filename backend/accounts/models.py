@@ -154,6 +154,21 @@ def workspace_for(user: User) -> Workspace | None:
     return membership.organisation.workspaces.first()
 
 
+def has_access(user_id, workspace: Workspace) -> bool:
+    """Whether this person may still act in this workspace: an active account with a membership.
+
+    The one place API tokens, webhook deliveries and import jobs ask, each time they are used,
+    so access that ended without a signal (a queryset delete, a deactivated account) still stops
+    them. Per-workspace access lists (#195) replace the membership test here, and only here.
+    A plain read: it takes no lock, so it fits anywhere in decision 0040's order.
+    """
+    if user_id is None:
+        return False
+    return Membership.objects.filter(
+        user_id=user_id, user__is_active=True, organisation_id=workspace.organisation_id
+    ).exists()
+
+
 def hold_workspace(workspace_id) -> bool:
     """Lock the workspace row FOR KEY SHARE until the transaction ends, and say whether
     it still exists. Deleting a workspace takes the row FOR UPDATE first, so it waits

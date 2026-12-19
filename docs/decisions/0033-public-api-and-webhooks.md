@@ -112,6 +112,13 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
 - A script stops when the person who made its token leaves. Teams that want
   a script to outlast one person should have an owner who is staying make its
   token.
+- Removing a member revokes their tokens and webhooks, but that signal is
+  not the only guard. Every token use and webhook delivery also asks
+  `accounts.models.has_access` whether the person who made it is still an
+  active account with access to the workspace, and refuses (401, or a failed
+  delivery that sends nothing) when not. A token or webhook whose creator is
+  gone is refused too. Import jobs ask the same function. Per-workspace access
+  lists replace the test inside that one function.
 - `/api/v1` is a promise. Removing or renaming a field in it needs `/api/v2`.
 - Webhook receivers must check the signature and timestamp. They deduplicate
   on the signed body's `id` and reject a conflicting
