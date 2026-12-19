@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import uuid
 
 import pytest
 from django.core.management import call_command
@@ -11,7 +12,7 @@ from django.test.utils import override_settings
 
 from briefs import linktokens
 from publicapi import webhooks
-from publicapi.models import Webhook, WebhookDelivery
+from publicapi.models import Webhook, WebhookDelivery, read_secret, seal_secret
 
 from .helpers import send
 from .test_publicapi import make_workspace, sent, two  # noqa: F401  (fixtures)
@@ -158,7 +159,7 @@ def test_after_the_link_key_changes_a_delivery_fails_and_says_to_make_the_webhoo
     delivery.refresh_from_db()
     assert delivery.status == WebhookDelivery.Status.FAILED
     assert delivery.attempts == 0
-    assert "Make it again" in delivery.error
+    assert "Make the webhook again" in delivery.error
     with override_settings(LINK_KEY="a different key"):
         assert Webhook.objects.get(id=hook.id).secret is None
 
@@ -252,3 +253,24 @@ def test_the_api_never_unseals_a_secret(owner, monkeypatch):
     assert send(owner, "post", f"/api/automation/webhooks/{hook_id}/test", {}).status_code == 202
 
     assert opened == []
+
+
+def test_sealing_the_same_secret_twice_for_one_webhook_gives_different_ciphertexts():
+    hook_id = uuid.uuid4()
+
+    assert seal_secret(hook_id, "whsec_same") != seal_secret(hook_id, "whsec_same")
+
+
+def test_the_id_may_be_spelled_any_way_when_the_secret_is_set(two):  # noqa: F811
+    hook_id = uuid.uuid4()
+    hook = Webhook(
+        id=str(hook_id).upper(),
+        workspace=two["a"]["workspace"],
+        url=URL,
+        events=["brief.ready"],
+        secret="whsec_case",
+    )
+    hook.save()
+
+    assert Webhook.objects.get(id=hook_id).secret == "whsec_case"
+    assert read_secret(hook_id.hex, seal_secret(hook_id, "whsec_x")) == "whsec_x"

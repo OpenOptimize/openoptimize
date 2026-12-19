@@ -2,7 +2,8 @@
 and webhook secrets (sealed only).
 
 A copy of the database alone opens no shared brief and signs no webhook delivery. See
-docs/decisions/0042 and 0043. The key label below is shared, so changing it unseals neither.
+docs/decisions/0042 and 0043. The key label below is shared by both and can't change: it
+would make every sealed token and webhook secret unreadable.
 """
 
 from __future__ import annotations

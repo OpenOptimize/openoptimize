@@ -35,10 +35,11 @@ as real. It was the last secret the database held in plain text.
 - **If the link key is lost or changed, webhooks have to be made again.**
   A secret sealed with an old key cannot be read, so nothing can sign for
   that webhook. Its deliveries fail at once, without retrying, with "The
-  webhook's secret can't be read, because the link key changed. Make it
-  again." The server log notes it too, without the secret. Setting the old key back makes it work again. This is a harder
-  failure than share links, which still open, because a webhook cannot send
-  without its secret.
+  webhook's secret can't be read. Make the webhook again." The server log
+  notes it too, without the secret. Setting the old key back makes new
+  deliveries work again, but a delivery that failed meanwhile is not sent
+  again. This is a harder failure than share links, which still open,
+  because a webhook cannot send without its secret.
 - **The workspace export never holds it.** Webhooks are left out of the
   archive, and `secret_sealed` is on its list of fields that are never
   written, in case that changes.

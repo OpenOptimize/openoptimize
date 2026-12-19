@@ -190,8 +190,9 @@ The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
 set. Keep it apart from your database backups. If the key changes, links
 still open, but the Links screen shows **Can't copy** for links made before
 the change. Set the old key back to copy them again. Webhooks are harder hit:
-one made before the change can't be signed, so its deliveries fail until you
-set the old key back or make the webhook again.
+one made before the change can't sign its deliveries, so they fail until you
+set the old key back or make the webhook again. A delivery that failed in the
+meantime is not sent again.
 
 ### If a backup gets out
 

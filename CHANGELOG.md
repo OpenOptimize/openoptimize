@@ -55,14 +55,6 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 
 ### Running it
 
-- Webhook signing secrets are no longer stored readable. They are encrypted
-  with the link key, so whoever holds a leaked database or backup can't sign deliveries.
-  Existing webhooks are converted when you update and keep signing as before.
-  Secrets are still shown once, when the webhook is made. If the link key is
-  lost or changed, webhooks sealed with the old key can't send: their
-  deliveries fail and the webhooks have to be made again, or the old key set
-  back. See decision 0043.
-
 - Share link tokens are no longer stored readable. The database keeps a hash
   to find each link and a copy encrypted with the link key, so the links in a
   leaked database or backup can't be opened without the key. Links made before the upgrade are
@@ -96,6 +88,14 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
   has a `readiness` operation. Nothing existing changed.
 
 ### API and webhooks
+
+- Webhook signing secrets are no longer stored readable. They are encrypted
+  with the link key, so whoever holds a leaked database or backup can't sign
+  deliveries. Existing webhooks are converted when you update and keep signing
+  as before. Secrets are still shown once, when the webhook is made. If the
+  link key is lost or changed, webhooks sealed with the old key can't send:
+  their deliveries fail, and the webhooks have to be made again, or the old
+  key set back. See decision 0043.
 
 - Turning off a webhook, or removing the person who added it, no longer waits
   for a delivery being sent, and a delivery checks the webhook is still on

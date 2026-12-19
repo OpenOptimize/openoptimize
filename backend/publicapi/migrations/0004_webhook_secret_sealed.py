@@ -3,9 +3,23 @@ See docs/decisions/0043."""
 
 from django.db import migrations, models
 
-from publicapi.models import read_secret, seal_secret
+from briefs import linktokens
 
 BATCH = 500
+
+
+# The format is written out here, not imported from the model, so a later change to the model's
+# helpers can't change what this migration does. Each secret is sealed as "<webhook id>:<secret>".
+def _seal(hook_id, secret: str) -> str:
+    return linktokens.seal(f"{hook_id}:{secret}")
+
+
+def _read(hook_id, sealed: str) -> str | None:
+    opened = linktokens.unseal(sealed)
+    if opened is None:
+        return None
+    owner, _, secret = opened.partition(":")
+    return secret if owner == str(hook_id) else None
 
 
 def seal_secrets(apps, schema_editor):
@@ -13,7 +27,7 @@ def seal_secrets(apps, schema_editor):
     # Every webhook in every workspace, on purpose: the migration converts the whole table.
     changed = []
     for hook in Webhook.objects.filter(secret__isnull=False).only("id", "secret").iterator(chunk_size=BATCH):
-        hook.secret_sealed = seal_secret(hook.id, hook.secret)
+        hook.secret_sealed = _seal(hook.id, hook.secret)
         hook.secret = None
         changed.append(hook)
         if len(changed) >= BATCH:
@@ -27,7 +41,7 @@ def unseal_secrets(apps, schema_editor):
     Webhook = apps.get_model("publicapi", "Webhook")
     changed = []
     for hook in Webhook.objects.only("id", "secret_sealed").iterator(chunk_size=BATCH):
-        secret = read_secret(hook.id, hook.secret_sealed)
+        secret = _read(hook.id, hook.secret_sealed)
         if secret is None:
             raise RuntimeError(
                 f"Webhook {hook.id} holds a secret that cannot be read: it was sealed with a different link "

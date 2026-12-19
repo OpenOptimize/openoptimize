@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+import uuid
 
 from django.conf import settings
 from django.db import models
@@ -25,10 +26,15 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _id(hook_id) -> str:
+    """One spelling of an id, whether it is a UUID or text in any case, with or without hyphens."""
+    return str(uuid.UUID(str(hook_id)))
+
+
 def seal_secret(hook_id, secret: str) -> str:
     """Seal a secret for one webhook. The row's id goes inside, so a sealed copy moved to another
     row (a bad repair or import, or a share link's sealed token) is not read as that row's secret."""
-    return linktokens.seal(f"{hook_id}:{secret}")
+    return linktokens.seal(f"{_id(hook_id)}:{secret}")
 
 
 def read_secret(hook_id, sealed: str) -> str | None:
@@ -36,7 +42,7 @@ def read_secret(hook_id, sealed: str) -> str | None:
     if opened is None:
         return None
     owner, _, secret = opened.partition(":")
-    return secret if owner == str(hook_id) else None
+    return secret if owner == _id(hook_id) else None
 
 
 class ApiToken(WorkspaceOwned):
@@ -98,6 +104,7 @@ class Webhook(WorkspaceOwned):
         server no longer has, or it was sealed for another row."""
         return read_secret(self.id, self.secret_sealed)
 
+    # The secret is bound to the id the row has now: set `id` before `secret`.
     @secret.setter
     def secret(self, value: str) -> None:
         self.secret_sealed = seal_secret(self.id, value)

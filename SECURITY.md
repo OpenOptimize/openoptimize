@@ -38,11 +38,11 @@ otherwise.
   work after the upgrade. Any copy is still sensitive: it holds the session
   of everyone signed in when it was made, and a session works as that person,
   Links screen included, until it ends. It also holds every brief and draft
-  and the secrets that sign webhooks, which are sealed with the link key in
-  copies made after the upgrade that sealed them
+  and the secrets that sign webhooks. Those are sealed with the link key in
+  copies made since the upgrade that added it
   ([decision 0043](docs/decisions/0043-webhook-secrets-sealed-at-rest.md)).
-  If the link key is lost or changed, webhooks have to be made again. If a copy
-  may have got out, `manage.py end_sessions` signs everyone out (and ends
+  If the link key is lost or changed, webhooks have to be made again. If a
+  copy may have got out, `manage.py end_sessions` signs everyone out (and ends
   unused password reset links) and `manage.py end_links` ends every share
   link. Turn off and remake webhooks too, if the copy was made before their
   secrets were sealed or the link key got out with it. Ending links matters too if the link key got out with the
