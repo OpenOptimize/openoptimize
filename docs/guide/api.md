@@ -106,7 +106,9 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
 
 **Send test** sends a `ping` event. The list under each webhook shows its
 recent deliveries: the event, whether it arrived, the answer your receiver
-gave and when it will be tried again. Expand a delivery to see each recorded
+gave and when it will be tried again. If the server's link key changed and
+the webhook's secret can no longer be read, the delivery fails at once, with
+no retries. Turn the webhook off and add it again. Expand a delivery to see each recorded
 attempt and its result.
 
 Each delivery is a `POST` with a JSON body:

@@ -202,6 +202,8 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
             api_secret,
             token_row.token_hash,
             webhook.secret,
+            # Sealed is not safe to hand over either: with the link key it is the secret.
+            webhook.secret_sealed,
         ],
     }
 
@@ -362,7 +364,15 @@ def test_no_secret_or_token_appears_in_the_archive(owner, two_workspaces, monkey
             assert secret.lower() not in name.lower(), f"a secret is in the file name {name}"
         if name.endswith(".json"):
             text = data.decode()
-            for key in ('"password"', '"token"', '"token_hash"', '"secret"', '"session'):
+            for key in (
+                '"password"',
+                '"token"',
+                '"token_hash"',
+                '"token_sealed"',
+                '"secret"',
+                '"secret_sealed"',
+                '"session',
+            ):
                 assert key not in text, f"{key} in {name}"
 
 

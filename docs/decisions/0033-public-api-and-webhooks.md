@@ -50,8 +50,9 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   the webhook code turns that into one delivery row and one job per webhook
   of that brief's workspace. Each request carries
   `OpenOptimize-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "t.body">`
-  with the webhook's secret. The secret must be kept as written to sign with,
-  so it is stored, but shown only when it is made. Any 2xx is delivered.
+  with the webhook's secret. The secret is needed to sign, so it is stored
+  and shown only when it is made. (Superseded in part: it is stored sealed, not
+  readable; see 0044.) Any 2xx is delivered.
   Other statuses, connection errors and temporary DNS failures are retried
   after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours and 12 hours, seven
   tries in all. A host that does not exist may be new and not yet in DNS, so
@@ -116,5 +117,8 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
 - Webhook receivers must check the signature and timestamp. They deduplicate
   on the signed body's `id` and reject a conflicting
   `OpenOptimize-Delivery` header.
-- A lost database copy holds webhook secrets but not tokens. Turning a
-  webhook off and adding a new one changes its secret.
+- A lost database copy made before decision 0044 holds webhook secrets
+  readable; one made after holds them sealed with the link key, and no
+  tokens. Without the key it signs nothing. If the link key is lost or
+  changed, webhooks have to be made again. Turning a webhook off and adding a
+  new one changes its secret.

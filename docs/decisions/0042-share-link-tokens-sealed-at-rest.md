@@ -55,9 +55,10 @@ must stay copyable.
   copying links included. For when a copy may have got out,
   `manage.py end_sessions` ends every session and `manage.py end_links` ends
   every share link in every workspace. A copy also holds the briefs, drafts and
-  webhook signing secrets. An owner's session that was used can also have made
-  access tokens and invites that outlast it, so the install guide lists those to
-  check.
+  webhook signing secrets (sealed since
+  [0044](0044-webhook-secrets-sealed-at-rest.md)). An owner's session that was
+  used can also have made access tokens and invites that outlast it, so the
+  install guide lists those to check.
 - Changing the link key does not end links. If the key got out with a copy of
   the database, `end_links` is the way to stop the links anyone read from it.
 - `end_links` locks each workspace's links in id order, as deleting a brief
