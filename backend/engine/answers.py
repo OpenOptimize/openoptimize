@@ -138,7 +138,10 @@ def _post(url: str, body: dict, what: str) -> dict:
     if code != 20000:
         raise AnswerError(_refused(code), cost, lasting=_lasting(code))
     tasks = data.get("tasks")
-    task = tasks[0] if isinstance(tasks, list) and tasks and isinstance(tasks[0], dict) else {}
+    task = tasks[0] if isinstance(tasks, list) and tasks and isinstance(tasks[0], dict) else None
+    if task is None or not isinstance(task.get("status_code"), int):
+        # Accepted, but without the task: it may have run and been charged.
+        raise AnswerError("DataForSEO sent a reply that could not be read", cost, maybe_charged=True)
     code = task.get("status_code")
     if code != 20000:
         raise AnswerError(_refused(code), cost, lasting=_lasting(code))
@@ -256,9 +259,12 @@ def _from_cache(job: _Job) -> _Outcome | None:
         if _age(cache.path_for(FAILED, job.key)) < FAILURE_KEPT_FOR:
             return _Outcome(job.id, error=UNREADABLE_CACHE)
         refused = None
-    if refused is not None and isinstance(refused.get("error"), str):
-        return _Outcome(job.id, error=refused["error"], cost=_money(refused.get("cost")))
-    return None
+    if refused is None:
+        return None
+    if not isinstance(refused.get("error"), str):
+        # Read, but not a note this code wrote: treated as unreadable.
+        return _Outcome(job.id, error=UNREADABLE_CACHE)
+    return _Outcome(job.id, error=refused["error"], cost=_money(refused.get("cost")))
 
 
 # Paying for one request holds one of these locks, so two builds of the same
@@ -862,7 +868,10 @@ def _quantity_marks(found: list[str]) -> set[str]:
             marks.add(f"#{n}{joined}")
         after = [_stem(w) for w in rest[1:] if w not in STOP_WORDS][:3]
         if after or before:
-            marks.add(f"@{n}:{unit}=" + ",".join(sorted(set(after + before))))
+            # Which side each word is on is kept: "sand the deck, then 5
+            # litres on the fence" is not "sand the fence, then 5 litres on
+            # the deck".
+            marks.add(f"@{n}:{unit}=" + ",".join(sorted(set(after))) + "|" + ",".join(sorted(set(before))))
     return marks
 
 
@@ -915,15 +924,31 @@ def _quantities(words: frozenset[str]) -> frozenset[str]:
     return frozenset(w for w in words if w.startswith("#"))
 
 
-def _bindings(words: frozenset[str]) -> dict[str, set[str]]:
-    out: dict[str, set[str]] = {}
+def _bindings(words: frozenset[str]) -> dict[str, tuple[set[str], set[str]]]:
+    """Each quantity's words after it and before it."""
+    out: dict[str, tuple[set[str], set[str]]] = {}
     for w in words:
         if w.startswith("@"):
             # A quantity given twice ("5 litres for the deck and 5 litres
             # for the fence") keeps the words after each.
-            quantity, after = w[1:].split("=", 1)
-            out.setdefault(quantity, set()).update(after.split(","))
+            quantity, sides = w[1:].split("=", 1)
+            after, before = sides.split("|", 1)
+            found = out.setdefault(quantity, (set(), set()))
+            found[0].update(x for x in after.split(",") if x)
+            found[1].update(x for x in before.split(",") if x)
     return out
+
+
+def _bound_apart(a: tuple[set[str], set[str]], b: tuple[set[str], set[str]]) -> bool:
+    """Whether one quantity is tied to different things in two sentences."""
+    wa, wb = a[0] | a[1], b[0] | b[1]
+    if wa and wb and wa - wb and wb - wa:
+        return True
+    # The same words on swapped sides: "the deck ... 5 litres ... the fence"
+    # and "the fence ... 5 litres ... the deck". One word on either side
+    # ("the deck needs 5 litres", "5 litres for the deck") is the same.
+    crossed, back = a[1] & b[0], a[0] & b[1]
+    return bool(crossed and back and crossed != back)
 
 
 def _sides(words: frozenset[str]) -> dict[str, set[str]]:
@@ -958,7 +983,7 @@ def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
     # The same amount of different things: each sentence ties it to a word
     # the other does not ("the wooden deck", "the wooden fence").
     ba, bb = _bindings(a), _bindings(b)
-    return any(ba[q] and bb[q] and ba[q] - bb[q] and bb[q] - ba[q] for q in ba.keys() & bb.keys())
+    return any(_bound_apart(ba[q], bb[q]) for q in ba.keys() & bb.keys())
 
 
 def _same(a: frozenset[str], b: frozenset[str]) -> float:
@@ -1001,25 +1026,16 @@ def _best_supported(
 ) -> tuple[str, set[str]] | None:
     """The sentence the most answers back in full, with those answers; the most
     central, then the shorter, on a tie. None when no sentence has two."""
-    central = _central(candidates)
-    best: tuple[tuple[int, int, int], str, set[str]] | None = None
+    best: tuple[tuple[int, float, int], str, set[str]] | None = None
     for _, text, words in candidates:
         backing = {sid for sid, _, other in group if _backs(other, words)}
-        rank = (len(backing), text == central, -len(text))
+        likeness = sum(_same(words, other[2]) for other in candidates if other[2] is not words)
+        rank = (len(backing), likeness, -len(text))
         if best is None or rank > best[0]:
             best = (rank, text, backing)
     if best is None or len(best[2]) < MIN_SAMPLES:
         return None
     return best[1], best[2]
-
-
-def _central(group: list[tuple[str, str, frozenset[str]]]) -> str:
-    """The sentence most like the others in its group, the shorter on a tie."""
-
-    def rank(member: tuple[str, str, frozenset[str]]) -> tuple[float, int]:
-        return (-sum(_same(member[2], other[2]) for other in group if other is not member), len(member[1]))
-
-    return min(group, key=rank)[1]
 
 
 def facts(samples: list[dict], keyword: str) -> list[dict]:

@@ -2038,3 +2038,64 @@ def test_a_negative_amount_after_a_space_is_not_a_range():
         _sample("y-1", "Set the freezer between 2 and 4 degrees."),
     ]
     assert answers.facts(samples, "home care") == []
+
+
+@pytest.mark.parametrize(
+    "envelope",
+    [{"status_code": 20000}, {"status_code": 20000, "tasks": []}, {"status_code": 20000, "tasks": [{}]}],
+)
+def test_an_accepted_reply_without_its_task_is_not_bought_again(keys, monkeypatch, envelope):
+    fake = FakeDataForSEO()
+    sent = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        if "chat_gpt" in url:
+            return httpx.Response(200, json=envelope, request=httpx.Request("POST", url))
+        return fake(url, json=json, auth=auth, timeout=timeout)
+
+    monkeypatch.setattr(httpx, "post", post)
+    answers.ask(KEYWORD, "AU")
+    asked = len(sent)
+    answers.ask(KEYWORD, "AU")
+    assert len(sent) == asked
+
+
+def test_an_amount_tied_to_swapped_things_is_not_one_fact():
+    samples = [
+        _sample("x-1", "Sand the deck, then apply 5 litres of paint to the fence."),
+        _sample("y-1", "Sand the fence, then apply 5 litres of paint to the deck."),
+    ]
+    assert answers.facts(samples, "outdoor jobs") == []
+
+
+def test_an_amount_tied_to_the_same_thing_either_side_is_one_fact():
+    samples = [
+        _sample("x-1", "The timber deck needs 5 litres of oil."),
+        _sample("y-1", "Use 5 litres of oil for the timber deck."),
+    ]
+    assert len(answers.facts(samples, "outdoor jobs")) == 1
+
+
+def test_a_note_that_is_not_one_this_code_wrote_is_not_bought_past(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    path = sorted((cache.cache_dir() / "ai-answer").glob("*.json"))[0]
+    key = json.loads(path.read_text())["key"]
+    path.unlink()
+    cache.put(answers.FAILED, key, {}, max_age=answers.FAILURE_KEPT_FOR)
+    again = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked
+    assert [f["error"] for f in again.failed] == [answers.UNREADABLE_CACHE]
+
+
+def test_a_facts_text_is_the_one_most_like_the_others_among_the_best_backed():
+    samples = [
+        _sample("x-1", "Outdoor rinse gently soapy water month."),
+        _sample("y-1", "Every clean water gently outdoor brush."),
+        _sample("z-1", "Water gently warm outdoor rinse tiles clean."),
+    ]
+    found = answers.facts(samples, "home care")
+    assert [f["text"] for f in found] == ["Every clean water gently outdoor brush."]

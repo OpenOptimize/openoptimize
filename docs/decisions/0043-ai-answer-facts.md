@@ -127,6 +127,8 @@ time, so one answer per engine is not enough to tell the two apart.
   before it, so "the deck needs 5 litres" is not "the fence needs 5
   litres". "½" and "¼" are compared as 0.5 and 0.25, keeping a minus sign.
   A range ("between 2 and 4", "2 to 4", "2–4") is not a choice of two ("2 or 4").
+  An amount's words before and after it are kept apart, so "sand the deck,
+  then 5 litres on the fence" is not the same as the deck and fence swapped.
   The words a "not" applies to keep their order: "do not replace copper
   with aluminium" is not "do not replace aluminium with copper". "At least 5", "more
   than 5", "at most 5" and "less than 5" are all different. A currency or percentage stays with its number
@@ -142,9 +144,9 @@ time, so one answer per engine is not enough to tell the two apart.
   whole-answer text is used only when the parts hold none and there was no
   advert, and an overview Google puts inside its knowledge panel is
   used when there is no other. A sentence is kept as a fact when at least 2
-  answers back it: a sentence backs a fact when it has all the fact's
-  content words but at most a third of them (any word of a fact of one or
-  two words is needed). The fact's text is the sentence in its group that
+  answers back it. A supporting sentence may leave out up to a third of
+  the fact's content words; for a fact of one or two content words, it
+  must contain all of them. The fact's text is the sentence in its group that
   the most answers back, then the one most like the others, then the
   shorter, and only the answers that back it are credited. A fact that
   gives an amount is backed only by answers that give the same amount. Requiring every
