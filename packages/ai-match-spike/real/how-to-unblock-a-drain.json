@@ -1,0 +1,357 @@
+{
+  "keyword": "how to unblock a drain",
+  "country": "AU",
+  "language": "en",
+  "sampled": "2026-12-20",
+  "facts": [
+    {
+      "id": "fact-1",
+      "text": "Add enough water to cover the plunger’s rubber cup.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-2",
+      "text": "Flush with hot water.",
+      "samples": [
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-3",
+      "text": "Best for: Sinks, tubs, and toilets.",
+      "samples": [
+        "ai_mode",
+        "chat_gpt-1",
+        "chat_gpt-3",
+        "gemini-1"
+      ]
+    },
+    {
+      "id": "fact-4",
+      "text": "To use a drain snake, feed the coiled end into the drain, turn the handle as you push until you feel resistance, then keep turning to break up or hook the blockage and pull it out.",
+      "samples": [
+        "claude-1",
+        "claude-2",
+        "claude-3"
+      ]
+    },
+    {
+      "id": "fact-5",
+      "text": "For a sink, place a bucket underneath, unscrew the U-shaped trap, clear it, rinse it, and refit it securely.",
+      "samples": [
+        "ai_overview",
+        "perplexity-1",
+        "perplexity-2"
+      ]
+    },
+    {
+      "id": "fact-6",
+      "text": "Unblocking a drain can often be accomplished with simple household methods.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-7",
+      "text": "Pouring boiling water down the drain can help dissolve grease or soap build-up.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-8",
+      "text": "Method: Carefully pour boiling water slowly down the drain in stages, allowing it to work between each pour.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-9",
+      "text": "Use drain guards to catch hair and debris.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-10",
+      "text": "If these methods don't resolve the issue, the blockage may be deeper in the plumbing system.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-11",
+      "text": "How to unblock a drain | Admiral UK.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-12",
+      "text": "Seal: Place the plunger cup tightly over the drain opening.",
+      "samples": [
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "rank": 1,
+      "url": "https://allneedsplumbing.com.au/blog/clean-blocked-sink-drain/",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "6f7365a2c7f5bcff6b671aceb5a9d53589e35d9e1c1c76c050ca3af0144113c4",
+      "sentences": 77,
+      "labels": {
+        "fact-1": {
+          "label": "contradicted",
+          "at": [
+            61
+          ]
+        },
+        "fact-2": {
+          "label": "covered",
+          "at": [
+            42,
+            74
+          ]
+        },
+        "fact-3": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-4": {
+          "label": "covered",
+          "at": [
+            45,
+            46
+          ]
+        },
+        "fact-5": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-6": {
+          "label": "covered",
+          "at": [
+            1,
+            14
+          ]
+        },
+        "fact-7": {
+          "label": "covered",
+          "at": [
+            24,
+            25
+          ]
+        },
+        "fact-8": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-9": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-12": {
+          "label": "covered",
+          "at": [
+            10
+          ]
+        }
+      }
+    },
+    {
+      "rank": 2,
+      "url": "https://wpplumbing.com.au/drainage-solutions/information/how-to-unclog-any-drain-sink-toilet-and-tub",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "df01803166be5d1180db8f2792e8ce8ee5bae74553fa839b7754fad467e54937",
+      "sentences": 142,
+      "labels": {
+        "fact-1": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-2": {
+          "label": "covered",
+          "at": [
+            114,
+            123
+          ]
+        },
+        "fact-3": {
+          "label": "covered",
+          "at": [
+            22
+          ]
+        },
+        "fact-4": {
+          "label": "covered",
+          "at": [
+            57,
+            61,
+            63,
+            67
+          ]
+        },
+        "fact-5": {
+          "label": "covered",
+          "at": [
+            48,
+            51,
+            67
+          ]
+        },
+        "fact-6": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-7": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-8": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            130
+          ]
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-12": {
+          "label": "missing",
+          "at": []
+        }
+      }
+    }
+  ],
+  "planted": {
+    "text": "Most blocked drains can be cleared with things you already have at home, so try these before you ring a plumber. Start with a plunger. Empty the sink first: a plunger works best with no water in the basin at all. Hold the cup loosely over the plughole and leave a small gap so air can escape as you pump. If that fails, put a bucket under the sink, undo the U-shaped trap, clean it out and screw it back on firmly. For grease, tip the whole kettle of boiling water down the drain in one go, as pouring it slowly just lets it cool in the pipe. Finish by running hot water for a minute to flush away what has come loose. A hair catcher over the plughole saves you most of this work, so fit one in the shower.",
+    "labels": {
+      "fact-1": {
+        "label": "contradicted",
+        "at": [
+          2
+        ],
+        "why": "Says plunger works best with no water in the basin."
+      },
+      "fact-2": {
+        "label": "covered",
+        "at": [
+          6
+        ],
+        "why": "Run hot water to flush what came loose."
+      },
+      "fact-3": {
+        "label": "missing",
+        "at": [],
+        "why": "No statement about fixtures a plunger suits."
+      },
+      "fact-4": {
+        "label": "missing",
+        "at": [],
+        "why": "No drain snake."
+      },
+      "fact-5": {
+        "label": "covered",
+        "at": [
+          4
+        ],
+        "why": "Bucket under sink, undo U-trap, clean, screw back firmly."
+      },
+      "fact-6": {
+        "label": "covered",
+        "at": [
+          0
+        ],
+        "why": "Most blocked drains cleared with things already at home."
+      },
+      "fact-7": {
+        "label": "covered",
+        "at": [
+          5
+        ],
+        "why": "Boiling water down the drain for grease."
+      },
+      "fact-8": {
+        "label": "contradicted",
+        "at": [
+          5
+        ],
+        "why": "Says pour all in one go; pouring slowly is wrong."
+      },
+      "fact-9": {
+        "label": "covered",
+        "at": [
+          7
+        ],
+        "why": "Fit a hair catcher over the plughole."
+      },
+      "fact-10": {
+        "label": "missing",
+        "at": [],
+        "why": "No mention of deeper blockage."
+      },
+      "fact-11": {
+        "label": "missing",
+        "at": [],
+        "why": "Page title junk; not stated."
+      },
+      "fact-12": {
+        "label": "contradicted",
+        "at": [
+          3
+        ],
+        "why": "Says hold cup loosely and leave a gap."
+      }
+    }
+  },
+  "notes": [
+    "Page 1 fact-1 is a contradiction on a real page: it says to plunge only an empty sink, where the fact says to add water over the cup.",
+    "Page 1 fact-7 is labelled covered though the page says hot water, not boiling; arguable, kept."
+  ]
+}

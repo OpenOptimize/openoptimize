@@ -1,0 +1,409 @@
+{
+  "keyword": "how long does paint take to dry",
+  "country": "AU",
+  "language": "en",
+  "sampled": "2026-12-20",
+  "facts": [
+    {
+      "id": "fact-1",
+      "text": "Touch Dry: 1–2 hours.",
+      "samples": [
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3",
+        "claude-1",
+        "claude-2",
+        "claude-3"
+      ]
+    },
+    {
+      "id": "fact-2",
+      "text": "Full Cure: Several days to a week.",
+      "samples": [
+        "ai_overview",
+        "chat_gpt-2",
+        "gemini-2",
+        "claude-1",
+        "claude-2"
+      ]
+    },
+    {
+      "id": "fact-3",
+      "text": "Touch Dry: 6–8 hours.",
+      "samples": [
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-4",
+      "text": "Humidity: High humidity can slow drying.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-5",
+      "text": "Recoat time: 2 to 4 hours.",
+      "samples": [
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "perplexity-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-6",
+      "text": "The drying time of paint varies based on its type, environmental conditions, and application thickness.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-7",
+      "text": "Emulsion paints dry quickly due to water evaporation.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-8",
+      "text": "Oil-based paints dry more slowly as they rely on solvent evaporation and chemical hardening.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-9",
+      "text": "Temperature: Warmer temperatures accelerate drying.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-10",
+      "text": "Application Thickness: Thicker coats take longer to dry.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-11",
+      "text": "Cold temperatures, high humidity, poor ventilation, thick coats, and glossy finishes can extend drying time.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-12",
+      "text": "How long paint takes to dry depends heavily on the type of paint and the environment (temperature, humidity, and airflow).",
+      "samples": [
+        "gemini-1",
+        "gemini-2",
+        "claude-2"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "rank": 1,
+      "url": "https://finalfinishpainting.com.au/blog/how-long-for-paint-to-dry/",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "7723262e5249637452f3d434f747edcfc64d38bd674e1709915cf640106b7eb6",
+      "sentences": 135,
+      "labels": {
+        "fact-1": {
+          "label": "covered",
+          "at": [
+            11,
+            36,
+            101
+          ]
+        },
+        "fact-2": {
+          "label": "contradicted",
+          "at": [
+            40,
+            107,
+            115,
+            117
+          ]
+        },
+        "fact-3": {
+          "label": "covered",
+          "at": [
+            36,
+            101
+          ]
+        },
+        "fact-4": {
+          "label": "covered",
+          "at": [
+            19
+          ]
+        },
+        "fact-5": {
+          "label": "covered",
+          "at": [
+            51,
+            104,
+            110
+          ]
+        },
+        "fact-6": {
+          "label": "covered",
+          "at": [
+            5,
+            92
+          ]
+        },
+        "fact-7": {
+          "label": "covered",
+          "at": [
+            10,
+            93
+          ]
+        },
+        "fact-8": {
+          "label": "covered",
+          "at": [
+            12,
+            88
+          ]
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            69
+          ]
+        },
+        "fact-10": {
+          "label": "covered",
+          "at": [
+            26
+          ]
+        },
+        "fact-11": {
+          "label": "covered",
+          "at": [
+            19,
+            23,
+            26,
+            46
+          ]
+        },
+        "fact-12": {
+          "label": "covered",
+          "at": [
+            44,
+            92
+          ]
+        }
+      }
+    },
+    {
+      "rank": 2,
+      "url": "https://www.propinceau.com/en/post/the-drying-time-of-paint-everything-you-need-to-know",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "d6fbef8cd25d656ce121f36c7be91be5128cc370125f7e200b356a3788feda6d",
+      "sentences": 31,
+      "labels": {
+        "fact-1": {
+          "label": "covered",
+          "at": [
+            4,
+            5
+          ]
+        },
+        "fact-2": {
+          "label": "contradicted",
+          "at": [
+            13,
+            14
+          ]
+        },
+        "fact-3": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-4": {
+          "label": "covered",
+          "at": [
+            21
+          ]
+        },
+        "fact-5": {
+          "label": "covered",
+          "at": [
+            9
+          ]
+        },
+        "fact-6": {
+          "label": "covered",
+          "at": [
+            18,
+            19,
+            20,
+            22
+          ]
+        },
+        "fact-7": {
+          "label": "covered",
+          "at": [
+            19
+          ]
+        },
+        "fact-8": {
+          "label": "covered",
+          "at": [
+            19
+          ]
+        },
+        "fact-9": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-10": {
+          "label": "covered",
+          "at": [
+            22
+          ]
+        },
+        "fact-11": {
+          "label": "covered",
+          "at": [
+            21,
+            22
+          ]
+        },
+        "fact-12": {
+          "label": "covered",
+          "at": [
+            18,
+            19,
+            20,
+            21
+          ]
+        }
+      }
+    }
+  ],
+  "planted": {
+    "text": "Water-based acrylic paint is usually dry to the touch in an hour or two and ready for a second coat after two to four hours. Oil-based enamels dry faster than water-based paints because their solvents evaporate quickly. They are touch dry in about 20 minutes. Humidity has little effect on drying time, so a muggy day is as good as a dry one. Cold weather slows everything down, so paint on a mild day if you can. A thick coat dries more slowly than two thin ones. Even when it feels dry, paint keeps hardening underneath and takes a week or so to cure fully.",
+    "labels": {
+      "fact-1": {
+        "label": "covered",
+        "at": [
+          0
+        ],
+        "why": "Water-based touch dry in an hour or two."
+      },
+      "fact-2": {
+        "label": "covered",
+        "at": [
+          6
+        ],
+        "why": "Takes a week or so to cure fully."
+      },
+      "fact-3": {
+        "label": "contradicted",
+        "at": [
+          2
+        ],
+        "why": "Oil-based touch dry in about 20 minutes, not 6-8 hours."
+      },
+      "fact-4": {
+        "label": "contradicted",
+        "at": [
+          3
+        ],
+        "why": "Says humidity has little effect."
+      },
+      "fact-5": {
+        "label": "covered",
+        "at": [
+          0
+        ],
+        "why": "Second coat after two to four hours."
+      },
+      "fact-6": {
+        "label": "covered",
+        "at": [
+          0,
+          1,
+          4,
+          5
+        ],
+        "why": "Type, cold weather and coat thickness change drying time."
+      },
+      "fact-7": {
+        "label": "missing",
+        "at": [],
+        "why": "Water-based is touch dry in an hour or two, but oil is said to be faster; neither clearly states nor denies the fact."
+      },
+      "fact-8": {
+        "label": "contradicted",
+        "at": [
+          1,
+          2
+        ],
+        "why": "Says oil-based dries faster, in about 20 minutes."
+      },
+      "fact-9": {
+        "label": "covered",
+        "at": [
+          4
+        ],
+        "why": "Cold slows drying; converse of warmth accelerating."
+      },
+      "fact-10": {
+        "label": "covered",
+        "at": [
+          5
+        ],
+        "why": "Thick coat dries more slowly."
+      },
+      "fact-11": {
+        "label": "contradicted",
+        "at": [
+          3
+        ],
+        "why": "Supports cold and thick coats but denies humidity's effect."
+      },
+      "fact-12": {
+        "label": "contradicted",
+        "at": [
+          3
+        ],
+        "why": "Denies humidity matters, a named environmental factor."
+      }
+    }
+  },
+  "notes": [
+    "Labeller said contradicted for planted fact-7; changed to missing: the draft calls water-based paint quick in absolute terms but slower than oil, so it neither states nor denies the fact.",
+    "Planted fact-12 is labelled contradicted because the draft denies that humidity matters; arguable, since the draft agrees drying depends on paint type, kept.",
+    "Pages 1 and 2 contradict fact-2 (full cure in several days to a week) with a figure of about 30 days. Kept: a different figure for the same quantity."
+  ]
+}

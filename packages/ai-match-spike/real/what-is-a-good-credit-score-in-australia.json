@@ -1,0 +1,345 @@
+{
+  "keyword": "what is a good credit score in australia",
+  "country": "AU",
+  "language": "en",
+  "sampled": "2026-12-20",
+  "facts": [
+    {
+      "id": "fact-1",
+      "text": "Better Interest Rates: Many lenders use risk-based pricing.",
+      "samples": [
+        "ai_mode",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-2",
+      "text": "The primary bureaus are Equifax and Experian.",
+      "samples": [
+        "ai_mode",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-3",
+      "text": "In Australia, credit scores are calculated by different credit reporting agencies, each with its own scoring range and criteria.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-4",
+      "text": "These ranges indicate that a score within these brackets is viewed as good by lenders.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-5",
+      "text": "Equifax: 661–734 is good.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-6",
+      "text": "735–852 is very good.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-7",
+      "text": "Experian: 500–699 is good.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-8",
+      "text": "700–799 is very good.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-9",
+      "text": "A higher score can improve approval chances and may help you access better rates.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-10",
+      "text": "Very Good: 735 – 852.",
+      "samples": [
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-11",
+      "text": "Excellent: 853 – 1,200.",
+      "samples": [
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-12",
+      "text": "Because different lenders report to different bureaus, your score can vary between them.",
+      "samples": [
+        "gemini-1",
+        "gemini-3",
+        "claude-3"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "rank": 1,
+      "url": "https://precept.net.au/insights/how-to-get-a-good-credit-score/",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "4507b4d056cc7ef03892cab2b3efedf8fe43fe150712ab75f5c4de5aca2e99c5",
+      "sentences": 60,
+      "labels": {
+        "fact-1": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-2": {
+          "label": "covered",
+          "at": [
+            4
+          ]
+        },
+        "fact-3": {
+          "label": "covered",
+          "at": [
+            4,
+            6
+          ]
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-6": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-7": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-8": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-9": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-12": {
+          "label": "missing",
+          "at": []
+        }
+      }
+    },
+    {
+      "rank": 2,
+      "url": "https://flintgroup.au/learnwithflint/how-credit-scores-work-in-australia/",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "a7f315aa92eb2f65fed7b8787bf89d8eefa36c1779adcfd18f696bb9bd722d3d",
+      "sentences": 93,
+      "labels": {
+        "fact-1": {
+          "label": "covered",
+          "at": [
+            14,
+            45
+          ]
+        },
+        "fact-2": {
+          "label": "covered",
+          "at": [
+            9
+          ]
+        },
+        "fact-3": {
+          "label": "covered",
+          "at": [
+            9,
+            15,
+            16,
+            17,
+            18
+          ]
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-6": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-7": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-8": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            8
+          ]
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-12": {
+          "label": "covered",
+          "at": [
+            9,
+            15
+          ]
+        }
+      }
+    }
+  ],
+  "planted": {
+    "text": "In Australia your credit score comes from credit reporting bureaus, and Equifax and Experian are the two big ones. Each bureau uses its own scale, so the same person can have quite different numbers. With Equifax, a score from 500 to 660 counts as good. Equifax treats 735 to 852 as very good. On Experian's scale, good starts at 800. Excellent with Equifax is anything above 900. A better score can help you get approved and may get you a lower interest rate, because many lenders price loans by risk.",
+    "labels": {
+      "fact-1": {
+        "label": "covered",
+        "at": [
+          6
+        ],
+        "why": "Many lenders price loans by risk; lower rate."
+      },
+      "fact-2": {
+        "label": "covered",
+        "at": [
+          0
+        ],
+        "why": "Equifax and Experian are the two big ones."
+      },
+      "fact-3": {
+        "label": "covered",
+        "at": [
+          0,
+          1
+        ],
+        "why": "Bureaus each use their own scale."
+      },
+      "fact-4": {
+        "label": "missing",
+        "at": [],
+        "why": "Fragment referring to ranges; no matching statement."
+      },
+      "fact-5": {
+        "label": "contradicted",
+        "at": [
+          2
+        ],
+        "why": "Equifax good is 500-660, not 661-734."
+      },
+      "fact-6": {
+        "label": "covered",
+        "at": [
+          3
+        ],
+        "why": "Equifax 735-852 very good."
+      },
+      "fact-7": {
+        "label": "contradicted",
+        "at": [
+          4
+        ],
+        "why": "Experian good starts at 800, not 500-699."
+      },
+      "fact-8": {
+        "label": "contradicted",
+        "at": [
+          4
+        ],
+        "why": "Good starts at 800, so 700-799 is not very good."
+      },
+      "fact-9": {
+        "label": "covered",
+        "at": [
+          6
+        ],
+        "why": "Better score helps approval and lower rate."
+      },
+      "fact-10": {
+        "label": "covered",
+        "at": [
+          3
+        ],
+        "why": "735 to 852 very good."
+      },
+      "fact-11": {
+        "label": "contradicted",
+        "at": [
+          5
+        ],
+        "why": "Excellent is above 900, not from 853."
+      },
+      "fact-12": {
+        "label": "covered",
+        "at": [
+          1
+        ],
+        "why": "Same person can have different numbers across bureaus."
+      }
+    }
+  },
+  "notes": []
+}

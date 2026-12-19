@@ -43,9 +43,11 @@ export async function loadModels() {
   return { embed, nli };
 }
 
+// A line break also ends a sentence: real pages put headings and list items on
+// their own lines with no full stop. The hand-written drafts have none.
 export function splitSentences(text) {
   return text
-    .split(/(?<=[.!?])\s+/)
+    .split(/(?<=[.!?])\s+|\s*\n\s*/)
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -56,6 +58,12 @@ export function passagesOf(text) {
   const passages = [...sentences];
   for (let i = 0; i + 1 < sentences.length; i++) passages.push(`${sentences[i]} ${sentences[i + 1]}`);
   return passages;
+}
+
+// passagesOf lists the n sentences first, then the n - 1 adjacent pairs.
+export function sentencesOf(pi, count) {
+  const n = (count + 1) / 2;
+  return pi < n ? [pi] : [pi - n, pi - n + 1];
 }
 
 async function embedAll(embed, texts, batchSize = 32) {
@@ -80,10 +88,22 @@ export function decide(scores) {
   return "missing";
 }
 
+/**
+ * The same rule, except a contradiction only counts when its passage is at least
+ * `floor` similar to the fact (bge cosine, query prefix on the fact). Without a
+ * floor this is `decide` over the fact's passages.
+ */
+export function decideWithFloor(pairs, floor = -Infinity, entailThreshold = THRESHOLD) {
+  if (Math.max(...pairs.map((p) => p.entailment)) >= entailThreshold) return "covered";
+  if (pairs.some((p) => p.contradiction >= THRESHOLD && p.sim >= floor)) return "contradicted";
+  return "missing";
+}
+
 /** Match every fact against the draft. Returns per-fact results and a timing split. */
 export async function matchDraft({ embed, nli }, draft, facts) {
   const t0 = performance.now();
   const passages = passagesOf(draft);
+  if (!passages.length) throw new Error("the draft has no sentences to match");
   const [passageVecs, factVecs] = await Promise.all([
     embedAll(embed, passages),
     embedAll(embed, facts.map((f) => QUERY_PREFIX + f)),
@@ -96,7 +116,7 @@ export async function matchDraft({ embed, nli }, draft, facts) {
       .map((pv, pi) => ({ pi, sim: dot(fv, pv) }))
       .sort((a, b) => b.sim - a.sim)
       .slice(0, TOP_K);
-    for (const { pi, sim } of ranked) pairs.push({ fi, passage: passages[pi], sim });
+    for (const { pi, sim } of ranked) pairs.push({ fi, passage: passages[pi], at: sentencesOf(pi, passages.length), sim });
   });
 
   const scored = [];
@@ -120,7 +140,10 @@ export async function matchDraft({ embed, nli }, draft, facts) {
     // Show the passage that drove the call: the most contradicting one for a contradiction.
     const key = label === "contradicted" ? "contradiction" : "entailment";
     const top = mine.reduce((a, b) => (b[key] > a[key] ? b : a));
-    return { fact, label, ...best, passage: top.passage };
+    return {
+      fact, label, ...best, passage: top.passage,
+      pairs: mine.map(({ passage, at, sim, entailment, contradiction }) => ({ passage, at, sim, entailment, contradiction })),
+    };
   });
   return { results, ms: { embed: t1 - t0, nli: t2 - t1, total: t2 - t0 }, passages: passages.length, pairs: pairs.length };
 }

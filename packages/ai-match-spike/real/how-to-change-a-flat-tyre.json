@@ -1,0 +1,411 @@
+{
+  "keyword": "how to change a flat tyre",
+  "country": "AU",
+  "language": "en",
+  "sampled": "2026-12-20",
+  "facts": [
+    {
+      "id": "fact-1",
+      "text": "Hand-Tighten Lug Nuts: Screw them on by hand to secure the tyre.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3",
+        "claude-2",
+        "claude-3"
+      ]
+    },
+    {
+      "id": "fact-2",
+      "text": "Tighten the nuts in a diagonal/star pattern, lower the car fully, and tighten them again firmly.",
+      "samples": [
+        "ai_overview",
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3",
+        "claude-1",
+        "claude-2",
+        "claude-3"
+      ]
+    },
+    {
+      "id": "fact-3",
+      "text": "Turn on hazard lights: This alerts other drivers.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-4",
+      "text": "Lug Wrench: To remove the lug nuts.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-5",
+      "text": "Check your owner’s manual for the correct jacking point.",
+      "samples": [
+        "ai_overview",
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "perplexity-1",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-6",
+      "text": "Chock the diagonally opposite wheel if possible.",
+      "samples": [
+        "ai_overview",
+        "ai_mode",
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-7",
+      "text": "Spare Tyre: Ensure it's properly inflated.",
+      "samples": [
+        "ai_mode",
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-2"
+      ]
+    },
+    {
+      "id": "fact-8",
+      "text": "Owner’s Manual: For specific instructions related to your vehicle.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "perplexity-2",
+        "gemini-2"
+      ]
+    },
+    {
+      "id": "fact-9",
+      "text": "Remove the jack completely.",
+      "samples": [
+        "chat_gpt-3",
+        "gemini-1",
+        "gemini-3",
+        "claude-2",
+        "claude-3"
+      ]
+    },
+    {
+      "id": "fact-10",
+      "text": "Jack: For lifting the vehicle.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-2"
+      ]
+    },
+    {
+      "id": "fact-11",
+      "text": "Align and Place: Position the spare tyre onto the wheel bolts.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-1"
+      ]
+    },
+    {
+      "id": "fact-12",
+      "text": "Lower the car: Lower it until the tyre touches the ground, then remove the jack.",
+      "samples": [
+        "chat_gpt-1",
+        "perplexity-1",
+        "perplexity-3",
+        "gemini-1"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "rank": 1,
+      "url": "https://www.gotodobbs.com/blog/how-to-change-a-flat-tire-in-10-simple-steps/",
+      "fetched": "2026-12-19",
+      "via": "firecrawl",
+      "sha256": "0bb69b9963672c5b14f0d40e8690f4d6798adf8bf62824021fc241b98909e470",
+      "sentences": 46,
+      "labels": {
+        "fact-1": {
+          "label": "covered",
+          "at": [
+            32
+          ]
+        },
+        "fact-2": {
+          "label": "covered",
+          "at": [
+            39,
+            42,
+            43
+          ]
+        },
+        "fact-3": {
+          "label": "covered",
+          "at": [
+            8
+          ]
+        },
+        "fact-4": {
+          "label": "covered",
+          "at": [
+            10,
+            15
+          ]
+        },
+        "fact-5": {
+          "label": "covered",
+          "at": [
+            20
+          ]
+        },
+        "fact-6": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-7": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-8": {
+          "label": "covered",
+          "at": [
+            20
+          ]
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            42
+          ]
+        },
+        "fact-10": {
+          "label": "covered",
+          "at": [
+            19,
+            21
+          ]
+        },
+        "fact-11": {
+          "label": "covered",
+          "at": [
+            28
+          ]
+        },
+        "fact-12": {
+          "label": "covered",
+          "at": [
+            35,
+            42
+          ]
+        }
+      }
+    },
+    {
+      "rank": 5,
+      "url": "https://www.owi.com/retail/brands/peak-auto/peak-news/how-to-change-flat-tire",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "9e4ccef986d91934563e1b79499fef58de8b4e58f2766e29d413a96b53c99981",
+      "sentences": 103,
+      "labels": {
+        "fact-1": {
+          "label": "covered",
+          "at": [
+            65
+          ]
+        },
+        "fact-2": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-3": {
+          "label": "covered",
+          "at": [
+            29,
+            30
+          ]
+        },
+        "fact-4": {
+          "label": "covered",
+          "at": [
+            15,
+            44,
+            45
+          ]
+        },
+        "fact-5": {
+          "label": "covered",
+          "at": [
+            51,
+            52
+          ]
+        },
+        "fact-6": {
+          "label": "covered",
+          "at": [
+            34,
+            35
+          ]
+        },
+        "fact-7": {
+          "label": "covered",
+          "at": [
+            14,
+            77,
+            80
+          ]
+        },
+        "fact-8": {
+          "label": "covered",
+          "at": [
+            16,
+            24,
+            25
+          ]
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            71
+          ]
+        },
+        "fact-10": {
+          "label": "covered",
+          "at": [
+            15,
+            58
+          ]
+        },
+        "fact-11": {
+          "label": "covered",
+          "at": [
+            63
+          ]
+        },
+        "fact-12": {
+          "label": "covered",
+          "at": [
+            67,
+            70,
+            71
+          ]
+        }
+      }
+    }
+  ],
+  "planted": {
+    "text": "Pull over somewhere flat and well away from traffic, and switch on your hazard lights so other drivers can see you. You will need the jack and wheel brace from the boot, and the spare, which should be pumped up to the right pressure. Any point under the sill will take the jack, so there is no need to look for a marked spot. Loosen the wheel nuts, raise the car, take the nuts off and lift the flat tyre away. Fit the spare over the studs and do the nuts up by hand. Tighten each nut fully in turn, working clockwise around the wheel, while the car is still up on the jack. Then lower the car and leave the jack in place under the sill until you reach a tyre shop. Wedges behind the wheels are not needed on a flat road.",
+    "labels": {
+      "fact-1": {
+        "label": "covered",
+        "at": [
+          4
+        ],
+        "why": "Do the nuts up by hand."
+      },
+      "fact-2": {
+        "label": "contradicted",
+        "at": [
+          5
+        ],
+        "why": "Tightens fully clockwise in turn while still jacked up, not star pattern after lowering."
+      },
+      "fact-3": {
+        "label": "covered",
+        "at": [
+          0
+        ],
+        "why": "Switch on hazard lights so drivers see you."
+      },
+      "fact-4": {
+        "label": "covered",
+        "at": [
+          1,
+          3
+        ],
+        "why": "Wheel brace used to loosen and remove nuts."
+      },
+      "fact-5": {
+        "label": "contradicted",
+        "at": [
+          2
+        ],
+        "why": "Says any point works, no need to find marked spot."
+      },
+      "fact-6": {
+        "label": "contradicted",
+        "at": [
+          7
+        ],
+        "why": "Says wedges are not needed on a flat road."
+      },
+      "fact-7": {
+        "label": "covered",
+        "at": [
+          1
+        ],
+        "why": "Spare pumped up to the right pressure."
+      },
+      "fact-8": {
+        "label": "missing",
+        "at": [],
+        "why": "Owner's manual not mentioned."
+      },
+      "fact-9": {
+        "label": "contradicted",
+        "at": [
+          6
+        ],
+        "why": "Says leave the jack in place until the tyre shop."
+      },
+      "fact-10": {
+        "label": "covered",
+        "at": [
+          1,
+          3
+        ],
+        "why": "Jack used to raise the car."
+      },
+      "fact-11": {
+        "label": "covered",
+        "at": [
+          4
+        ],
+        "why": "Fit the spare over the studs."
+      },
+      "fact-12": {
+        "label": "contradicted",
+        "at": [
+          6
+        ],
+        "why": "Lowers car but keeps the jack in place instead of removing it."
+      }
+    }
+  },
+  "notes": []
+}

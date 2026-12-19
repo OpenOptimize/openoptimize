@@ -1,0 +1,365 @@
+{
+  "keyword": "how often to water indoor plants",
+  "country": "AU",
+  "language": "en",
+  "sampled": "2026-12-20",
+  "facts": [
+    {
+      "id": "fact-1",
+      "text": "If it feels dry at this depth, it's time to water.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-2",
+      "text": "Small pots dry out much faster than large pots.",
+      "samples": [
+        "ai_overview",
+        "ai_mode",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-3",
+      "text": "Succulents and Cacti: Store water in their leaves and stems.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-4",
+      "text": "Terracotta pots are porous and allow soil to dry out faster.",
+      "samples": [
+        "ai_overview",
+        "ai_mode",
+        "gemini-2"
+      ]
+    },
+    {
+      "id": "fact-5",
+      "text": "Watering indoor plants requires careful attention, as both overwatering and underwatering can harm them.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-6",
+      "text": "The key is to water when the plant needs it, rather than adhering to a strict schedule.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-7",
+      "text": "Check Soil Moisture: Insert your finger about 2.5 cm (1 inch) into the soil.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-8",
+      "text": "Adjust for Seasons: During winter, many plants' growth slows, so they require less water.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "gemini-1"
+      ]
+    },
+    {
+      "id": "fact-9",
+      "text": "Winter: water less frequently because growth and evaporation usually slow.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-10",
+      "text": "Water and Humidity | Indoor Plants And Balcony Gardens | Gardening Australia.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-11",
+      "text": "Most leafy plants: roughly once a week in warmer months.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-12",
+      "text": "When watering, soak the soil thoroughly until water drains from the pot, then empty the saucer.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "rank": 1,
+      "url": "https://blessyoursoil.com/blogs/get-blessed/how-often-to-water-plants",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "c73c25024497a5bc194b3b3c814388ceb852a699ba20ec5a1ffbc7de10ad6957",
+      "sentences": 52,
+      "labels": {
+        "fact-1": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-2": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-3": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "covered",
+          "at": [
+            7,
+            23
+          ]
+        },
+        "fact-6": {
+          "label": "covered",
+          "at": [
+            2,
+            3,
+            49
+          ]
+        },
+        "fact-7": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-8": {
+          "label": "covered",
+          "at": [
+            18,
+            19
+          ]
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            18,
+            19
+          ]
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-12": {
+          "label": "missing",
+          "at": []
+        }
+      }
+    },
+    {
+      "rank": 2,
+      "url": "https://noboa.ca/blogs/all-about-plants/how-often-should-i-water-my-plants",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "71a6714a4bf9d3a3c21164724a76597beb77bf53609732bcaaab1c98eeac3043",
+      "sentences": 87,
+      "labels": {
+        "fact-1": {
+          "label": "covered",
+          "at": [
+            27,
+            28
+          ]
+        },
+        "fact-2": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-3": {
+          "label": "covered",
+          "at": [
+            53
+          ]
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "covered",
+          "at": [
+            2
+          ]
+        },
+        "fact-6": {
+          "label": "covered",
+          "at": [
+            9,
+            10,
+            84
+          ]
+        },
+        "fact-7": {
+          "label": "covered",
+          "at": [
+            27
+          ]
+        },
+        "fact-8": {
+          "label": "covered",
+          "at": [
+            45,
+            47
+          ]
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            24,
+            45,
+            47
+          ]
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "covered",
+          "at": [
+            11,
+            39
+          ]
+        },
+        "fact-12": {
+          "label": "covered",
+          "at": [
+            10,
+            69
+          ]
+        }
+      }
+    }
+  ],
+  "planted": {
+    "text": "There is no single answer, which is why it pays to check the soil rather than follow a calendar. Push a finger about 2.5 cm into the potting mix, and if it is dry at that depth, give the plant a drink. Plants in small pots need water less often than those in big pots, because a small volume of mix holds moisture for longer. Glazed and plastic pots hold water longest, while terracotta lets the mix dry out faster. Most leafy plants want water about every three days in summer. In winter, give them more water than in summer, as heaters dry the air. When you water, add a small splash and stop well before any water reaches the saucer.",
+    "labels": {
+      "fact-1": {
+        "label": "covered",
+        "at": [
+          1
+        ],
+        "why": "If dry at that depth, water."
+      },
+      "fact-2": {
+        "label": "contradicted",
+        "at": [
+          2
+        ],
+        "why": "Says small pots need water less often and hold moisture longer."
+      },
+      "fact-3": {
+        "label": "missing",
+        "at": [],
+        "why": "No succulents."
+      },
+      "fact-4": {
+        "label": "covered",
+        "at": [
+          3
+        ],
+        "why": "Terracotta lets the mix dry out faster."
+      },
+      "fact-5": {
+        "label": "missing",
+        "at": [],
+        "why": "No over/underwatering harm."
+      },
+      "fact-6": {
+        "label": "covered",
+        "at": [
+          0
+        ],
+        "why": "Check the soil rather than follow a calendar."
+      },
+      "fact-7": {
+        "label": "covered",
+        "at": [
+          1
+        ],
+        "why": "Push a finger about 2.5 cm into the mix."
+      },
+      "fact-8": {
+        "label": "contradicted",
+        "at": [
+          5
+        ],
+        "why": "Says give more water in winter."
+      },
+      "fact-9": {
+        "label": "contradicted",
+        "at": [
+          5
+        ],
+        "why": "Says more water in winter than summer."
+      },
+      "fact-10": {
+        "label": "missing",
+        "at": [],
+        "why": "Site title, no claim."
+      },
+      "fact-11": {
+        "label": "contradicted",
+        "at": [
+          4
+        ],
+        "why": "Says about every three days in summer."
+      },
+      "fact-12": {
+        "label": "contradicted",
+        "at": [
+          6
+        ],
+        "why": "Small splash, stop before water reaches the saucer."
+      }
+    }
+  },
+  "notes": [
+    "Page 1 fact-1 and fact-7 are labelled missing: the page checks moisture deeper in the pot instead of the top inch. Arguably a contradiction of fact-7; kept as missing (a different method)."
+  ]
+}

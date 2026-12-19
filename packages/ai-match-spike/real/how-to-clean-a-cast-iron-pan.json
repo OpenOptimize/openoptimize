@@ -1,0 +1,347 @@
+{
+  "keyword": "how to clean a cast iron pan",
+  "country": "AU",
+  "language": "en",
+  "sampled": "2026-12-20",
+  "facts": [
+    {
+      "id": "fact-1",
+      "text": "Store it in a dry place.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "perplexity-1",
+        "gemini-1"
+      ]
+    },
+    {
+      "id": "fact-2",
+      "text": "Rinse and dry immediately with a towel.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-3",
+      "text": "!How to Clean a Cast Iron Skillet to Maintain Seasoning...",
+      "samples": [
+        "ai_overview",
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-4",
+      "text": "You can place it on a low heat on the stove for a few minutes to ensure all moisture evaporates.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-3",
+        "gemini-1",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-5",
+      "text": "Dry completely with a towel, then heat it on the stovetop over low or medium-low heat until all moisture evaporates.",
+      "samples": [
+        "ai_overview",
+        "perplexity-1",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-6",
+      "text": "Use a stiff brush or non-abrasive scrubber to remove food particles.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-7",
+      "text": "Avoid using soap, as it can strip away the seasoning.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-8",
+      "text": "Dry Thoroughly: After washing, dry the pan completely to prevent rust.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-9",
+      "text": "Re-season with Oil: Once dry, apply a thin layer of vegetable oil or melted shortening to the pan's surface using a paper towel.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-10",
+      "text": "To prevent moisture buildup, you can place a paper towel inside the pan to absorb any residual moisture.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-11",
+      "text": "Regular maintenance will keep your cast iron pan in excellent condition for years to come.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-12",
+      "text": "Rinse with hot water and scrub with a stiff brush or non-abrasive sponge.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "rank": 2,
+      "url": "https://www.yahoo.com/lifestyle/theres-only-one-way-clean-133100812.html",
+      "fetched": "2026-12-19",
+      "via": "firecrawl",
+      "sha256": "80b3453d3893ce13afe761a3112080f4815cd21c02035243e5605fa05de30d3d",
+      "sentences": 66,
+      "labels": {
+        "fact-1": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-2": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-3": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-6": {
+          "label": "covered",
+          "at": [
+            30
+          ]
+        },
+        "fact-7": {
+          "label": "contradicted",
+          "at": [
+            4
+          ]
+        },
+        "fact-8": {
+          "label": "covered",
+          "at": [
+            34,
+            35
+          ]
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            23,
+            34,
+            37
+          ]
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-12": {
+          "label": "missing",
+          "at": []
+        }
+      }
+    },
+    {
+      "rank": 3,
+      "url": "https://www.craftylittlegnome.com/clean-season-cast-iron-skillet/",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "9192af855d4c5ff7966ac8da3281af206194e3cf2696c94fdd5228432aa59d02",
+      "sentences": 70,
+      "labels": {
+        "fact-1": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-2": {
+          "label": "covered",
+          "at": [
+            60
+          ]
+        },
+        "fact-3": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-6": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-7": {
+          "label": "contradicted",
+          "at": [
+            61,
+            62
+          ]
+        },
+        "fact-8": {
+          "label": "covered",
+          "at": [
+            60,
+            64
+          ]
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            62,
+            63
+          ]
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-12": {
+          "label": "missing",
+          "at": []
+        }
+      }
+    }
+  ],
+  "planted": {
+    "text": "Cleaning a cast iron pan takes a couple of minutes once you know the routine. Wash it while it is still warm. Rinse it under hot water and work off any stuck food with a stiff brush. A good squirt of dishwashing liquid won't do the seasoning any harm, so use as much as you like. There is no need to dry it straight away: leave it upside down on the rack to drip dry overnight. Once it is dry, rub a very thin coat of vegetable oil over the cooking surface with a paper towel. Keep the pan in a cupboard with the lid on tight, as the trapped moisture keeps the seasoning supple. Look after it this way and a cast iron pan will last for decades.",
+    "labels": {
+      "fact-1": {
+        "label": "contradicted",
+        "at": [
+          6
+        ],
+        "why": "Store with lid tight to trap moisture."
+      },
+      "fact-2": {
+        "label": "contradicted",
+        "at": [
+          4
+        ],
+        "why": "No need to dry straight away; drip dry overnight."
+      },
+      "fact-3": {
+        "label": "missing",
+        "at": [],
+        "why": "Page title, no claim."
+      },
+      "fact-4": {
+        "label": "missing",
+        "at": [],
+        "why": "No stovetop heating; a different drying method."
+      },
+      "fact-5": {
+        "label": "missing",
+        "at": [],
+        "why": "Drip drying instead of towel and heat; doesn't call that method wrong."
+      },
+      "fact-6": {
+        "label": "covered",
+        "at": [
+          2
+        ],
+        "why": "Work off stuck food with a stiff brush."
+      },
+      "fact-7": {
+        "label": "contradicted",
+        "at": [
+          3
+        ],
+        "why": "Dishwashing liquid won't harm seasoning; use plenty."
+      },
+      "fact-8": {
+        "label": "missing",
+        "at": [],
+        "why": "Lets it drip dry, but never says to dry completely to prevent rust."
+      },
+      "fact-9": {
+        "label": "covered",
+        "at": [
+          5
+        ],
+        "why": "Once dry, thin coat of vegetable oil with a paper towel."
+      },
+      "fact-10": {
+        "label": "contradicted",
+        "at": [
+          6
+        ],
+        "why": "Says to trap moisture in storage, not absorb it."
+      },
+      "fact-11": {
+        "label": "covered",
+        "at": [
+          7
+        ],
+        "why": "Looked after this way it lasts decades."
+      },
+      "fact-12": {
+        "label": "covered",
+        "at": [
+          2
+        ],
+        "why": "Rinse under hot water and use a stiff brush."
+      }
+    }
+  },
+  "notes": [
+    "Labeller said covered for page 1 fact-11; changed to missing: the page urges regular cleaning to avoid build-up but does not say maintenance keeps the pan in good condition for years.",
+    "Pages 1 and 2 both contradict fact-7 (avoid soap): page 1 calls the idea a myth, page 2 says a little dish soap is fine. Real-page contradictions."
+  ]
+}

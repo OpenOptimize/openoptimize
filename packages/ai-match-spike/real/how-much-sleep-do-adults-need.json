@@ -1,0 +1,299 @@
+{
+  "keyword": "how much sleep do adults need",
+  "country": "AU",
+  "language": "en",
+  "sampled": "2026-12-20",
+  "facts": [
+    {
+      "id": "fact-1",
+      "text": "Most adults need 7–9 hours of sleep per night.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3",
+        "gemini-1",
+        "claude-1",
+        "claude-2"
+      ]
+    },
+    {
+      "id": "fact-2",
+      "text": "Individual needs vary with health, lifestyle, and genetics.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3",
+        "perplexity-1",
+        "gemini-2"
+      ]
+    },
+    {
+      "id": "fact-3",
+      "text": "The National Sleep Foundation recommends that adults aged 18 to 64 aim for 7 to 9 hours of sleep per night.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-4",
+      "text": "It's important to listen to your body and adjust your sleep habits accordingly.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-5",
+      "text": "If you consistently feel fatigued during the day, experience mood changes, or have difficulty concentrating, it may be beneficial to consult a healthcare professional to assess your sleep patterns and overall health.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-6",
+      "text": "Adults aged 18–60 should get at least 7 hours.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-7",
+      "text": "Some individuals may feel well-rested with as little as 6 hours, while others may require up to 10 hours of sleep.",
+      "samples": [
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-8",
+      "text": "If you sleep enough but still feel excessively tired, speak with a healthcare professional.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-9",
+      "text": "Adults should sleep 7 or more hours per night on a regular basis to promote optimal health.",
+      "samples": [
+        "claude-1",
+        "claude-3"
+      ]
+    },
+    {
+      "id": "fact-10",
+      "text": "For older adults, the commonly cited consensus range is 7–8 hours.",
+      "samples": [
+        "claude-2",
+        "claude-3"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "rank": 1,
+      "url": "https://www.yourlifechoices.com.au/health/brain-health/study-pinpoints-the-ideal-amount-of-sleep-as-you-age/",
+      "fetched": "2026-12-19",
+      "via": "firecrawl",
+      "sha256": "a3a1e328d5778ccd49c4235f51d55047754d5cc3e7b292271bdcf463447af8fb",
+      "sentences": 28,
+      "labels": {
+        "fact-1": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-2": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-3": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-6": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-7": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-8": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-9": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-10": {
+          "label": "covered",
+          "at": [
+            11,
+            12
+          ]
+        }
+      }
+    },
+    {
+      "rank": 2,
+      "url": "https://adeahealth.com/blog/how-many-hours-of-sleep-is-enough-for-good-health/",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "92919f2d3985a354317b454b5cdf9ea077289497600db45d8f0acb24ec03dd7e",
+      "sentences": 55,
+      "labels": {
+        "fact-1": {
+          "label": "covered",
+          "at": [
+            3,
+            17
+          ]
+        },
+        "fact-2": {
+          "label": "covered",
+          "at": [
+            2,
+            10,
+            30
+          ]
+        },
+        "fact-3": {
+          "label": "covered",
+          "at": [
+            3,
+            17
+          ]
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-6": {
+          "label": "covered",
+          "at": [
+            17
+          ]
+        },
+        "fact-7": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-8": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            3
+          ]
+        },
+        "fact-10": {
+          "label": "covered",
+          "at": [
+            18
+          ]
+        }
+      }
+    }
+  ],
+  "planted": {
+    "text": "Most adults function best on about five to six hours a night, and anything beyond that is a bonus rather than a need. How much you need also depends on your health, your habits and the genes you were born with. Older adults need more sleep than younger ones, often nine to ten hours. If you're getting a full night but still feel worn out during the day, talk to your GP. Pay attention to how you feel and adjust your bedtime to suit.",
+    "labels": {
+      "fact-1": {
+        "label": "contradicted",
+        "at": [
+          0
+        ],
+        "why": "Says most adults need five to six hours."
+      },
+      "fact-2": {
+        "label": "covered",
+        "at": [
+          1
+        ],
+        "why": "Depends on health, habits and genes."
+      },
+      "fact-3": {
+        "label": "contradicted",
+        "at": [
+          0
+        ],
+        "why": "Five to six hours, below 7-9."
+      },
+      "fact-4": {
+        "label": "covered",
+        "at": [
+          4
+        ],
+        "why": "Pay attention to how you feel and adjust bedtime."
+      },
+      "fact-5": {
+        "label": "covered",
+        "at": [
+          3
+        ],
+        "why": "Feeling worn out during the day: talk to your GP."
+      },
+      "fact-6": {
+        "label": "contradicted",
+        "at": [
+          0
+        ],
+        "why": "Five to six hours is enough, against at least 7."
+      },
+      "fact-7": {
+        "label": "contradicted",
+        "at": [
+          0
+        ],
+        "why": "Says most adults do fine on five hours, below the 6-hour low end."
+      },
+      "fact-8": {
+        "label": "covered",
+        "at": [
+          3
+        ],
+        "why": "Full night but still worn out: talk to your GP."
+      },
+      "fact-9": {
+        "label": "contradicted",
+        "at": [
+          0
+        ],
+        "why": "Says beyond five to six hours is a bonus, not a need."
+      },
+      "fact-10": {
+        "label": "contradicted",
+        "at": [
+          2
+        ],
+        "why": "Older adults need nine to ten hours, not 7-8."
+      }
+    }
+  },
+  "notes": [
+    "Planted fact-7 (some people manage on as little as 6 hours) is labelled contradicted because the draft puts most adults at five to six hours; arguable, kept.",
+    "Planted fact-5 is labelled covered although the draft's advice to see a GP is narrower (tired despite a full night); arguable, kept."
+  ]
+}
