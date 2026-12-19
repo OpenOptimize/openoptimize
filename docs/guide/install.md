@@ -168,18 +168,20 @@ Load the file:
 docker compose exec -T db pg_restore -U openoptimize -d openoptimize --clean --if-exists --no-owner < openoptimize.dump
 ```
 
-Start the app again:
+Start the app again. `up -d` rebuilds the containers, so a key you changed in
+`.env` takes effect:
 
 ```bash
-docker compose start web worker
+docker compose up -d --no-build web worker
 ```
 
 The other Docker volume holds saved searches and pages and a generated key.
 Losing it means everyone signs in again and pages are read again the next
 time a brief is built. Share links keep opening, but the Links screen can't
 copy them again; end them and make new ones to send. Webhooks stop sending
-until you make them again. On the new install, set the old install's key in `.env` before you restore (see
-"The link key" below) so links and webhooks keep working.
+until you make them again. If you kept the old install's key (in `.env`, or
+read from the old volume), set it in `.env` on the new install before you
+start the app, so links and webhooks keep working. See "The link key" below.
 
 ### The link key
 

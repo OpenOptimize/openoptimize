@@ -53,8 +53,9 @@ def unseal_secrets(apps, schema_editor):
         if secret is None:
             raise RuntimeError(
                 f"Webhook {hook.id} holds a secret that cannot be read: it was sealed with a different link "
-                "key, or is not its own. Set OPENOPTIMIZE_LINK_KEY (or DJANGO_SECRET_KEY) to the key it "
-                "was made with."
+                "key, or is not its own. Set OPENOPTIMIZE_LINK_KEY (or DJANGO_SECRET_KEY, or the "
+                "generated /data/secret_key) to the key it was made with, or turn the webhook off "
+                "and undo this again."
             )
         hook.secret = secret
         changed.append(hook)
