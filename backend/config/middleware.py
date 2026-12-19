@@ -78,9 +78,7 @@ class SharedLinkCors:
 
         if request.method == "OPTIONS":
             if not addon_origin_allowed(origin):
-                response = HttpResponse(status=403)
-                patch_vary_headers(response, ("Origin",))
-                return response
+                return HttpResponse(status=403)
             response = HttpResponse(status=204)
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Access-Control-Allow-Methods"] = "GET, PUT, OPTIONS"
@@ -89,7 +87,6 @@ class SharedLinkCors:
             patch_vary_headers(
                 response,
                 (
-                    "Origin",
                     "Access-Control-Request-Method",
                     "Access-Control-Request-Headers",
                     "Access-Control-Request-Private-Network",
@@ -107,5 +104,4 @@ class SharedLinkCors:
             response.headers["Access-Control-Allow-Origin"] = origin
             # So the sidebar can read how long to wait after a 429.
             response.headers["Access-Control-Expose-Headers"] = "Retry-After"
-            patch_vary_headers(response, ("Origin",))
         return response

@@ -276,12 +276,15 @@ def test_a_shared_link_that_does_not_work_is_never_cached_either(owner, origin):
     assert "Origin" in vary_of(missing)
 
 
-def test_refused_and_missing_origin_preflights_vary_on_origin(owner):
+def test_every_preflight_is_uncached_and_varies_on_origin(owner):
     link = make_link(owner)
     refused = preflight(REFUSED_ORIGIN, link["token"])
-    assert refused.status_code == 403
-    assert refused.headers["Cache-Control"] == NO_STORE
-    assert "Origin" in vary_of(refused)
+    allowed = preflight(SIDEBAR, link["token"])
+    absent = Client().options(f"/api/shared/{link['token']}/draft")
+    assert refused.status_code == 403 and allowed.status_code == 204
+    for answer in (refused, allowed, absent):
+        assert answer.headers["Cache-Control"] == NO_STORE
+        assert "Origin" in vary_of(answer)
 
 
 def test_an_upload_response_is_never_cached(owner):
