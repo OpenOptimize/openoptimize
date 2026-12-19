@@ -5,3 +5,4 @@ export { score, credit, status, countTerms, shape, chars, guides, TITLE_GUIDE, D
 export { blocksFromDoc, sourcedBlocksFromDoc, type PMNode, type Run, type SourcedBlock } from './tiptap.ts'
 export { locate, type Piece, type TermUse } from './locate.ts'
 export { readiness, readinessFromDoc, isQuestion, tablesInDoc, listsInDoc, ANSWER_WORDS, MIN_SECTIONS, QUESTION_SHARE, type Readiness, type ReadinessCheck, type ReadinessCheckId } from './readiness.ts'
+export { reading, sentencesOf, LONG_SENTENCE } from './reading.ts'

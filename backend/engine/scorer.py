@@ -51,6 +51,12 @@ def shapes(docs: list[list[dict]]) -> list[dict[str, int]]:
     return call({"op": "shape", "docs": docs})
 
 
+def readings(docs: list[list[dict]]) -> list[dict[str, float]]:
+    """Sentences in each document's prose, as the scorer measures a draft's: how many, their
+    words, how many are long, the average words a sentence and the share that are long."""
+    return call({"op": "reading", "docs": docs})
+
+
 def chars(texts: list[str]) -> list[int]:
     """The length of each title or description, as the scorer counts the draft's."""
     return call({"op": "chars", "texts": texts})

@@ -123,6 +123,37 @@ def count_range(values: list[float]) -> tuple[int, int]:
     return low, max(low, round(top))
 
 
+def half_up(value: float) -> int:
+    """Round to a whole number with halves going up, as the browser rounds the draft's
+    figures. Python's own round() sends halves to the even number: 12.5 would be 12
+    on the page range and 13 for the same draft."""
+    # A hair over a half, so an exact half the arithmetic left a hair under
+    # (37.5 from a quartile can come out as 37.49999...) still goes up.
+    return math.floor(value + 0.5 + 1e-9)
+
+
+def reading_guide(measured: list[dict[str, float]]) -> dict | None:
+    """The middle half of the ranking pages for sentence length: average words a
+    sentence, and the share of long sentences as a whole percent.
+
+    A guide, never scored, so it uses the first to third quartile like the word
+    guide. Pages with no sentences are left out; with fewer than three left
+    there is no guide, as with the title and description lengths.
+    """
+    read = [m for m in measured if m["sentences"] > 0]
+    if len(read) < 3:
+        return None
+
+    def span(values: list[float]) -> dict[str, int]:
+        return {"min": half_up(quantile(values, 0.25)), "max": half_up(quantile(values, 0.75))}
+
+    return {
+        "average": span([m["average"] for m in read]),
+        # From the counts: 100 * 0.575 is not quite 57.5 in floating point.
+        "long": span([100 * m["long"] / m["sentences"] for m in read]),
+    }
+
+
 def _points(value: float) -> float | int:
     """A weight as a whole number when it is one, so a brief reads 1 rather than 1.0."""
     return int(value) if value == int(value) else value
@@ -768,6 +799,10 @@ def _build(
     # Only the main keyword's results set the lengths: with fewer than three,
     # the general guides (decision 0029), never another keyword's results.
     checks += _meta_checks([used[d] for d in main_pages])
+    # How long the pages' sentences run. Measured by the scorer, never scored.
+    # Only the main keyword's pages set it: with none of those, there is no guide.
+    measured = scorer.readings(docs)
+    guide = reading_guide([measured[d] for d in main_pages])
     brief = {
         "schema": SCHEMA_VERSION,
         "builder": BUILDER_VERSION,
@@ -786,6 +821,7 @@ def _build(
         "competitors": [],
         "questions": questions,
         **({"also": also} if also else {}),
+        **({"reading": guide} if guide else {}),
     }
     brief["competitors"] = [
         {
@@ -824,9 +860,15 @@ def _build(
     # `uses` lists follow the order of the pages that were read.
     progress("Scoring the ranking pages")
     read = [(c, s) for c, s in zip(brief["competitors"], sources, strict=True) if c["excluded"] is None]
-    for (comp, src), page, w, shape in zip(read, pages, words, shapes, strict=True):
+    for (comp, src), page, w, shape, m in zip(read, pages, words, shapes, measured, strict=True):
         comp["words"] = w
         comp["paragraphs"], comp["images"] = shape["paragraphs"], shape["images"]
+        # Evidence for the readability guide. Nothing reads these to score.
+        comp["reading"] = {
+            "sentences": m["sentences"],
+            "average": half_up(10 * m["average"]) / 10,
+            "long": half_up(100 * m["long"] / m["sentences"]) if m["sentences"] else 0,
+        }
         # Evidence for the outline view. Nothing reads these to score.
         comp["headings"] = page.outline
         # Scored with what the search showed for it, as a draft is with its fields.

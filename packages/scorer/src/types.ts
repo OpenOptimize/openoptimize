@@ -70,7 +70,19 @@ export type Competitor = {
   keyword?: string
   /** The page's readable text is under a tenth of what it shows, so its counts may miss much of it. Evidence only. */
   thin?: boolean
+  /** How long the page's sentences run: average words, and the share over the long-sentence mark as a whole percent. Evidence only. Absent on older briefs and on pages that were not read. */
+  reading?: { sentences: number; average: number; long: number }
 }
+
+/** A from-to range the ranking pages fall in. */
+export type Span = { min: number; max: number }
+
+/**
+ * How long the ranking pages' sentences run: the middle half of the pages for
+ * average words a sentence, and for the share of long sentences as a whole
+ * percent. A guide only, never scored.
+ */
+export type ReadingGuide = { average: Span; long: Span }
 
 export type Weights = { coverage: number; usage: number; structure: number }
 
@@ -93,6 +105,8 @@ export type Brief = {
   also?: string[]
   /** Terms the person left out, each with its place in the full list. Never scored. */
   off?: (Term & { at: number })[]
+  /** Guide only. Carries no weight. Absent on briefs built before builder 0.9.0, and when too few pages had sentences to read. */
+  reading?: ReadingGuide
 }
 
 /**
@@ -110,6 +124,13 @@ export type Guide = { min: number; max: number; general?: boolean }
 /** An image is a block with no text: it is counted, never read. */
 export type BlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'other' | 'image'
 export type Block = { type: BlockType; text: string }
+
+/**
+ * Sentences in a document's paragraphs: how many, their
+ * words, how many are long, the average words a sentence and the share that
+ * are long (0 to 1). Both are 0 when there are no sentences.
+ */
+export type Reading = { sentences: number; words: number; long: number; average: number; longShare: number }
 
 /** The block counts the structure checks look at. */
 export type Shape = { subheadings: number; paragraphs: number; images: number }
@@ -146,4 +167,6 @@ export type Result = {
   subheadings: number
   paragraphs: number
   images: number
+  /** How the draft's sentences run. A guide only: it never moves the score. */
+  reading: Reading
 }

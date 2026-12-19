@@ -40,7 +40,7 @@ The method is written down in the
 
 The package also ships a small CLI for servers (`openoptimize-scorer`): JSON on
 stdin, JSON on stdout. Operations include `score`, `readiness`, `count`, `shape`,
-`chars`, `keys` and `version`.
+`reading`, `chars`, `keys` and `version`.
 
 ## Development in this repository
 

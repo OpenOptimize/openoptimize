@@ -30,7 +30,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.8.0`.
+`backend/engine`, in Python. Builder version `0.9.0`.
 
 ### 1. Find the pages
 
@@ -440,9 +440,23 @@ too, with their citations and whether the engine says it searched the web.
 **None of it is scored yet.** See
 [decision 0043](../decisions/0043-ai-answer-facts.md).
 
+### 10. Measure the pages' sentences
+
+From builder `0.9.0`, the scorer measures each read page's sentences the same
+way it measures the draft's (see "Readability guide" below). Each page keeps
+its figures in the brief as evidence: how many sentences, the average words a
+sentence, and the share over 25 words as a whole percent.
+
+The brief's `reading` guide is the first to the third quartile of the main
+keyword's pages, for the average and for the long share, as for the word
+guide, with halves rounded up. Pages with no sentences are left out, and
+with fewer than three left the brief has no guide; "also cover" pages never
+stand in. **It carries no weight.** See
+[decision 0045](../decisions/0045-readability-guide.md).
+
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.5.0`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.6.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -564,6 +578,28 @@ get the same result. Why each check and threshold, and why there is no number:
 [decision 0039](../decisions/0039-ai-search-readiness.md). How well a draft
 covers what AI answers actually say is a separate, later feature (#203 to #207).
 
+## Readability guide
+
+A third result from the same package, `reading()`, returned with every score
+as `reading` and never part of it. It reads paragraphs only: headings, list
+items, table cells and code are often not sentences, and a quote is read
+differently in the editor and on a ranking page.
+
+- A sentence ends at a line break, or at `.`, `!`, `?` or `…` (closing quotes
+  and brackets kept with it) followed by a space and a word that does not
+  start in lower case, past any quote, bracket or dash. So `3.5`, `example.com` and
+  `e.g. the` stay in one sentence. A spaced ellipsis (`. . .`) is one mark.
+  A full-width stop (`。！？`) ends one whatever follows it.
+- Words are counted as the word count counts them, leaving out sentence
+  marks and double quotes. A piece with no words is not a sentence.
+- A long sentence has more than 25 words (`LONG_SENTENCE`).
+
+The panel says the draft's average and long share beside the pages' range, in
+plain words: "Your sentences average 24 words; ranking pages 14 to 19". A
+brief built before builder `0.9.0` shows the draft's figures with no range.
+Scorer `0.6.0` scores every draft exactly as `0.5.0` did; a test pins it. Why
+these rules: [decision 0045](../decisions/0045-readability-guide.md).
+
 ## Where OpenOptimize follows the field, and where it differs
 
 | | The field | OpenOptimize |
@@ -573,6 +609,7 @@ covers what AI answers actually say is a separate, later feature (#203 to #207).
 | Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalised: robust to one outlier |
 | Score family | Either range-matching or capped coverage | Mostly capped coverage (65), some range-matching (10) |
 | Word count | Often scored | Shown, never scored |
+| Readability | Often scored, by a reading-grade formula | Sentence length beside the pages' range, never scored |
 | Headings, paragraphs, images | Benchmarks, a minor score input | Each a pass or fail range inside the structure part, about a point apiece |
 | Title and meta description | Often checked with the headings; where a weight is disclosed, placement is about 15% | The keyword and the length of each, 15 points |
 | Formula | Secret, with two exceptions | Published here and in the explorer |
@@ -622,7 +659,8 @@ research or the first real briefs disagreed with it, the method changed:
   different brief.
 - `scorer`: how a draft is scored. Changes when the same brief and draft could
   produce a different score, or when the package returns a new result (0.5.0
-  added AI search advice and left the score as it was).
+  added AI search advice and 0.6.0 the readability guide, each leaving the
+  score as it was).
 
 Every brief records its builder version and every saved score its scorer
 version, so an old score can always be explained by the code that made it.
