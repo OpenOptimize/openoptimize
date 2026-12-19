@@ -24,7 +24,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   their link, which stops when the link is ended and never contains the link
   itself. Copying with the keyboard now does the same as **Copy draft**. A
   draft never keeps an image key or a link, however the image was added or
-  its address was written. A share link lists only the images the draft and
+  its address was written, nor in a link or written text. A duplicated
+  brief gets its own copy of each image in its writer's brief. A share link lists only the images the draft and
   writer's brief show. Image keys are kept out of the logs, including the
   development server's, and database queries are never logged. Images are no
   longer kept by shared caches: they're sent as `private, max-age=300`. Deleting a brief now warns that

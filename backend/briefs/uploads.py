@@ -8,8 +8,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import posixpath
 import re
+import socket
+import unicodedata
 from collections.abc import Callable
 from urllib.parse import SplitResult, unquote, urlsplit
 from uuid import UUID
@@ -70,8 +73,9 @@ _ID = r"(?:urn:uuid:)?\{?[0-9a-f](?:-*[0-9a-f]){31}\}?"
 _CARRIED = re.compile(
     rf"^/api/(?:uploads/({_ID})(?:/.*)?|shared/[^/]+/uploads/({_ID}))$", re.IGNORECASE | re.DOTALL
 )
-# A browser drops these from an address before it follows it.
-_IGNORED = re.compile(r"[\t\n\r]")
+# A browser drops these from an address before it follows it: tabs and line breaks anywhere,
+# and control characters and spaces at either end.
+_IGNORED = re.compile(r"[\t\n\r]|^[\x00-\x20]+|[\x00-\x20]+$")
 
 
 def _id_of(text: str) -> UUID:
@@ -90,20 +94,47 @@ def _decoded(text: str) -> str:
 
 def _as_followed(src: str) -> str:
     """An address as a browser reads it: tabs and line breaks dropped, backslashes as slashes."""
-    return _IGNORED.sub("", src).strip().replace("\\", "/")
+    return _IGNORED.sub("", src.strip()).replace("\\", "/")
+
+
+def _host_name(name: str) -> str:
+    """A host name as a browser resolves it: percent-encoding undone, full-width and other
+    look-alike letters folded, Unicode as its ASCII form, an IPv4 address in short or hex
+    form written out (127.1 is 127.0.0.1), and an IPv6 address in one spelling."""
+    name = unicodedata.normalize("NFKC", unquote(name)).strip("[]").rstrip(".").lower()
+    if not name:
+        return ""
+    try:
+        return ipaddress.ip_address(name).compressed
+    except ValueError:
+        pass
+    if re.fullmatch(r"[0-9a-fx.]+", name) and name[0].isdigit():
+        try:
+            return socket.inet_ntoa(socket.inet_aton(name))
+        except OSError:
+            pass
+    try:
+        return name.encode("idna").decode()
+    except UnicodeError:
+        return name
+
+
+def _allowed(pattern: str) -> str:
+    return "." + _host_name(pattern[1:]) if pattern.startswith(".") else _host_name(pattern)
 
 
 def _this_install(parts: SplitResult, host: str) -> bool:
     """Whether an address, by its scheme and host, is one this install serves. The port is not
-    compared: an address on this install's host name is treated as this install's either way."""
+    compared: an address on this install's host name is treated as this install's either way.
+    Host names are compared as a browser resolves them, so no spelling of one gets past."""
     if parts.scheme.lower() not in ("", "http", "https"):
         return False
     if not parts.netloc:
         return True
-    hostname = (parts.hostname or "").rstrip(".")
+    hostname = _host_name(parts.hostname or "")
     domain, _ = split_domain_port(host)
     allowed = [domain, *(h for h in settings.ALLOWED_HOSTS if h != "*")]
-    return bool(hostname) and validate_host(hostname, [h for h in allowed if h])
+    return bool(hostname) and validate_host(hostname, [_allowed(h) for h in allowed if h])
 
 
 def upload_of(src: object, host: str) -> UUID | None:
@@ -179,15 +210,64 @@ def _kept(doc: object, host: str, credentials: _Credentials | None) -> object:
         return doc
     attrs = doc.get("attrs")
     if doc.get("type") == "image" and isinstance(attrs, dict):
-        src = attrs.get("src")
-        upload_id = upload_of(src, host)
-        if upload_id is None and credentials is not None and isinstance(src, str):
-            carries, upload_id = credentials.carried_by(src)
-            if carries and upload_id is None:
-                return _GONE
-        if upload_id is not None:
-            doc = {**doc, "attrs": {**attrs, "src": address(upload_id)}}
+        src = _clean(attrs.get("src"), host, credentials)
+        if src is _GONE:
+            return _GONE
+        if src is not None:
+            doc = {**doc, "attrs": {**attrs, "src": src}}
+    if doc.get("type") == "text":
+        doc = _kept_text(doc, host, credentials)
     return {key: _kept(value, host, credentials) if key == "content" else value for key, value in doc.items()}
+
+
+def _clean(src: object, host: str, credentials: _Credentials | None) -> object:
+    """The address an image address, or a link to an image, is kept at: None to keep it as it
+    is, or `_GONE` when it carries one of the brief's secrets and names none of its images."""
+    upload_id = upload_of(src, host)
+    if upload_id is None and credentials is not None and isinstance(src, str):
+        carries, upload_id = credentials.carried_by(src)
+        if carries and upload_id is None:
+            return _GONE
+    return address(upload_id) if upload_id is not None else None
+
+
+# Anything in written text that could be an address: up to a space, a quote or a bracket.
+_WORD = re.compile(r"[^\s<>()\[\]\"'`]+")
+
+
+def _kept_text(node: dict, host: str, credentials: _Credentials | None) -> dict:
+    """Text, and the links on it, with no key or link token in any address to an image.
+
+    A link to an image, or an export pasted in as text, would otherwise hand on the key
+    as surely as the image itself.
+    """
+    marks = node.get("marks")
+    if isinstance(marks, list):
+        kept_marks = []
+        for mark in marks:
+            attrs = mark.get("attrs") if isinstance(mark, dict) else None
+            if isinstance(mark, dict) and mark.get("type") == "link" and isinstance(attrs, dict):
+                href = _clean(attrs.get("href"), host, credentials)
+                if href is _GONE:
+                    continue
+                if href is not None:
+                    mark = {**mark, "attrs": {**attrs, "href": href}}
+            kept_marks.append(mark)
+        node = {**node, "marks": kept_marks}
+    text = node.get("text")
+    if isinstance(text, str) and "/" in text:
+
+        def plain(found: re.Match[str]) -> str:
+            word = found.group(0)
+            if "/" not in word:
+                return word
+            kept = _clean(word, host, credentials)
+            if kept is _GONE:
+                return "[image address removed]"
+            return kept if isinstance(kept, str) and kept != word else word
+
+        node = {**node, "text": _WORD.sub(plain, text)}
+    return node
 
 
 # An image taken out of a draft by `_kept`.
@@ -213,6 +293,43 @@ def used_in(host: str, *docs: object) -> set[UUID]:
     for doc in docs:
         walk(doc)
     return found
+
+
+def copied_into(copy: Brief, source: Brief, doc: object, host: str, user=None) -> object:
+    """A copy of `doc` for a duplicated brief, with each of the source brief's images it shows
+    copied into the new brief, under a new id and key, and its address changed to match.
+
+    Images belong to one brief: left pointing at the source, they would not load through the
+    copy's share links and would stop when the source was deleted.
+    """
+    doc = kept_doc(doc, host, source)
+    shown = used_in(host, doc)
+    moved: dict[UUID, UUID] = {}
+    for image in Upload.objects.in_workspace(source.workspace).filter(brief=source, id__in=shown):
+        made = Upload.objects.create(
+            workspace=copy.workspace,
+            brief=copy,
+            name=image.name,
+            kind=image.kind,
+            size=image.size,
+            data=image.data,
+            created_by=user if getattr(user, "is_authenticated", False) else None,
+        )
+        moved[image.id] = made.id
+
+    def walk(node: object) -> object:
+        if isinstance(node, list):
+            return [walk(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        attrs = node.get("attrs")
+        if node.get("type") == "image" and isinstance(attrs, dict):
+            upload_id = upload_of(attrs.get("src"), host)
+            if upload_id in moved:
+                node = {**node, "attrs": {**attrs, "src": address(moved[upload_id])}}
+        return {key: walk(value) if key == "content" else value for key, value in node.items()}
+
+    return walk(doc)
 
 
 def link_key(key: str, link_id: UUID) -> str:

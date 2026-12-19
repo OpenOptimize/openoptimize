@@ -1,6 +1,6 @@
 # 0041: Image links end with their brief or share link
 
-**Status:** accepted (2026-12-18), revised three times on 2026-12-19 after review. Replaces the "served to anyone who has its
+**Status:** accepted (2026-12-18), revised four times on 2026-12-19 after review. Replaces the "served to anyone who has its
 address" and "stores an upload by its path" parts of
 [decision 0023](0023-images-in-a-draft.md).
 
@@ -59,14 +59,26 @@ draft does not change and survives a change of domain.
   one brief pasted into another therefore carries no key or token that a later
   reader could use. Images from other sites are kept as they are.
 - **An address is read the way a browser follows it.** Tabs and line breaks
-  are dropped, backslashes are slashes, `.` and `..` are resolved, and
-  percent-encoding is undone. The host is compared by name alone, in any case,
-  with or without a trailing dot, a port or a user name, and a scheme-relative
-  `//host/...` counts. So no other spelling of an address from this install
+  are dropped, as are control characters and spaces at either end,
+  backslashes are slashes, `.` and `..` are resolved, and percent-encoding is
+  undone. The host is compared by name alone, in any case, with or without a
+  trailing dot, a port or a user name, and a scheme-relative `//host/...`
+  counts. It is resolved as a browser resolves it first: percent-encoding
+  undone, full-width and other look-alike letters folded, Unicode names in
+  their ASCII form, short and hex IPv4 forms such as `127.1` written out, and
+  IPv6 in one spelling. So no other spelling of an address from this install
   gets past the clean-up.
 - **An id is read in every form the API takes**: with hyphens anywhere or
   none, in braces, or as a `urn:uuid:`, by the redactor, the server's address
   handling and the editor alike.
+- **Links and written text are cleaned too.** A link whose address is an
+  image's, with a key or through a share link, becomes a link to the image's
+  own address, and one that carries one of the brief's share-link tokens,
+  image keys or link keys for anything else loses the link and keeps its text. An image address written
+  in the text itself, such as a Markdown export pasted in as text, becomes
+  the image's own address, or, carrying one of them for anything else, is
+  replaced with "[image address removed]". A key that is not in an address
+  is not looked for.
 - **The server also looks for the brief's own credentials.** An image address
   in any other form that still carries one of the brief's share-link tokens,
   image keys or link keys becomes the image's own address, or, if it names
@@ -84,7 +96,13 @@ draft does not change and survives a change of domain.
   through the link for anyone who already has its id, as undo needs (0023).
   A save through the link answers with the key address of each image the
   saved document shows, so an image put back after the page loaded exports
-  as one.
+  as one. Such an image is saved at once rather than after the usual pause,
+  and Copy draft and Download Word wait for that save, so an export made
+  straight away carries the key address too.
+- **A duplicated brief has its own images.** Duplicate copies each image the
+  writer's brief shows into the new brief, under a new id and key, and points
+  the copy's writer's brief at them. They load through the copy's share links
+  and outlive the brief they came from. (The copy's draft starts empty.)
 - **A page keeps the addresses it learns for one brief or one link.** Moving
   to another brief or link starts afresh, and an upload's answer that arrives
   after the move goes to the brief or link it was made on. A copy made through

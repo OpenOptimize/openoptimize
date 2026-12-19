@@ -719,3 +719,93 @@ def test_database_queries_are_never_logged_at_any_level():
     finally:
         django_logger.setLevel(levels[0])
         root.setLevel(levels[1])
+
+
+def test_a_duplicated_brief_has_its_own_copy_of_each_image_its_writers_brief_shows(owner, brief_id):
+    Brief.objects.filter(id=brief_id).update(status=Brief.Status.READY, data={"terms": []})
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    send(
+        owner, "put", f"/api/briefs/{brief_id}/writer-brief", {"doc": draft_with(made["url"]), "revision": 0}
+    )
+    copy = send(owner, "post", f"/api/briefs/{brief_id}/duplicate").json()
+    [src] = srcs_of(copy["writer_brief"]["doc"])
+    assert src != made["url"]
+    copied = Upload.objects.get(brief_id=copy["id"])
+    assert src == f"/api/uploads/{copied.id}"
+    assert bytes(copied.data) == bytes(Upload.objects.get(id=made["id"]).data)
+    assert copied.key != Upload.objects.get(id=made["id"]).key
+    token = shared_link(owner, copy["id"])
+    assert list(Client().get(f"/api/shared/{token}").json()["images"]) == [str(copied.id)]
+    assert Client().get(f"/api/shared/{token}/uploads/{copied.id}").status_code == 200
+    send(owner, "delete", f"/api/briefs/{brief_id}")
+    assert owner.get(src).status_code == 200
+    assert Client().get(f"/api/shared/{token}/uploads/{copied.id}").status_code == 200
+
+
+def test_another_briefs_key_in_any_spelling_of_this_installs_host_is_not_kept(owner, brief_id, settings):
+    settings.ALLOWED_HOSTS = ["testserver", "127.0.0.1", "::1"]
+    other = send(owner, "post", "/api/briefs", {"keyword": "rye starter"}).json()["id"]
+    made = put(owner, f"/api/briefs/{other}/uploads").json()
+    key = made["outside"].rsplit("/", 1)[1]
+    path = f"/api/uploads/{made['id']}/{key}"
+    srcs = [
+        f"http://127.1{path}",
+        f"http://0x7f.0.0.1{path}",
+        f"http://[0:0::1]{path}",
+        f"http://ｔｅｓｔｓｅｒｖｅｒ{path}",
+        f"http://t%65stserver{path}",
+        f"\x01{path}",
+        f" \x00http://testserver{path}\x1f",
+    ]
+    view = shared_link(owner, brief_id, can_edit=False)
+    assert (
+        send(
+            owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": draft_with(*srcs), "revision": 0}
+        ).status_code
+        == 200
+    )
+    assert srcs_of(Draft.objects.get(brief_id=brief_id).doc) == [made["url"]] * len(srcs)
+    assert key not in Client().get(f"/api/shared/{view}").content.decode()
+
+
+def test_no_key_or_token_is_kept_in_a_link_or_in_written_text(owner, brief_id):
+    made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
+    key = made["outside"].rsplit("/", 1)[1]
+    writer = shared_link(owner, brief_id)
+    full = f"http://testserver{made['outside']}"
+    through = f"http://testserver/api/shared/{writer}/uploads/{made['id']}"
+    stray = f"http://elsewhere.example/a?t={writer}"
+
+    def linked(text: str, href: str) -> dict:
+        return {
+            "type": "text",
+            "text": text,
+            "marks": [{"type": "bold"}, {"type": "link", "attrs": {"href": href}}],
+        }
+
+    doc = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [
+                    linked("full size", full),
+                    linked("through the link", through),
+                    linked("stray", stray),
+                    {"type": "text", "text": f' ![A jar]({full}) and <img src="{through}"> and {stray} end.'},
+                ],
+            }
+        ],
+    }
+    view = shared_link(owner, brief_id, can_edit=False)
+    assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": doc, "revision": 0}).status_code == 200
+    [paragraph] = Draft.objects.get(brief_id=brief_id).doc["content"]
+    first, second, third, text = paragraph["content"]
+    assert first["marks"] == [{"type": "bold"}, {"type": "link", "attrs": {"href": made["url"]}}]
+    assert second["marks"][1]["attrs"]["href"] == made["url"]
+    assert third["marks"] == [{"type": "bold"}]
+    assert text["text"] == (
+        f' ![A jar]({made["url"]}) and <img src="{made["url"]}"> and [image address removed] end.'
+    )
+    seen = Client().get(f"/api/shared/{view}").content.decode()
+    assert key not in seen and writer not in seen

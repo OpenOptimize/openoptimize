@@ -409,9 +409,29 @@ describe('what a copy of an image carries, as a person moves between links and b
     }) as never)
     await mount([{ path: '/s/:token', element: <Shared /> }], ['/s/ta'])
     withImage()
-    // Before the save the page does not know it, so the copy keeps the address that needs a session.
-    expect(copied(draftEditor()!)).not.toContain('key-a')
-    await act(async () => { await vi.advanceTimersByTimeAsync(SAVE_AFTER * 2) })
+    // Saved at once, not after the usual pause, so a copy made straight away carries it.
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(vi.mocked(api.put)).toHaveBeenCalledWith('/shared/ta/draft', expect.anything())
     expect(copied(draftEditor()!)).toContain(`/api/uploads/${ID}/link-a/key-a`)
+  })
+
+  it('waits for the save before Copy draft exports an image put back after the page loaded', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ({ ...shared('Instructions'), images: {} }) as never)
+    const answer = later<unknown>()
+    vi.mocked(api.put).mockImplementation(() => answer.promise as never)
+    const write = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true })
+    vi.stubGlobal('ClipboardItem', class { constructor(public items: Record<string, Blob>) {} })
+    await mount([{ path: '/s/:token', element: <Shared /> }], ['/s/ta'])
+    withImage()
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Export"]')!.click(); await vi.advanceTimersByTimeAsync(0) })
+    act(() => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'Copy draft')!.click() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(write).not.toHaveBeenCalled()
+    await act(async () => { answer.settle({ revision: 2, images: { [ID]: `/api/uploads/${ID}/link-a/key-a` } }); await vi.advanceTimersByTimeAsync(0) })
+    expect(write).toHaveBeenCalledOnce()
+    const [[item]] = write.mock.calls[0] as unknown as [[{ items: Record<string, Blob> }]]
+    expect(await item.items['text/html'].text()).toContain(`/api/uploads/${ID}/link-a/key-a`)
+    vi.unstubAllGlobals()
   })
 })

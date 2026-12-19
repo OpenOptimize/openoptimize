@@ -62,6 +62,22 @@ export type ImageAddresses = {
   shown: (src: string) => string
   /** The full address a copy or an export carries. */
   outside: (src: string) => string
+  /** Whether a copy of this image would load outside the app yet. Left out where every copy does. */
+  knows?: (src: string) => boolean
+}
+
+type Node = { type?: string; attrs?: Record<string, unknown>; content?: Node[] }
+
+/** The uploaded images in a document that a copy would carry without an address outside the app. */
+export function unknownImages(doc: Node, addresses: ImageAddresses): string[] {
+  const found: string[] = []
+  const walk = (node: Node) => {
+    const src = node.attrs?.src
+    if (node.type === 'image' && typeof src === 'string' && uploadIdOf(src) && addresses.knows && !addresses.knows(src)) found.push(uploadIdOf(src)!)
+    node.content?.forEach(walk)
+  }
+  walk(doc)
+  return found
 }
 
 /** The image Add image puts in. An address copied from this install goes in as the upload's own, so no key or link is saved. */
@@ -105,6 +121,10 @@ export function linkAddresses(origin: string, token: string, images: () => Recor
       const id = uploadIdOf(src)
       const made = id ? images()[id] : undefined
       return made ? trim(origin) + made : src
+    },
+    knows: (src) => {
+      const id = uploadIdOf(src)
+      return !id || id in images()
     },
   }
 }

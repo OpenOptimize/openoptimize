@@ -7,7 +7,7 @@ import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'luc
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
 import { download, draftExports, fileName } from '@/lib/export'
-import { keptAddresses, type ImageAddresses } from '@/lib/image-address'
+import { keptAddresses, unknownImages, type ImageAddresses } from '@/lib/image-address'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
 import { useNarrow, useTitle } from '@/lib/page'
@@ -154,7 +154,13 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   // Every export reads the draft's own editor. The writer's brief is a separate editor, so it is never in one.
   const exports = () => (editor ? draftExports(editor, addresses.outside, meta) : null)
+  // An image put back after the page loaded, through a link, has no address for a copy until a
+  // save answers with one. An export waits for that save rather than carry an address that needs a session.
+  const readyToExport = async () => {
+    if (editor && unknownImages(editor.getJSON(), addresses).length) await autosave.settle()
+  }
   const copyDraft = async () => {
+    await readyToExport()
     const out = exports()
     if (!out) return
     const ok = await copyRich(out.html, out.text)
@@ -164,6 +170,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const downloadWord = async () => {
     setExported('word')
     try {
+      await readyToExport()
       const file = await toDocx(exports()?.json ?? doc, { title: meta.title.trim() || keyword, description: meta.description.trim(), picture: loadPicture, addresses })
       download(fileName(keyword, 'docx'), file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       setExported(null)
@@ -173,7 +180,21 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     }
   }
   const autosave = useAutosave(draft.revision, save)
-  const onChange = useCallback((next: JSONContent) => { current.current.doc = next; setDoc(next); autosave.changed(body()) }, [autosave])
+  const addressesNow = useRef(addresses)
+  addressesNow.current = addresses
+  // Images already sent for an address, so one the save cannot place is not sent again on every keystroke.
+  const asked = useRef(new Set<string>())
+  const onChange = useCallback((next: JSONContent) => {
+    current.current.doc = next
+    setDoc(next)
+    autosave.changed(body())
+    // A copy made with the keyboard cannot wait, so an image that needs an address is saved at once.
+    const fresh = unknownImages(next, addressesNow.current).filter((id) => !asked.current.has(id))
+    if (fresh.length) {
+      fresh.forEach((id) => asked.current.add(id))
+      void autosave.settle()
+    }
+  }, [autosave])
   const onMeta = (next: PageMeta) => { current.current.meta = next; setMeta(next); autosave.changed(body()) }
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])

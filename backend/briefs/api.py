@@ -709,9 +709,12 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             terms_added=source.terms_added,
             terms_off=source.terms_off,
             target=source.target,
-            writer_brief=source.writer_brief,
             created_by=request.user,
         )
+        # The copy's images are its own, so they load through its links and outlive the source.
+        host = request.get_host()
+        copy.writer_brief = uploads.copied_into(copy, source, source.writer_brief, host, request.user)
+        copy.save(update_fields=["writer_brief"])
         Draft.objects.create(workspace=source.workspace, brief=copy)
     return Status(201, _full(copy, request.get_host()))
 
