@@ -188,7 +188,6 @@ def test_after_the_link_key_changes_a_delivery_fails_and_says_to_make_the_webhoo
     assert sent == []
     delivery.refresh_from_db()
     assert delivery.status == WebhookDelivery.Status.FAILED
-    assert "Turn it off and add it again" in delivery.error
     assert delivery.attempts == 0
     assert "Turn it off and add it again" in delivery.error
     with override_settings(LINK_KEY="a different key"):
@@ -270,6 +269,9 @@ def test_a_swapped_secret_fails_the_delivery_instead_of_signing_with_it(two, sen
     assert sent == []
     delivery.refresh_from_db()
     assert delivery.status == WebhookDelivery.Status.FAILED
+    # Not "no longer has access": the secret itself is what is refused.
+    assert delivery.attempts == 0
+    assert "can't be read" in delivery.error
 
 
 def test_losing_the_key_is_logged_without_the_secret(two, sent, caplog):  # noqa: F811
