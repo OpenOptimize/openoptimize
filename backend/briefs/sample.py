@@ -15,6 +15,7 @@ from accounts.models import User, Workspace, hold_workspace
 from engine import build as engine_build
 from engine import cache, scorer
 
+from . import sample_answers
 from .models import Brief, Draft
 
 KEYWORD = "how to clean gutters"
@@ -317,7 +318,10 @@ def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool
     for address, title, opening, sections in _PAGES:
         cache.put("page", address, {"html": _html(title, opening, sections), "via": "sample", "error": None})
     fresh = Workspace.objects.get(id=workspace.id)
-    data = engine_build.build(KEYWORD, urls=URLS, weights=fresh.score_weights())
+    # The sample's own answers: it never asks an engine, even with keys set.
+    data = engine_build.build(
+        KEYWORD, urls=URLS, weights=fresh.score_weights(), given_answers=sample_answers.asked()
+    )
     result = scorer.score_doc(data, DOC, SEO_TITLE, DESCRIPTION)
     with transaction.atomic():
         # The workspace first (decision 0040, rule 1): a delete running now must not meet these

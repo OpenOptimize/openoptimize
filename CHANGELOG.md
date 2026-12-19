@@ -14,7 +14,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-Builder 0.8.0, scorer 0.6.0. Every draft gets the same content score as under
+Builder 0.9.0, scorer 0.6.0. Every draft gets the same content score as under
 0.4.0.
 
 ### Added
@@ -22,7 +22,7 @@ Builder 0.8.0, scorer 0.6.0. Every draft gets the same content score as under
 - A readability guide beside the score: your draft's average sentence length
   and share of long sentences (over 25 words), against the range on the
   ranking pages. A guide only; it never changes the score. Briefs built
-  before builder 0.8.0 show your figures with no range until they are rebuilt
+  before builder 0.9.0 show your figures with no range until they are rebuilt
   from Pages. See decision 0045.
 
 ### Security
@@ -51,6 +51,19 @@ get addresses that work, or let your publishing tool copy the images in. If a
 proxy or CDN sits in front of your install, purge its cache: it may still hold
 images under 1.1.0's year-long cache header. Browsers that already hold an image
 can keep showing it from their own cache.
+
+### Briefs
+
+- A brief now keeps the facts AI engines give for its keyword. ChatGPT,
+  Perplexity, Gemini and Claude are each asked 3 times through DataForSEO,
+  and Google's AI Overview and AI Mode answers are added. A fact is kept when
+  at least two answers say it, with the answers that did. The brief records
+  what the answers cost. A rebuild with the same settings pays nothing more
+  for answers already saved.
+  Nothing is scored against the facts yet. Builder 0.8.0. See decision 0043.
+- The engines are asked to search the web for their answers where they can,
+  which costs more per brief. Set `OPENOPTIMIZE_AI_WEB_SEARCH=false` to turn
+  that off; Perplexity's Sonar searches by default either way.
 
 ### Workspaces
 

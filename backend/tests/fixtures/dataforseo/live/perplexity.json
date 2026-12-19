@@ -1,0 +1,172 @@
+{
+ "status_code": 20000,
+ "status_message": "Ok.",
+ "time": "3.0594 sec.",
+ "cost": 0.005934,
+ "result_count": 1,
+ "data": {
+  "api": "ai_optimization",
+  "function": "llm_responses",
+  "se": "perplexity",
+  "user_prompt": "how to clean gutters",
+  "model_name": "sonar",
+  "web_search_country_iso_code": "AU"
+ },
+ "result": [
+  {
+   "model_name": "sonar",
+   "input_tokens": 12,
+   "output_tokens": 322,
+   "reasoning_tokens": 0,
+   "web_search": true,
+   "money_spent": 0.005334,
+   "datetime": "2026-12-19 01:21:30 +00:00",
+   "items": [
+    {
+     "type": "message",
+     "sections": [
+      {
+       "type": "text",
+       "text": "To clean gutters safely:\n\n1. **Choose a dry, calm day.** Wear gloves, non-slip shoes and eye protection. Never work on a ladder in rain or strong wind.[1][8]\n2. **Set up safely.** Use a stable, level ladder, have someone steady it, and don’t rest it directly on the gutter. For a single-storey home, a ground-level hose or leaf-blower attachment is safer.[4][8]\n3. **Remove leaves and sludge.** Starting near a downpipe, use your hands or a gutter scoop. Place debris in a bucket or on a tarp.[1][8]\n4. **Flush the gutter.** Hose from the end farthest from the downpipe toward the downpipe. Avoid directing water under roof shingles.[2][9]\n5. **Clear the downpipes.** Spray a hose into the top; if water still backs up, disconnect the downpipe if practical or call a professional.[4][9]\n6. **Check for damage.** Look for leaks, loose brackets, sagging sections and overflowing joints, then repair or arrange repairs.\n7. **Prevent future blockages.** Consider gutter guards suited to your roof and gutter type.[1]\n\nClean gutters **at least once a year**, preferably after autumn leaf fall; homes beneath trees may need cleaning more often.[3][5] For multi-storey, steep, fragile or difficult-to-access roofs, hire a qualified gutter-cleaning professional.",
+       "annotations": [
+        {
+         "title": "Get bushfire ready and learn how to clean your gutters properly",
+         "url": "https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        },
+        {
+         "title": "How to Clean gutters Easily and Safely",
+         "url": "https://www.husqvarna.com/au/learn-and-discover/top-10-gutter-cleaning-tips/",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        },
+        {
+         "title": "Cleaning Gutters: A How-To Guide | STIHL AU",
+         "url": "https://www.stihl.com.au/en/work-technique-power-tool-maintenance/outdoor-cleaning/domestic-outdoor-areas/cleaning-gutters",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        },
+        {
+         "title": "How to clean gutters and downspouts safely",
+         "url": "https://www.statefarm.com/simple-insights/residence/stepbystep-guide-to-gutter-cleaning",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        },
+        {
+         "title": "You Don't Need to Call a Pro for Clean Gutters—Here's How to Do It Yourself",
+         "url": "https://www.thespruce.com/how-to-clean-gutters-8654477",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        },
+        {
+         "title": "How to Clean Your Gutters the Right Way, According to Pros",
+         "url": "https://www.marthastewart.com/how-to-clean-gutters-8708305",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        },
+        {
+         "title": "Cleaning gutters: how to do it quickly & effectively",
+         "url": "https://www.kaercher.com/au/home-garden/know-how/cleaning-gutters.html",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        },
+        {
+         "title": "How often should you clean gutters? Why gutter cleaning matters",
+         "url": "http://www.racv.com.au/royalauto/property/maintenance/importance-to-clean-gutters-autumn.html",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        },
+        {
+         "title": "How to Clean Gutters - The Home Depot",
+         "url": "https://www.homedepot.com/c/ah/how-to-clean-gutters/9ba683603be9fa5395fab90ce752a5b",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        },
+        {
+         "title": "How to Clean and Repair Gutters",
+         "url": "https://www.lowes.com/n/how-to/gutter-cleaning-and-repair",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "fan_out_queries": null,
+   "search_results": [
+    {
+     "title": "Get bushfire ready and learn how to clean your gutters properly",
+     "url": "https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/",
+     "date": "2026-11-22 00:00:00 +00:00",
+     "snippet": "How to clean gutters with ease | Better Homes & Gardens Australia\n...\n# Get bushfire ready and learn how to clean your gutters properly\n...\n## Safety precautions for cleaning gutters\nBefore setting out to clean your gutters, it is always best to inform someone of your plans, in case an accident occu..."
+    },
+    {
+     "title": "How to Clean gutters Easily and Safely",
+     "url": "https://www.husqvarna.com/au/learn-and-discover/top-10-gutter-cleaning-tips/",
+     "date": "2026-10-31 00:00:00 +00:00",
+     "snippet": "# How to Clean Gutters Easily and Safely\n...\nThis comprehensive guide aims to educate you on the importance of gutter cleaning, how often it should be carried out, the safety precautions required, and the steps for a thorough clean.\n...\n### Clean the Roof First\nBefore starting with the gutters, it's..."
+    },
+    {
+     "title": "Cleaning Gutters: A How-To Guide | STIHL AU",
+     "url": "https://www.stihl.com.au/en/work-technique-power-tool-maintenance/outdoor-cleaning/domestic-outdoor-areas/cleaning-gutters",
+     "date": "2026-10-29 00:00:00 +00:00",
+     "snippet": "# How to clean your gutters\n...\n## How to clean gutters – the easy way\nThere are various ways to get gutters clean and clear.\nOur guide shows you the best way to clean gutters  and how to make it an easy job with the right tools.\n...\n**STIHL pro tip:** You should clean your gutter regularly, but at ..."
+    },
+    {
+     "title": "How to clean gutters and downspouts safely",
+     "url": "https://www.statefarm.com/simple-insights/residence/stepbystep-guide-to-gutter-cleaning",
+     "date": "2026-10-27 00:00:00 +00:00",
+     "snippet": "How to Clean Gutters Safely - State Farm®\n...\n# How to clean gutters and downspouts safely\n...\nLearn ways to clean gutters safely.\n...\n## Gutter cleaning safety tips\n- **Call for help** - If your home is tall or you're uncomfortable on a ladder, consider hiring a gutter-cleaning professional.\n...\n- ..."
+    },
+    {
+     "title": "You Don't Need to Call a Pro for Clean Gutters—Here's How to Do It Yourself",
+     "url": "https://www.thespruce.com/how-to-clean-gutters-8654477",
+     "date": "2025-03-05 00:00:00 +00:00",
+     "snippet": "## How to Clean Gutters From the Ground\n...\n### Clear Gutters of Debris\nStart at one end of the gutter and gradually work your way around the house, being careful to avoid pushing debris into the downspouts as you go.\n**Leaf blower**: Direct the flow of air into the gutter using an extension wand to..."
+    },
+    {
+     "title": "How to Clean Your Gutters the Right Way, According to Pros",
+     "url": "https://www.marthastewart.com/how-to-clean-gutters-8708305",
+     "date": "2026-12-17 00:00:00 +00:00",
+     "snippet": "How to Clean Gutters the Right Way, According to Pros\n# How to Clean Your Gutters the Right Way, According to Pros\n...\n## How Often to Clean Gutters\nHow to Clean Your Gutters the Right Way, According to Pros\n...\n## Materials You Need\n- Gloves\n- Ladder\n- Hose\n...\n- Gutter hose attachment (optional)\n...."
+    },
+    {
+     "title": "Cleaning gutters: how to do it quickly & effectively",
+     "url": "https://www.kaercher.com/au/home-garden/know-how/cleaning-gutters.html",
+     "date": "2026-11-10 00:00:00 +00:00",
+     "snippet": "# How to clean gutters quickly & effectively\n...\nHowever, if gutters and downpipes are clogged and rainwater cannot drain properly, then you’re left with no choice but to clean the gutters and remove fallen leaves and dirt.\n...\nIt is recommended to clean the gutter at least once a year.\n...\nTo clean..."
+    },
+    {
+     "title": "How often should you clean gutters? Why gutter cleaning matters",
+     "url": "http://www.racv.com.au/royalauto/property/maintenance/importance-to-clean-gutters-autumn.html",
+     "date": "2026-11-01 00:00:00 +00:00",
+     "snippet": "## Signs your gutters need cleaning\nIf you notice any of these signs, it's best to inspect and clean your gutters as soon as possible - regardless of the season.\n...\n## How to safely clean the gutters on your house\n...\nIf you choose to clean the gutters yourself, take extreme caution.\nNever clean gu..."
+    },
+    {
+     "title": "How to Clean Gutters - The Home Depot",
+     "url": "https://www.homedepot.com/c/ah/how-to-clean-gutters/9ba683603be9fa5395fab90ce752a5b",
+     "date": "2026-11-20 00:00:00 +00:00",
+     "snippet": "How to Clean Gutters - The Home Depot\n...\n# How to Clean Gutters\n...\nRain gutters get clogged with leaves and other debris over time, so it’s best to clean them regularly to avoid more difficult work later.\n...\nUse this guide to learn the basics of how to clean gutters and downspouts.\n...\n## Guideli..."
+    },
+    {
+     "title": "How to Clean and Repair Gutters",
+     "url": "https://www.lowes.com/n/how-to/gutter-cleaning-and-repair",
+     "date": "2026-12-10 00:00:00 +00:00",
+     "snippet": "How to Clean & Repair Gutters | Lowe’s\n...\n# How to Clean and Repair Gutters\n...\nLearn how to clean gutters by hand and how to clean gutters with a leaf blower.\n...\n- Clean your gutters at least twice a year — once in the spring and then once again in the fall.\n...\n## How Do You Clean Gutters?\nHere ..."
+    }
+   ]
+  }
+ ]
+}

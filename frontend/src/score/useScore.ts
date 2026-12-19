@@ -7,6 +7,13 @@ type Draft = { doc: JSONContent; meta: PageMeta }
 
 export type Scored = { result: Result; readiness: Readiness }
 
+/** The brief as the scorer reads it: the AI answers it keeps are evidence for later, not something the scorer reads, and they run to tens of kilobytes. */
+export function forScoring(brief: Brief): Brief {
+  const copy: Brief & { ai?: unknown } = { ...brief }
+  delete copy.ai
+  return copy
+}
+
 /** The live score and AI search readiness of `doc` and its SEO title and description against `brief`. Only the newest draft is ever waiting to be scored. */
 export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta): Scored | null {
   const [result, setResult] = useState<Scored | null>(null)
@@ -20,7 +27,7 @@ export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta): Scored
     const post = (message: ToWorker) => w.postMessage(message)
     worker.current = w
     busy.current = false
-    post({ type: 'brief', brief })
+    post({ type: 'brief', brief: forScoring(brief) })
     w.onmessage = (event: MessageEvent<FromWorker>) => {
       setResult({ result: event.data.result, readiness: event.data.readiness })
       const next = waiting.current

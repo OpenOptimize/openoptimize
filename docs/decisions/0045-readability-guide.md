@@ -58,9 +58,9 @@ as a sentence, and what counts as a long one.
   by the panel. A test pins a fixed draft's score as it was under scorer
   0.5.0.
 - **Older briefs show no range, not a wrong one.** A brief built before
-  builder 0.8.0 has no `reading` guide. The panel shows the draft's own
+  builder 0.9.0 has no `reading` guide. The panel shows the draft's own
   figures and says the range comes with a rebuild from Pages.
-- **Versions.** Scorer 0.6.0 (a new field in its result), builder 0.8.0 (a new
+- **Versions.** Scorer 0.6.0 (a new field in its result), builder 0.9.0 (a new
   field in the brief). No schema bump: both fields are additions, as in
   [0016](0016-structure-ranges.md).
 

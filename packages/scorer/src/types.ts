@@ -105,7 +105,7 @@ export type Brief = {
   also?: string[]
   /** Terms the person left out, each with its place in the full list. Never scored. */
   off?: (Term & { at: number })[]
-  /** Guide only. Carries no weight. Absent on briefs built before builder 0.8.0, and when too few pages had sentences to read. */
+  /** Guide only. Carries no weight. Absent on briefs built before builder 0.9.0, and when too few pages had sentences to read. */
   reading?: ReadingGuide
 }
 

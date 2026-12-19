@@ -39,6 +39,7 @@ following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 | --- | --- | --- |
 | `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` | Yes | Search results. Use the API login and API password from your DataForSEO [API access page](https://app.dataforseo.com/api-access), not your account password. |
 | `FIRECRAWL_API_KEY` | No | Reading pages that a plain request cannot fetch. OpenOptimize always tries a plain request first. |
+| `OPENOPTIMIZE_AI_WEB_SEARCH` | No | On when unset or empty, or set to `true`, `1`, `yes` or `on`; any other value, such as `false`, turns it off. Lets ChatGPT, Gemini and Claude search the web when a brief asks them about its keyword. See [What searches cost](#what-searches-cost). |
 
 Keep `.env` private and never commit it. Without the DataForSEO keys the
 **New brief** page says a brief cannot be built yet. Add the keys and restart.
@@ -65,8 +66,25 @@ for each one. A brief costs one search for the main keyword and one for each
 extra keyword you add, plus one more when the first results are thin. Reading
 the pages themselves costs nothing, unless a page needs Firecrawl.
 
-Every search and every page is saved on disk, so building the same brief again
-costs nothing the second time.
+Each brief also asks ChatGPT, Perplexity, Gemini and Claude about its main
+keyword, three times each, and asks Google's AI Mode once, all through
+DataForSEO. Each engine is asked to search the web for its answer where it
+can (Gemini decides for itself whether to), and DataForSEO charges that at
+each engine's own rate, so the answers can cost more than the searches: about
+US$0.19 a brief in December 2026. To stop ChatGPT, Gemini and Claude
+searching, set `OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and run
+`docker compose up -d --force-recreate web worker` (a plain restart keeps the
+old setting).
+Perplexity's Sonar searches by default either way, so it can still be charged
+for searching. The brief's data records what its answers cost. The main
+keyword's search also waits for Google's AI Overview, which DataForSEO charges
+US$0.002 more for (refunded when there is none, or when the overview did not
+need the wait); that is counted with the
+search, not in the answers' cost.
+
+Every search, page and answer is saved on disk and used again, so building the
+same brief again pays nothing for what was saved. A request that failed and
+can be retried is asked again, and can be charged again.
 
 The app does not show a running total yet. To see what has been spent, run
 this while OpenOptimize is up:

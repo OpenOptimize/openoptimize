@@ -30,7 +30,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.8.0`.
+`backend/engine`, in Python. Builder version `0.9.0`.
 
 ### 1. Find the pages
 
@@ -414,9 +414,35 @@ pages cover and plan a piece from it. The headings are shown as the pages
 wrote them, so the odd one that is not about the topic comes through. See
 [decision 0017](../decisions/0017-outline-is-evidence.md).
 
-### 9. Measure the pages' sentences
+### 9. Collect facts from AI answers
 
-From builder `0.8.0`, the scorer measures each read page's sentences the same
+For the AI search score, the brief keeps the facts AI engines give for the main
+keyword. ChatGPT, Perplexity, Gemini and Claude are each asked the keyword 3
+times through DataForSEO, with web search asked for where it is offered. Google's
+AI Overview comes from the main keyword's search and AI Mode from one more
+request. Every answer is cached, and a rebuild with the same settings pays
+nothing more for answers already saved. A request that was paid for but failed
+is remembered for a day, then asked again and paid for again. The brief records
+what the answers cost.
+
+Each answer is split into its sentences and list items, leaving out headings,
+questions, lead-ins ending in a colon, chat filler and anything under 4 or over
+40 words. A summing-up opener such as "Overall," is dropped and the rest kept. Two
+sentences say the same thing when at least half their content words match,
+leaving out the keyword's own words, and never when they give different
+quantities ("twice" and "2 times" are the same quantity, "2 or 3" and "3 or 4"
+are not), or when one says not to. A sentence never joins a group in which
+another sentence gives a different quantity or says the opposite. A sentence is
+kept as a fact when at least 2 answers say it, and
+the brief lists which answers and engines did. The answers themselves are kept
+too, with their citations and whether the engine says it searched the web.
+
+**None of it is scored yet.** See
+[decision 0043](../decisions/0043-ai-answer-facts.md).
+
+### 10. Measure the pages' sentences
+
+From builder `0.9.0`, the scorer measures each read page's sentences the same
 way it measures the draft's (see "Readability guide" below). Each page keeps
 its figures in the brief as evidence: how many sentences, the average words a
 sentence, and the share over 25 words as a whole percent.
@@ -570,7 +596,7 @@ differently in the editor and on a ranking page.
 
 The panel says the draft's average and long share beside the pages' range, in
 plain words: "Your sentences average 24 words; ranking pages 14 to 19". A
-brief built before builder `0.8.0` shows the draft's figures with no range.
+brief built before builder `0.9.0` shows the draft's figures with no range.
 Scorer `0.6.0` scores every draft exactly as `0.5.0` did; a test pins it. Why
 these rules: [decision 0045](../decisions/0045-readability-guide.md).
 

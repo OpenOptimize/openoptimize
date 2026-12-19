@@ -67,12 +67,17 @@ def keys(texts: list[str]) -> list[str]:
     return call({"op": "keys", "texts": texts})
 
 
+def _for_scoring(brief: dict) -> dict:
+    """The brief less its AI answers, which the scorer never reads and which are large."""
+    return {k: v for k, v in brief.items() if k != "ai"}
+
+
 def score_blocks(brief: dict, blocks: list[dict], title: str = "", description: str = "") -> dict:
     """Score a page's blocks, with the title and description a search showed for it."""
     return call(
         {
             "op": "score",
-            "brief": brief,
+            "brief": _for_scoring(brief),
             "blocks": blocks,
             "meta": {"title": title, "description": description},
         }
@@ -82,12 +87,22 @@ def score_blocks(brief: dict, blocks: list[dict], title: str = "", description: 
 def score_doc(brief: dict, doc: dict, title: str = "", description: str = "") -> dict:
     """Score a draft and its SEO title and meta description."""
     return call(
-        {"op": "score", "brief": brief, "doc": doc, "meta": {"title": title, "description": description}}
+        {
+            "op": "score",
+            "brief": _for_scoring(brief),
+            "doc": doc,
+            "meta": {"title": title, "description": description},
+        }
     )
 
 
 def readiness_doc(brief: dict, doc: dict, title: str = "", description: str = "") -> dict:
     """The draft's AI search advice: pass or fail checks with no number, never part of the score."""
     return call(
-        {"op": "readiness", "brief": brief, "doc": doc, "meta": {"title": title, "description": description}}
+        {
+            "op": "readiness",
+            "brief": _for_scoring(brief),
+            "doc": doc,
+            "meta": {"title": title, "description": description},
+        }
     )
