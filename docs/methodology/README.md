@@ -415,7 +415,7 @@ wrote them, so the odd one that is not about the topic comes through. See
 
 ## Scoring a draft
 
-`packages/scorer`, in TypeScript. Scorer version `0.4.0`. This is the only
+`packages/scorer`, in TypeScript. Scorer version `0.5.0`. This is the only
 implementation. The editor runs it in the browser; the server runs the same
 file under Node when a draft is saved; the brief builder calls it to count
 terms in competitor pages.
@@ -513,6 +513,30 @@ Each open item has a **gain**: the points it would add if fixed. Gains across
 all open items sum exactly to the points missing from 100. "Do next" is the
 list sorted by gain.
 
+## AI search advice
+
+A second result from the same package, `readiness()`, shown as advice beside
+the score and never part of it. It gives no number. It reads the draft and the
+SEO title and meta description, never the content score, and the content score
+never reads it: scorer `0.5.0` scores every draft exactly as `0.4.0` did.
+
+Five pass or fail checks:
+
+| Check | Passes when |
+| --- | --- |
+| Answers first | The first block after the first H1 (or from the top with no H1; only images skipped) is a paragraph of 10 to 60 words, with no subheading anywhere before it, that does not open by leaning on earlier text ("This", "It", "But" and the like; English only). |
+| Sections | At least 2 H2 sections, each with text under it before the next H2. |
+| Question headings | A quarter of the subheadings (H2 to H6), at least one, are questions: a question mark (?, ？ or ؟) in any language, or a question word first in English. |
+| Lists or tables | At least one list item or table. |
+| Title and description | Both lengths are in the brief's own ranges, or the general guides when it has none. |
+
+Words are counted as everywhere else in the scorer. Tables and list items are
+counted from the editor document, since the blocks alone cannot always tell
+them apart. No language model, randomness or clock; the browser and the server
+get the same result. Why each check and threshold, and why there is no number:
+[decision 0039](../decisions/0039-ai-search-readiness.md). How well a draft
+covers what AI answers actually say is a separate, later feature (#203 to #207).
+
 ## Where OpenOptimize follows the field, and where it differs
 
 | | The field | OpenOptimize |
@@ -570,7 +594,8 @@ research or the first real briefs disagreed with it, the method changed:
 - `builder`: how terms are chosen. Changes when the same pages could produce a
   different brief.
 - `scorer`: how a draft is scored. Changes when the same brief and draft could
-  produce a different score.
+  produce a different score, or when the package returns a new result (0.5.0
+  added AI search advice and left the score as it was).
 
 Every brief records its builder version and every saved score its scorer
 version, so an old score can always be explained by the code that made it.

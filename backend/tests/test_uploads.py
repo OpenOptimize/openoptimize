@@ -9,6 +9,7 @@ from PIL import ExifTags, Image, PngImagePlugin
 
 from accounts.models import Membership, Organisation, User, Workspace
 from briefs import limits
+from briefs.linktokens import hash_token
 from briefs.models import Brief, Draft, ShareLink, Upload
 
 from .helpers import send
@@ -304,7 +305,7 @@ def test_revoking_a_link_ends_its_images_and_no_others(owner, brief_id):
     lees_copy = Client().get(f"/api/shared/{lee}").json()["images"][sent["id"]]
     assert lees_copy != copied
 
-    link_id = ShareLink.objects.get(token=kim).id
+    link_id = ShareLink.objects.get(token_hash=hash_token(kim)).id
     assert send(owner, "delete", f"/api/links/{link_id}").status_code == 204
 
     # The writer's link and every address it gave out stop working.
@@ -430,7 +431,7 @@ def test_a_wrong_key_never_reads_the_image(owner, brief_id):
 
     token = shared_link(owner, brief_id)
     made = put(owner, f"/api/briefs/{brief_id}/uploads").json()
-    link_id = ShareLink.objects.get(token=token).id
+    link_id = ShareLink.objects.get(token_hash=hash_token(token)).id
     data_column = f'"{Upload._meta.db_table}"."data"'
     for address in (f"{made['url']}/{'x' * 32}", f"{made['url']}/{link_id}/{'x' * 43}"):
         with CaptureQueriesContext(connection) as seen:
@@ -809,3 +810,14 @@ def test_no_key_or_token_is_kept_in_a_link_or_in_written_text(owner, brief_id):
     )
     seen = Client().get(f"/api/shared/{view}").content.decode()
     assert key not in seen and writer not in seen
+
+
+def test_a_link_token_is_found_in_an_image_address_even_when_it_can_no_longer_be_unsealed(owner, brief_id):
+    token = shared_link(owner, brief_id)
+    # As after the link key changes: the link still opens, but its token cannot be read back.
+    ShareLink.objects.filter(brief_id=brief_id).update(token_sealed="")
+    assert ShareLink.objects.get(brief_id=brief_id).token is None
+    srcs = [f"http://elsewhere.example/a.png?t={token}", f"http://elsewhere.example/x{token}y.png"]
+    doc = draft_with(*srcs, "http://elsewhere.example/b.png")
+    assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": doc, "revision": 0}).status_code == 200
+    assert srcs_of(Draft.objects.get(brief_id=brief_id).doc) == ["http://elsewhere.example/b.png"]

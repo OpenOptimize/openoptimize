@@ -13,7 +13,7 @@ def give_each_image_its_own_key(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("briefs", "0010_job_progress_and_result")]
+    dependencies = [("briefs", "0011_share_link_token_sealed")]
 
     operations = [
         migrations.AddField(

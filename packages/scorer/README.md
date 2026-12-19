@@ -21,6 +21,15 @@ const result = score(brief, blocksFromDoc(editor.getJSON()))
 result.score // 0 to 100
 ```
 
+AI search advice is a separate result with no number, never part of the score:
+
+```ts
+import { readinessFromDoc } from '@openoptimize/scorer'
+
+const ready = readinessFromDoc(brief, editor.getJSON(), { title, description })
+ready.checks // each with whether it passes, what it found and the fix
+```
+
 The brief JSON shape matches what the OpenOptimize brief builder produces. For
 a Tiptap document, turn it into blocks with `blocksFromDoc` before scoring.
 
@@ -30,8 +39,8 @@ The method is written down in the
 ### Command line
 
 The package also ships a small CLI for servers (`openoptimize-scorer`): JSON on
-stdin, JSON on stdout. Operations include `score`, `count`, `shape`, `chars`,
-`keys` and `version`.
+stdin, JSON on stdout. Operations include `score`, `readiness`, `count`, `shape`,
+`chars`, `keys` and `version`.
 
 ## Development in this repository
 

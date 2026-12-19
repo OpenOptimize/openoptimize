@@ -34,7 +34,7 @@ from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
 
-from . import jobs, limits, uploads
+from . import jobs, limits, linktokens, uploads
 from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, Job, ShareLink
 
 api = NinjaAPI(title="OpenOptimize", version="1.1.0", docs_url=None, openapi_url=None)
@@ -238,7 +238,9 @@ class LinkIn(Schema):
 
 class LinkOut(Schema):
     id: UUID
-    token: str
+    # None when the link has ended, or when the link key changed since it was made: such a link
+    # still opens, but cannot be shown.
+    token: str | None
     label: str
     can_edit: bool
     can_edit_brief: bool
@@ -295,7 +297,10 @@ def _workspace_brief(workspace: Workspace, brief_id: UUID, lock: bool = False) -
 
 def _shared_with(brief: Brief) -> str | None:
     """Who the brief is with: the label of its newest active link, if it has one."""
-    active = [link for link in brief.links.all() if link.revoked is None]
+    # A link row from another workspace never counts, even if it points at this brief.
+    active = [
+        link for link in brief.links.all() if link.revoked is None and link.workspace_id == brief.workspace_id
+    ]
     if not active:
         return None
     return max(active, key=lambda link: link.created).label or "Shared"
@@ -304,7 +309,8 @@ def _shared_with(brief: Brief) -> str | None:
 def _link_out(link: ShareLink) -> dict:
     return {
         "id": link.id,
-        "token": link.token,
+        # An ended link is never sent again, so its token is never unsealed.
+        "token": None if link.revoked else link.token,
         "label": link.label,
         "can_edit": link.can_edit,
         "can_edit_brief": link.can_edit_brief,
@@ -937,7 +943,14 @@ def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
 
 @private.get("/links", response=list[LinkOut])
 def list_all_links(request: HttpRequest):
-    links = ShareLink.objects.in_workspace(_workspace(request)).select_related("brief").defer("brief__data")
+    workspace = _workspace(request)
+    # The brief too: a link row that names another workspace's brief must not show its keyword.
+    links = (
+        ShareLink.objects.in_workspace(workspace)
+        .filter(brief__workspace=workspace)
+        .select_related("brief")
+        .defer("brief__data")
+    )
     return [_link_out(link) for link in links]
 
 
@@ -994,7 +1007,11 @@ def _link(request: HttpRequest, token: str, kind: str) -> ShareLink:
     request never reads the brief or the draft. A token that does not work counts
     against the address instead.
     """
-    link = ShareLink.objects.select_related("workspace").filter(token=token, revoked__isnull=True).first()
+    link = (
+        ShareLink.objects.select_related("workspace")
+        .filter(token_hash=linktokens.hash_token(token), revoked__isnull=True)
+        .first()
+    )
     if link is None:
         limits.miss(request)
         raise HttpError(404, "This link is no longer active")

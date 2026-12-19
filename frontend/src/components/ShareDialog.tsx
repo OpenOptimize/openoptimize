@@ -9,8 +9,11 @@ import { Input } from './ui/input'
 
 export const linkUrl = (token: string) => `${window.location.origin}/s/${token}`
 
-export function CopyLink({ token, className = 'btn' }: { token: string; className?: string }) {
+export function CopyLink({ token, className = 'btn' }: { token: string | null; className?: string }) {
   const [copied, setCopied] = useState(false)
+  if (token === null) {
+    return <button type="button" className={className} disabled title="This link still opens, but it can’t be shown again because the server’s link key changed. End it and make a new one to send it again.">Can’t copy</button>
+  }
   const copy = async () => {
     await navigator.clipboard.writeText(linkUrl(token))
     setCopied(true)

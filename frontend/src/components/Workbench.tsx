@@ -262,7 +262,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       if (!stale) editor.setEditable(canEdit, false)
     }
   }
-  const result = useScore(brief, doc, meta)
+  const scored = useScore(brief, doc, meta)
+  const result = scored?.result ?? null
   const conflict = autosave.state === 'conflict'
   const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved')
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
@@ -376,7 +377,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             {actions}
           </div>
           {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
-          <BriefPanel brief={brief} result={result} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
+          <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
         </aside>
       )}
     </div>

@@ -83,7 +83,9 @@ draft does not change and survives a change of domain.
   in any other form that still carries one of the brief's share-link tokens,
   image keys or link keys becomes the image's own address, or, if it names
   none of the brief's images, is taken out. A spelling nobody thought of
-  therefore still cannot keep a token in a draft.
+  therefore still cannot keep a token in a draft. Share-link tokens are kept
+  sealed (decision 0042), so they are found by their lookup hash, which still
+  works if the link key has changed.
 - **Documents are sent the same way.** The draft and writer's brief in the
   brief's and the shared brief's responses go through the same clean-up. A
   full address from before this change, on any of the install's host names,

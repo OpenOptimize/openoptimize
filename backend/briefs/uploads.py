@@ -27,6 +27,7 @@ from ninja.errors import HttpError
 
 from . import limits
 from .image_metadata import clean_image
+from .linktokens import hash_token
 from .models import Brief, ShareLink, Upload
 
 # What a multipart request adds around the file itself.
@@ -156,33 +157,51 @@ def upload_of(src: object, host: str) -> UUID | None:
     return _id_of(found.group(1) or found.group(2))
 
 
+# A share link's token: 32 URL-safe characters (decision 0042).
+_TOKEN_LENGTH = 32
+_TOKEN_RUN = re.compile(rf"[A-Za-z0-9_-]{{{_TOKEN_LENGTH},}}")
+
+
 class _Credentials:
-    """A brief's link tokens and image keys, read only when an image address needs checking."""
+    """A brief's link tokens and image keys, read only when an image address needs checking.
+
+    Link tokens are kept sealed, so they are matched by their lookup hash: a token is found
+    even when the link key has changed and it can no longer be unsealed.
+    """
 
     def __init__(self, brief: Brief) -> None:
         self.brief = brief
-        self._read: tuple[set[str], dict[str, UUID]] | None = None
+        self._read: tuple[set[str], set[str], dict[str, UUID]] | None = None
 
-    def _load(self) -> tuple[set[str], dict[str, UUID]]:
+    def _load(self) -> tuple[set[str], set[str], dict[str, UUID]]:
         if self._read is None:
             workspace = self.brief.workspace
             images = list(
                 Upload.objects.in_workspace(workspace).filter(brief=self.brief).values_list("id", "key")
             )
-            links = [
-                (link.id, link.token)
-                for link in ShareLink.objects.in_workspace(workspace).filter(brief=self.brief)
-            ]
-            held = {token for _, token in links if token} | {key for _, key in images}
-            held |= {link_key(key, link_id) for _, key in images for link_id, _ in links}
-            self._read = (held, {upload_id.hex: upload_id for upload_id, _ in images})
+            links = list(
+                ShareLink.objects.in_workspace(workspace)
+                .filter(brief=self.brief)
+                .values_list("id", "token_hash")
+            )
+            held = {key for _, key in images} | {
+                link_key(key, link_id) for _, key in images for link_id, _ in links
+            }
+            hashes = {token_hash for _, token_hash in links}
+            self._read = (held, hashes, {upload_id.hex: upload_id for upload_id, _ in images})
         return self._read
 
     def carried_by(self, src: str) -> tuple[bool, UUID | None]:
         """Whether an address carries one of them, and which of the brief's images it names."""
-        held, images = self._load()
+        held, hashes, images = self._load()
         plain = _decoded(_as_followed(src))
-        if not any(secret in plain or secret in src for secret in held):
+        carries = any(secret in plain or secret in src for secret in held) or any(
+            hash_token(run[at : at + _TOKEN_LENGTH]) in hashes
+            for text in (plain, src)
+            for run in _TOKEN_RUN.findall(text)
+            for at in range(len(run) - _TOKEN_LENGTH + 1)
+        )
+        if not carries:
             return False, None
         digits = re.sub(r"[^0-9a-f]", "", plain.lower())
         return True, next((upload_id for hex_id, upload_id in images.items() if hex_id in digits), None)

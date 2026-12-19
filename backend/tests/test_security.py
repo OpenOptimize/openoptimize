@@ -3,6 +3,7 @@ check or the workspace. See SECURITY.md and docs/decisions/0024."""
 
 import asyncio
 import importlib.util
+import io
 import json
 import logging
 import re
@@ -13,8 +14,9 @@ from pathlib import Path
 import httpx
 import pytest
 from django.conf import settings
+from django.db import connection
 from django.test import Client
-from django.test.utils import override_settings
+from django.test.utils import CaptureQueriesContext, override_settings
 from django.urls import URLResolver, clear_url_caches, get_resolver, re_path, resolve
 from django.urls import path as url_path
 from django.utils.regex_helper import normalize
@@ -315,6 +317,86 @@ def test_link_tokens_are_kept_out_of_the_logs():
     assert RedactTokens().filter(refused)
     assert refused.getMessage() == "Forbidden: /api/shared/[redacted]/draft"
     assert "redact_tokens" in settings.LOGGING["handlers"]["console"]["filters"]
+
+
+def _handlers(logger: logging.Logger) -> list[logging.Handler]:
+    found: list[logging.Handler] = []
+    while logger:
+        found += logger.handlers
+        logger = logger.parent if logger.propagate else None
+    return found
+
+
+@pytest.mark.parametrize(
+    ("name", "level", "message", "args"),
+    [
+        # The development server's line for each request.
+        ("django.server", logging.INFO, '"%s" %s %s', ("GET /api/shared/{} HTTP/1.1", "200", "512")),
+        # Django's line for a refused request.
+        ("django.request", logging.WARNING, "Forbidden: %s", ("/api/shared/{}/draft",)),
+        ("django.security.csrf", logging.WARNING, "Forbidden (%s): %s", ("CSRF", "/s/{}")),
+    ],
+)
+def test_lines_django_writes_itself_are_redacted_too(name, level, message, args, settings):
+    # Django's own console handler writes only in development, which is where it leaked.
+    settings.DEBUG = True
+    token = "qUlndL4nTaJ5P55hlCgXL5Ocea8BNntN"
+    logger = logging.getLogger(name)
+    streams = [handler for handler in _handlers(logger) if isinstance(handler, logging.StreamHandler)]
+    assert streams
+    written = io.StringIO()
+    before = [handler.setStream(written) for handler in streams]
+    # Whatever OPENOPTIMIZE_LOG_LEVEL says, the line must be written for the test to mean anything.
+    old_level = logger.level
+    logger.setLevel(logging.DEBUG)
+    try:
+        logger.log(level, message, *(arg.format(token) for arg in args))
+    finally:
+        logger.setLevel(old_level)
+        for handler, stream in zip(streams, before, strict=True):
+            handler.setStream(stream)
+
+    assert "[redacted]" in written.getvalue()
+    assert token not in written.getvalue()
+
+
+def test_queries_are_never_logged_even_at_debug_level(owner):
+    # A query's values include session keys and link tokens, so no log level may write them.
+    assert settings.LOGGING["loggers"]["django.db.backends"]["level"] == "WARNING"
+    made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
+    token = send(owner, "post", f"/api/briefs/{made['id']}/links", {"can_edit": True}).json()["token"]
+    session = owner.cookies[settings.SESSION_COOKIE_NAME].value
+
+    django_logger = logging.getLogger("django")
+    queries = logging.getLogger("django.db.backends")
+    streams = [handler for handler in _handlers(queries) if isinstance(handler, logging.StreamHandler)]
+    written = io.StringIO()
+    before = [handler.setStream(written) for handler in streams]
+    old_level, old_cursor = django_logger.level, connection.force_debug_cursor
+    django_logger.setLevel(logging.DEBUG)  # as OPENOPTIMIZE_LOG_LEVEL=DEBUG would
+    connection.force_debug_cursor = True  # as DJANGO_DEBUG=1 would
+    try:
+        assert send(owner, "get", "/api/links").status_code == 200
+        assert Client().get(f"/api/shared/{token}").status_code == 200
+    finally:
+        connection.force_debug_cursor = old_cursor
+        django_logger.setLevel(old_level)
+        for handler, stream in zip(streams, before, strict=True):
+            handler.setStream(stream)
+
+    assert session not in written.getvalue()
+    assert token not in written.getvalue()
+    assert "SELECT" not in written.getvalue()
+
+
+def test_the_query_log_test_leaves_query_capture_as_it_found_it(owner):
+    # Run inside a block that records queries, which turns the debug cursor on.
+    with CaptureQueriesContext(connection) as captured:
+        test_queries_are_never_logged_even_at_debug_level(owner)
+        assert connection.force_debug_cursor
+        before = len(captured)
+        User.objects.count()
+        assert len(captured) == before + 1
 
 
 def test_a_page_is_fetched_from_the_address_that_was_checked(monkeypatch):

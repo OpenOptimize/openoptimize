@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
+
 ### Security
 
 - An uploaded image no longer loads for anyone, forever, from its address. In
@@ -25,8 +27,8 @@ A brief keeps the builder version it was built with until you rebuild it.
   itself. Copying with the keyboard now does the same as **Copy draft**. A
   draft never keeps an image key or a link, however the image was added or
   its address was written, nor in a link or written text. A duplicated
-  brief gets its own copy of each image in its writer's brief. A share link lists only the images the draft and
-  writer's brief show. Image keys are kept out of the logs, including the
+  brief gets its own copy of each image in its writer's brief. A share link
+  lists only the images the draft and writer's brief show. Image keys are kept out of the logs, including the
   development server's, and database queries are never logged. Images are no
   longer kept by shared caches: they're sent as `private, max-age=300`. Deleting a brief now warns that
   published pages still linking to its images will break. See decision 0041.
@@ -42,6 +44,13 @@ can keep showing it from their own cache.
 
 ### Writing
 
+- **AI search advice** sits under the score. Five plain checks: a short
+  answer first, at least two sections with text, some question headings, a
+  list or table, and an SEO title and description of the right length. It is
+  advice only, with no number. Click it to see what each check found and how
+  to fix it. It never changes the score or the workspace's split. The
+  **Scoring** screen lists the checks and shows them for its worked example.
+  See decision 0039.
 - Importing a page the brief builder already paid the page-fetch service for
   no longer pays for it again. Every payment is kept as its own record,
   so no reply, retry or race leads to paying twice for a page within a day. A reply
@@ -55,9 +64,37 @@ can keep showing it from their own cache.
 
 ### Running it
 
+- Share link tokens are no longer stored readable. The database keeps a hash
+  to find each link and a copy encrypted with the link key, so the links in a
+  leaked database or backup can't be opened without the key. Links made before the upgrade are
+  converted when you update and keep working, and the Links screen still
+  copies them. The key is the new optional `OPENOPTIMIZE_LINK_KEY`, or
+  `DJANGO_SECRET_KEY` when it is not set. If the key changes, links still
+  open but show **Can't copy**. Ended links no longer send their token to
+  the Links screen. See decision 0042.
+- New `manage.py end_sessions` signs everyone out and ends every unused
+  password reset link, for when a database backup may have got out: a backup
+  holds the sessions of everyone signed in. See
+  "If a backup gets out" in the install guide.
+- New `manage.py end_links` ends every share link, for when an older backup
+  (which holds links readable), a backup together with its link key, or a
+  session from any backup may have got out. The install guide also lists the
+  access tokens, invites and people to check if an owner's session was used.
+- Django's query log stays off at every log level, so session keys and link
+  tokens never reach the logs.
+- The Links screen no longer shows a brief from another workspace, and a
+  brief no longer shows another workspace's link label, if a link row ever
+  disagrees with its brief. A link whose sealed copy is not its own is never
+  sent.
 - The worker now imports pages as well as building briefs, so imports need
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.
+
+### Scorer package
+
+- `readiness()`, `readinessFromDoc()`, `tablesInDoc()`, `listsInDoc()` and
+  `isQuestion()`, with the thresholds, are new exports, and the command line
+  has a `readiness` operation. Nothing existing changed.
 
 ### API and webhooks
 
