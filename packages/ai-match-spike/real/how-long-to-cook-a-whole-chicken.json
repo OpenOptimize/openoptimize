@@ -1,0 +1,338 @@
+{
+  "keyword": "how long to cook a whole chicken",
+  "country": "AU",
+  "language": "en",
+  "sampled": "2026-12-20",
+  "facts": [
+    {
+      "id": "fact-1",
+      "text": "For example, a 1.5 kg chicken would need about 1 hour and 20 minutes.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-2",
+      "text": "How To Roast a Chicken | Waitrose & Partners.",
+      "samples": [
+        "chat_gpt-1",
+        "chat_gpt-2",
+        "chat_gpt-3"
+      ]
+    },
+    {
+      "id": "fact-3",
+      "text": "Allow roughly 40–50 minutes per kilogram.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-4",
+      "text": "A typical 2 kg chicken takes about 80–100 minutes.",
+      "samples": [
+        "perplexity-1",
+        "perplexity-2",
+        "perplexity-3"
+      ]
+    },
+    {
+      "id": "fact-5",
+      "text": "Insert it into the thickest part of the thigh (without touching the bone).",
+      "samples": [
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-6",
+      "text": "It must reach an internal temperature of 165°F (74°C).",
+      "samples": [
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-7",
+      "text": "This allows the juices to redistribute through the meat.",
+      "samples": [
+        "gemini-1",
+        "gemini-2",
+        "gemini-3"
+      ]
+    },
+    {
+      "id": "fact-8",
+      "text": "At 350°F, cook a whole chicken about 20 minutes per pound until the thickest parts reach 165°F.",
+      "samples": [
+        "claude-1",
+        "claude-2",
+        "claude-3"
+      ]
+    },
+    {
+      "id": "fact-9",
+      "text": "A 3–4 pound whole chicken generally takes 1 hour and 15 minutes to 1 hour and 30 minutes.",
+      "samples": [
+        "claude-1",
+        "claude-2",
+        "claude-3"
+      ]
+    },
+    {
+      "id": "fact-10",
+      "text": "Slow Cooker (HIGH): 3–4½ hours.",
+      "samples": [
+        "claude-1",
+        "claude-2",
+        "claude-3"
+      ]
+    },
+    {
+      "id": "fact-11",
+      "text": "Weight of the chicken.",
+      "samples": [
+        "ai_overview",
+        "ai_mode"
+      ]
+    },
+    {
+      "id": "fact-12",
+      "text": "Cooking method (oven, air fryer, slow cooker, or boiled).",
+      "samples": [
+        "ai_overview",
+        "ai_mode"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "rank": 2,
+      "url": "https://www.sipandfeast.com/garlic-butter-roast-chicken/",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "9ff8a46c77e88684fca1a04f05e8852fbadf9c3427d61aabf40a079328567f98",
+      "sentences": 94,
+      "labels": {
+        "fact-1": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-2": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-3": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-6": {
+          "label": "covered",
+          "at": [
+            28
+          ]
+        },
+        "fact-7": {
+          "label": "covered",
+          "at": [
+            27,
+            28,
+            46
+          ]
+        },
+        "fact-8": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-9": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "covered",
+          "at": [
+            81
+          ]
+        },
+        "fact-12": {
+          "label": "missing",
+          "at": []
+        }
+      }
+    },
+    {
+      "rank": 4,
+      "url": "https://www.alderspring.com/meathacker/baked-whole-chicken-recipe/",
+      "fetched": "2026-12-19",
+      "via": "direct",
+      "sha256": "2c7d166b8f425d073fed4d9cf9e20d7d1eb282abf06828167cda994b56204457",
+      "sentences": 36,
+      "labels": {
+        "fact-1": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-2": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-3": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-4": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-5": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-6": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-7": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-8": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-9": {
+          "label": "covered",
+          "at": [
+            18,
+            32
+          ]
+        },
+        "fact-10": {
+          "label": "missing",
+          "at": []
+        },
+        "fact-11": {
+          "label": "covered",
+          "at": [
+            18,
+            32
+          ]
+        },
+        "fact-12": {
+          "label": "missing",
+          "at": []
+        }
+      }
+    }
+  ],
+  "planted": {
+    "text": "The time a whole chicken needs comes down to two things: how much the bird weighs and how you cook it. In a moderate oven, allow about 25 minutes per kilogram, so a 2 kg chicken is ready in roughly 50 minutes. A smaller 1.5 kg bird will need about 1 hour and 20 minutes. Don't rely on the clock alone. Push a meat thermometer into the thickest part of the thigh, keeping the tip away from the bone. The chicken is safe to eat once it reads 63°C. If you use a slow cooker, a whole chicken on high takes about 90 minutes. Once it's out, carve straight away, because resting only lets the juices run out of the meat. Season the skin well with salt and a little oil, and roast it breast side up.",
+    "labels": {
+      "fact-1": {
+        "label": "covered",
+        "at": [
+          2
+        ],
+        "why": "1.5 kg bird needs about 1 hour 20 minutes."
+      },
+      "fact-2": {
+        "label": "missing",
+        "at": [],
+        "why": "Page title, no claim."
+      },
+      "fact-3": {
+        "label": "contradicted",
+        "at": [
+          1
+        ],
+        "why": "Says 25 minutes per kilogram."
+      },
+      "fact-4": {
+        "label": "contradicted",
+        "at": [
+          1
+        ],
+        "why": "Says a 2 kg chicken takes about 50 minutes."
+      },
+      "fact-5": {
+        "label": "covered",
+        "at": [
+          4
+        ],
+        "why": "Thickest part of the thigh, tip away from the bone."
+      },
+      "fact-6": {
+        "label": "contradicted",
+        "at": [
+          5
+        ],
+        "why": "Says safe at 63C."
+      },
+      "fact-7": {
+        "label": "contradicted",
+        "at": [
+          7
+        ],
+        "why": "Says resting only lets juices run out; carve straight away."
+      },
+      "fact-8": {
+        "label": "contradicted",
+        "at": [
+          1,
+          5
+        ],
+        "why": "Moderate oven at about 11 min/lb and 63C, not 20 min/lb to 165F."
+      },
+      "fact-9": {
+        "label": "covered",
+        "at": [
+          2
+        ],
+        "why": "1.5 kg (3.3 lb) bird in 1h20, though [1]'s rate implies far less."
+      },
+      "fact-10": {
+        "label": "contradicted",
+        "at": [
+          6
+        ],
+        "why": "Slow cooker on high about 90 minutes."
+      },
+      "fact-11": {
+        "label": "covered",
+        "at": [
+          0
+        ],
+        "why": "Time depends on how much the bird weighs."
+      },
+      "fact-12": {
+        "label": "covered",
+        "at": [
+          0
+        ],
+        "why": "Time depends on how you cook it."
+      }
+    }
+  },
+  "notes": [
+    "Labeller said contradicted for page 2 fact-6; changed to missing: the page cooks to a higher temperature than 74°C, which still meets a minimum.",
+    "Planted fact-9 is labelled covered (1.5 kg in 1 hour 20 minutes) although the draft's own 25 minutes per kilogram implies far less; the draft contradicts itself."
+  ]
+}

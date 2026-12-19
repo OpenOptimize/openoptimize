@@ -5,17 +5,21 @@ checks the cost and accuracy of the matcher planned for the AI search score
 before the matcher package is built. The script and fixtures are in
 `packages/ai-match-spike/` and are throwaway.
 
-**The real-page check is still outstanding.** The issue asks for one real
-published page per keyword, with facts taken from public AI answers. The test
-set here uses drafts and facts written for the spike, so the accuracy figure
-below is a figure for clean, page-style text, not for real pages. It is probably
-higher than a real-page figure; re-run the same script on real pages before
-relying on it.
+**Verdict: not good enough to build #206 on as it stands.** On hand-written
+drafts the matcher was right 88.0% of the time. Re-run on real published pages,
+with facts sampled from real AI answers, it was right 50.4% of the time on the
+pages and 73.7% on drafts with planted contradictions (58.2% overall, 354
+cases). On published pages it found under half the facts a person found
+(covered recall 44%), and every one of its 53 contradiction flags there was
+wrong. A similarity floor helps a little but cannot fix this. If #206 goes ahead
+with these models, show only "covered" (82% precision on pages), show the rest
+as "not found", and do not flag contradictions. See [Real pages](#real-pages).
 
 ## What was run
 
 1. Split the draft into sentences, then add every adjacent sentence pair as a
-   passage.
+   passage. A line break also ends a sentence, so a real page's headings and
+   list items stand alone; the hand-written drafts have no line breaks.
 2. Embed passages and facts with `Xenova/bge-small-en-v1.5` (CLS pooling,
    normalised; the facts carry the bge query prefix). Take the 3 passages
    closest to each fact.
@@ -189,7 +193,164 @@ printed is the one that drove the call):
   comes from food", and "put the item straight in the dryer", with contradiction
   0.05 or less.
 
+## Real pages
+
+Added for the real-page check the issue asked for. `npm run real` in the
+package runs it and prints every table below. The hand-written set is run again
+in the same command, so the two are side by side.
+
+### The test set
+
+- **Keywords:** 10 everyday how-to and fact keywords, none from the
+  hand-written set: how to clean a cast iron pan, how long to cook a whole
+  chicken, how to unblock a drain, how often to water indoor plants, how to get
+  rid of mould in the bathroom, how much sleep do adults need, how to change a
+  flat tyre, what is a good credit score in australia, how long does paint take
+  to dry, how to descale a kettle.
+- **Facts:** sampled on 20 December 2026 with the brief builder's AI-answer step
+  from #210 (builder 0.8.0, at `a2d6c35`), AU settings: Google's AI Overview, AI
+  Mode, and ChatGPT, Perplexity, Gemini and Claude three times each. All 14
+  answers came back for every keyword. The builder kept 10 to 70 facts per
+  keyword; the test set takes the first 12 in the builder's order (most backed
+  first), or all 10 for the sleep keyword. They are used as the builder gave
+  them, junk included: 5 of the 118 are page titles ("How to unblock a drain |
+  …"), and many are fragments ("Lug Wrench: To remove the lug nuts.").
+- **Pages:** for each keyword, the first two organic results (by rank, from the
+  builder's cached search) that are not video or social sites and that read as
+  200 to 3,500 words. Read through the builder's own fetch and extractor: a
+  plain fetch first, Firecrawl only when that fails (6 of the 20 pages). One
+  top result refused both and one read too thin, so both were passed over. The
+  pages run from 366 to 2,044 words. Only the address, fetch date, a SHA-256
+  hash of the extracted text and its sentence count are committed. The script
+  reads each page once, pins the text under the git-ignored `.cache/`, and
+  leaves out (and lists) any page whose text no longer matches the hash.
+- **Planted drafts:** one per keyword, 83 to 144 words, written for this test.
+  Each covers some facts, contradicts three to seven of them (a changed figure, the
+  opposite advice), and leaves the rest out. They are committed.
+- **Labels:** every fact against every draft, 354 cases: 163 covered, 55
+  contradicted, 136 missing. Three fresh agents (Claude, one per group of
+  keywords) labelled them from the page text, the planted drafts and the facts
+  only, with the sentence numbers that cover or contradict each fact. They
+  never saw the matcher's output, and the labels were frozen before the
+  matcher was first run on the set. The author of this spike then read every
+  covered and contradicted label against its sentences and spot-checked the
+  missing ones, and changed 4 of the 354; each change is in the keyword's
+  `notes`, with other arguable cases. Only 6 of the 236 page cases are
+  contradictions, so the page figures for that label rest on very few cases.
+
+### Results
+
+The same pipeline and rule as above (entailment 0.5, contradiction 0.5), and
+the same rule with a similarity floor: a contradiction counts only if its
+passage's bge similarity to the fact is at least 0.65. The floor was chosen on
+the hand-written set alone (0.65 and 0.7 tied for best there; the lower keeps
+more contradictions), before the real set was run, then tested on it.
+
+| set | cases | no floor | floor 0.65 |
+|---|---|---|---|
+| Hand-written (above) | 200 | 176, 88.0% | 179, 89.5% |
+| Real, all drafts | 354 | 206, 58.2% | 214, 60.5% |
+| Real, published pages | 236 | 119, 50.4% | 132, 55.9% |
+| Real, planted drafts | 118 | 87, 73.7% | 82, 69.5% |
+
+By label, real set, all drafts:
+
+| label | recall, no floor | precision, no floor | recall, floor 0.65 | precision, floor 0.65 |
+|---|---|---|---|---|
+| covered (163) | 53% (87) | 85% (87/102) | 53% | 85% |
+| contradicted (55) | 67% (37) | 39% (37/96) | 58% (32) | 42% (32/77) |
+| missing (136) | 60% (82) | 53% (82/156) | 70% (95) | 54% (95/175) |
+
+Published pages only: covered recall 44% (50/113), precision 82% (50/61).
+Contradicted: 0 of the 6 found, and 53 false flags with no floor (39 with
+0.65), spread over nine of the ten keywords. Planted drafts only: covered 74% recall
+and 90% precision, contradicted 76% recall and 86% precision with no floor (65%
+and 84% with the floor).
+
+| real set, rows label, no floor | covered | contradicted | missing |
+|---|---|---|---|
+| covered | 87 | 13 | 63 |
+| contradicted | 7 | 37 | 11 |
+| missing | 8 | 46 | 82 |
+
+Floor sweep (accuracy; contradicted recall / precision):
+
+| floor | hand-written | hand-written contradicted | real | real contradicted |
+|---|---|---|---|---|
+| none | 88.0% | 84% / 69% | 58.2% | 67% / 39% |
+| 0.6 | 88.0% | 84% / 69% | 59.3% | 64% / 40% |
+| 0.65 | 89.5% | 84% / 75% | 60.5% | 58% / 42% |
+| 0.7 | 89.5% | 84% / 75% | 61.0% | 49% / 44% |
+| 0.75 | 87.5% | 69% / 76% | 62.1% | 27% / 47% |
+| 0.8 | 85.0% | 47% / 88% | 61.6% | 11% / 46% |
+| 0.85 | 80.5% | 13% / 100% | 61.3% | 4% / 100% |
+
+Entailment threshold for covered, with the 0.65 floor (accuracy; covered
+recall / precision). Lowering it finds a few more covered facts on real pages
+at some cost in precision, and does not change the picture:
+
+| threshold | hand-written | hand-written covered | real | real covered |
+|---|---|---|---|---|
+| 0.1 | 88.5% | 91% / 96% | 61.0% | 57% / 82% |
+| 0.3 | 88.5% | 91% / 96% | 59.9% | 54% / 83% |
+| 0.5 | 89.5% | 91% / 98% | 60.5% | 53% / 85% |
+| 0.7 | 89.5% | 91% / 98% | 60.5% | 53% / 86% |
+
+### Why
+
+- **Missed facts are mostly the entailment model, not retrieval.** Of the 63
+  covered facts on published pages that the matcher did not call covered, 52
+  had a covering sentence among the three passages it was shown, and the
+  entailment score was still low, often near 0, for a plain restatement with a
+  different frame or a little more or less detail (a page recommending 7 to
+  9 hours a night against "Most adults need 7–9 hours of sleep per night.").
+  In 11 the covering sentence was not
+  among the three closest passages. The hand-written drafts were written to
+  match their facts closely, which hid this.
+- **A floor cannot separate the contradictions.** On the real set, the best
+  contradicting passage of a true contradiction had a similarity of 0.58 to
+  0.86, and that of a false flag on a published page 0.53 to 0.83: the same
+  range. A floor high enough to drop most false flags drops most true ones too.
+  On the hand-written set the false flags were further away, which is why the
+  floor looked useful there.
+- **Pages argue.** A page that quotes a claim to call it a myth is read as
+  stating it (the cast-iron page on soap, entailment 0.99).
+- **The facts disagree with each other.** Sampled facts for one keyword
+  include "Touch Dry: 1–2 hours." and "Touch Dry: 6–8 hours." (different paints,
+  with the paint lost), and "Let it sit for at least an hour." beside "30–60
+  minutes". No page can cover both, and a person labelling them calls one a
+  contradiction. This is a fact-extraction problem for #204 and #206, whatever
+  the matcher.
+
+### What to do for #206
+
+- Do not ship three labels on these models. If #206 goes ahead now, show a fact
+  as covered only when entailment is 0.5 or more, show everything else as "not
+  found", and do not show "contradicted".
+- If contradictions are shown at all, use the 0.65 floor: it was the best on
+  the hand-written set and lifts real accuracy from 58.2% to 60.5%, but it still
+  leaves 45 wrong flags in 77 on the real set.
+- Leave the entailment threshold at 0.5 (lower thresholds barely help, above).
+- Worth testing before the AI score (#208) rests on this, in rough order:
+  cleaning the facts (drop titles, strip "Label:" prefixes, keep the subject a
+  fragment lost, and never keep two facts that contradict each other);
+  passages with their heading and neighbouring sentences; a larger entailment
+  model. A language model judging each fact would likely do better, but the
+  score must stay deterministic with no LLM in the scorer (`AGENTS.md`), so
+  where such a judgement would sit is a decision for the maintainer.
+
+### Spend
+
+Sampling the AI answers cost US$2.04 through DataForSEO (US$0.18 to US$0.25 a
+keyword), plus US$0.04 for the ten searches and US$0.007 for six Firecrawl
+page reads: US$2.09 in all. Everything is cached under `.cache/`, so a re-run
+costs nothing. On a fresh clone the only spend is up to six Firecrawl reads for
+pages a plain fetch cannot read. Timing and memory were not measured again.
+
 ## What this does and does not show
+
+The points below are about the hand-written set. The real-page set answers
+the first and fourth; its own limits are in [Real pages](#real-pages).
 
 - **The drafts are not real published pages.** They were written for the spike
   in a page-like style, so that no third-party text is copied into the
@@ -236,11 +397,22 @@ how many calories to eat to lose weight, how often to change engine oil, how
 to remove a red wine stain, how long does cooked rice last in the fridge, how long
 to rest a steak. `npm test` in the package checks their shape.
 
+`packages/ai-match-spike/real/*.json`, one per keyword: the keyword, its
+sampled facts (with the answers that back each), the two pages (address, fetch
+date, hash, sentence count and a label with sentence numbers for every fact),
+the planted draft with its labels, and notes on arguable labels.
+
 ## Reproduce
 
 ```bash
 cd packages/ai-match-spike
 npm install
 npm test
-npm run spike
+npm run spike   # cost, and the hand-written set
+npm run real    # the hand-written and real sets side by side, with the floor
 ```
+
+`npm run real` reads the pages through the backend's Python environment, so
+it needs `uv` and the backend installed (`npm run setup`). With
+`FIRECRAWL_API_KEY` set, a page that a plain fetch cannot read is read through
+Firecrawl; without it, that page is listed as unread and left out.

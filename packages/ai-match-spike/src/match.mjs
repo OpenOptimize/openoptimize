@@ -43,9 +43,11 @@ export async function loadModels() {
   return { embed, nli };
 }
 
+// A line break also ends a sentence: real pages put headings and list items on
+// their own lines with no full stop. The hand-written drafts have none.
 export function splitSentences(text) {
   return text
-    .split(/(?<=[.!?])\s+/)
+    .split(/(?<=[.!?])\s+|\s*\n\s*/)
     .map((s) => s.trim())
     .filter(Boolean);
 }
@@ -77,6 +79,17 @@ const dot = (a, b) => {
 export function decide(scores) {
   if (scores.entailment >= THRESHOLD) return "covered";
   if (scores.contradiction >= THRESHOLD) return "contradicted";
+  return "missing";
+}
+
+/**
+ * The same rule, except a contradiction only counts when its passage is at least
+ * `floor` similar to the fact (bge cosine, query prefix on the fact). Without a
+ * floor this is `decide` over the fact's passages.
+ */
+export function decideWithFloor(pairs, floor = -Infinity, threshold = THRESHOLD) {
+  if (Math.max(...pairs.map((p) => p.entailment)) >= threshold) return "covered";
+  if (pairs.some((p) => p.contradiction >= THRESHOLD && p.sim >= floor)) return "contradicted";
   return "missing";
 }
 
@@ -120,7 +133,10 @@ export async function matchDraft({ embed, nli }, draft, facts) {
     // Show the passage that drove the call: the most contradicting one for a contradiction.
     const key = label === "contradicted" ? "contradiction" : "entailment";
     const top = mine.reduce((a, b) => (b[key] > a[key] ? b : a));
-    return { fact, label, ...best, passage: top.passage };
+    return {
+      fact, label, ...best, passage: top.passage,
+      pairs: mine.map(({ passage, sim, entailment, contradiction }) => ({ passage, sim, entailment, contradiction })),
+    };
   });
   return { results, ms: { embed: t1 - t0, nli: t2 - t1, total: t2 - t0 }, passages: passages.length, pairs: pairs.length };
 }
