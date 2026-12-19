@@ -69,11 +69,12 @@ time, so one answer per engine is not enough to tell the two apart.
   not offer stops the build before anything is asked. Two builds of the same
   keyword at once never buy the same answer or search: buying one holds a
   lock in the cache folder, and the second build reads what the first bought.
-  A failed search, or a failed check that the brief is still wanted, stops
-  the answers at once, not after the other searches finish. A search whose
-  reply was lost after sending is noted for ten minutes, so a build waiting
-  on it does not buy it again; a search DataForSEO charged for but failed is
-  counted in the spend tally. Keywords
+  A failed search, or a failed check that the brief is still wanted (in a
+  search or in any one answer), stops the answers at once, not after the
+  other searches finish. A search whose reply was lost after sending, or that
+  was paid for but could not be saved, is noted for ten minutes, so a build
+  waiting on it does not buy it again; a search DataForSEO charged for but
+  failed is counted in the spend tally. Keywords
   are sent to Google's endpoints with "+" and "%" escaped, as DataForSEO
   asks, so "c++" is not read as "c  ". Once a build fails, or
   its brief is deleted, no more answers are bought for it. Without DataForSEO
@@ -97,13 +98,18 @@ time, so one answer per engine is not enough to tell the two apart.
   and in digits ("twice", "2 times") is the same quantity; "2 or 3" and
   "3 or 4" are not. A quantity is compared with what it counts and the words
   after it: "2 weeks" is not "2 months", and "5 litres for the deck" is not
-  "5 litres for the fence". A currency or percentage stays with its number
+  "5 litres for the fence", nor "for the wooden deck" "for the wooden
+  fence" (each ties the amount to a word the other never uses). "At least 5"
+  is not "at most 5". A currency or percentage stays with its number
   ("$250" is not "€250"). A sentence that says not to ("never", "don't", "avoid")
-  never matches one that says to, and neither do sentences that differ only
+  never matches one that says to, nor one whose "not" is about something
+  else ("do not use bleach" and "use bleach, not on bare timber"), and neither do sentences that differ only
   by a common opposite ("safe" and "unsafe", "required" and "optional"). A
   minus sign stays with its number. A fact's text never gives a quantity
   only one answer gave: the group's text is taken from sentences whose
-  quantities at least two answers give, or that give none. A sentence is kept as a fact when
+  quantities at least two answers give, or that give none. Google's
+  answer text is built from its answer parts, leaving out adverts, whenever
+  it holds one. A sentence is kept as a fact when
   sentences like it come from at least 2 of the answers. The fact's text is
   the sentence most like the others in its group. Answers are read in a fixed
   order, so the same answers always give the same facts.

@@ -102,11 +102,6 @@ def entry(kind: str, key: str) -> dict | None:
         return None
 
 
-def has(kind: str, key: str) -> bool:
-    """Whether an entry is saved, whatever it holds."""
-    return _path(kind, key).exists()
-
-
 def get(kind: str, key: str, *, max_age: float | None = None) -> Any | None:
     path = _path(kind, key)
     try:

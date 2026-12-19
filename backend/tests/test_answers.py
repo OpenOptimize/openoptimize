@@ -1235,3 +1235,123 @@ def test_an_unsupported_parameter_is_remembered_for_a_day(keys, monkeypatch, whe
     first = len(calls)
     answers.ask(KEYWORD, "AU")
     assert len(calls) == first
+
+
+def test_a_paid_search_that_cannot_be_saved_is_not_bought_again_by_a_waiting_build(keys, monkeypatch):
+    sent = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [_fixture("organic_with_ai_overview.json")]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    real_put = cache.put
+
+    def put(kind, key, value, **kwargs):
+        if kind == "serp":
+            raise OSError("disk full")
+        return real_put(kind, key, value, **kwargs)
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(cache, "put", put)
+    assert serp.search(KEYWORD, "AU", depth=20).results
+    with pytest.raises(serp.SerpError):
+        serp.search(KEYWORD, "AU", depth=20)
+    assert len(sent) == 1
+
+
+def test_answers_not_yet_started_are_not_asked_once_the_build_stops(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    monkeypatch.setattr(answers, "REQUESTS_AT_ONCE", 1)
+    checks = {"n": 0}
+
+    def before_paying():
+        checks["n"] += 1
+        if checks["n"] == 1:
+            raise RuntimeError("database gone")
+
+    with pytest.raises(RuntimeError):
+        answers.ask(KEYWORD, "AU", before_paying=before_paying)
+    time.sleep(0.2)
+    # At most the one the worker took up as the first failed.
+    assert len(fake.calls) <= 1
+
+
+def test_a_failed_check_in_one_answer_stops_the_others(keys, monkeypatch):
+    fake = FakeDataForSEO(delay={"chat_gpt": 0.3, "perplexity": 0.3, "gemini": 0.3, "claude": 0.3})
+    monkeypatch.setattr(httpx, "post", fake)
+    checks = {"n": 0}
+    lock = threading.Lock()
+
+    def still_wanted():
+        if threading.current_thread() is threading.main_thread():
+            return
+        with lock:
+            checks["n"] += 1
+            n = checks["n"]
+        if n == 3:  # one answer's check fails, once
+            raise RuntimeError("database gone")
+
+    def search(keyword, country, language, device, depth=10, before_paying=lambda: None, **_):
+        time.sleep(2)
+        raise serp.SerpError("refused")
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    with pytest.raises(build_mod.BuildError):
+        build_mod.build(KEYWORD, still_wanted=still_wanted)
+    time.sleep(0.5)
+    # The two asked before the failure, and any that had already passed its check.
+    assert len(fake.calls) <= answers.REQUESTS_AT_ONCE
+
+
+def test_an_answer_saved_by_another_build_while_this_one_looked_is_used(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    first = answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    # As if each read came just before the other build saved the answer.
+    monkeypatch.setattr(cache, "get", lambda *a, **k: None)
+    again = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked
+    assert again.failed == first.failed and len(again.samples) == len(first.samples)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Apply at least 5 litres of primer to the deck.", "Apply at most 5 litres of primer to the deck."),
+        ("Apply 5 litres of primer to the wooden deck.", "Apply 5 litres of primer to the wooden fence."),
+    ],
+)
+def test_the_same_number_with_a_different_bound_or_target_is_not_one_fact(a, b):
+    assert answers.facts([_sample("x-1", a), _sample("y-1", b)], "outdoor jobs") == []
+
+
+def test_a_not_about_something_else_is_not_the_same_advice():
+    samples = [
+        _sample("x-1", "Do not use bleach on painted timber surfaces."),
+        _sample("y-1", "Use bleach on painted timber surfaces, not bare timber."),
+    ]
+    assert answers.facts(samples, "outdoor jobs") == []
+
+
+def test_the_same_not_in_other_words_is_still_one_fact():
+    samples = [
+        _sample("x-1", "Do not use bleach on painted timber surfaces."),
+        _sample("y-1", "Never use bleach on painted timber surfaces."),
+    ]
+    assert len(answers.facts(samples, "outdoor jobs")) == 1
+
+
+def test_googles_whole_answer_text_is_not_used_when_it_has_an_advert():
+    item = {
+        "type": "ai_overview",
+        "markdown": "Clear the downpipes before the first heavy rain.\n\nBook Acme Gutters today.",
+        "items": [
+            {"type": "ai_overview_element", "text": "Clear the downpipes before the first heavy rain."},
+            {"type": "ai_overview_paid", "text": "Book Acme Gutters today for half price."},
+        ],
+    }
+    sample = answers.sample_from_task("ai_mode", {"cost": 0.004, "result": [{"items": [item]}]})
+    assert "Acme" not in sample["text"] and "downpipes" in sample["text"]

@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -201,16 +202,23 @@ def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
     """A cached entry, or None when there is none. Raises `_Unreadable` when
     there is one that cannot be read."""
     try:
-        entry = cache.get(kind, key, max_age=max_age)
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        entry = cache.entry(kind, key)
+    except (OSError, ValueError) as e:
         raise _Unreadable from e
-    if entry is None and max_age is None and cache.has(kind, key):
-        raise _Unreadable  # saved, but holding nothing
-    if entry is not None and not isinstance(entry, dict):
+    if entry is None:
+        return None
+    if not isinstance(entry, dict) or "value" not in entry:
         raise _Unreadable
-    return entry
+    if max_age is not None:
+        saved = entry.get("saved")
+        if not isinstance(saved, (int, float)):
+            raise _Unreadable
+        if time.time() - saved >= max_age:
+            return None
+    value = entry["value"]
+    if not isinstance(value, dict):
+        raise _Unreadable  # saved, but holding nothing it could be
+    return value
 
 
 UNREADABLE_CACHE = "The saved answer could not be read. Delete it from the cache to ask again."
@@ -356,6 +364,7 @@ def ask(
             )
         )
     with ThreadPoolExecutor(max_workers=REQUESTS_AT_ONCE) as pool:
+        # When the build stops, map cancels the answers not yet started.
         done = list(pool.map(_one, jobs))
     asked = Asked([], [])
     for outcome in done:
@@ -453,7 +462,9 @@ def _overview_text(item: dict) -> tuple[str, list[dict]]:
         if text.strip():
             parts.append(text.strip())
         _citations(element.get("references"), cited)
-    text = item.get("markdown") or "\n\n".join(parts)
+    # Google's own whole-answer text can carry the adverts too.
+    adverts = any("paid" in str(e.get("type") or "") for e in item.get("items") or [])
+    text = ("" if adverts else item.get("markdown")) or "\n\n".join(parts)
     return text.strip(), list(cited.values())
 
 
@@ -723,6 +734,33 @@ def _number(word: str) -> str | None:
     return _NUMBERS.get(word) or (word if _DIGIT.match(word) or word in _QUANTITIES else None)
 
 
+# "at least 5" and "at most 5" are different amounts.
+_BOUNDS = (
+    (("no", "more", "than"), "<"),
+    (("no", "less", "than"), ">"),
+    (("no", "fewer", "than"), ">"),
+    (("at", "least"), ">"),
+    (("at", "most"), "<"),
+    (("more", "than"), ">"),
+    (("less", "than"), "<"),
+    (("fewer", "than"), "<"),
+    (("up", "to"), "<"),
+    (("minimum",), ">"),
+    (("maximum",), "<"),
+    (("over",), ">"),
+    (("above",), ">"),
+    (("under",), "<"),
+    (("below",), "<"),
+)
+
+
+def _bound(before: list[str]) -> str:
+    for words, sign in _BOUNDS:
+        if tuple(before[-len(words) :]) == words:
+            return sign
+    return ""
+
+
 def _quantity_marks(found: list[str]) -> set[str]:
     """Each quantity with what it counts ("#2:week"), and the words that follow
     ("@2:week=deck"): "2 weeks" is not "2 months", and "5 litres for the deck"
@@ -732,10 +770,11 @@ def _quantity_marks(found: list[str]) -> set[str]:
         n = _number(word)
         if n is None:
             continue
-        rest = [w for w in found[i + 1 : i + 8] if w not in _COUNT_FILLER and _number(w) is None]
+        n = _bound(found[:i]) + n
+        rest = [w for w in found[i + 1 : i + 10] if w not in _COUNT_FILLER and _number(w) is None]
         unit = _stem(rest[0]) if rest else ""
         marks.add(f"#{n}:{unit}")
-        after = [_stem(w) for w in rest[1:] if w not in STOP_WORDS][:2]
+        after = [_stem(w) for w in rest[1:] if w not in STOP_WORDS][:3]
         if after:
             marks.add(f"@{n}:{unit}=" + ",".join(sorted(set(after))))
     return marks
@@ -750,9 +789,21 @@ def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
     }
     if any(w in _NEGATIONS or w.endswith("n't") for w in found):
         words.add(_NEGATED)
+        words |= _negated(found)
     words |= {f"~{side}" for w in found for side in _OPPOSITES.get(w, ())}
     words = {w for w in words if w not in skip and w not in _WEAK}
     return frozenset(words | _quantity_marks(found))
+
+
+def _negated(found: list[str]) -> set[str]:
+    """What each "not" is about ("!use" in "do not use bleach"): "do not use
+    bleach on painted timber" is not "use bleach on painted timber, not bare"."""
+    out: set[str] = set()
+    for i, w in enumerate(found):
+        if w in _NEGATIONS or w.endswith("n't"):
+            after = (x for x in found[i + 1 :] if x not in STOP_WORDS and x not in _NEGATIONS)
+            out.add("!" + _stem(next(after, "")))
+    return out
 
 
 def _quantities(words: frozenset[str]) -> frozenset[str]:
@@ -778,14 +829,18 @@ def _sides(words: frozenset[str]) -> dict[str, set[str]]:
     return out
 
 
+def _scopes(words: frozenset[str]) -> frozenset[str]:
+    return frozenset(w for w in words if w.startswith("!"))
+
+
 def _marks(words: frozenset[str]) -> frozenset[str]:
-    return frozenset(w for w in words if w.startswith(("#", "@", "~")))
+    return frozenset(w for w in words if w.startswith(("#", "@", "~", "!")))
 
 
 def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
     """Different quantities ("every 2 or 3 months", "every 3 or 4 months"), or
     one sentence saying not to."""
-    if (_NEGATED in a) != (_NEGATED in b):
+    if (_NEGATED in a) != (_NEGATED in b) or _scopes(a) != _scopes(b):
         return True
     # "safe" and "unsafe": the same pair, different sides. A sentence with
     # both sides of a pair only matches one with both too.
@@ -795,8 +850,15 @@ def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
     qa, qb = _quantities(a), _quantities(b)
     if qa and qb and qa != qb:
         return True
+    # The same amount of different things: nothing in common after it, or
+    # each sentence ties it to a word the other never uses ("the wooden
+    # deck", "the wooden fence").
     ba, bb = _bindings(a), _bindings(b)
-    return any(ba[q] and bb[q] and not ba[q] & bb[q] for q in ba.keys() & bb.keys())
+    plain_a, plain_b = a - _marks(a), b - _marks(b)
+    return any(
+        ba[q] and bb[q] and (not ba[q] & bb[q] or (ba[q] - plain_b and bb[q] - plain_a))
+        for q in ba.keys() & bb.keys()
+    )
 
 
 def _same(a: frozenset[str], b: frozenset[str]) -> float:

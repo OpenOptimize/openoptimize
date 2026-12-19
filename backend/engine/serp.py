@@ -40,8 +40,8 @@ class SerpError(RuntimeError):
         self.maybe_charged = maybe_charged
 
 
-# A search sent but cut off before its reply, noted so a build waiting on the
-# same search does not buy it again at once.
+# A search sent but cut off before its reply, or paid for but not saved, noted
+# so a build waiting on the same search does not buy it again at once.
 CUT_OFF = "serp-cut-off"
 CUT_OFF_KEPT_FOR = 10 * 60
 
@@ -107,7 +107,7 @@ def search(
         if raw is None:
             if cache.get(CUT_OFF, key, max_age=CUT_OFF_KEPT_FOR) is not None:
                 raise SerpError(
-                    "The last search for this keyword was cut off and may have been charged. "
+                    "The last search for this keyword may have been charged but was not saved. "
                     "Try again in a few minutes."
                 )
             before_paying()
@@ -119,7 +119,14 @@ def search(
                     with contextlib.suppress(OSError):
                         cache.put(CUT_OFF, key, {"error": str(e)}, max_age=CUT_OFF_KEPT_FOR)
                 raise
-            cache.put("serp", key, raw)
+            try:
+                cache.put("serp", key, raw)
+            except OSError as e:
+                # Paid for but not saved: a build waiting on this lock would
+                # otherwise buy it again at once. This build still uses it.
+                log.warning("Could not cache the search: %s", type(e).__name__)
+                with contextlib.suppress(OSError):
+                    cache.put(CUT_OFF, key, {"error": "not saved"}, max_age=CUT_OFF_KEPT_FOR)
         found = _parse(raw, keyword, country, language, device, cached)
         _resolve_links(found, key, cache_only, before_paying)
     return found

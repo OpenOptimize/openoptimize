@@ -490,7 +490,12 @@ def build(
     def answers_wanted() -> None:
         if failed.is_set():
             raise _Failed
-        still_wanted()
+        try:
+            still_wanted()
+        except BaseException:
+            # The other answers stop too, not only this one.
+            failed.set()
+            raise
         # The check above can wait on the database while a search fails.
         if failed.is_set():
             raise _Failed
