@@ -50,6 +50,8 @@ describe('sentencesOf', () => {
     expect(sentencesOf('I thought it was over. ...Was it?')).toHaveLength(2)
     expect(sentencesOf('« Vous pensez . . . ? » demanda-t-elle.')).toHaveLength(1)
     expect(sentencesOf('À la question « Tu viens… ? », elle a répondu oui.')).toHaveLength(1)
+    expect(sentencesOf('Ajoutez le texte [« Prêt ? »] au formulaire.')).toHaveLength(1)
+    expect(sentencesOf('Il a dit « Prêt ? ». Puis il est parti.')).toHaveLength(2)
     expect(sentencesOf('Vraiment ... ? Oui.')).toHaveLength(2)
     expect(sentencesOf('Sie fragte: »Kommst du?« Dann wartete sie.')).toEqual(['Sie fragte: »Kommst du?«', 'Dann wartete sie.'])
   })

@@ -78,9 +78,9 @@ export function sentencesOf(text: string): string[] {
       else {
         let t = j
         while (t < chars.length && SPACE.test(chars[t]!)) t++
-        // A spaced » closes only when a space, the end or , ; : ) follows it; a German » opens a quote: ». »Komm«, ». »‚Nein‘«.
+        // A spaced » closes only when a space, the end, a closer or , ; : or a stop follows it; a German » opens a quote: ». »Komm«, ». »‚Nein‘«.
         const after = chars[t + 1]
-        const closes = after === undefined || SPACE.test(after) || ',;:)'.includes(after)
+        const closes = after === undefined || SPACE.test(after) || CLOSERS.includes(after) || ',;:'.includes(after) || ENDS.includes(after)
         if (t > j && t < chars.length && SPACED_CLOSERS.includes(chars[t]!) && closes) j = t + 1
         else break
       }
