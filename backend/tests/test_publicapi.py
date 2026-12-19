@@ -9,6 +9,7 @@ import pytest
 from django.core.management import call_command
 from django.db import transaction
 from django.test import Client
+from django.utils import timezone
 
 from accounts.models import Membership, Organisation, User, Workspace, hold_workspace
 from briefs import jobs, sample
@@ -525,7 +526,7 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
 
     def access_ends_as_the_hook_goes_off(user_id, workspace):
         # The removal's signal turns the webhook off just after the first read.
-        Webhook.objects.update(revoked="2026-01-01T00:00Z")
+        Webhook.objects.in_workspace(workspace).update(revoked=timezone.now())
         return False
 
     monkeypatch.setattr(webhooks, "_post", fake)
@@ -546,4 +547,5 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
     monkeypatch.setattr(webhooks, "has_access", once_after_claim)
     call_command("runworker", "--once")
     delivery = WebhookDelivery.objects.get()
+    assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")
     assert delivery.history[-1]["error"] == "The webhook was turned off"
