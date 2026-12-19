@@ -41,6 +41,9 @@ LOCK_RETRY_SECONDS = 0.25
 # A lock held by another server, renewed by its holder this often while held, so
 # only a server that has stopped or frozen ever loses one.
 LOCK_RENEW_EVERY = 60
+# A holder only pays while its lock is this far from being taken over, so a
+# paid request started just before a stalled renewal still ends in time.
+LOCK_LONGEST_CALL = 6 * 60
 
 _HELD = {"PreconditionFailed", "ConditionalRequestConflict", "412", "409"}
 # Only a read that names the object as missing means "no entry". A bare 404 can
@@ -332,11 +335,18 @@ class RemoteLock:
             # lock before this renewal cannot then replace it with the old tag.
             try:
                 renewed = self.store._write(self.name, _body(self._token, count), IfMatch=etag)["ETag"]
-            except _Held:
-                return  # taken over: `still_held` now says so
-            except CacheUnavailable as e:
-                log.warning("Could not renew a shared cache lock: %s", e)
-                continue
+            except (_Held, CacheUnavailable) as e:
+                # The write may have landed with its reply lost: then the lock is
+                # still this holder's, under a new tag it has to learn.
+                try:
+                    renewed = self._if_mine(self._token)
+                except CacheUnavailable:
+                    renewed = None
+                if renewed is None:
+                    if isinstance(e, _Held):
+                        return  # taken over: `still_held` now says so
+                    log.warning("Could not renew a shared cache lock: %s", e)
+                    continue
             with self._guard:
                 if self.etag == etag:
                     self.etag = renewed
@@ -346,7 +356,8 @@ class RemoteLock:
             return
 
     def still_held(self) -> bool:
-        """Whether the lock object is still the one this holder wrote."""
+        """Whether the lock object is still the one this holder wrote, renewed
+        recently enough that no one can take it over before a paid call ends."""
         if self.etag is None:
             return False
         try:
@@ -354,7 +365,9 @@ class RemoteLock:
         except CacheUnavailable:
             return False
         # The token, not the tag: a renewal changes the tag but not the holder.
-        return found is not None and _token(found["Body"]) == self._token
+        if found is None or _token(found["Body"]) != self._token:
+            return False
+        return _held_for(found) < LOCK_ABANDONED_AFTER - LOCK_LONGEST_CALL
 
     def release(self) -> None:
         self._stop.set()
@@ -386,7 +399,7 @@ def _token(body: bytes) -> bytes:
 
 
 def _held_for(head: dict) -> float:
-    """How long the lock object has existed, by the storage's own clock, so a
+    """How long since the lock object was last written, by the storage's own clock, so a
     server whose clock is wrong neither takes a live lock nor waits for good."""
     modified: datetime = head["LastModified"]
     date = head.get("ResponseMetadata", {}).get("HTTPHeaders", {}).get("date")

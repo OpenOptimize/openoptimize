@@ -56,8 +56,9 @@ same search once per server.
   grows old. One older than 15 minutes, by the storage's own clock, is taken
   over by replacing exactly that object, so two waiting servers cannot both
   take it. Just before a provider is called, every shared lock the caller
-  holds is checked to still be its own, so a server that froze long enough to
-  lose its lock buys nothing. A lock write whose reply was lost is recognised
+  holds is checked to still be its own and to have been rewritten in the
+  last nine minutes. A server that froze long enough to lose its lock, or to
+  come close to losing it before a paid call could end, buys nothing. A lock write whose reply was lost is recognised
   as the server's own by the random token it holds.
 - **The spend tally is one small object per paid call** under `spend/`,
   because storage cannot append to a file.

@@ -404,6 +404,41 @@ def test_a_lock_write_that_failed_after_landing_is_still_its_holders(shared, mon
     assert _objects(shared) == []
 
 
+def test_a_renewal_whose_reply_was_lost_keeps_the_lock(shared, monkeypatch):
+    monkeypatch.setattr(s3cache, "LOCK_RENEW_EVERY", 0.05)
+    lock = s3cache.store().lock("r.lock")
+    assert lock.try_acquire()
+    real_write = lock.store._write
+    failures = []
+
+    def write(name, body, **conditions):
+        reply = real_write(name, body, **conditions)
+        if not failures:
+            failures.append(name)
+            raise cache.CacheUnavailable("The shared cache refused a request (RequestTimeout)")
+        return reply
+
+    monkeypatch.setattr(lock.store, "_write", write)
+    deadline = time.monotonic() + 5
+    while not failures and time.monotonic() < deadline:
+        time.sleep(0.02)
+    time.sleep(0.2)
+    assert lock.still_held()
+    lock.release()
+    assert _objects(shared) == []
+
+
+def test_a_lock_not_renewed_in_time_pays_for_nothing(shared, monkeypatch):
+    lock = s3cache.store().lock("s.lock")
+    assert lock.try_acquire()
+    assert lock.still_held()
+    # Its renewals stalled: it is now too close to being taken over to start paying.
+    monkeypatch.setattr(s3cache, "LOCK_ABANDONED_AFTER", 60)
+    monkeypatch.setattr(s3cache, "LOCK_LONGEST_CALL", 61)
+    assert not lock.still_held()
+    lock.release()
+
+
 def test_a_renewed_lock_cannot_be_replaced_with_its_old_tag(shared, monkeypatch):
     monkeypatch.setattr(s3cache, "LOCK_RENEW_EVERY", 0.05)
     store = s3cache.store()
@@ -425,6 +460,7 @@ def test_a_lock_in_use_is_renewed_and_never_taken_over(shared, monkeypatch):
     monkeypatch.setattr(s3cache, "LOCK_RENEW_EVERY", 0.05)
     # Storage times are to the second, so this is the shortest age that is reliable.
     monkeypatch.setattr(s3cache, "LOCK_ABANDONED_AFTER", 2.5)
+    monkeypatch.setattr(s3cache, "LOCK_LONGEST_CALL", 0)
     store = s3cache.store()
     holder, waiter = store.lock("z.lock"), store.lock("z.lock")
     assert holder.try_acquire()
