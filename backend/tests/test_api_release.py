@@ -248,17 +248,19 @@ def test_member_removal_disables_webhooks_and_pending_deliveries(owner, delivery
 
 
 def test_a_send_stops_before_its_first_address_when_the_creator_loses_access(delivery, monkeypatch):
-    real = webhooks.socket.getaddrinfo
+    real = webhooks.has_access
+    asked = []
 
-    def lookup_then_lose_access(*args, **kwargs):
-        # Access ends while the address is being looked up, with no removal signal.
-        Membership.objects.filter(user__email="sam@example.com")._raw_delete("default")
-        return real(*args, **kwargs)
+    def access_ends_after_the_claim(user_id, workspace):
+        # The claim's own check passes; access ends before the send-time check, with no removal signal.
+        asked.append(1)
+        return real(user_id, workspace) if len(asked) == 1 else False
 
-    monkeypatch.setattr(webhooks.socket, "getaddrinfo", lookup_then_lose_access)
+    monkeypatch.setattr(webhooks, "has_access", access_ends_after_the_claim)
     _transport(monkeypatch, lambda request: pytest.fail("A webhook whose creator lost access sent a request"))
     assert jobs.run_next()
     delivery.refresh_from_db()
+    assert len(asked) == 2
     assert (delivery.status, delivery.error) == ("failed", webhooks.NO_ACCESS)
     assert delivery.history[-1]["error"] == webhooks.NO_ACCESS
 

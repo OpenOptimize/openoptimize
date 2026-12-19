@@ -197,7 +197,8 @@ def _post(
     url: str, body: bytes, headers: dict[str, str], still_active: Callable[[], bool] = lambda: True
 ) -> httpx.Response:
     """Look up, check and send within one deadline. `still_active` is asked before
-    each address is tried, so a webhook turned off meanwhile sends nothing more."""
+    each address is tried, so a webhook turned off, or whose creator lost access, meanwhile
+    sends nothing more."""
     deadline = time.monotonic() + TIMEOUT_SECONDS
     addresses = asyncio.run(_within(deadline, _lookup(url)))
     if not addresses:
