@@ -65,6 +65,8 @@ function row(i: number): BriefRow {
     words: 1200,
     started: true,
     shared_with: i % 3 === 0 ? 'Alex Writer' : null,
+    folder: null,
+    tags: [],
     created: WHEN,
     updated: WHEN,
   }
@@ -169,6 +171,7 @@ export class MockApi {
       }
       return json(page)
     }
+    if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) return json(fullBrief())
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
       if (this.failSaves) return json({ detail: 'Offline' }, 503)

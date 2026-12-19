@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from briefs import groups
 from briefs.models import Brief
 
 
@@ -26,6 +27,7 @@ def summary(brief: Brief) -> dict:
         "score": None if draft is None else draft.score,
         "weights": _weights_of(brief),
         "words": 0 if draft is None else draft.words,
+        **groups.grouping(brief),
         "created": brief.created,
         "updated": brief.updated if draft is None else max(brief.updated, draft.updated),
     }

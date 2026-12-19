@@ -29,7 +29,7 @@ from accounts.models import (
     new_link_token,
 )
 from briefs import jobs
-from briefs.models import Brief, Draft, Job, ShareLink, Upload
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from workspaces import exports
 from workspaces.archive import IN_ARCHIVE, LEFT_OUT
@@ -79,6 +79,10 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         },
         created_by=author,
     )
+    folder = Folder.objects.create(workspace=workspace, name=f"{tag} client")
+    label = Tag.objects.create(workspace=workspace, name=f"{tag} campaign")
+    Brief.objects.filter(id=brief.id).update(folder=folder)
+    BriefTag.objects.create(workspace=workspace, brief=brief, tag=label)
     upload = Upload.objects.create(
         workspace=workspace,
         brief=brief,

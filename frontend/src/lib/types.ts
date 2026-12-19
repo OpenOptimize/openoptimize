@@ -53,9 +53,15 @@ export type BriefRow = {
   /** The draft has been saved at least once (its revision is past 0). */
   started: boolean
   shared_with: string | null
+  /** The folder the brief is in, if any, and the tags it carries. Grouping only. */
+  folder: Group | null
+  tags: Group[]
   created: string
   updated: string
 }
+
+/** A folder or a tag. `briefs` is how many briefs are in it, where the list says. */
+export type Group = { id: string; name: string; briefs?: number }
 
 export type BriefState = 'building' | 'choosing' | 'ready' | 'failed'
 export type BriefSort = 'updated' | 'created' | 'keyword' | 'score'

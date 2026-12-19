@@ -1,6 +1,6 @@
 ---
 title: Find and manage briefs
-description: Search, filter and sort the briefs list, and rename, duplicate or delete a brief.
+description: Search, filter and sort the briefs list, group briefs in folders and tags, and rename, duplicate or delete a brief.
 ---
 
 **Briefs** in the sidebar lists every brief in your workspace, 50 to a page.
@@ -15,12 +15,34 @@ are with a writer and the average score.
   brief's keyword and its name.
 - **Filter.** Choose **All**, **Building**, **Choose pages**, **Ready** or
   **Failed**.
+- **Folder and tag.** Pick a folder, or **No folder**, and a tag from the two
+  lists beside **Sort**. They work together with the search and the status
+  filter, and the status counts follow them.
 - **Sort.** Choose **Last edited**, **Created**, **Keyword** or **Score**
   under **Sort by**, and the arrow beside it to switch between ascending and
   descending. A brief with no score yet sorts last either way.
 
-Each row shows the keyword, its status, whether it is with a writer, the word
-count, the score and when it was last edited.
+Each row shows the keyword, its folder and tags, its status, whether it is with
+a writer, the word count, the score and when it was last edited.
+
+## Group briefs in folders and tags
+
+Use a **folder** for a client or a site, and **tags** for anything that cuts
+across them, such as a campaign or a content type. A brief sits in one folder
+and can carry several tags.
+
+- **Make, rename or delete them.** Choose **Folders and tags** (the folder
+  button beside the filters). Names are unique in your workspace.
+- **File a brief.** Choose **Folder and tags** on a row, pick a folder and
+  turn tags on or off, then **Save**. You can add a new folder or tag from
+  there too. Filing a brief does not change its terms, its score or when it
+  was last edited.
+- **Deleting a folder or tag never deletes a brief.** Its briefs stay, out of
+  the folder or without the tag.
+
+Duplicating a brief keeps its folder and tags. Everyone in the workspace sees
+the same folders and tags; another workspace never sees them. A workspace
+export includes them.
 
 ## Rename
 
@@ -33,7 +55,7 @@ Use names to tell apart two briefs for the same keyword.
 ## Duplicate
 
 Choose **Duplicate** on a brief that is ready. You get a copy with the same
-brief and settings and an empty draft, named with "(copy)". It does not
+brief, settings, folder and tags and an empty draft, named with "(copy)". It does not
 search again, so it costs nothing. Shared links are not copied.
 
 ## Delete

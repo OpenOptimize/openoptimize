@@ -21,7 +21,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 
 from accounts.models import Invite, Membership, Organisation, ResetLink, Workspace
-from briefs.models import Brief, Draft, Job, ShareLink, Upload, empty_doc
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
@@ -40,6 +40,9 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Draft: "drafts.json",
     Upload: "images.json",
     ShareLink: "share-links.json",
+    Folder: "folders.json",
+    Tag: "tags.json",
+    BriefTag: "brief-tags.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -251,11 +254,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         # A zip takes one open file at a time, so each table is written as JSON first and
         # read again, a few columns at a time, for its Markdown.
         names: dict[str, str] = {}
+        # A folder of another workspace (only a bad import ties one on) is not this archive's to name.
+        own_folders = set(Folder.objects.in_workspace(workspace).values_list("id", flat=True))
         briefs = _JsonList(archive, path("briefs.json"), redactor)
         for brief in Brief.objects.in_workspace(workspace).order_by("created").iterator(chunk_size=50):
             # The whole id: two briefs with one title must never share a file name.
             names[str(brief.id)] = f"{_slug(redactor.text(brief.title or brief.keyword))}-{brief.id}"
-            briefs.add(_row(brief), _named(Brief))
+            row = _row(brief)
+            if row["folder"] not in own_folders:
+                row["folder"] = None
+            briefs.add(row, _named(Brief))
             counts["briefs"] = counts.get("briefs", 0) + 1
         briefs.close()
         writer_briefs = Brief.objects.in_workspace(workspace).only("id", "writer_brief").order_by("created")
@@ -288,6 +296,23 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
                 ),
             )
 
+        # Folders and tags by name; each brief names its folder in briefs.json, and its tags
+        # are pairs of ids in brief-tags.json.
+        for model, file, key in ((Folder, "folders.json", "folders"), (Tag, "tags.json", "tags")):
+            listed = _JsonList(archive, path(file), redactor)
+            for row in model.objects.in_workspace(workspace).order_by("created", "id"):
+                listed.add(_row(row), _named(model))
+                counts[key] = counts.get(key, 0) + 1
+            listed.close()
+        tagged = _JsonList(archive, path("brief-tags.json"), redactor)
+        own_links = BriefTag.objects.in_workspace(workspace).filter(
+            brief__workspace=workspace, tag__workspace=workspace
+        )
+        for row in own_links.order_by("brief_id", "tag_id"):
+            tagged.add(_row(row), _named(BriefTag))
+            counts["brief_tags"] = counts.get("brief_tags", 0) + 1
+        tagged.close()
+
         links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
             links.add(_row(link), _named(ShareLink))
@@ -315,7 +340,10 @@ README = """OpenOptimize workspace export
 workspace.json     The workspace's name and its score split.
 people.json        Everyone in the workspace: name, email and role.
 invites.json       Invites made, without their links.
-briefs.json        Every brief, as built, with its writer's brief.
+briefs.json        Every brief, as built, with its writer's brief and its folder.
+folders.json       The folders briefs are grouped in.
+tags.json          The tags briefs carry.
+brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
 drafts/            Every draft as Markdown, with its SEO title and description.
 writers-briefs/    Each writer's brief as Markdown.

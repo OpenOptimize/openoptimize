@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, FolderCog, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import { CustomWeightsTag } from '@/components/CustomWeightsTag'
+import { FilingDialog, GroupLine, OrganiseDialog, useGroups } from '@/components/Groups'
 import { Notice } from '@/components/Head'
 import { Ring } from '@/components/Ring'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -30,6 +31,8 @@ export function Briefs() {
   const defaultDir = sort === 'keyword' ? 'asc' : 'desc'
   const dir = params.get('dir') === 'asc' || params.get('dir') === 'desc' ? params.get('dir')! : defaultDir
   const page = Math.max(1, Number(params.get('page')) || 1)
+  const folder = params.get('folder') ?? ''
+  const tag = params.get('tag') ?? ''
 
   // Wait for a pause in typing so each keystroke does not search.
   const [search, setSearch] = useState(q)
@@ -42,15 +45,22 @@ export function Briefs() {
   const [action, setAction] = useState<Action | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [organising, setOrganising] = useState(false)
+  const [filing, setFiling] = useState<BriefRow | null>(null)
+  const groups = useGroups()
 
   const query = new URLSearchParams({ sort, direction: dir, page: String(page), page_size: String(PAGE_SIZE) })
   if (search) query.set('q', search)
   if (state) query.set('state', state)
+  if (folder) query.set('folder', folder)
+  if (tag) query.set('tag', tag)
+  const key = query.toString()
   const { data, error, loading, reload } = useLoad(async () => {
-    const result = await api.get<BriefPage>(`/briefs?${query}`)
+    const result = await api.get<BriefPage>(`/briefs?${key}`)
     setBuilding(result.counts.building > 0)
-    return result
-  }, [query.toString()], building ? 3000 : null)
+    // Which question this answers, so the page is only clamped from an answer to the current one.
+    return { ...result, key }
+  }, [key], building ? 3000 : null)
 
   const change = (next: Record<string, string>) => {
     const copy = new URLSearchParams(params)
@@ -63,10 +73,25 @@ export function Briefs() {
   // Any change to what is shown starts again from the first page.
   const refine = (next: Record<string, string>) => change({ page: '', ...next })
 
+  // A folder or tag deleted while the list was showing it: show everything again.
+  const folderGone = groups.loaded.folders && folder !== '' && folder !== 'none' && !groups.folders.some((f) => f.id === folder)
+  const tagGone = groups.loaded.tags && tag !== '' && !groups.tags.some((t) => t.id === tag)
+  const regroup = async () => {
+    await Promise.all([groups.reload(), reload()])
+  }
+
   const rows = data?.items ?? []
   const counts = data?.counts
   const stats = data?.stats
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1
+  // One change to the address, so neither undoes the other. A folder or tag deleted while
+  // the list was showing it: show everything again, from the first page. Otherwise, filing
+  // or deleting the last brief on the last page: go back to the page that is now last.
+  const overrun = data !== null && data.key === key && page > pages
+  useEffect(() => {
+    if (folderGone || tagGone) refine({ folder: folderGone ? '' : folder, tag: tagGone ? '' : tag })
+    else if (overrun) change({ page: pages > 1 ? String(pages) : '' })
+  }, [folderGone, tagGone, overrun])
   const cards = [
     ['Briefs', stats?.briefs ?? '–'],
     ['At target', stats?.at_target ?? '–'],
@@ -117,6 +142,21 @@ export function Briefs() {
           ))}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">
+          <div className="flex items-center gap-2 max-sm:w-full">
+            <select aria-label="Folder" value={folder} onChange={(e) => refine({ folder: e.target.value })} className="h-8 max-w-[180px] rounded-lg border bg-transparent px-2 text-foreground max-sm:min-w-0 max-sm:max-w-none max-sm:flex-1">
+              <option value="">All folders</option>
+              <option value="none">No folder</option>
+              {groups.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+              {/* The folders did not load: still show that one is picked, so it can be cleared. */}
+              {folder && folder !== 'none' && !groups.folders.some((f) => f.id === folder) && <option value={folder}>This folder</option>}
+            </select>
+            <select aria-label="Tag" value={tag} onChange={(e) => refine({ tag: e.target.value })} className="h-8 max-w-[160px] rounded-lg border bg-transparent px-2 text-foreground max-sm:min-w-0 max-sm:max-w-none max-sm:flex-1">
+              <option value="">All tags</option>
+              {groups.tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {tag && !groups.tags.some((t) => t.id === tag) && <option value={tag}>This tag</option>}
+            </select>
+            <button aria-label="Folders and tags" title="Folders and tags" onClick={() => setOrganising(true)} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent"><FolderCog className="size-4" /></button>
+          </div>
           <label className="flex items-center gap-2 text-muted-foreground">
             Sort
             <select aria-label="Sort by" value={sort} onChange={(e) => refine({ sort: e.target.value === 'updated' ? '' : e.target.value, dir: '' })} className="h-8 rounded-lg border bg-transparent px-2 text-foreground">
@@ -140,9 +180,9 @@ export function Briefs() {
       {(error || problem) && <div className="mx-6 mt-3 max-sm:mx-4"><Notice tone="over">{error?.message ?? problem}</Notice></div>}
       {/* The columns keep their widths and the list scrolls sideways, so a keyword is never squeezed to nothing. */}
       <div tabIndex={0} role="region" aria-label="Briefs list" className="mt-3 min-h-0 flex-1 overflow-auto px-3 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <div className="min-w-[936px]">
+        <div className="min-w-[964px]">
         <div className="flex h-9 items-center gap-4 px-3 text-[12.5px] text-muted-foreground">
-          <span className="flex-1">Keyword</span><span className="w-[120px]">Status</span><span className="w-[110px]">Writer</span><span className="w-[70px] text-right">Words</span><span className="w-[150px]">Score</span><span className="w-[104px] text-right">Updated</span><span className="w-[84px]" />
+          <span className="flex-1">Keyword</span><span className="w-[120px]">Status</span><span className="w-[110px]">Writer</span><span className="w-[70px] text-right">Words</span><span className="w-[150px]">Score</span><span className="w-[104px] text-right">Updated</span><span className="w-[112px]" />
         </div>
         {rows.map((b) => {
           const stage = stageOf(b)
@@ -155,7 +195,8 @@ export function Briefs() {
             : stage === 'Failed' ? 'Could not build'
             : b.score === null ? (b.started ? 'Score unavailable' : 'Not started') : null
           const customWeights = b.score !== null && isCustomWeights(b.weights)
-          const rowLabel = [name, keyword, b.country, stage, writer, `${words} ${b.words === 1 ? 'word' : 'words'}`,
+          const grouped = [b.folder ? `in ${b.folder.name}` : null, b.tags.length ? `tagged ${b.tags.map((t) => t.name).join(', ')}` : null]
+          const rowLabel = [name, keyword, b.country, ...grouped, stage, writer, `${words} ${b.words === 1 ? 'word' : 'words'}`,
             scoreDetail ?? `score ${b.score}`, customWeights ? 'custom weights' : null, `updated ${updated}`].filter(Boolean).join(', ')
           const isRenaming = renaming === b.id
           return (
@@ -181,9 +222,14 @@ export function Briefs() {
               ) : (
                 <Link to={`/briefs/${b.id}`} aria-label={rowLabel} className="flex min-w-0 flex-1 items-center gap-3 font-medium after:absolute after:inset-0 after:content-['']">
                   <Ring value={b.score} target={b.target} />
-                  <span className="truncate">{name}</span>
-                  {keyword && <span className="truncate text-[12.5px] font-normal text-muted-foreground">{keyword}</span>}
-                  <span className="rounded-md border px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground">{b.country}</span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="truncate">{name}</span>
+                      {keyword && <span className="truncate text-[12.5px] font-normal text-muted-foreground">{keyword}</span>}
+                      <span className="rounded-md border px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground">{b.country}</span>
+                    </span>
+                    <GroupLine brief={b} />
+                  </span>
                 </Link>
               )}
               <span aria-hidden={!isRenaming} className="w-[120px]"><span className="tag" data-status={stageTag[stage]}>{stage}</span></span>
@@ -209,7 +255,8 @@ export function Briefs() {
                   )}
               </span>
               <span aria-hidden={!isRenaming} className="w-[104px] text-right text-muted-foreground">{updated}</span>
-              <span className="relative z-10 flex w-[84px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
+              <span className="relative z-10 flex w-[112px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
+                <button aria-label={`Folder and tags for ${name}`} title="Folder and tags" onClick={() => setFiling(b)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Tags className="size-3.5" /></button>
                 <button aria-label={`Rename ${name}`} title="Rename" onClick={() => setRenaming(b.id)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="size-3.5" /></button>
                 {b.status === 'ready' && <button aria-label={`Duplicate ${name}`} title="Duplicate" onClick={() => setAction({ kind: 'duplicate', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Copy className="size-3.5" /></button>}
                 <button aria-label={`Delete ${name}`} title="Delete" onClick={() => setAction({ kind: 'delete', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Trash2 className="size-3.5" /></button>
@@ -220,7 +267,7 @@ export function Briefs() {
         </div>
         {!loading && !error && rows.length === 0 && (
           <div className="grid place-items-center gap-3 px-6 py-16 text-center">
-            {(counts?.all ?? 0) === 0 && !search && !state ? (
+            {(counts?.all ?? 0) === 0 && !search && !state && !folder && !tag ? (
               <>
                 <p className="max-w-[380px] text-muted-foreground">No briefs yet. Enter a keyword and OpenOptimize builds a brief from the pages that already rank for it.</p>
                 <button onClick={() => navigate('/briefs/new')} className="flex h-9 items-center gap-2 rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" />New brief</button>
@@ -239,6 +286,8 @@ export function Briefs() {
           </span>
         </div>
       )}
+      <OrganiseDialog open={organising} onOpenChange={setOrganising} folders={groups.folders} tags={groups.tags} onChange={regroup} />
+      <FilingDialog brief={filing} folders={groups.folders} tags={groups.tags} onClose={() => setFiling(null)} onSaved={regroup} onGroupsChanged={groups.reload} />
       <Dialog open={action !== null} onOpenChange={(open) => !open && setAction(null)}>
         <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[420px]">
           <DialogHeader>

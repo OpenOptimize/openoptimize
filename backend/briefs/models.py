@@ -8,6 +8,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Lower
 
 from accounts.models import Workspace
 
@@ -47,6 +48,35 @@ class WorkspaceOwned(models.Model):
         abstract = True
 
 
+GROUP_NAME_MAX = 60
+
+
+class Folder(WorkspaceOwned):
+    """A group of briefs, such as a client or a site. A brief sits in at most one
+    (docs/decisions/0046). Deleting a folder takes its briefs out of it and keeps them."""
+
+    name = models.CharField(max_length=GROUP_NAME_MAX)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(Lower("name"), "workspace", name="briefs_folder_name_unique"),
+        ]
+
+
+class Tag(WorkspaceOwned):
+    """A label a brief can carry, such as a campaign. A brief can carry several
+    (docs/decisions/0046). Deleting a tag takes it off its briefs and keeps them."""
+
+    name = models.CharField(max_length=GROUP_NAME_MAX)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(Lower("name"), "workspace", name="briefs_tag_name_unique"),
+        ]
+
+
 class Brief(WorkspaceOwned):
     class Status(models.TextChoices):
         QUEUED = "queued"
@@ -80,6 +110,10 @@ class Brief(WorkspaceOwned):
     terms_off = models.JSONField(default=list, blank=True)
     # The score a draft should reach before it is published. A goal for people, not part of the score.
     target = models.PositiveSmallIntegerField(default=80)
+    # Grouping only: never part of the brief, its build or its score. Always one of the
+    # brief's own workspace's folders and tags.
+    folder = models.ForeignKey(Folder, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    tags = models.ManyToManyField(Tag, through="BriefTag", related_name="+")
     # Instructions for the writer, kept beside the draft and never in it: never scored, never exported.
     writer_brief = models.JSONField(default=empty_doc)
     # Goes up by one on every save, like the draft's, so a stale tab cannot overwrite newer instructions.
@@ -93,6 +127,18 @@ class Brief(WorkspaceOwned):
     class Meta:
         ordering = ["-created"]
         indexes = [models.Index(fields=["workspace", "-created"])]
+
+
+class BriefTag(WorkspaceOwned):
+    """One tag on one brief. It carries the workspace like every other row, so export,
+    delete and every query reach it through the workspace."""
+
+    brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="+")
+    tag = models.ForeignKey(Tag, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["brief", "tag"], name="briefs_brieftag_unique")]
+        indexes = [models.Index(fields=["workspace", "tag"])]
 
 
 class Draft(WorkspaceOwned):

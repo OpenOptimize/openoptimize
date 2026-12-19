@@ -25,7 +25,7 @@ from ninja.openapi.views import default_home
 from ninja.operation import PathView
 
 from accounts.models import Invite, Membership, Organisation, User, Workspace, new_link_token
-from briefs.models import Brief, Draft, ShareLink, Upload
+from briefs.models import Brief, Draft, Folder, ShareLink, Tag, Upload
 from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
@@ -118,6 +118,8 @@ BODIES = {
     ("PUT", "/api/briefs/{brief_id}/writer-brief"): {"doc": DOC, "revision": 0},
     ("POST", "/api/briefs/{brief_id}/links"): {},
     ("PATCH", "/api/people/{user_id}"): {"role": "member"},
+    ("PATCH", "/api/folders/{folder_id}"): {"name": "mine now"},
+    ("PATCH", "/api/tags/{tag_id}"): {"name": "mine now"},
     ("POST", "/api/automation/tokens"): {"name": "test"},
     ("POST", "/api/automation/webhooks"): {"url": "https://receiver.example/"},
     ("POST", "/api/v1/briefs"): {"keyword": "test"},
@@ -216,6 +218,8 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     hook = Webhook.objects.create(
         workspace=other, url="https://receiver.example/", secret="test", created_by=stranger
     )
+    folder = Folder.objects.create(workspace=other, name="Theirs")
+    tag = Tag.objects.create(workspace=other, name="Theirs")
     address = fill(
         path,
         brief_id=theirs.id,
@@ -224,6 +228,8 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         invite_id=invite.id,
         token_id=token.id,
         hook_id=hook.id,
+        folder_id=folder.id,
+        tag_id=tag.id,
     )
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
@@ -581,6 +587,8 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/meta"),
         ("GET", "/api/v1/briefs"),
         ("POST", "/api/v1/briefs"),
+        ("GET", "/api/v1/folders"),
+        ("GET", "/api/v1/tags"),
         ("GET", "/api/v1/briefs/{brief_id}"),
         ("POST", "/api/v1/briefs/{brief_id}/pages"),
         ("POST", "/api/v1/briefs/{brief_id}/score"),

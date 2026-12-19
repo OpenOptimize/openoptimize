@@ -17,14 +17,14 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.http import HttpRequest
 from django.utils import timezone
-from ninja import NinjaAPI, Schema, Status
+from ninja import NinjaAPI, Query, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import HttpBearer, django_auth
 from pydantic import Field
 
 from accounts.api import _membership, _owner
 from accounts.models import Membership, has_access
-from briefs import jobs
+from briefs import groups, jobs
 from briefs.api import (
     DEVICES,
     LANGUAGES,
@@ -34,8 +34,10 @@ from briefs.api import (
     _queue_selected_pages,
     _room_to_build,
     _workspace_brief,
+    in_groups,
 )
-from briefs.models import Brief, Draft
+from briefs.groups import GroupOut
+from briefs.models import Brief, Draft, Folder, Tag
 from engine import BUILDER_VERSION, scorer
 from engine.serp import LOCATIONS
 
@@ -136,8 +138,14 @@ class BriefSummary(Schema):
     score: int | None
     weights: WeightsOut | None
     words: int
+    folder: GroupOut | None = Field(description="The folder the brief is in, if any.")
+    tags: list[GroupOut] = Field(description="The tags the brief carries.")
     created: datetime
     updated: datetime
+
+
+class GroupRow(GroupOut):
+    briefs: int = Field(description="How many briefs are in the folder or carry the tag.")
 
 
 class TermOut(Schema):
@@ -174,6 +182,8 @@ class BriefIn(Schema):
     device: str = "desktop"
     also: list[str] = []
     choose_pages: bool = False
+    folder: UUID | None = Field(default=None, description="A folder of this workspace to put the brief in.")
+    tags: list[UUID] = Field(default=[], description="Tags of this workspace for the brief to carry.")
 
 
 class PagesIn(Schema):
@@ -246,25 +256,45 @@ def meta(request: HttpRequest):
     }
 
 
+@v1.get("/folders", response=list[GroupRow], summary="List the workspace's folders")
+def list_folders(request: HttpRequest):
+    return groups.listing(Folder, _token(request).workspace_id)
+
+
+@v1.get("/tags", response=list[GroupRow], summary="List the workspace's tags")
+def list_tags(request: HttpRequest):
+    return groups.listing(Tag, _token(request).workspace_id)
+
+
 @v1.get("/briefs", response=BriefList, summary="List briefs, newest first")
-def list_briefs(request: HttpRequest, q: str = "", state: str = "", page: int = 1, page_size: int = 50):
+def list_briefs(
+    request: HttpRequest,
+    q: str = "",
+    state: str = "",
+    page: int = 1,
+    page_size: int = 50,
+    folder: str = Query("", description="A folder's id, or `none` for briefs in no folder."),
+    tag: str = Query("", description="A tag's id."),
+):
     if state and state not in STATES:
         raise HttpError(400, "Unknown state")
     page = max(page, 1)
     page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
-    rows = Brief.objects.in_workspace(_token(request).workspace)
+    workspace = _token(request).workspace
+    rows = in_groups(Brief.objects.in_workspace(workspace), workspace, folder, tag)
     term = " ".join(q.split())
     if term:
         rows = rows.filter(Q(keyword__icontains=term) | Q(title__icontains=term))
     if state:
         rows = rows.filter(status__in=STATES[state])
     start = (page - 1) * page_size
-    items = (
+    items = list(
         rows.select_related("draft")
         .annotate(weights_data=F("data__weights"))
         .defer("data", "found", "writer_brief", "draft__doc")
         .order_by("-created", "id")[start : start + page_size]
     )
+    groups.attach(items, workspace.id)
     return {"items": [summary(b) for b in items], "total": rows.count(), "page": page, "page_size": page_size}
 
 
@@ -289,6 +319,7 @@ def create_brief(request: HttpRequest, payload: BriefIn):
     also = _also(payload.also, keyword)
     with transaction.atomic():
         _lock_build_queue(workspace)
+        groups.hold_all(workspace.id, payload.folder, payload.tags)
         _room_to_build(workspace)
         brief = Brief.objects.create(
             workspace=workspace,
@@ -298,8 +329,11 @@ def create_brief(request: HttpRequest, payload: BriefIn):
             device=payload.device,
             also=also,
             choose_pages=payload.choose_pages,
+            folder_id=payload.folder,
             created_by=token.created_by,
         )
+        if payload.tags:
+            groups.set_tags(brief, payload.tags)
         Draft.objects.create(workspace=workspace, brief=brief)
         # The token's creator is the person who asked: the job checks their access again when it runs.
         jobs.enqueue(workspace, jobs.kind_for(brief), jobs.build_payload(brief, token.created_by_id))

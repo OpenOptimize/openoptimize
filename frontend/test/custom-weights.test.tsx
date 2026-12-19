@@ -116,6 +116,8 @@ it('starts the Scoring screen at the workspace split and notes where it came fro
       words: 120,
       started: true,
       shared_with: null,
+      folder: null,
+      tags: [],
       created: '2026-12-17T00:00:00Z',
       updated: '2026-12-17T00:00:00Z',
     }],
@@ -194,6 +196,8 @@ it('shows Custom weights in the briefs list only for briefs with non-default wei
         words: 300,
         started: true,
         shared_with: null,
+        folder: null,
+        tags: [],
         created: '2026-12-17T00:00:00Z',
         updated: '2026-12-17T00:00:00Z',
       },
@@ -213,6 +217,8 @@ it('shows Custom weights in the briefs list only for briefs with non-default wei
         words: 300,
         started: true,
         shared_with: null,
+        folder: null,
+        tags: [],
         created: '2026-12-17T00:00:00Z',
         updated: '2026-12-17T00:00:00Z',
       },
@@ -223,7 +229,7 @@ it('shows Custom weights in the briefs list only for briefs with non-default wei
     counts: { all: 2, building: 0, choosing: 0, ready: 2, failed: 0 },
     stats: { briefs: 2, at_target: 0, with_writer: 0, average_score: 71 },
   }
-  vi.spyOn(api, 'get').mockResolvedValue(page)
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => (path.startsWith('/briefs') ? page : []) as never)
   const { host, done } = await mount(<MemoryRouter><Briefs /></MemoryRouter>)
   try {
     const tags = [...host.querySelectorAll('button')].filter((b) => b.textContent === 'Custom weights')
@@ -242,7 +248,7 @@ function mountScoring(settings: () => Promise<WorkspaceSettings>) {
   const weights = { coverage: 0.65, usage: 0.1, structure: 0.25 }
   const item = {
     id: 'b1', keyword: 'how to clean gutters', title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready',
-    progress: '', error: '', target: 80, score: 72, weights, words: 4, started: true, shared_with: null,
+    progress: '', error: '', target: 80, score: 72, weights, words: 4, started: true, shared_with: null, folder: null, tags: [],
     created: '2026-12-17T00:00:00Z', updated: '2026-12-17T00:00:00Z',
   } as BriefPage['items'][number]
   const page = { items: [item], total: 1, page: 1, page_size: 200, counts: { all: 1, building: 0, choosing: 0, ready: 1, failed: 0 }, stats: { briefs: 1, at_target: 0, with_writer: 0, average_score: 72 } } as BriefPage

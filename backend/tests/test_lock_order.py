@@ -3,7 +3,8 @@
 The order, outermost first. A transaction may skip any step, but never goes back to an
 earlier one once it holds a later one:
 
-    workspace -> job -> brief -> share links -> draft -> upload quota -> webhooks -> deliveries
+    workspace -> job -> folder -> tag -> brief -> share links -> brief tags -> draft
+        -> upload quota -> webhooks -> deliveries
 
 The check watches the SQL each transaction sends and works out which rows it locks. A row is
 locked by SELECT ... FOR UPDATE (with or without NO KEY / OF), by UPDATE and by DELETE, and the
@@ -49,7 +50,7 @@ from ninja.errors import HttpError
 from accounts.models import Membership, User, Workspace, hold_workspace
 from briefs import api as briefs_api
 from briefs import jobs, uploads
-from briefs.models import Brief, Draft, Job, ShareLink, Upload
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from engine import build as build_mod
 from engine.fetch import Fetched
 from publicapi import api as publicapi_api
@@ -69,8 +70,11 @@ QUOTA = "upload quota"
 ORDER = [
     "accounts_workspace",
     "briefs_job",
+    "briefs_folder",
+    "briefs_tag",
     "briefs_brief",
     "briefs_sharelink",
+    "briefs_brieftag",
     "briefs_draft",
     QUOTA,
     "publicapi_webhook",
@@ -102,7 +106,10 @@ def _parents() -> dict[str, dict[str, str]]:
 PARENTS = _parents()
 
 _WRITE = re.compile(r'^\s*(?:UPDATE|DELETE FROM)\s+"(\w+)"')
-_INSERT = re.compile(r'^\s*INSERT INTO\s+"(\w+)"\s*\(([^)]*)\)\s*VALUES', re.S)
+# Several rows come as VALUES (...), (...) or, from bulk_create, as one array per column
+# unnested: INSERT ... SELECT * FROM UNNEST((%s)::uuid[], ...).
+_INSERT = re.compile(r'^\s*INSERT INTO\s+"(\w+)"\s*\(([^)]*)\)\s*(VALUES|SELECT \* FROM UNNEST)', re.S)
+_SET = re.compile(r'^\s*UPDATE\s+"\w+"\s+SET\s+')
 _LOCK = re.compile(
     r"\s+FOR (?:NO KEY UPDATE|UPDATE|KEY SHARE|SHARE)\b(?: OF (?P<of>[^;]*?))?(?: SKIP LOCKED| NOWAIT)?\s*$"
 )
@@ -126,6 +133,27 @@ def _top_level(sql: str, word: str, start: int = 0) -> int:
         elif depth == 0 and sql.startswith(word, i):
             return i
     return -1
+
+
+def _split_top_level(sql: str) -> list[str]:
+    """Split on the commas outside brackets and quotes."""
+    parts, depth, quote, start = [], 0, "", 0
+    for i, c in enumerate(sql):
+        if quote:
+            if c == quote:
+                quote = ""
+            continue
+        if c in "\"'":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif c == "," and depth == 0:
+            parts.append(sql[start:i])
+            start = i + 1
+    parts.append(sql[start:])
+    return parts
 
 
 def _rows(sql: str, params, tables: list[str], start: int) -> tuple[str, list]:
@@ -356,6 +384,32 @@ class LockOrder:
                 if row_id is not None and (table, _uuid(row_id)) not in held:
                     self.unlocked.add((table, _uuid(row_id)))
 
+    def _note_set_parents(self, context, tx: Transaction, table: str, sql: str, params, probe) -> None:
+        """An UPDATE that points a row at a new parent, as an insert does: the commit locks it.
+        Postgres skips the check when the key is unchanged, as in a whole-row save."""
+        start = _SET.match(sql)
+        if not start or table not in PARENTS:
+            return
+        where = _top_level(sql, " WHERE ")
+        assignments = sql[start.end() : where if where >= 0 else len(sql)]
+        used = 0
+        for assignment in _split_top_level(assignments):
+            column, _, value = assignment.partition("=")
+            column, value = column.strip().strip('"'), value.strip()
+            if column in PARENTS[table] and value.upper() != "NULL":
+                if value not in ("%s", "%s::uuid"):
+                    # Such as bulk_update's CASE: which parent each row gets is not read here.
+                    unread = f"{table}.{column} set by an expression the check cannot read"
+                    self.broken.append(f"{unread}: {sql[:160]}")
+                elif params[used] is not None:
+                    new = _uuid(params[used])
+                    query, args = probe
+                    current = query.replace(f'SELECT "{table}"."id"', f'SELECT "{table}"."{column}"', 1)
+                    rows = self._probe(context, current, args)
+                    if any(row[0] is None or _uuid(row[0]) != new for row in rows):
+                        tx.parents.append((PARENTS[table][column], new, sql))
+            used += value.count("%s")
+
     def _check_through(self, kind: str, tables: list[str], sql: str, in_atomic: bool) -> None:
         """A write through a share link happens while its own transaction holds the link."""
         written = [t for t in tables if t in RANK and t != "briefs_sharelink"]
@@ -375,14 +429,19 @@ class LockOrder:
         if in_atomic and kind:
             tx = self.current()
             if kind == "insert":
-                columns = [c.strip().strip('"') for c in _INSERT.match(sql).group(2).split(",")]
-                width = len(columns)
-                for n in range(0, len(params or []), width):
+                match = _INSERT.match(sql)
+                columns = [c.strip().strip('"') for c in match.group(2).split(",")]
+                if match.group(3) == "VALUES":
+                    width = len(columns)
+                    rows = [params[n : n + width] for n in range(0, len(params or []), width)]
+                else:
+                    rows = list(zip(*params, strict=True))
+                for row in rows:
                     if "id" in columns:
-                        tx.owned.add((tables[0], _uuid(params[n + columns.index("id")])))
+                        tx.owned.add((tables[0], _uuid(row[columns.index("id")])))
                     for column, parent in PARENTS.get(tables[0], {}).items():
-                        if column in columns and params[n + columns.index(column)] is not None:
-                            tx.parents.append((parent, _uuid(params[n + columns.index(column)]), sql))
+                        if column in columns and row[columns.index(column)] is not None:
+                            tx.parents.append((parent, _uuid(row[columns.index(column)]), sql))
             elif kind == "quota":
                 self._take(tx, QUOTA, [_uuid(params[1])], sql, ordered=True)
             else:
@@ -405,6 +464,8 @@ class LockOrder:
                         elif not shared:
                             tx.shared.discard((table, row_id))
                     self._take(tx, table, ids, sql, ordered=kind == "lock", kind=kind, shared=shared)
+                if kind == "write":
+                    self._note_set_parents(context, tx, tables[0], sql, params, probe)
         elif in_atomic and sql.lstrip().upper().startswith("SELECT"):
             self._note_reads(context, self.current(), sql, params)
 
@@ -659,6 +720,51 @@ def test_the_check_catches_a_late_read_while_another_brief_is_held(owner, offlin
         Draft.objects.filter(brief_id=first).first()
     request_finished.send(sender=None)
     assert len(row_locks.late) == 1 and row_locks.late[0].startswith("['briefs_draft'] read after")
+
+
+# Skips the tag locks on purpose, so the suite-wide check (decision 0040) stands aside.
+@pytest.mark.no_lock_order_check
+def test_the_check_sees_the_tags_of_a_several_row_insert(owner, offline_builder, row_locks):  # noqa: F811
+    # bulk_create sends one array per column (INSERT ... SELECT * FROM UNNEST), not VALUES.
+    brief_id = _ready_brief(owner)
+    workspace = Workspace.objects.get()
+    tags = [Tag.objects.create(workspace=workspace, name=n) for n in ("one", "two")]
+    row_locks.broken.clear()
+    with transaction.atomic():
+        hold_workspace(workspace.id)
+        Brief.objects.select_for_update().get(id=brief_id)
+        BriefTag.objects.bulk_create([BriefTag(workspace=workspace, brief_id=brief_id, tag=t) for t in tags])
+    expected = "briefs_tag locked at commit by a foreign key, after ['briefs_brief']"
+    assert sum(b.startswith(expected) for b in row_locks.broken) == 2, row_locks.broken
+
+
+# Skips the folder lock on purpose, so the suite-wide check (decision 0040) stands aside.
+@pytest.mark.no_lock_order_check
+def test_the_check_sees_the_folder_an_update_points_at(owner, offline_builder, row_locks):  # noqa: F811
+    brief_id = _ready_brief(owner)
+    workspace = Workspace.objects.get()
+    folder = Folder.objects.create(workspace=workspace, name="Acme")
+    row_locks.broken.clear()
+    with transaction.atomic():
+        Brief.objects.select_for_update().get(id=brief_id)
+        Brief.objects.filter(id=brief_id).update(folder=folder)
+        # Setting it to what it already is takes no lock at commit.
+        Brief.objects.filter(id=brief_id).update(folder=folder)
+    expected = "briefs_folder locked at commit by a foreign key, after ['briefs_brief']"
+    assert sum(b.startswith(expected) for b in row_locks.broken) == 1, row_locks.broken
+
+
+# Moves briefs by an expression on purpose, so the suite-wide check (decision 0040) stands aside.
+@pytest.mark.no_lock_order_check
+def test_the_check_refuses_a_folder_it_cannot_read(owner, offline_builder, row_locks):  # noqa: F811
+    brief = Brief.objects.get(id=_ready_brief(owner))
+    brief.folder = Folder.objects.create(workspace=brief.workspace, name="Acme")
+    row_locks.broken.clear()
+    with transaction.atomic():
+        Brief.objects.select_for_update().get(id=brief.id)
+        Brief.objects.bulk_update([brief], ["folder"])
+    expected = "briefs_brief.folder_id set by an expression the check cannot read"
+    assert any(b.startswith(expected) for b in row_locks.broken), row_locks.broken
 
 
 # --- what each sensitive write must hold ---------------------------------------
@@ -1198,6 +1304,17 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert duplicated.status_code == 201
     assert Upload.objects.filter(brief_id=duplicated.json()["id"]).count() == 1
 
+    # Folders and tags: made, renamed, a brief filed and tagged, and a duplicate that keeps them.
+    folder = send(owner, "post", "/api/folders", {"name": "Acme"}).json()
+    tags = [send(owner, "post", "/api/tags", {"name": name}).json() for name in ("Launch", "Evergreen")]
+    assert send(owner, "patch", f"/api/folders/{folder['id']}", {"name": "Acme Co"}).status_code == 200
+    assert send(owner, "patch", f"/api/tags/{tags[0]['id']}", {"name": "Launch 2027"}).status_code == 200
+    filed = {"folder": folder["id"], "tags": [t["id"] for t in tags]}
+    assert send(owner, "patch", f"/api/briefs/{brief_id}", filed).status_code == 200
+    filed_copy = send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {})
+    assert filed_copy.status_code == 201 and filed_copy.json()["folder"]["id"] == folder["id"]
+    assert send(owner, "patch", f"/api/briefs/{brief_id}", {"tags": [tags[0]["id"]]}).status_code == 200
+
     # A page search through the public API, its choice there, and the build.
     found = [
         {
@@ -1216,7 +1333,13 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     bearer = {"Authorization": f"Bearer {secret}"}
     made = Client().post(
         "/api/v1/briefs",
-        {"keyword": "rye starter", "country": "AU", "choose_pages": True},
+        {
+            "keyword": "rye starter",
+            "country": "AU",
+            "choose_pages": True,
+            "folder": folder["id"],
+            "tags": [tags[1]["id"]],
+        },
         content_type="application/json",
         headers=bearer,
     )
@@ -1296,7 +1419,11 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert send(owner, "delete", f"/api/people/{leaving.id}").status_code == 204
     assert not Webhook.objects.filter(created_by=leaving, revoked__isnull=True).exists()
 
-    # Turning the webhook off, then deleting a brief with its links, uploads and draft.
+    # A tag and a folder deleted: their briefs stay, untagged and out of the folder.
+    assert send(owner, "delete", f"/api/tags/{tags[1]['id']}").status_code == 204
+    assert send(owner, "delete", f"/api/folders/{folder['id']}").status_code == 204
+
+    # Turning the webhook off, then deleting a brief with its links, uploads, tags and draft.
     assert send(owner, "delete", f"/api/automation/webhooks/{hook.id}").status_code == 204
     assert send(owner, "delete", f"/api/briefs/{brief_id}").status_code == 204
 
@@ -1336,13 +1463,17 @@ def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, row_locks
         workspace=workspace, brief_id=brief_id, name="a.png", kind="image/png", size=1, data=b"x"
     )
     WebhookDelivery.objects.create(workspace=workspace, webhook=hook, event="brief.ready", payload={})
+    folder = Folder.objects.create(workspace=workspace, name="Acme")
+    tag = Tag.objects.create(workspace=workspace, name="Launch")
+    Brief.objects.filter(id=brief_id).update(folder=folder)
+    BriefTag.objects.create(workspace=workspace, brief_id=brief_id, tag=tag)
     row_locks.broken.clear()
     row_locks.checked = 0
 
     with transaction.atomic():
         delete_workspace(lock(workspace.id))
 
-    assert row_locks.checked >= 7, "the check saw too few locks to mean anything"
+    assert row_locks.checked >= 10, "the check saw too few locks to mean anything"
     assert row_locks.broken == [], "\n".join(row_locks.broken)
 
 

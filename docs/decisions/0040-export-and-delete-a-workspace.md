@@ -180,7 +180,8 @@ someone remembering each table.
   3. accounts, in id order;
   4. the workspace's other rows (briefs, invites, reset links, jobs, exports,
      webhooks and so on), with the rows decision 0038 orders in its order:
-     jobs, briefs, share links, drafts, uploads, webhooks, deliveries.
+     jobs, folders, tags, briefs, share links, brief tags, drafts, uploads,
+     webhooks, deliveries (decision 0046).
 
   A step can be left out, never reordered, and a step already passed is
   taken again only for rows the transaction already holds. Accounts are

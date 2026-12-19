@@ -54,6 +54,19 @@
             "title": "Device",
             "type": "string"
           },
+          "folder": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A folder of this workspace to put the brief in.",
+            "title": "Folder"
+          },
           "keyword": {
             "maxLength": 120,
             "minLength": 1,
@@ -64,6 +77,16 @@
             "default": "en",
             "title": "Language",
             "type": "string"
+          },
+          "tags": {
+            "default": [],
+            "description": "Tags of this workspace for the brief to carry.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           }
         },
         "required": [
@@ -142,6 +165,17 @@
             "title": "Error",
             "type": "string"
           },
+          "folder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder the brief is in, if any."
+          },
           "found": {
             "items": {
               "additionalProperties": true,
@@ -195,6 +229,14 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tags": {
+            "description": "The tags the brief carries.",
+            "items": {
+              "$ref": "#/components/schemas/GroupOut"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "target": {
             "title": "Target",
@@ -257,6 +299,8 @@
           "score",
           "weights",
           "words",
+          "folder",
+          "tags",
           "created",
           "updated",
           "also",
@@ -289,6 +333,17 @@
             "title": "Error",
             "type": "string"
           },
+          "folder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder the brief is in, if any."
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -320,6 +375,14 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "tags": {
+            "description": "The tags the brief carries.",
+            "items": {
+              "$ref": "#/components/schemas/GroupOut"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "target": {
             "title": "Target",
@@ -363,10 +426,56 @@
           "score",
           "weights",
           "words",
+          "folder",
+          "tags",
           "created",
           "updated"
         ],
         "title": "BriefSummary",
+        "type": "object"
+      },
+      "GroupOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "GroupOut",
+        "type": "object"
+      },
+      "GroupRow": {
+        "properties": {
+          "briefs": {
+            "description": "How many briefs are in the folder or carry the tag.",
+            "title": "Briefs",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "briefs"
+        ],
+        "title": "GroupRow",
         "type": "object"
       },
       "MarketOut": {
@@ -773,6 +882,30 @@
               "title": "Page Size",
               "type": "integer"
             }
+          },
+          {
+            "description": "A folder's id, or `none` for briefs in no folder.",
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "A folder's id, or `none` for briefs in no folder.",
+              "title": "Folder",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A tag's id.",
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "A tag's id.",
+              "title": "Tag",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -955,6 +1088,34 @@
         "summary": "Score a draft against a brief"
       }
     },
+    "/api/v1/folders": {
+      "get": {
+        "operationId": "publicapi_api_list_folders",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the workspace's folders"
+      }
+    },
     "/api/v1/me": {
       "get": {
         "operationId": "publicapi_api_me",
@@ -1001,6 +1162,34 @@
           }
         ],
         "summary": "Versions and the countries briefs can be built for"
+      }
+    },
+    "/api/v1/tags": {
+      "get": {
+        "operationId": "publicapi_api_list_tags",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupRow"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the workspace's tags"
       }
     }
   },
