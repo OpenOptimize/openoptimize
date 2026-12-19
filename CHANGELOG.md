@@ -117,8 +117,9 @@ can keep showing it from their own cache.
 ### API and webhooks
 
 - Webhook signing secrets are no longer stored readable. They are encrypted
-  with the link key, so whoever holds a leaked database or backup can't sign
-  deliveries. Existing webhooks are converted when you update and keep signing
+  with the link key, so whoever holds a leaked database or backup made after this update can't
+  sign deliveries. The backup you take just before updating still holds them
+  readable, so keep it safe and delete it once the update works. Existing webhooks are converted when you update and keep signing
   as before. Secrets are still shown once, when the webhook is made. If the
   link key is lost or changed, webhooks sealed with the old key can't send:
   their deliveries fail, and the webhooks have to be made again, or the old

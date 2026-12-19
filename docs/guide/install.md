@@ -179,7 +179,7 @@ Losing it means everyone signs in again and pages are read again the next
 time a brief is built. Share links keep opening, but the Links screen can't
 copy them again; end them and make new ones to send. Webhooks stop sending
 until you make them again. Set a key in `.env` first (see "The link key"
-below) so a restore onto a new install keeps both.
+below) so a restore onto a new install keeps working links and webhooks.
 
 ### The link key
 
@@ -195,7 +195,9 @@ the change. Set the old key back to copy them again. Webhooks are harder hit:
 one made before the change can't sign its deliveries, so they fail until you
 set the old key back or make the webhook again. A delivery that failed in the
 meantime is not sent again. Setting `OPENOPTIMIZE_LINK_KEY` for the first time
-counts as a change, so give it the key already in use.
+counts as a change, so give it the key already in use. If you rely on the
+generated key, read it with `docker compose exec web cat /data/secret_key` and
+put that value in `.env` before you change anything else.
 
 ### If a backup gets out
 
@@ -246,8 +248,9 @@ owner's, it could have left a way back in that outlasts the session. Check:
 
 ## Update
 
-Back up the database first. If you pinned `OPENOPTIMIZE_VERSION` in `.env`,
-update it to the new release (leaving it unset follows `latest`), then pull and
+Back up the database first. That backup holds every webhook secret readable, so
+keep it safe and delete it once the update works. If you pinned
+`OPENOPTIMIZE_VERSION` in `.env`, update it to the new release (leaving it unset follows `latest`), then pull and
 restart:
 
 ```bash

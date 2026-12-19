@@ -38,18 +38,19 @@ otherwise.
   work after the upgrade. Any copy is still sensitive: it holds the session
   of everyone signed in when it was made, and a session works as that person,
   Links screen included, until it ends. It also holds every brief and draft
-  and the secrets that sign webhooks. Those are sealed with the link key in
-  copies made since the upgrade that sealed them
-  ([decision 0044](docs/decisions/0044-webhook-secrets-sealed-at-rest.md)).
-  If the link key is lost or changed, webhooks have to be made again, or the old key set back. If a
-  copy may have got out, `manage.py end_sessions` signs everyone out (and ends
+  and the secrets that sign webhooks. A copy made after the update that sealed
+  them holds them sealed with the link key
+  ([decision 0044](docs/decisions/0044-webhook-secrets-sealed-at-rest.md));
+  an older copy holds them readable. If the link key is lost or changed,
+  webhooks have to be made again, or the old key set back. If a copy may have
+  got out, `manage.py end_sessions` signs everyone out (and ends
   unused password reset links) and `manage.py end_links` ends every share
-  link. Also turn off and remake webhooks if the copy was made before their
-  secrets were sealed or the link key got out with it. Ending links matters
-  too if the link key got out with the copy, since changing the key does not
-  stop links already read. A session
-  that was used may have made access tokens or invites, so check those as
-  well; the install guide's backup section has the steps.
+  link. Also end and remake webhooks, most of all if the copy was made before
+  their secrets were sealed or the link key got out with it. Ending links
+  matters too if the link key got out with the copy, since changing the key
+  does not stop links already read. A session that was used may have made
+  access tokens or invites, so check those as well; the install guide's backup
+  section has the steps.
   Revoking waits for a save already under way, and nothing sent through the
   link after that is kept. Each link may make a limited number of requests a
   minute to the shared routes, and each address a limited number with links

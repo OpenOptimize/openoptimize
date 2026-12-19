@@ -358,7 +358,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         delivery.next_attempt = None
         delivery.claimed_by = ""
         log.warning("Webhook %s secret can't be read", hook.id)
-        delivery.error = "The webhook's secret can't be read; make the webhook again"
+        delivery.error = "The webhook's secret can't be read. Turn it off and add it again"
         delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
         return None
 

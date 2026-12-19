@@ -14,6 +14,7 @@ from django.test.utils import override_settings
 from briefs import linktokens
 from publicapi import webhooks
 from publicapi.models import Webhook, WebhookDelivery, read_secret, seal_secret
+from workspaces import archive
 
 from .helpers import send
 from .test_publicapi import make_workspace, sent, two  # noqa: F401  (fixtures)
@@ -162,7 +163,7 @@ def test_after_the_link_key_changes_a_delivery_fails_and_says_to_make_the_webhoo
     delivery.refresh_from_db()
     assert delivery.status == WebhookDelivery.Status.FAILED
     assert delivery.attempts == 0
-    assert "make the webhook again" in delivery.error
+    assert "Turn it off and add it again" in delivery.error
     with override_settings(LINK_KEY="a different key"):
         assert Webhook.objects.get(id=hook.id).secret is None
 
@@ -311,3 +312,14 @@ def test_the_migration_converts_more_than_one_batch_both_ways(two, monkeypatch):
         migrate()
 
     assert {hook.id: hook.secret for hook in Webhook.objects.all()} == wanted
+
+
+def test_the_export_writes_no_sealed_secret_if_webhooks_are_ever_exported(two):  # noqa: F811
+    hook = Webhook.objects.create(
+        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_row"
+    )
+
+    row = archive._row(hook)
+
+    assert "secret_sealed" not in row and "secret" not in row
+    assert "whsec_row" not in str(row) and hook.secret_sealed not in str(row)
