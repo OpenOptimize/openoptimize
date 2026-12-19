@@ -37,6 +37,11 @@ describe('the readability guide', () => {
     expect(html).toContain('This brief has no range from the ranking pages')
   })
 
+  it('names the long share in the row when that is what is off', () => {
+    const mixed = { sentences: 2, words: 28, long: 1, average: 14, longShare: 0.5 }
+    expect(readabilitySummary(mixed, guided)).toBe('50% long sentences · pages 5% to 20%')
+  })
+
   it('rounds an exact half percent up', () => {
     expect(longText({ sentences: 40, words: 800, long: 23, average: 20, longShare: 23 / 40 }, older)).toContain('58% of yours')
   })

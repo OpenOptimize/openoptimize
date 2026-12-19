@@ -19,8 +19,8 @@ as a sentence, and what counts as a long one.
   lists a page happens to have. Quotes are left out too: the editor keeps
   each paragraph of a quote apart, but the extractor reads a ranking page's
   quote as one block, so a quote could not be measured alike on both.
-- **A sentence ends** at a line break, or at a run of `.`, `!`, `?` or `…`
-  (with any closing quote or bracket kept with it, German „…“ included) followed by a space,
+- **A sentence ends** at a line break (Unicode line and paragraph separators included), or at a run of `.`, `!`, `?` or `…`
+  (with any closing quote or bracket kept with it, German „…“ and corner brackets 「…」 included) followed by a space,
   unless the next word starts with a lower-case letter, looking past any
   opening quote or bracket. So `3.5`, `example.com`, `e.g. the` and
   `e.g. “rye flour”` do not split a sentence. Any space within a line counts,

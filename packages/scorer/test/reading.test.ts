@@ -25,6 +25,13 @@ describe('sentencesOf', () => {
     expect(sentencesOf('準備完了！？次。')).toEqual(['準備完了！？', '次。'])
     expect(sentencesOf('Really?!… Yes.')).toEqual(['Really?!…', 'Yes.'])
   })
+  it('keeps corner brackets and German opening quotes with their sentence', () => {
+    expect(reading([p('「準備完了！」')]).sentences).toBe(1)
+    expect(sentencesOf('Use e.g. „rye flour“ here.')).toHaveLength(1)
+  })
+  it('ends a sentence at a Unicode line or paragraph separator', () => {
+    expect(sentencesOf('Add flour\u2028Stir well.')).toEqual(['Add flour', 'Stir well.'])
+  })
   it('keeps a German closing quote with its sentence', () => {
     expect(sentencesOf('Er sagte: „Es ist fertig.“ Dann ging er.')).toEqual(['Er sagte: „Es ist fertig.“', 'Dann ging er.'])
   })

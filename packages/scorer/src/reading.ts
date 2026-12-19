@@ -18,17 +18,17 @@ const PROSE = new Set<Block['type']>(['p'])
 const ENDS = '.!?…。！？'
 const WIDE = '。！？'
 /** “ and ‘ close a German quote („So.“), so they are taken as closing when they follow a stop. */
-const CLOSERS = '"\'”’“‘)]»›'
+const CLOSERS = '"\'”’“‘)]»›」』'
 /** Opening quotes and brackets are passed over to find the letter a sentence starts with. */
-const OPENERS = '"\'“‘([«'
+const OPENERS = '"\'“‘„‚([«‹「『'
 /** Space within a line: the kinds a browser and the page extractor may each leave, no-break ones included. */
-const SPACE = /^[^\S\n\r]$/u
+const SPACE = /^[^\S\n\r\u2028\u2029]$/u
 /**
  * Sentence marks and double quotes are not words, though the tokeniser keeps a
  * full-width stop, an ellipsis or a curly quote as one. Apostrophes stay: they
  * join a word ("isn’t").
  */
-const MARKS = /[.!?…。！？"“”«»‹›„]/g
+const MARKS = /[.!?…。！？"“”«»‹›„「」『』]/g
 
 /** A letter a sentence would not start with: "e.g. the" is one sentence, "3.5" is never split. */
 const isLower = (ch: string) => ch !== ch.toUpperCase() && ch === ch.toLowerCase()
@@ -46,7 +46,7 @@ export function sentencesOf(text: string): string[] {
   let i = 0
   while (i < chars.length) {
     const ch = chars[i]!
-    if (ch === '\n' || ch === '\r') {
+    if (ch === '\n' || ch === '\r' || ch === '\u2028' || ch === '\u2029') {
       out.push(chars.slice(start, i).join(''))
       start = ++i
       continue

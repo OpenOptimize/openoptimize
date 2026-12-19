@@ -34,11 +34,18 @@ export function withinRange(r: Reading, brief: Pick<Brief, 'reading'>): boolean 
   return a >= average.min && a <= average.max && l >= long.min && l <= long.max
 }
 
-/** The short line under "Readability" in the panel. */
+/** The short line under "Readability" in the panel. When only the long share is off, it says that one, so the dot's reason is in view. */
 export function readabilitySummary(r: Reading, brief: Pick<Brief, 'reading'>): string {
   if (r.sentences === 0) return 'No sentences yet'
   const yours = `${words(averageOf(r))} a sentence`
-  return brief.reading ? `${yours} · pages ${span(brief.reading.average)}` : yours
+  if (!brief.reading) return yours
+  const { average, long } = brief.reading
+  const a = averageOf(r)
+  const l = longOf(r)
+  const averageIn = a >= average.min && a <= average.max
+  const longIn = l >= long.min && l <= long.max
+  if (averageIn && !longIn) return `${l}% long sentences · pages ${span(long, '%')}`
+  return `${yours} · pages ${span(average)}`
 }
 
 export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading: Reading }) {
