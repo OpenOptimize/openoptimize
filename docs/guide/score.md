@@ -58,10 +58,11 @@ reset back to the defaults (65, 10 and 25) at any time:
 - **New and rebuilt briefs** store the workspace's split at build time.
 - **Existing briefs** keep the split they were built with, so a writer's score
   never jumps mid-draft when the setting changes.
-- **Custom weights label.** Wherever a score is shown (the briefs list, editor
-  panel, score explanation, shared writer view and **Scoring** screen), any
-  brief whose split differs from 65, 10 and 25 is marked **Custom weights**.
-  Hover over or focus the label to see the exact split used.
+- **Custom weights label.** Where a score is explained (the score's
+  **Explain** panel, the **Pages** panel and the **Scoring** screen), any brief
+  whose split differs from 65, 10 and 25 is marked **Custom weights**. Hover
+  over or focus the label to see the exact split used. The briefs list and the
+  score panel beside the draft leave it out.
 
 The **Scoring** screen starts its worked example at your workspace's split so
 you can test changes against a real draft before updating **Settings**.

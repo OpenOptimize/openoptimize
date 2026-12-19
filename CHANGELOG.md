@@ -24,6 +24,8 @@ under 0.4.0.
   ranking pages. A guide only; it never changes the score. Briefs built
   before builder 0.9.0 show your figures with no range until they are rebuilt
   from Pages. See decision 0048.
+- The SEO title and meta description fold away to one line that still shows
+  each length. Your browser remembers the choice.
 - **What AI answers say**: the facts AI answers repeat for the keyword, as a
   checklist in the brief panel. Each shows the engines that said it and how
   many answers. Tick a fact once your draft covers it; the panel counts the
@@ -46,6 +48,17 @@ under 0.4.0.
   password, the Cloudflare Tunnel token and the shared cache's keys out of
   text people pasted into a draft or note, as it does the install's other
   keys. See decision 0040.
+
+### Look
+
+- The briefs list's headings line up with their values, and the folder, tag
+  and sort menus keep their arrow inside the padding.
+- The search box shows one focus ring, not two.
+- Selected text reads clearly in every panel and drawer, not only the draft.
+- The **Custom weights** label is gone from the briefs list and the score
+  panel beside the draft. The score's **Explain** panel and the **Scoring**
+  screen still show the split.
+- The menu shows the app's version, not the brief builder's.
 
 ## 1.2.0
 

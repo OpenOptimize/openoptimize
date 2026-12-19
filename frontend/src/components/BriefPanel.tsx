@@ -8,13 +8,11 @@ import { useTicker } from '@/score/useScore'
 import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
-import { CustomWeightsTag } from './CustomWeightsTag'
 import { adviceSummary, ReadinessEvidence } from './Readiness'
 import { ReadabilityEvidence, readabilitySummary, withinRange } from './Readability'
 import { FactsEvidence, type FactsControl } from './Facts'
 import { factsOf, tickedSummary } from '@/lib/facts'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
-import { isCustomWeights } from '@/lib/weights'
 
 // A term's ID can be any slug, "readiness" or "pages" included, so an open term is kept apart from the panel's own views.
 const TERM = 'term:'
@@ -178,11 +176,6 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             )
           })()}
 
-          {isCustomWeights(result.weights) && (
-            <div className="mx-2 mb-1 flex flex-none items-center px-3 py-1">
-              <CustomWeightsTag weights={result.weights} />
-            </div>
-          )}
 
           {pages && (
             <button onClick={() => setOpen('pages')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">

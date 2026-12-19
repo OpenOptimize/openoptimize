@@ -135,3 +135,11 @@ kbd { font-family: var(--font-ui); font-size: 11px; line-height: 18px; min-width
 .skip-link:focus { top: 8px; }
 /* The search field has no outline of its own; its frame takes the ring. */
 .search:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.search input:focus-visible { outline: none; }
+/* A menu drawn by the browser puts its arrow against the edge. This one has no arrow of its own;
+   a chevron sits inside the same padding as the buttons beside it. */
+.select { appearance: none; padding: 0 26px 0 10px; background: transparent; }
+.select option { background: var(--popover); color: var(--popover-foreground); }
+/* Selected text reads in every panel and drawer, not only on the writing page. */
+::selection { background: var(--selection); color: var(--foreground); }
+.bg-primary::selection, .bg-primary ::selection { color: var(--primary-foreground); }
