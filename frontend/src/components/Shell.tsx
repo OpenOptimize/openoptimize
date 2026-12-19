@@ -113,7 +113,6 @@ function Account() {
 export function Shell() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { meta } = useSession()
   const inBriefs = location.pathname.startsWith('/briefs')
   return (
     <div className="flex h-full flex-col text-[13.5px]">
@@ -140,7 +139,7 @@ export function Shell() {
               ))}
             </nav>
           ))}
-          <div className="mt-auto flex items-center gap-2 px-2.5 pt-2 text-[12px] text-muted-foreground"><span className="size-1.5 flex-none rounded-full bg-good" /><span className="max-xl:sr-only">Self-hosted{meta ? ` ${meta.builder}` : ''}</span></div>
+          <div className="mt-auto flex items-center gap-2 px-2.5 pt-2 text-[12px] text-muted-foreground"><span className="size-1.5 flex-none rounded-full bg-good" /><span className="max-xl:sr-only">Self-hosted {__APP_VERSION__}</span></div>
         </aside>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-2 pr-2 outline-none"><Outlet /></main>
       </div>

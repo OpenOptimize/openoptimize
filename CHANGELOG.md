@@ -24,6 +24,19 @@ under 0.4.0.
   ranking pages. A guide only; it never changes the score. Briefs built
   before builder 0.9.0 show your figures with no range until they are rebuilt
   from Pages. See decision 0048.
+- The SEO title and meta description fold away to one line that still shows
+  each length. Your browser remembers the choice.
+
+### Look
+
+- The briefs list's headings line up with their values, and the folder, tag
+  and sort menus keep their arrow inside the padding.
+- The search box shows one focus ring, not two.
+- Selected text reads clearly in every panel and drawer, not only the draft.
+- The **Custom weights** label is gone from the briefs list and the score
+  panel beside the draft. The score's **Explain** panel and the **Scoring**
+  screen still show the split.
+- The menu shows the app's version, not the brief builder's.
 
 ## 1.2.0
 

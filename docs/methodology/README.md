@@ -540,7 +540,7 @@ add up to 100) in **Settings**; new and rebuilt briefs store the workspace's
 split at build time, while existing briefs keep the split they were built with
 so scores never shift mid-draft. Briefs built before 0.6.0 keep 70/20/10. Any
 brief whose split differs from 65/10/25 is marked **Custom weights** wherever
-its score is shown, with the exact split shown on hover or focus
+its score is explained, with the exact split shown on hover or focus
 ([decision 0038](../decisions/0038-workspace-score-split.md)). Going over a
 range costs half of that term's usage share and nothing else: a warning, not
 a punishment.

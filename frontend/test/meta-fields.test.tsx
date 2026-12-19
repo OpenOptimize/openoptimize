@@ -1,5 +1,8 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Brief, Check } from '@openoptimize/scorer'
 import { MetaFields } from '../src/components/MetaFields'
 
@@ -37,5 +40,31 @@ describe('MetaFields', () => {
       expect(tip).not.toMatch(/^Scored/)
     }
     for (const tip of hover(some)) expect(tip).toMatch(/^Scored/)
+  })
+})
+
+describe('MetaFields folded away', () => {
+  it('shows one line with each length and remembers the choice', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    localStorage.removeItem('openoptimize.seo-fields')
+    const b = brief([{ id: 'seo-title-length', kind: 'seo_title_length', min: 30, max: 60 }])
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => root.render(<MetaFields brief={b} meta={{ title: 'Clean gutters', description: 'Short' }} editable onChange={() => {}} />))
+    expect(host.querySelector('input')).not.toBeNull()
+    await act(async () => (host.querySelector('[aria-label="Hide SEO title and meta description"]') as HTMLButtonElement).click())
+    expect(localStorage.getItem('openoptimize.seo-fields')).toBe('closed')
+    expect(host.querySelector('input, textarea')).toBeNull()
+    const line = host.querySelector('button[aria-expanded="false"]')!
+    expect(line.textContent).toContain('SEO title13 of 30 to 60 characters')
+    expect(line.textContent).toContain('Meta description5 of')
+    expect(document.activeElement).toBe(line)
+    await act(async () => (line as HTMLButtonElement).click())
+    expect(localStorage.getItem('openoptimize.seo-fields')).toBe('open')
+    expect(host.querySelector('input')).not.toBeNull()
+    act(() => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
   })
 })

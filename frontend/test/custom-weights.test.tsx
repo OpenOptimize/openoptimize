@@ -62,22 +62,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('marks custom-weight briefs in BriefPanel and ScoreEvidence, and hides the label on defaults', async () => {
+it('explains a custom split in the score panel, not as a badge in the sidebar', async () => {
   const custom = makeBrief({ coverage: 0.85, usage: 0.15, structure: 0 })
   const customResult = score(custom, [{ type: 'p', text: 'Clean gutters carefully.' }])
   const { host, done } = await mount(<BriefPanel brief={custom} result={customResult} target={80} />)
   try {
-    const tag = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Custom weights')
-    expect(tag).toBeDefined()
-    expect(tag?.getAttribute('title')).toBe('Coverage 85%, usage 15%, structure 0%')
-    expect(tag?.getAttribute('aria-label')).toBe('Custom weights: Coverage 85%, usage 15%, structure 0%')
+    expect(host.textContent).not.toContain('Custom weights')
   } finally {
     done()
   }
 
   const evidence = await mount(<ScoreEvidence brief={custom} result={customResult} target={80} />)
   try {
-    expect(evidence.host.textContent).toContain('Custom weights')
+    const tag = [...evidence.host.querySelectorAll('button')].find((b) => b.textContent === 'Custom weights')
+    expect(tag?.getAttribute('title')).toBe('Coverage 85%, usage 15%, structure 0%')
   } finally {
     evidence.done()
   }
@@ -177,7 +175,7 @@ it('starts the Scoring screen at the workspace split and notes where it came fro
   }
 })
 
-it('shows Custom weights in the briefs list only for briefs with non-default weights', async () => {
+it('keeps the briefs list free of the Custom weights badge', async () => {
   const page: BriefPage = {
     items: [
       {
@@ -232,13 +230,10 @@ it('shows Custom weights in the briefs list only for briefs with non-default wei
   vi.spyOn(api, 'get').mockImplementation(async (path: string) => (path.startsWith('/briefs') ? page : []) as never)
   const { host, done } = await mount(<MemoryRouter><Briefs /></MemoryRouter>)
   try {
-    const tags = [...host.querySelectorAll('button')].filter((b) => b.textContent === 'Custom weights')
-    expect(tags).toHaveLength(1)
-    expect(tags[0]!.getAttribute('title')).toBe('Coverage 100%, usage 0%, structure 0%')
-    const customLink = host.querySelector('a[href="/briefs/custom"]')
-    expect(customLink?.getAttribute('aria-label')).toContain('custom weights')
-    const defaultLink = host.querySelector('a[href="/briefs/standard"]')
-    expect(defaultLink?.getAttribute('aria-label')).not.toContain('custom weights')
+    // The split is shown once, on the Scoring screen and in the score's Explain panel.
+    expect(host.textContent).not.toContain('Custom weights')
+    expect(host.querySelector('a[href="/briefs/custom"]')?.getAttribute('aria-label')).not.toContain('custom weights')
+    expect(host.querySelector('a[href="/briefs/custom"]')?.getAttribute('aria-label')).toContain('score 74')
   } finally {
     done()
   }

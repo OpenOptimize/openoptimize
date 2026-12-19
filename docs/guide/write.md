@@ -26,6 +26,10 @@ ranking pages. Where there were too few to go by, it is a general guide: 30
 to 60 characters for a title, 120 to 160 for a description. The length turns
 green inside the range, yellow when short and orange when long.
 
+To make room for the draft, press the arrow beside **SEO title** to fold both
+fields into one line that still shows each length. Press the line to open
+them again. Your browser remembers the choice for every brief.
+
 ![The writing page with SEO title and meta description fields and their character count targets above the draft, a formatting toolbar at the top, and the live score and terms panel on the right.](./images/editor-seo-fields.webp)
 
 In briefs built from version 0.6, both fields are scored: the keyword in
