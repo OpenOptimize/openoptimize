@@ -111,6 +111,8 @@ function GroupList({ kind, items, onChange }: { kind: Kind; items: Group[]; onCh
       await onChange()
     } catch (e) {
       setProblem(message(e, `Could not delete the ${noun[kind]}.`))
+      // Someone else may have deleted it already: show the list as it is now.
+      await onChange()
     }
   }
   const Icon = kind === 'folders' ? Folder : TagIcon

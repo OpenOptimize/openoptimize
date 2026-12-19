@@ -134,8 +134,8 @@ def test_deleting_a_folder_or_tag_keeps_its_briefs(mine):
 
     assert send(client, "delete", f"/api/folders/{acme['id']}").status_code == 204
     assert send(client, "delete", f"/api/tags/{launch['id']}").status_code == 204
-    # Gone already: nothing to do.
-    assert send(client, "delete", f"/api/tags/{launch['id']}").status_code == 204
+    # Gone already: said so, like any other missing row.
+    assert send(client, "delete", f"/api/tags/{launch['id']}").status_code == 404
 
     assert Brief.objects.filter(id__in=[b.id for b in briefs.values()], folder=None).count() == 3
     assert not BriefTag.objects.exists() and not Folder.objects.exists() and not Tag.objects.exists()
@@ -215,8 +215,8 @@ def test_another_workspace_cannot_see_use_or_attach_folders_and_tags_in_the_app(
     assert client.get("/api/folders").json() == [] and client.get("/api/tags").json() == []
     assert send(client, "patch", f"/api/folders/{folder.id}", {"name": "Mine now"}).status_code == 404
     assert send(client, "patch", f"/api/tags/{tag.id}", {"name": "Mine now"}).status_code == 404
-    assert send(client, "delete", f"/api/folders/{folder.id}").status_code == 204
-    assert send(client, "delete", f"/api/tags/{tag.id}").status_code == 204
+    assert send(client, "delete", f"/api/folders/{folder.id}").status_code == 404
+    assert send(client, "delete", f"/api/tags/{tag.id}").status_code == 404
     assert Folder.objects.get(id=folder.id).name == "Bravo client"
     assert Tag.objects.get(id=tag.id).name == "Bravo campaign"
     assert BriefTag.objects.filter(tag=tag).count() == 1

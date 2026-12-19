@@ -204,7 +204,7 @@ def _delete(request: HttpRequest, model, row_id: UUID) -> None:
     with transaction.atomic():
         row = model.objects.in_workspace(workspace).select_for_update().filter(id=row_id).first()
         if row is None:
-            return
+            raise HttpError(404, f"That {NOUN[model]} no longer exists")
         if model is Folder:
             briefs = Brief.objects.in_workspace(workspace)
             held = list(
