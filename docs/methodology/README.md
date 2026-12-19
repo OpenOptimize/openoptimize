@@ -452,7 +452,7 @@ keyword's pages, for the average and for the long share, as for the word
 guide, with halves rounded up. Pages with no sentences are left out, and
 with fewer than three left the brief has no guide; "also cover" pages never
 stand in. **It carries no weight.** See
-[decision 0045](../decisions/0045-readability-guide.md).
+[decision 0048](../decisions/0048-readability-guide.md).
 
 ## Scoring a draft
 
@@ -598,7 +598,7 @@ The panel says the draft's average and long share beside the pages' range, in
 plain words: "Your sentences average 24 words; ranking pages 14 to 19". A
 brief built before builder `0.9.0` shows the draft's figures with no range.
 Scorer `0.6.0` scores every draft exactly as `0.5.0` did; a test pins it. Why
-these rules: [decision 0045](../decisions/0045-readability-guide.md).
+these rules: [decision 0048](../decisions/0048-readability-guide.md).
 
 ## Where OpenOptimize follows the field, and where it differs
 
