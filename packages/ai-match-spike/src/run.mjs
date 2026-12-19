@@ -38,7 +38,7 @@ const rssLoaded = process.memoryUsage().rss;
 // Time per draft: 1,000 and 3,000 words against 30 facts. The 3,000-word draft cycles the
 // ~1,600 words of page drafts, so its text repeats.
 const facts30 = fixtures.slice(0, 3).flatMap((f) => f.facts.map((x) => x.text));
-const pool = fixtures.flatMap((f) => f.drafts.page.text);
+const pool = fixtures.map((f) => f.drafts.page.text);
 function draftOfWords(n) {
   const sentences = pool.join(" ").split(/(?<=[.!?])\s+/);
   const out = [];
@@ -95,7 +95,7 @@ console.log(`| RSS with both models loaded, no inference yet | ${mb(rssLoaded)} 
 console.log(`| RSS after the first draft | ${mb(rssFirst)} MiB |`);
 console.log(`| RSS after the timing runs | ${mb(rssAfter)} MiB |`);
 console.log(`| RSS after a forced garbage collection | ${mb(rssAfterGc)} MiB |`);
-console.log(`| peak RSS through the timing runs | ${peakTimingMb} MiB |`);
+console.log(`| peak RSS so far (includes model load) | ${peakTimingMb} MiB |`);
 console.log(`\n## Time per draft (median of ${RUNS}, ${facts30.length} facts, ${TOP_K} passages per fact)`);
 console.log(`| words | passages | NLI pairs | embed | NLI | total | min–max | CPU time |\n|---|---|---|---|---|---|---|---|`);
 for (const t of timing)
