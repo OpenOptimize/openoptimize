@@ -1,4 +1,4 @@
-# 0045: The readability guide: what a sentence is, and what a long one is
+# 0048: The readability guide: what a sentence is, and what a long one is
 
 **Status:** accepted (2026-12-20)
 

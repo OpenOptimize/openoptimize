@@ -1,6 +1,6 @@
 // How the draft reads: sentence length, measured the same way on the draft and
 // on the ranking pages. A guide only. Nothing here feeds the content score.
-// What counts as a sentence and as a long one: docs/decisions/0045.
+// What counts as a sentence and as a long one: docs/decisions/0048.
 import { BREAK, tokenize } from './tokenize.ts'
 import type { Block, Reading } from './types.ts'
 

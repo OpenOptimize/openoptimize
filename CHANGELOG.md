@@ -23,7 +23,7 @@ under 0.4.0.
   and share of long sentences (over 25 words), against the range on the
   ranking pages. A guide only; it never changes the score. Briefs built
   before builder 0.9.0 show your figures with no range until they are rebuilt
-  from Pages. See decision 0045.
+  from Pages. See decision 0048.
 
 ## 1.2.0
 
