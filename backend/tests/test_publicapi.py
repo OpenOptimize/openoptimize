@@ -425,6 +425,7 @@ def test_a_token_stops_when_its_creator_is_deactivated(two):
 
 def test_a_token_stops_when_access_ends_without_the_removal_signal(two):
     headers = bearer(two["a"]["secret"])
+    assert Client().get("/api/v1/me", headers=headers).status_code == 200
     # A raw delete sends no post_delete, so the revoke handler never runs.
     Membership.objects.filter(user=two["a"]["user"])._raw_delete("default")
     assert ApiToken.objects.get(workspace=two["a"]["workspace"]).revoked is None
@@ -468,3 +469,29 @@ def test_a_webhook_with_no_creator_left_sends_nothing(two, sent):
 def test_a_webhook_for_someone_with_access_still_sends(two, sent):
     assert _deliver(two, two["a"]["user"]) == [("delivered", "")]
     assert len(sent) == 1
+
+
+def test_a_token_stops_only_in_the_organisation_its_creator_lost(two):
+    user = two["a"]["user"]
+    headers = bearer(two["a"]["secret"])
+    assert Client().get("/api/v1/me", headers=headers).status_code == 200
+    Membership.objects.create(user=user, organisation=two["b"]["workspace"].organisation)
+    Membership.objects.filter(user=user, organisation=two["a"]["workspace"].organisation)._raw_delete(
+        "default"
+    )
+    assert Client().get("/api/v1/me", headers=headers).status_code == 401
+
+
+def test_a_send_under_way_stops_and_says_why_when_the_creator_loses_access(two, monkeypatch):
+    sent_to = []
+
+    def fake(url, body, headers, still_active=None):
+        Membership.objects.filter(user=two["a"]["user"])._raw_delete("default")
+        if not still_active():
+            raise webhooks.TurnedOff("The webhook was turned off")
+        sent_to.append(url)
+        return httpx.Response(200)
+
+    monkeypatch.setattr(webhooks, "_post", fake)
+    assert _deliver(two, two["a"]["user"]) == [("failed", webhooks.NO_ACCESS)]
+    assert sent_to == []

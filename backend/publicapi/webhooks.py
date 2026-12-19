@@ -44,6 +44,9 @@ NOT_FOUND_ATTEMPTS = 4
 _DNS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="webhook-dns")
 
 
+NO_ACCESS = "The person who made the webhook no longer has access"
+
+
 class Refused(ValueError):
     """An address a webhook may not send to. The message is written for the person who set it."""
 
@@ -279,11 +282,15 @@ def deliver(job: Job) -> None:
     delivery, body, headers = claimed
     hook = delivery.webhook
 
+    lost_access = False
+
     def still_active() -> bool:
+        nonlocal lost_access
+        lost_access = not has_access(hook.created_by_id, delivery.workspace)
         return (
             Webhook.objects.in_workspace(delivery.workspace).filter(id=hook.id, revoked__isnull=True).exists()
             # Access may end between the claim and the send, with no signal to turn the webhook off.
-            and has_access(hook.created_by_id, delivery.workspace)
+            and not lost_access
             and WebhookDelivery.objects.in_workspace(delivery.workspace)
             .filter(id=delivery.id, status=WebhookDelivery.Status.PENDING, claimed_by=delivery.claimed_by)
             .exists()
@@ -295,7 +302,7 @@ def deliver(job: Job) -> None:
     try:
         response = _post(hook.url, body, headers, still_active)
     except Refused as e:
-        error = str(e)
+        error = NO_ACCESS if lost_access else str(e)
         retry = isinstance(e, NotFound) and delivery.attempts < NOT_FOUND_ATTEMPTS
     except TimeoutError:
         error = "The receiver took too long to answer"
@@ -346,7 +353,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         elif hook.revoked is not None:
             delivery.error = "The webhook was turned off"
         else:
-            delivery.error = "The person who made the webhook no longer has access"
+            delivery.error = NO_ACCESS
         delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
         return None
 

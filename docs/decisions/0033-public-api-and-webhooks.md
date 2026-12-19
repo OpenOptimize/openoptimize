@@ -122,7 +122,10 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   not a revocation: the token or webhook stays listed as on, a webhook's
   later events fail with "no longer has access" until an owner turns it off,
   and both work again if the person's access returns. A send already under
-  way stops before its next address is tried. Rows with no creator (only
+  way stops before its next address is tried and is logged with the same
+  "no longer has access" message. Import jobs now ask the organisation, not
+  "the first workspace of the oldest membership", which only differs for
+  someone in two organisations. Rows with no creator (only
   possible from a shell) are refused the same way.
 - `/api/v1` is a promise. Removing or renaming a field in it needs `/api/v2`.
 - Webhook receivers must check the signature and timestamp. They deduplicate

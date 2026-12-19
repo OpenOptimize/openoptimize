@@ -947,6 +947,26 @@ def test_an_import_stops_when_its_requester_has_left_the_workspace(owner, ready_
     assert not requests
 
 
+def test_an_import_stops_when_its_requester_is_deactivated_or_loses_access_without_the_signal(
+    owner, ready_draft, web
+):
+    from accounts.models import Membership, User
+
+    _, requests, _ = web
+    started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
+    user_id = jobs.Job.objects.get(id=started["id"]).payload["user_id"]
+    User.objects.filter(pk=user_id).update(is_active=False)
+    jobs.run_next()
+    job = jobs.Job.objects.get(id=started["id"])
+    assert (job.status, job.error) == ("failed", jobs.NO_ACCESS)
+    assert not requests
+    # The same with the membership raw-deleted, which sends no signal.
+    User.objects.filter(pk=user_id).update(is_active=True)
+    Membership.objects.filter(user_id=user_id)._raw_delete("default")
+    again = jobs.Job.objects.get(id=started["id"])
+    assert not jobs._still_allowed(again)
+
+
 def test_a_stalled_attempt_never_overwrites_a_later_one(owner, ready_draft, web, monkeypatch):
     _, _, replies = web
     replies["/old"] = httpx.Response(200, headers={"content-type": "text/html"}, text=PAGE)
