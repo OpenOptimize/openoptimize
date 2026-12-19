@@ -115,3 +115,16 @@ def test_a_recorded_attempt_is_never_also_counted_as_interrupted(delivery, recei
     webhooks._queue(delivery)
     assert jobs.run_next()
     assert _history(delivery) == [(1, 204, "")]
+
+
+def test_a_claim_left_on_a_settled_delivery_by_an_older_release_is_only_released(delivery, receiver):
+    # Before #184 a delivery turned off while it was sent kept the claim of the attempt it recorded.
+    job = jobs.claim()
+    claimed = webhooks._claim(job)
+    webhooks.disable(delivery.workspace, Webhook.objects.in_workspace(delivery.workspace))
+    webhooks._record(job, claimed[0], 204, "", True)
+    WebhookDelivery.objects.filter(id=delivery.id).update(claimed_by=claimed[0].claimed_by)
+    webhooks._queue(delivery)
+    assert jobs.run_next()
+    assert _history(delivery) == [(1, 204, "")]
+    assert delivery.claimed_by == ""

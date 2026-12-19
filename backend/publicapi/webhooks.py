@@ -306,15 +306,18 @@ def _interrupted(delivery: WebhookDelivery) -> None:
 
     Recording an answer clears the claim in the same transaction, so a claim still on the
     delivery after its owner stopped running belongs to an attempt that never recorded one.
+    A claim left on a delivery settled before that rule had its answer recorded, so it is only
+    released.
     """
-    delivery.history.append(
-        {
-            "number": delivery.attempts,
-            "at": (delivery.last_attempt or timezone.now()).isoformat(),
-            "response_code": None,
-            "error": INTERRUPTED,
-        }
-    )
+    if not any(entry.get("number") == delivery.attempts for entry in delivery.history):
+        delivery.history.append(
+            {
+                "number": delivery.attempts,
+                "at": (delivery.last_attempt or timezone.now()).isoformat(),
+                "response_code": None,
+                "error": INTERRUPTED,
+            }
+        )
     delivery.claimed_by = ""
 
 
