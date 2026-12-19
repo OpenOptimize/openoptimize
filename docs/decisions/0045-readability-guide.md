@@ -74,7 +74,8 @@ as a sentence, and what counts as a long one.
   having plenty of words. That is honest: it has no running prose to measure.
 - Sentence splitting is a rule, not a language model, and some cases are
   counted a little off, the same way on the draft and on the pages:
-  an abbreviation before a capital or a number ("Mr. Smith", "Jan. 5"), a
+  an abbreviation or a quoted question before a capital or a number
+  ("Mr. Smith", "Jan. 5", "“Coming?” Alice asked"), a
   sentence that opens in lower case ("iPhone", "’s Avonds"), a stop
   before a spaced ellipsis ("over. . . .Was", read as one four-dot
   ellipsis), and a symbol
