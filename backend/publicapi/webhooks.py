@@ -20,7 +20,6 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import Membership, Workspace, has_access, hold_workspace
@@ -47,6 +46,8 @@ _DNS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="webhook-dns")
 
 
 NO_ACCESS = "The person who made the webhook no longer has access"
+# The history line for an attempt whose worker stopped before it recorded an answer.
+INTERRUPTED = "Interrupted before it finished, for example by a restart"
 
 
 class Refused(ValueError):
@@ -278,10 +279,12 @@ async def _send(url: str, address: str, body: bytes, headers: dict[str, str]) ->
         return response
 
 
+def _delivery(job: Job) -> WorkspaceQuerySet:
+    return WebhookDelivery.objects.in_workspace(job.workspace).filter(id=job.payload.get("delivery_id"))
+
+
 def _pending(job: Job) -> WorkspaceQuerySet:
-    return WebhookDelivery.objects.in_workspace(job.workspace).filter(
-        id=job.payload.get("delivery_id"), status=WebhookDelivery.Status.PENDING
-    )
+    return _delivery(job).filter(status=WebhookDelivery.Status.PENDING)
 
 
 def _owner(job: Job) -> str:
@@ -298,21 +301,52 @@ def _running(workspace, owner: str) -> WorkspaceQuerySet:
     )
 
 
+def _interrupted(delivery: WebhookDelivery) -> None:
+    """Note in the history that the claimed attempt stopped before its answer was recorded.
+
+    Recording an answer clears the claim in the same transaction, so a claim still on the
+    delivery after its owner stopped running belongs to an attempt that never recorded one.
+    A claim left on a delivery settled before that rule had its answer recorded, so it is only
+    released.
+    """
+    if not any(entry.get("number") == delivery.attempts for entry in delivery.history):
+        delivery.history.append(
+            {
+                "number": delivery.attempts,
+                "at": (delivery.last_attempt or timezone.now()).isoformat(),
+                "response_code": None,
+                "error": INTERRUPTED,
+            }
+        )
+    delivery.claimed_by = ""
+
+
+@transaction.atomic
 def fail_delivery(job: Job) -> None:
     # A worker can die after it has committed the next retry but before it marks its
     # own job done. Then a newer job owns the delivery, whether or not it has claimed it.
     # A claim by this attempt, or an earlier one of the same job, is abandoned: the job is
     # failing as this attempt, so none of those runs. A later attempt's claim is left alone.
-    abandoned = [f"{job.id}:{attempt}" for attempt in range(1, job.attempts + 1)]
-    _pending(job).filter(
-        Q(claimed_by="") | Q(claimed_by__in=abandoned),
-        Q(next_attempt__isnull=True) | Q(next_attempt__lte=job.run_after),
-    ).update(
-        status=WebhookDelivery.Status.FAILED,
-        next_attempt=None,
-        claimed_by="",
-        error="The delivery job stopped before it finished",
-    )
+    # Locked before it is read; the job is already held (decision 0038, rule 1).
+    delivery = _delivery(job).select_for_update().first()
+    if delivery is None:
+        return
+    abandoned = {f"{job.id}:{attempt}" for attempt in range(1, job.attempts + 1)}
+    fields = []
+    if delivery.claimed_by in abandoned:
+        _interrupted(delivery)
+        fields += ["history", "claimed_by"]
+    if (
+        delivery.status == WebhookDelivery.Status.PENDING
+        and not delivery.claimed_by
+        and (delivery.next_attempt is None or delivery.next_attempt <= job.run_after)
+    ):
+        delivery.status = WebhookDelivery.Status.FAILED
+        delivery.next_attempt = None
+        delivery.error = "The delivery job stopped before it finished"
+        fields += ["status", "next_attempt", "error"]
+    if fields:
+        delivery.save(update_fields=fields)
 
 
 def deliver(job: Job) -> None:
@@ -406,16 +440,24 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         or not _running(job.workspace, _owner(job)).select_for_update().exists()
     ):
         return None
-    delivery = _pending(job).select_for_update(of=("self",)).select_related("webhook", "workspace").first()
+    delivery = _delivery(job).select_for_update(of=("self",)).select_related("webhook", "workspace").first()
     if delivery is None:
+        return None
+    if delivery.claimed_by and _running(delivery.workspace, delivery.claimed_by).exists():
+        return None  # Another worker is sending this attempt.
+    if delivery.claimed_by:
+        # Left by a job attempt that died: that attempt counts as made, and its history says so,
+        # even if the delivery was settled meanwhile.
+        _interrupted(delivery)
+        if delivery.status != WebhookDelivery.Status.PENDING:
+            delivery.save(update_fields=["history", "claimed_by"])
+            return None
+    if delivery.status != WebhookDelivery.Status.PENDING:
         return None
     hook = delivery.webhook
     now = timezone.now()
     if delivery.next_attempt is not None and delivery.next_attempt > now:
         return None
-    if delivery.claimed_by and _running(delivery.workspace, delivery.claimed_by).exists():
-        return None  # Another worker is sending this attempt.
-    # Any other claim was left by a job attempt that died: that attempt counts as made.
     # Access may have ended without the member-removed signal, so ask every time (decision 0033).
     if (
         hook.workspace_id != delivery.workspace_id
@@ -431,7 +473,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
             delivery.error = "The webhook was turned off"
         else:
             delivery.error = NO_ACCESS
-        delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
+        delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error", "history"])
         jobs.finish(job)  # with the delivery's outcome, in this transaction
         return None
 
@@ -441,7 +483,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         delivery.next_attempt = None
         delivery.claimed_by = ""
         delivery.error = delivery.error or "The delivery job stopped before it finished"
-        delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
+        delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error", "history"])
         jobs.finish(job)  # with the delivery's outcome, in this transaction
         return None
 
@@ -453,7 +495,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         delivery.claimed_by = ""
         log.warning("Webhook %s secret can't be read", hook.id)
         delivery.error = "The webhook's secret can't be read. Turn it off and add it again"
-        delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
+        delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error", "history"])
         jobs.finish(job)  # with the delivery's outcome, in this transaction
         return None
 
@@ -464,7 +506,15 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
     delivery.response_code = None
     delivery.error = ""
     delivery.save(
-        update_fields=["attempts", "last_attempt", "next_attempt", "claimed_by", "response_code", "error"]
+        update_fields=[
+            "attempts",
+            "last_attempt",
+            "next_attempt",
+            "claimed_by",
+            "response_code",
+            "error",
+            "history",
+        ]
     )
 
     body = json.dumps(delivery.payload, separators=(",", ":")).encode()
@@ -494,6 +544,8 @@ def _record(job: Job, sent: WebhookDelivery, code: int | None, error: str, retry
     )
     if delivery is None:
         return
+    # The answer replaces any line already listed for this attempt, so it is never there twice.
+    delivery.history = [entry for entry in delivery.history if entry.get("number") != sent.attempts]
     delivery.history.append(
         {"number": sent.attempts, "at": sent.last_attempt.isoformat(), "response_code": code, "error": error}
     )
@@ -503,8 +555,13 @@ def _record(job: Job, sent: WebhookDelivery, code: int | None, error: str, retry
         or delivery.claimed_by != sent.claimed_by
     ):
         # Turned off while it was sent (`deliver` holds the job, so the queue cannot replace the
-        # attempt meanwhile): keep its outcome, and leave the delivery as it now stands.
-        delivery.save(update_fields=["history"])
+        # attempt meanwhile): keep its outcome, and leave the delivery as it now stands. The claim
+        # is released with it, so the attempt is not later taken for one that was interrupted.
+        fields = ["history"]
+        if delivery.claimed_by == sent.claimed_by:
+            delivery.claimed_by = ""
+            fields.append("claimed_by")
+        delivery.save(update_fields=fields)
         if still_running:
             jobs.finish(job)
         return
