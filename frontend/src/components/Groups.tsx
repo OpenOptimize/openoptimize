@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Folder, Pencil, Plus, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -204,6 +204,14 @@ export function FilingDialog({ brief, folders, tags, onClose, onSaved, onGroupsC
   const [folder, setFolder] = useState('')
   const [chosen, setChosen] = useState<string[]>([])
   const [problem, setProblem] = useState<string | null>(null)
+  // The brief the dialog shows now. A folder or tag added for one brief, whose answer comes
+  // back after the dialog has moved on to another, is not picked for that other one.
+  const showing = useRef<string | null>(null)
+  showing.current = brief?.id ?? null
+  const forThisBrief = (pick: () => void) => {
+    const asked = brief?.id ?? null
+    return () => { if (showing.current === asked) pick() }
+  }
   useEffect(() => {
     setFolder(brief?.folder?.id ?? '')
     setChosen(brief?.tags.map((t) => t.id) ?? [])
@@ -243,7 +251,7 @@ export function FilingDialog({ brief, folders, tags, onClose, onSaved, onGroupsC
             {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </label>
-        <AddGroup kind="folders" onAdded={(made) => { setFolder(made.id); void onGroupsChanged() }} />
+        <AddGroup kind="folders" onAdded={(made) => { forThisBrief(() => setFolder(made.id))(); void onGroupsChanged() }} />
         <fieldset className="grid gap-1.5">
           <legend className="mb-1.5 font-semibold">Tags</legend>
           {tags.length === 0 ? <p className="text-muted-foreground">No tags yet.</p> : (
@@ -259,7 +267,7 @@ export function FilingDialog({ brief, folders, tags, onClose, onSaved, onGroupsC
             </div>
           )}
         </fieldset>
-        <AddGroup kind="tags" onAdded={(made) => { setChosen((now) => [...now, made.id]); void onGroupsChanged() }} />
+        <AddGroup kind="tags" onAdded={(made) => { forThisBrief(() => setChosen((now) => [...now, made.id]))(); void onGroupsChanged() }} />
         {problem && <Notice tone="over">{problem}</Notice>}
         <DialogFooter>
           <button onClick={onClose} className="h-8 rounded-lg border px-3 font-medium hover:bg-accent">Cancel</button>

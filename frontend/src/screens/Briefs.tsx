@@ -54,11 +54,13 @@ export function Briefs() {
   if (state) query.set('state', state)
   if (folder) query.set('folder', folder)
   if (tag) query.set('tag', tag)
+  const key = query.toString()
   const { data, error, loading, reload } = useLoad(async () => {
-    const result = await api.get<BriefPage>(`/briefs?${query}`)
+    const result = await api.get<BriefPage>(`/briefs?${key}`)
     setBuilding(result.counts.building > 0)
-    return result
-  }, [query.toString()], building ? 3000 : null)
+    // Which question this answers, so the page is only clamped from an answer to the current one.
+    return { ...result, key }
+  }, [key], building ? 3000 : null)
 
   const change = (next: Record<string, string>) => {
     const copy = new URLSearchParams(params)
@@ -74,10 +76,6 @@ export function Briefs() {
   // A folder or tag deleted while the list was showing it: show everything again.
   const folderGone = groups.loaded.folders && folder !== '' && folder !== 'none' && !groups.folders.some((f) => f.id === folder)
   const tagGone = groups.loaded.tags && tag !== '' && !groups.tags.some((t) => t.id === tag)
-  useEffect(() => {
-    if (!folderGone && !tagGone) return
-    refine({ folder: folderGone ? '' : folder, tag: tagGone ? '' : tag })
-  }, [folderGone, tagGone])
   const regroup = async () => {
     await Promise.all([groups.reload(), reload()])
   }
@@ -86,10 +84,14 @@ export function Briefs() {
   const counts = data?.counts
   const stats = data?.stats
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1
-  // Filing or deleting the last brief on the last page: go back to the page that is now last.
+  // One change to the address, so neither undoes the other. A folder or tag deleted while
+  // the list was showing it: show everything again, from the first page. Otherwise, filing
+  // or deleting the last brief on the last page: go back to the page that is now last.
+  const overrun = data !== null && data.key === key && page > pages
   useEffect(() => {
-    if (data && page > pages) change({ page: pages > 1 ? String(pages) : '' })
-  }, [data, page, pages])
+    if (folderGone || tagGone) refine({ folder: folderGone ? '' : folder, tag: tagGone ? '' : tag })
+    else if (overrun) change({ page: pages > 1 ? String(pages) : '' })
+  }, [folderGone, tagGone, overrun])
   const cards = [
     ['Briefs', stats?.briefs ?? '–'],
     ['At target', stats?.at_target ?? '–'],
@@ -145,10 +147,13 @@ export function Briefs() {
               <option value="">All folders</option>
               <option value="none">No folder</option>
               {groups.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+              {/* The folders did not load: still show that one is picked, so it can be cleared. */}
+              {folder && folder !== 'none' && !groups.folders.some((f) => f.id === folder) && <option value={folder}>This folder</option>}
             </select>
             <select aria-label="Tag" value={tag} onChange={(e) => refine({ tag: e.target.value })} className="h-8 max-w-[160px] rounded-lg border bg-transparent px-2 text-foreground max-sm:min-w-0 max-sm:max-w-none max-sm:flex-1">
               <option value="">All tags</option>
               {groups.tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {tag && !groups.tags.some((t) => t.id === tag) && <option value={tag}>This tag</option>}
             </select>
             <button aria-label="Folders and tags" title="Folders and tags" onClick={() => setOrganising(true)} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent"><FolderCog className="size-4" /></button>
           </div>

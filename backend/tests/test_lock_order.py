@@ -135,6 +135,25 @@ def _top_level(sql: str, word: str, start: int = 0) -> int:
     return -1
 
 
+def _split_top_level(sql: str) -> list[str]:
+    """Split on the commas outside brackets and quotes."""
+    parts, depth, quoted, start = [], 0, False, 0
+    for i, c in enumerate(sql):
+        if c in "\"'":
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif c == "," and depth == 0:
+            parts.append(sql[start:i])
+            start = i + 1
+    parts.append(sql[start:])
+    return parts
+
+
 def _rows(sql: str, params, tables: list[str], start: int) -> tuple[str, list]:
     """The same query with the ids of `tables` added as its last columns. The statement's own
     columns stay, so an ORDER BY that names one by position still means the same column."""
@@ -372,13 +391,21 @@ class LockOrder:
         where = _top_level(sql, " WHERE ")
         assignments = sql[start.end() : where if where >= 0 else len(sql)]
         used = 0
-        for column, value in re.findall(r'"(\w+)"\s*=\s*([^,]+)', assignments):
-            if column in PARENTS[table] and value.strip() == "%s" and params[used] is not None:
-                new = _uuid(params[used])
-                query, args = probe
-                current = query.replace(f'SELECT "{table}"."id"', f'SELECT "{table}"."{column}"', 1)
-                if any(row[0] is None or _uuid(row[0]) != new for row in self._probe(context, current, args)):
-                    tx.parents.append((PARENTS[table][column], new, sql))
+        for assignment in _split_top_level(assignments):
+            column, _, value = assignment.partition("=")
+            column, value = column.strip().strip('"'), value.strip()
+            if column in PARENTS[table] and value.upper() != "NULL":
+                if value not in ("%s", "%s::uuid"):
+                    # Such as bulk_update's CASE: which parent each row gets is not read here.
+                    unread = f"{table}.{column} set by an expression the check cannot read"
+                    self.broken.append(f"{unread}: {sql[:160]}")
+                elif params[used] is not None:
+                    new = _uuid(params[used])
+                    query, args = probe
+                    current = query.replace(f'SELECT "{table}"."id"', f'SELECT "{table}"."{column}"', 1)
+                    rows = self._probe(context, current, args)
+                    if any(row[0] is None or _uuid(row[0]) != new for row in rows):
+                        tx.parents.append((PARENTS[table][column], new, sql))
             used += value.count("%s")
 
     def _check_through(self, kind: str, tables: list[str], sql: str, in_atomic: bool) -> None:
@@ -723,6 +750,19 @@ def test_the_check_sees_the_folder_an_update_points_at(owner, offline_builder, r
         Brief.objects.filter(id=brief_id).update(folder=folder)
     expected = "briefs_folder locked at commit by a foreign key, after ['briefs_brief']"
     assert sum(b.startswith(expected) for b in row_locks.broken) == 1, row_locks.broken
+
+
+# Moves briefs by an expression on purpose, so the suite-wide check (decision 0040) stands aside.
+@pytest.mark.no_lock_order_check
+def test_the_check_refuses_a_folder_it_cannot_read(owner, offline_builder, row_locks):  # noqa: F811
+    brief = Brief.objects.get(id=_ready_brief(owner))
+    brief.folder = Folder.objects.create(workspace=brief.workspace, name="Acme")
+    row_locks.broken.clear()
+    with transaction.atomic():
+        Brief.objects.select_for_update().get(id=brief.id)
+        Brief.objects.bulk_update([brief], ["folder"])
+    expected = "briefs_brief.folder_id set by an expression the check cannot read"
+    assert any(b.startswith(expected) for b in row_locks.broken), row_locks.broken
 
 
 # --- what each sensitive write must hold ---------------------------------------

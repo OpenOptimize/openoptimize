@@ -612,7 +612,9 @@ def in_groups(rows, workspace: Workspace, folder: str = "", tag: str = ""):
 
     A folder or tag of another workspace matches nothing: no brief here points at one."""
     if folder == NO_FOLDER:
-        rows = rows.filter(folder=None)
+        # In none of this workspace's folders, as the rows show it: a folder of another
+        # workspace (from a bad import) is shown as none.
+        rows = rows.exclude(folder__workspace=workspace)
     elif folder:
         # The folder's own workspace too: a row a bad import tied to another workspace's
         # folder must not answer to that folder's id.

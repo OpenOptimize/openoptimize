@@ -258,6 +258,13 @@ def test_a_row_tied_to_another_workspaces_folder_or_tag_is_never_shown(mine, the
     full = mine["client"].get(f"/api/briefs/{brief.id}").json()
     assert full["folder"] is None and full["tags"] == []
 
+    # Shown as in no folder, it is found as in no folder; my tag never counts their brief.
+    assert "rye bread" in _keywords(_list(mine["client"], folder="none"))
+    launch = Tag.objects.create(workspace=mine["workspace"], name="Launch")
+    # Kept: the export below must leave this link out too.
+    BriefTag.objects.create(workspace=mine["workspace"], brief=theirs["brief"], tag=launch)
+    assert mine["client"].get("/api/tags").json()[0]["briefs"] == 0
+
     # Their folder's and tag's ids match nothing of mine, in the app or the public API.
     me = User.objects.get(email=OWNER["email"].lower())
     _, secret = ApiToken.issue(mine["workspace"], "alpha token", me)
@@ -279,6 +286,19 @@ def test_a_row_tied_to_another_workspaces_folder_or_tag_is_never_shown(mine, the
     assert Folder.objects.filter(id=theirs["folder"].id).exists()
     assert Tag.objects.filter(id=theirs["tag"].id).exists()
     assert BriefTag.objects.filter(workspace=theirs["workspace"]).count() == 1
+
+
+def test_filing_into_a_pair_another_workspace_holds_is_refused(mine, theirs):
+    """A link of theirs on my brief and my tag (a bad import) makes filing a 409, not a 500."""
+    brief = mine["briefs"]["rye bread"]
+    acme, launch = _make(mine["client"], "folders", "Acme"), _make(mine["client"], "tags", "Launch")
+    BriefTag.objects.create(workspace=theirs["workspace"], brief=brief, tag_id=launch["id"])
+    change = {"folder": acme["id"], "tags": [launch["id"]]}
+    res = send(mine["client"], "patch", f"/api/briefs/{brief.id}", change)
+    assert res.status_code == 409, res.content
+    # Nothing of the change stays, and their row is untouched.
+    assert Brief.objects.get(id=brief.id).folder_id is None
+    assert BriefTag.objects.filter(workspace=theirs["workspace"]).count() == 2
 
 
 def test_a_brief_another_workspace_tags_is_not_deleted_through_that_tag(mine, theirs):

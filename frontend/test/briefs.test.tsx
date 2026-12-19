@@ -214,16 +214,64 @@ it('files only what was changed, so a tag change never moves the brief back', as
   }
 })
 
-it('keeps the folder and tag filters when their lists fail to load', async () => {
-  await shown('/briefs?folder=f1&tag=t1', (path) => (path.startsWith('/briefs') ? pageOf([filed], 1) : new Error('offline')), async (_host, asked) => {
+it('keeps the folder and tag filters when their lists fail to load, and lets them be cleared', async () => {
+  await shown('/briefs?folder=f1&tag=t1', (path) => (path.startsWith('/briefs') ? pageOf([filed], 1) : new Error('offline')), async (host, asked) => {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     const lists = asked.filter((p) => p.startsWith('/briefs?')).map((p) => new URLSearchParams(p.split('?')[1]))
     expect(lists.every((l) => l.get('folder') === 'f1' && l.get('tag') === 't1')).toBe(true)
+    const tagSelect = host.querySelector('select[aria-label="Tag"]') as HTMLSelectElement
+    expect([tagSelect.value, tagSelect.selectedOptions[0].textContent]).toEqual(['t1', 'This tag'])
+    await act(async () => {
+      tagSelect.value = ''
+      tagSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const last = new URLSearchParams(asked.filter((p) => p.startsWith('/briefs?')).at(-1)!.split('?')[1])
+    expect([last.get('folder'), last.get('tag')]).toEqual(['f1', null])
   })
 })
 
+it('drops a deleted folder from the address even while clamping the page', async () => {
+  const lists = { '/folders': [], '/tags': [] }
+  await shown('/briefs?folder=gone&page=2', (path) => lists[path as keyof typeof lists] ?? pageOf([], 0), async (_host, asked) => {
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    const last = new URLSearchParams(asked.filter((p) => p.startsWith('/briefs?')).at(-1)!.split('?')[1])
+    expect([last.get('folder'), last.get('page')]).toEqual([null, '1'])
+  })
+})
+
+it('does not pick a tag for another brief when its answer comes back late', async () => {
+  const other = { ...filed, id: 'other', keyword: 'spelt loaf', folder: null, tags: [] }
+  const lists = { '/folders': [], '/tags': [] }
+  let answer: (made: unknown) => void = () => {}
+  const post = vi.spyOn(api, 'post').mockImplementation(() => new Promise((resolve) => { answer = resolve }) as never)
+  const patch = vi.spyOn(api, 'patch').mockResolvedValue({} as never)
+  try {
+    await shown('/briefs', (path) => lists[path as keyof typeof lists] ?? pageOf([filed, other], 2), async (host) => {
+      await act(async () => (host.querySelector('button[aria-label="Folder and tags for rye bread"]') as HTMLButtonElement).click())
+      let dialog = document.body.querySelector('[role="dialog"]')!
+      const field = dialog.querySelector('input[aria-label="New tag name"]') as HTMLInputElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Late')
+        field.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      const add = [...dialog.querySelectorAll('button')].filter((b) => b.textContent === 'Add').at(-1) as HTMLButtonElement
+      await act(async () => add.click())
+      await act(async () => ([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Cancel') as HTMLButtonElement).click())
+      await act(async () => (host.querySelector('button[aria-label="Folder and tags for spelt loaf"]') as HTMLButtonElement).click())
+      await act(async () => answer({ id: 'late', name: 'Late' }))
+      dialog = document.body.querySelector('[role="dialog"]')!
+      await act(async () => ([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Save') as HTMLButtonElement).click())
+      expect(patch).not.toHaveBeenCalled()
+    })
+  } finally {
+    post.mockRestore()
+    patch.mockRestore()
+  }
+})
+
 it('goes back to the last page when the page it showed has emptied', async () => {
-  await shown('/briefs?folder=f1&page=2', (path) => (path.startsWith('/briefs') ? pageOf([], 50) : []), async (_host, asked) => {
+  const lists = { '/folders': [{ id: 'f1', name: 'Acme', briefs: 50 }], '/tags': [] }
+  await shown('/briefs?folder=f1&page=2', (path) => lists[path as keyof typeof lists] ?? pageOf([], 50), async (_host, asked) => {
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     const last = new URLSearchParams(asked.filter((p) => p.startsWith('/briefs?')).at(-1)!.split('?')[1])
     expect([last.get('page'), last.get('folder')]).toEqual(['1', 'f1'])

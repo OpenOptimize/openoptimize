@@ -98,9 +98,14 @@ def set_tags(brief: Brief, tags: Iterable[UUID]) -> None:
     if drop:
         rows.filter(id__in=drop).delete()
     have = {tag for _, tag in current}
-    BriefTag.objects.bulk_create(
-        [BriefTag(workspace_id=brief.workspace_id, brief=brief, tag_id=t) for t in wanted if t not in have]
-    )
+    new = [BriefTag(workspace_id=brief.workspace_id, brief=brief, tag_id=t) for t in wanted if t not in have]
+    try:
+        with transaction.atomic():
+            BriefTag.objects.bulk_create(new)
+    except IntegrityError as e:
+        # Another workspace already holds this brief and tag together (only a bad import
+        # makes that): refuse, and the whole change rolls back.
+        raise HttpError(409, "Another workspace still uses this brief. Nothing was changed.") from e
 
 
 def snapshot(brief: Brief) -> tuple[UUID | None, list[UUID]]:
@@ -154,7 +159,11 @@ def _counts(model, workspace_id) -> dict[UUID, int]:
     if model is Folder:
         rows = Brief.objects.in_workspace(workspace_id).exclude(folder=None).values_list("folder_id")
     else:
-        rows = BriefTag.objects.in_workspace(workspace_id).values_list("tag_id")
+        rows = (
+            BriefTag.objects.in_workspace(workspace_id)
+            .filter(brief__workspace_id=workspace_id, tag__workspace_id=workspace_id)
+            .values_list("tag_id")
+        )
     return dict(rows.order_by().annotate(n=Count("id")))
 
 
@@ -183,6 +192,11 @@ def _rename(request: HttpRequest, model, row_id: UUID, payload: GroupIn) -> dict
     workspace = _workspace(request)
     name = _name(payload.name)
     with transaction.atomic():
+        # One rename of a workspace's folders (or tags) at a time. Two renames that swap names
+        # would otherwise each wait in the unique index for the name the other still holds.
+        with connection.cursor() as cursor:
+            key = f"rename {model._meta.db_table} {workspace.id}"
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [key])
         # NO KEY UPDATE: a rename never waits for, or holds up, briefs being moved in.
         row = model.objects.in_workspace(workspace).select_for_update(no_key=True).filter(id=row_id).first()
         if row is None:
