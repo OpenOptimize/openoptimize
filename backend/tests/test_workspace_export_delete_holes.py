@@ -24,7 +24,8 @@ from accounts import api as accounts_api
 from accounts.models import Membership, ResetLink, User, Workspace, hold_workspace
 from briefs import api as briefs_api
 from briefs import jobs
-from briefs.models import Brief, Draft, Job, ShareLink
+from briefs.models import Brief, Draft, Job, ShareLink, Upload
+from briefs.uploads import link_key
 from engine import fetch
 from publicapi.models import ApiToken
 from workspaces.delete import delete_workspace, lock
@@ -437,3 +438,32 @@ def test_the_scope_check_watches_other_threads(owner, two_workspaces):
         reader.start()
         reader.outcome()
     assert len(scope.problems()) == 1
+
+
+# --- an image's key or link key quoted in another brief's text is a secret ----------
+
+
+def test_no_image_key_or_link_key_is_written_from_any_brief(owner, two_workspaces):
+    x = Brief.objects.filter(workspace=two_workspaces["a"], keyword="alpha keyword").get()
+    y_id = send(owner, "post", "/api/briefs", {"keyword": "another brief"}).json()["id"]
+    y = Brief.objects.get(id=y_id)
+    link = send(owner, "post", f"/api/briefs/{x.id}/links", {}).json()
+    upload = Upload.objects.filter(brief=x).first()
+    assert upload is not None
+    link_id = ShareLink.objects.get(id=link["id"]).id
+    by_link = link_key(upload.key, link_id)
+    keyed = f"http://elsewhere.example/api/uploads/{upload.id}/{upload.key}"
+    linked = f"http://elsewhere.example/api/uploads/{upload.id}/{link_id}/{by_link}"
+    doc = _paragraph(
+        {"type": "image", "attrs": {"src": keyed}},
+        {"type": "text", "text": f"see {linked} and {keyed}"},
+        {"type": "text", "text": "here", "marks": [{"type": "link", "attrs": {"href": linked}}]},
+    )
+    _save(owner, y, doc)
+    revision = Brief.objects.get(id=y.id).writer_brief_revision
+    send(owner, "put", f"/api/briefs/{y.id}/writer-brief", {"doc": doc, "revision": revision})
+    files, _ = _export(owner)
+    for name, data in files.items():
+        for secret in (upload.key, by_link):
+            for form in {secret, secret.replace("_", "\\_")}:
+                assert form.encode() not in data, f"an image key was written to {name}"

@@ -63,7 +63,8 @@ who it is for, its access, when it was last opened and its status. Filter by
 Choose **End** to stop a link working. It works at once: a save already under
 way finishes first, and nothing sent through the link after that is kept. A
 link cannot be turned back on, so create a new one if you need it again. The
-draft is kept either way.
+draft is kept either way. The draft's images stop loading through the link
+too, including in anything the writer copied out of it.
 
 Each link can make plenty of requests a minute for normal writing. Past that,
 the writer is asked to wait a moment, and the editor tries the save again by

@@ -323,7 +323,7 @@ describe('exports never carry the writer’s brief', () => {
     const writer = make({ type: 'doc', content: [p('Angle: cheap and quick.')] })
     await moveBriefTable(draft, writer, saved)
 
-    const out = draftExports(draft, 'https://oo.example')
+    const out = draftExports(draft, (src) => `https://oo.example${src}`)
     const word = await toDocx(out.json, { title: 'sourdough starter' })
     const wordXml = strFromU8(unzipSync(new Uint8Array(await word.arrayBuffer()))['word/document.xml']!)
     for (const text of [out.html, out.text, out.markdown, out.page, wordXml]) {

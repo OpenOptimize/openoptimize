@@ -74,8 +74,9 @@ export type DraftState = { doc: JSONContent; seo_title: string; description: str
 export type DraftBody = { doc: JSONContent; seo_title: string; description: string }
 /** Instructions for the writer, kept beside the draft. Never scored, never exported. */
 export type WriterBrief = { doc: JSONContent; revision: number }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief }
-export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description'> & { weights?: Weights | null }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string> }
+// `images` comes back from a save through a share link: a writer's copy of each image the draft shows.
+export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description'> & { weights?: Weights | null; images?: Record<string, string> | null }
 
 export type ShareLink = {
   id: string
@@ -105,6 +106,8 @@ export type SharedBrief = {
   draft: DraftState
   writer_brief: WriterBrief
   max_upload_bytes: number
+  /** Each upload's address for a copy made through this link. */
+  images: Record<string, string>
 }
 
 /** API tokens and webhooks, managed by workspace owners. Secrets come back once, when made. */

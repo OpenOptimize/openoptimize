@@ -1,6 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { toDocx } from '../src/lib/docx'
+import { linkAddresses } from '../src/lib/image-address'
 
 const t = (text: string, ...marks: object[]) => ({ type: 'text', text, ...(marks.length && { marks }) })
 const p = (...content: object[]) => ({ type: 'paragraph', content })
@@ -47,5 +48,16 @@ describe('toDocx', () => {
     expect(xml).toContain('A clean gutter')
     expect(xml).toContain('Image: A blocked gutter')
     expect(links).toContain('https://example.com/blocked.png')
+  })
+
+  it('fetches an upload from where this person may see it, and links one it cannot hold to its address outside', async () => {
+    const asked: string[] = []
+    const picture = async (src: string) => { asked.push(src); return null }
+    const upload = { type: 'doc', content: [{ type: 'image', attrs: { src: '/api/uploads/1f0e', alt: 'A jar' } }] }
+    const blob = await toDocx(upload, { title: 'jar', picture, addresses: linkAddresses('https://oo.example', 'tok', () => ({ '1f0e': '/api/uploads/1f0e/l1nk/k3y' })) })
+    const links = strFromU8(unzipSync(new Uint8Array(await blob.arrayBuffer()))['word/_rels/document.xml.rels']!)
+    expect(asked).toEqual(['/api/shared/tok/uploads/1f0e'])
+    expect(links).toContain('https://oo.example/api/uploads/1f0e/l1nk/k3y')
+    expect(links).not.toContain('tok')
   })
 })

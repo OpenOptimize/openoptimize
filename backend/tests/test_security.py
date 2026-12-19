@@ -40,11 +40,13 @@ OPEN = {
     ("GET", "/api/session"),  # tells the page whether anyone is signed in
     ("POST", "/api/setup"),  # works once, before any account exists
     ("POST", "/api/login"),
-    ("GET", "/api/uploads/{upload_id}"),  # the address is the proof of access
+    ("GET", "/api/uploads/{upload_id}/{key}"),  # the key is the proof of access (0041)
+    ("GET", "/api/uploads/{upload_id}/{link_id}/{key}"),  # a key made for one live link (0041)
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
     ("PUT", "/api/shared/{token}/draft"),
     ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
+    ("GET", "/api/shared/{token}/uploads/{upload_id}"),
     ("GET", "/api/access/invite/{token}"),  # opened before the person has an account
     ("POST", "/api/access/invite/{token}"),
     ("GET", "/api/access/reset/{token}"),
@@ -254,7 +256,7 @@ def test_a_share_link_reaches_one_brief_and_nothing_else(owner):
     seen = writer.get(f"/api/shared/{link['token']}").json()
     assert set(seen) == {
         "keyword", "country", "status", "target", "can_edit", "can_edit_brief", "label", "weights", "data",
-        "draft", "writer_brief", "max_upload_bytes",
+        "draft", "writer_brief", "max_upload_bytes", "images",
     }  # fmt: skip
     for method, path in PRIVATE:
         address = fill(path, brief_id=other["id"])
@@ -290,6 +292,17 @@ def test_link_tokens_are_kept_out_of_the_logs():
         "f7ddcaf2-efa3-4230-b9d2-da823302570f HTTP/1.1"
     )
     assert redact("https://oo.example/s/" + token) == "https://oo.example/s/[redacted]"
+    # An image's key, and a writer's link and key, are a working copy of the image.
+    image = "f7ddcaf2-efa3-4230-b9d2-da823302570f"
+    link = "0b0c7f4e-2b8e-4d5c-9b1a-6d7e8f901234"
+    key = "Zx9_-aB3cD4eF5gH6iJ7kL8mN9oP0qR1"
+    assert redact(f'"GET /api/uploads/{image}/{key} HTTP/1.1" 200') == (
+        f'"GET /api/uploads/{image}/[redacted] HTTP/1.1" 200'
+    )
+    line = redact(f"GET https://oo.example/api/uploads/{image}/{link}/{key}?x=1 HTTP/1.1")
+    assert key not in line and link not in line and f"/api/uploads/{image}/[redacted]?x=1" in line
+    # The address the draft keeps holds no secret and is left alone.
+    assert redact(f"GET /api/uploads/{image} HTTP/1.1") == f"GET /api/uploads/{image} HTTP/1.1"
 
     # The web server's access log, and the app's own line for a refused request.
     spec = importlib.util.spec_from_file_location(

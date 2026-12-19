@@ -696,8 +696,15 @@ def test_a_token_made_during_a_delete_does_not_deadlock_it(owner, two_workspaces
 
 def test_no_image_link_of_a_deleted_workspace_still_loads(owner, two_workspaces):
     a, b = two_workspaces["a"], two_workspaces["b"]
-    mine = [f"/api/uploads/{u}" for u in Upload.objects.filter(workspace=a).values_list("id", flat=True)]
-    theirs = [f"/api/uploads/{u}" for u in Upload.objects.filter(workspace=b).values_list("id", flat=True)]
+
+    # The address a copy carries, which loads without a session (decision 0041).
+    def links(workspace):
+        return [
+            f"/api/uploads/{u}/{k}"
+            for u, k in Upload.objects.filter(workspace=workspace).values_list("id", "key")
+        ]
+
+    mine, theirs = links(a), links(b)
     anyone = Client()
     assert mine and theirs
     assert all(anyone.get(link).status_code == 200 for link in mine + theirs)
