@@ -12,12 +12,31 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.2.0
 
-Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
+Builder 0.8.0, scorer 0.5.0. Every draft gets the same content score as
+under 0.4.0.
+
+**Before you upgrade:** image addresses copied out of 1.1.0 stop working
+wherever they were pasted, such as a CMS, an email or a Google Doc. Copy or
+export the draft again after upgrading. Strictly this would be 2.0.0 under
+the rule above; it stays 1.2.0 because 1.1.0 had been out for two days. See
+**Upgrading** under **Security**.
 
 ### Security
 
+- Shared brief replies now tell browsers and proxies not to store them
+  (`Cache-Control: private, no-store`), and every shared reply varies on
+  `Origin`, so an ended link's brief can't be served from a cache.
+- API tokens and webhooks check that the person who made them still has
+  access every time they are used, not only when the person is removed. A
+  deactivated person's tokens and webhooks stop at once, and work again if
+  their access comes back.
+- A brief build or page search started through the API or in the app
+  checks, before it spends anything, that the person who started it still
+  has access. If not, it fails with "The person who started this build no
+  longer has access. Try again." Jobs queued before the upgrade run as
+  before.
 - A workspace export now takes the link key out of text people pasted into a
   draft or note, as it does the install's other keys.
 - An uploaded image no longer loads for anyone, forever, from its address. In
@@ -127,6 +146,9 @@ can keep showing it from their own cache.
 - The worker now imports pages as well as building briefs, so imports need
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.
+- Page cache entries are moved to one spelling of each address the first
+  time the web container or the worker starts (`manage.py
+  normalise_page_cache`). It runs once.
 
 ### Scorer package
 
@@ -160,12 +182,6 @@ can keep showing it from their own cache.
 - A webhook host that does not exist yet, for example while DNS changes
   spread, is retried for the first four tries before the delivery fails.
 - Webhooks never use a proxy. The API guide and decision 0033 now say so.
-
-### Running it
-
-- Page cache entries are moved to one spelling of each address the first
-  time the web container or the worker starts (`manage.py
-  normalise_page_cache`). It runs once.
 
 ## 1.1.0
 
