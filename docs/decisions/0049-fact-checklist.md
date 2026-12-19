@@ -17,8 +17,12 @@ change them.
 
 - **Ticks are saved on the draft**, as `Draft.facts_ticked`, a list of fact
   texts. The draft is what a writer works on and what a share link opens, so
-  the ticks go wherever the draft goes: a duplicate copies them, and a
-  workspace export writes them with the draft's other columns.
+  the ticks go wherever the draft goes: a workspace export writes them with
+  the draft's other columns, and a duplicate copies them. A duplicate starts
+  with an empty draft, so its ticks no longer mean "this text covers it".
+  Issue #207 asks for them anyway: a copy is usually the start of a related
+  piece, and the ticks are the writer's notes on which facts they mean to
+  cover. Unticking is one click; retyping a list from memory is not.
 - **A tick names a fact by its text, not its id.** The builder numbers facts
   afresh on every build (`fact-1`, `fact-2`, …), so an id can point at a
   different fact after a rebuild. A fact a rebuild keeps word for word keeps
