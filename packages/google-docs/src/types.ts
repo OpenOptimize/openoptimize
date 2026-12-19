@@ -1,4 +1,4 @@
-import type { Brief } from '@openoptimize/scorer'
+import type { Brief, Weights } from '@openoptimize/scorer'
 
 export type DocRun = {
   text: string
@@ -91,6 +91,8 @@ export type SharedBriefResponse = {
 export type SavedDraftResponse = {
   revision: number
   score: number | null
+  // The split the score was made with. Missing from installs older than the score split setting.
+  weights?: Weights | null
   words: number
   scorer: string
   updated: string

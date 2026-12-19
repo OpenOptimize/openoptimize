@@ -22,7 +22,7 @@ const doc = (text: string): JSONContent => ({ type: 'doc', content: [{ type: 'pa
 const draft = { doc: doc('Feed the starter with flour.'), seo_title: '', description: '', revision: 1, score: null, words: 5, scorer: 'test', updated: '2026-12-01T00:00:00Z' }
 const full = (id: string, instructions: string): BriefFull => ({
   id, keyword: `keyword ${id}`, title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready', progress: '', error: '', target: 70,
-  score: null, words: 5, shared_with: null, created: draft.updated, updated: draft.updated,
+  score: null, words: 5, started: true, shared_with: null, created: draft.updated, updated: draft.updated,
   data: built, draft, also: [], found: [], pages: [], terms_added: [], max_upload_bytes: 1000,
   writer_brief: { doc: doc(instructions), revision: 1 },
 } as unknown as BriefFull)

@@ -1213,4 +1213,46 @@ describe('Google Docs sidebar writer’s brief and tabs', () => {
     const { container } = await mountSidebar(host)
     expect(container.textContent).toContain('Add a tab for the article.')
   })
+
+  it.each([
+    ['custom', { coverage: 1, usage: 0, structure: 0 }, true],
+    ['default', { coverage: 0.65, usage: 0.1, structure: 0.25 }, false],
+  ])('marks saved and newer draft scores with %s weights accordingly', async (_name, weights, custom) => {
+    let serverRevision = 1
+    const response = (revision: number) => ({ ...makeResponse(true, revision), data: { ...richBrief, weights } })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'PUT') {
+          const body = JSON.parse(String(init.body)) as { revision: number }
+          if (body.revision !== serverRevision) return new Response('', { status: 409 })
+          serverRevision += 1
+          return Response.json({ ...makeResponse().draft, revision: serverRevision, score: 70, weights })
+        }
+        if (url.endsWith(`/api/shared/${TOKEN}`)) return Response.json(response(serverRevision))
+        return new Response('', { status: 404 })
+      }),
+    )
+    const { container } = await mountSidebar()
+    await flush()
+    const tagIn = (el: Element | null | undefined) => el?.querySelector('[aria-label^="Custom weights"]') ?? null
+
+    serverRevision = 2
+    await click(container, 'Sync to OpenOptimize')
+    await flush()
+    const conflict = container.querySelector('[role="alert"]')
+    expect(conflict?.textContent).toContain('Score 10')
+    expect(tagIn(conflict) !== null).toBe(custom)
+
+    await act(async () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('View newer draft'))!.click())
+    const panel = Array.from(container.querySelectorAll('.ev')).find((el) => el.textContent?.includes('Newer draft in OpenOptimize'))
+    expect(panel?.textContent).toContain('Score 10')
+    expect(tagIn(panel) !== null).toBe(custom)
+
+    await click(container, 'Overwrite with this Doc')
+    await flush()
+    const synced = container.querySelector('[role="status"]')
+    expect(synced?.textContent).toContain('Synced · Score 70')
+    expect(tagIn(synced) !== null).toBe(custom)
+  })
 })

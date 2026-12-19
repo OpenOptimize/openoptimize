@@ -39,6 +39,6 @@
     "vitest": "^4.1.12"
   },
   "bin": {
-    "openoptimize-scorer": "./dist/cli.js"
+    "openoptimize-scorer": "dist/cli.js"
   }
 }

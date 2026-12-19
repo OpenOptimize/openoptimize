@@ -30,6 +30,17 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
   so no reply, retry or race leads to paying twice for a page within a day. A reply
   from the service that can't be read is now counted in the spend tally, and
   temporary files a crash leaves in the cache are cleared after a day.
+- Importing a page runs in the background, so a slow page no longer ties up
+  the app for everyone else. The dialog shows how it is going, and a page
+  that can't be read says so and can be tried again. The dialog can be
+  closed while an import runs, and anything you type meanwhile is kept.
+  See decision 0037.
+
+### Running it
+
+- The worker now imports pages as well as building briefs, so imports need
+  it running. It keeps two threads for imports alone; set
+  `WORKER_IMPORT_THREADS` to change that.
 
 ### Scorer package
 
@@ -87,6 +98,11 @@ GHSA-7vwr-m6qx-vmwh: upgrade if you share links. See **Security** below.
 - New: a Google Docs add-on (`packages/google-docs`) scores the open Google
   Doc against a brief, using a share link, and syncs the draft back to
   OpenOptimize. There is a page for it in the user guide.
+- Sync and Overwrite read the Google Doc at the moment you press them, so
+  text you just deleted is never sent. If the Doc can't be read, nothing is
+  saved. After a conflict, Reload brief keeps Sync off until you choose
+  Overwrite, so a newer draft in OpenOptimize is never replaced without your
+  say.
 - The first Sync from a Doc that has never synced with a brief no longer
   replaces a draft written in OpenOptimize. The sidebar shows the draft and
   asks before overwriting it.
