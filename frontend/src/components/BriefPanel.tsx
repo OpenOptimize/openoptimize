@@ -27,7 +27,7 @@ export type TermsControl = { added: string[]; set: (off: string[], added: string
 /** Shows a term's uses in the draft and steps through them; `null` stops. Says which use is current. */
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
 
-export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm }) {
+export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, flow }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; flow?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
@@ -84,7 +84,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const met = result.score >= target
 
   return (
-    <div className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div className={flow ? 'card brief-panel brief-flow flex flex-none flex-col' : 'card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden'}>
       {open ? (
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
@@ -92,7 +92,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : open === 'readability' ? 'Readability' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          <div className={flow ? 'p-5' : 'min-h-0 flex-1 overflow-y-auto p-5'}>
             {term && showTerm && (
               <div className="mb-4 flex h-9 items-center gap-1 rounded-[10px] bg-muted pr-1 pl-3.5">
                 <span role="status">{term.count === 0 ? 'Not in your draft yet' : `Use ${Math.min(Math.max(place.at, 1), term.count)} of ${term.count} in your draft`}</span>
@@ -116,7 +116,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           </div>
         </>
       ) : (
-        <div className="brief-body flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className={flow ? 'brief-body flex flex-col' : 'brief-body flex min-h-0 flex-1 flex-col overflow-hidden'}>
           <button onClick={() => setOpen('score')} className="m-2 flex-none rounded-[10px] bg-muted p-4 text-left hover:bg-accent">
             <div className="flex items-end gap-3">
               <span className="text-[44px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" style={{ fontFamily: 'var(--num-font)' }} aria-label={`Score ${result.score} of 100`}>{shown}</span>
@@ -198,14 +198,14 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             </div>
           )}
 
-          <div className="brief-filter flex flex-none flex-wrap items-center gap-2 border-t px-4 py-2.5">
+          <div className="flex flex-none flex-wrap items-center gap-2 border-t px-4 py-2.5">
             <div className="seg">
               <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All terms</button>
               <button aria-pressed={filter === 'todo'} onClick={() => setFilter('todo')}>To do</button>
             </div>
             <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground">{covered(terms)} of {terms.length} covered</span>
           </div>
-          <div className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+          <div className={flow ? 'brief-terms px-4 pb-6' : 'brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6'}>
             <TooltipProvider delay={300}>
             {tiers.map((tier) => {
               const all = terms.filter((t) => t.tier === tier)

@@ -376,8 +376,18 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>
-          {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
-          <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
+          {narrow ? (
+            <>
+              {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
+              <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
+            </>
+          ) : (
+            // On desktop the writer's brief and the panel scroll as one under the pinned header.
+            <div className="brief-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+              {writerBrief && <WriterBrief flow editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
+              <BriefPanel flow brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
+            </div>
+          )}
         </aside>
       )}
     </div>

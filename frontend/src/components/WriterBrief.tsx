@@ -57,13 +57,13 @@ function Tools({ editor }: { editor: TEditor }) {
  * Instructions for the writer, beside the draft. Never scored and never exported: it is a
  * separate document, so nothing has to be stripped from the draft on the way out.
  */
-export function WriterBrief({ editor, canEdit, saving }: { editor: TEditor | null; canEdit: boolean; saving: string }) {
+export function WriterBrief({ editor, canEdit, saving, flow }: { editor: TEditor | null; canEdit: boolean; saving: string; flow?: boolean }) {
   const [open, setOpen] = useWriterBriefOpen()
   // Tracks the content so a view-only reader sees the card only when there is something in it.
   const blank = useEditorState({ editor, selector: ({ editor: e }) => (e ? isBlank(e.getJSON()) : true) })
   if (!editor || (!canEdit && blank)) return null
   return (
-    <section aria-label="Writer’s brief" className={`card flex flex-none flex-col overflow-hidden ${open ? 'max-h-[45%]' : ''}`}>
+    <section aria-label="Writer’s brief" className={`card flex flex-none flex-col overflow-hidden ${open && !flow ? 'max-h-[45%]' : ''}`}>
       <div className="flex h-10 flex-none items-center gap-2 pr-3 pl-1.5">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-8 items-center gap-1.5 rounded-lg px-1.5 font-semibold hover:bg-accent">
           {open ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
@@ -74,7 +74,7 @@ export function WriterBrief({ editor, canEdit, saving }: { editor: TEditor | nul
       {open && (
         <>
           {canEdit && <Tools editor={editor} />}
-          <div className="writer-brief min-h-0 flex-1 overflow-y-auto px-4 py-3"><Draft editor={editor} /></div>
+          <div className={flow ? 'writer-brief px-4 py-3' : 'writer-brief min-h-0 flex-1 overflow-y-auto px-4 py-3'}><Draft editor={editor} /></div>
         </>
       )}
     </section>

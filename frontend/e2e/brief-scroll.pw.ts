@@ -37,62 +37,60 @@ async function writerBrief(page: Page, state: 'open' | 'closed') {
   await page.addInitScript((value) => localStorage.setItem('openoptimize.writer-brief', value), state)
 }
 
+// On desktop the whole sidebar under its header scrolls as one: the writer's brief, the score, the
+// rows and every term. Only the header (Brief, date, Share) stays put. See issue #218.
 for (const size of DESKTOPS) {
-  test(`on desktop at ${size.width} × ${size.height} the score and filter bar stay put while every term scrolls into view`, async ({ page }) => {
-    await writerBrief(page, 'closed')
-    await page.setViewportSize(size)
-    await page.goto(`/briefs/${BRIEF_ID}`)
+  for (const state of ['open', 'closed'] as const) {
+    test(`on desktop at ${size.width} × ${size.height} with the writer's brief ${state}, the sidebar scrolls as one under its header`, async ({ page }) => {
+      await writerBrief(page, state)
+      await page.setViewportSize(size)
+      await page.goto(`/briefs/${BRIEF_ID}`)
 
-    const panel = page.getByRole('complementary', { name: 'Brief' })
-    const score = panel.getByLabel(/^Score \d+ of 100$/)
-    const filter = panel.getByRole('button', { name: 'All terms' })
-    const list = panel.locator('.brief-terms')
-    await expect(score).toBeVisible()
-    await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', 'false')
+      const panel = page.getByRole('complementary', { name: 'Brief' })
+      const scroller = panel.locator('.brief-scroll')
+      const header = panel.getByRole('button', { name: 'Hide brief' })
+      const score = panel.getByLabel(/^Score \d+ of 100$/)
+      const filter = panel.getByRole('button', { name: 'All terms' })
+      const terms = panel.locator('.brief-terms .tag')
+      await expect(terms).toHaveCount(80)
+      await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', state === 'open' ? 'true' : 'false')
 
-    const scoreBefore = await box(score)
-    const filterBefore = await box(filter)
-    expect(await reachable(score)).toBe(true)
-    expect(await reachable(filter)).toBe(true)
+      // The terms start below the fold. The writer's brief comes first when open, so the score may
+      // sit below it on a short window; either way it is the first thing at the top that is shown.
+      const top = state === 'open' ? panel.getByText('Writer note 1:') : score
+      expect(await reachable(terms.last())).toBe(false)
+      expect(await reachable(top)).toBe(true)
+      const headerBefore = await box(header)
+      expect(await reachable(header)).toBe(true)
 
-    const terms = list.locator('.tag')
-    expect(await reachable(terms.last())).toBe(false)
-    expect(await reachableWhileScrolling(page, list, terms)).toBe(80)
-    await wheelUntilVisible(page, list, terms.last())
+      // Nothing inside has a scroll box of its own: one box scrolls, and it holds everything.
+      const nested = await scroller.evaluate((root) => [...root.querySelectorAll('*')].filter((el) => {
+        const o = getComputedStyle(el).overflowY
+        return (o === 'auto' || o === 'scroll') && el.scrollHeight > el.clientHeight + 1
+      }).length)
+      expect(nested).toBe(0)
 
-    // Only the term list moved.
-    expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
-    expect(await box(score)).toEqual(scoreBefore)
-    expect(await box(filter)).toEqual(filterBefore)
-    expect(await reachable(score)).toBe(true)
-    expect(await reachable(filter)).toBe(true)
-  })
+      // The filter bar and every term come on screen while scrolling with the wheel.
+      await wheelUntilVisible(page, scroller, filter)
+      expect(await reachableWhileScrolling(page, scroller, terms)).toBe(80)
+      await wheelUntilVisible(page, scroller, terms.last())
 
-  // The card opens beside the score; the test after it checks the terms stay reachable under it.
-  test(`on desktop at ${size.width} × ${size.height} a long writer's brief opens beside the score`, async ({ page }) => {
-    await writerBrief(page, 'open')
-    await page.setViewportSize(size)
-    await page.goto(`/briefs/${BRIEF_ID}`)
-    const panel = page.getByRole('complementary', { name: 'Brief' })
-    const score = panel.getByLabel(/^Score \d+ of 100$/)
-    await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', 'true')
-    await expect(score).toBeVisible()
-    expect(await reachable(score)).toBe(true)
-    expect(await reachable(panel.getByText('Writer note 1:'))).toBe(true)
-    await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
-  })
+      // The sidebar moved, but its header did not.
+      expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      expect(await reachable(header)).toBe(true)
+      expect(await box(header)).toEqual(headerBefore)
+      expect(await reachable(top)).toBe(false)
 
-  test(`on desktop at ${size.width} × ${size.height} with a long writer's brief open, the filter bar and terms can be reached`, async ({ page }) => {
-    await writerBrief(page, 'open')
-    await page.setViewportSize(size)
-    await page.goto(`/briefs/${BRIEF_ID}`)
-    const panel = page.getByRole('complementary', { name: 'Brief' })
-    await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
-    // On a short panel the whole body scrolls, so scroll it before judging.
-    await wheelUntilVisible(page, panel.locator('.brief-panel'), panel.getByRole('button', { name: 'All terms' }))
-    // Wheel over the term list: it scrolls the list, or the whole panel if that is what scrolls.
-    expect(await reachableWhileScrolling(page, panel.locator('.brief-terms'), panel.locator('.brief-terms .tag'))).toBe(80)
-    // Down among the last terms, the filter bar is still pinned in view.
-    expect(await reachable(panel.getByRole('button', { name: 'All terms' }))).toBe(true)
-  })
+      // And it scrolls back up to the top.
+      await page.mouse.wheel(0, -5000)
+      await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0)
+      expect(await reachable(top)).toBe(true)
+      await wheelUntilVisible(page, scroller, score)
+
+      // A term still opens, and Back returns to the list.
+      await wheelUntilVisible(page, scroller, terms.last())
+      await terms.last().click()
+      await expect(panel.getByText('Why this term')).toBeVisible()
+    })
+  }
 }

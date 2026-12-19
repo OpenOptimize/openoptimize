@@ -123,16 +123,18 @@
 .prose-draft .term-current { outline: 1px solid var(--foreground); }
 .prose-draft .found { background: var(--accent); border-radius: 2px; }
 .prose-draft .found-current { background: var(--low-bg); outline: 1px solid var(--foreground); }
-/* When the brief panel is short (a long writer's brief open above it, or a small window), scroll the whole
-   panel body instead of squeezing the terms list out of sight. The score card still sits first, and the
-   filter bar pins to the top once scrolled to, so the terms are never cut off. With room to spare, the score
-   and filter bar stay put and only the term list scrolls. */
-.brief-panel { container-type: size; }
-@container (max-height: 600px) {
-  .brief-body { overflow-y: auto; }
-  .brief-terms { flex: none; overflow: visible; }
-  .brief-filter { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+/* In the narrow drawer, when vertical space is tight (for instance with a long writer's brief open),
+   scroll the whole brief panel instead of squeezing the terms list out of sight.
+   Desktop keeps the score and filter bar pinned. */
+@media (max-width: 1023px) {
+  .brief-panel { container-type: size; }
+  @container (max-height: 600px) {
+    .brief-body { overflow-y: auto; }
+    .brief-terms { flex: none; overflow: visible; }
+  }
 }
+/* On desktop the whole sidebar scrolls as one, so the panel takes its natural height and is no size container. */
+.brief-panel.brief-flow { container-type: normal; }
 /* The writer's brief reads as notes beside the page, in the interface's own type, not as part of the article. */
 .writer-brief .draft { font-family: inherit; }
 .writer-brief .prose-draft { font-size: 13.5px; line-height: 1.55; max-width: none; padding-bottom: 0; }

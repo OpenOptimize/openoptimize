@@ -1,5 +1,5 @@
 import { BRIEF_ID } from './mock-api.ts'
-import { box, DESKTOPS, expect, expectControlsUnclipped, expectNoPageOverflow, reachable, test, within } from './fixtures.ts'
+import { box, DESKTOPS, expect, expectControlsUnclipped, expectNoPageOverflow, reachable, test, wheelUntilVisible, within } from './fixtures.ts'
 
 const LISTS = [
   { screen: '/briefs', region: 'Briefs list' },
@@ -53,7 +53,8 @@ for (const size of DESKTOPS) {
       for (const name of ['Export', 'Share', 'More']) {
         expect(await reachable(page.getByRole('button', { name, exact: true })), `${name} can be pressed`).toBe(true)
       }
-      expect(await reachable(panel.getByLabel(/^Score \d+ of 100$/))).toBe(true)
+      // The long writer's brief is open by default and comes first, so scroll the sidebar to the score.
+      await wheelUntilVisible(page, panel.locator('.brief-scroll'), panel.getByLabel(/^Score \d+ of 100$/))
       expect(await reachable(page.getByRole('textbox', { name: 'Draft' }).getByText('Start at the downpipe'))).toBe(true)
     })
   })
