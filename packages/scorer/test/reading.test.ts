@@ -55,6 +55,7 @@ describe('sentencesOf', () => {
     expect(sentencesOf('It works. .5 mm is the gap.')).toHaveLength(2)
     expect(sentencesOf('Wait . . .? Yes.')).toHaveLength(2)
     expect(sentencesOf('Done.\r\nNext.')).toEqual(['Done.', 'Next.'])
+    expect(sentencesOf('Done.\n\nNext.')).toEqual(['Done.', 'Next.'])
     expect(sentencesOf('Il a dit « Prêt ? ». Puis il est parti.')).toHaveLength(2)
     expect(sentencesOf('Vraiment ... ? Oui.')).toHaveLength(2)
     expect(sentencesOf('Sie fragte: »Kommst du?« Dann wartete sie.')).toEqual(['Sie fragte: »Kommst du?«', 'Dann wartete sie.'])
@@ -104,6 +105,7 @@ describe('reading', () => {
     expect(reading([p('Wait… Then stir。')])).toMatchObject({ sentences: 2, words: 3 })
     expect(reading([])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
     expect(reading([{ type: 'p', text: null as unknown as string }]).sentences).toBe(0)
+    expect(reading([null as unknown as Block]).sentences).toBe(0)
   })
   it('counts words as the word count does', () => {
     const blocks = [p("Isn't it all-purpose flour? Yes.")]

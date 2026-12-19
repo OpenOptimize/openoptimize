@@ -107,7 +107,8 @@ export function sentencesOf(text: string): string[] {
     }
   }
   if (start < chars.length) out.push(chars.slice(start).join(''))
-  return out
+  // Blank lines leave empty pieces; they are not sentences.
+  return out.filter((piece) => piece.trim() !== '')
 }
 
 /** Words in a sentence, counted as the word count counts them, with its sentence marks left out. */
@@ -124,8 +125,8 @@ export function reading(blocks: Block[]): Reading {
   let words = 0
   let long = 0
   for (const b of blocks) {
-    // A block always has text; a server caller could still send none.
-    if (!PROSE.has(b.type) || typeof b.text !== 'string') continue
+    // A block always has text; a server caller could still send none, or no block.
+    if (!b || !PROSE.has(b.type) || typeof b.text !== 'string') continue
     for (const s of sentencesOf(b.text)) {
       const n = wordsIn(s)
       if (n === 0) continue
