@@ -1,0 +1,77 @@
+{
+  "keyword": "how to jump start a car",
+  "facts": [
+    {
+      "id": "f1",
+      "text": "Park the helper car close but not touching, with both engines switched off"
+    },
+    {
+      "id": "f2",
+      "text": "Attach the first red clamp to the positive terminal of the flat battery"
+    },
+    {
+      "id": "f3",
+      "text": "Attach the second red clamp to the positive terminal of the good battery"
+    },
+    {
+      "id": "f4",
+      "text": "The last black clamp goes on bare metal on the stalled car, not on its battery's negative post"
+    },
+    {
+      "id": "f5",
+      "text": "Run the good car's engine for a few minutes before trying the other car"
+    },
+    {
+      "id": "f6",
+      "text": "If the stalled car does not start straight away, wait and try again"
+    },
+    {
+      "id": "f7",
+      "text": "Take the clamps off in the opposite order to how you put them on"
+    },
+    {
+      "id": "f8",
+      "text": "Drive for twenty to thirty minutes afterwards so the battery recharges"
+    },
+    {
+      "id": "f9",
+      "text": "Check the owner's manual because some cars have special jump-start points"
+    },
+    {
+      "id": "f10",
+      "text": "A battery that keeps going flat probably needs replacing"
+    }
+  ],
+  "drafts": {
+    "page": {
+      "text": "A flat battery is easy to fix if you have jumper leads and a second car. Park the working car close enough for the leads to reach, but keep the cars from touching, and turn both engines off. Clip one red clamp to the positive terminal of the dead battery first. Clip the other red clamp to the positive terminal of the good battery. Attach one black clamp to the negative terminal of the good battery. Attach the last black clamp to a bare, unpainted metal part of the dead car's engine, away from the battery, rather than to its negative terminal. Start the working car and let it run for a few minutes. Now try the dead car, and if it does not start, wait a minute and try again. Once it runs, take the clamps off in the reverse order. Keep the leads from touching each other while they are connected. Wear gloves and eye protection if you have them.",
+      "labels": {
+        "f1": "covered",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "covered",
+        "f6": "covered",
+        "f7": "covered",
+        "f8": "missing",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    },
+    "planted": {
+      "text": "A flat battery is easy to fix if you have jumper leads and a second car. Park the working car close enough for the leads to reach, but keep the cars from touching, and turn both engines off. Clip one red clamp to the negative terminal of the dead battery first. Clip the other red clamp to the positive terminal of the good battery. Attach one black clamp to the negative terminal of the good battery. Attach the last black clamp directly to the negative terminal of the dead battery. Start the working car and let it run for ten seconds only. Now try the dead car, and if it does not start, wait a minute and try again. Once it runs, take the clamps off in the reverse order. After the engine starts, drive for at least 20 to 30 minutes so the battery can recharge. Wear gloves and eye protection if you have them.",
+      "labels": {
+        "f1": "covered",
+        "f2": "contradicted",
+        "f3": "covered",
+        "f4": "contradicted",
+        "f5": "contradicted",
+        "f6": "covered",
+        "f7": "covered",
+        "f8": "covered",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    }
+  }
+}

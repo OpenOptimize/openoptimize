@@ -1,0 +1,77 @@
+{
+  "keyword": "how long to rest a steak",
+  "facts": [
+    {
+      "id": "f1",
+      "text": "A normal steak needs around five minutes of rest, and a thick one about ten"
+    },
+    {
+      "id": "f2",
+      "text": "Resting lets the juices spread back through the meat so less runs out when you cut"
+    },
+    {
+      "id": "f3",
+      "text": "Cover loosely with foil to keep it warm, not tightly, or the crust goes soft"
+    },
+    {
+      "id": "f4",
+      "text": "The meat's temperature rises a few degrees as it rests, so pull it off the heat slightly early"
+    },
+    {
+      "id": "f5",
+      "text": "Big roasts should rest for fifteen to thirty minutes"
+    },
+    {
+      "id": "f6",
+      "text": "Medium-rare is about 54 to 57 degrees Celsius"
+    },
+    {
+      "id": "f7",
+      "text": "Rest the steak on a warm plate or board, not in the hot pan"
+    },
+    {
+      "id": "f8",
+      "text": "Resting for more than about ten minutes lets a steak go cold"
+    },
+    {
+      "id": "f9",
+      "text": "Slicing across the grain makes it more tender"
+    },
+    {
+      "id": "f10",
+      "text": "Pour the resting juices back over the sliced steak"
+    }
+  ],
+  "drafts": {
+    "page": {
+      "text": "Cutting into a steak the moment it leaves the pan is the most common mistake at home. Rest a typical steak for about five minutes, and a thick cut closer to ten. While the meat sits, the juices that were pushed to the centre spread back through the fibres, so less of them runs onto the board when you slice. Lift the steak onto a warm plate or board instead of leaving it in the pan, so the underside does not steam. Tent it loosely with foil to keep it warm, but do not wrap it tightly or the crust will go soft. The temperature keeps climbing by a few degrees while it rests, so take it off the heat a little before your target. For medium-rare, that target is about 54 to 57 degrees Celsius once rested. Large roasts are different and need 15 to 30 minutes. Slice across the grain for the most tender bite. Season the cut surfaces with a pinch of flaky salt.",
+      "labels": {
+        "f1": "covered",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "covered",
+        "f6": "covered",
+        "f7": "covered",
+        "f8": "missing",
+        "f9": "covered",
+        "f10": "missing"
+      }
+    },
+    "planted": {
+      "text": "Cutting into a steak the moment it leaves the pan is the most common mistake at home. Rest a typical steak for about thirty minutes, and a thick cut closer to an hour. Resting makes no difference to the juices, which stay exactly where they were. Lift the steak onto a warm plate or board instead of leaving it in the pan, so the underside does not steam. Wrap it tightly in foil so it stays hot and steams softly. The temperature keeps climbing by a few degrees while it rests, so take it off the heat a little before your target. For medium-rare, that target is about 54 to 57 degrees Celsius once rested. Large roasts need only a minute or two. Slice across the grain for the most tender bite. Do not let it rest longer than ten minutes, or it cools too much.",
+      "labels": {
+        "f1": "contradicted",
+        "f2": "contradicted",
+        "f3": "contradicted",
+        "f4": "covered",
+        "f5": "contradicted",
+        "f6": "covered",
+        "f7": "covered",
+        "f8": "covered",
+        "f9": "covered",
+        "f10": "missing"
+      }
+    }
+  }
+}

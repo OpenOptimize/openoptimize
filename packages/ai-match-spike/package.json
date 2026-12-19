@@ -1,0 +1,14 @@
+{
+  "name": "@openoptimize/ai-match-spike",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Throwaway spike for #203: cost and accuracy of the AI fact matcher models on the server. Not shipped.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "spike": "node --expose-gc src/run.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2"
+  }
+}

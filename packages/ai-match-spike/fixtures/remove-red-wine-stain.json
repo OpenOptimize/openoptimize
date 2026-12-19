@@ -1,0 +1,77 @@
+{
+  "keyword": "how to remove a red wine stain",
+  "facts": [
+    {
+      "id": "f1",
+      "text": "Press a cloth on the stain to soak it up instead of scrubbing"
+    },
+    {
+      "id": "f2",
+      "text": "Keep using clean parts of the cloth until no more colour comes off"
+    },
+    {
+      "id": "f3",
+      "text": "Salt piled on a fresh stain pulls the wine out"
+    },
+    {
+      "id": "f4",
+      "text": "Rinse with cold water because hot water can fix the stain in place"
+    },
+    {
+      "id": "f5",
+      "text": "Hydrogen peroxide mixed with dish soap can lift stubborn stains from white or colourfast fabric"
+    },
+    {
+      "id": "f6",
+      "text": "Try any treatment on a hidden patch first"
+    },
+    {
+      "id": "f7",
+      "text": "Do not tumble dry until the stain has gone"
+    },
+    {
+      "id": "f8",
+      "text": "Read the care label, and send dry-clean-only items to a professional"
+    },
+    {
+      "id": "f9",
+      "text": "On carpet, dab with water and work from the outside of the stain inwards"
+    },
+    {
+      "id": "f10",
+      "text": "A paste of baking soda and water can help with dried stains"
+    }
+  ],
+  "drafts": {
+    "page": {
+      "text": "A red wine spill feels like a disaster, but most stains come out if you move fast. Blot the stain with a clean cloth or paper towel; rubbing only pushes the wine deeper into the fibres. Keep blotting with fresh sections of cloth until no more colour transfers. Cover the damp patch with a thick layer of salt and leave it for a few minutes to draw the wine out. Rinse from the back of the fabric with cold water, because hot water can set the stain. For stubborn marks on white or colourfast fabric, mix equal parts hydrogen peroxide and dish soap and dab it on. Test any mixture on a hidden corner first so you do not bleach the fabric. Do not put the item in the dryer until the mark is completely gone, since heat will lock in whatever is left. Wash as usual once the stain has lifted. Keep a small stain kit near where you entertain.",
+      "labels": {
+        "f1": "covered",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "covered",
+        "f6": "covered",
+        "f7": "covered",
+        "f8": "missing",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    },
+    "planted": {
+      "text": "A red wine spill feels like a disaster, but most stains come out if you move fast. Rub the stain hard with a cloth, since rubbing works the wine out of the fibres. Keep blotting with fresh sections of cloth until no more colour transfers. Cover the damp patch with a thick layer of salt and leave it for a few minutes to draw the wine out. Rinse with the hottest water available, because heat dissolves the stain. For stubborn marks on white or colourfast fabric, mix equal parts hydrogen peroxide and dish soap and dab it on. Test any mixture on a hidden corner first so you do not bleach the fabric. Put the item straight in the dryer, because the heat helps burn off the stain. Look at the care label first, and take dry-clean-only items to a professional rather than treating them yourself. Keep a small stain kit near where you entertain.",
+      "labels": {
+        "f1": "contradicted",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "contradicted",
+        "f5": "covered",
+        "f6": "covered",
+        "f7": "contradicted",
+        "f8": "covered",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    }
+  }
+}

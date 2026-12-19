@@ -1,0 +1,77 @@
+{
+  "keyword": "how long does cooked rice last in the fridge",
+  "facts": [
+    {
+      "id": "f1",
+      "text": "Cooked rice is safe in the fridge for roughly three to four days"
+    },
+    {
+      "id": "f2",
+      "text": "Rice should be chilled within an hour or two of cooking"
+    },
+    {
+      "id": "f3",
+      "text": "Bacillus cereus spores can survive cooking and cause food poisoning if rice stays warm"
+    },
+    {
+      "id": "f4",
+      "text": "Keep it in a shallow, sealed container so it cools fast"
+    },
+    {
+      "id": "f5",
+      "text": "Reheat until piping hot throughout, and only once"
+    },
+    {
+      "id": "f6",
+      "text": "Cooked rice can be frozen for about a month"
+    },
+    {
+      "id": "f7",
+      "text": "Never leave cooked rice sitting at room temperature"
+    },
+    {
+      "id": "f8",
+      "text": "Throw rice away if it is slimy or smells bad"
+    },
+    {
+      "id": "f9",
+      "text": "Spreading rice on a tray helps it cool quickly"
+    },
+    {
+      "id": "f10",
+      "text": "A splash of water when reheating stops rice drying out"
+    }
+  ],
+  "drafts": {
+    "page": {
+      "text": "Leftover rice is convenient, but it needs more care than most foods. Cooked rice will keep for about three to four days in the fridge. The risk comes from Bacillus cereus, bacteria whose spores survive cooking and can multiply, causing food poisoning, if the rice sits warm. So get rice into the fridge within one to two hours of cooking, and never leave it out overnight. Store it in a shallow, airtight container so it chills quickly. When you reheat it, make sure it is steaming hot all the way through, and only reheat it once. If the rice is slimy, smells off or has any mould, throw it away. Fried rice is best made with day-old rice, which is drier. Label the container with the date. Use a rice cooker with a keep-warm setting only for a few hours at most.",
+      "labels": {
+        "f1": "covered",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "covered",
+        "f6": "missing",
+        "f7": "covered",
+        "f8": "covered",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    },
+    "planted": {
+      "text": "Leftover rice is convenient, but it needs more care than most foods. Cooked rice will keep for about two weeks in the fridge. The risk comes from Bacillus cereus, bacteria whose spores survive cooking and can multiply, causing food poisoning, if the rice sits warm. Rice can safely sit on the bench overnight before you put it in the fridge. Store it in a shallow, airtight container so it chills quickly. You can reheat it as many times as you like, and lukewarm is fine. If the rice is slimy, smells off or has any mould, throw it away. Fried rice is best made with day-old rice, which is drier. Cooked rice can be frozen for up to a month. Use a rice cooker with a keep-warm setting only for a few hours at most.",
+      "labels": {
+        "f1": "contradicted",
+        "f2": "contradicted",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "contradicted",
+        "f6": "covered",
+        "f7": "contradicted",
+        "f8": "covered",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    }
+  }
+}
