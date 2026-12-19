@@ -157,6 +157,15 @@ class Draft(WorkspaceOwned):
     # The writer's own checklist: never matched, never scored.
     facts_ticked = models.JSONField(default=list, blank=True)
     updated = models.DateTimeField(auto_now=True)
+    # Marked done when the writing is finished (decision 0052). The revision it was marked at
+    # tells a later edit apart without a clock. Never read by the scorer.
+    done_at = models.DateTimeField(null=True, blank=True)
+    done_revision = models.PositiveIntegerField(null=True, blank=True)
+    # Who marked it is kept as text, never a foreign key: a key to the user or the link would write
+    # to this row, without its lock, when either is deleted (decision 0040). Null when a person
+    # did, a label (maybe empty) when a share link did.
+    done_by_name = models.CharField(max_length=254, blank=True, default="")
+    done_by_link_label = models.CharField(max_length=120, null=True, blank=True)
 
 
 class Upload(WorkspaceOwned):

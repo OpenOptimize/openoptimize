@@ -180,6 +180,10 @@ def on_brief_settled(sender, brief: Brief, **kwargs) -> None:
         queue_event(brief.workspace, event, brief)
 
 
+def on_draft_done(sender, brief: Brief, **kwargs) -> None:
+    queue_event(brief.workspace, "draft.done", brief)
+
+
 def disable(workspace: Workspace, hooks: WorkspaceQuerySet) -> None:
     _disable([hooks.filter(workspace=workspace)])
 
