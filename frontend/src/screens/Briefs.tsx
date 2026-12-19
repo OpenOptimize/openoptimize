@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, FolderCog, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
 import { CustomWeightsTag } from '@/components/CustomWeightsTag'
-import { FilingDialog, GroupChips, OrganiseDialog, useGroups } from '@/components/Groups'
+import { FilingDialog, GroupLine, OrganiseDialog, useGroups } from '@/components/Groups'
 import { Notice } from '@/components/Head'
 import { Ring } from '@/components/Ring'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -138,16 +138,18 @@ export function Briefs() {
           ))}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">
-          <select aria-label="Folder" value={folder} onChange={(e) => refine({ folder: e.target.value })} className="h-8 max-w-[180px] rounded-lg border bg-transparent px-2 text-foreground">
-            <option value="">All folders</option>
-            <option value="none">No folder</option>
-            {groups.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-          </select>
-          <select aria-label="Tag" value={tag} onChange={(e) => refine({ tag: e.target.value })} className="h-8 max-w-[160px] rounded-lg border bg-transparent px-2 text-foreground">
-            <option value="">All tags</option>
-            {groups.tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <button aria-label="Folders and tags" title="Folders and tags" onClick={() => setOrganising(true)} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent"><FolderCog className="size-4" /></button>
+          <div className="flex items-center gap-2 max-sm:w-full">
+            <select aria-label="Folder" value={folder} onChange={(e) => refine({ folder: e.target.value })} className="h-8 max-w-[180px] rounded-lg border bg-transparent px-2 text-foreground max-sm:min-w-0 max-sm:max-w-none max-sm:flex-1">
+              <option value="">All folders</option>
+              <option value="none">No folder</option>
+              {groups.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+            <select aria-label="Tag" value={tag} onChange={(e) => refine({ tag: e.target.value })} className="h-8 max-w-[160px] rounded-lg border bg-transparent px-2 text-foreground max-sm:min-w-0 max-sm:max-w-none max-sm:flex-1">
+              <option value="">All tags</option>
+              {groups.tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            <button aria-label="Folders and tags" title="Folders and tags" onClick={() => setOrganising(true)} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent"><FolderCog className="size-4" /></button>
+          </div>
           <label className="flex items-center gap-2 text-muted-foreground">
             Sort
             <select aria-label="Sort by" value={sort} onChange={(e) => refine({ sort: e.target.value === 'updated' ? '' : e.target.value, dir: '' })} className="h-8 rounded-lg border bg-transparent px-2 text-foreground">
@@ -213,10 +215,14 @@ export function Briefs() {
               ) : (
                 <Link to={`/briefs/${b.id}`} aria-label={rowLabel} className="flex min-w-0 flex-1 items-center gap-3 font-medium after:absolute after:inset-0 after:content-['']">
                   <Ring value={b.score} target={b.target} />
-                  <span className="truncate">{name}</span>
-                  {keyword && <span className="truncate text-[12.5px] font-normal text-muted-foreground">{keyword}</span>}
-                  <span className="rounded-md border px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground">{b.country}</span>
-                  <GroupChips brief={b} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="truncate">{name}</span>
+                      {keyword && <span className="truncate text-[12.5px] font-normal text-muted-foreground">{keyword}</span>}
+                      <span className="rounded-md border px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground">{b.country}</span>
+                    </span>
+                    <GroupLine brief={b} />
+                  </span>
                 </Link>
               )}
               <span aria-hidden={!isRenaming} className="w-[120px]"><span className="tag" data-status={stageTag[stage]}>{stage}</span></span>

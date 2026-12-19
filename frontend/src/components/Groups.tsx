@@ -30,24 +30,22 @@ export function useGroups() {
   return { folders, tags, loaded, reload }
 }
 
-/** A brief's folder and tags, small, beside its name in the list. */
-export function GroupChips({ brief }: { brief: BriefRow }) {
-  const shown = brief.tags.slice(0, 2)
-  const more = brief.tags.length - shown.length
+/** A brief's folder and tags, on a quiet line under its name in the list. */
+export function GroupLine({ brief }: { brief: BriefRow }) {
+  if (!brief.folder && brief.tags.length === 0) return null
   return (
-    <>
+    <span className="flex min-w-0 items-center gap-3 text-[11.5px] font-normal leading-4 text-muted-foreground">
       {brief.folder && (
-        <span className="flex max-w-[140px] flex-none items-center gap-1 rounded-md border px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground">
+        <span className="flex min-w-0 max-w-[50%] flex-none items-center gap-1">
           <Folder className="size-3 flex-none" /><span className="truncate">{brief.folder.name}</span>
         </span>
       )}
-      {shown.map((t) => (
-        <span key={t.id} className="flex max-w-[120px] flex-none items-center gap-1 rounded-md bg-muted px-1.5 text-[11px] font-normal leading-[18px] text-muted-foreground group-hover:bg-background">
-          <TagIcon className="size-3 flex-none" /><span className="truncate">{t.name}</span>
+      {brief.tags.length > 0 && (
+        <span className="flex min-w-0 items-center gap-1">
+          <TagIcon className="size-3 flex-none" /><span className="truncate">{brief.tags.map((t) => t.name).join(', ')}</span>
         </span>
-      ))}
-      {more > 0 && <span className="flex-none text-[11px] font-normal text-muted-foreground">+{more}</span>}
-    </>
+      )}
+    </span>
   )
 }
 
