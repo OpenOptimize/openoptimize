@@ -59,7 +59,7 @@ from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from workspaces import api as workspaces_api
 from workspaces import delete as workspace_delete
 
-from .helpers import DOC, send
+from .helpers import DOC, member_of, send
 from .pages import URLS
 from .test_score_split import offline_builder  # noqa: F401 - a fixture
 from .test_uploads import PNG, draft_with
@@ -581,7 +581,7 @@ def _work() -> None:
 
 def _member(workspace: Workspace, email: str) -> User:
     user = User.objects.create_user(email, "a long enough passphrase", name=email)
-    Membership.objects.create(user=user, organisation=workspace.organisation, role=Membership.Role.MEMBER)
+    member_of(user=user, organisation=workspace.organisation, role=Membership.Role.MEMBER)
     return user
 
 

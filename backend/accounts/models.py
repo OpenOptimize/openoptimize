@@ -113,19 +113,67 @@ class Workspace(models.Model):
 
 
 class Membership(models.Model):
+    """A login's place in an organisation. Owners and admins reach every workspace of it;
+    a member reaches only the workspaces a `WorkspaceAccess` row gives them, with that
+    row's role. See docs/decisions/0051."""
+
     class Role(models.TextChoices):
         OWNER = "owner"
+        ADMIN = "admin"
         MEMBER = "member"
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="memberships")
     organisation = models.ForeignKey(Organisation, on_delete=models.CASCADE, related_name="memberships")
     role = models.CharField(max_length=16, choices=Role.choices, default=Role.MEMBER)
     created = models.DateTimeField(auto_now_add=True)
+    # Set when someone is removed. The row stays, so their name stays on their work and an
+    # owner or admin can restore them; it is deleted once SUSPENDED_DAYS have passed.
+    suspended = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["user", "organisation"], name="one_membership_per_org")
         ]
+
+
+class WorkspaceAccess(models.Model):
+    """One member's way into one workspace. Owners and admins need none."""
+
+    class Role(models.TextChoices):
+        MEMBER = "member"
+        VIEWER = "viewer"
+        GUEST = "guest"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="+")
+    membership = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="access")
+    role = models.CharField(max_length=16, choices=Role.choices)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "membership"], name="one_access_per_workspace")
+        ]
+
+
+class BriefAssignment(models.Model):
+    """A guest given one brief to work on."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="+")
+    brief = models.ForeignKey("briefs.Brief", on_delete=models.CASCADE, related_name="+")
+    membership = models.ForeignKey(Membership, on_delete=models.CASCADE, related_name="assignments")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["brief", "membership"], name="one_assignment_per_guest")
+        ]
+
+
+# The roles a person can hold in a workspace, highest first: the organisation's owner and
+# admin roles, then the three a workspace's own access list gives.
+ROLES = ("owner", "admin", "member", "viewer", "guest")
 
 
 class SignInAttempt(models.Model):
@@ -144,29 +192,6 @@ class SignInAttempt(models.Model):
             models.Index(fields=["key", "at"], name="sign_in_attempt_key_at"),
             models.Index(fields=["at"], name="sign_in_attempt_at"),
         ]
-
-
-def workspace_for(user: User) -> Workspace | None:
-    """The workspace a signed-in person works in. One per person in the first release."""
-    membership = user.memberships.select_related("organisation").order_by("created").first()
-    if membership is None:
-        return None
-    return membership.organisation.workspaces.first()
-
-
-def has_access(user_id: uuid.UUID | str | None, workspace: Workspace) -> bool:
-    """Whether this person may still act in this workspace: an active account with a membership.
-
-    The one place API tokens, webhook deliveries and import jobs ask, each time they are used,
-    so access that ended without a signal (a queryset delete, a deactivated account) still stops
-    them. Per-workspace access lists (#195) replace the membership test here, and only here.
-    A plain read: it takes no lock, so it fits anywhere in decision 0040's order.
-    """
-    if user_id is None:
-        return False
-    return Membership.objects.filter(
-        user_id=user_id, user__is_active=True, organisation_id=workspace.organisation_id
-    ).exists()
 
 
 def hold_workspace(workspace_id) -> bool:
@@ -200,7 +225,9 @@ class Invite(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="invites")
     email = models.EmailField()
-    role = models.CharField(max_length=16, choices=Membership.Role.choices, default=Membership.Role.MEMBER)
+    # Any of ROLES: owner and admin give that organisation role, the others that role in
+    # the invite's workspace.
+    role = models.CharField(max_length=16, choices=[(r, r) for r in ROLES], default="member")
     token_hash = models.CharField(max_length=64, unique=True)
     created_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
     created = models.DateTimeField(auto_now_add=True)

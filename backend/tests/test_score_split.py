@@ -21,7 +21,7 @@ from publicapi import api as publicapi_api
 from publicapi import webhooks
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
-from .helpers import DOC, send
+from .helpers import DOC, member_of, send
 from .pages import URLS, pages
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -65,7 +65,7 @@ def offline_builder(monkeypatch):
 
 def _signed_in_user(workspace: Workspace, email: str, role: str) -> Client:
     user = User.objects.create_user(email, "a long enough passphrase", name=email)
-    Membership.objects.create(user=user, organisation=workspace.organisation, role=role)
+    member_of(user=user, organisation=workspace.organisation, role=role)
     client = Client(enforce_csrf_checks=True)
     res = send(client, "post", "/api/login", {"email": email, "password": "a long enough passphrase"})
     assert res.status_code == 200, res.content

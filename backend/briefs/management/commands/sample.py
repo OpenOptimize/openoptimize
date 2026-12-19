@@ -16,7 +16,8 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from accounts.models import User, Workspace, workspace_for
+from accounts import access
+from accounts.models import User, Workspace
 from accounts.setup import create_first_owner
 from briefs import sample
 
@@ -40,7 +41,8 @@ class Command(BaseCommand):
         user = None
         if email:
             user = User.objects.filter(email=email.strip().lower(), is_active=True).first()
-            workspace = workspace_for(user) if user else None
+            found = access.workspaces_of(user.pk) if user else []
+            workspace = found[0][0] if found else None
             if workspace is None:
                 raise CommandError(f"No account in a workspace uses {email}")
         else:

@@ -24,7 +24,9 @@ from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import Field
 
-from accounts.models import Workspace, hold_workspace, workspace_for
+from accounts.access import Action
+from accounts.api import allowed
+from accounts.models import Workspace, hold_workspace
 from workspaces.delete import Mixed, check_constraints
 
 from .models import GROUP_NAME_MAX, Brief, BriefTag, Folder, Tag
@@ -48,11 +50,10 @@ class GroupIn(Schema):
     name: str = Field(min_length=1, max_length=GROUP_NAME_MAX)
 
 
-def _workspace(request: HttpRequest) -> Workspace:
-    workspace = workspace_for(request.user)
-    if workspace is None:
-        raise HttpError(403, "This account has no workspace")
-    return workspace
+def _workspace(request: HttpRequest, action: Action = Action.CHANGE) -> Workspace:
+    """The request's workspace, if the person's role there allows `action` (decision 0051).
+    The lists count every brief, so a guest, who sees only their own, doesn't get them."""
+    return allowed(request, action).workspace
 
 
 def _name(raw: str) -> str:
@@ -245,7 +246,7 @@ def _delete(request: HttpRequest, model, row_id: UUID) -> None:
 
 @router.get("/folders", response=list[GroupRow])
 def list_folders(request: HttpRequest):
-    return listing(Folder, _workspace(request).id)
+    return listing(Folder, _workspace(request, Action.SEE_ALL).id)
 
 
 @router.post("/folders", response={201: GroupRow})
@@ -266,7 +267,7 @@ def delete_folder(request: HttpRequest, folder_id: UUID):
 
 @router.get("/tags", response=list[GroupRow])
 def list_tags(request: HttpRequest):
-    return listing(Tag, _workspace(request).id)
+    return listing(Tag, _workspace(request, Action.SEE_ALL).id)
 
 
 @router.post("/tags", response={201: GroupRow})

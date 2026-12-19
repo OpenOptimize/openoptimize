@@ -37,7 +37,7 @@ from workspaces.delete import delete_workspace, lock
 from workspaces.models import ExportPart, WorkspaceExport
 from workspaces.tenancy import tenant_models, workspace_field
 
-from .helpers import OWNER, send
+from .helpers import OWNER, member_of, send
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -54,7 +54,7 @@ def _sign_in(email: str) -> Client:
 
 def _person(workspace: Workspace, email: str, role: str = "member") -> User:
     user = User.objects.filter(email=email).first() or User.objects.create_user(email, PASSWORD, name=email)
-    Membership.objects.create(user=user, organisation=workspace.organisation, role=role)
+    member_of(user=user, organisation=workspace.organisation, role=role)
     return user
 
 

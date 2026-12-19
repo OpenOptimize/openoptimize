@@ -31,7 +31,7 @@ from config.redact import RedactTokens, redact
 from engine import fetch
 from publicapi.models import ApiToken, Webhook
 
-from .helpers import DOC, send
+from .helpers import DOC, member_of, send
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -203,7 +203,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     organisation = Organisation.objects.create(name="Other")
     other = Workspace.objects.create(organisation=organisation, name="Other")
     stranger = User.objects.create_user("kim@other.example", "a long enough passphrase", name="Kim")
-    Membership.objects.create(user=stranger, organisation=organisation, role=Membership.Role.MEMBER)
+    member_of(user=stranger, organisation=organisation, role=Membership.Role.MEMBER)
     theirs = Brief.objects.create(workspace=other, keyword="theirs", country="AU")
     Draft.objects.create(workspace=other, brief=theirs)
     link = ShareLink.objects.create(workspace=other, brief=theirs)

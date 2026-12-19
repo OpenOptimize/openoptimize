@@ -17,7 +17,7 @@ from django.contrib.sessions.models import Session
 from django.db import IntegrityError, connection, transaction
 from django.db.models import F
 
-from accounts.models import Membership, Organisation, Workspace
+from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
@@ -41,6 +41,8 @@ ORDER = (
     Upload,
     Draft,
     BriefTag,
+    BriefAssignment,
+    WorkspaceAccess,
     Brief,
     Tag,
     Folder,

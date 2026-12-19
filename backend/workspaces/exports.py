@@ -19,7 +19,9 @@ from django.db import connection, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
-from accounts.models import Membership, User, Workspace, hold_workspace
+from accounts import access
+from accounts.access import Action
+from accounts.models import User, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Job
 
@@ -41,7 +43,7 @@ class Incomplete(Exception):
 
 
 class NotOwner(Exception):
-    """The person asking is no longer an owner of the workspace."""
+    """The person asking is no longer an owner or admin of the workspace."""
 
 
 def _lifetime() -> timedelta:
@@ -68,13 +70,8 @@ def start(workspace: Workspace, user: User) -> WorkspaceExport | None:
             return None
         # Two requests from one person at once queue one export: the second waits here
         # for the first to commit, then finds it. Checked again once held: another
-        # owner may have removed or demoted this one while the request waited.
-        membership = (
-            Membership.objects.select_for_update()
-            .filter(user=user, organisation_id=workspace.organisation_id)
-            .first()
-        )
-        if membership is None or membership.role != Membership.Role.OWNER:
+        # owner or admin may have removed or demoted this one while the request waited.
+        if not access.allows(access.held_role(user.pk, workspace), Action.MANAGE):
             raise NotOwner
         mine = WorkspaceExport.objects.in_workspace(workspace).filter(requested_by=user)
         running = mine.filter(status__in=MAKING).first()
@@ -224,11 +221,9 @@ def _remove(workspace_id, export_ids) -> int:
 
 def _downloadable(workspace: Workspace, user: User, export_id) -> WorkspaceExport | None:
     """The export, if it is this person's own, ready and not past its time, and they are
-    an owner now. Read in the download's own snapshot, so at that one moment the person
-    was both an owner and entitled to that archive."""
-    if not Membership.objects.filter(
-        user=user, organisation_id=workspace.organisation_id, role=Membership.Role.OWNER
-    ).exists():
+    an owner or admin now. Read in the download's own snapshot, so at that one moment the person
+    was both an owner or admin and entitled to that archive."""
+    if not access.can(user.pk, Action.MANAGE, workspace):
         return None
     return (
         WorkspaceExport.objects.in_workspace(workspace)

@@ -13,7 +13,7 @@ from briefs.models import Brief, Job
 from engine import build as build_mod
 from publicapi.models import ApiToken
 
-from .helpers import send
+from .helpers import member_of, send
 from .test_publicapi import bearer, make_workspace
 from .test_score_split import offline_builder  # noqa: F401 - a fixture
 
@@ -80,7 +80,7 @@ def _lose_access(user: User, how: str) -> None:
 
 def _second_owner(workspace: Workspace, email: str) -> User:
     user = User.objects.create_user(email, "a long enough passphrase", name=email)
-    Membership.objects.create(user=user, organisation=workspace.organisation, role=Membership.Role.OWNER)
+    member_of(user=user, organisation=workspace.organisation, role=Membership.Role.OWNER)
     return user
 
 
@@ -117,7 +117,7 @@ def test_a_job_whose_requester_got_access_back_runs(spent, choose_pages):
     membership = Membership.objects.get(user=user)
     organisation_id, role = membership.organisation_id, membership.role
     Membership.objects.filter(user=user)._raw_delete("default")
-    Membership.objects.create(user=user, organisation_id=organisation_id, role=role)
+    member_of(user=user, organisation_id=organisation_id, role=role)
 
     assert jobs.run_next()
 
