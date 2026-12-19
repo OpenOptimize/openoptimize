@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { BriefFull, BriefPage, BriefRow, People, Session, ShareLink, WorkspaceSettings } from '../src/lib/types.ts'
+import type { BriefFull, BriefPage, BriefRow, People, Session, SharedBrief, ShareLink, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -47,6 +47,16 @@ export function longBrief(termCount = 80): Brief {
   }
 }
 
+/** Facts AI answers repeated, as the builder stores them beside the brief. Long ones too, so a narrow panel must wrap them. */
+export const FACTS = [
+  { id: 'fact-1', text: 'Clean your gutters at least twice a year, in late autumn and again in spring.', samples: ['chat_gpt-1', 'perplexity-1', 'ai_overview'], sources: ['chat_gpt', 'perplexity', 'ai_overview'] },
+  { id: 'fact-2', text: 'Use a sturdy ladder on firm, level ground and have someone hold it.', samples: ['claude-1', 'gemini-2'], sources: ['claude', 'gemini'] },
+  { id: 'fact-3', text: 'Flush the downpipes with a garden hose to check the water drains.', samples: ['chat_gpt-2', 'ai_mode'], sources: ['chat_gpt', 'ai_mode'] },
+  { id: 'fact-4', text: 'Wear gloves, because gutters hold sharp debris and droppings.', samples: ['perplexity-2', 'claude-3'], sources: ['perplexity', 'claude'] },
+]
+/** The token of a view-only share link of the brief. */
+export const VIEW_TOKEN = 'view-only-token'
+
 const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 
 function row(i: number): BriefRow {
@@ -72,11 +82,11 @@ function row(i: number): BriefRow {
   }
 }
 
-function fullBrief(): BriefFull {
+function fullBrief(ticked: string[]): BriefFull {
   return {
     ...row(1),
     keyword: 'how to clean gutters',
-    data: longBrief(),
+    data: { ...longBrief(), ai: { facts: FACTS, samples: [], cost: 0 } } as Brief,
     draft: {
       doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to clean gutters' }] }, paragraph('Start at the downpipe and work along the gutter.')] },
       seo_title: '',
@@ -86,6 +96,7 @@ function fullBrief(): BriefFull {
       words: 9,
       scorer: 'test',
       updated: WHEN,
+      facts_ticked: ticked,
     },
     also: [],
     found: [],
@@ -122,6 +133,8 @@ export class MockApi {
   failSaves = false
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
+  /** The draft's ticked facts, as the server keeps them between reloads. */
+  ticked: string[] = []
   /** Link ids ended through the API, in order. */
   ended: string[] = []
 
@@ -172,7 +185,20 @@ export class MockApi {
       return json(page)
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
-    if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) return json(fullBrief())
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) return json(fullBrief(this.ticked))
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft/facts`) {
+      const { fact, ticked } = request.postDataJSON() as { fact: string; ticked: boolean }
+      const held = new Set(this.ticked)
+      if (ticked) held.add(fact)
+      else held.delete(fact)
+      this.ticked = FACTS.map((f) => f.text).filter((t) => held.has(t))
+      return json({ facts_ticked: this.ticked })
+    }
+    if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
+      const full = fullBrief(this.ticked)
+      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
+      return json(shared)
+    }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
       return json({ revision: 4, score: 20, words: 9, scorer: 'test', updated: WHEN })

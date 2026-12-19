@@ -58,6 +58,7 @@ export function BriefEditor() {
   const set = useCallback((b: BriefFull) => { if (b.id.toLowerCase() === here.current.toLowerCase()) setLoaded(b) }, [setLoaded])
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
+  const tickFact = useCallback((fact: string, ticked: boolean) => api.put<{ facts_ticked: string[] }>(`/briefs/${id}/draft/facts`, { fact, ticked }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   // Each image's address for outside the app, for this brief alone: the brief's own, and any uploaded since it loaded.
   const { known, learn } = useOutsideImages(id.toLowerCase(), brief?.images)
@@ -108,6 +109,7 @@ export function BriefEditor() {
       upload={upload}
       addresses={addresses}
       writerBrief={{ ...brief.writer_brief, canEdit: true, save: saveWriterBrief }}
+      tickFact={tickFact}
       pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
       edit={{
         added: brief.terms_added,

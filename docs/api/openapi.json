@@ -165,6 +165,14 @@
             "title": "Error",
             "type": "string"
           },
+          "facts": {
+            "description": "Facts that at least two AI answers repeat for the keyword, with the writer's ticks.",
+            "items": {
+              "$ref": "#/components/schemas/FactOut"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
           "folder": {
             "anyOf": [
               {
@@ -309,6 +317,7 @@
           "terms",
           "questions",
           "words_guide",
+          "facts",
           "data"
         ],
         "title": "BriefOut",
@@ -432,6 +441,45 @@
           "updated"
         ],
         "title": "BriefSummary",
+        "type": "object"
+      },
+      "FactOut": {
+        "properties": {
+          "answers": {
+            "description": "How many answers said it.",
+            "title": "Answers",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "sources": {
+            "description": "The engines whose answers said it.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "ticked": {
+            "description": "Whether the writer ticked it as covered in the draft. Not part of the score.",
+            "title": "Ticked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "sources",
+          "answers",
+          "ticked"
+        ],
+        "title": "FactOut",
         "type": "object"
       },
       "GroupOut": {

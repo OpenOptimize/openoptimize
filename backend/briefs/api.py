@@ -35,7 +35,7 @@ from engine.serp import LOCATIONS
 from engine.terms import clean_also
 from workspaces import api as workspaces_api
 
-from . import groups, jobs, limits, linktokens, uploads
+from . import facts, groups, jobs, limits, linktokens, uploads
 from .groups import GroupOut
 from .models import (
     DESCRIPTION_MAX,
@@ -156,6 +156,8 @@ class DraftOut(Schema):
     score: int | None
     words: int
     scorer: str
+    # The brief's facts the writer ticked, by their text. A checklist: never part of the score.
+    facts_ticked: list[str]
     updated: datetime
 
 
@@ -219,6 +221,16 @@ class DraftIn(Schema):
     # Left out, they stay as they are: a client that only edits the text keeps them.
     seo_title: str | None = Field(default=None, max_length=SEO_TITLE_MAX)
     description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+
+
+class FactTickIn(Schema):
+    # A fact's text, as the brief's `ai.facts` gives it.
+    fact: str = Field(max_length=facts.FACT_MAX)
+    ticked: bool
+
+
+class FactsTicked(Schema):
+    facts_ticked: list[str]
 
 
 class WriterBriefSaved(Schema):
@@ -404,6 +416,7 @@ def _draft(brief: Brief, host: str) -> dict:
         "score": draft.score,
         "words": draft.words,
         "scorer": draft.scorer,
+        "facts_ticked": facts.ticked_of(brief.data, draft.facts_ticked),
         "updated": draft.updated,
     }
 
@@ -494,6 +507,32 @@ def _save_draft(brief: Brief, payload: DraftIn, link: ShareLink | None = None, *
             "scorer": draft.scorer,
             "updated": draft.updated,
         }
+
+
+def _tick_fact(brief: Brief, payload: FactTickIn, link: ShareLink | None = None) -> dict:
+    """Tick a fact, or untick it. One fact at a time, so two tabs ticking different facts
+    both stand, and a tick never waits on, or conflicts with, a save of the text.
+
+    A tick through a share link holds the link for the whole write (see `_lock`).
+    """
+    with transaction.atomic():
+        # Brief, link, draft: the order every write takes (docs/decisions/0038).
+        brief = _lock(brief, link)
+        known = {f["text"] for f in facts.facts_of(brief.data)}
+        if payload.fact not in known:
+            raise HttpError(409, "That fact is not in this brief any more. Reload to get the latest.")
+        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
+        if draft is None:
+            raise HttpError(404, "Brief not found")
+        held = set(facts.ticked_of(brief.data, draft.facts_ticked))
+        if payload.ticked:
+            held.add(payload.fact)
+        else:
+            held.discard(payload.fact)
+        # Ticks for facts a rebuild dropped go with this write.
+        draft.facts_ticked = facts.ticked_of(brief.data, list(held))
+        draft.save(update_fields=["facts_ticked", "updated"])
+        return {"facts_ticked": draft.facts_ticked}
 
 
 def _save_writer_brief(
@@ -825,7 +864,12 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         host = request.get_host()
         copy.writer_brief = uploads.copied_into(copy, source, source.writer_brief, host, request.user)
         copy.save(update_fields=["writer_brief"])
-        Draft.objects.create(workspace=source.workspace, brief=copy)
+        # The ticks travel with the copy: they are the writer's notes on the same facts.
+        Draft.objects.create(
+            workspace=source.workspace,
+            brief=copy,
+            facts_ticked=facts.ticked_of(source.data, source.draft.facts_ticked),
+        )
         return Status(201, _full(copy, request.get_host()))
 
 
@@ -964,6 +1008,11 @@ def _queue_selected_pages(brief: Brief, selected_urls: list[str], user_id: UUID)
 @private.put("/briefs/{brief_id}/draft", response=SavedOut)
 def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
     return _save_draft(_brief(request, brief_id), payload, host=request.get_host())
+
+
+@private.put("/briefs/{brief_id}/draft/facts", response=FactsTicked)
+def tick_fact(request: HttpRequest, brief_id: UUID, payload: FactTickIn):
+    return _tick_fact(_brief(request, brief_id), payload)
 
 
 IMPORT_FAILED = "We couldn’t import that page. Try again."
@@ -1203,6 +1252,15 @@ def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
         raise HttpError(403, "This link is view only")
     saved = _save_draft(_linked_brief(link), payload, link, host=request.get_host())
     return {**saved, "images": _shown_through(link, request, payload.doc)}
+
+
+@shared.put("/{token}/draft/facts", response=FactsTicked)
+def tick_shared_fact(request: HttpRequest, token: str, payload: FactTickIn):
+    link = _link(request, token, "save")
+    if not link.can_edit:
+        raise HttpError(403, "This link is view only")
+    # Checked again under the link's lock inside the write: a link made view only meanwhile ticks nothing.
+    return _tick_fact(_linked_brief(link), payload, link)
 
 
 @shared.put("/{token}/writer-brief", response=WriterBriefSaved)

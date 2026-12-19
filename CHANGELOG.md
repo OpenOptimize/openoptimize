@@ -24,6 +24,21 @@ under 0.4.0.
   ranking pages. A guide only; it never changes the score. Briefs built
   before builder 0.9.0 show your figures with no range until they are rebuilt
   from Pages. See decision 0048.
+- **What AI answers say**: the facts AI answers repeat for the keyword, as a
+  checklist in the brief panel. Each shows the engines that said it and how
+  many answers. Tick a fact once your draft covers it; the panel counts the
+  ticks ("4 of 6 ticked"). It is your own checklist: nothing is matched
+  automatically, and it never changes the score. Ticks are saved with the
+  draft, copied when a brief is duplicated, included in a workspace export,
+  and can be changed through a share link that can edit the draft. Briefs
+  built before builder 0.8.0 have no facts until they are rebuilt. See
+  decision 0049.
+
+### API
+
+- Reading a brief (`GET /api/v1/briefs/{id}`) returns `facts`, each with its
+  engines, how many answers said it, and whether the writer ticked it. The
+  MCP server's `get_brief` lists them too.
 
 ## 1.2.0
 

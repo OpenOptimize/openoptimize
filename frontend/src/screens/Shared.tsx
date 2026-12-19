@@ -36,6 +36,7 @@ export function Shared() {
     learn(saved.images)
     return saved
   }, [token, learn])
+  const tickFact = useCallback((fact: string, ticked: boolean) => api.put<{ facts_ticked: string[] }>(`/shared/${token}/draft/facts`, { fact, ticked }), [token])
   const maxUpload = data?.max_upload_bytes
   // A link that can write can add images to this brief, and to no other.
   const upload = useMemo(() => (maxUpload ? {
@@ -59,7 +60,7 @@ export function Shared() {
         {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message}</Centered></div>
           : !data ? <div className="card h-full"><Centered>Loading…</Centered></div>
           : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress="" error="This brief is not ready. Ask the person who sent it to check it." />
-          : <Workbench key={token} brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} addresses={addresses} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief }} />}
+          : <Workbench key={token} brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} addresses={addresses} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief }} tickFact={tickFact} />}
       </main>
     </div>
   )

@@ -158,6 +158,16 @@ class TermOut(Schema):
     max: int
 
 
+class FactOut(Schema):
+    id: str
+    text: str
+    sources: list[str] = Field(description="The engines whose answers said it.")
+    answers: int = Field(description="How many answers said it.")
+    ticked: bool = Field(
+        description="Whether the writer ticked it as covered in the draft. Not part of the score."
+    )
+
+
 class BriefOut(BriefSummary):
     also: list[str]
     pages: list[str]
@@ -165,6 +175,9 @@ class BriefOut(BriefSummary):
     terms: list[TermOut]
     questions: list[str]
     words_guide: dict | None
+    facts: list[FactOut] = Field(
+        description="Facts that at least two AI answers repeat for the keyword, with the writer's ticks."
+    )
     data: dict | None = Field(description="The whole brief as it was built, as the scorer reads it.")
 
 

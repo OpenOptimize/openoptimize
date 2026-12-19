@@ -11,6 +11,8 @@ import { PagesPanel } from './Pages'
 import { CustomWeightsTag } from './CustomWeightsTag'
 import { adviceSummary, ReadinessEvidence } from './Readiness'
 import { ReadabilityEvidence, readabilitySummary, withinRange } from './Readability'
+import { FactsEvidence, type FactsControl } from './Facts'
+import { factsOf, tickedSummary } from '@/lib/facts'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { isCustomWeights } from '@/lib/weights'
 
@@ -27,7 +29,7 @@ export type TermsControl = { added: string[]; set: (off: string[], added: string
 /** Shows a term's uses in the draft and steps through them; `null` stops. Says which use is current. */
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
 
-export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm }) {
+export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, facts }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; facts?: FactsControl }) {
   const [open, setOpen] = useState<string | null>(null)
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
@@ -44,6 +46,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const [adding, setAdding] = useState('')
   const off = (brief.off ?? []).map((t) => t.term)
   const outline = useMemo(() => outlineOf(brief), [brief])
+  const factList = useMemo(() => factsOf(brief).facts, [brief])
 
   const outlineQuestions = outline.searched.length + outline.asked.length
   const outlineHeadings = outline.pages.reduce((n, p) => n + p.headings.length, 0)
@@ -89,7 +92,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
             <button onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
-            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : open === 'readability' ? 'Readability' : 'How the score adds up'}</span>
+            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : open === 'readability' ? 'Readability' : open === 'facts' ? 'What AI answers say' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
@@ -112,6 +115,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
               : open === 'readiness' && readiness ? <ReadinessEvidence readiness={readiness} />
               : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />
+              : open === 'facts' && facts ? <FactsEvidence brief={brief} control={facts} />
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
           </div>
         </>
@@ -156,6 +160,20 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                   <span className="truncate text-[12.5px] text-muted-foreground">{summary}</span>
                 </span>
                 <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
+              </button>
+            )
+          })()}
+
+          {facts && (() => {
+            const summary = tickedSummary(factList, facts.ticked)
+            return (
+              <button onClick={() => setOpen('facts')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`What AI answers say: ${summary}. Your own checklist, never scored. Open`}>
+                <span className="w-[7px] flex-none" />
+                <span className="flex min-w-0 flex-col leading-tight">
+                  <span className="truncate font-medium">What AI answers say</span>
+                  <span className="truncate text-[12.5px] text-muted-foreground">{summary}</span>
+                </span>
+                <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Open</span>
               </button>
             )
           })()}
