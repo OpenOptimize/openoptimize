@@ -60,6 +60,8 @@ describe('MetaFields folded away', () => {
     expect(line.textContent).toContain('SEO title13 of 30 to 60 characters')
     expect(line.textContent).toContain('Meta description5 of')
     expect(document.activeElement).toBe(line)
+    expect(line.getAttribute('aria-label')).toBe('Show SEO title and meta description')
+    expect(document.getElementById(line.getAttribute('aria-describedby')!)?.textContent).toContain('Meta description5 of')
     await act(async () => (line as HTMLButtonElement).click())
     expect(localStorage.getItem('openoptimize.seo-fields')).toBe('open')
     expect(host.querySelector('input')).not.toBeNull()

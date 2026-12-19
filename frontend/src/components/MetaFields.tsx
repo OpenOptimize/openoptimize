@@ -54,13 +54,15 @@ export function MetaFields({ brief, meta, editable, onChange }: { brief: Brief; 
     // Folded: one line, so it is still plain that the fields are there and how long they are.
     return (
       <section aria-label="SEO title and meta description" className="mx-auto mb-8 max-w-(--prose-width)">
-        <button ref={toggle} type="button" aria-expanded={false} onClick={() => fold(true)} className="-ml-7 flex max-w-[calc(100%+1.75rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-lg py-0.5 pl-1 pr-1.5 text-left hover:bg-accent max-md:-ml-1 max-md:max-w-full">
-          <span className="sr-only">Show SEO title and meta description</span>
+        {/* Named for what it does; the lengths it shows are read as its description. */}
+        <button ref={toggle} type="button" aria-expanded={false} aria-label="Show SEO title and meta description" aria-describedby={`${ids}-summary`} onClick={() => fold(true)} className="-ml-7 flex max-w-[calc(100%+1.75rem)] items-center gap-2 rounded-lg py-0.5 pl-1 pr-1.5 text-left hover:bg-accent max-md:-ml-1 max-md:max-w-full">
           <ChevronRight aria-hidden className="size-4 flex-none text-muted-foreground" />
-          <span className={label}>SEO title</span>
-          <Length text={meta.title} guide={title} scored={scored} unweighted={unweighted} className="" />
-          <span className={`${label} ml-2`}>Meta description</span>
-          <Length text={meta.description} guide={description} scored={scored} unweighted={unweighted} className="" />
+          <span id={`${ids}-summary`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className={label}>SEO title</span>
+            <Length text={meta.title} guide={title} scored={scored} unweighted={unweighted} className="" />
+            <span className={`${label} ml-2`}>Meta description</span>
+            <Length text={meta.description} guide={description} scored={scored} unweighted={unweighted} className="" />
+          </span>
         </button>
       </section>
     )

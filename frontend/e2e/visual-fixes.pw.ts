@@ -56,7 +56,7 @@ test('the SEO fields fold to one line, and stay folded after a reload', async ({
   await expect(fields.getByRole('textbox', { name: 'SEO title' })).toBeVisible()
 
   await fields.getByRole('button', { name: 'Hide SEO title and meta description' }).click()
-  const line = fields.getByRole('button', { name: /Show SEO title and meta description/ })
+  const line = fields.getByRole('button', { name: 'Show SEO title and meta description' })
   await expect(line).toBeFocused()
   await expect(fields.getByRole('textbox')).toHaveCount(0)
   await expect(line).toContainText(/SEO title\s*0 of/)
