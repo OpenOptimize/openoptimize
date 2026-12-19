@@ -1,5 +1,5 @@
 import { BRIEF_ID } from './mock-api.ts'
-import { box, DESKTOPS, expect, expectNoPageOverflow, reachable, test, within } from './fixtures.ts'
+import { box, DESKTOPS, expect, expectControlsUnclipped, expectNoPageOverflow, reachable, test, within } from './fixtures.ts'
 
 const LISTS = [
   { screen: '/briefs', region: 'Briefs list' },
@@ -23,6 +23,8 @@ for (const size of DESKTOPS) {
         await expectNoPageOverflow(page)
         // At desktop widths the whole table fits; sideways scrolling is for narrow windows.
         expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+        // And the list itself is not wider than the card that holds it.
+        await expectControlsUnclipped(page, list)
         // The menu shows its labels, not the icon rail: a labelled link is far wider than an icon.
         const menuLink = page.getByRole('navigation', { name: 'Content' }).getByRole('link', { name: 'Briefs', exact: true })
         expect((await box(menuLink)).width).toBeGreaterThanOrEqual(150)

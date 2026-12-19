@@ -137,6 +137,12 @@ export class MockApi {
       if (url.pathname.startsWith('/api/')) return this.answer(route)
       return route.continue()
     })
+    // Sockets too: only Vite's own reload socket may connect.
+    const host = new URL(origin).host
+    await context.routeWebSocket((url) => url.host !== host, (socket) => {
+      this.unhandled.push(`WebSocket ${socket.url()} (outside the test server)`)
+      return socket.close()
+    })
   }
 
   private async answer(route: Route) {

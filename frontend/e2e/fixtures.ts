@@ -34,6 +34,27 @@ export function within(inner: Box, outer: Box) {
   return inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1
 }
 
+/**
+ * Every link and button in `region` that is on screen top to bottom is also wholly on screen side
+ * to side and is what a click at its middle hits: nothing is cut off by the card around the list.
+ */
+export async function expectControlsUnclipped(page: Page, region: Locator) {
+  const size = page.viewportSize()!
+  const clipped = await region.evaluate((root, view) => {
+    const area = root.getBoundingClientRect()
+    const top = Math.max(area.top, 0)
+    const bottom = Math.min(area.bottom, view.height)
+    return [...root.querySelectorAll('a, button')].flatMap((el) => {
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 || r.top < top || r.bottom > bottom) return []
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      const ok = r.left >= 0 && r.right <= view.width && !!hit && (hit === el || el.contains(hit))
+      return ok ? [] : [el.textContent?.trim() || el.getAttribute('aria-label') || el.tagName]
+    })
+  }, size)
+  expect(clipped, 'controls cut off or covered').toEqual([])
+}
+
 /** The page itself never scrolls sideways: wide content scrolls in its own region. */
 export async function expectNoPageOverflow(page: Page) {
   const sizes = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }))
@@ -93,6 +114,7 @@ export async function reachableWhileScrolling(page: Page, over: Locator, items: 
     const now = await items.evaluateAll((els, view) => els.flatMap((el, at) => {
       const r = el.getBoundingClientRect()
       if (r.top < 0 || r.left < 0 || r.bottom > view.height || r.right > view.width) return []
+      if ((el as HTMLButtonElement).disabled) return []
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
       return hit && (hit === el || el.contains(hit)) ? [at] : []
     }), size)
