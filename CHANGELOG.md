@@ -113,7 +113,7 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 
 - Page cache entries are moved to one spelling of each address the first
   time the web container or the worker starts (`manage.py
-normalise_page_cache`). It runs once.
+  normalise_page_cache`). It runs once.
 
 ## 1.1.0
 
@@ -135,7 +135,8 @@ GHSA-7vwr-m6qx-vmwh: upgrade if you share links. See **Security** below.
   result is kept for 24 hours so a retry doesn't pay twice. See decision 0034.
 - Keep instructions for the writer in a writer's brief beside the draft. It
   is never scored and never exported. A share link can let the writer change
-  it. Pasting a table headed "Brief" offers to move it there. See decision 0030.
+  it. Pasting a table headed "Brief" offers to move it there. See decision
+  0030.
 
 ### People
 
