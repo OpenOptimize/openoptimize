@@ -173,6 +173,12 @@ can keep showing it from their own cache.
   brief no longer shows another workspace's link label, if a link row ever
   disagrees with its brief. A link whose sealed copy is not its own is never
   sent.
+- The cache that keeps searches, AI answers and pages from being paid for
+  twice can now live in S3-compatible storage (AWS S3, Cloudflare R2, MinIO
+  and others), so several servers can share one. Set
+  `OPENOPTIMIZE_CACHE_BACKEND=s3` and the bucket. Nothing changes when it is
+  not set. Each outside service also sits behind one switch, ready for others
+  later. See decision 0047.
 - The worker now imports pages as well as building briefs, so imports need
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.

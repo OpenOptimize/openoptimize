@@ -19,7 +19,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from . import cache
+from . import cache, providers
 
 USER_AGENT = "Mozilla/5.0 (compatible; OpenOptimize/0.1; +https://openoptimize.io)"
 MAX_BYTES = 4_000_000
@@ -35,6 +35,9 @@ _AZURE_WIRESERVER = ipaddress.IPv4Address("168.63.129.16")
 # DNS lookup can finish in this pool without holding up the request. Leave room
 # for new imports while the system resolver finishes several slow lookups.
 _IMPORT_DNS = ThreadPoolExecutor(max_workers=16, thread_name_prefix="page-dns")
+# Reads from a shared cache, for the same reason: one that stalls past an import's
+# deadline finishes here without holding up the request.
+_CACHE_READS = ThreadPoolExecutor(max_workers=16, thread_name_prefix="cache-read")
 # What one Firecrawl credit costs on the entry paid plan, for the spend tally.
 FIRECRAWL_USD_PER_CREDIT = 0.001
 
@@ -228,13 +231,22 @@ def _scrape_reply(body: bytes | bytearray) -> dict:
     return data
 
 
+def _reported_credits(metadata: dict) -> float | None:
+    """Credits the service says it used, or None when it does not say clearly."""
+    value = metadata.get("creditsUsed")
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        credits = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return credits if math.isfinite(credits) and credits >= 0 else None
+
+
 def _credits(metadata: dict) -> float:
     """Credits the service says it used, or one when it does not say clearly."""
-    try:
-        credits = float(metadata.get("creditsUsed") or 1)
-    except (TypeError, ValueError, OverflowError):
-        return 1.0
-    return credits if math.isfinite(credits) and credits > 0 else 1.0
+    reported = _reported_credits(metadata)
+    return 1.0 if reported is None else reported
 
 
 FIRECRAWL_ENDPOINT = "https://api.firecrawl.dev/v2/scrape"
@@ -251,56 +263,108 @@ async def _fallback_addresses(url: str) -> list[str] | None:
     return await _resolve(FIRECRAWL_ENDPOINT, True)
 
 
-async def _firecrawl(
-    url: str, *, deadline: float | None, addresses: list[str] | None = None
-) -> tuple[str, str]:
-    key = os.environ.get("FIRECRAWL_API_KEY")
-    if not key:
-        raise httpx.HTTPError("No Firecrawl key set")
-    endpoint = FIRECRAWL_ENDPOINT
-    headers = {"Authorization": f"Bearer {key}"}
-    payload: dict[str, object] = {"url": url, "formats": ["rawHtml"], "onlyMainContent": False}
-    timeout = IMPORT_FALLBACK_TIMEOUT if deadline is not None else 90
-    async with httpx.AsyncClient(timeout=timeout, trust_env=deadline is None) as client:
-        if deadline is not None:
-            if addresses is None:
-                await _resolve(url, True)
-                addresses = await _resolve(endpoint, True)
-            remaining = deadline - asyncio.get_running_loop().time()
-            timeout_ms = int((remaining - _FALLBACK_RESPONSE_SECONDS) * 1000)
-            if timeout_ms <= 0:
-                raise TimeoutError("Too little time left for the page-fetch service")
-            payload["url"] = str(web_url(url).copy_with(username=None, password=None, fragment=None))
-            payload["timeout"] = timeout_ms
-            headers["Accept-Encoding"] = "identity"
-            response = await _send_pinned(
-                client, endpoint, addresses, method="POST", headers=headers, payload=payload
-            )
-        else:
-            request = client.build_request("POST", endpoint, headers=headers, json=payload)
-            response = await client.send(request, stream=True)
-        try:
-            if response.status_code != 200:
-                raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
-            # From here the service may have charged, whatever happens to the reply. While
-            # the body arrives the record says so, and anyone else waits on this address's lock.
-            _mark_paid(url, None, url, in_flight=True)
+class DirectRead(providers.Provider):
+    """A plain request from this server. Free, so its cost is always nothing."""
+
+    name = "direct"
+    role = "page"
+
+    async def read(self, url: str, *, for_import: bool = False) -> providers.Reply:
+        self.check_cache(providers.PAGES, cache_key(url))
+        html, final_url = await _direct(url, for_import=for_import)
+        return providers.Reply(data=(html, final_url), cost=0.0)
+
+
+class Firecrawl(providers.Provider):
+    """The page-fetch service, for a page a plain request could not read."""
+
+    name = "firecrawl"
+    role = "page_fallback"
+
+    async def read(
+        self,
+        url: str,
+        *,
+        deadline: float | None,
+        addresses: list[str] | None = None,
+        on_charged: Callable[[], None] = lambda: None,
+    ) -> providers.Reply:
+        """The service's reply, with `data` its JSON. `on_charged` runs once the
+        service has accepted the request, so may have charged, before the page
+        arrives. An import passes the `deadline` the whole request must meet."""
+        self.check_cache(providers.PAID_PAGES, cache_key(url))
+        key = os.environ.get("FIRECRAWL_API_KEY")
+        if not key:
+            raise httpx.HTTPError("No Firecrawl key set")
+        endpoint = FIRECRAWL_ENDPOINT
+        headers = {"Authorization": f"Bearer {key}"}
+        payload: dict[str, object] = {"url": url, "formats": ["rawHtml"], "onlyMainContent": False}
+        timeout = IMPORT_FALLBACK_TIMEOUT if deadline is not None else 90
+        async with httpx.AsyncClient(timeout=timeout, trust_env=deadline is None) as client:
+            if deadline is not None:
+                if addresses is None:
+                    await _resolve(url, True)
+                    addresses = await _resolve(endpoint, True)
+                remaining = deadline - asyncio.get_running_loop().time()
+                timeout_ms = int((remaining - _FALLBACK_RESPONSE_SECONDS) * 1000)
+                if timeout_ms <= 0:
+                    raise TimeoutError("Too little time left for the page-fetch service")
+                payload["url"] = str(web_url(url).copy_with(username=None, password=None, fragment=None))
+                payload["timeout"] = timeout_ms
+                headers["Accept-Encoding"] = "identity"
+                response = await _send_pinned(
+                    client, endpoint, addresses, method="POST", headers=headers, payload=payload
+                )
+            else:
+                request = client.build_request("POST", endpoint, headers=headers, json=payload)
+                response = await client.send(request, stream=True)
             try:
+                if response.status_code != 200:
+                    raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
+                on_charged()
                 # JSON can escape each byte of HTML as six characters.
                 body = await _body(response, 6 * MAX_BYTES + 65_536, identity_only=deadline is not None)
                 data = _scrape_reply(body)
-            except BaseException:
-                # What it cost is in the reply that could not be read.
-                cache.record_spend("firecrawl", FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)")
-                _mark_paid(url, None, url)
-                raise
-        finally:
-            await response.aclose()
+            finally:
+                await response.aclose()
+        metadata = data["data"].get("metadata")
+        credits = _reported_credits(metadata) if isinstance(metadata, dict) else None
+        cost = None if credits is None else credits * FIRECRAWL_USD_PER_CREDIT
+        return providers.Reply(data=data, cost=cost)
+
+
+providers.register("page", DirectRead.name, DirectRead)
+providers.register("page_fallback", Firecrawl.name, Firecrawl)
+
+
+async def _firecrawl(
+    url: str, *, deadline: float | None, addresses: list[str] | None = None
+) -> tuple[str, str]:
+    provider = providers.get("page_fallback")
+    charged = False
+
+    def on_charged() -> None:
+        # From here the service may have charged, whatever happens to the reply. While
+        # the body arrives the record says so, and anyone else waits on this address's lock.
+        nonlocal charged
+        _mark_paid(url, None, url, in_flight=True)
+        charged = True
+
+    try:
+        reply = await provider.read(url, deadline=deadline, addresses=addresses, on_charged=on_charged)
+    except BaseException:
+        if charged:
+            # What it cost is in the reply that could not be read.
+            cache.record_spend(provider.name, FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)")
+            _mark_paid(url, None, url)
+        raise
+    data = reply.data
     page = data["data"]
     metadata = page.get("metadata")
     metadata = metadata if isinstance(metadata, dict) else {}
     credits = _credits(metadata)
-    cache.record_spend("firecrawl", credits * FIRECRAWL_USD_PER_CREDIT, f"scrape: {url}", units=credits)
+    cost = reply.cost if reply.cost is not None else credits * FIRECRAWL_USD_PER_CREDIT
+    cache.record_spend(provider.name, cost, f"scrape: {url}", units=credits)
     if data.get("success") is not True:
         _mark_paid(url, None, url)
         raise httpx.HTTPError("The page-fetch service could not read the page")
@@ -459,10 +523,8 @@ _PAYING_LOCKS = 256
 
 
 def _lock_file(url: str):
-    folder = cache.cache_dir() / "paying"
-    folder.mkdir(exist_ok=True)
     slot = int(hashlib.sha256(cache_key(url).encode("utf-8")).hexdigest(), 16) % _PAYING_LOCKS
-    return (folder / f"{slot}.lock").open("a+")
+    return cache.lock_handle(f"paying/{slot}.lock")
 
 
 @contextmanager
@@ -476,7 +538,8 @@ def _holding_now(url: str, *, timeout: float | None = None) -> Iterator[None]:
                 raise TimeoutError
             time.sleep(0.05)
         try:
-            yield
+            with cache.hold(handle):
+                yield
         finally:
             cache.unlock(handle)
 
@@ -488,9 +551,19 @@ async def _holding(url: str) -> AsyncIterator[None]:
         while not cache.try_lock(handle):
             await asyncio.sleep(0.05)
         try:
-            yield
+            with cache.hold(handle):
+                yield
         finally:
             cache.unlock(handle)
+
+
+async def _read[T](read: Callable[..., T], *args: object, **kwargs: object) -> T:
+    """A cache read from the event loop. Shared storage can stall where a disk does
+    not, so there it runs in a thread and an import's deadline can still end the
+    wait. A read changes nothing, so one left running is harmless."""
+    if cache.backend() == "disk":
+        return read(*args, **kwargs)
+    return await asyncio.get_running_loop().run_in_executor(_CACHE_READS, partial(read, *args, **kwargs))
 
 
 def _keep_page(url: str, entry: dict) -> None:
@@ -511,13 +584,17 @@ async def _cached_import(
     # Each with whether it still has to be held to the import's size cap: only
     # the import's own direct reads were read under it.
     candidates: list[tuple[str, str, str, bool]] = []
-    direct = cache.get(IMPORT_CACHE, key, max_age=IMPORT_MAX_AGE)
+    try:
+        async with asyncio.timeout_at(deadline):
+            direct = await _read(cache.get, IMPORT_CACHE, key, max_age=IMPORT_MAX_AGE)
+            page = await _read(cache.get, "page", key)
+            paid = await _read(_paid, url, locked=False)
+    except TimeoutError:
+        return Fetched(url, None, "none", "Page took too long to read", cached=True)
     if direct is not None and direct["via"] == "direct" and direct["html"]:
         candidates.append((_clean(direct["html"]), "direct", direct.get("final_url") or url, False))
-    page = cache.get("page", key)
     if page is not None and isinstance(page["html"], str) and page["html"]:
         candidates.append((_clean(page["html"]), page["via"], page.get("final_url") or url, True))
-    paid = _paid(url, locked=False)
     if paid is not None and paid[0]:
         candidates.append((paid[0], "firecrawl", paid[1], True))
     for html, via, final_url, capped in candidates:
@@ -579,7 +656,9 @@ async def _fetch(
             if not for_import:
                 await _resolve(url, False)
             async with asyncio.timeout_at(deadline if for_import else None):
-                html, final_url = await _direct(url, for_import=for_import)
+                with cache.missed(IMPORT_CACHE if for_import else "page", cache_key(url)):
+                    reply = await providers.get("page").read(url, for_import=for_import)
+                html, final_url = reply.data
             via = "direct"
             if not usable(html, final_url):
                 html, error = None, "Too little readable text"
@@ -605,10 +684,11 @@ async def _fetch(
                 async with nullcontext() if lock_held else _holding(url):
                     if not for_import and (hit := cache.get("page", cache_key(url))) is not None:
                         return _from_builder(url, hit)
-                    paid = _paid(url, locked=True, read_since=True)
+                    paid = await _read(_paid, url, locked=True, read_since=True)
                     bought = paid is None
                     if paid is None:
-                        paid = await _firecrawl(url, deadline=budget.when(), addresses=addresses)
+                        with cache.missed(PAID, cache_key(url)):
+                            paid = await _firecrawl(url, deadline=budget.when(), addresses=addresses)
                     candidate, destination = paid
                     if for_import:
                         # A page paid for earlier is only returned once its own address
@@ -661,13 +741,12 @@ def normalise_cache() -> int:
     over anything else. Paid pages the import cache kept before payments had
     their own record become paid records. Returns how many entries moved.
     """
-    root = cache.cache_dir()
-    marker = root / "page-keys-normalised"
-    if marker.exists():
+    marker = "page-keys-normalised"
+    if cache.has_flag(marker):
         return 0
     moved = 0
-    with cache.locked(root / "page-keys.lock"):
-        if marker.exists():
+    with cache.locked("page-keys.lock"):
+        if cache.has_flag(marker):
             return 0
         for path, entry in cache.entries(IMPORT_CACHE):
             value = entry["value"]
@@ -689,7 +768,7 @@ def normalise_cache() -> int:
                 _rekey(kind, key, entry["saved"], entry["value"])
                 path.unlink(missing_ok=True)
                 moved += 1
-        marker.touch()
+        cache.set_flag(marker)
     return moved
 
 

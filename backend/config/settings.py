@@ -40,6 +40,29 @@ def _list(name: str, default: str = "") -> list[str]:
 DATA_DIR = Path(os.environ.get("OPENOPTIMIZE_DATA_DIR") or REPO_DIR / ".cache")
 
 
+def _check_engine_choices() -> None:
+    """The brief builder reads its cache and provider choices from the environment
+    itself (docs/decisions/0047). They are checked here, so a mistake stops the
+    server when it starts and not a build part-way, after it has paid for a search."""
+    from django.core.exceptions import ImproperlyConfigured
+
+    from engine import cache, providers
+
+    try:
+        chosen = cache.backend()
+    except cache.CacheUnavailable as e:
+        raise ImproperlyConfigured(str(e)) from None
+    if chosen == "s3" and not os.environ.get("OPENOPTIMIZE_CACHE_S3_BUCKET", "").strip():
+        raise ImproperlyConfigured("The s3 cache needs OPENOPTIMIZE_CACHE_S3_BUCKET")
+    for role, switch in providers.SWITCHES.items():
+        if providers.choice(role) not in providers.offered(role):
+            offered = ", ".join(providers.offered(role))
+            raise ImproperlyConfigured(f"{switch} must be one of: {offered}")
+
+
+_check_engine_choices()
+
+
 def _secret_key() -> str:
     """Use the configured key, or make one once and keep it beside the other local data.
 
@@ -247,6 +270,12 @@ LOGGING = {
         # Receiver URLs can carry secrets in their paths and query strings.
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},
+        # At debug level the storage client prints each request's signed headers.
+        "botocore": {"level": "WARNING"},
+        "boto3": {"level": "WARNING"},
+        "s3transfer": {"level": "WARNING"},
+        # Its pool warnings name the shared cache's host.
+        "urllib3": {"level": "ERROR"},
         # Django's own handlers would print addresses, link tokens included, without the
         # filter: "Forbidden: <address>" and, in development, each request line.
         "django": {"handlers": ["console"], "level": _LOG_LEVEL, "propagate": False},

@@ -5,20 +5,18 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
-import os
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from . import cache
+from . import cache, providers
 
 log = logging.getLogger(__name__)
 
-ENDPOINT = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
-CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
+ENDPOINT = providers.DATAFORSEO_SERP
+CONVERTER = providers.DATAFORSEO_CONVERTER
 
 # DataForSEO location codes for the markets offered in the first release.
 LOCATIONS = {
@@ -136,7 +134,8 @@ def search(
                     cache.remove(CUT_OFF, key)
                 raise
             try:
-                raw = _request(keyword, country, language, device, depth, ai_overview)
+                with cache.missed("serp", key):
+                    raw = _request(keyword, country, language, device, depth, ai_overview)
             except SerpError as e:
                 if not e.maybe_charged:
                     with contextlib.suppress(OSError):
@@ -208,7 +207,8 @@ def _resolve_links(
                 with contextlib.suppress(OSError):
                     cache.remove(CUT_OFF, LINKS + key)
                 raise
-            converted, maybe_charged = _convert([r.url for r in wrapped])
+            with cache.missed(LINKS, key):
+                converted, maybe_charged = _convert([r.url for r in wrapped])
         # A refusal is not cached: the links are tried again next time.
         known = converted or {}
         saved = False
@@ -233,23 +233,23 @@ def _resolve_links(
 def _convert(urls: list[str]) -> tuple[dict[str, str] | None, bool]:
     """Each wrapped link's target, or None when the converter could not be
     asked; and whether a failed request may have been charged for."""
-    login, password = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
-    if not login or not password:
+    provider = providers.get("search")
+    if not provider.ready():
         return None, False
     try:
-        response = httpx.post(CONVERTER, json=[{"goto_urls": urls}], auth=(login, password), timeout=300)
+        reply = provider.resolve_links(urls)
     except (httpx.ConnectError, httpx.ConnectTimeout):
         return None, False
     except httpx.HTTPError:
         return None, True  # sent, but the reply was lost
     try:
-        data = response.json()
+        data = reply.json()
     except ValueError:
         return None, True
-    if not response.is_success or not isinstance(data, dict):
+    if not reply.response.is_success or not isinstance(data, dict):
         return None, True
-    _record_spend(data, f"resolve {len(urls)} result links")
-    charged = _cost(data) > 0
+    _record_spend(reply, f"resolve {len(urls)} result links")
+    charged = (reply.cost or 0) > 0
     tasks = data.get("tasks")
     if data.get("status_code") != 20000:
         return None, charged
@@ -273,11 +273,9 @@ def _convert(urls: list[str]) -> tuple[dict[str, str] | None, bool]:
 _PAYING_LOCKS = 64
 
 
-def _lock_path(key: str) -> Path:
-    folder = cache.cache_dir() / "serp-paying"
-    folder.mkdir(exist_ok=True)
+def _lock_path(key: str) -> str:
     slot = int(hashlib.sha256(key.encode("utf-8")).hexdigest(), 16) % _PAYING_LOCKS
-    return folder / f"{slot}.lock"
+    return f"serp-paying/{slot}.lock"
 
 
 def request_keyword(keyword: str) -> str:
@@ -289,37 +287,39 @@ def request_keyword(keyword: str) -> str:
 def _request(
     keyword: str, country: str, language: str, device: str, depth: int, ai_overview: bool = False
 ) -> dict:
-    login, password = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
-    if not login or not password:
+    provider = providers.get("search")
+    if not provider.ready():
         raise SerpError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
-    body = [
-        {
-            "keyword": request_keyword(keyword),
-            "location_code": LOCATIONS[country][0],
-            "language_code": language,
-            "device": device,
-            "depth": depth,
-            # Resolving Google's redirect links adds a minute or so to the request.
-            "resolve_goto_urls": True,
-            **({"load_async_ai_overview": True} if ai_overview else {}),
-        }
-    ]
+    task = {
+        "keyword": request_keyword(keyword),
+        "location_code": LOCATIONS[country][0],
+        "language_code": language,
+        "device": device,
+        "depth": depth,
+        # Resolving Google's redirect links adds a minute or so to the request.
+        "resolve_goto_urls": True,
+        **({"load_async_ai_overview": True} if ai_overview else {}),
+    }
     try:
-        response = httpx.post(ENDPOINT, json=body, auth=(login, password), timeout=320)
+        reply = provider.search(task)
     except (httpx.ConnectError, httpx.ConnectTimeout) as e:
         raise SerpError(f"DataForSEO request failed: {type(e).__name__}") from e
     except httpx.HTTPError as e:
         raise SerpError(f"DataForSEO request failed: {type(e).__name__}", maybe_charged=True) from e
     try:
-        data = response.json()
+        data = reply.json()
     except ValueError as e:
         raise SerpError(f"DataForSEO request failed: {type(e).__name__}", maybe_charged=True) from e
-    if not response.is_success or not isinstance(data, dict) or not isinstance(data.get("status_code"), int):
+    if (
+        not reply.response.is_success
+        or not isinstance(data, dict)
+        or not isinstance(data.get("status_code"), int)
+    ):
         # Not DataForSEO's own reply (a gateway's, say): it may have run.
         raise SerpError("DataForSEO sent a reply that could not be read", maybe_charged=True)
     # Before any status: a request that failed can still be charged.
-    _record_spend(data, f"serp: {keyword} ({country})")
-    charged = _cost(data) > 0
+    _record_spend(reply, f"serp: {keyword} ({country})")
+    charged = (reply.cost or 0) > 0
     if data.get("status_code") != 20000:
         raise SerpError(_refused(data.get("status_code")), maybe_charged=charged)
     tasks = data.get("tasks")
@@ -355,13 +355,6 @@ def _items(task: dict) -> list:
     return items if isinstance(items, list) else []
 
 
-def _cost(data: dict) -> float:
-    try:
-        return float(data.get("cost") or 0)
-    except (TypeError, ValueError):
-        return 0.0
-
-
 def _refused(code: object) -> str:
     # DataForSEO's own message can speak of the account, and a failed build's
     # error is shown with the brief: only the code is kept.
@@ -372,9 +365,9 @@ def _refused(code: object) -> str:
     )
 
 
-def _record_spend(data: dict, what: str) -> None:
+def _record_spend(reply: providers.Reply, what: str) -> None:
     try:
-        cache.record_spend("dataforseo", _cost(data), what)
+        cache.record_spend(providers.choice("search"), reply.cost or 0.0, what)
     except (OSError, TypeError, ValueError) as e:
         # The search is paid for: losing it to a tally that cannot be written
         # would pay again next time.

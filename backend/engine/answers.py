@@ -22,17 +22,16 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import httpx
 from spacy.lang.en.stop_words import STOP_WORDS
 
-from . import cache, serp
+from . import cache, providers, serp
 
 log = logging.getLogger(__name__)
 
-LLM_ENDPOINT = "https://api.dataforseo.com/v3/ai_optimization/{engine}/llm_responses/live"
-AI_MODE_ENDPOINT = "https://api.dataforseo.com/v3/serp/google/ai_mode/live/advanced"
+LLM_ENDPOINT = providers.DATAFORSEO_LLM
+AI_MODE_ENDPOINT = providers.DATAFORSEO_AI_MODE
 
 
 @dataclass(frozen=True)
@@ -102,9 +101,8 @@ def _key(source: str, n: int, body: dict) -> str:
     return f"{source}|{n}|{json.dumps(body, sort_keys=True)}"
 
 
-def _credentials() -> tuple[str, str] | None:
-    login, password = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
-    return (login, password) if login and password else None
+def _credentials() -> bool:
+    return providers.get("answers").ready()
 
 
 def _lasting(code: object) -> bool:
@@ -112,26 +110,30 @@ def _lasting(code: object) -> bool:
     return isinstance(code, int) and (40400 <= code < 40600 or code == 40102)
 
 
-def _post(url: str, body: dict, what: str) -> dict:
-    auth = _credentials()
-    if auth is None:
+def _post(source: str, body: dict, what: str) -> dict:
+    provider = providers.get("answers")
+    if not provider.ready():
         raise AnswerError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
     try:
-        response = httpx.post(url, json=[body], auth=auth, timeout=TIMEOUT)
-        data = response.json()
+        reply = provider.ask(source, body, timeout=TIMEOUT)
+        data = reply.json()
     except (httpx.ConnectError, httpx.ConnectTimeout) as e:
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}") from e
     except (httpx.HTTPError, ValueError) as e:
         # Sent, but the reply was lost: DataForSEO may have charged for it.
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}", maybe_charged=True) from e
-    if not response.is_success or not isinstance(data, dict) or not isinstance(data.get("status_code"), int):
+    if (
+        not reply.response.is_success
+        or not isinstance(data, dict)
+        or not isinstance(data.get("status_code"), int)
+    ):
         # Not DataForSEO's own reply (a gateway's, say): the request may
         # have run and been charged for.
         raise AnswerError("DataForSEO sent a reply that could not be read", maybe_charged=True)
-    cost = _money(data.get("cost"))
+    cost = reply.cost or 0.0
     # DataForSEO charges for a task that ran even when the answer is no use.
     try:
-        cache.record_spend("dataforseo", cost, what)
+        cache.record_spend(provider.name, cost, what)
     except OSError as e:
         # The answer is paid for: losing it to a full tally would pay twice.
         log.warning("Could not record AI answer spend: %s", type(e).__name__)
@@ -189,7 +191,8 @@ class _Job:
     id: str
     kind: str
     key: str
-    url: str
+    # The engine id, or "ai_mode", as the answers provider names it.
+    source: str
     body: dict
     what: str
     before_paying: Callable[[], None]
@@ -211,11 +214,11 @@ def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
     """A cached entry, or None when there is none. Raises `_Unreadable` when
     there is one that cannot be read."""
     try:
-        text = cache.path_for(kind, key).read_text("utf-8")
-    except FileNotFoundError:
-        return None
+        text = cache.read_text(kind, key)
     except (OSError, UnicodeError) as e:
         raise _Unreadable from e
+    if text is None:
+        return None
     try:
         entry = json.loads(text)
     except ValueError as e:
@@ -237,13 +240,6 @@ def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
 UNREADABLE_CACHE = "The saved answer could not be read. Delete it from the cache to ask again."
 
 
-def _age(path) -> float:
-    try:
-        return time.time() - path.stat().st_mtime
-    except OSError:
-        return float("inf")
-
-
 def _from_cache(job: _Job) -> _Outcome | None:
     try:
         task = _cached(job.kind, job.key)
@@ -257,7 +253,11 @@ def _from_cache(job: _Job) -> _Outcome | None:
     except _Unreadable:
         # It may be the only record of an answer that was paid for: not
         # bought again until it would have lapsed.
-        if _age(cache.path_for(FAILED, job.key)) < FAILURE_KEPT_FOR:
+        try:
+            recent = cache.age(FAILED, job.key) < FAILURE_KEPT_FOR
+        except OSError:
+            recent = True  # shared storage could not say: not bought on a guess
+        if recent:
             return _Outcome(job.id, error=UNREADABLE_CACHE)
         refused = None
     if refused is None:
@@ -274,11 +274,9 @@ def _from_cache(job: _Job) -> _Outcome | None:
 _PAYING_LOCKS = 64
 
 
-def _lock_path(key: str) -> Path:
-    folder = cache.cache_dir() / "ai-paying"
-    folder.mkdir(exist_ok=True)
+def _lock_path(key: str) -> str:
     slot = int(hashlib.sha256(key.encode("utf-8")).hexdigest(), 16) % _PAYING_LOCKS
-    return folder / f"{slot}.lock"
+    return f"ai-paying/{slot}.lock"
 
 
 def _one(job: _Job) -> _Outcome:
@@ -288,7 +286,7 @@ def _one(job: _Job) -> _Outcome:
     # on DataForSEO: read under the lock, once that build has finished.
     if found is not None and found.error != PENDING:
         return found
-    if _credentials() is None:
+    if not _credentials():
         return _Outcome(job.id)
     with contextlib.ExitStack() as held:
         try:
@@ -323,7 +321,8 @@ def _buy(job: _Job) -> _Outcome:
         _forget_pending(job)
         raise
     try:
-        task = _post(job.url, job.body, job.what)
+        with cache.missed(job.kind, job.key):
+            task = _post(job.source, job.body, job.what)
     except AnswerError as e:
         # A refusal of what was asked, or one that was charged for, is not
         # asked again for a day: asking again would fail or pay again.
@@ -332,6 +331,8 @@ def _buy(job: _Job) -> _Outcome:
         else:
             _forget_pending(job)
         return _Outcome(job.id, error=str(e), cost=e.cost)
+    except providers.NotCached:
+        raise  # a fault in this code, not in the reply: never hidden as one
     except Exception as e:  # noqa: BLE001 - an odd reply must not cost the person their brief
         # Kept as pending: it may have run.
         return _Outcome(job.id, error=f"Unexpected error: {type(e).__name__}")
@@ -394,7 +395,7 @@ def ask(
                     f"{engine.id}-{n}",
                     "ai-answer",
                     _key(engine.id, n, body),
-                    LLM_ENDPOINT.format(engine=engine.id),
+                    engine.id,
                     body,
                     f"ai answer: {engine.id} {n} ({keyword})",
                     before_paying,
@@ -413,7 +414,7 @@ def ask(
                 "ai_mode",
                 "ai-mode",
                 _key("ai_mode", 1, body),
-                AI_MODE_ENDPOINT,
+                "ai_mode",
                 body,
                 f"ai mode: {keyword} ({country})",
                 before_paying,

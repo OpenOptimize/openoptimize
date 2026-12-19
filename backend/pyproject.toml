@@ -16,6 +16,7 @@ dependencies = [
     "whitenoise>=6.12.0",
     "pillow>=12.3",
     "cryptography>=44",
+    "boto3>=1.35",
 ]
 
 [tool.uv.sources]
@@ -23,9 +24,10 @@ en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/dow
 
 [dependency-groups]
 dev = [
+    "moto[s3]>=5.1",
     "pytest>=8",
- "pytest-django>=4.14.0",
- "ruff>=0.8",
+    "pytest-django>=4.14.0",
+    "ruff>=0.8",
 ]
 
 [tool.ruff]
