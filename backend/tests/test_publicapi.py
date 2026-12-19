@@ -7,9 +7,10 @@ import json
 import httpx
 import pytest
 from django.core.management import call_command
+from django.db import transaction
 from django.test import Client
 
-from accounts.models import Membership, Organisation, User, Workspace
+from accounts.models import Membership, Organisation, User, Workspace, hold_workspace
 from briefs import jobs, sample
 from briefs.models import Brief, Draft, Job
 from publicapi import webhooks
@@ -494,6 +495,7 @@ def test_a_send_under_way_stops_and_says_why_when_the_creator_loses_access(two, 
 
     monkeypatch.setattr(webhooks, "_post", fake)
     assert _deliver(two, two["a"]["user"]) == [("failed", webhooks.NO_ACCESS)]
+    assert WebhookDelivery.objects.get().history[-1]["error"] == webhooks.NO_ACCESS
     assert sent_to == []
 
 
@@ -502,8 +504,10 @@ def test_a_send_stopped_by_a_removal_signal_logs_the_turned_off_reason(two, monk
 
     def fake(url, body, headers, still_active=None):
         # What removing a person does: the webhook goes off, and the membership goes with it.
-        webhooks.disable(workspace, Webhook.objects.in_workspace(workspace))
-        Membership.objects.filter(user=two["a"]["user"])._raw_delete("default")
+        # The workspace first, as the app removes someone (decision 0040, rule 1).
+        with transaction.atomic():
+            hold_workspace(workspace.id)
+            Membership.objects.filter(user=two["a"]["user"]).delete()
         if not still_active():
             raise webhooks.TurnedOff("The webhook was turned off")
         return httpx.Response(200)
