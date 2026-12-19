@@ -97,6 +97,10 @@ def search(
     if country not in LOCATIONS:
         raise SerpError(f"Unsupported country: {country}")
     key = f"{keyword}|{country}|{language}|{device}|{depth}"
+    if request_keyword(keyword) != keyword:
+        # Searches of these keywords saved before "+" and "%" were escaped
+        # were of the wrong words: they are searched again, once.
+        key += "|escaped"
     if cache_only:
         raw = cache.get("serp", key)
         if raw is None:
@@ -116,22 +120,30 @@ def search(
                     "Try again in a few minutes."
                 )
             before_paying()
+            # Noted before paying, so that if nothing can be saved afterwards
+            # (a full disk, a crash) a build waiting on this lock does not buy
+            # it again at once. Removed once the search is saved.
+            try:
+                cache.put(CUT_OFF, key, {"error": "pending"}, max_age=CUT_OFF_KEPT_FOR)
+            except OSError as e:
+                raise SerpError(
+                    f"Could not write to the search cache, so nothing was bought: {type(e).__name__}"
+                ) from e
             try:
                 raw = _request(keyword, country, language, device, depth, ai_overview)
             except SerpError as e:
-                if e.maybe_charged:
-                    # A build waiting on this lock would otherwise buy it again at once.
+                if not e.maybe_charged:
                     with contextlib.suppress(OSError):
-                        cache.put(CUT_OFF, key, {"error": str(e)}, max_age=CUT_OFF_KEPT_FOR)
+                        cache.remove(CUT_OFF, key)
                 raise
             try:
                 cache.put("serp", key, raw)
             except OSError as e:
-                # Paid for but not saved: a build waiting on this lock would
-                # otherwise buy it again at once. This build still uses it.
+                # Paid for but not saved: the note stays. This build still uses it.
                 log.warning("Could not cache the search: %s", type(e).__name__)
+            else:
                 with contextlib.suppress(OSError):
-                    cache.put(CUT_OFF, key, {"error": "not saved"}, max_age=CUT_OFF_KEPT_FOR)
+                    cache.remove(CUT_OFF, key)
         found = _parse(raw, keyword, country, language, device, cached)
         _resolve_links(found, key, cache_only, before_paying)
     return found
@@ -284,9 +296,24 @@ def _request(
     task = tasks[0] if isinstance(tasks, list) and tasks else None
     if not isinstance(task, dict):
         raise SerpError("DataForSEO sent a reply that could not be read", maybe_charged=True)
+    if task.get("status_code") == PARTIAL and _items(task):
+        # Finished, but with only some of the results asked for: they are paid
+        # for and used, and a later deeper search asks for the rest.
+        return task
     if task.get("status_code") != 20000:
         raise SerpError(_refused(task.get("status_code")), maybe_charged=charged)
     return task
+
+
+# DataForSEO's code for a task that finished with only part of its results.
+PARTIAL = 40106
+
+
+def _items(task: dict) -> list:
+    result = task.get("result")
+    first = result[0] if isinstance(result, list) and result else None
+    items = first.get("items") if isinstance(first, dict) else None
+    return items if isinstance(items, list) else []
 
 
 def _cost(data: dict) -> float:

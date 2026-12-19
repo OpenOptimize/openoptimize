@@ -100,6 +100,10 @@ def path_for(kind: str, key: str) -> Path:
     return _path(kind, key)
 
 
+def remove(kind: str, key: str) -> None:
+    _path(kind, key).unlink(missing_ok=True)
+
+
 def entry(kind: str, key: str) -> dict | None:
     """The whole entry, with the time it was saved, however old."""
     try:

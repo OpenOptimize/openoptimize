@@ -81,7 +81,16 @@ time, so one answer per engine is not enough to tell the two apart.
   again on the next build rather than cached as empty; one whose reply was
   lost, or that was paid for but not saved, is noted for ten minutes too.
   Conversions cached before this change are kept only when they found
-  something, since an empty one may be a refusal of the old request. Keywords
+  something, since an empty one may be a refusal of the old request.
+  Before an answer or a search is paid for, a note that it is being bought
+  is saved; it is removed once the result is saved, or when the request
+  plainly never reached DataForSEO. If the note cannot be saved, nothing is
+  bought. So a full disk or a crash after paying never leads straight to
+  paying again. A search that finished with only part of its results
+  (DataForSEO's status 40106) is used and cached. Searches of keywords
+  with "+" or "%" cached before they were escaped are searched again once.
+  When a search fails, the build reports that failure, not a search it
+  stopped as a result. Keywords
   are sent to Google's endpoints with "+" and "%" escaped, as DataForSEO
   asks, so "c++" is not read as "c  ". Once a build fails, or
   its brief is deleted, no more answers are bought for it. Without DataForSEO
@@ -110,7 +119,7 @@ time, so one answer per engine is not enough to tell the two apart.
   so "5 litres to the deck and 10 to the fence" is not the same sentence
   with the amounts swapped. The first amount is also tied to the two words
   before it, so "the deck needs 5 litres" is not "the fence needs 5
-  litres". "½" and "¼" are compared as 0.5 and 0.25. "At least 5", "more
+  litres". "½" and "¼" are compared as 0.5 and 0.25, keeping a minus sign. "At least 5", "more
   than 5", "at most 5" and "less than 5" are all different. A currency or percentage stays with its number
   ("$250" is not "€250"). A sentence that says not to ("never", "don't", "avoid")
   never matches one that says to, nor one whose "not" is about something
@@ -127,7 +136,8 @@ time, so one answer per engine is not enough to tell the two apart.
   content words but at most a third of them (any word of a fact of one or
   two words is needed). The fact's text is the sentence in its group that
   the most answers back, then the one most like the others, then the
-  shorter, and only the answers that back it are credited. Requiring every
+  shorter, and only the answers that back it are credited. A fact that
+  gives an amount is backed only by answers that give the same amount. Requiring every
   word would leave real answers with no facts at all: answers that agree
   rarely use quite the same words. Answers are read in a fixed
   order, so the same answers always give the same facts.

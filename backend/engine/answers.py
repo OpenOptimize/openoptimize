@@ -281,10 +281,21 @@ def _one(job: _Job) -> _Outcome:
         return found if found is not None else _buy(job)
 
 
+PENDING = "Asked, but the answer was not saved; it may have been charged. It is asked again after a day."
+
+
 def _buy(job: _Job) -> _Outcome:
     # Raises when the build should stop (the brief was deleted, or the build
     # failed), so nothing more is paid for. Not caught: it ends the asking.
     job.before_paying()
+    # Noted before paying, so that if nothing can be saved afterwards (a full
+    # disk, a crash) the next build still knows it was asked.
+    try:
+        cache.put(FAILED, job.key, {"error": PENDING, "cost": 0}, max_age=FAILURE_KEPT_FOR)
+    except OSError as e:
+        return _Outcome(
+            job.id, error=f"Could not write to the answer cache, so it was not asked: {type(e).__name__}"
+        )
     try:
         task = _post(job.url, job.body, job.what)
     except AnswerError as e:
@@ -292,19 +303,29 @@ def _buy(job: _Job) -> _Outcome:
         # asked again for a day: asking again would fail or pay again.
         if e.lasting or e.cost > 0 or e.maybe_charged:
             _remember_failure(job, str(e), e.cost)
+        else:
+            _forget_pending(job)
         return _Outcome(job.id, error=str(e), cost=e.cost)
     except Exception as e:  # noqa: BLE001 - an odd reply must not cost the person their brief
+        # Kept as pending: it may have run.
         return _Outcome(job.id, error=f"Unexpected error: {type(e).__name__}")
     cost = _money(task.get("cost"))
     try:
         cache.put(job.kind, job.key, task)
     except OSError as e:
         error = f"Could not cache the answer: {type(e).__name__}"
-        # Paid for but not saved: a note that it was, if that can be saved,
-        # keeps the next build from buying it again within the day.
+        # Paid for but not saved: the note keeps the next build from buying
+        # it again within the day.
         _remember_failure(job, error, cost)
         return _Outcome(job.id, task, error=error, cost=cost)
+    _forget_pending(job)
     return _Outcome(job.id, task, cost=cost)
+
+
+def _forget_pending(job: _Job) -> None:
+    # Left in place when the disk refuses: the answer is then asked a day later.
+    with contextlib.suppress(OSError):
+        cache.remove(FAILED, job.key)
 
 
 def _remember_failure(job: _Job, error: str, cost: float) -> None:
@@ -809,11 +830,12 @@ def _quantity_marks(found: list[str]) -> set[str]:
 
 # "½" and "¼" are amounts too: as decimals they are compared like any other.
 _FRACTIONS = {"½": ".5", "¼": ".25", "¾": ".75", "⅓": ".33", "⅔": ".67", "⅛": ".125"}
-_FRACTION = re.compile(r"(\d*)\s?([½¼¾⅓⅔⅛])")
+_FRACTION = re.compile(r"(-?)(\d*)\s?([½¼¾⅓⅔⅛])")
 
 
 def _decimal(match: re.Match[str]) -> str:
-    return f" {match.group(1) or '0'}{_FRACTIONS[match.group(2)]}"
+    # The sign stays: "-½" is "-0.5".
+    return f" {match.group(1)}{match.group(2) or '0'}{_FRACTIONS[match.group(3)]}"
 
 
 def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
@@ -923,6 +945,8 @@ def _backs(member: frozenset[str], claim: frozenset[str]) -> bool:
     tiles" does not back "clean and dry the tiles before sealing". Up to a
     third of a claim's words may be missing, so answers worded differently
     still back each other; a claim of one or two words needs them all."""
+    if _quantities(claim) - _quantities(member):
+        return False  # a fact's amount is backed only by answers that give it
     missing = (claim - _marks(claim)) - (member - _marks(member))
     plain = claim - _marks(claim)
     return len(missing) <= max(1, len(plain) // 3) if len(plain) >= 3 else not missing

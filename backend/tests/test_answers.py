@@ -477,8 +477,9 @@ def test_a_corrupt_cache_entry_is_listed_and_not_bought_again(keys, monkeypatch)
     assert [f["error"] for f in result.failed] == [answers.UNREADABLE_CACHE]
 
 
-def test_a_refusal_that_cannot_be_cached_does_not_fail_the_brief(keys, monkeypatch):
-    monkeypatch.setattr(httpx, "post", FakeDataForSEO(failing={"claude"}, code=40501))
+def test_nothing_is_bought_when_the_cache_cannot_note_it_and_the_brief_still_builds(keys, monkeypatch):
+    fake = FakeDataForSEO(failing={"claude"}, code=40501)
+    monkeypatch.setattr(httpx, "post", fake)
     real_put = cache.put
 
     def put(kind, *args, **kwargs):
@@ -488,7 +489,8 @@ def test_a_refusal_that_cannot_be_cached_does_not_fail_the_brief(keys, monkeypat
 
     monkeypatch.setattr(cache, "put", put)
     result = answers.ask(KEYWORD, "AU")
-    assert {f["id"].split("-")[0] for f in result.failed} == {"claude"}
+    assert fake.calls == []
+    assert len(result.failed) == 4 * answers.SAMPLES + 1 and result.samples == []
 
 
 def test_an_answer_is_kept_when_the_spend_tally_cannot_be_written(keys, monkeypatch):
@@ -1623,3 +1625,131 @@ def test_an_overview_inside_the_knowledge_panel_is_used_when_there_is_no_other()
 def test_an_empty_web_search_setting_takes_the_default(monkeypatch, value, searching):
     monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", value)
     assert answers.web_search() is searching
+
+
+def test_a_build_reports_the_failed_search_not_one_it_stopped(keys, monkeypatch):
+    told = threading.Event()
+
+    def search(keyword, country, language, device, depth=10, before_paying=lambda: None, **_):
+        if keyword == "rye starter":
+            time.sleep(0.05)
+            raise serp.SerpError("DataForSEO refused the search (status 40501)")
+        told.wait(2)
+        before_paying()  # the other search stopped this one: it finishes first
+        return serp.Serp(keyword, country, language, device, [], [], [], True)
+
+    real = build_mod._search_all
+
+    def watched(*args, **kwargs):
+        failure = kwargs["on_failure"] if "on_failure" in kwargs else args[5]
+
+        def on_failure():
+            if not told.is_set():
+                told.set()
+                time.sleep(0.3)  # the failed search finishes after the one it stopped
+            failure()
+
+        return real(*args[:5], on_failure=on_failure)
+
+    monkeypatch.setattr(build_mod, "_search_all", watched)
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO())
+    with pytest.raises(build_mod.BuildError) as e:
+        build_mod.build(KEYWORD, also=["rye starter"])
+    assert "40501" in str(e.value) and "rye starter" in str(e.value)
+
+
+def test_a_search_with_partial_results_is_used_and_kept(keys, monkeypatch):
+    sent = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        task = _fixture("organic_with_ai_overview.json")
+        task["status_code"] = serp.PARTIAL
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [task]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    assert serp.search(KEYWORD, "AU", depth=20).results
+    assert serp.search(KEYWORD, "AU", depth=20).results
+    assert len(sent) == 1
+
+
+def test_a_search_is_not_bought_when_the_cache_cannot_note_it(keys, monkeypatch):
+    sent = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [_fixture("organic_with_ai_overview.json")]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    def put(*_args, **_kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(cache, "put", put)
+    with pytest.raises(serp.SerpError):
+        serp.search(KEYWORD, "AU", depth=20)
+    assert sent == []
+
+
+def test_an_answer_whose_save_fails_entirely_is_not_bought_again(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    real_put = cache.put
+
+    def put(kind, key, value, **kwargs):
+        # The note made before paying is written; everything after it fails.
+        if kind == answers.FAILED and value.get("error") == getattr(answers, "PENDING", None):
+            return real_put(kind, key, value, **kwargs)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(cache, "put", put)
+    answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    answers.ask(KEYWORD, "AU")
+    assert asked == 4 * answers.SAMPLES + 1 and len(fake.calls) == asked
+
+
+def test_an_answer_without_the_amount_is_not_credited_with_it():
+    samples = [
+        _sample("x-1", "Clean the outdoor pool filter every 2 weeks in summer."),
+        _sample("y-1", "Clean the outdoor pool filter every 2 weeks in summer."),
+        _sample("z-1", "Clean the outdoor pool filter regularly in summer."),
+    ]
+    found = answers.facts(samples, "home care")
+    assert found
+    assert all("z-1" not in f["samples"] for f in found if "2 weeks" in f["text"])
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("The calibration offset should be −½ degrees.", "The calibration offset should be ½ degrees."),
+        ("The calibration offset should be -½ degrees.", "The calibration offset should be 0.5 degrees."),
+    ],
+)
+def test_a_negative_fraction_keeps_its_sign(a, b):
+    assert answers.facts([_sample("x-1", a), _sample("y-1", b)], "home care") == []
+
+
+def test_a_negative_fraction_matches_the_same_decimal():
+    samples = [
+        _sample("x-1", "The calibration offset should be −½ degrees."),
+        _sample("y-1", "The calibration offset should be -0.5 degrees."),
+    ]
+    assert len(answers.facts(samples, "home care")) == 1
+
+
+def test_a_keyword_with_a_plus_is_searched_again_rather_than_read_from_before_the_escaping(keys, monkeypatch):
+    sent = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(json[0]["keyword"])
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [_fixture("organic_with_ai_overview.json")]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    cache.put("serp", "c++ jobs|AU|en|desktop|20", _fixture("organic_with_ai_overview.json"))
+    serp.search("c++ jobs", "AU", depth=20)
+    assert sent == ["c%2B%2B jobs"]

@@ -309,6 +309,9 @@ def _search_all(
             raise _Failed
         still_wanted()
 
+    first_failure: list[tuple[int, BaseException]] = []
+    noting = threading.Lock()
+
     def search_one(i: int) -> serp.Serp:
         try:
             return serp.search(
@@ -321,9 +324,14 @@ def _search_all(
                 ai_overview=i == 0,
                 before_paying=search_wanted,
             )
-        except BaseException:
-            # Said by the search itself, before the build hears of it, so
-            # nothing more is paid for in the meantime.
+        except BaseException as e:
+            # Noted, then said by the search itself, before the build hears
+            # of it, so nothing more is paid for in the meantime, and the
+            # build reports this failure, not a search it stopped.
+            if not isinstance(e, _Failed):
+                with noting:
+                    if not first_failure:
+                        first_failure.append((i, e))
             stop()
             raise
 
@@ -359,7 +367,8 @@ def _search_all(
             if failures:
                 stop()
                 failures.sort(key=lambda f: isinstance(f[1], _Failed))
-                i, e = failures[0]
+                with noting:
+                    i, e = first_failure[0] if first_failure else failures[0]
                 if isinstance(e, serp.SerpError):
                     k = keywords[i]
                     raise BuildError(str(e) if i == 0 else f'{e} (searching for "{k}")') from e
