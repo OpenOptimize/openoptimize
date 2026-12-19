@@ -82,7 +82,6 @@ def _ids(params) -> set[str]:
 class _Txn:
     step: int = 0
     rank: int = -1
-    holds_workspace: bool = False
     seen: list[str] = field(default_factory=list)
     # The ids each table was locked or written with so far in this transaction.
     held: dict[str, set[str]] = field(default_factory=dict)
@@ -93,9 +92,9 @@ class _Txn:
     accounts: set[str] = field(default_factory=set)
     # Workspaces this transaction holds shared (FOR KEY SHARE or FOR SHARE).
     shared: set[str] = field(default_factory=set)
-    # Whether it locked a workspace itself, or made one: a workspace it made is no one else's.
-    held_explicitly: bool = False
-    made_workspace: bool = False
+    # The workspaces it locked itself, and those it made: a workspace it made is no one else's.
+    held_workspaces: set[str] = field(default_factory=set)
+    made_workspaces: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -169,9 +168,15 @@ class LockOrder:
         table, implicit = self._table(sql)
         # Postgres locks the workspace an insert points at only when the transaction commits,
         # after every other row it holds, so it has to be held first (decision 0040, rule 1).
-        unheld = implicit and not (txn.held_explicitly or txn.made_workspace)
+        ours = txn.held_workspaces | txn.made_workspaces
+        if implicit and table is not None and table[1:] in self.keyed:
+            # Its own workspace: a hold on another one does not cover it.
+            unheld = not (_ids(params) & ours)
+        else:
+            # A membership points at an organisation, which its workspace's hold stands in for.
+            unheld = implicit and not ours
         if table == "+" + self.workspace:
-            txn.made_workspace = True
+            txn.made_workspaces.update(_ids(params))
         if table is not None and table.startswith("+"):
             # The new row is this transaction's from the start: writing it again later
             # waits on no one, whatever step the transaction has reached.
@@ -200,11 +205,7 @@ class LockOrder:
             or (table in txn.by_scope and bool(scoped) and scoped <= txn.by_scope[table])
         )
         rank = self.rank.get(table, -1)
-        problem = (
-            unheld
-            or (implicit and not txn.holds_workspace and txn.step > 1)
-            or (not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank)))
-        )
+        problem = unheld or (not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank)))
         if (
             step == 3
             and _LOCKS.search(sql)
@@ -230,9 +231,7 @@ class LockOrder:
         if problem:
             self.problems.append([*txn.seen])
         if step == 1:
-            txn.held_explicitly = True
-        if step == 1 or implicit:
-            txn.holds_workspace = True
+            txn.held_workspaces.update(ids)
         if table is not None:
             txn.held.setdefault(table, set()).update(ids)
             if not ids:

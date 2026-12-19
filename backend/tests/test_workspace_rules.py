@@ -119,6 +119,12 @@ def test_the_lock_order_check_catches_a_row_inserted_without_its_workspace_held(
         hold_workspace(a.id)
         _invite(a, "held@example.com", sam)
     assert checker.problems == []
+    checker = LockOrder()
+    with watching(checker), transaction.atomic():
+        # A hold on another workspace does not cover this one.
+        hold_workspace(two_workspaces["b"].id)
+        _invite(a, "elsewhere@example.com", sam)
+    assert len(checker.problems) == 1
 
 
 @pytest.mark.no_lock_order_check

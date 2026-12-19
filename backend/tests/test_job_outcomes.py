@@ -227,7 +227,7 @@ def test_a_delivery_failed_when_claimed_fails_with_its_job(owner, monkeypatch, w
             attempts=webhooks.MAX_ATTEMPTS, claimed_by=f"{job.id}:0"
         )
     elif why == "secret unreadable":
-        # Sealed with a link key this server no longer has.
+        # Unreadable, as a secret sealed with a lost link key is: the same branch reads both.
         Webhook.objects.filter(id=delivery.webhook_id).update(secret_sealed="not a sealed secret")
     else:
         Webhook.objects.filter(id=delivery.webhook_id).update(revoked=job.locked)
