@@ -25,6 +25,13 @@ under 0.4.0.
   before builder 0.9.0 show your figures with no range until they are rebuilt
   from Pages. See decision 0045.
 
+### Security
+
+- A workspace export now also takes the mail password, the database
+  password, the Cloudflare Tunnel token and the shared cache's keys out of
+  text people pasted into a draft or note, as it does the install's other
+  keys. See decision 0040.
+
 ## 1.2.0
 
 Builder 0.8.0, scorer 0.5.0. Every draft gets the same content score as

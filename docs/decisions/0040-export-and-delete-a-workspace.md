@@ -90,8 +90,14 @@ someone remembering each table.
   anything that starts like an access token (`oo_`) or webhook secret
   (`whsec_`) wherever it starts, even straight after other text, and the
   workspace's share link tokens wherever they appear, in any case. Each is
-  replaced with `redacted`, and so are the install's own keys: the Django
-  secret key, the link key (decision 0042) and the search provider keys. Two kinds of
+  replaced with `redacted`, and so are the install's own secrets: the Django
+  secret key, the link key (decision 0042), the search provider keys, the mail
+  password, the database password (as the settings hold it and as `DATABASE_URL`
+  writes it), the Cloudflare Tunnel token, and the shared cache's keys
+  (decision 0047, including the `AWS_*` ones it falls back to). Left out on
+  purpose, because they are not secrets: the search provider login, the mail
+  user, the bucket, region and endpoint, and the database password the compose file
+  ships (`openoptimize`), which is public and is the product's name. Two kinds of
   string are told apart:
   - **Text people wrote**: every string value in a document or a free-text
     column. Every credential and every install key, however short, is
