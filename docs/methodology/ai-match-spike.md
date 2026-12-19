@@ -8,7 +8,7 @@ before the matcher package is built. The script and fixtures are in
 **Verdict: not good enough to build #206 on as it stands.** On hand-written
 drafts the matcher was right 88.0% of the time. Re-run on real published pages,
 with facts sampled from real AI answers, it was right 50.4% of the time on the
-pages and 73.7% on drafts with planted contradictions (58.2% overall, 354
+pages and 74.6% on drafts with planted contradictions (58.5% overall, 354
 cases). On published pages it found under half the facts a person found
 (covered recall 44%), and every one of its 53 contradiction flags there was
 wrong. A similarity floor helps a little but cannot fix this. If #206 goes ahead
@@ -218,7 +218,8 @@ in the same command, so the two are side by side.
 - **Pages:** for each keyword, the first two organic results (by rank, from the
   builder's cached search) that are not video or social sites and that read as
   200 to 3,500 words. Read through the builder's own fetch and extractor: a
-  plain fetch first, Firecrawl only when that fails (6 of the 20 pages). One
+  plain fetch first, Firecrawl only when that fails (6 of the 20 pages when
+  they were read). One
   top result refused both and one read too thin, so both were passed over. The
   pages run from 366 to 2,044 words. Only the address, fetch date, a SHA-256
   hash of the extracted text and its sentence count are committed. The script
@@ -227,14 +228,14 @@ in the same command, so the two are side by side.
 - **Planted drafts:** one per keyword, 83 to 144 words, written for this test.
   Each covers some facts, contradicts three to seven of them (a changed figure, the
   opposite advice), and leaves the rest out. They are committed.
-- **Labels:** every fact against every draft, 354 cases: 163 covered, 55
+- **Labels:** every fact against every draft, 354 cases: 162 covered, 56
   contradicted, 136 missing. Three fresh agents (Claude, one per group of
   keywords) labelled them from the page text, the planted drafts and the facts
   only, with the sentence numbers that cover or contradict each fact. They
   never saw the matcher's output, and the labels were frozen before the
   matcher was first run on the set. The author of this spike then read every
   covered and contradicted label against its sentences and spot-checked the
-  missing ones, and changed 4 of the 354; each change is in the keyword's
+  missing ones, and changed 3 of the 354; each change is in the keyword's
   `notes`, with other arguable cases. Only 6 of the 236 page cases are
   contradictions, so the page figures for that label rest on very few cases.
 
@@ -249,39 +250,39 @@ more contradictions), before the real set was run, then tested on it.
 | set | cases | no floor | floor 0.65 |
 |---|---|---|---|
 | Hand-written (above) | 200 | 176, 88.0% | 179, 89.5% |
-| Real, all drafts | 354 | 206, 58.2% | 214, 60.5% |
+| Real, all drafts | 354 | 207, 58.5% | 215, 60.7% |
 | Real, published pages | 236 | 119, 50.4% | 132, 55.9% |
-| Real, planted drafts | 118 | 87, 73.7% | 82, 69.5% |
+| Real, planted drafts | 118 | 88, 74.6% | 83, 70.3% |
 
 By label, real set, all drafts:
 
 | label | recall, no floor | precision, no floor | recall, floor 0.65 | precision, floor 0.65 |
 |---|---|---|---|---|
-| covered (163) | 53% (87) | 85% (87/102) | 53% | 85% |
-| contradicted (55) | 67% (37) | 39% (37/96) | 58% (32) | 42% (32/77) |
+| covered (162) | 54% (87) | 85% (87/102) | 54% | 85% |
+| contradicted (56) | 68% (38) | 40% (38/96) | 59% (33) | 43% (33/77) |
 | missing (136) | 60% (82) | 53% (82/156) | 70% (95) | 54% (95/175) |
 
 Published pages only: covered recall 44% (50/113), precision 82% (50/61).
 Contradicted: 0 of the 6 found, and 53 false flags with no floor (39 with
 0.65), spread over nine of the ten keywords. Planted drafts only: covered 74% recall
-and 90% precision, contradicted 76% recall and 86% precision with no floor (65%
-and 84% with the floor).
+and 90% precision, contradicted 76% recall and 88% precision with no floor (66%
+and 87% with the floor).
 
 | real set, rows label, no floor | covered | contradicted | missing |
 |---|---|---|---|
-| covered | 87 | 13 | 63 |
-| contradicted | 7 | 37 | 11 |
+| covered | 87 | 12 | 63 |
+| contradicted | 7 | 38 | 11 |
 | missing | 8 | 46 | 82 |
 
 Floor sweep (accuracy; contradicted recall / precision):
 
 | floor | hand-written | hand-written contradicted | real | real contradicted |
 |---|---|---|---|---|
-| none | 88.0% | 84% / 69% | 58.2% | 67% / 39% |
-| 0.6 | 88.0% | 84% / 69% | 59.3% | 64% / 40% |
-| 0.65 | 89.5% | 84% / 75% | 60.5% | 58% / 42% |
-| 0.7 | 89.5% | 84% / 75% | 61.0% | 49% / 44% |
-| 0.75 | 87.5% | 69% / 76% | 62.1% | 27% / 47% |
+| none | 88.0% | 84% / 69% | 58.5% | 68% / 40% |
+| 0.6 | 88.0% | 84% / 69% | 59.6% | 64% / 41% |
+| 0.65 | 89.5% | 84% / 75% | 60.7% | 59% / 43% |
+| 0.7 | 89.5% | 84% / 75% | 61.3% | 50% / 46% |
+| 0.75 | 87.5% | 69% / 76% | 62.4% | 29% / 50% |
 | 0.8 | 85.0% | 47% / 88% | 61.6% | 11% / 46% |
 | 0.85 | 80.5% | 13% / 100% | 61.3% | 4% / 100% |
 
@@ -289,26 +290,29 @@ Entailment threshold for covered, with the 0.65 floor (accuracy; covered
 recall / precision). Lowering it finds a few more covered facts on real pages
 at some cost in precision, and does not change the picture:
 
-| threshold | hand-written | hand-written covered | real | real covered |
-|---|---|---|---|---|
-| 0.1 | 88.5% | 91% / 96% | 61.0% | 57% / 82% |
-| 0.3 | 88.5% | 91% / 96% | 59.9% | 54% / 83% |
-| 0.5 | 89.5% | 91% / 98% | 60.5% | 53% / 85% |
-| 0.7 | 89.5% | 91% / 98% | 60.5% | 53% / 86% |
+| threshold | hand-written | hand-written covered | real | real covered | published pages | pages covered |
+|---|---|---|---|---|---|---|
+| 0.1 | 88.5% | 91% / 96% | 61.3% | 57% / 82% | 57.2% | 50% / 79% |
+| 0.3 | 88.5% | 91% / 96% | 60.2% | 54% / 83% | 55.1% | 45% / 78% |
+| 0.5 | 89.5% | 91% / 98% | 60.7% | 54% / 85% | 55.9% | 44% / 82% |
+| 0.7 | 89.5% | 91% / 98% | 60.7% | 53% / 86% | 55.9% | 43% / 83% |
 
 ### Why
 
-- **Missed facts are mostly the entailment model, not retrieval.** Of the 63
-  covered facts on published pages that the matcher did not call covered, 52
-  had a covering sentence among the three passages it was shown, and the
-  entailment score was still low, often near 0, for a plain restatement with a
-  different frame or a little more or less detail (a page recommending 7 to
-  9 hours a night against "Most adults need 7–9 hours of sleep per night.").
-  In 11 the covering sentence was not
-  among the three closest passages. The hand-written drafts were written to
-  match their facts closely, which hid this.
+- **Missed facts are both retrieval and the entailment model.** Of the 63
+  covered facts on published pages that the matcher did not call covered, 22
+  had every sentence the labeller cited among the three passages it was shown,
+  and the entailment score was still low, often near 0, for a plain
+  restatement with a different frame or a little more or less detail (a page
+  saying adults need seven or more hours a night against "Adults aged 18–60
+  should get at least 7 hours.", entailment 0.006). In the other 41 at least
+  one cited sentence was not among the three closest passages; often the
+  labeller cited several sentences that each say part of the fact, and the
+  matcher saw only some of them. On the planted drafts it is mostly the
+  entailment model (10 against 2). The hand-written drafts were written to
+  match their facts closely, which hid both.
 - **A floor cannot separate the contradictions.** On the real set, the best
-  contradicting passage of a true contradiction had a similarity of 0.58 to
+  contradicting passage of a true contradiction had a similarity of 0.56 to
   0.86, and that of a false flag on a published page 0.53 to 0.83: the same
   range. A floor high enough to drop most false flags drops most true ones too.
   On the hand-written set the false flags were further away, which is why the
@@ -328,8 +332,8 @@ at some cost in precision, and does not change the picture:
   as covered only when entailment is 0.5 or more, show everything else as "not
   found", and do not show "contradicted".
 - If contradictions are shown at all, use the 0.65 floor: it was the best on
-  the hand-written set and lifts real accuracy from 58.2% to 60.5%, but it still
-  leaves 45 wrong flags in 77 on the real set.
+  the hand-written set and lifts real accuracy from 58.5% to 60.7%, but it still
+  leaves 44 wrong flags in 77 on the real set.
 - Leave the entailment threshold at 0.5 (lower thresholds barely help, above).
 - Worth testing before the AI score (#208) rests on this, in rough order:
   cleaning the facts (drop titles, strip "Label:" prefixes, keep the subject a
@@ -344,8 +348,9 @@ at some cost in precision, and does not change the picture:
 Sampling the AI answers cost US$2.04 through DataForSEO (US$0.18 to US$0.25 a
 keyword), plus US$0.04 for the ten searches and US$0.007 for six Firecrawl
 page reads: US$2.09 in all. Everything is cached under `.cache/`, so a re-run
-costs nothing. On a fresh clone the only spend is up to six Firecrawl reads for
-pages a plain fetch cannot read. Timing and memory were not measured again.
+costs nothing. On a fresh clone the only spend is Firecrawl reads for pages a
+plain fetch cannot read: about six, more if a site has started blocking plain
+fetches. Timing and memory were not measured again.
 
 ## What this does and does not show
 
@@ -415,4 +420,9 @@ npm run real    # the hand-written and real sets side by side, with the floor
 `npm run real` reads the pages through the backend's Python environment, so
 it needs `uv` and the backend installed (`npm run setup`). With
 `FIRECRAWL_API_KEY` set, a page that a plain fetch cannot read is read through
-Firecrawl; without it, that page is listed as unread and left out.
+Firecrawl; without it, that page is listed as unread and left out, and the
+failed read is not cached, so a later run with the key still tries it. The
+pinned text goes under `OPENOPTIMIZE_CACHE_DIR` or the repository's `.cache/`;
+the script refuses a cache folder inside the repository anywhere else. Pages
+are named by sentence number, never quoted, in the mistakes it prints and in
+`JSON_OUT`.

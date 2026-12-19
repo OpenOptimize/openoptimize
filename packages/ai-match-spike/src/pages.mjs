@@ -9,14 +9,32 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
-const cacheDir = process.env.OPENOPTIMIZE_CACHE_DIR ?? path.join(root, ".cache");
+const cacheDir = path.resolve(process.env.OPENOPTIMIZE_CACHE_DIR ?? path.join(root, ".cache"));
 const pinDir = path.join(cacheDir, "ai-match-spike", "pages");
+
+/** Pinned page text must never land where git could pick it up. */
+export function safeCacheDir(dir, repo = root) {
+  const inside = (child, parent) => {
+    const rel = path.relative(parent, child);
+    return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+  };
+  return !inside(dir, repo) || inside(dir, path.join(repo, ".cache"));
+}
+
+/** Why a pinned page cannot be scored against its labels, or null when it can. */
+export function pageProblem(page, pin) {
+  if (!pin?.text) return `could not be read (${pin?.error ?? "no text"})`;
+  const now = sha256(pin.text);
+  if (now !== page.sha256) return `text has changed since ${page.fetched} (sha256 ${now.slice(0, 12)}, labelled ${page.sha256.slice(0, 12)})`;
+  return null;
+}
 
 export const sha256 = (text) => crypto.createHash("sha256").update(text, "utf8").digest("hex");
 const pinPath = (url) => path.join(pinDir, `${sha256(url).slice(0, 32)}.json`);
 
 /** Each address's pinned text, reading the ones not pinned yet. Returns url -> pin or error. */
 export function pageTexts(urls) {
+  if (!safeCacheDir(cacheDir)) throw new Error(`OPENOPTIMIZE_CACHE_DIR (${cacheDir}) is inside the repository but not under .cache/`);
   const out = {};
   const missing = [];
   for (const url of urls) {

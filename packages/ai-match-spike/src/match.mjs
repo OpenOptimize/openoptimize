@@ -60,6 +60,12 @@ export function passagesOf(text) {
   return passages;
 }
 
+// passagesOf lists the n sentences first, then the n - 1 adjacent pairs.
+export function sentencesOf(pi, count) {
+  const n = (count + 1) / 2;
+  return pi < n ? [pi] : [pi - n, pi - n + 1];
+}
+
 async function embedAll(embed, texts, batchSize = 32) {
   const out = [];
   for (let i = 0; i < texts.length; i += batchSize) {
@@ -109,7 +115,7 @@ export async function matchDraft({ embed, nli }, draft, facts) {
       .map((pv, pi) => ({ pi, sim: dot(fv, pv) }))
       .sort((a, b) => b.sim - a.sim)
       .slice(0, TOP_K);
-    for (const { pi, sim } of ranked) pairs.push({ fi, passage: passages[pi], sim });
+    for (const { pi, sim } of ranked) pairs.push({ fi, passage: passages[pi], at: sentencesOf(pi, passages.length), sim });
   });
 
   const scored = [];
@@ -135,7 +141,7 @@ export async function matchDraft({ embed, nli }, draft, facts) {
     const top = mine.reduce((a, b) => (b[key] > a[key] ? b : a));
     return {
       fact, label, ...best, passage: top.passage,
-      pairs: mine.map(({ passage, sim, entailment, contradiction }) => ({ passage, sim, entailment, contradiction })),
+      pairs: mine.map(({ passage, at, sim, entailment, contradiction }) => ({ passage, at, sim, entailment, contradiction })),
     };
   });
   return { results, ms: { embed: t1 - t0, nli: t2 - t1, total: t2 - t0 }, passages: passages.length, pairs: pairs.length };

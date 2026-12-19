@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { decide, decideWithFloor, passagesOf, splitSentences } from "./match.mjs";
+import { decide, decideWithFloor, passagesOf, sentencesOf, splitSentences } from "./match.mjs";
+import { pageProblem, safeCacheDir, sha256 } from "./pages.mjs";
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const fixtures = fs
@@ -101,4 +102,30 @@ test("real set: every fact is labelled against every draft, at sentences that ex
     }
     assert.ok(Object.values(fx.planted.labels).some((l) => l.label === "contradicted"), fx.file);
   }
+});
+
+test("a passage maps back to the sentences it was made from", () => {
+  const passages = passagesOf("A. B. C.");
+  assert.deepEqual(
+    passages.map((_, i) => sentencesOf(i, passages.length)),
+    [[0], [1], [2], [0, 1], [1, 2]],
+  );
+});
+
+test("a page whose text has changed or could not be read is left out", () => {
+  const page = { fetched: "2026-12-20", sha256: sha256("Same text.") };
+  assert.equal(pageProblem(page, { text: "Same text." }), null);
+  assert.match(pageProblem(page, { text: "Edited text." }), /text has changed since 2026-12-20/);
+  assert.match(pageProblem(page, { text: null, error: "HTTP 403" }), /could not be read \(HTTP 403\)/);
+  assert.match(pageProblem(page, undefined), /could not be read/);
+});
+
+test("pinned page text is only kept outside the repository or under its .cache", () => {
+  const repo = "/work/openoptimize";
+  assert.equal(safeCacheDir("/work/openoptimize/.cache", repo), true);
+  assert.equal(safeCacheDir("/work/openoptimize/.cache/x", repo), true);
+  assert.equal(safeCacheDir("/elsewhere/cache", repo), true);
+  assert.equal(safeCacheDir("/work/openoptimize", repo), false);
+  assert.equal(safeCacheDir("/work/openoptimize/packages/cache", repo), false);
+  assert.equal(safeCacheDir("/work/openoptimize/..cache", repo), false);
 });

@@ -393,19 +393,17 @@
         "why": "Supports cold and thick coats but denies humidity's effect."
       },
       "fact-12": {
-        "label": "covered",
+        "label": "contradicted",
         "at": [
-          0,
-          1,
-          4
+          3
         ],
-        "why": "Drying depends on paint type and temperature; only the humidity aside is denied, which fact-11 and fact-4 already count."
+        "why": "Denies humidity matters, a named environmental factor."
       }
     }
   },
   "notes": [
     "Labeller said contradicted for planted fact-7; changed to missing: the draft calls water-based paint quick in absolute terms but slower than oil, so it neither states nor denies the fact.",
-    "Labeller said contradicted for planted fact-12; changed to covered: the fact's claim (drying depends on paint type and environment) is stated; the draft only denies the humidity example.",
+    "Planted fact-12 is labelled contradicted because the draft denies that humidity matters; arguable, since the draft agrees drying depends on paint type, kept.",
     "Pages 1 and 2 contradict fact-2 (full cure in several days to a week) with a figure of about 30 days. Kept: a different figure for the same quantity."
   ]
 }

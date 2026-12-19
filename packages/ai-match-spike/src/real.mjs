@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decideWithFloor, loadModels, matchDraft, splitSentences } from "./match.mjs";
-import { pageTexts, sha256 } from "./pages.mjs";
+import { pageProblem, pageTexts } from "./pages.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LABELS = ["covered", "contradicted", "missing"];
@@ -37,12 +37,9 @@ const changed = [];
 for (const fx of real) {
   for (const page of fx.pages) {
     const pin = pins[page.url];
-    if (!pin?.text) {
-      changed.push(`${page.url}: could not be read (${pin?.error ?? "no text"})`);
-      continue;
-    }
-    if (pin.sha256 !== page.sha256 || sha256(pin.text) !== page.sha256) {
-      changed.push(`${page.url}: text has changed since ${page.fetched} (sha256 ${pin.sha256.slice(0, 12)}, labelled ${page.sha256.slice(0, 12)})`);
+    const problem = pageProblem(page, pin);
+    if (problem) {
+      changed.push(`${page.url}: ${problem}`);
       continue;
     }
     const n = splitSentences(pin.text).length;
@@ -57,12 +54,13 @@ const models = await loadModels();
 const cases = [];
 for (const d of drafts) {
   const { results } = await matchDraft(models, d.text, d.facts.map((f) => f.text));
-  const sentences = splitSentences(d.text);
   results.forEach((r, i) => {
     const { label, at } = d.labels[d.facts[i].id];
     // The real set says which sentences cover a fact, so a miss can be put down to retrieval
-    // (none of them among the passages the model was shown) or to the entailment score.
-    const shown = at.length ? r.pairs.some((p) => at.some((j) => p.passage.includes(sentences[j]))) : null;
+    // (some labelled sentence was not among the passages the model was shown) or to the
+    // entailment score (all of them were).
+    const seen = new Set(r.pairs.flatMap((p) => p.at));
+    const shown = at.length ? at.every((j) => seen.has(j)) : null;
     cases.push({ set: d.set, keyword: d.keyword, kind: d.kind, fact: r.fact, truth: label, pairs: r.pairs, shown });
   });
 }
@@ -112,15 +110,16 @@ for (const f of [-Infinity, ...SWEEP]) {
 }
 
 console.log(`\n## Entailment threshold for covered, floor ${FLOOR} (accuracy; covered recall / precision)`);
-console.log(`| threshold | hand-written | hand-written covered | real | real covered |\n|---|---|---|---|---|`);
+console.log(`| threshold | hand-written | hand-written covered | real | real covered | published pages | pages covered |\n|---|---|---|---|---|---|---|`);
 for (const t of [0.1, 0.3, 0.5, 0.7]) {
   const a = score(hw, FLOOR, t);
   const b = score(rp, FLOOR, t);
-  console.log(`| ${t} | ${a.acc} | ${a.recall("covered")} / ${a.precision("covered")} | ${b.acc} | ${b.recall("covered")} / ${b.precision("covered")} |`);
+  const c = score(rp.filter((x) => x.kind === "page"), FLOOR, t);
+  console.log(`| ${t} | ${a.acc} | ${a.recall("covered")} / ${a.precision("covered")} | ${b.acc} | ${b.recall("covered")} / ${b.precision("covered")} | ${c.acc} | ${c.recall("covered")} / ${c.precision("covered")} |`);
 }
 
 console.log(`\n## Real set: why covered facts were missed (no floor)`);
-console.log(`| draft | covered facts | called covered | not called: a covering sentence was among the passages | not called: none was |\n|---|---|---|---|---|`);
+console.log(`| draft | covered facts | called covered | not called: every labelled sentence was among the passages | not called: some were not |\n|---|---|---|---|---|`);
 for (const kind of ["page", "planted"]) {
   const cov = rp.filter((c) => c.kind === kind && c.truth === "covered");
   const hit = cov.filter((c) => decideWithFloor(c.pairs) === "covered").length;
@@ -133,20 +132,33 @@ const pagesListed = real.reduce((s, fx) => s + fx.pages.length, 0);
 console.log(`\nReal pages run: ${pagesRun} of ${pagesListed}.`);
 if (changed.length) console.log(`Pages left out because their text is not what was labelled:\n${changed.map((c) => `- ${c}`).join("\n")}`);
 
+// A published page's own words are never printed, only the sentence numbers the labels use,
+// so this output can be pasted into an issue.
 console.log(`\n## Real-set mistakes at floor ${FLOOR}`);
+const best = (pairs, key) => pairs.reduce((a, b) => (b[key] > a[key] ? b : a));
 for (const c of rp) {
   const got = decideWithFloor(c.pairs, FLOOR);
   if (got === c.truth) continue;
-  const e = c.pairs.reduce((a, b) => (b.entailment > a.entailment ? b : a));
-  const k = c.pairs.reduce((a, b) => (b.contradiction > a.contradiction ? b : a));
-  const shown = got === "covered" ? e : k;
+  const e = best(c.pairs, "entailment");
+  const k = best(c.pairs, "contradiction");
+  const counted = c.pairs.filter((p) => p.contradiction >= 0.5 && p.sim >= FLOOR);
+  const shown = got === "covered" ? e : got === "contradicted" ? best(counted, "contradiction") : e;
+  const where = c.kind === "page" ? `sentences ${shown.at.join("–")}` : `"${shown.passage}"`;
   console.log(
-    `- [${c.keyword} / ${c.kind}] label ${c.truth}, got ${got} (E ${e.entailment.toFixed(2)}, C ${k.contradiction.toFixed(2)} at sim ${k.sim.toFixed(2)}): "${c.fact}" ← "${shown.passage.slice(0, 160)}"`,
+    `- [${c.keyword} / ${c.kind}] label ${c.truth}, got ${got} (E ${e.entailment.toFixed(2)}, C ${k.contradiction.toFixed(2)} at sim ${k.sim.toFixed(2)}): "${c.fact}" ← ${where}`,
   );
 }
 
 if (process.env.JSON_OUT)
   fs.writeFileSync(
     process.env.JSON_OUT,
-    JSON.stringify(cases.map(({ set, keyword, kind, fact, truth, pairs, shown }) => ({ set, keyword, kind, fact, truth, shown, pairs })), null, 2),
+    JSON.stringify(
+      cases.map(({ set, keyword, kind, fact, truth, pairs, shown }) => ({
+        set, keyword, kind, fact, truth, shown,
+        // Sentence numbers only: a page's text stays in the git-ignored cache.
+        pairs: pairs.map(({ at, sim, entailment, contradiction }) => ({ at, sim, entailment, contradiction })),
+      })),
+      null,
+      2,
+    ),
   );
