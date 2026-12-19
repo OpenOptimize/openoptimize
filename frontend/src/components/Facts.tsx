@@ -70,7 +70,10 @@ export function FactsEvidence({ brief, control }: { brief: Brief; control: Facts
   return (
     <div className="ev">
       <div className="ev-title">What AI answers say</div>
-      <div className="ev-sub">{tickedSummary(facts, control.ticked)}. Tick a fact once your draft covers it. This list is for you: it never changes the score.</div>
+      <div className="ev-sub">
+        {tickedSummary(facts, control.ticked)}.{' '}
+        {tick ? 'Tick a fact once your draft covers it. This list is for you: it never changes the score.' : 'You can see the ticks but not change them through this link. The list never changes the score.'}
+      </div>
       {control.error && <div className="mt-3"><Notice tone="over">{control.error}</Notice></div>}
       <ul className="ev-parts" aria-label="Facts from AI answers">
         {facts.map((f) => (
@@ -92,7 +95,6 @@ export function FactsEvidence({ brief, control }: { brief: Brief; control: Facts
         ))}
       </ul>
       <p className="ev-note">
-        {tick ? null : 'You can see the ticks but not change them through this link. '}
         Facts are sentences that at least two answers from ChatGPT, Perplexity, Gemini, Claude and Google’s AI Overview and AI Mode said when the brief was built. Answers vary, so a fact can be worded loosely. Ticks are kept with the draft.
       </p>
     </div>
