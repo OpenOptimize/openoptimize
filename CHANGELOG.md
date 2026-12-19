@@ -25,6 +25,12 @@ under 0.4.0.
   before builder 0.9.0 show your figures with no range until they are rebuilt
   from Pages. See decision 0045.
 
+### API and webhooks
+
+- A delivery attempt cut off by a crash or restart now shows in the delivery's
+  attempt history as interrupted, instead of disappearing once a later attempt
+  succeeds.
+
 ## 1.2.0
 
 Builder 0.8.0, scorer 0.5.0. Every draft gets the same content score as

@@ -75,7 +75,9 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   newer retry is scheduled. The receiver's body
   is discarded, and the lookup and the whole HTTP exchange share a 10-second
   deadline. The delivery log keeps the result of each attempt, including one
-  that finished after the webhook was turned off. Redirects are not
+  that finished after the webhook was turned off, and one whose worker
+  stopped before it recorded an answer: that attempt is listed as
+  interrupted when the next job finds its claim, or when the queue gives up. Redirects are not
   followed. Removing a member or turning off their webhook cancels pending
   deliveries and prevents new ones.
 
