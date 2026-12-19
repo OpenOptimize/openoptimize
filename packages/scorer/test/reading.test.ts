@@ -42,6 +42,8 @@ describe('sentencesOf', () => {
     expect(sentencesOf('The patch is ready. @alice will test it.')).toHaveLength(2)
     expect(sentencesOf('Wait . . . what happened?')).toHaveLength(1)
     expect(sentencesOf('Wait . . . Then go.')).toHaveLength(2)
+    expect(sentencesOf('Wait .\u00A0.\u00A0. what happened?')).toHaveLength(1)
+    expect(sentencesOf('Wait .\u2009.\u2009. what happened?')).toHaveLength(1)
     expect(sentencesOf('Sie fragte: »Kommst du?« Dann wartete sie.')).toEqual(['Sie fragte: »Kommst du?«', 'Dann wartete sie.'])
   })
   it('keeps a German closing quote with its sentence', () => {

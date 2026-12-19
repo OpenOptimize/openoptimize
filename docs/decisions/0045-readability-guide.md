@@ -25,7 +25,7 @@ as a sentence, and what counts as a long one.
   quote, bracket, dash or space to its first letter. So `3.5`, `example.com`, `e.g. the` and
   `e.g. “rye flour”` do not split a sentence. Any space within a line counts,
   no-break ones included, since a browser and the extractor may each leave a
-  different kind. A full-width stop (`。！？`) ends one whatever follows it. The end of a block ends the last
+  different kind. A spaced ellipsis (`. . .`) is one mark. A full-width stop (`。！？`) ends one whatever follows it. The end of a block ends the last
   sentence. "Mr. Smith" still splits; a rule list of abbreviations would be
   English-only and never complete.
 - **Words are counted as the word count counts them**, with the scorer's own
@@ -72,9 +72,14 @@ as a sentence, and what counts as a long one.
   sentence is counted.
 - A draft that is mostly lists or tables can show "No sentences yet" while
   having plenty of words. That is honest: it has no running prose to measure.
-- Sentence splitting is a rule, not a language model. Abbreviations followed
-  by a capital, and languages that end sentences differently, will be counted
-  a little off, the same way on the draft and on the pages.
+- Sentence splitting is a rule, not a language model, and some cases are
+  counted a little off, the same way on the draft and on the pages:
+  an abbreviation before a capital or a number ("Mr. Smith", "Jan. 5"), a
+  sentence that opens in lower case ("iPhone", "’s Avonds"), and a symbol
+  after a stop. A symbol such as `#`, `@` or `/` starts a new sentence, so
+  "ready. @alice" splits, as it should, and so does "e.g. #sourdough": no
+  rule on the next character gets both right. Languages that end sentences differently are
+  counted a little off too.
 - Scoring readability, grammar or style suggestions and reading-grade formulas
   are out of scope. Scoring it later would be a scorer change with its own
   record.

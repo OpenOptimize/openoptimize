@@ -57,8 +57,8 @@ export function sentencesOf(text: string): string[] {
       i++
       continue
     }
-    // A spaced ellipsis (". . .") is read as one mark: a dot followed by " ." does not end anything yet.
-    if (ch === '.' && chars[i + 1] === ' ' && chars[i + 2] === '.') {
+    // A spaced ellipsis (". . .", with any kind of space) is read as one mark: a dot followed by " ." does not end anything yet.
+    if (ch === '.' && SPACE.test(chars[i + 1] ?? '') && chars[i + 2] === '.') {
       i += 2
       continue
     }
