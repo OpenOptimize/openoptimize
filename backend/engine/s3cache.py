@@ -107,8 +107,13 @@ class Store:
                 aws_secret_access_key=settings.secret_key,
                 # Short: a cache read sits inside a page import's few seconds, and a
                 # stalled request should fail like a full disk, not hold a build.
+                # Pool room for every thread that can ask at once: a full pool logs
+                # the endpoint's host as it drops a connection.
                 config=Config(
-                    connect_timeout=3, read_timeout=5, retries={"max_attempts": 2, "mode": "standard"}
+                    connect_timeout=3,
+                    read_timeout=5,
+                    retries={"max_attempts": 2, "mode": "standard"},
+                    max_pool_connections=64,
                 ),
             )
         except (BotoCoreError, ValueError) as e:
@@ -301,7 +306,16 @@ class RemoteLock:
     def _if_mine(self, token: bytes) -> str | None:
         """The lock's tag when its object holds this token: a write whose reply was
         lost, or whose retry the storage refused because the first try had landed."""
-        found = self.store._get(self.name)
+        # Asked a few times: a lock this holder wrote but never learnt of would
+        # block every key in its slot until it was taken over.
+        for attempt in range(3):
+            try:
+                found = self.store._get(self.name)
+                break
+            except CacheUnavailable:
+                if attempt == 2:
+                    raise
+                time.sleep(LOCK_RETRY_SECONDS)
         return found["ETag"] if found is not None and _token(found["Body"]) == token else None
 
     def _take_over(self, token: bytes) -> str | None:
@@ -341,12 +355,11 @@ class RemoteLock:
                 try:
                     renewed = self._if_mine(self._token)
                 except CacheUnavailable:
-                    renewed = None
-                if renewed is None:
-                    if isinstance(e, _Held):
-                        return  # taken over: `still_held` now says so
+                    # Not known to be lost: keep trying while it may still be ours.
                     log.warning("Could not renew a shared cache lock: %s", e)
                     continue
+                if renewed is None:
+                    return  # taken over: `still_held` now says so
             with self._guard:
                 if self.etag == etag:
                     self.etag = renewed

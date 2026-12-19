@@ -274,7 +274,8 @@ LOGGING = {
         "botocore": {"level": "WARNING"},
         "boto3": {"level": "WARNING"},
         "s3transfer": {"level": "WARNING"},
-        "urllib3": {"level": "WARNING"},
+        # Its pool warnings name the shared cache's host.
+        "urllib3": {"level": "ERROR"},
         # Django's own handlers would print addresses, link tokens included, without the
         # filter: "Forbidden: <address>" and, in development, each request line.
         "django": {"handlers": ["console"], "level": _LOG_LEVEL, "propagate": False},

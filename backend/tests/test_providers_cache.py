@@ -428,6 +428,60 @@ def test_a_renewal_whose_reply_was_lost_keeps_the_lock(shared, monkeypatch):
     assert _objects(shared) == []
 
 
+def test_a_lock_whose_reply_and_first_check_failed_is_still_given_back(shared, monkeypatch):
+    lock = s3cache.store().lock("q.lock")
+    real_write, real_get = lock.store._write, lock.store._get
+    misses = []
+
+    def write(name, body, **conditions):
+        real_write(name, body, **conditions)
+        raise cache.CacheUnavailable("The shared cache refused a request (RequestTimeout)")
+
+    def get(name):
+        if not misses:
+            misses.append(name)
+            raise cache.CacheUnavailable("The shared cache refused a request (SlowDown)")
+        return real_get(name)
+
+    monkeypatch.setattr(lock.store, "_write", write)
+    monkeypatch.setattr(lock.store, "_get", get)
+    assert lock.try_acquire()
+    monkeypatch.setattr(lock.store, "_write", real_write)
+    lock.release()
+    assert _objects(shared) == []
+
+
+def test_a_renewal_that_cannot_reach_storage_keeps_trying(shared, monkeypatch):
+    monkeypatch.setattr(s3cache, "LOCK_RENEW_EVERY", 0.05)
+    lock = s3cache.store().lock("p.lock")
+    assert lock.try_acquire()
+    real_write, real_get = lock.store._write, lock.store._get
+    down = {"on": True}
+
+    def write(name, body, **conditions):
+        if down["on"]:
+            raise s3cache._Held
+        return real_write(name, body, **conditions)
+
+    def get(name):
+        if down["on"]:
+            raise cache.CacheUnavailable("The shared cache refused a request (SlowDown)")
+        return real_get(name)
+
+    monkeypatch.setattr(lock.store, "_write", write)
+    monkeypatch.setattr(lock.store, "_get", get)
+    time.sleep(0.5)
+    assert lock._renewer.is_alive()
+    down["on"] = False
+    before = lock.etag
+    deadline = time.monotonic() + 5
+    while lock.etag == before and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert lock.etag != before
+    lock.release()
+    assert _objects(shared) == []
+
+
 def test_a_lock_not_renewed_in_time_pays_for_nothing(shared, monkeypatch):
     lock = s3cache.store().lock("s.lock")
     assert lock.try_acquire()
