@@ -472,7 +472,7 @@ def build(
     main = _keywords(keyword, also)[0]
     if urls is None and country not in serp.LOCATIONS:
         # The search would refuse it: say so before any answer is bought.
-        raise serp.SerpError(f"Unsupported country: {country}")
+        raise BuildError(f"Unsupported country: {country}")
     failed = threading.Event()
 
     def answers_wanted() -> None:
@@ -749,11 +749,15 @@ def _build(
     progress("Collecting AI answers")
     asked = asking.result()
     # AI Mode before the engines, so samples always come in the same order.
-    samples = [s for s in [answers.overview_sample(overview)] if s] + sorted(
-        asked.samples, key=lambda s: s["id"] != "ai_mode"
-    )
+    failed = list(asked.failed)
+    try:
+        first = [s for s in [answers.overview_sample(overview)] if s]
+    except Exception as e:  # noqa: BLE001 - an odd overview must not cost the person their brief
+        first = []
+        failed.insert(0, {"id": "ai_overview", "error": f"Unreadable answer: {type(e).__name__}"})
+    samples = first + sorted(asked.samples, key=lambda s: s["id"] != "ai_mode")
     # Evidence for the AI search score. Nothing scores against it yet.
-    brief["ai"] = answers.summary(samples, asked.failed, keyword, asked.cost)
+    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost)
     # Before the pages are scored, so their scores are against the terms in force.
     leave_out(brief, off or [])
     # `uses` lists follow the order of the pages that were read.

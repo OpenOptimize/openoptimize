@@ -13,6 +13,7 @@ thing. Nothing here scores a draft.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -20,6 +21,7 @@ import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import httpx
 from spacy.lang.en.stop_words import STOP_WORDS
@@ -124,15 +126,25 @@ def _post(url: str, body: dict, what: str) -> dict:
     except OSError as e:
         # The answer is paid for: losing it to a full tally would pay twice.
         log.warning("Could not record AI answer spend: %s", type(e).__name__)
-    if data.get("status_code") != 20000:
-        raise AnswerError(f"DataForSEO: {data.get('status_message', 'unknown error')}", cost)
+    code = data.get("status_code")
+    if code != 20000:
+        raise AnswerError(_refused(code), cost, lasting=_lasting(code))
     tasks = data.get("tasks")
     task = tasks[0] if isinstance(tasks, list) and tasks and isinstance(tasks[0], dict) else {}
     code = task.get("status_code")
     if code != 20000:
-        message = f"DataForSEO: {task.get('status_message', 'unknown error')}"
-        raise AnswerError(message, cost, lasting=_lasting(code))
+        raise AnswerError(_refused(code), cost, lasting=_lasting(code))
     return task
+
+
+def _refused(code: object) -> str:
+    # DataForSEO's own message can speak of the account, and the brief is
+    # shared with writers: only the code is kept.
+    return (
+        f"DataForSEO refused the request (status {code})"
+        if isinstance(code, int)
+        else "DataForSEO refused the request"
+    )
 
 
 def web_search() -> bool:
@@ -180,21 +192,48 @@ def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
     """A cached entry, or None when there is none or it cannot be read (it is asked again)."""
     try:
         entry = cache.get(kind, key, max_age=max_age)
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
     return entry if isinstance(entry, dict) else None
 
 
-def _one(job: _Job) -> _Outcome:
-    """One request, from the cache when it has been made before."""
+def _from_cache(job: _Job) -> _Outcome | None:
     task = _cached(job.kind, job.key)
     if task is not None:
         return _Outcome(job.id, task, cost=_money(task.get("cost")))
     refused = _cached(FAILED, job.key, max_age=FAILURE_KEPT_FOR)
     if refused is not None and isinstance(refused.get("error"), str):
         return _Outcome(job.id, error=refused["error"], cost=_money(refused.get("cost")))
+    return None
+
+
+# Paying for one request holds one of these locks, so two builds of the same
+# keyword (in any process) never buy the same answer. A fixed set keeps the
+# folder from growing.
+_PAYING_LOCKS = 64
+
+
+def _lock_path(key: str) -> Path:
+    folder = cache.cache_dir() / "ai-paying"
+    folder.mkdir(exist_ok=True)
+    slot = int(hashlib.sha256(key.encode("utf-8")).hexdigest(), 16) % _PAYING_LOCKS
+    return folder / f"{slot}.lock"
+
+
+def _one(job: _Job) -> _Outcome:
+    """One request, from the cache when it has been made before."""
+    found = _from_cache(job)
+    if found is not None:
+        return found
     if _credentials() is None:
         return _Outcome(job.id)
+    with cache.locked(_lock_path(job.key)):
+        # Another build may have bought it while this one waited.
+        found = _from_cache(job)
+        return found if found is not None else _buy(job)
+
+
+def _buy(job: _Job) -> _Outcome:
     # Raises when the build should stop (the brief was deleted, or the build
     # failed), so nothing more is paid for. Not caught: it ends the asking.
     job.before_paying()
@@ -258,7 +297,12 @@ def ask(
             )
     location = serp.LOCATIONS.get(country)
     if location is not None:
-        body = {"keyword": keyword, "location_code": location[0], "language_code": language, "device": device}
+        body = {
+            "keyword": serp.request_keyword(keyword),
+            "location_code": location[0],
+            "language_code": language,
+            "device": device,
+        }
         jobs.append(
             _Job(
                 "ai_mode",
@@ -566,12 +610,23 @@ def _weak(word: str) -> bool:
     return not forms.isdisjoint(_WEAK)
 
 
+# A sentence that says not to do something is never the same claim as one
+# that says to do it, however many words they share.
+_NEGATIONS = frozenset(
+    {"not", "never", "no", "nor", "none", "cannot", "without", "avoid", "don't", "doesn't"}
+)
+_NEGATED = "~not"
+
+
 def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
-    words = (
+    found = _WORD.findall(text.lower().replace("\u2019", "'"))
+    words = {
         _NUMBERS.get(w) or _stem(w)
-        for w in _WORD.findall(text.lower())
+        for w in found
         if (w not in STOP_WORDS or w in _QUANTITIES) and not _weak(w)
-    )
+    }
+    if any(w in _NEGATIONS or w.endswith("n't") for w in found):
+        words.add(_NEGATED)
     return frozenset(w for w in words if w not in skip and w not in _WEAK)
 
 
@@ -580,13 +635,19 @@ def _quantities(words: frozenset[str]) -> frozenset[str]:
 
 
 def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
+    """Different quantities ("every 2 or 3 months", "every 3 or 4 months"), or
+    one sentence saying not to."""
+    if (_NEGATED in a) != (_NEGATED in b):
+        return True
     qa, qb = _quantities(a), _quantities(b)
-    return bool(qa and qb and not qa & qb)
+    return bool(qa and qb and qa != qb)
 
 
 def _same(a: frozenset[str], b: frozenset[str]) -> float:
     if _conflict(a, b):
         return 0.0
+    # The negation mark agrees by now; it is not a word in common.
+    a, b = a - {_NEGATED}, b - {_NEGATED}
     shared = len(a & b)
     # One word in common is enough only when a sentence has just one to give.
     if shared < min(2, len(a), len(b)) or shared == 0:

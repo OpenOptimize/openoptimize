@@ -147,6 +147,12 @@ def _convert(urls: list[str]) -> dict[str, str]:
     return out
 
 
+def request_keyword(keyword: str) -> str:
+    """The keyword as DataForSEO's Google endpoints read it: they decode "+" as a
+    space and "%" as an escape, so "c++ jobs" would be searched as "c   jobs"."""
+    return keyword.replace("%", "%25").replace("+", "%2B")
+
+
 def _request(
     keyword: str, country: str, language: str, device: str, depth: int, ai_overview: bool = False
 ) -> dict:
@@ -155,7 +161,7 @@ def _request(
         raise SerpError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
     body = [
         {
-            "keyword": keyword,
+            "keyword": request_keyword(keyword),
             "location_code": LOCATIONS[country][0],
             "language_code": language,
             "device": device,

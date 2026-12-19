@@ -174,7 +174,7 @@ def test_a_failed_engine_is_listed_and_asked_again_next_time(keys, from_urls, mo
     monkeypatch.setattr(httpx, "post", fake)
     brief = build_mod.build(KEYWORD, urls=URLS)
     assert [f["id"] for f in brief["ai"]["failed"]] == ["claude-1", "claude-2", "claude-3"]
-    assert brief["ai"]["failed"][0]["error"] == "DataForSEO: Invalid Field: 'model_name'."
+    assert brief["ai"]["failed"][0]["error"] == "DataForSEO refused the request (status 50000)"
     assert not any(s["source"] == "claude" for s in brief["ai"]["samples"])
     before = len(fake.calls)
     build_mod.build(KEYWORD, urls=URLS)
@@ -504,7 +504,7 @@ def test_an_answer_is_kept_when_the_spend_tally_cannot_be_written(keys, monkeypa
 def test_an_unsupported_country_stops_the_build_before_any_answer_is_bought(keys, monkeypatch):
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
-    with pytest.raises(serp.SerpError):
+    with pytest.raises(build_mod.BuildError, match="Unsupported country"):
         build_mod.build(KEYWORD, country="XX")
     assert fake.calls == []
 
@@ -568,3 +568,94 @@ def test_real_answers_give_facts_from_more_than_one_engine():
     assert len(found) >= 5
     assert all(len(f["samples"]) >= answers.MIN_SAMPLES for f in found)
     assert found[0]["samples"] == ["chat_gpt-1", "perplexity-1", "gemini-1", "ai_mode"]
+
+
+def test_two_builds_at_once_buy_each_answer_once(keys, monkeypatch):
+    fake = FakeDataForSEO(delay={"chat_gpt": 0.2, "perplexity": 0.2, "gemini": 0.2, "claude": 0.2})
+    monkeypatch.setattr(httpx, "post", fake)
+    threads = [threading.Thread(target=answers.ask, args=(KEYWORD, "AU")) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(fake.calls) == 4 * answers.SAMPLES + 1
+
+
+def test_opposite_advice_is_never_one_fact():
+    samples = [
+        _sample("x-1", "Replace timber decking boards every 5 years."),
+        _sample("y-1", "Never replace timber decking boards every 5 years."),
+    ]
+    assert answers.facts(samples, "decking") == []
+
+
+def test_ranges_that_share_a_number_are_different_quantities():
+    samples = [
+        _sample("x-1", "Flush the gutters every 2 or 3 months."),
+        _sample("y-1", "Flush the gutters every 3 or 4 months."),
+    ]
+    assert answers.facts(samples, "gutter cleaning") == []
+
+
+@pytest.mark.parametrize("entry", ["{}", "[]", '{"value": 3}', '{"key": "k"}'])
+def test_a_cache_entry_of_the_wrong_shape_is_asked_again(keys, monkeypatch, entry):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    for path in cache.cache_dir().glob("ai-answer/**/*.json"):
+        path.write_text(entry, "utf-8")
+    result = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked + 4 * answers.SAMPLES
+    assert not result.failed
+
+
+def test_a_malformed_ai_overview_is_listed_and_the_brief_still_built(keys, from_urls, monkeypatch):
+    results = [serp.SerpResult(i + 1, u, u.split("/")[2], f"T{i}", "") for i, u in enumerate(URLS)]
+
+    def search(keyword, country, language, device, depth=10, cache_only=False, ai_overview=False, **_):
+        found = {"type": "ai_overview", "items": [None]} if ai_overview else None
+        return serp.Serp(keyword, country, language, device, results, [], [], True, found)
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO())
+    ai = build_mod.build(KEYWORD)["ai"]
+    assert ai["failed"][0]["id"] == "ai_overview"
+    assert ai["samples"][0]["id"] == "ai_mode"
+
+
+def test_google_is_sent_plus_and_percent_as_written(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    answers.ask("c++ jobs 100%", "AU")
+    sent = [body for url, body in fake.calls if "ai_mode" in url]
+    assert sent[0]["keyword"] == "c%2B%2B jobs 100%25"
+    llm = [body for url, body in fake.calls if "ai_optimization" in url]
+    assert llm[0]["user_prompt"] == "c++ jobs 100%"
+    assert serp.request_keyword("c++ jobs 100%") == "c%2B%2B jobs 100%25"
+
+
+def test_a_refusal_of_the_whole_request_is_remembered(keys, monkeypatch):
+    calls = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        calls.append(url)
+        data = {"status_code": 40506, "status_message": "Unknown field.", "cost": 0}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    first = answers.ask(KEYWORD, "AU")
+    assert len(first.failed) == 4 * answers.SAMPLES + 1
+    answers.ask(KEYWORD, "AU")
+    assert len(calls) == 4 * answers.SAMPLES + 1
+
+
+def test_dataforseos_own_message_is_kept_out_of_the_brief(keys, monkeypatch):
+    def post(url, json=None, auth=None, timeout=None):
+        data = {"status_code": 40200, "status_message": "Account paused: secret-token-123", "cost": 0}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    result = answers.ask(KEYWORD, "AU")
+    assert result.failed and all("secret-token-123" not in f["error"] for f in result.failed)
+    assert all(f["error"] == "DataForSEO refused the request (status 40200)" for f in result.failed)

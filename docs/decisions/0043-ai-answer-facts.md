@@ -50,7 +50,9 @@ time, so one answer per engine is not enough to tell the two apart.
   to search (DataForSEO does not accept `force_web_search` for it) and did
   not that time, so its cost can rise. Each sample records whether its
   engine searched.
-- **Failures.** A failed request is listed in the brief. One DataForSEO
+- **Failures.** A failed request is listed in the brief with DataForSEO's
+  status code only: its own message can speak of the account, and briefs are
+  shared with writers. One DataForSEO
   refused for what was asked (a field it does not accept, a country AI Mode
   is not offered in) is remembered for a day and not asked again meanwhile;
   any other is asked again on the next build. An unexpected reply is listed
@@ -58,7 +60,11 @@ time, so one answer per engine is not enough to tell the two apart.
   that cannot be read. The answers are asked for while the pages are read, so
   a build that fails part-way has already paid for some of them; they are
   cached, and a retry does not pay for them again. A country the search does
-  not offer stops the build before anything is asked. Once a build fails, or
+  not offer stops the build before anything is asked. Two builds of the same
+  keyword at once never buy the same answer: buying one holds a lock in the
+  cache folder, and the second build reads what the first bought. Keywords
+  are sent to Google's endpoints with "+" and "%" escaped, as DataForSEO
+  asks, so "c++" is not read as "c  ". Once a build fails, or
   its brief is deleted, no more answers are bought for it. Without DataForSEO
   keys, only answers already in the cache are used.
 - **Facts are split locally, not by a model.** The other option was to send
@@ -77,7 +83,9 @@ time, so one answer per engine is not enough to tell the two apart.
   one to give. Sentences that give different quantities ("twice a year" and
   "three or four times a year") never match, and a sentence never joins a
   group in which any sentence gives a different quantity. A number in words
-  and in digits ("twice", "2 times") is the same quantity. A sentence is kept as a fact when
+  and in digits ("twice", "2 times") is the same quantity; "2 or 3" and
+  "3 or 4" are not. A sentence that says not to ("never", "don't", "avoid")
+  never matches one that says to. A sentence is kept as a fact when
   sentences like it come from at least 2 of the answers. The fact's text is
   the sentence most like the others in its group. Answers are read in a fixed
   order, so the same answers always give the same facts.

@@ -68,11 +68,12 @@ the pages themselves costs nothing, unless a page needs Firecrawl.
 
 Each brief also asks ChatGPT, Perplexity, Gemini and Claude about its main
 keyword, three times each, and asks Google's AI Mode once, all through
-DataForSEO. The engines search the web for their answers, and DataForSEO
-charges that at each engine's own rate, so the answers can cost more than the
-searches. To turn web search off, set `OPENOPTIMIZE_AI_WEB_SEARCH=false` in
-`.env` and restart. Perplexity searches either way. Each brief shows what its
-answers cost.
+DataForSEO. Each engine is asked to search the web for its answer where it
+can (Gemini decides for itself whether to), and DataForSEO charges that at
+each engine's own rate, so the answers can cost more than the searches: about
+US$0.19 a brief in December 2026. To turn web search off, set
+`OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and restart. Perplexity searches
+either way. The brief's data records what its answers cost.
 
 Every search, page and answer is saved on disk, so building the same brief again
 costs nothing the second time.
