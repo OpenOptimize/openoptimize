@@ -168,33 +168,45 @@ Load the file:
 docker compose exec -T db pg_restore -U openoptimize -d openoptimize --clean --if-exists --no-owner < openoptimize.dump
 ```
 
-Start the app again:
+Start the app again. `up -d` rebuilds the containers, so a key you changed in
+`.env` takes effect:
 
 ```bash
-docker compose start web worker
+docker compose up -d --no-build web worker
 ```
 
 The other Docker volume holds saved searches and pages and a generated key.
 Losing it means everyone signs in again and pages are read again the next
 time a brief is built. Share links keep opening, but the Links screen can't
-copy them again; end them and make new ones to send.
+copy them again; end them and make new ones to send. Webhooks stop sending
+until you make them again. If you kept the old install's key (in `.env`, or
+read from the old volume), set it in `.env` on the new install before you
+start the app, so links and webhooks keep working. See "The link key" below.
 
 ### The link key
 
-Share links are kept encrypted in the database, so the links in a backup
-can't be read or opened without the link key. This holds for backups made
-after the update that added it; an older backup holds every link readable.
+Share links and webhook secrets are kept encrypted in the database, so the
+links and secrets in a backup can't be read or used without the link key.
+This holds for backups made after the update that sealed them. An older backup
+holds them readable: share links from before the link key update, and webhook
+secrets from before the webhook update.
 The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
 `.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
 set. Keep it apart from your database backups. If the key changes, links
 still open, but the Links screen shows **Can't copy** for links made before
-the change. Set the old key back to copy them again.
+the change. Set the old key back to copy them again. Webhooks are harder hit:
+one made before the change can't sign its deliveries, so they fail until you
+set the old key back or make the webhook again. A delivery that failed in the
+meantime is not sent again. Setting `OPENOPTIMIZE_LINK_KEY` for the first time
+counts as a change, so give it the key already in use. If you rely on the
+generated key, read it with `docker compose exec web cat /data/secret_key` and
+put that value in `.env` before you change anything else.
 
 ### If a backup gets out
 
-The link key protects share links only. A backup still holds every brief,
-draft and image, everyone's email address, the secrets that sign webhooks, and
-the session of everyone who was signed in when it was made. A session works as
+The link key protects share links and webhook secrets only. A backup still
+holds every brief, draft and image, everyone's email address, and the session
+of everyone who was signed in when it was made. A session works as
 that person, Links screen included, for up to 30 days. To end every session
 at once:
 
@@ -206,7 +218,9 @@ Everyone signs in again with their password. It also ends every password
 reset link not yet used, since a session from the backup could have made one
 for any account and kept it for later. Make new reset links for anyone who
 still needs one. Then end and remake any webhooks
-on the Automation screen, so receivers stop trusting the old secrets.
+on the Automation screen, so receivers stop trusting the old secrets. This
+matters most when the backup was made before webhook secrets were encrypted,
+or when the link key got out with it.
 
 End every share link too if any of these is true:
 
@@ -237,8 +251,8 @@ owner's, it could have left a way back in that outlasts the session. Check:
 
 ## Update
 
-Back up the database first. If you pinned `OPENOPTIMIZE_VERSION` in `.env`,
-update it to the new release (leaving it unset follows `latest`), then pull and
+Back up the database first. If you pinned
+`OPENOPTIMIZE_VERSION` in `.env`, update it to the new release (leaving it unset follows `latest`), then pull and
 restart:
 
 ```bash

@@ -380,6 +380,17 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
         return None
 
+    secret = hook.secret  # The one place a secret is unsealed (decision 0044).
+    if secret is None:
+        # Sealed with a link key this server no longer has: nothing can sign, so retrying is pointless.
+        delivery.status = WebhookDelivery.Status.FAILED
+        delivery.next_attempt = None
+        delivery.claimed_by = ""
+        log.warning("Webhook %s secret can't be read", hook.id)
+        delivery.error = "The webhook's secret can't be read. Turn it off and add it again"
+        delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
+        return None
+
     delivery.attempts += 1
     delivery.last_attempt = now
     delivery.next_attempt = None
@@ -396,7 +407,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         "User-Agent": USER_AGENT,
         "OpenOptimize-Event": delivery.event,
         "OpenOptimize-Delivery": str(delivery.id),
-        "OpenOptimize-Signature": sign(hook.secret, body, int(time.time())),
+        "OpenOptimize-Signature": sign(secret, body, int(time.time())),
     }
     return delivery, body, headers
 

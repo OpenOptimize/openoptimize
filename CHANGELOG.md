@@ -116,6 +116,16 @@ can keep showing it from their own cache.
 
 ### API and webhooks
 
+- Webhook signing secrets are no longer stored readable. They are encrypted
+  with the link key, so whoever holds a database dump made after this update,
+  without the link key, can't sign deliveries. Existing webhooks are converted
+  when you update and keep signing as before. Secrets are still shown once,
+  when the webhook is made. If the link key is lost or changed, webhooks
+  sealed with the old key can't send: their deliveries fail, and the webhooks
+  have to be made again, or the old key set back. The backup you take just
+  before updating still holds the secrets readable: keep it safe, and delete
+  it once you no longer need to go back. To go back to an older release,
+  restore that backup. See decision 0044.
 - Turning off a webhook, or removing the person who added it, no longer waits
   for a delivery being sent, and a delivery checks the webhook is still on
   just before it sends. The address lookup now counts towards the 10-second
