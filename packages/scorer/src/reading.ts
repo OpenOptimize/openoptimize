@@ -61,7 +61,8 @@ export function sentencesOf(text: string): string[] {
     if (ch === '.') {
       let gap = i + 1
       while (gap < chars.length && SPACE.test(chars[gap]!)) gap++
-      if (gap > i + 1 && chars[gap] === '.') {
+      // Only single dots: "over.  ...Was" is a stop and then an opening ellipsis.
+      if (gap > i + 1 && chars[gap] === '.' && chars[gap + 1] !== '.') {
         i = gap
         continue
       }
