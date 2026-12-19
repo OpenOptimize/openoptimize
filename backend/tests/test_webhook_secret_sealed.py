@@ -1,4 +1,4 @@
-"""Webhook signing secrets are kept sealed, never readable. See docs/decisions/0043."""
+"""Webhook signing secrets are kept sealed, never readable. See docs/decisions/0044."""
 
 import hashlib
 import hmac

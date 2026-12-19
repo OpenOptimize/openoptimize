@@ -23,7 +23,7 @@ const deliveryLabel = { delivered: 'Delivered', failed: 'Failed', pending: 'Pend
 
 const problemOf = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
 
-/** A secret shown once. The server keeps only its hash, so there is no second look. */
+/** A secret shown once. The server keeps only a hash or a sealed copy, so there is no second look. */
 function OneTimeSecret({ secret, what }: { secret: string; what: string }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {

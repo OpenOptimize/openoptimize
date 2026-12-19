@@ -351,7 +351,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
         return None
 
-    secret = hook.secret  # The one place a secret is unsealed (decision 0043).
+    secret = hook.secret  # The one place a secret is unsealed (decision 0044).
     if secret is None:
         # Sealed with a link key this server no longer has: nothing can sign, so retrying is pointless.
         delivery.status = WebhookDelivery.Status.FAILED

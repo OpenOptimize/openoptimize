@@ -1,5 +1,5 @@
 """Webhook signing secrets stop being stored readable: each is sealed with the link key.
-See docs/decisions/0043."""
+See docs/decisions/0044."""
 
 from django.db import migrations, models
 

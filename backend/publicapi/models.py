@@ -84,7 +84,7 @@ class Webhook(WorkspaceOwned):
     url = models.URLField(max_length=500)
     events = models.JSONField(default=list)
     # Every delivery is signed with the secret, so it cannot be a one-way hash. It is kept
-    # sealed with the link key (decision 0043) and unsealed only to sign a delivery.
+    # sealed with the link key (decision 0044) and unsealed only to sign a delivery.
     secret_sealed = models.CharField(max_length=300, editable=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"

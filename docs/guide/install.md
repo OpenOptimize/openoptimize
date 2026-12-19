@@ -177,7 +177,9 @@ docker compose start web worker
 The other Docker volume holds saved searches and pages and a generated key.
 Losing it means everyone signs in again and pages are read again the next
 time a brief is built. Share links keep opening, but the Links screen can't
-copy them again; end them and make new ones to send.
+copy them again; end them and make new ones to send. Webhooks stop sending
+until you make them again. Set a key in `.env` first (see "The link key"
+below) so a restore onto a new install keeps both.
 
 ### The link key
 
@@ -192,7 +194,8 @@ still open, but the Links screen shows **Can't copy** for links made before
 the change. Set the old key back to copy them again. Webhooks are harder hit:
 one made before the change can't sign its deliveries, so they fail until you
 set the old key back or make the webhook again. A delivery that failed in the
-meantime is not sent again.
+meantime is not sent again. Setting `OPENOPTIMIZE_LINK_KEY` for the first time
+counts as a change, so give it the key already in use.
 
 ### If a backup gets out
 

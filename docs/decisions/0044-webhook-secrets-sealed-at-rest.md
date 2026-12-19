@@ -1,4 +1,4 @@
-# 0043: Webhook signing secrets are sealed at rest
+# 0044: Webhook signing secrets are sealed at rest
 
 **Status:** accepted (2026-12-19). Supersedes the "stored as written" part of
 [0033](0033-public-api-and-webhooks.md). Uses the method of
@@ -11,8 +11,7 @@ must be able to read it again and it cannot be a one-way hash. It was stored
 readable. A copy of the database, such as a leaked backup, therefore let its
 holder sign `brief.ready` deliveries for any workspace's receivers. A receiver
 that acts on them, by publishing a draft or pulling it into a CMS, takes them
-as real. It was the last secret kept for the app to use again that the
-database still held in plain text.
+as real. It was the last signing secret the database held in plain text.
 
 ## Decision
 

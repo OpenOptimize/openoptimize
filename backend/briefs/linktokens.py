@@ -2,7 +2,7 @@
 and webhook secrets (sealed only).
 
 A copy of the database alone opens no shared brief and signs no webhook delivery. See
-docs/decisions/0042 and 0043. Each kind has its own key label, derived from the one link
+docs/decisions/0042 and 0044. Each kind has its own key label, derived from the one link
 key. A label can't change: it would make everything sealed with it unreadable.
 """
 
@@ -20,7 +20,7 @@ from django.conf import settings
 # Part of the derived key. Changing it makes every sealed token unreadable.
 _PURPOSE = b"openoptimize share link tokens"
 # Webhook secrets get a key of their own from the same link key, so a sealed value of one kind
-# never opens as the other (decision 0043). Changing it makes every sealed webhook secret unreadable.
+# never opens as the other (decision 0044). Changing it makes every sealed webhook secret unreadable.
 WEBHOOK_PURPOSE = b"openoptimize webhook secrets"
 
 
