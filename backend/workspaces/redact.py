@@ -31,6 +31,7 @@ import os
 import re
 from collections.abc import Iterable
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 from django.conf import settings
 
@@ -44,8 +45,26 @@ _LINK = re.compile(r"(/(?:s|api/shared|invite|reset|access/invite|access/reset)/
 # Access tokens and webhook secrets have their own prefixes (decision 0033). No word
 # boundary before them: a token pasted straight after `_` or a letter is still a token.
 _KEY = re.compile(r"(oo_|whsec_)[A-Za-z0-9_-]{20,}")
-# Keys the install holds in its environment. Someone may paste one into a note.
-_INSTALL_KEYS = ("DATAFORSEO_PASSWORD", "FIRECRAWL_API_KEY")
+# Secrets the install holds in its environment. Someone may paste one into a note.
+# Left out on purpose: logins and names that are not secrets (DATAFORSEO_LOGIN, the mail
+# user, the bucket) and the database password's shipped default (decision 0040).
+_INSTALL_KEYS = (
+    "DATAFORSEO_PASSWORD",
+    "FIRECRAWL_API_KEY",
+    "OPENOPTIMIZE_MAIL_PASSWORD",
+    "CLOUDFLARE_TUNNEL_TOKEN",
+    "TUNNEL_TOKEN",
+    "OPENOPTIMIZE_CACHE_S3_ACCESS_KEY_ID",
+    "OPENOPTIMIZE_CACHE_S3_SECRET_ACCESS_KEY",
+    # What the s3 cache falls back to when it has no keys of its own.
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "PGPASSWORD",
+)
+# The password the compose file and the setup script give the database. It is in the
+# public repository and is also the product's name, so it is not looked for.
+_SHIPPED_DATABASE_PASSWORD = "openoptimize"
 # Share link tokens all have one length, from one alphabet.
 _SHARE_TOKEN_LENGTH = len(new_token())
 # A value that is exactly an id, or the address of an uploaded image.
@@ -66,9 +85,28 @@ _FREE_TEXT_ATTRS = frozenset({"alt", "title", "caption", "href", "src"})
 _ESCAPE = re.compile(r"\\(.)", re.DOTALL)
 
 
+def _database_passwords() -> list[str]:
+    """The database password as the settings hold it and as `DATABASE_URL` writes it
+    (percent-encoded)."""
+    found = [settings.DATABASES["default"].get("PASSWORD") or ""]
+    try:
+        written = urlsplit(os.environ.get("DATABASE_URL", "")).password or ""
+        found += [written, unquote(written)]
+    except ValueError:
+        pass  # a malformed address stops the server at start; nothing more to read here
+    return found
+
+
 def install_secrets() -> list[str]:
     # The link key unseals share link tokens and webhook secrets (decisions 0042, 0044).
-    return [settings.SECRET_KEY, settings.LINK_KEY, *(os.environ.get(name, "") for name in _INSTALL_KEYS)]
+    found = [
+        settings.SECRET_KEY,
+        settings.LINK_KEY,
+        *_database_passwords(),
+        # Stripped, as the settings read them.
+        *(os.environ.get(name, "").strip() for name in _INSTALL_KEYS),
+    ]
+    return [k for k in found if k != _SHIPPED_DATABASE_PASSWORD]
 
 
 def hash_share_token(token: str) -> str:

@@ -325,3 +325,70 @@ def test_a_link_key_pasted_into_a_draft_is_redacted(owner, two_workspaces):
     assert key.encode() not in b"".join(files.values())
     assert "my link key is redacted" in _markdown(files, brief)
     assert b"my link key is redacted" in files["drafts.json"]
+
+
+# --- the rest of the install's secrets (issue 226) ---------------------------------
+
+# Each is set only for the test and is not a real credential.
+_ENV_SECRETS = {
+    "OPENOPTIMIZE_MAIL_PASSWORD": "mail-sentinel-7f3a91c2d4",
+    "CLOUDFLARE_TUNNEL_TOKEN": "tunnel-sentinel-8b2e64a0f1",
+    "OPENOPTIMIZE_CACHE_S3_ACCESS_KEY_ID": "s3id-sentinel-5c9d03e7a8",
+    "OPENOPTIMIZE_CACHE_S3_SECRET_ACCESS_KEY": "s3secret-sentinel-1a4f77b3c6",
+    "AWS_ACCESS_KEY_ID": "awsid-sentinel-0d5b8e21c7",
+    "PGPASSWORD": "pg-sentinel-6a1c93f0b4",
+    "AWS_SECRET_ACCESS_KEY": "awssecret-sentinel-92d0e5b1a3",
+    "AWS_SESSION_TOKEN": "awssession-sentinel-3e8c16f4d9",
+    "DATAFORSEO_PASSWORD": "dfs-sentinel-60b7a2c5e1",
+    "FIRECRAWL_API_KEY": "firecrawl-sentinel-47d1f9a8b2",
+    "DATABASE_URL": "postgres://app:db-sentinel-2c6e80f3a7@db.example/openoptimize",
+}
+
+
+def _secret_value(name: str) -> str:
+    value = _ENV_SECRETS[name]
+    return "db-sentinel-2c6e80f3a7" if name == "DATABASE_URL" else value
+
+
+@pytest.mark.parametrize("name", list(_ENV_SECRETS))
+def test_an_install_secret_pasted_into_a_draft_and_a_note_is_redacted(
+    owner, two_workspaces, monkeypatch, name
+):
+    secret = _secret_value(name)
+    for other in _ENV_SECRETS:
+        monkeypatch.delenv(other, raising=False)
+    monkeypatch.setenv(name, _ENV_SECRETS[name])
+    brief = Brief.objects.filter(workspace=two_workspaces["a"], keyword="alpha keyword").get()
+    paragraph = {"type": "paragraph", "content": [_text(f"the secret is {secret} ok")]}
+    _save(owner, brief, {"type": "doc", "content": [paragraph]})
+    Brief.objects.filter(id=brief.id).update(writer_brief={"type": "doc", "content": [paragraph]})
+    files, _ = _export(owner)
+    assert secret.encode() not in b"".join(files.values())
+    assert "the secret is redacted ok" in _markdown(files, brief)
+    assert b"the secret is redacted ok" in files["drafts.json"]
+    note = next(v for k, v in files.items() if k.startswith("writers-briefs/") and str(brief.id) in k)
+    assert b"the secret is redacted ok" in note
+
+
+def test_a_database_password_in_its_url_form_is_redacted():
+    # A password with a character a URL has to escape is also found as the app reads it.
+    secret = "p@ss/sentinel word"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("DATABASE_URL", "postgres://app:p%40ss%2Fsentinel%20word@db.example/openoptimize")
+        redactor = Redactor()
+    assert redactor.text(f"x {secret} y") == "x redacted y"
+    assert redactor.text("x p%40ss%2Fsentinel%20word y") == "x redacted y"
+
+
+def test_the_shipped_database_password_is_not_looked_for(monkeypatch):
+    # It is in the public repository and is the product's name: redacting it would
+    # blank the name from every draft.
+    monkeypatch.setenv("DATABASE_URL", "postgres://openoptimize:openoptimize@localhost/openoptimize")
+    monkeypatch.setenv("PGPASSWORD", "openoptimize")
+    assert Redactor().text("Welcome to openoptimize") == "Welcome to openoptimize"
+
+
+def test_a_secret_with_spaces_around_it_in_the_environment_is_still_found(monkeypatch):
+    # The settings strip these values, so the secret itself has no spaces.
+    monkeypatch.setenv("OPENOPTIMIZE_MAIL_PASSWORD", "  mail-sentinel-padded-4e7a  ")
+    assert Redactor().text("pw mail-sentinel-padded-4e7a.") == "pw redacted."
