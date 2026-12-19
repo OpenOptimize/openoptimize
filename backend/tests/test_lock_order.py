@@ -35,6 +35,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
+from django.apps import apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.core.signals import request_finished, request_started
@@ -79,13 +80,29 @@ RANK["briefs_upload"] = RANK[QUOTA]
 ANSWER_TABLES = {"briefs_brief", "briefs_draft", "briefs_sharelink"}
 # Rows a job decides on and then writes back: a row loaded without its lock is a stale decision.
 DECIDED_TABLES = {"publicapi_webhookdelivery"}
-# Foreign keys Postgres checks at commit (Django makes them deferred). The check takes KEY SHARE on
-# the parent then, after every other lock, and that waits for a FOR UPDATE or a delete of it.
-PARENTS = {"brief_id": "briefs_brief", "webhook_id": "publicapi_webhook"}
+
+
+def _parents() -> dict[str, dict[str, str]]:
+    """Each table's foreign key columns that point at a ranked table, from the models.
+
+    Postgres checks them at commit (Django makes them deferred), taking KEY SHARE on the parent
+    then, after every other lock. That waits for a FOR UPDATE or a delete of the parent.
+    """
+    found: dict[str, dict[str, str]] = {}
+    for model in apps.get_models():
+        for f in model._meta.concrete_fields:
+            if f.is_relation and f.related_model is not None and f.related_model._meta.db_table in RANK:
+                found.setdefault(model._meta.db_table, {})[f.column] = f.related_model._meta.db_table
+    return found
+
+
+PARENTS = _parents()
 
 _WRITE = re.compile(r'^\s*(?:UPDATE|DELETE FROM)\s+"(\w+)"')
 _INSERT = re.compile(r'^\s*INSERT INTO\s+"(\w+)"\s*\(([^)]*)\)\s*VALUES', re.S)
-_LOCK = re.compile(r"\s+FOR (?:NO KEY )?UPDATE\b(?: OF (?P<of>[^;]*?))?(?: SKIP LOCKED| NOWAIT)?\s*$")
+_LOCK = re.compile(
+    r"\s+FOR (?:NO KEY UPDATE|UPDATE|KEY SHARE|SHARE)\b(?: OF (?P<of>[^;]*?))?(?: SKIP LOCKED| NOWAIT)?\s*$"
+)
 _TABLES = re.compile(r'(?:FROM|JOIN)\s+"(\w+)"')
 _ADVISORY = re.compile(r"pg_advisory_xact_lock\(\s*%s\s*,\s*hashtext\(\s*%s\s*\)\s*\)")
 
@@ -249,7 +266,14 @@ class LockOrder:
         return rows
 
     def _take(
-        self, tx: Transaction, table: str, ids: list[uuid.UUID], sql: str, ordered: bool, kind: str = "lock"
+        self,
+        tx: Transaction,
+        table: str,
+        ids: list[uuid.UUID],
+        sql: str,
+        ordered: bool,
+        kind: str = "lock",
+        shared: bool = False,
     ) -> None:
         before = list(tx.held)
         for row_id in ids:
@@ -273,7 +297,9 @@ class LockOrder:
             # Rows of one table in id order. Several rows in one write come in no set order, so
             # only an ordered lock is checked against the rows it took itself.
             earlier = tx.held if ordered else before
-            if any(t == table and held > row_id for t, held in earlier):
+            # Shared locks do not wait for each other, and only a workspace delete takes a
+            # workspace FOR UPDATE, one workspace at a time: their id order cannot deadlock.
+            if not shared and any(t == table and held > row_id for t, held in earlier):
                 self.broken.append(f"{table} rows out of id order: {sql[:160]}")
             if key in tx.read:
                 self.broken.append(f"{table} read before it was locked: {sql[:160]}")
@@ -330,7 +356,7 @@ class LockOrder:
                 for n in range(0, len(params or []), width):
                     if "id" in columns:
                         tx.owned.add((tables[0], _uuid(params[n + columns.index("id")])))
-                    for column, parent in PARENTS.items():
+                    for column, parent in PARENTS.get(tables[0], {}).items():
                         if column in columns and params[n + columns.index(column)] is not None:
                             tx.parents.append((parent, _uuid(params[n + columns.index(column)]), sql))
             elif kind == "quota":
@@ -346,7 +372,8 @@ class LockOrder:
                     ids = [_uuid(row[n]) for row in rows if row[n] is not None]
                     if kind == "lock" and len(ids) > 1 and _top_level(sql, " ORDER BY ") < 0:
                         self.broken.append(f"locks several {table} rows in no set order: {sql[:160]}")
-                    self._take(tx, table, ids, sql, ordered=kind == "lock", kind=kind)
+                    shared = kind == "lock" and bool(re.search(r"\sFOR (?:KEY )?SHARE\b", sql))
+                    self._take(tx, table, ids, sql, ordered=kind == "lock", kind=kind, shared=shared)
         elif in_atomic and sql.lstrip().upper().startswith("SELECT"):
             self._note_reads(context, self.current(), sql, params)
 
@@ -802,6 +829,12 @@ def _link_lock_only(monkeypatch) -> None:
     monkeypatch.setattr(briefs_api, "_lock", lock)
 
 
+def _upload_without_its_workspace(monkeypatch) -> None:
+    # Checked, not held: the upload's foreign key then takes the workspace at commit, after the
+    # brief and the quota, and waits behind a workspace delete that waits for the brief.
+    monkeypatch.setattr(uploads, "hold_workspace", lambda w: Workspace.objects.filter(id=w).exists())
+
+
 def _no_link_lock(monkeypatch) -> None:
     def hold(link):
         # `_hold` as it would be without its lock: the permission is read, the row not held.
@@ -911,6 +944,11 @@ REGRESSIONS = {
         _shared_upload,
         _link_lock_only,
         "briefs_brief locked at commit by a foreign key",
+    ),
+    "upload without its workspace held": (
+        _upload_to_brief,
+        _upload_without_its_workspace,
+        "accounts_workspace locked at commit by a foreign key",
     ),
     "shared save without its link lock": (
         _shared_save,

@@ -105,20 +105,26 @@ def test_recovery_goes_on_past_a_job_whose_failure_cannot_be_written(owner, monk
     assert Job.objects.get(kind="build_brief").status == Job.Status.RUNNING
 
 
-def test_a_build_whose_failure_cannot_be_told_is_failed_once_it_is_long_past_its_last_attempt(
+def test_a_build_whose_failure_cannot_be_told_is_failed_a_day_after_recovery_first_could_not(
     owner, monkeypatch
 ):
     _hook()
     made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter", "country": "AU"})
     _queue_breaks(monkeypatch, times=None)
     job = Job.objects.get(kind="build_brief")
-    almost = timezone.now() - jobs.GIVE_UP_AFTER + timedelta(hours=1)
-    Job.objects.filter(id=job.id).update(status=Job.Status.RUNNING, attempts=jobs.MAX_ATTEMPTS, locked=almost)
-    # Within the limit, recovery keeps trying to write the failure whole.
+    # Its last attempt began long ago, as after a worker outage: that alone is no reason to give up.
+    Job.objects.filter(id=job.id).update(
+        status=Job.Status.RUNNING, attempts=jobs.MAX_ATTEMPTS, locked=timezone.now() - timedelta(days=3)
+    )
     assert jobs.requeue_stale() == 0
-    assert Job.objects.get(id=job.id).status == Job.Status.RUNNING
+    first = Job.objects.get(id=job.id)
+    assert first.status == Job.Status.RUNNING and "unsettled_since" in first.result
+    # Within a day of the first pass that could not write it, recovery keeps trying.
+    assert jobs.requeue_stale() == 0
+    assert Job.objects.get(id=job.id).result == first.result
 
-    Job.objects.filter(id=job.id).update(locked=almost - timedelta(hours=2))
+    past = timezone.now() - jobs.GIVE_UP_AFTER - timedelta(hours=1)
+    Job.objects.filter(id=job.id).update(result={"unsettled_since": past.isoformat()})
     assert jobs.requeue_stale() == 1
     assert Job.objects.get(id=job.id).status == Job.Status.FAILED
     # The brief no longer waits on the build, so it no longer holds a build slot.

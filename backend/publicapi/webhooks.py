@@ -328,7 +328,11 @@ def deliver(job: Job) -> None:
         return
     delivery, body, headers = claimed
     with transaction.atomic():
-        if not _running(delivery.workspace, delivery.claimed_by).select_for_update().exists():
+        # The workspace before the job (decision 0040, rule 1); gone, it took the job with it.
+        if (
+            not hold_workspace(delivery.workspace_id)
+            or not _running(delivery.workspace, delivery.claimed_by).select_for_update().exists()
+        ):
             # Replaced after its claim was committed: this attempt sends nothing and records nothing.
             raise jobs.LeaseLost
         _send_claimed(job, delivery, body, headers)

@@ -131,7 +131,9 @@ can keep showing it from their own cache.
   restore that backup. See decision 0044.
 - A brief's webhook delivery is no longer lost if it can't be queued when the
   build finishes. A build's result is only kept together with its delivery;
-  otherwise the build fails with a delivery of its own, or is tried again.
+  otherwise the build fails with a delivery of its own, or is tried again. If
+  even that can't be queued for a day, the build is failed without its
+  delivery and the error is logged, so the brief doesn't stay building.
 - Only one attempt of a delivery is sent at a time, even when a worker is slow.
   A delivery can still arrive twice after a restart, so deduplicate on its ID.
 - Turning off a webhook, or removing the person who added it, no longer waits
