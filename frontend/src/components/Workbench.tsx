@@ -18,6 +18,7 @@ import { uploadsPending } from '@/lib/image'
 import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
+import { useFactTicks, type TickFact } from './Facts'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
 import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
@@ -104,7 +105,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact }: {
   brief: Brief
   keyword: string
   target: number
@@ -125,6 +126,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   edit?: TermsControl
   /** Instructions for the writer, shown beside the draft. Never scored, never exported. */
   writerBrief?: WriterBriefControl
+  /** Saves a tick on one of the brief's AI answer facts. Left out where the ticks can only be seen. */
+  tickFact?: TickFact
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
   const initialDoc = useRef(draft.doc)
@@ -198,6 +201,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const onMeta = (next: PageMeta) => { current.current.meta = next; setMeta(next); autosave.changed(body()) }
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
+  const factTicks = useFactTicks(draft.facts_ticked ?? [], canEdit ? tickFact : undefined)
   const writerSave = useAutosave(writerBrief?.revision ?? 0, writerBrief?.save ?? noSave)
   const writerChanged = writerSave.changed
   const canEditBrief = Boolean(writerBrief?.canEdit)
@@ -377,7 +381,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             {actions}
           </div>
           {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
-          <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} />
+          <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} facts={{ ...factTicks, canRebuild: Boolean(pages) }} />
         </aside>
       )}
     </div>

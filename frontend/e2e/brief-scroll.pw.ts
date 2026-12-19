@@ -68,8 +68,7 @@ for (const size of DESKTOPS) {
     expect(await reachable(filter)).toBe(true)
   })
 
-  // Everything about the open writer's brief that works today, checked apart from the known bug
-  // below, so an unrelated break here cannot hide behind that test's expected failure.
+  // The card opens beside the score; the test after it checks the terms stay reachable under it.
   test(`on desktop at ${size.width} × ${size.height} a long writer's brief opens beside the score`, async ({ page }) => {
     await writerBrief(page, 'open')
     await page.setViewportSize(size)
@@ -84,15 +83,16 @@ for (const size of DESKTOPS) {
   })
 
   test(`on desktop at ${size.width} × ${size.height} with a long writer's brief open, the filter bar and terms can be reached`, async ({ page }) => {
-    test.fail(true, 'Known bug: https://github.com/OpenOptimize/openoptimize/issues/218')
     await writerBrief(page, 'open')
     await page.setViewportSize(size)
     await page.goto(`/briefs/${BRIEF_ID}`)
     const panel = page.getByRole('complementary', { name: 'Brief' })
     await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
-    // A fix may let the whole panel scroll on a short desktop, so scroll before judging.
+    // On a short panel the whole body scrolls, so scroll it before judging.
     await wheelUntilVisible(page, panel.locator('.brief-panel'), panel.getByRole('button', { name: 'All terms' }))
     // Wheel over the term list: it scrolls the list, or the whole panel if that is what scrolls.
     expect(await reachableWhileScrolling(page, panel.locator('.brief-terms'), panel.locator('.brief-terms .tag'))).toBe(80)
+    // Down among the last terms, the filter bar is still pinned in view.
+    expect(await reachable(panel.getByRole('button', { name: 'All terms' }))).toBe(true)
   })
 }

@@ -896,6 +896,36 @@ def _shared_save(owner, row_locks, monkeypatch, mutate) -> None:
     assert saved.status_code == 200, saved.content
 
 
+FACT = "Feed the starter twice a day."
+
+
+def _with_a_fact(brief_id) -> None:
+    brief = Brief.objects.get(id=brief_id)
+    brief.data = {
+        **brief.data,
+        "ai": {"facts": [{"id": "fact-1", "text": FACT, "samples": [], "sources": []}]},
+    }
+    brief.save(update_fields=["data"])
+
+
+def _shared_tick(owner, row_locks, monkeypatch, mutate) -> None:
+    brief_id = _ready_brief(owner)
+    _with_a_fact(brief_id)
+    link = send(owner, "post", f"/api/briefs/{brief_id}/links", {"label": "For Kim"}).json()
+    mutate()
+    ticked = _through_link(
+        row_locks,
+        link["id"],
+        lambda: send(
+            Client(enforce_csrf_checks=True),
+            "put",
+            f"/api/shared/{link['token']}/draft/facts",
+            {"fact": FACT, "ticked": True},
+        ),
+    )
+    assert ticked.status_code == 200, ticked.content
+
+
 def _duplicate(owner, row_locks, monkeypatch, mutate) -> None:
     source = _ready_brief(owner)
     mutate()
@@ -1181,6 +1211,21 @@ REGRESSIONS = {
         _link_lock_released_early,
         "a write through a share link without the link held",
     ),
+    "shared tick without its link lock": (
+        _shared_tick,
+        _no_link_lock,
+        "a write through a share link without the link held",
+    ),
+    "shared tick with its link lock given up first": (
+        _shared_tick,
+        _link_lock_released_early,
+        "a write through a share link without the link held",
+    ),
+    "shared tick with its draft read before its lock": (
+        _shared_tick,
+        lambda monkeypatch: _without_locks_on(monkeypatch, Draft),
+        "briefs_draft read before it was locked",
+    ),
     "delivery claimed from a read before its lock": (
         _webhook_send,
         lambda monkeypatch: _claim_from_an_unlocked_read(monkeypatch, separate=False),
@@ -1278,8 +1323,11 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert started.status_code == 202, started.content
     _work()
 
-    # Saves, renames, terms, retries, page choices and a duplicate in the app.
+    # Saves, ticks, renames, terms, retries, page choices and a duplicate in the app.
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0}).status_code == 200
+    _with_a_fact(brief_id)
+    tick = {"fact": FACT, "ticked": True}
+    assert send(owner, "put", f"/api/briefs/{brief_id}/draft/facts", tick).status_code == 200
     assert send(owner, "patch", f"/api/briefs/{brief_id}", {"title": "Starter"}).status_code == 200
     term = owner.get(f"/api/briefs/{brief_id}").json()["data"]["terms"][0]["term"]
     assert (
@@ -1375,6 +1423,15 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
         lambda: send(writer, "put", f"/api/shared/{link['token']}/writer-brief", {"doc": DOC, "revision": 1}),
     )
     assert instructions.status_code == 200
+    _with_a_fact(brief_id)
+    ticked = _through_link(
+        row_locks,
+        link["id"],
+        lambda: send(
+            writer, "put", f"/api/shared/{link['token']}/draft/facts", {"fact": FACT, "ticked": False}
+        ),
+    )
+    assert ticked.status_code == 200, ticked.content
     uploaded = _through_link(
         row_locks, link["id"], lambda: _upload(writer, f"/api/shared/{link['token']}/uploads")
     )

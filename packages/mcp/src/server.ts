@@ -107,7 +107,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
     {
       title: 'Get a brief',
       description:
-        'Get one brief: its status, the terms to use with how many times to use each, the questions people ask and the word count to aim for. While it is choosing, it lists the pages found.',
+        'Get one brief: its status, the terms to use with how many times to use each, the questions people ask, the word count to aim for, and the facts AI answers repeat with which ones the writer ticked. While it is choosing, it lists the pages found.',
       inputSchema: { id: z.string().min(1).describe('The brief ID') },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
