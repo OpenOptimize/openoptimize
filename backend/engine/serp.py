@@ -251,8 +251,10 @@ def _convert(urls: list[str]) -> tuple[dict[str, str] | None, bool]:
     _record_spend(data, f"resolve {len(urls)} result links")
     charged = _cost(data) > 0
     tasks = data.get("tasks")
-    if data.get("status_code") != 20000 or not isinstance(tasks, list):
+    if data.get("status_code") != 20000:
         return None, charged
+    if not isinstance(tasks, list) or not tasks:
+        return None, True  # accepted, but without the task: it may have run
     out: dict[str, str] = {}
     for task in tasks:
         if not isinstance(task, dict) or task.get("status_code") != 20000:
@@ -331,7 +333,12 @@ def _request(
     if task.get("status_code") != 20000:
         raise SerpError(_refused(task.get("status_code")), maybe_charged=charged)
     result = task.get("result")
-    if not isinstance(result, list) or not result or not isinstance(result[0], dict):
+    if (
+        not isinstance(result, list)
+        or not result
+        or not isinstance(result[0], dict)
+        or "items" not in result[0]
+    ):
         # Ran, but sent no result: not kept as a search that found nothing.
         raise SerpError("DataForSEO sent a search that could not be read", maybe_charged=True)
     return task

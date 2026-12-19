@@ -2249,3 +2249,54 @@ def test_no_more_than_is_a_bound_not_a_negation():
         _sample("y-1", "Use at most 5 litres of water in the tank."),
     ]
     assert len(answers.facts(samples, "home care")) == 1
+
+
+@pytest.mark.parametrize("prefix", ["", "- ", "1. "])
+def test_a_minus_at_the_start_of_a_sentence_is_kept(prefix):
+    samples = [
+        _sample("x-1", f"{prefix}-5 degrees Celsius freezes standing water."),
+        _sample("y-1", f"{prefix}5 degrees Celsius freezes standing water."),
+    ]
+    assert answers.facts(samples, "home care") == []
+
+
+def test_a_search_result_without_items_is_not_kept(keys, monkeypatch):
+    def post(url, json=None, auth=None, timeout=None):
+        task = {"status_code": 20000, "cost": 0.006, "result": [{}]}
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [task]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(serp.SerpError):
+        serp.search(KEYWORD, "AU", depth=20)
+    assert cache.get("serp", f"{KEYWORD}|AU|en|desktop|20") is None
+
+
+def test_a_search_that_found_nothing_is_kept(keys, monkeypatch):
+    def post(url, json=None, auth=None, timeout=None):
+        task = {"status_code": 20000, "cost": 0.006, "result": [{"items": []}]}
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [task]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    serp.search(KEYWORD, "AU", depth=20)
+    assert cache.get("serp", f"{KEYWORD}|AU|en|desktop|20") is not None
+
+
+@pytest.mark.parametrize("envelope", [{"status_code": 20000}, {"status_code": 20000, "tasks": []}])
+def test_a_conversion_without_its_task_is_not_bought_again_at_once(keys, monkeypatch, envelope):
+    converter = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        if url == serp.CONVERTER:
+            converter.append(url)
+            data = envelope
+        else:
+            data = {"status_code": 20000, "cost": 0.006, "tasks": [_wrapped_search()]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    serp.search(KEYWORD, "AU", depth=20)
+    serp.search(KEYWORD, "AU", depth=20)
+    assert len(converter) == 1
+    assert cache.get(serp.LINKS, f"{KEYWORD}|AU|en|desktop|20") is None

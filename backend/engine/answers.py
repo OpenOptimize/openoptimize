@@ -588,6 +588,7 @@ _FILLER = re.compile(
 )
 # A summing-up opener: the sentence after it is often the answer's main claim.
 _LEAD_IN = re.compile(r"^(in summary|in short|in conclusion|overall|to summarise|to summarize)\s*,?\s*", re.I)
+_EDGE_DASH = re.compile(r"^(?:[\s–—]|-(?![$€£¥]?\d))+|[\s\-–—]+$")
 _LIST_MARK = re.compile(r"^\s*(?:[-*•+]|\d{1,2}[.)])\s+")
 _LINK = re.compile(r"\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)")
 _CITE = re.compile(r"\[\d+(?:[,\s]+\d+)*\]|【[^】]*】|\[\^?\d+\]")
@@ -666,7 +667,8 @@ def claims(text: str) -> list[str]:
         if not line or (bold and not line.endswith((".", "!"))):
             continue
         for s in _sentences(line):
-            s = _LEAD_IN.sub("", s.strip(" -–—"))
+            # A dash left from a list is trimmed, but not a minus: "-5 degrees".
+            s = _LEAD_IN.sub("", _EDGE_DASH.sub("", s.strip()))
             words = s.split()
             if not MIN_WORDS <= len(words) <= MAX_WORDS:
                 continue

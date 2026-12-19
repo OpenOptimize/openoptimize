@@ -183,6 +183,10 @@ time, so one answer per engine is not enough to tell the two apart.
 - Known limits of grouping by shared words. Each rule above closes a case
   that was found, but the method cannot understand a sentence, so others
   remain. Among those known:
+  - Two close claims that differ by one word in four ("pat dry with paper
+    towels", "pat dry with cotton towels") count as one, so the second is
+    lost. Keeping them apart was tried: on the recorded answers it nearly
+    doubled the facts with near-repeats of each other, so it was not kept.
   - An answer missing a third of a fact's words still backs it, so it can be
     credited with a fact that says a little more than it did ("clean and dry
     the tiles" backed by "dry the tiles").
