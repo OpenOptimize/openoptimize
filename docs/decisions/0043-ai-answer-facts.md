@@ -20,7 +20,7 @@ time, so one answer per engine is not enough to tell the two apart.
   main keyword 3 times through DataForSEO's LLM responses endpoint, using the
   DataForSEO account that already pays for searches, so nobody needs a key for
   an AI service. The models are small ones: `gpt-4o-mini`, `sonar`,
-  `gemini-2.5-flash` and `claude-haiku-4-5`. Web search is asked for wherever
+  `gemini-3.5-flash-lite` and `claude-haiku-4-5`. Web search is asked for wherever
   DataForSEO offers it, and pointed at the brief's country where the engine
   allows it: the engines people use answer from the web, and the maintainer
   chose to keep it on by default despite the cost. `OPENOPTIMIZE_AI_WEB_SEARCH=false`
@@ -40,23 +40,32 @@ time, so one answer per engine is not enough to tell the two apart.
   (model, web search settings, country), so changing a setting asks again. A
   brief built again reads the cache and pays nothing. The brief records what
   all 13 requests cost (`ai.cost`, US dollars), counting those that gave no
-  answer. DataForSEO charges $0.0006 a request plus what the engine charges,
+  answer. The AI Overview's surcharge on the main search ($0.002, refunded
+  when there is none) is counted with the search, not in `ai.cost`. DataForSEO charges $0.0006 a request plus what the engine charges,
   and web search is charged on top at the engine's own rate, so the cost
-  depends mostly on web search: a few US cents a brief without it, and
-  several times that with it (see the pull request for measured figures).
+  depends mostly on web search. Measured on 19 December 2026, one answer
+  with web search cost US$0.027 from ChatGPT, US$0.026 from Claude,
+  US$0.006 from Perplexity and US$0.003 from Gemini, and AI Mode US$0.004:
+  about US$0.19 a brief for three of each. Gemini decides for itself whether
+  to search (DataForSEO does not accept `force_web_search` for it) and did
+  not that time, so its cost can rise. Each sample records whether its
+  engine searched.
 - **Failures.** A failed request is listed in the brief. One DataForSEO
   refused for what was asked (a field it does not accept, a country AI Mode
   is not offered in) is remembered for a day and not asked again meanwhile;
   any other is asked again on the next build. An unexpected reply is listed
-  as a failure and the brief is built without it. Once a build fails, or its
-  brief is deleted, no more answers are bought for it. Without DataForSEO
+  as a failure and the brief is built without it, and so is a cache entry
+  that cannot be read. The answers are asked for while the pages are read, so
+  a build that fails part-way has already paid for some of them; they are
+  cached, and a retry does not pay for them again. A country the search does
+  not offer stops the build before anything is asked. Once a build fails, or
+  its brief is deleted, no more answers are bought for it. Without DataForSEO
   keys, only answers already in the cache are used.
 - **Facts are split locally, not by a model.** The other option was to send
   the answers back to an engine with an extraction prompt, which gives cleaner
   single claims. DataForSEO caps every prompt and message at 500 characters,
   and the answers (up to 14, from 13 requests and the AI Overview) run to
-  several thousand, so they cannot be sent
-  together. One call per answer could not see which claims the answers share,
+  several thousand, so they cannot be sent together. One call per answer could not see which claims the answers share,
   and would add a model's own variation to every brief. Instead, each answer is
   split into its sentences and list items. Headings, questions, lead-ins
   ending in a colon, table rows, chat filler ("I hope this helps"), and
@@ -66,7 +75,9 @@ time, so one answer per engine is not enough to tell the two apart.
   advice ("need", "use") and the keyword's own words, overlap by at least half
   (Dice coefficient). One word in common counts only when a sentence has only
   one to give. Sentences that give different quantities ("twice a year" and
-  "three or four times a year") never match. A sentence is kept as a fact when
+  "three or four times a year") never match, and a sentence never joins a
+  group in which any sentence gives a different quantity. A number in words
+  and in digits ("twice", "2 times") is the same quantity. A sentence is kept as a fact when
   sentences like it come from at least 2 of the answers. The fact's text is
   the sentence most like the others in its group. Answers are read in a fixed
   order, so the same answers always give the same facts.

@@ -93,5 +93,10 @@ def score_doc(brief: dict, doc: dict, title: str = "", description: str = "") ->
 def readiness_doc(brief: dict, doc: dict, title: str = "", description: str = "") -> dict:
     """The draft's AI search advice: pass or fail checks with no number, never part of the score."""
     return call(
-        {"op": "readiness", "brief": brief, "doc": doc, "meta": {"title": title, "description": description}}
+        {
+            "op": "readiness",
+            "brief": _for_scoring(brief),
+            "doc": doc,
+            "meta": {"title": title, "description": description},
+        }
     )

@@ -12,7 +12,9 @@ thing. Nothing here scores a draft.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import logging
 import os
 import re
 from collections.abc import Callable
@@ -23,6 +25,8 @@ import httpx
 from spacy.lang.en.stop_words import STOP_WORDS
 
 from . import cache, serp
+
+log = logging.getLogger(__name__)
 
 LLM_ENDPOINT = "https://api.dataforseo.com/v3/ai_optimization/{engine}/llm_responses/live"
 AI_MODE_ENDPOINT = "https://api.dataforseo.com/v3/serp/google/ai_mode/live/advanced"
@@ -46,7 +50,7 @@ ENGINES = (
     Engine("chat_gpt", "ChatGPT", "gpt-4o-mini", {"web_search": True, "force_web_search": True}),
     # Perplexity's Sonar models always search; the request has no switch for it.
     Engine("perplexity", "Perplexity", "sonar"),
-    Engine("gemini", "Gemini", "gemini-2.5-flash", {"web_search": True}, frozenset()),
+    Engine("gemini", "Gemini", "gemini-3.5-flash-lite", {"web_search": True}, frozenset()),
     Engine(
         "claude",
         "Claude",
@@ -115,7 +119,11 @@ def _post(url: str, body: dict, what: str) -> dict:
         raise AnswerError("DataForSEO sent a reply that could not be read")
     cost = _money(data.get("cost"))
     # DataForSEO charges for a task that ran even when the answer is no use.
-    cache.record_spend("dataforseo", cost, what)
+    try:
+        cache.record_spend("dataforseo", cost, what)
+    except OSError as e:
+        # The answer is paid for: losing it to a full tally would pay twice.
+        log.warning("Could not record AI answer spend: %s", type(e).__name__)
     if data.get("status_code") != 20000:
         raise AnswerError(f"DataForSEO: {data.get('status_message', 'unknown error')}", cost)
     tasks = data.get("tasks")
@@ -168,13 +176,22 @@ class _Outcome:
     cost: float = 0.0
 
 
+def _cached(kind: str, key: str, max_age: float | None = None) -> dict | None:
+    """A cached entry, or None when there is none or it cannot be read (it is asked again)."""
+    try:
+        entry = cache.get(kind, key, max_age=max_age)
+    except (OSError, ValueError):
+        return None
+    return entry if isinstance(entry, dict) else None
+
+
 def _one(job: _Job) -> _Outcome:
     """One request, from the cache when it has been made before."""
-    task = cache.get(job.kind, job.key)
+    task = _cached(job.kind, job.key)
     if task is not None:
         return _Outcome(job.id, task, cost=_money(task.get("cost")))
-    refused = cache.get(FAILED, job.key, max_age=FAILURE_KEPT_FOR)
-    if refused is not None:
+    refused = _cached(FAILED, job.key, max_age=FAILURE_KEPT_FOR)
+    if refused is not None and isinstance(refused.get("error"), str):
         return _Outcome(job.id, error=refused["error"], cost=_money(refused.get("cost")))
     if _credentials() is None:
         return _Outcome(job.id)
@@ -185,7 +202,9 @@ def _one(job: _Job) -> _Outcome:
         task = _post(job.url, job.body, job.what)
     except AnswerError as e:
         if e.lasting:
-            cache.put(FAILED, job.key, {"error": str(e), "cost": e.cost}, max_age=FAILURE_KEPT_FOR)
+            # Not remembered when the disk refuses: it is only asked again next time.
+            with contextlib.suppress(OSError):
+                cache.put(FAILED, job.key, {"error": str(e), "cost": e.cost}, max_age=FAILURE_KEPT_FOR)
         return _Outcome(job.id, error=str(e), cost=e.cost)
     except Exception as e:  # noqa: BLE001 - an odd reply must not cost the person their brief
         return _Outcome(job.id, error=f"Unexpected error: {type(e).__name__}")
@@ -374,7 +393,10 @@ MAX_WORDS = 40
 # Two sentences say the same thing when their content words, less the
 # keyword's, overlap this much (Dice coefficient).
 SAME_FACT = 0.5
-_ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "approx.", "vs.", "dr.", "mr.", "mrs.", "st.", "no.", "u.s.")
+# Abbreviations whose full stop never ends a sentence. "etc." often does, so it
+# is not here; "no.", "approx." and "st." are guarded only where they abbreviate
+# (see _ABBREVIATION).
+_ABBREVIATIONS = ("e.g.", "i.e.", "vs.", "dr.", "mr.", "mrs.", "u.s.")
 # Chat around the answer, never a claim.
 _FILLER = re.compile(
     r"^(sure|certainly|of course|great question|i hope|i'm|i am|let me|here are|here's|here is|"
@@ -390,7 +412,18 @@ _URL = re.compile(r"https?://\S+")
 _WORD = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
 
 
+# Google's AI answers mark the quoted passage and name their sources inline:
+# "` [Highlight start] flush the channels [Highlight end] `" and
+# "...heights.\u2060NRMA Insurance +1[[1]](https://...)".
+_HIGHLIGHT = re.compile(r"`?\s*\[Highlight (?:start|end)\]\s*`?")
+_SOURCE_LABEL = re.compile(r"\u2060[^\u2060\[\n]*")
+_NUMBERED_LINK = re.compile(r"\[\[\d+\]\]\((?:[^()]|\([^)]*\))*\)")
+
+
 def _plain(line: str) -> str:
+    line = _HIGHLIGHT.sub(" ", line)
+    line = _SOURCE_LABEL.sub("", line)
+    line = _NUMBERED_LINK.sub("", line)
     line = _LINK.sub(r"\1", line)
     line = _CITE.sub("", line)
     line = _URL.sub("", line)
@@ -401,8 +434,12 @@ def _plain(line: str) -> str:
 
 
 _ABBREVIATION = re.compile(
-    # Only as a word of its own: "st." must not match the end of "first.".
-    r"(?<![A-Za-z])(?:" + "|".join(re.escape(a) for a in _ABBREVIATIONS) + ")",
+    # Only as a word of its own: "st." must not match the end of "first." or "1st.".
+    r"(?<![A-Za-z0-9])(?:"
+    + "|".join(re.escape(a) for a in _ABBREVIATIONS)
+    # "No. 5", "approx. 20 litres" and "St Kilda" as "St. Kilda", but "Say no. Then".
+    + r"|(?:no|approx)\.(?=\s+\d)|st\.(?=\s+[A-Z][a-z])"
+    + ")",
     re.I,
 )
 
@@ -494,8 +531,47 @@ _QUANTITIES = frozenset(
 )
 
 
+# Number words as digits, so "twice" and "2 times" give the same quantity.
+_NUMBERS = {
+    "once": "1",
+    "one": "1",
+    "twice": "2",
+    "two": "2",
+    "thrice": "3",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "ten": "10",
+    "eleven": "11",
+    "twelve": "12",
+    "dozen": "12",
+}
+
+
+def _weak(word: str) -> bool:
+    """A weak word in any of its forms: "uses", "using", "ensured"."""
+    forms = {
+        word,
+        word.removesuffix("s"),
+        word.removesuffix("es"),
+        word.removesuffix("ed"),
+        word.removesuffix("d"),
+    }
+    if word.endswith("ing"):
+        forms |= {word[:-3], word[:-3] + "e"}
+    return not forms.isdisjoint(_WEAK)
+
+
 def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
-    words = (_stem(w) for w in _WORD.findall(text.lower()) if w not in STOP_WORDS or w in _QUANTITIES)
+    words = (
+        _NUMBERS.get(w) or _stem(w)
+        for w in _WORD.findall(text.lower())
+        if (w not in STOP_WORDS or w in _QUANTITIES) and not _weak(w)
+    )
     return frozenset(w for w in words if w not in skip and w not in _WEAK)
 
 
@@ -503,9 +579,13 @@ def _quantities(words: frozenset[str]) -> frozenset[str]:
     return frozenset(w for w in words if w in _QUANTITIES or w[0].isdigit())
 
 
-def _same(a: frozenset[str], b: frozenset[str]) -> float:
+def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
     qa, qb = _quantities(a), _quantities(b)
-    if qa and qb and not qa & qb:
+    return bool(qa and qb and not qa & qb)
+
+
+def _same(a: frozenset[str], b: frozenset[str]) -> float:
+    if _conflict(a, b):
         return 0.0
     shared = len(a & b)
     # One word in common is enough only when a sentence has just one to give.
@@ -527,7 +607,8 @@ def facts(samples: list[dict], keyword: str) -> list[dict]:
     """Sentences that at least two samples say, each with the samples that say it.
 
     Sentences are taken in sample order and each joins the group whose first
-    sentence it is most like, or starts its own. The order of samples is fixed,
+    sentence it is most like, unless it gives a different quantity from a
+    sentence already in it, or starts its own. The order of samples is fixed,
     so the same answers always give the same facts. A group's fact is the
     sentence most like the others in it, the shorter on a tie.
     """
@@ -540,6 +621,10 @@ def facts(samples: list[dict], keyword: str) -> list[dict]:
                 continue  # says nothing beyond the keyword
             best, best_at = 0.0, -1
             for g, group in enumerate(groups):
+                # A quantity that differs from any member's would make the
+                # group's answers disagree, whatever its first sentence says.
+                if any(_conflict(words, member[2]) for member in group):
+                    continue
                 score = _same(words, group[0][2])
                 if score > best:
                     best, best_at = score, g

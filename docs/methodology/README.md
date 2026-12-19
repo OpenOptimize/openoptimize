@@ -427,7 +427,8 @@ questions, lead-ins ending in a colon, chat filler and anything under 4 or over
 40 words. A summing-up opener such as "Overall," is dropped and the rest kept. Two
 sentences say the same thing when at least half their content words match,
 leaving out the keyword's own words, and never when they give different
-quantities. A sentence is kept as a fact when at least 2 answers say it, and
+quantities ("twice" and "2 times" are the same quantity). A sentence never joins
+a group in which another sentence gives a different quantity. A sentence is kept as a fact when at least 2 answers say it, and
 the brief lists which answers and engines did. The answers themselves are kept
 too, with their citations and whether the engine says it searched the web.
 

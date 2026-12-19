@@ -1,0 +1,131 @@
+{
+ "status_code": 20000,
+ "status_message": "Ok.",
+ "time": "5.9611 sec.",
+ "cost": 0.027173,
+ "result_count": 1,
+ "data": {
+  "api": "ai_optimization",
+  "function": "llm_responses",
+  "se": "chat_gpt",
+  "user_prompt": "how to clean gutters",
+  "model_name": "gpt-4o-mini",
+  "web_search": true,
+  "force_web_search": true,
+  "web_search_country_iso_code": "AU"
+ },
+ "result": [
+  {
+   "model_name": "gpt-4o-mini-2024-07-18",
+   "input_tokens": 8501,
+   "output_tokens": 496,
+   "reasoning_tokens": 0,
+   "web_search": true,
+   "money_spent": 0.02657275,
+   "datetime": "2026-12-19 01:21:26 +00:00",
+   "items": [
+    {
+     "type": "message",
+     "sections": [
+      {
+       "type": "text",
+       "text": "Cleaning your gutters is essential to prevent water damage, mold growth, and structural issues in your home. Here's a step-by-step guide to help you clean your gutters safely and effectively:\n\n**1. Gather Necessary Tools and Safety Equipment:**\n- **Ladder:** Ensure it's sturdy and extends at least 3 feet above the roofline.\n- **Gloves:** Protect your hands from sharp debris and grime.\n- **Bucket or Bag:** For collecting debris.\n- **Garden Hose:** To flush out remaining dirt.\n- **Safety Harness (optional):** For added security, especially on steep roofs.\n\n**2. Set Up the Ladder Safely:**\n- Place the ladder on firm, level ground.\n- Position it at a 75-degree angle (one foot away from the wall for every four feet of height).\n- Have someone hold the base of the ladder for stability.\n\n**3. Remove Debris:**\n- Start at the downspout and work your way along the gutter.\n- Use your hands or a small scoop to remove leaves, twigs, and other debris.\n- Place the debris into your bucket or bag.\n\n**4. Flush the Gutters:**\n- Once the bulk of the debris is removed, use a garden hose to flush out remaining dirt.\n- Start at the farthest point from the downspout and work toward it.\n- Ensure water flows freely toward the downspout.\n\n**5. Inspect and Clean the Downspouts:**\n- Check for blockages by running water through them.\n- If water backs up, use a plumber's snake or high-pressure nozzle to clear the obstruction.\n\n**6. Check for Damage:**\n- While cleaning, look for signs of rust, holes, or loose brackets.\n- Address any issues promptly to prevent further damage.\n\n**Safety Tips:**\n- Never overreach while on the ladder; move it as needed to stay centered.\n- Avoid leaning the ladder directly on the gutter to prevent damage.\n- If the gutter is high or the roof is steep, consider hiring a professional.\n\nRegular gutter maintenance, at least twice a year or more frequently if surrounded by trees, will keep your rainwater system functioning properly and protect your home from potential water damage.\n\nFor a visual demonstration, you might find this video helpful:\n\n[How to Clean Gutters | Cleaning Tips | The Home Depot](https://www.youtube.com/watch?v=IX-pv3cH6Y4&utm_source=openai)\n ",
+       "annotations": [
+        {
+         "title": "How to Clean Gutters | Cleaning Tips | The Home Depot",
+         "url": "https://www.youtube.com/watch?v=IX-pv3cH6Y4&utm_source=openai",
+         "start_index": 2072,
+         "end_index": 2190,
+         "text": "[How to Clean Gutters | Cleaning Tips | The Home Depot](https://www.youtube.com/watch?v=IX-pv3cH6Y4&utm_source=openai)"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "fan_out_queries": [
+    "how to clean gutters"
+   ],
+   "search_results": [
+    {
+     "title": null,
+     "url": "https://www.budgetdirect.com.au/home-contents-insurance/guides/maintaining-your-home/how-to-clean-and-inspect-your-gutters.html?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.lowes.com/n/how-to/gutter-cleaning-and-repair/?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.kennards.com.au/diy-advice/get-inspired/cleaning-gutters-for-home-maintenance?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://hipages.com.au/article/when_should_i_clean_my_gutters?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.bunnings.co.nz/diy-advice/building-construction/roofing/how-to-clean-gutters?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters?msockid=3a9efb2937706d1332d7ed92363f6c85&utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.racv.com.au/royalauto/property/maintenance/importance-to-clean-gutters-autumn.html?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.airtasker.com/au/guides/how-to-clean-gutters/?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://buildinginstitute.edu.au/blog-details/how-to-clean-roof-gutters?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.moderngroup.com.au/gutter-cleaning-guide/?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.hgtv.com/lifestyle/clean-and-organize/how-to-clean-and-repair-gutters?utm_source=openai",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": null,
+     "url": "https://www.youtube.com/watch?v=IX-pv3cH6Y4&utm_source=openai",
+     "date": null,
+     "snippet": null
+    }
+   ]
+  }
+ ]
+}

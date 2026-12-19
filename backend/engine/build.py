@@ -470,6 +470,9 @@ def build(
     so nothing is asked (the sample brief uses it).
     """
     main = _keywords(keyword, also)[0]
+    if urls is None and country not in serp.LOCATIONS:
+        # The search would refuse it: say so before any answer is bought.
+        raise serp.SerpError(f"Unsupported country: {country}")
     failed = threading.Event()
 
     def answers_wanted() -> None:

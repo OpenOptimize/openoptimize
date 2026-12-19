@@ -1,0 +1,231 @@
+{
+ "status_code": 20000,
+ "status_message": "Ok.",
+ "time": "6.4129 sec.",
+ "cost": 0.02563,
+ "result_count": 1,
+ "data": {
+  "api": "ai_optimization",
+  "function": "llm_responses",
+  "se": "claude",
+  "user_prompt": "how to clean gutters",
+  "model_name": "claude-haiku-4-5",
+  "web_search": true,
+  "force_web_search": true,
+  "web_search_country_iso_code": "AU"
+ },
+ "result": [
+  {
+   "model_name": "claude-haiku-4-5-20251001",
+   "input_tokens": 12635,
+   "output_tokens": 479,
+   "reasoning_tokens": 0,
+   "web_search": true,
+   "money_spent": 0.02503,
+   "datetime": "2026-12-19 01:21:38 +00:00",
+   "items": [
+    {
+     "type": "message",
+     "sections": [
+      {
+       "type": "text",
+       "text": "Here's a step-by-step guide to cleaning gutters:\n\n## Safety First\n",
+       "annotations": null
+      },
+      {
+       "type": "text",
+       "text": "Set up your ladder on steady, level, and firm ground near one of the gutter spouts and ensure it settles and feels secure.",
+       "annotations": [
+        {
+         "title": "How to Clean Gutters Step-by-Step to Prevent Home Damage - Men's Journal",
+         "url": "https://www.mensjournal.com/home-living/how-to-clean-gutters-step-by-step-guide",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " ",
+       "annotations": null
+      },
+      {
+       "type": "text",
+       "text": "Move the ladder every 3 to 4 feet; never reach past the side rails.",
+       "annotations": [
+        {
+         "title": "Gutter Cleaning in 7 Safe Steps (No Roof Walking Needed)",
+         "url": "https://bmgrenovation.com/roofing-exterior/how-to-clean-your-gutters-safely/",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "\n\n## Remove Debris\n",
+       "annotations": null
+      },
+      {
+       "type": "text",
+       "text": "Begin by clearing debris from the corners and around downspouts, where most buildup occurs, using rubber gloves to protect your hands and removing debris by hand or with a small trowel.",
+       "annotations": [
+        {
+         "title": "How to Clear Your Home's Gutters in a Few Simple Steps - This Old House",
+         "url": "https://www.thisoldhouse.com/gutters/tackle-gutter-gunk-with-these-cleaning-tips",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": " ",
+       "annotations": null
+      },
+      {
+       "type": "text",
+       "text": "Scoop out leaves, twigs, pine needles, and sediment with your gutter scoop or trowel and drop debris into your bucket or onto a tarp below.",
+       "annotations": [
+        {
+         "title": "How to Clean Gutters (And When to Call a Pro)",
+         "url": "https://monsterprowash.com/blog/how-to-clean-gutters/",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "\n\n## Flush the Gutters\n",
+       "annotations": null
+      },
+      {
+       "type": "text",
+       "text": "Use a garden hose to flush the gutter starting at the end opposite the downspout, spraying along the channel to wash out small particles and check water flow.",
+       "annotations": [
+        {
+         "title": "Clean Gutters",
+         "url": "https://ezpz.how/en/guide/clean-gutters/c9203317375c",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "\n\n## Clear the Downspouts\n",
+       "annotations": null
+      },
+      {
+       "type": "text",
+       "text": "Run the hose directly into each downspout at full pressure. If water backs up, you've got a clog and can try feeding the hose down from the top or using a plumber's snake.",
+       "annotations": [
+        {
+         "title": "How to Clean Gutters (And When to Call a Pro)",
+         "url": "https://monsterprowash.com/blog/how-to-clean-gutters/",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "\n\n## Frequency\n",
+       "annotations": null
+      },
+      {
+       "type": "text",
+       "text": "Clean at least twice a year, and more often under conifers.",
+       "annotations": [
+        {
+         "title": "How To Clean Gutters Safely: Step-by-Step Guide",
+         "url": "https://njmroofcleaners.com/how-to-clean-gutters/",
+         "start_index": null,
+         "end_index": null,
+         "text": null
+        }
+       ]
+      },
+      {
+       "type": "text",
+       "text": "\n\nThis basic process typically takes 1-3 hours for a standard home and can be done safely from a ladder without walking on the roof.",
+       "annotations": null
+      }
+     ]
+    }
+   ],
+   "fan_out_queries": [
+    "how to clean gutters step by step"
+   ],
+   "search_results": [
+    {
+     "title": "How to Clean & Repair Gutters",
+     "url": "https://www.lowes.com/n/how-to/gutter-cleaning-and-repair",
+     "date": "2025-05-22 01:21:38 +00:00",
+     "snippet": null
+    },
+    {
+     "title": "How to Clean Gutters Step-by-Step to Prevent Home Damage - Men's Journal",
+     "url": "https://www.mensjournal.com/home-living/how-to-clean-gutters-step-by-step-guide",
+     "date": "2026-09-29 01:21:38 +00:00",
+     "snippet": null
+    },
+    {
+     "title": "How to Clear Your Home's Gutters in a Few Simple Steps - This Old House",
+     "url": "https://www.thisoldhouse.com/gutters/tackle-gutter-gunk-with-these-cleaning-tips",
+     "date": "2026-05-29 01:21:38 +00:00",
+     "snippet": null
+    },
+    {
+     "title": "How To Clean Gutters Safely: Step-by-Step Guide",
+     "url": "https://njmroofcleaners.com/how-to-clean-gutters/",
+     "date": "2026-09-23 01:21:38 +00:00",
+     "snippet": null
+    },
+    {
+     "title": "Gutter Cleaning in 7 Safe Steps (No Roof Walking Needed)",
+     "url": "https://bmgrenovation.com/roofing-exterior/how-to-clean-your-gutters-safely/",
+     "date": "2026-10-12 01:21:38 +00:00",
+     "snippet": null
+    },
+    {
+     "title": "Clean Gutters",
+     "url": "https://ezpz.how/en/guide/clean-gutters/c9203317375c",
+     "date": null,
+     "snippet": null
+    },
+    {
+     "title": "How to Clean Your Gutters: A Simple Guide - Valley Roofing",
+     "url": "https://valleyroofing.org/blog/how-to-clean-your-gutters-a-simple-guide/",
+     "date": "2026-05-28 01:21:38 +00:00",
+     "snippet": null
+    },
+    {
+     "title": "How to Clean the Outside of Gutters: 7 Safe Steps",
+     "url": "https://roofscour.com/how-to-clean-outside-gutters/",
+     "date": "2026-11-13 01:21:38 +00:00",
+     "snippet": null
+    },
+    {
+     "title": "How to Clean Gutters (And When to Call a Pro)",
+     "url": "https://monsterprowash.com/blog/how-to-clean-gutters/",
+     "date": "2026-03-03 01:21:38 +00:00",
+     "snippet": null
+    },
+    {
+     "title": "How to Clean Gutters: A Complete Step-by-Step Guide",
+     "url": "https://facts-homes.com/at-home/cleaning/how-to-clean-gutters-a-complete-step-by-step-guide/",
+     "date": "2026-01-27 01:21:38 +00:00",
+     "snippet": null
+    }
+   ]
+  }
+ ]
+}

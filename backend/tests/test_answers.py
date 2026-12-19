@@ -403,7 +403,7 @@ def test_web_search_can_be_turned_off_and_asks_again_when_it_is(keys, monkeypatc
     answers.ask(KEYWORD, "AU")
     bodies = {url.split("/")[-3]: body for url, body in fake.calls[first:] if "ai_optimization" in url}
     assert bodies["chat_gpt"] == {"user_prompt": KEYWORD, "model_name": "gpt-4o-mini"}
-    assert bodies["gemini"] == {"user_prompt": KEYWORD, "model_name": "gemini-2.5-flash"}
+    assert bodies["gemini"] == {"user_prompt": KEYWORD, "model_name": "gemini-3.5-flash-lite"}
     assert bodies["claude"] == {"user_prompt": KEYWORD, "model_name": "claude-haiku-4-5"}
     # Perplexity always searches, so its request is the same and it is not asked again.
     assert "perplexity" not in bodies
@@ -419,3 +419,152 @@ def test_the_web_search_setting_is_on_unless_turned_off(monkeypatch, value, on):
     else:
         monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", value)
     assert answers.web_search() is on
+
+
+def _sample(sid, text):
+    return {"id": sid, "source": sid.split("-")[0], "text": text}
+
+
+def test_a_group_never_mixes_quantities_through_a_sentence_without_one():
+    samples = [
+        _sample("x-1", "Clean the gutters in spring and autumn each year."),
+        _sample("y-1", "Clean the gutters twice a year, in spring and autumn."),
+        _sample("z-1", "Clean the gutters three times a year, in spring and autumn."),
+    ]
+    for fact in answers.facts(samples, "gutter cleaning"):
+        texts = {s["text"] for s in samples if s["id"] in fact["samples"]}
+        assert not any("twice" in t for t in texts) or not any("three" in t for t in texts)
+
+
+def test_numbers_in_words_and_digits_are_the_same_quantity():
+    samples = [
+        _sample("x-1", "Clean your gutters 2 times a year in spring and autumn."),
+        _sample("y-1", "Clean your gutters twice a year in spring and autumn."),
+    ]
+    assert [f["samples"] for f in answers.facts(samples, "gutter cleaning")] == [["x-1", "y-1"]]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Say no to ladders. Then stop and call someone.", 2),
+        ("Clear leaves, twigs, moss etc. Then rinse the downpipes well.", 2),
+        ("It is on the 1st. Then the next clean is due.", 2),
+        ("Ask for No. 5 brackets at the hardware store.", 1),
+        ("Use approx. 20 litres of water for the rinse.", 1),
+        ("The shop on St. Kilda Road sells gutter guards.", 1),
+    ],
+)
+def test_abbreviations_only_hold_a_sentence_together_where_they_abbreviate(text, expected):
+    assert len(answers.claims(text)) == expected
+
+
+def test_a_corrupt_cache_entry_is_asked_again(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    answers.ask(KEYWORD, "AU")
+    asked = len(fake.calls)
+    for path in cache.cache_dir().glob("ai-answer/**/*.json"):
+        path.write_text("{not json", "utf-8")
+        break
+    result = answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked + 1
+    assert not result.failed
+
+
+def test_a_refusal_that_cannot_be_cached_does_not_fail_the_brief(keys, monkeypatch):
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO(failing={"claude"}, code=40501))
+    real_put = cache.put
+
+    def put(kind, *args, **kwargs):
+        if kind == answers.FAILED:
+            raise OSError("disk full")
+        return real_put(kind, *args, **kwargs)
+
+    monkeypatch.setattr(cache, "put", put)
+    result = answers.ask(KEYWORD, "AU")
+    assert {f["id"].split("-")[0] for f in result.failed} == {"claude"}
+
+
+def test_an_answer_is_kept_when_the_spend_tally_cannot_be_written(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+
+    def broken(*_args, **_kwargs):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(cache, "record_spend", broken)
+    result = answers.ask(KEYWORD, "AU")
+    assert not result.failed
+    asked = len(fake.calls)
+    answers.ask(KEYWORD, "AU")
+    assert len(fake.calls) == asked
+
+
+def test_an_unsupported_country_stops_the_build_before_any_answer_is_bought(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    with pytest.raises(serp.SerpError):
+        build_mod.build(KEYWORD, country="XX")
+    assert fake.calls == []
+
+
+def test_weak_words_are_weak_in_any_form():
+    assert answers._content("uses using used ensures needed helps times", frozenset()) == frozenset()
+
+
+def test_readiness_is_not_sent_the_ai_answers(monkeypatch):
+    sent = []
+    monkeypatch.setattr(scorer, "call", lambda request: sent.append(request) or {})
+    brief = {"keyword": "x", "terms": [], "ai": {"samples": [{"text": "long"}]}}
+    scorer.readiness_doc(brief, {"type": "doc", "content": []})
+    assert "ai" not in sent[0]["brief"] and "ai" in brief
+
+
+LIVE = Path(__file__).parent / "fixtures" / "dataforseo" / "live"
+
+
+def _live(name):
+    return json.loads((LIVE / f"{name}.json").read_text("utf-8"))
+
+
+def test_real_answers_give_samples_with_their_citations():
+    found = {
+        name: answers.sample_from_task(f"{name}-1" if name != "ai_mode" else "ai_mode", _live(name))
+        for name in ("chat_gpt", "perplexity", "gemini", "claude", "ai_mode")
+    }
+    assert {name: s["webSearch"] for name, s in found.items()} == {
+        "chat_gpt": True,
+        "perplexity": True,
+        # Gemini decides for itself whether to search, and did not for this keyword.
+        "gemini": False,
+        "claude": True,
+        "ai_mode": True,
+    }
+    assert all(found[name]["citations"] for name in ("chat_gpt", "perplexity", "claude", "ai_mode"))
+    # Claude sends its answer in many sections, one per cited passage.
+    assert "Set up your ladder on steady, level, and firm ground" in found["claude"]["text"]
+
+
+def test_google_markup_is_left_out_of_claims():
+    sample = answers.sample_from_task("ai_mode", _live("ai_mode"))
+    text = " ".join(answers.claims(sample["text"]))
+    assert "Highlight" not in text and "\u2060" not in text and "+1" not in text and "[](" not in text
+    assert "flush the channels with a hose, and clear the downpipes" in text
+
+
+def test_real_answers_give_facts_from_more_than_one_engine():
+    samples = [
+        answers.sample_from_task(sid, _live(name))
+        for sid, name in [
+            ("chat_gpt-1", "chat_gpt"),
+            ("perplexity-1", "perplexity"),
+            ("gemini-1", "gemini"),
+            ("claude-1", "claude"),
+            ("ai_mode", "ai_mode"),
+        ]
+    ]
+    found = answers.facts(samples, "how to clean gutters")
+    assert len(found) >= 5
+    assert all(len(f["samples"]) >= answers.MIN_SAMPLES for f in found)
+    assert found[0]["samples"] == ["chat_gpt-1", "perplexity-1", "gemini-1", "ai_mode"]

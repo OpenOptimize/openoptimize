@@ -1,0 +1,249 @@
+{
+ "status_code": 20000,
+ "status_message": "Ok.",
+ "time": "18.7870 sec.",
+ "cost": 0.004,
+ "result_count": 1,
+ "data": {
+  "api": "serp",
+  "function": "live",
+  "se": "google",
+  "se_type": "ai_mode",
+  "keyword": "how to clean gutters",
+  "location_code": 2036,
+  "language_code": "en",
+  "device": "desktop",
+  "os": "windows"
+ },
+ "result": [
+  {
+   "keyword": "how to clean gutters",
+   "type": "ai_mode",
+   "se_domain": "google.com",
+   "location_code": 2036,
+   "language_code": "en",
+   "check_url": "https://www.google.com/search?q=how%20to%20clean%20gutters&hl=en&gl=AU&udm=50&uule=w+CAIQIFISCd_Fh2cH_SsrEVITW5WhZ4JT",
+   "datetime": "2026-12-19 01:21:58 +00:00",
+   "spell": null,
+   "refinement_chips": null,
+   "item_types": [
+    "ai_overview"
+   ],
+   "se_results_count": 0,
+   "items_count": 1,
+   "items": [
+    {
+     "type": "ai_overview",
+     "rank_group": 1,
+     "rank_absolute": 1,
+     "page": 1,
+     "position": "left",
+     "xpath": "/html[1]/body[1]/div[2]/div[1]/div[6]/div[1]/section[1]/div[1]/div[1]/div[4]/div[5]/div[1]/div[1]/div[1]/div[3]",
+     "markdown": "Scoop out the dry leaves and debris first, ` [Highlight start] flush the channels with a hose, and clear the downpipes [Highlight end] ` —ideally using a ground-level pole tool to avoid working at heights.⁠NRMA Insurance +1[[1]](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris)[[2]](https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/)\n\n#### What you'll need\n\n- **Ground option:** Telescopic gutter-clearing pole (saves climbing on single-storey homes).\n- **Ladder option:** Sturdy ladder (ideally with a safety clamp), bucket or pop-up garden bag, narrow gutter scoop/trowel, sturdy gloves, and eye protection.\n- **Rinse gear:** Garden hose with a jet/spray nozzle.⁠Bunnings +1[[1]](https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters)[[2]](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris)\n\n#### Step-by-step\n\n1. **Set up safely:** Put the ladder on firm, level ground with a ladder safety clamp if you have one, and keep three points of contact (two feet and one hand, or two hands and one foot). Skip DIY if the roof is steep, wet, multi-storey, or needs a gutter/downpipe detached—get a roof plumber or guttering contractor instead.\n2. **Scoop out the bulk debris:** Work from one end toward the downpipe using a gutter scoop or trowel. Drop debris into a bucket/bag rather than leaning on the gutter edge.\n3. **Clear the downpipes:** Pull out any packed leaf plugs at the outlet so water can drain properly.\n4. **Flush out the silt:** Hose from the high end toward the downpipe to wash out grit and mud . Check that water flows freely at the bottom.\n5. **Quick inspection & disposal:** Check that screws/brackets are tight, and toss the green waste in your garden bin or compost.[[1]](https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters)[[2]](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris)[[3]](https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/)\n\n#### Local notes (Australia)\n\n- **Bushfire & storm prep:** Dry leaves in gutters are an ember hazard during summer, so clear them well before total fire bans and storm cells—see NRMA Insurance's gutter-clearing guide[NRMA Insurance's gutter-clearing guide](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris).\n- **Hardware & ladder setup:** Check Bunnings' gutter-cleaning guide[Bunnings' gutter-cleaning guide](https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters) for basic gear checklists and ladder-stabilising tips.\n- **Rainwater tanks:** If you harvest tank water, disconnect or divert the first-flush/downpipe before flushing heavy silt through.[[1]](https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters)[[2]](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris)\n\nIf you want to tailor this further, tell me:\n\n- **Storeys & roof type** (single-storey vs. two-storey, metal vs. tiles)\n- **Main blockage** (dry gum leaves, wet sludge, overflowing downpipe)\n- **Rainwater tank** setup (yes/no)\n\nI can suggest the **safest tool setup** and a **cleaning schedule** for your place.",
+     "items": [
+      {
+       "type": "ai_overview_element",
+       "position": "left",
+       "title": null,
+       "text": "Scoop out the dry leaves and debris first,  [Highlight start] flush the channels with a hose, and clear the downpipes [Highlight end] —ideally using a ground-level pole tool to avoid working at heights. ⁠ NRMA Insurance +1",
+       "markdown": "Scoop out the dry leaves and debris first, ` [Highlight start] flush the channels with a hose, and clear the downpipes [Highlight end] ` —ideally using a ground-level pole tool to avoid working at heights.⁠NRMA Insurance +1[[1]](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris)[[2]](https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/)",
+       "links": null,
+       "images": null,
+       "references": [
+        {
+         "type": "ai_overview_reference",
+         "position": "left",
+         "source": "NRMA Insurance",
+         "domain": "www.nrma.com.au",
+         "url": "https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris",
+         "title": "Clear gutters before bushfire season - NRMA Insurance",
+         "text": "Clear out leaves, twigs, and other debris from gutters. Use a gutter scoop. Avoid pushing debris into the downpipes, and be carefu..."
+        },
+        {
+         "type": "ai_overview_reference",
+         "position": "left",
+         "source": "Better Homes & Gardens Australia",
+         "domain": "www.bhg.com.au",
+         "url": "https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/",
+         "title": "Get bushfire ready and learn how to clean your gutters properly",
+         "text": "Clear out the leaves from your gutters. Use a gutter scoop. Hose out the gutter to get rid of debris and fine silt that will hold ..."
+        }
+       ]
+      },
+      {
+       "type": "ai_overview_element",
+       "position": "left",
+       "title": "What you'll need",
+       "text": "Ground option: Telescopic gutter-clearing pole (saves climbing on single-storey homes). Ladder option: Sturdy ladder (ideally with a safety clamp), bucket or pop-up garden bag, narrow gutter scoop/trowel, sturdy gloves, and eye protection. Rinse gear: Garden hose with a jet/spray nozzle.",
+       "markdown": "- **Ground option:** Telescopic gutter-clearing pole (saves climbing on single-storey homes).\n- **Ladder option:** Sturdy ladder (ideally with a safety clamp), bucket or pop-up garden bag, narrow gutter scoop/trowel, sturdy gloves, and eye protection.\n- **Rinse gear:** Garden hose with a jet/spray nozzle.⁠Bunnings +1[[1]](https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters)[[2]](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris)",
+       "links": null,
+       "images": null,
+       "references": [
+        {
+         "type": "ai_overview_reference",
+         "position": "left",
+         "source": "Bunnings",
+         "domain": "www.bunnings.com.au",
+         "url": "https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters",
+         "title": "How To Clean Gutters",
+         "text": "How To Clean Gutters * Bucket * Garden hose with a spray attachment * Gutter scoop * Ladder * Ladder safety clamp"
+        },
+        {
+         "type": "ai_overview_reference",
+         "position": "left",
+         "source": "NRMA Insurance",
+         "domain": "www.nrma.com.au",
+         "url": "https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris",
+         "title": "Clear gutters before bushfire season - NRMA Insurance",
+         "text": "Clear out leaves, twigs, and other debris from gutters. Use a gutter scoop. Avoid pushing debris into the downpipes, and be careful not to put too much pressure, o..."
+        }
+       ]
+      },
+      {
+       "type": "ai_overview_element",
+       "position": "left",
+       "title": "Step-by-step",
+       "text": "Set up safely: Put the ladder on firm, level ground with a ladder safety clamp if you have one, and keep three points of contact (two feet and one hand, or two hands and one foot). Skip DIY if the roof is steep, wet, multi-storey, or needs a gutter/downpipe detached—get a roof plumber or guttering contractor instead. Scoop out the bulk debris: Work from one end toward the downpipe using a gutter scoop or trowel. Drop debris into a bucket/bag rather than leaning on the gutter edge. Clear the downpipes: Pull out any packed leaf plugs at the outlet so water can drain properly. Flush out the silt: Hose from the high end toward the downpipe to wash out grit and mud. Check that water flows freely at the bottom. Quick inspection & disposal: Check that screws/brackets are tight, and toss the green waste in your garden bin or compost.",
+       "markdown": "1. **Set up safely:** Put the ladder on firm, level ground with a ladder safety clamp if you have one, and keep three points of contact (two feet and one hand, or two hands and one foot). Skip DIY if the roof is steep, wet, multi-storey, or needs a gutter/downpipe detached—get a roof plumber or guttering contractor instead.\n2. **Scoop out the bulk debris:** Work from one end toward the downpipe using a gutter scoop or trowel. Drop debris into a bucket/bag rather than leaning on the gutter edge.\n3. **Clear the downpipes:** Pull out any packed leaf plugs at the outlet so water can drain properly.\n4. **Flush out the silt:** Hose from the high end toward the downpipe to wash out grit and mud . Check that water flows freely at the bottom.\n5. **Quick inspection & disposal:** Check that screws/brackets are tight, and toss the green waste in your garden bin or compost.[[1]](https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters)[[2]](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris)[[3]](https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/)",
+       "links": null,
+       "images": null,
+       "references": [
+        {
+         "type": "ai_overview_reference",
+         "position": "left",
+         "source": "Bunnings",
+         "domain": "www.bunnings.com.au",
+         "url": "https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters",
+         "title": "How To Clean Gutters",
+         "text": "How To Clean Gutters * Bucket * Garden hose with a spray attachment * Gutter scoop * Ladder * Ladder safety clamp"
+        },
+        {
+         "type": "ai_overview_reference",
+         "position": "left",
+         "source": "NRMA Insurance",
+         "domain": "www.nrma.com.au",
+         "url": "https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris",
+         "title": "Clear gutters before bushfire season - NRMA Insurance",
+         "text": "Clear out leaves, twigs, and other debris from gutters. Use a gutter scoop. Avoid pushing debris into the downpipes, and be careful not to put too much pressure, o..."
+        },
+        {
+         "type": "ai_overview_reference",
+         "position": "left",
+         "source": "Better Homes & Gardens Australia",
+         "domain": "www.bhg.com.au",
+         "url": "https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/",
+         "title": "Get bushfire ready and learn how to clean your gutters properly",
+         "text": "Clear out the leaves from your gutters. Use a gutter scoop. Hose out the gutter to get rid of debris and fine silt that will hold moisture, even without the leaves..."
+        }
+       ]
+      },
+      {
+       "type": "ai_overview_element",
+       "position": "left",
+       "title": "Local notes (Australia)",
+       "text": "Bushfire & storm prep: Dry leaves in gutters are an ember hazard during summer, so clear them well before total fire bans and storm cells—see NRMA Insurance's gutter-clearing guide NRMA Insurance's gutter-clearing guide. Hardware & ladder setup: Check Bunnings' gutter-cleaning guide Bunnings' gutter-cleaning guide for basic gear checklists and ladder-stabilising tips. Rainwater tanks: If you harvest tank water, disconnect or divert the first-flush/downpipe before flushing heavy silt through.",
+       "markdown": "- **Bushfire & storm prep:** Dry leaves in gutters are an ember hazard during summer, so clear them well before total fire bans and storm cells—see NRMA Insurance's gutter-clearing guide[NRMA Insurance's gutter-clearing guide](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris).\n- **Hardware & ladder setup:** Check Bunnings' gutter-cleaning guide[Bunnings' gutter-cleaning guide](https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters) for basic gear checklists and ladder-stabilising tips.\n- **Rainwater tanks:** If you harvest tank water, disconnect or divert the first-flush/downpipe before flushing heavy silt through.[[1]](https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters)[[2]](https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris)",
+       "links": [
+        {
+         "type": "link_element",
+         "title": "NRMA Insurance's gutter-clearing guide",
+         "description": null,
+         "url": "https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris",
+         "domain": "www.nrma.com.au"
+        },
+        {
+         "type": "link_element",
+         "title": "Bunnings' gutter-cleaning guide",
+         "description": null,
+         "url": "https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters",
+         "domain": "www.bunnings.com.au"
+        }
+       ],
+       "images": null,
+       "references": [
+        {
+         "type": "ai_overview_reference",
+         "position": "left",
+         "source": "Bunnings",
+         "domain": "www.bunnings.com.au",
+         "url": "https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters",
+         "title": "How To Clean Gutters",
+         "text": "How To Clean Gutters * Bucket * Garden hose with a spray attachment * Gutter scoop * Ladder * Ladder safety clamp"
+        },
+        {
+         "type": "ai_overview_reference",
+         "position": "left",
+         "source": "NRMA Insurance",
+         "domain": "www.nrma.com.au",
+         "url": "https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris",
+         "title": "Clear gutters before bushfire season - NRMA Insurance",
+         "text": "Clear out leaves, twigs, and other debris from gutters. Use a gutter scoop. Avoid pushing debris into the downpipes, and be careful not to put too much pressure, o..."
+        }
+       ]
+      },
+      {
+       "type": "ai_overview_element",
+       "position": "left",
+       "title": null,
+       "text": "If you want to tailor this further, tell me:",
+       "markdown": "If you want to tailor this further, tell me:",
+       "links": null,
+       "images": null,
+       "references": null
+      },
+      {
+       "type": "ai_overview_element",
+       "position": "left",
+       "title": null,
+       "text": "Storeys & roof type (single-storey vs. two-storey, metal vs. tiles) Main blockage (dry gum leaves, wet sludge, overflowing downpipe) Rainwater tank setup (yes/no)",
+       "markdown": "- **Storeys & roof type** (single-storey vs. two-storey, metal vs. tiles)\n- **Main blockage** (dry gum leaves, wet sludge, overflowing downpipe)\n- **Rainwater tank** setup (yes/no)",
+       "links": null,
+       "images": null,
+       "references": null
+      },
+      {
+       "type": "ai_overview_element",
+       "position": "left",
+       "title": null,
+       "text": "I can suggest the safest tool setup and a cleaning schedule for your place.",
+       "markdown": "I can suggest the **safest tool setup** and a **cleaning schedule** for your place.",
+       "links": null,
+       "images": null,
+       "references": null
+      }
+     ],
+     "references": [
+      {
+       "type": "ai_overview_reference",
+       "position": "right",
+       "source": "Bunnings",
+       "domain": "www.bunnings.com.au",
+       "url": "https://www.bunnings.com.au/diy-advice/building-construction/roofing/how-to-clean-gutters",
+       "title": "How To Clean Gutters",
+       "text": "How To Clean Gutters * Bucket * Garden hose with a spray attachment * Gutter scoop * Ladder * Ladder safety clamp"
+      },
+      {
+       "type": "ai_overview_reference",
+       "position": "right",
+       "source": "NRMA Insurance",
+       "domain": "www.nrma.com.au",
+       "url": "https://www.nrma.com.au/prepare/extreme-weather/bushfire/clear-gutters-debris",
+       "title": "Clear gutters before bushfire season - NRMA Insurance",
+       "text": "Clear out leaves, twigs, and other debris from gutters. Use a gutter scoop. Avoid pushing debris into the downpipes, and be careful not to put too much pressure, o..."
+      },
+      {
+       "type": "ai_overview_reference",
+       "position": "right",
+       "source": "Better Homes & Gardens Australia",
+       "domain": "www.bhg.com.au",
+       "url": "https://www.bhg.com.au/lifestyle/cleaning/how-to-clean-gutters/",
+       "title": "Get bushfire ready and learn how to clean your gutters properly",
+       "text": "Clear out the leaves from your gutters. Use a gutter scoop. Hose out the gutter to get rid of debris and fine silt that will hold moisture, even without the leaves..."
+      }
+     ],
+     "rectangle": null
+    }
+   ]
+  }
+ ]
+}

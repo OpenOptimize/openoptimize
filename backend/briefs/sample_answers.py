@@ -51,9 +51,9 @@ _ANSWERS: dict[str, list[str]] = {
         "Blocked gutters overflow and can damage fascia boards, walls and foundations. "
         "Clean them twice a year, in spring and autumn. "
         "Use a gutter scoop to remove leaves and flush the gutters with a garden hose afterwards.",
-        "If you would rather stay on the ground, a telescopic gutter wand or a wet and dry vacuum "
+        "If you would rather stay on the ground, a telescopic gutter wand or a wet-and-dry vacuum "
         "can clear loose leaves. Packed, wet debris still needs scooping out by hand from a ladder. "
-        "Two storey homes and steep roofs are best left to a professional gutter cleaner.",
+        "Two-storey homes and steep roofs are best left to a professional gutter cleaner.",
     ],
     "claude": [
         "Cleaning gutters safely comes down to a stable ladder and a bit of patience. Set the ladder "
@@ -62,7 +62,7 @@ _ANSWERS: dict[str, list[str]] = {
         "Most gutters need cleaning twice a year, in late autumn after the leaves fall and again in "
         "spring. Homes surrounded by trees may need it more often. Check the downpipes drain "
         "freely by running a garden hose into the gutter.",
-        "A professional gutter cleaner is the safer choice for two storey homes or steep roofs. "
+        "A professional gutter cleaner is the safer choice for two-storey homes or steep roofs. "
         "If you do it yourself, never lean out from the ladder: climb down and move it instead. "
         "Gutter guards reduce how often you need to clean, but they do not remove the job.",
     ],
