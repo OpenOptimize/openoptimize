@@ -61,11 +61,14 @@ at the end):
 | Memory after the timing runs, and after a forced garbage collection | 947 MiB |
 | Peak memory, whole run | 1,704 MiB |
 
-Memory varied a lot between runs of the same script, so size for the worst one.
-Runs 1 and 2 used earlier versions of the script (same matching logic, fewer
-measurements, batches of 12 with no length sorting in run 1); the others used the checked-in code
-up to a cosmetic label change. Across five runs, memory with both models loaded and no inference yet was 1,564
-to 2,101 MiB, and peak memory was 1,704 to 2,211 MiB (1.7 to 2.2 GiB). Model
+Memory varied a lot between runs, so size for the worst one. Runs 1 and 2 used
+earlier versions of the script (same matching logic, fewer measurements; run 1
+used batches of 12 with no length sorting). Runs 3 to 5 used the checked-in code,
+up to a cosmetic label change and a `flatMap` to `map` fix that behaves the same.
+The fixtures were also edited between runs, which is why accuracy moved from 174
+(runs 1 and 2) to 175 (run 3) to 176 (runs 4 and 5); the timing inputs did not
+change. Across five runs, memory with both models loaded and no inference yet was
+1,564 to 2,101 MiB, and peak memory was 1,704 to 2,211 MiB (1.7 to 2.2 GiB). Model
 files are 831 MiB on disk (127 MiB and 704 MiB), so the process needs about 1.9 to
 2.7 times that. The cause of the gap and of the run-to-run
 variation was not investigated. Memory after the first draft and after the timing
@@ -89,7 +92,8 @@ Time per draft, 30 facts, median of 5 runs, final run:
 The NLI step is always 90 pairs (30 facts × 3 passages), but its time depends on
 how long the chosen passages are, and it is noisy under load. Across the five
 runs the median for 1,000 words was 4.8 to 7.3 s, and for 3,000 words it was 6.7,
-8.2, 9.5, 11.9 and 12.7 s (one run varied from 9 to 17 s within itself). Read the
+8.2, 9.5, 11.9 and 12.7 s (one run varied from 9 to 17 s within itself; the 7.3 s
+and 9.5 s come from run 1, which used a different batching setup). Read the
 3,000-word figure as "roughly 7 to 17 s on a busy laptop". Embedding grew with
 draft length, 2.3× to 4.8× for 3× the words. CPU time is higher than wall time
 because onnxruntime spreads work across cores. Re-measure on the real server size
@@ -140,15 +144,19 @@ printed is the one that drove the call):
   about 1.0. A rule that lets a very high contradiction override a moderate
   entailment might catch them, but it was not tried and could cost correct
   covered calls.
-- **Contradicted is the weak label, as in the earlier tests.** Of 39 contradicted
+- **Contradicted is the weak label, as in the early test
+  on four hand-written keywords, where about one contradiction flag in three
+  was wrong.** Of 39 contradicted
   calls, 12 were wrong. Eight were facts labelled missing (six distinct facts,
   two of them in both drafts). In seven of the eight, no passage states the fact,
   yet the model scores one as a contradiction (0.92 or more, entailment 0) rather
   than neutral. Some are on the same topic ("frozen for about a month" against a
   sentence about three to four days in the fridge), some are a different method
   for the same job ("baking soda paste" against a peroxide and dish soap mix). The
-  eighth ("pour the resting juices back", 0.91) sits next to a planted sentence
-  about the juices and is arguable. Most of these score near 1, so a higher
+  eighth ("pour the resting juices back", 0.91) is matched against a sentence
+  pair that
+  contains a planted sentence about the juices, and is arguable. Most of these
+  score near 1, so a higher
   threshold would fix few of them. A relevance gate, such as requiring the closest
   passage to clear a similarity floor before a contradiction counts, is the idea
   to test next. This spike did not test it.
@@ -167,9 +175,11 @@ printed is the one that drove the call):
   start, wait a minute and try again" (0.04, in both jump-start drafts), "Starting
   early matters because growth builds on itself" against "starting early beats
   starting big" (0), "Salt piled on a fresh stain pulls the wine out" against a
-  near-verbatim salt sentence in one planted draft (0.01), and "pull it off the
+  close paraphrase ("a thick layer of salt ... to draw the wine out") in one
+  planted draft (0.01), and "pull it off the
   heat slightly early" against "take it off the heat a little before your target"
-  (0.02). The egg case ("add the eggs once the water is already boiling") may be
+  (0.02, in both steak drafts). The egg case ("add the eggs once the water is
+  already boiling") may be
   a retrieval miss rather than low entailment; the run prints only the most
   entailing passage of the three, so this was not checked. A low entailment score
   is therefore weak evidence that a fact is absent, and covered recall (91%) is
@@ -202,7 +212,8 @@ printed is the one that drove the call):
   labelled missing, but the planted sentence saying resting makes no difference
   to the juices arguably contradicts it.
 - **The 200 cases are not 200 independent samples.** Each planted draft is its
-  page draft with four or five sentences changed, so most cases share text and labels in
+  page draft with four or five sentences changed, so most cases share text and
+  labels in
   pairs. Only 32 cases are contradicted.
 - **Facts were written, not sampled.** The agent wrote them from its general
   knowledge of the topic, which is model-generated text, not public AI answers.
