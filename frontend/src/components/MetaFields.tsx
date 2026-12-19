@@ -71,7 +71,7 @@ export function MetaFields({ brief, meta, editable, onChange }: { brief: Brief; 
     <section id={`${ids}-fields`} aria-label="SEO title and meta description" className="mx-auto mb-10 grid max-w-(--prose-width) gap-3">
       <div className="grid gap-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <button ref={toggle} type="button" aria-expanded aria-controls={`${ids}-fields`} aria-label="Hide SEO title and meta description" title="Hide" onClick={() => fold(false)} className="-ml-7 max-md:-ml-1 grid size-5 flex-none place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+          <button ref={toggle} type="button" aria-expanded aria-controls={`${ids}-fields`} aria-label="Hide SEO title and meta description" title="Hide" onClick={() => fold(false)} className="-ml-8 max-md:-ml-1 grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
             <ChevronDown className="size-4" />
           </button>
           <label htmlFor={`${ids}-title`} className={label}>SEO title</label>

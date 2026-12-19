@@ -142,3 +142,4 @@ kbd { font-family: var(--font-ui); font-size: 11px; line-height: 18px; min-width
 .select option { background: var(--popover); color: var(--popover-foreground); }
 /* Selected text reads in every panel and drawer, not only on the writing page. */
 ::selection { background: var(--selection); color: var(--foreground); }
+.bg-primary::selection, .bg-primary ::selection { color: var(--primary-foreground); }
