@@ -8,8 +8,9 @@ before the matcher package is built. The script and fixtures are in
 **The real-page check is still outstanding.** The issue asks for one real
 published page per keyword, with facts taken from public AI answers. The test
 set here uses drafts and facts written for the spike, so the accuracy figure
-below is a figure for clean, page-style text, not for real pages. Treat it as an
-upper bound until the same script is run on real pages.
+below is a figure for clean, page-style text, not for real pages. It is probably
+higher than a real-page figure; re-run the same script on real pages before
+relying on it.
 
 ## What was run
 
@@ -36,55 +37,63 @@ packages, but a real matcher package should avoid `sharp` altogether.
 ## Hardware
 
 Apple M1 Pro, 10 cores, 32 GB, macOS, Node 22.23. The machine was shared with
-other agent sessions. The script logs the load average only at the start of a
-run. It was 11 at the start of the final run and had climbed to about 26 by the
-end; earlier runs started at 29 to 35. The timings are therefore slow and noisy.
-Treat them as an upper bound on this machine, not a server number.
+other agent sessions and was busy throughout: the load average read about 30 on
+10 cores when checked during the earlier runs, 9 at the start of the final run
+and 43 at its end (the script logs both). The timings are therefore slow and
+noisy. Treat them as an upper bound on this machine, not a server number. The
+model files were already in the operating system's page cache from earlier
+runs, so the load time is a warm-cache figure; a fresh container will be
+slower.
 
 ## Cost
 
-Final run:
+Final run (the script prints memory in MiB):
 
 | measure | value |
 |---|---|
-| Model load alone, files already on disk | 1.5 s |
-| Process start to models loaded (includes starting node and importing the libraries) | 1.6 s |
-| First 1,000-word draft against 30 facts, right after load | 4.2 s |
-| Process start to first draft matched | 5.8 s |
-| Memory (RSS) before load | 85 MB |
-| Memory with both models loaded, before any inference | 2,099 MB |
-| Memory after the first draft | 2,175 MB |
-| Memory after the timing runs | 1,519 MB |
-| Peak memory, whole run | 2,211 MB |
+| Model load alone, files already on disk and cached | 1.8 s |
+| Process start to models loaded (includes starting node and importing the libraries) | 1.9 s |
+| First 1,000-word draft against 30 facts, right after load | 11.0 s |
+| Process start to first draft matched | 12.9 s |
+| Memory (RSS) before load | 84 MiB |
+| Memory with both models loaded, before any inference | 2,101 MiB |
+| Memory after the first draft | 1,291 MiB |
+| Memory after the timing runs, and after a forced garbage collection | 1,045 MiB |
+| Peak memory, whole run | 2,173 MiB |
 
-Model loading alone brings the process to about 2.1 GB, before any inference.
-That is far more than the model files (about 0.87 GB on disk: 133 MB and
-739 MB), so a server worker should be sized for about 2.2 GB, not for the file
-size. The cause was not investigated. An earlier run of the same script showed
-memory falling to 883 MB after the timing runs; the final run fell to 1,519 MB.
-The fall is not stable and is probably down to when the allocator returned memory
-under load, so only the 2.1 to 2.2 GB peak is a reliable number. The one-off model
-download is not in these figures.
+Model loading alone brings the process to about 2.1 GiB, before any inference.
+That is far more than the model files (831 MiB on disk: 127 MiB and 704 MiB),
+so a worker should be sized for about 2.2 GiB, not for the file size. The cause
+was not investigated. Memory after the first draft and after the timing runs
+differed a lot between runs (the earlier runs measured 2,175 and 883 MiB, then
+1,519 MiB), and a forced garbage collection changed nothing, so it is probably
+the allocator returning memory under load. Only the 2.1 to 2.2 GiB peak is a
+reliable number. The one-off model download is not in these figures.
+
+The first full draft took 11.0 s here, much longer than the median 4.8 s of the
+timed runs, and it was 4.2 s in the previous run. Under this load, treat the
+cold first draft as "a few seconds to over ten seconds".
 
 Time per draft, 30 facts, median of 5 runs:
 
 | words | passages | NLI pairs | embed | NLI | total | min to max | CPU time |
 |---|---|---|---|---|---|---|---|
-| 1,011 | 135 | 90 | 1.4 s | 3.5 s | 4.9 s | 4.5 to 5.8 s | 22.7 s |
-| 3,005 | 397 | 90 | 6.5 s | 5.3 s | 12.7 s | 7.8 to 15.1 s | 42.1 s |
+| 1,011 | 135 | 90 | 1.4 s | 3.4 s | 4.8 s | 4.6 to 6.8 s | 23.4 s |
+| 3,005 | 397 | 90 | 5.4 s | 5.1 s | 11.9 s | 9.0 to 16.6 s | 41.3 s |
 
 The NLI step is always 90 pairs (30 facts × 3 passages), but its time depends on
 how long the chosen passages are, and it is noisy under load. The 3,000-word row
-varied by 2× between runs (7.8 to 15.1 s), and the previous run measured
-6.7 s for the same draft, so read it as "roughly 5 to 15 s on a busy laptop", not
-as 12.7 s. Embedding grew with draft length, about 2.3 to 4.7× for 3× the words
-across the two runs. CPU time is higher than wall time because onnxruntime
-spreads work across cores. Re-measure on the real server size before setting a
-budget.
+varied from 9 to 17 s within one run, and two earlier runs measured 6.7 s and
+9.5 s for the same draft, so read it as "roughly 7 to 17 s on a busy laptop",
+not as 11.9 s. Embedding grew with draft length, about 4× for 3× the words in
+the final run (2.3× in an earlier one). CPU time is higher than wall time because
+onnxruntime spreads work across cores. Re-measure on the real server size
+before setting a budget.
 
-Batching NLI pairs by length (batch of 8) was faster than one at a time. A
-`BATCH=1 TIMING_ONLY=1` run measured about 9 s for 1,000 words under load; that
-figure is not part of the checked-in output.
+Sorting NLI pairs by length and batching them (batch of 8) looked faster than one
+at a time: a `BATCH=1 TIMING_ONLY=1` run measured about 9 s for 1,000 words
+against about 5 s at batch 8. That was not a controlled comparison (different
+load) and the figure is not in the checked-in output.
 
 The timing drafts are built from fixture text. The 3,000-word draft cycles the
 1,600 words of page drafts, so its text repeats and its passages are not all
@@ -95,24 +104,28 @@ distinct. It tests cost, not accuracy.
 Test set: 10 keywords, 10 facts each, 2 drafts each, 200 labelled fact ×
 draft cases. Per keyword, the `page` draft is a page-style write-up of 142 to 179
 words that covers 6 to 8 of the 10 facts and leaves the rest out. The `planted`
-draft is the same text with four sentences changed to contradict a fact and one
-changed to cover a fact the first left out.
+draft is the same text with three or four sentences changed to contradict facts
+(32 contradicted labels in all) and one changed to cover a fact the first left
+out.
 
-**175 of 200 right (87.5%).** Page drafts 91/100, planted drafts 84/100.
+**176 of 200 right (88.0%).** Page drafts 91/100, planted drafts 85/100.
 
 | label \ predicted | covered | contradicted | missing | recall |
 |---|---|---|---|---|
-| covered (120) | 109 | 5 | 6 | 91% |
+| covered (120) | 109 | 4 | 7 | 91% |
 | contradicted (32) | 2 | 27 | 3 | 84% |
-| missing (48) | 0 | 9 | 39 | 81% |
+| missing (48) | 0 | 8 | 40 | 83% |
 
 | predicted | count | precision |
 |---|---|---|
 | covered | 111 | 98% |
-| contradicted | 41 | 66% |
-| missing | 48 | 81% |
+| contradicted | 39 | 69% |
+| missing | 50 | 80% |
 
-What the 25 mistakes show:
+What the 24 mistakes show. In the run's mistake list, E and C are the best
+entailment and best contradiction over the fact's 3 passages. They can come from
+different passages, so one line can show a high E and a high C (the passage
+printed is the one that drove the call):
 
 - **Covered is trustworthy.** 109 of 111 covered calls were right. The two wrong
   ones were planted contradictions that read like a paraphrase of the fact ("1.2
@@ -121,27 +134,29 @@ What the 25 mistakes show:
   about 1.0. A rule that lets a very high contradiction override a moderate
   entailment might catch them, but it was not tried and could cost correct
   covered calls.
-- **Contradicted is the weak label, as in the earlier tests.** Of 41 contradicted
-  calls, 14 were wrong. Nine were facts the draft never mentions: the model
-  scores an unrelated passage as a contradiction (contradiction 0.9 or more,
+- **Contradicted is the weak label, as in the earlier tests.** Of 39 contradicted
+  calls, 12 were wrong. Eight were facts the draft never mentions: the model
+  scores an unrelated passage as a contradiction (contradiction 0.91 or more,
   entailment 0) rather than neutral. For example "frozen for about a month"
-  against a sentence about three to four days in the fridge. A higher threshold
-  would not fix these, since they score near 1. A relevance gate, such as
+  against a sentence about three to four days in the fridge. Most of these score
+  near 1, so a higher threshold would fix few of them. A relevance gate, such as
   requiring the closest passage to clear a similarity floor before a
   contradiction counts, is the idea to test next. This spike did not test it.
-- **Five covered facts were called contradicted**, by a close but differently
-  framed passage ("Salt piled on a fresh stain pulls the wine out" against the
-  cold-water sentence, contradiction 1.0).
-- **Missed calls** (6 covered and 3 contradicted facts called missing) were loose
-  paraphrase, or a fact that sits across a long pair of sentences ("pull it off
-  the heat slightly early" against "take it off the heat a little before your
-  target", entailment 0.02).
+- **Four covered facts were called contradicted**, by a close but differently
+  framed passage: "Add the eggs once the water is already boiling" against the
+  ice-water sentence, "Press a cloth on the stain to soak it up" against the
+  cold-water rinse sentence, "Salt piled on a fresh stain pulls the wine out"
+  against the opening sentence of the page draft (contradiction 1.0 or 0.98), and
+  "Resting for more than about ten minutes lets a steak go cold" against a
+  planted sentence about one minute of rest.
+- **Missed calls were of two kinds.** Seven covered facts were called missing:
+  loose paraphrase the model did not entail ("pull it off the heat slightly
+  early" against "take it off the heat a little before your target", entailment
+  0.02). Three contradictions were missed: debt "does not apply", "almost none of
+  it comes from food", and "put the item straight in the dryer", with
+  contradiction 0.05 or less.
 
-The run prints every mistake with its scores and the passage that drove the
-call: the most entailing passage, or the most contradicting one when the call was
-contradicted.
-
-## What this does and does not show
+## ## What this does and does not show
 
 - **The drafts are not real published pages.** They were written for the spike
   in a page-like style, so that no third-party text is copied into the
@@ -151,12 +166,16 @@ contradicted.
 - **Labels are one person's.** The author of the drafts also set the labels. They
   are not independent, and some contradicted cases are blunt reversals that a
   model finds easier than a subtle one. An independent review of the labels
-  found three arguable ones; they were reworded or the draft changed.
+  found three arguable labels; the facts or drafts were reworded
+  and a fourth planted draft was edited to stop contradicting itself. One label is
+  still arguable: in the compound-interest planted draft, "money roughly doubles
+  in ten years" is labelled missing although the rule of 72 in the draft implies
+  it with one division, which an NLI model does not do.
 - **The 200 cases are not 200 independent samples.** Each planted draft is its
-  page draft with five sentences changed, so most cases share text and labels in
+  page draft with four or five sentences changed, so most cases share text and labels in
   pairs. Only 32 cases are contradicted.
-- **Facts were written, not sampled.** They come from general knowledge of what
-  AI answers say for each keyword. No search or AI service was called, so real
+- **Facts were written, not sampled.** The author wrote them from general knowledge of
+  the topic. No search or AI service was called and no AI answer was consulted, so real
   fact phrasing, length and noise are untested.
 - **One machine, under load.** Timings are not a server benchmark. An earlier
   note of about 0.3 s per 36 pairs was not reproduced here and was not checked.

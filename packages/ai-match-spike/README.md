@@ -12,7 +12,7 @@ npm test        # fixture shape, sentence and passage splitting, the decision ru
 npm run spike   # loads the models, prints the cost and accuracy tables
 ```
 
-The first `spike` run downloads the two public model files (about 0.87 GB) into
+The first `spike` run downloads the two public model files (about 0.81 GiB) into
 `.cache/models/` at the repository root, which is git-ignored. No search or AI
 service is called.
 

@@ -11,7 +11,7 @@ const fixtureDir = path.join(here, "..", "fixtures");
 const LABELS = ["covered", "contradicted", "missing"];
 const RUNS = Number(process.env.RUNS ?? 5);
 
-const mb = (bytes) => Math.round(bytes / 1024 / 1024);
+const mb = (bytes) => Math.round(bytes / 1024 / 1024); // MiB
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const words = (t) => t.split(/\s+/).filter(Boolean).length;
 
@@ -22,7 +22,7 @@ const fixtures = fs
   .map((f) => ({ file: f, ...JSON.parse(fs.readFileSync(path.join(fixtureDir, f), "utf8")) }));
 
 console.log(`# AI match spike (#203)`);
-console.log(`node ${process.version}, ${os.cpus()[0].model} x${os.cpus().length}, ${mb(os.totalmem())} MB RAM, ${os.platform()} ${os.arch()}`);
+console.log(`node ${process.version}, ${os.cpus()[0].model} x${os.cpus().length}, ${mb(os.totalmem())} MiB RAM, ${os.platform()} ${os.arch()}`);
 console.log(`load average at start (1/5/15 min): ${os.loadavg().map((x) => x.toFixed(1)).join(" / ")}, NLI batch ${process.env.BATCH ?? 8}`);
 console.log(`models: ${EMBED_MODEL}, ${NLI_MODEL} (fp32, cpu)\n`);
 
@@ -90,12 +90,12 @@ console.log(`| model load alone, files on disk | ${(loadMs / 1000).toFixed(2)} s
 console.log(`| process start to models loaded (includes imports) | ${uptimeLoaded.toFixed(2)} s |`);
 console.log(`| first 1,000-word draft, 30 facts, right after load | ${(firstMs / 1000).toFixed(2)} s |`);
 console.log(`| process start to first draft matched | ${(uptimeLoaded + firstMs / 1000).toFixed(2)} s |`);
-console.log(`| RSS before load | ${mb(rss0)} MB |`);
-console.log(`| RSS with both models loaded, no inference yet | ${mb(rssLoaded)} MB |`);
-console.log(`| RSS after the first draft | ${mb(rssFirst)} MB |`);
-console.log(`| RSS after the timing runs | ${mb(rssAfter)} MB |`);
-console.log(`| RSS after a forced garbage collection | ${mb(rssAfterGc)} MB |`);
-console.log(`| peak RSS through the timing runs | ${peakTimingMb} MB |`);
+console.log(`| RSS before load | ${mb(rss0)} MiB |`);
+console.log(`| RSS with both models loaded, no inference yet | ${mb(rssLoaded)} MiB |`);
+console.log(`| RSS after the first draft | ${mb(rssFirst)} MiB |`);
+console.log(`| RSS after the timing runs | ${mb(rssAfter)} MiB |`);
+console.log(`| RSS after a forced garbage collection | ${mb(rssAfterGc)} MiB |`);
+console.log(`| peak RSS through the timing runs | ${peakTimingMb} MiB |`);
 console.log(`\n## Time per draft (median of ${RUNS}, ${facts30.length} facts, ${TOP_K} passages per fact)`);
 console.log(`| words | passages | NLI pairs | embed | NLI | total | min–max | CPU time |\n|---|---|---|---|---|---|---|---|`);
 for (const t of timing)
@@ -138,7 +138,8 @@ for (const b of LABELS) {
   const n = LABELS.reduce((s, a) => s + confusion[a][b], 0);
   console.log(`| ${b} | ${n} | ${n ? ((100 * confusion[b][b]) / n).toFixed(0) : "–"}% |`);
 }
-console.log(`\nPeak RSS, whole run including accuracy: ${mb(process.resourceUsage().maxRSS * 1024)} MB`);
+console.log(`\nPeak RSS, whole run including accuracy: ${mb(process.resourceUsage().maxRSS * 1024)} MiB`);
+console.log(`Load average at end (1/5/15 min): ${os.loadavg().map((x) => x.toFixed(1)).join(" / ")}`);
 console.log(`\nBy draft kind`);
 for (const kind of ["page", "planted"]) {
   const ds = perDraft.filter((d) => d.kind === kind);
