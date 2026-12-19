@@ -24,7 +24,7 @@ for (const size of DESKTOPS) {
         // At desktop widths the whole table fits; sideways scrolling is for narrow windows.
         expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
         // And the list itself is not wider than the card that holds it.
-        await expectControlsUnclipped(page, list)
+        await expectControlsUnclipped(list)
         // The menu shows its labels, not the icon rail: a labelled link is far wider than an icon.
         const menuLink = page.getByRole('navigation', { name: 'Content' }).getByRole('link', { name: 'Briefs', exact: true })
         expect((await box(menuLink)).width).toBeGreaterThanOrEqual(150)
@@ -51,10 +51,10 @@ for (const size of DESKTOPS) {
       await expect(card.getByRole('button', { name: 'Show brief' })).toHaveCount(0)
 
       for (const name of ['Export', 'Share', 'More']) {
-        expect(await reachable(page, page.getByRole('button', { name, exact: true })), `${name} can be pressed`).toBe(true)
+        expect(await reachable(page.getByRole('button', { name, exact: true })), `${name} can be pressed`).toBe(true)
       }
-      expect(await reachable(page, panel.getByLabel(/^Score \d+ of 100$/))).toBe(true)
-      expect(await reachable(page, page.getByRole('textbox', { name: 'Draft' }).getByText('Start at the downpipe'))).toBe(true)
+      expect(await reachable(panel.getByLabel(/^Score \d+ of 100$/))).toBe(true)
+      expect(await reachable(page.getByRole('textbox', { name: 'Draft' }).getByText('Start at the downpipe'))).toBe(true)
     })
   })
 }

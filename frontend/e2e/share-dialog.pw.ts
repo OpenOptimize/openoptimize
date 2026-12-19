@@ -17,7 +17,7 @@ for (const width of PHONES) {
     await expect(ends).toHaveCount(20)
     const last = ends.last()
     // Taller than the window, so the last one starts out of reach.
-    expect(await reachable(page, last)).toBe(false)
+    expect(await reachable(last)).toBe(false)
 
     await wheelUntilVisible(page, dialog, last)
     // The dialog stays inside the window while it scrolls.

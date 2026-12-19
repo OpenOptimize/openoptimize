@@ -19,7 +19,7 @@ for (const size of DRAWER_SIZES) {
     const terms = drawer.locator('.brief-terms .tag')
     await expect(terms).toHaveCount(80)
     const last = terms.last()
-    expect(await reachable(page, last)).toBe(false)
+    expect(await reachable(last)).toBe(false)
 
     // Every term, not only the last, comes on screen unclipped at some point while scrolling down.
     expect(await reachableWhileScrolling(page, drawer.locator('.brief-panel'), terms)).toBe(80)
@@ -52,11 +52,11 @@ for (const size of DESKTOPS) {
 
     const scoreBefore = await box(score)
     const filterBefore = await box(filter)
-    expect(await reachable(page, score)).toBe(true)
-    expect(await reachable(page, filter)).toBe(true)
+    expect(await reachable(score)).toBe(true)
+    expect(await reachable(filter)).toBe(true)
 
     const terms = list.locator('.tag')
-    expect(await reachable(page, terms.last())).toBe(false)
+    expect(await reachable(terms.last())).toBe(false)
     expect(await reachableWhileScrolling(page, list, terms)).toBe(80)
     await wheelUntilVisible(page, list, terms.last())
 
@@ -64,8 +64,8 @@ for (const size of DESKTOPS) {
     expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
     expect(await box(score)).toEqual(scoreBefore)
     expect(await box(filter)).toEqual(filterBefore)
-    expect(await reachable(page, score)).toBe(true)
-    expect(await reachable(page, filter)).toBe(true)
+    expect(await reachable(score)).toBe(true)
+    expect(await reachable(filter)).toBe(true)
   })
 
   // Everything about the open writer's brief that works today, checked apart from the known bug
@@ -78,8 +78,8 @@ for (const size of DESKTOPS) {
     const score = panel.getByLabel(/^Score \d+ of 100$/)
     await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', 'true')
     await expect(score).toBeVisible()
-    expect(await reachable(page, score)).toBe(true)
-    expect(await reachable(page, panel.getByText('Writer note 1:'))).toBe(true)
+    expect(await reachable(score)).toBe(true)
+    expect(await reachable(panel.getByText('Writer note 1:'))).toBe(true)
     await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
   })
 

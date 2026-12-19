@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, PHONES, TABLET, test } from './fixtures.ts'
+import { expect, PHONES, sidewaysShown, TABLET, test } from './fixtures.ts'
 
 // Each wide list scrolls sideways in its own named region, which a keyboard user reaches with Tab
 // and scrolls with the arrow keys.
@@ -39,6 +39,9 @@ for (const width of [...PHONES, TABLET]) {
       const overflow = await region.evaluate((el) => el.scrollWidth - el.clientWidth)
       if (fits(width, name)) expect(overflow).toBeLessThanOrEqual(0)
       else expect(overflow, 'the region is wider than the window, so it needs to scroll').toBeGreaterThan(0)
+
+      // The region itself is not cut off by the card around it, so scrolling it shows every column.
+      expect(await sidewaysShown(region), 'the region fits inside its card').toBe(true)
 
       await page.locator('body').click({ position: { x: 1, y: 1 } })
       await tabTo(page, name)

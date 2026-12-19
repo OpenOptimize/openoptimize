@@ -19,7 +19,7 @@ for (const width of PHONES) {
     for (const name of ['Export', 'Show brief']) {
       const button = card.getByRole('button', { name, exact: true })
       expect(within(await box(button), cardBox), `${name} sits inside the card`).toBe(true)
-      expect(await reachable(page, button), `${name} can be pressed`).toBe(true)
+      expect(await reachable(button), `${name} can be pressed`).toBe(true)
     }
     // The failure message takes a line of its own, so the keyword is not squeezed to nothing.
     const keyword = card.locator('> div').first().getByText('how to clean gutters', { exact: true })
