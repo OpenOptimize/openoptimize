@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -265,7 +266,10 @@ def _fail(job: Job, message: str, *, shown: bool = False, settle: bool = True) -
                 waiting = Brief.objects.in_workspace(job.workspace).filter(
                     id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
                 )
-                _keep_or_fail(waiting, job, "Something went wrong building this brief. Try again.")
+                # A message written for the person, such as losing access, is the brief's too.
+                _keep_or_fail(
+                    waiting, job, message if shown else "Something went wrong building this brief. Try again."
+                )
             if settle:
                 _settled(job)
     except LeaseLost:
@@ -330,6 +334,28 @@ def rescore(brief: Brief) -> None:
         draft.save(update_fields=["score", "words", "scorer"])
 
 
+def build_payload(brief: Brief, user_id: uuid.UUID, *, previous: dict | None = None) -> dict:
+    """What a build or page search job carries: its brief, and who asked for it.
+
+    The person is the one signed in, or an API token's creator. The job asks again, when it
+    runs, whether they still have access, so a job queued before they lost it spends nothing.
+    """
+    payload: dict = {"brief_id": str(brief.id), "user_id": str(user_id)}
+    if previous is not None:
+        payload["previous"] = previous
+    return payload
+
+
+def _check_requester(job: Job) -> None:
+    """Fail a build or page search whose requester has lost access, before it spends anything.
+
+    Jobs queued before builds recorded who asked carry no one, and run as they always did.
+    A plain read outside any transaction, so it takes no lock (decision 0040).
+    """
+    if "user_id" in job.payload and not _still_allowed(job):
+        raise JobFailed(NO_ACCESS)
+
+
 def kind_for(brief: Brief) -> str:
     """The job a brief needs next: the search on its own while pages are still to be picked."""
     return "find_pages" if brief.choose_pages and not brief.pages else "build_brief"
@@ -355,6 +381,7 @@ def _still_wanted(rows):
 
 def find_pages(job: Job) -> None:
     """Run the search and stop, so the person can pick which results the brief reads."""
+    _check_requester(job)
     mine = Brief.objects.in_workspace(job.workspace).filter(id=job.payload["brief_id"])
     brief = mine.first()
     if brief is None:
@@ -392,6 +419,7 @@ def find_pages(job: Job) -> None:
 
 
 def build_brief(job: Job) -> None:
+    _check_requester(job)
     brief = (
         Brief.objects.in_workspace(job.workspace)
         .select_related("workspace")
@@ -503,7 +531,7 @@ def enqueue_import(brief: Brief, url: str, user: User) -> Job:
 
 
 def _still_allowed(job: Job) -> bool:
-    """Whether the person who asked for the import may still work in the job's workspace."""
+    """Whether the person who asked for the job may still work in the job's workspace."""
     return has_access(job.payload.get("user_id"), job.workspace)
 
 

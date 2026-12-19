@@ -301,7 +301,8 @@ def create_brief(request: HttpRequest, payload: BriefIn):
             created_by=token.created_by,
         )
         Draft.objects.create(workspace=workspace, brief=brief)
-        jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
+        # The token's creator is the person who asked: the job checks their access again when it runs.
+        jobs.enqueue(workspace, jobs.kind_for(brief), jobs.build_payload(brief, token.created_by_id))
         # Answered before the commit: once it lands, a worker or a delete can change the brief.
         return Status(201, full(_workspace_brief(workspace, brief.id)))
 
@@ -317,11 +318,12 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
 
     On a `ready` brief, pick from its competitors and it is rebuilt. As in the app.
     """
-    workspace = _token(request).workspace
+    token = _token(request)
+    workspace = token.workspace
     with transaction.atomic():
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
-        _queue_selected_pages(brief, payload.urls)
+        _queue_selected_pages(brief, payload.urls, token.created_by_id)
         return full(brief)
 
 

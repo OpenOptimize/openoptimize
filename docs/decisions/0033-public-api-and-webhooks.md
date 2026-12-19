@@ -128,6 +128,13 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   the webhook off. Import jobs ask about the organisation, not the first
   workspace of the person's oldest membership; the two only differ for
   someone in two organisations.
+- Brief builds and page searches record who asked: the signed-in person, or
+  the token's creator. When the job runs, before it searches or reads a page,
+  it asks `has_access` about that person and fails with "You no longer have
+  access to this brief." when they have lost it. A rebuild that fails this way
+  keeps the brief it had. Jobs queued before this record existed carry no one
+  and run as they did. The check is made once, before the job spends; a build
+  already searching is not stopped partway.
 - `/api/v1` is a promise. Removing or renaming a field in it needs `/api/v2`.
 - Webhook receivers must check the signature and timestamp. They deduplicate
   on the signed body's `id` and reject a conflicting
