@@ -288,8 +288,8 @@ def test_shared_cache_lists_and_removes_entries(shared):
 
 
 def test_shared_cache_keeps_the_spend_tally_and_flags(shared):
-    cache.record_spend("dataforseo", 0.006, "serp: x")
-    cache.record_spend("firecrawl", 0.001, "scrape: y")
+    cache.record_spend("dataforseo", 0.006, "serp: x", kind="search")
+    cache.record_spend("firecrawl", 0.001, "scrape: y", kind="pages")
     totals = cache.spend_total()
     assert totals["dataforseo"] == pytest.approx(0.006)
     assert totals["total"] == pytest.approx(0.007)

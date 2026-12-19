@@ -134,6 +134,7 @@ INSTALLED_APPS = [
     "briefs",
     "publicapi",
     "workspaces",
+    "usage",
 ]
 
 MIDDLEWARE = [

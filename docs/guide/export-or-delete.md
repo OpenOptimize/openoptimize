@@ -24,7 +24,9 @@ The download is a zip file. It holds:
   address that opens them;
 - invites, without their links;
 - the people in the workspace: name, email and role;
-- the workspace's name and score split.
+- the workspace's name and score split;
+- what every paid call cost (`usage.json`) and the monthly budget
+  (`budget.json`).
 
 It never holds passwords, sign-in sessions, access tokens, webhooks or their
 secrets, reset links, or the install's search provider keys. Make new tokens

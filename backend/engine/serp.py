@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
-from . import cache, providers
+from . import cache, meter, providers
 
 log = logging.getLogger(__name__)
 
@@ -104,6 +104,7 @@ def search(
         if raw is None:
             return None
         found = _readable(raw, keyword, country, language, device, True)
+        meter.hit(meter.SEARCH, providers.choice("search"), f"serp: {keyword} ({country})")
         _resolve_links(found, key, cache_only, before_paying)
         return found
     # Two builds of the same keyword at once pay for one search, and for one
@@ -155,6 +156,7 @@ def search(
                     cache.remove(CUT_OFF, key)
         else:
             found = _readable(raw, keyword, country, language, device, True)
+            meter.hit(meter.SEARCH, providers.choice("search"), f"serp: {keyword} ({country})")
         _resolve_links(found, key, cache_only, before_paying)
     return found
 
@@ -367,7 +369,7 @@ def _refused(code: object) -> str:
 
 def _record_spend(reply: providers.Reply, what: str) -> None:
     try:
-        cache.record_spend(providers.choice("search"), reply.cost or 0.0, what)
+        cache.record_spend(providers.choice("search"), reply.cost or 0.0, what, kind=meter.SEARCH)
     except (OSError, TypeError, ValueError) as e:
         # The search is paid for: losing it to a tally that cannot be written
         # would pay again next time.

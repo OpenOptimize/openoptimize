@@ -24,6 +24,7 @@ from accounts.models import Invite, Membership, Organisation, ResetLink, Workspa
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from usage.models import Budget, CostRecord
 
 from .markdown import to_markdown
 from .models import ExportPart, WorkspaceExport
@@ -43,6 +44,8 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Folder: "folders.json",
     Tag: "tags.json",
     BriefTag: "brief-tags.json",
+    CostRecord: "usage.json",
+    Budget: "budget.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -319,6 +322,20 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             counts["share_links"] = counts.get("share_links", 0) + 1
         links.close()
 
+        # What was paid for, call by call (decision 0050). The keywords and addresses in
+        # `what` are text people chose, so they are checked like any other.
+        costs = _JsonList(archive, path("usage.json"), redactor)
+        for record in (
+            CostRecord.objects.in_workspace(workspace).order_by("at", "id").iterator(chunk_size=500)
+        ):
+            costs.add(_row(record), _named(CostRecord, "provider", "job_kind"))
+            counts["usage"] = counts.get("usage", 0) + 1
+        costs.close()
+        budget = _JsonList(archive, path("budget.json"), redactor)
+        for row in Budget.objects.in_workspace(workspace):
+            budget.add(_row(row), _named(Budget))
+        budget.close()
+
         text(
             "manifest.json",
             _dumps(
@@ -350,6 +367,10 @@ writers-briefs/    Each writer's brief as Markdown.
 images.json        The images uploaded into drafts.
 images/            The image files.
 share-links.json   Share links, without the part of the address that opens them.
+usage.json         Every paid call to a search, AI answer or page service, and every
+                   one the cache answered for nothing: when, what it cost in US
+                   dollars, and the brief and person it was for.
+budget.json        The monthly budget, if one was set.
 manifest.json      When this was made and how many of each there are.
 
 Not included: passwords, sign-in sessions, access tokens, webhooks and their

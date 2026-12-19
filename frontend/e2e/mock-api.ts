@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { BriefFull, BriefPage, BriefRow, People, Session, SharedBrief, ShareLink, WorkspaceSettings } from '../src/lib/types.ts'
+import type { BriefFull, BriefPage, BriefRow, Cost, People, Session, SharedBrief, ShareLink, Usage, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -126,6 +126,35 @@ export function shareLinks(count: number): ShareLink[] {
 
 const split = { coverage: 65, usage: 10, structure: 25 }
 
+const cost = (search: number, answers: number, pages: number, calls: number, cached: number): Cost =>
+  ({ total: Math.round((search + answers + pages) * 1e6) / 1e6, kinds: { search, answers, pages }, calls, cached })
+
+/** A busy month: more briefs and people than a phone screen holds, one brief since deleted, a token. */
+export function usage(): Usage {
+  const briefs = Array.from({ length: 14 }, (_, i) => ({
+    ...cost(0.002, i % 3 === 0 ? 0 : 0.0145 * (i + 1), 0.001 * i, 13 + i, i % 4),
+    brief_id: i === 13 ? 'b0000000-0000-4000-8000-00000000dead' : row(i + 1).id,
+    label: i === 13 ? 'how to replace a downpipe' : `how to clean gutters ${i + 1}`,
+    exists: i !== 13,
+  }))
+  const people = [
+    { ...cost(0.02, 0.9, 0.04, 120, 20), user_id: 'u1', token_id: null, label: 'Sam Owner' },
+    { ...cost(0.006, 0.2, 0.01, 40, 2), user_id: 'u2', token_id: null, label: 'Person 2' },
+    { ...cost(0.004, 0.1, 0, 22, 0), user_id: 'u1', token_id: 't1', label: 'API token “Publishing pipeline with a long name” (Sam Owner)' },
+  ]
+  return {
+    workspace_id: 'w1',
+    month: '2026-12',
+    current_month: '2026-12',
+    total: cost(0.03, 1.2, 0.05, 182, 22),
+    briefs,
+    people,
+    months: [{ month: '2026-11', total: 14.32 }, { month: '2026-10', total: 9.8 }, { month: '2026-09', total: 0.5 }],
+    budget: { usd: 20, spent: 1.28, left: 18.72 },
+    can_manage_budget: true,
+  }
+}
+
 export class MockApi {
   links = shareLinks(20)
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
@@ -137,6 +166,8 @@ export class MockApi {
   ticked: string[] = []
   /** Link ids ended through the API, in order. */
   ended: string[] = []
+  /** Monthly budgets set through the API, in order. */
+  budgets: (number | null)[] = []
 
   /**
    * Answers for every page in the browser context, popups included. Anything that would leave the
@@ -221,6 +252,13 @@ export class MockApi {
       }
       return json(people)
     }
+    if (method === 'GET' && path === '/usage') return json(usage())
+    if (method === 'PUT' && path === '/usage/budget') {
+      const asked = request.postDataJSON() as { usd: number | null }
+      this.budgets.push(asked.usd)
+      return json({ usd: asked.usd, spent: 1.28, left: asked.usd === null ? null : asked.usd - 1.28 })
+    }
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}/cost`) return json(cost(0.002, 0.0174, 0.003, 15, 2))
     if (method === 'GET' && path === '/settings') return json({ can_manage: true, score_split: split, default_score_split: split } satisfies WorkspaceSettings)
 
     this.unhandled.push(`${method} ${path}${url.search}`)

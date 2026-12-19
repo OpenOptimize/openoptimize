@@ -17,6 +17,19 @@ A brief keeps the builder version it was built with until you rebuild it.
 Builder 0.9.0, scorer 0.6.0. Every draft gets the same content score as
 under 0.4.0.
 
+### Cost and budget
+
+- Every paid search, AI answer and page fetch is recorded against its brief
+  and the person or API token that started it. Saved results are recorded at
+  no cost. A brief's cost shows in its **More** menu, and the API returns it.
+- A **Usage** screen for owners: this month so far by brief and by person,
+  and earlier months.
+- An optional monthly budget in US dollars, off by default. Before a build or
+  import that could take the month over it, people see the estimate and the
+  budget left, and only an owner can go ahead. Nothing is stopped part way.
+  The workspace export includes `usage.json` and `budget.json`. See decision
+  0050.
+
 ### Writing
 
 - A readability guide beside the score: your draft's average sentence length

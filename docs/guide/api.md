@@ -68,6 +68,15 @@ The API and app share a limit of five queued or building briefs per workspace
 by default. A brief in `choosing` takes no slot until you submit its pages.
 When all slots are taken, the request returns HTTP 429.
 
+A brief's answer includes `cost`: what its builds and imports have cost so
+far, in US dollars, split into search, AI answers and pages. It is `null`
+when the token was made by someone who is not an owner. If the workspace
+has a monthly budget and creating a brief or choosing its pages could take the
+month over it, the request returns HTTP 409 with the estimate and the budget
+left under `budget`, and nothing starts. A token made by an owner can send the
+same request again with `?over_budget=true` to go ahead. See
+[Usage and budget](usage.md).
+
 To score a draft, send it in one of two forms, with the SEO title and meta
 description if you have them:
 

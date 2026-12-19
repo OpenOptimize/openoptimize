@@ -9,7 +9,7 @@ const noWait = () => Promise.resolve()
 afterEach(() => vi.restoreAllMocks())
 
 it('starts the import, reports progress and returns the page once the job is done', async () => {
-  const post = vi.spyOn(api, 'post').mockResolvedValue(job('queued'))
+  const post = vi.spyOn(api, 'postUnasked').mockResolvedValue(job('queued'))
   const get = vi.spyOn(api, 'get')
     .mockResolvedValueOnce(job('running', { progress: 'Reading the page' }))
     .mockResolvedValueOnce(job('running', { progress: 'Taking out the main content' }))
@@ -24,7 +24,7 @@ it('starts the import, reports progress and returns the page once the job is don
 })
 
 it('shows the reason a job failed, so it can be tried again', async () => {
-  vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+  vi.spyOn(api, 'postUnasked').mockResolvedValue(job('running'))
   vi.spyOn(api, 'get').mockResolvedValue(job('failed', { error: 'We couldn’t read that page.' }))
   await expect(runImport('brief', 'https://article.example/', () => {}, noWait)).rejects.toThrow('We couldn’t read that page.')
 })
@@ -37,7 +37,7 @@ const clock = () => {
 
 it('gives up on a job that never starts, rather than waiting for ever', async () => {
   const time = clock()
-  vi.spyOn(api, 'post').mockResolvedValue(job('queued'))
+  vi.spyOn(api, 'postUnasked').mockResolvedValue(job('queued'))
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('queued'))
   const wait = async (ms: number) => time.pass(ms)
   await expect(runImport('brief', 'https://article.example/', () => {}, wait, undefined, time.now)).rejects.toThrow('background worker')
@@ -47,7 +47,7 @@ it('gives up on a job that never starts, rather than waiting for ever', async ()
 
 it('gives up on a job left running by a worker that stopped', async () => {
   const time = clock()
-  vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+  vi.spyOn(api, 'postUnasked').mockResolvedValue(job('running'))
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('running', { progress: 'Reading the page' }))
   const wait = async (ms: number) => time.pass(ms)
   await expect(runImport('brief', 'https://article.example/', () => {}, wait, undefined, time.now)).rejects.toThrow('taking too long')
@@ -57,7 +57,7 @@ it('gives up on a job left running by a worker that stopped', async () => {
 
 it('counts the time requests take towards its limits', async () => {
   const time = clock()
-  vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+  vi.spyOn(api, 'postUnasked').mockResolvedValue(job('running'))
   // Each status request takes as long as the pause before it.
   const get = vi.spyOn(api, 'get').mockImplementation(async () => {
     time.pass(IMPORT_POLL_MS)
@@ -71,7 +71,7 @@ it('counts the time requests take towards its limits', async () => {
 it('gives up on a status request that never answers', async () => {
   vi.useFakeTimers()
   try {
-    vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+    vi.spyOn(api, 'postUnasked').mockResolvedValue(job('running'))
     vi.spyOn(api, 'get').mockReturnValue(new Promise<ImportJob>(() => {}))
     const outcome = runImport('brief', 'https://article.example/', () => {}, noWait).catch((e: Error) => e.message)
     await vi.advanceTimersByTimeAsync(IMPORT_TIME_LIMIT_MS)
@@ -84,7 +84,7 @@ it('gives up on a status request that never answers', async () => {
 it('gives up on a status request for a job not yet started at the start limit', async () => {
   vi.useFakeTimers()
   try {
-    vi.spyOn(api, 'post').mockResolvedValue(job('queued'))
+    vi.spyOn(api, 'postUnasked').mockResolvedValue(job('queued'))
     vi.spyOn(api, 'get').mockReturnValue(new Promise<ImportJob>(() => {}))
     let outcome: string | undefined
     void runImport('brief', 'https://article.example/', () => {}, noWait).catch((e: Error) => { outcome = e.message })
@@ -98,7 +98,7 @@ it('gives up on a status request for a job not yet started at the start limit', 
 it('gives up on a request to start an import at the start limit', async () => {
   vi.useFakeTimers()
   try {
-    vi.spyOn(api, 'post').mockReturnValue(new Promise<ImportJob>(() => {}))
+    vi.spyOn(api, 'postUnasked').mockReturnValue(new Promise<ImportJob>(() => {}))
     let outcome: string | undefined
     void runImport('brief', 'https://article.example/', () => {}, noWait).catch((e: Error) => { outcome = e.message })
     await vi.advanceTimersByTimeAsync(IMPORT_START_LIMIT_MS)
@@ -112,7 +112,7 @@ it('counts a slow request to start against the start limit for a job not yet sta
   vi.useFakeTimers()
   try {
     const answered = 15_000
-    vi.spyOn(api, 'post').mockImplementation(() => new Promise<ImportJob>((resolve) => { setTimeout(() => resolve(job('queued')), answered) }))
+    vi.spyOn(api, 'postUnasked').mockImplementation(() => new Promise<ImportJob>((resolve) => { setTimeout(() => resolve(job('queued')), answered) }))
     vi.spyOn(api, 'get').mockReturnValue(new Promise<ImportJob>(() => {}))
     let outcome: string | undefined
     void runImport('brief', 'https://article.example/', () => {}, noWait).catch((e: Error) => { outcome = e.message })
@@ -126,7 +126,7 @@ it('counts a slow request to start against the start limit for a job not yet sta
 it('never pauses past the start limit before asking again', async () => {
   vi.useFakeTimers()
   try {
-    vi.spyOn(api, 'post').mockImplementation(() => new Promise<ImportJob>((resolve) => { setTimeout(() => resolve(job('queued')), IMPORT_START_LIMIT_MS - 500) }))
+    vi.spyOn(api, 'postUnasked').mockImplementation(() => new Promise<ImportJob>((resolve) => { setTimeout(() => resolve(job('queued')), IMPORT_START_LIMIT_MS - 500) }))
     const get = vi.spyOn(api, 'get').mockReturnValue(new Promise<ImportJob>(() => {}))
     let outcome: string | undefined
     void runImport('brief', 'https://article.example/', () => {}).catch((e: Error) => { outcome = e.message })
@@ -140,7 +140,7 @@ it('never pauses past the start limit before asking again', async () => {
 
 it('never uses a page that arrives after the time limit', async () => {
   const time = clock()
-  vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+  vi.spyOn(api, 'postUnasked').mockResolvedValue(job('running'))
   // The answer comes in just after the limit, before the request's own timer can fire.
   vi.spyOn(api, 'get').mockImplementation(async () => {
     time.pass(IMPORT_TIME_LIMIT_MS)
@@ -152,7 +152,7 @@ it('never uses a page that arrives after the time limit', async () => {
 
 it('never uses a page from a request to start that answers after the start limit', async () => {
   const time = clock()
-  vi.spyOn(api, 'post').mockImplementation(async () => {
+  vi.spyOn(api, 'postUnasked').mockImplementation(async () => {
     time.pass(IMPORT_START_LIMIT_MS)
     return job('done', { html: '<p>Late</p>' })
   })
@@ -161,7 +161,7 @@ it('never uses a page from a request to start that answers after the start limit
 
 it('says the import took too long when that limit comes first, even for a job put back in the queue', async () => {
   const time = clock()
-  vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+  vi.spyOn(api, 'postUnasked').mockResolvedValue(job('running'))
   vi.spyOn(api, 'get')
     // Put back in the queue late enough that the time limit comes before the start limit.
     .mockImplementationOnce(async () => {
@@ -177,7 +177,7 @@ it('says the import took too long when that limit comes first, even for a job pu
 })
 
 it('stops waiting once the import is cancelled', async () => {
-  vi.spyOn(api, 'post').mockResolvedValue(job('running'))
+  vi.spyOn(api, 'postUnasked').mockResolvedValue(job('running'))
   const get = vi.spyOn(api, 'get').mockResolvedValue(job('running'))
   const controller = new AbortController()
   const wait = vi.fn(async () => controller.abort())

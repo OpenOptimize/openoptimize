@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 import httpx
 from spacy.lang.en.stop_words import STOP_WORDS
 
-from . import cache, providers, serp
+from . import cache, meter, providers, serp
 
 log = logging.getLogger(__name__)
 
@@ -133,7 +133,7 @@ def _post(source: str, body: dict, what: str) -> dict:
     cost = reply.cost or 0.0
     # DataForSEO charges for a task that ran even when the answer is no use.
     try:
-        cache.record_spend(provider.name, cost, what)
+        cache.record_spend(provider.name, cost, what, kind=meter.ANSWERS)
     except OSError as e:
         # The answer is paid for: losing it to a full tally would pay twice.
         log.warning("Could not record AI answer spend: %s", type(e).__name__)
@@ -285,7 +285,7 @@ def _one(job: _Job) -> _Outcome:
     # A note that it is being bought may be another build's, still waiting
     # on DataForSEO: read under the lock, once that build has finished.
     if found is not None and found.error != PENDING:
-        return found
+        return _counted(job, found)
     if not _credentials():
         return _Outcome(job.id)
     with contextlib.ExitStack() as held:
@@ -296,7 +296,14 @@ def _one(job: _Job) -> _Outcome:
             return _Outcome(job.id, error=f"Could not lock the answer cache: {type(e).__name__}")
         # Another build may have bought it while this one waited.
         found = _from_cache(job)
-        return found if found is not None else _buy(job)
+        return _counted(job, found) if found is not None else _buy(job)
+
+
+def _counted(job: _Job, found: _Outcome) -> _Outcome:
+    """An answer from the cache, recorded as one that cost nothing this time."""
+    if found.task is not None:
+        meter.hit(meter.ANSWERS, providers.choice("answers"), job.what)
+    return found
 
 
 PENDING = "Asked, but the answer was not saved; it may have been charged. It is asked again after a day."
@@ -422,7 +429,7 @@ def ask(
         )
     with ThreadPoolExecutor(max_workers=REQUESTS_AT_ONCE) as pool:
         # When the build stops, map cancels the answers not yet started.
-        done = list(pool.map(_one, jobs))
+        done = list(pool.map(meter.carry(_one), jobs))
     asked = Asked([], [])
     for outcome in done:
         asked.cost += outcome.cost
