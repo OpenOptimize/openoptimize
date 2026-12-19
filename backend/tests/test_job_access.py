@@ -78,6 +78,12 @@ def _lose_access(user: User, how: str) -> None:
         Membership.objects.filter(user=user)._raw_delete("default")
 
 
+def _second_owner(workspace: Workspace, email: str) -> User:
+    user = User.objects.create_user(email, "a long enough passphrase", name=email)
+    Membership.objects.create(user=user, organisation=workspace.organisation, role=Membership.Role.OWNER)
+    return user
+
+
 def _the_job(brief: Brief) -> Job:
     return Job.objects.get(payload__brief_id=str(brief.id))
 
@@ -100,7 +106,8 @@ def test_a_job_whose_requester_lost_access_fails_and_spends_nothing(request, spe
     job.refresh_from_db()
     brief.refresh_from_db()
     assert (job.status, job.error, job.result) == ("failed", jobs.NO_ACCESS, {"error": jobs.NO_ACCESS})
-    assert (brief.status, brief.error) == ("failed", jobs.NO_ACCESS)
+    # Others in the workspace read the brief too: it says who lost access.
+    assert (brief.status, brief.error) == ("failed", jobs.REQUESTER_LEFT)
     assert spent == []
 
 
@@ -151,10 +158,12 @@ def test_a_job_queued_before_requesters_were_recorded_runs_as_before(spent):
 
 
 def test_a_token_rebuild_whose_requester_lost_access_keeps_the_brief_it_had(request):
-    workspace, user = make_workspace("token@example.com")
+    workspace, author = make_workspace("author@example.com")
+    # The brief's author and the token's creator differ: the one who asked is checked.
+    user = _second_owner(workspace, "token@example.com")
     _, secret = ApiToken.issue(workspace, "builds", user)
     # The sample is built from its own pages before searches are stood in for and counted.
-    brief, _ = sample.install(workspace, user)
+    brief, _ = sample.install(workspace, author)
     spent = request.getfixturevalue("spent")
     urls = [c["url"] for c in brief.data["competitors"]][: jobs.MIN_PAGES]
     chose = Client().post(
@@ -171,7 +180,7 @@ def test_a_token_rebuild_whose_requester_lost_access_keeps_the_brief_it_had(requ
     assert jobs.run_next()
 
     after = Brief.objects.get(id=brief.id)
-    assert (after.status, after.error) == ("ready", jobs.NO_ACCESS)
+    assert (after.status, after.error) == ("ready", jobs.REQUESTER_LEFT)
     assert after.data == before.data
     assert after.pages == brief.pages  # the choice that was not built goes back
     assert spent == []
@@ -180,7 +189,8 @@ def test_a_token_rebuild_whose_requester_lost_access_keeps_the_brief_it_had(requ
 def test_every_way_into_the_build_queue_records_who_asked(owner):
     workspace = Workspace.objects.get()
     user = User.objects.get(email="sam@example.com")
-    brief, _ = sample.install(workspace, user)
+    # Someone else wrote the brief: the job records who asked, not who wrote it.
+    brief, _ = sample.install(workspace, _second_owner(workspace, "author@example.com"))
     asked = str(user.pk)
 
     urls = [c["url"] for c in brief.data["competitors"]][: jobs.MIN_PAGES]

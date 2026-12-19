@@ -266,10 +266,12 @@ def _fail(job: Job, message: str, *, shown: bool = False, settle: bool = True) -
                 waiting = Brief.objects.in_workspace(job.workspace).filter(
                     id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
                 )
-                # A message written for the person, such as losing access, is the brief's too.
-                _keep_or_fail(
-                    waiting, job, message if shown else "Something went wrong building this brief. Try again."
-                )
+                # The brief is read by everyone in the workspace, not only the person who asked.
+                if shown and message == NO_ACCESS:
+                    error = REQUESTER_LEFT
+                else:
+                    error = "Something went wrong building this brief. Try again."
+                _keep_or_fail(waiting, job, error)
             if settle:
                 _settled(job)
     except LeaseLost:
@@ -492,6 +494,7 @@ def build_brief(job: Job) -> None:
 
 NOT_EMPTY = "Open a ready brief with an empty draft to import a page."
 NO_ACCESS = "You no longer have access to this brief."
+REQUESTER_LEFT = "The person who started this build no longer has access. Try again."
 UNREADABLE = "We couldn’t read that page. Check that it’s public and try again."
 TOO_LONG = "That page is too long to import."
 

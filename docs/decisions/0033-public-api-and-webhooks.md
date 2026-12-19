@@ -130,9 +130,10 @@ never sees another's rows, and the score comes from `packages/scorer` alone.
   someone in two organisations.
 - Brief builds and page searches record who asked: the signed-in person, or
   the token's creator. When the job runs, before it searches or reads a page,
-  it asks `has_access` about that person and fails with "You no longer have
-  access to this brief." when they have lost it. A rebuild that fails this way
-  keeps the brief it had. Jobs queued before this record existed carry no one
+  it asks `has_access` about that person and fails when they have lost it.
+  The job says "You no longer have access to this brief."; the brief, which
+  everyone in the workspace reads, says the person who started the build no
+  longer has access. A rebuild that fails this way keeps the brief it had. Jobs queued before this record existed carry no one
   and run as they did. The check is made once, before the job spends; a build
   already searching is not stopped partway.
 - `/api/v1` is a promise. Removing or renaming a field in it needs `/api/v2`.
