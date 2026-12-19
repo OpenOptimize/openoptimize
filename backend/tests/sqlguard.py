@@ -93,6 +93,9 @@ class _Txn:
     accounts: set[str] = field(default_factory=set)
     # Workspaces this transaction holds shared (FOR KEY SHARE or FOR SHARE).
     shared: set[str] = field(default_factory=set)
+    # Whether it locked a workspace itself, or made one: a workspace it made is no one else's.
+    held_explicitly: bool = False
+    made_workspace: bool = False
 
 
 @dataclass
@@ -164,6 +167,11 @@ class LockOrder:
 
     def _check(self, txn: _Txn, sql: str, params) -> None:
         table, implicit = self._table(sql)
+        # Postgres locks the workspace an insert points at only when the transaction commits,
+        # after every other row it holds, so it has to be held first (decision 0040, rule 1).
+        unheld = implicit and not (txn.held_explicitly or txn.made_workspace)
+        if table == "+" + self.workspace:
+            txn.made_workspace = True
         if table is not None and table.startswith("+"):
             # The new row is this transaction's from the start: writing it again later
             # waits on no one, whatever step the transaction has reached.
@@ -192,8 +200,10 @@ class LockOrder:
             or (table in txn.by_scope and bool(scoped) and scoped <= txn.by_scope[table])
         )
         rank = self.rank.get(table, -1)
-        problem = (implicit and not txn.holds_workspace and txn.step > 1) or (
-            not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank))
+        problem = (
+            unheld
+            or (implicit and not txn.holds_workspace and txn.step > 1)
+            or (not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank)))
         )
         if (
             step == 3
@@ -219,6 +229,8 @@ class LockOrder:
                 txn.shared.update(ids)
         if problem:
             self.problems.append([*txn.seen])
+        if step == 1:
+            txn.held_explicitly = True
         if step == 1 or implicit:
             txn.holds_workspace = True
         if table is not None:

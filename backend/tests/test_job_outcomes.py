@@ -218,7 +218,7 @@ def test_a_failed_read_before_the_send_is_retried_like_any_send_error(owner, mon
     assert Job.objects.get(id=job.id).status == Job.Status.DONE
 
 
-@pytest.mark.parametrize("why", ["no attempt left", "turned off"])
+@pytest.mark.parametrize("why", ["no attempt left", "turned off", "secret unreadable"])
 def test_a_delivery_failed_when_claimed_fails_with_its_job(owner, monkeypatch, why):
     delivery, job = _hook_and_delivery(owner)
     if why == "no attempt left":
@@ -226,6 +226,9 @@ def test_a_delivery_failed_when_claimed_fails_with_its_job(owner, monkeypatch, w
         WebhookDelivery.objects.filter(id=delivery.id).update(
             attempts=webhooks.MAX_ATTEMPTS, claimed_by=f"{job.id}:0"
         )
+    elif why == "secret unreadable":
+        # Sealed with a link key this server no longer has.
+        Webhook.objects.filter(id=delivery.webhook_id).update(secret_sealed="not a sealed secret")
     else:
         Webhook.objects.filter(id=delivery.webhook_id).update(revoked=job.locked)
     real = jobs.finish

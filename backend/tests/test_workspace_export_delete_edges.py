@@ -401,6 +401,7 @@ def test_the_database_allows_one_export_in_progress_per_person(owner, two_worksp
     a, sam = two_workspaces["a"], two_workspaces["sam"]
     WorkspaceExport.objects.create(workspace=a, requested_by=sam)
     with pytest.raises(IntegrityError), transaction.atomic():
+        hold_workspace(a.id)
         WorkspaceExport.objects.create(workspace=a, requested_by=sam, status=WorkspaceExport.Status.BUILDING)
 
 

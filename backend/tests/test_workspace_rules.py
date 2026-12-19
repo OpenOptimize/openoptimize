@@ -107,6 +107,21 @@ def test_the_lock_order_check_catches_a_lock_taken_too_late(owner, two_workspace
 
 
 @pytest.mark.no_lock_order_check
+def test_the_lock_order_check_catches_a_row_inserted_without_its_workspace_held(owner, two_workspaces):
+    a, sam = two_workspaces["a"], two_workspaces["sam"]
+    checker = LockOrder()
+    with watching(checker), transaction.atomic():
+        # Nothing else held: the commit still locks the workspace after the account.
+        _invite(a, "unheld@example.com", sam)
+    assert len(checker.problems) == 1
+    checker = LockOrder()
+    with watching(checker), transaction.atomic():
+        hold_workspace(a.id)
+        _invite(a, "held@example.com", sam)
+    assert checker.problems == []
+
+
+@pytest.mark.no_lock_order_check
 def test_the_lock_order_check_catches_a_workspace_held_shared_then_taken_for_update(owner, two_workspaces):
     a = two_workspaces["a"]
     checker = LockOrder()
