@@ -423,8 +423,9 @@ sentence, and the share over 25 words as a whole percent.
 
 The brief's `reading` guide is the first to the third quartile of the main
 keyword's pages, for the average and for the long share, as for the word
-guide. Pages with no sentences are left out, and with fewer than three left
-the brief has no guide. **It carries no weight.** See
+guide, with halves rounded up. Pages with no sentences are left out, and
+with fewer than three left the brief has no guide; "also cover" pages never
+stand in. **It carries no weight.** See
 [decision 0045](../decisions/0045-readability-guide.md).
 
 ## Scoring a draft
@@ -554,15 +555,17 @@ covers what AI answers actually say is a separate, later feature (#203 to #207).
 ## Readability guide
 
 A third result from the same package, `reading()`, returned with every score
-as `reading` and never part of it. It reads paragraphs and quotes only:
-headings, list items, table cells and code are often not sentences.
+as `reading` and never part of it. It reads paragraphs only: headings, list
+items, table cells and code are often not sentences, and a quote is read
+differently in the editor and on a ranking page.
 
 - A sentence ends at a line break, or at `.`, `!`, `?` or `…` (closing quotes
   and brackets kept with it) followed by a space and a word that does not
-  start in lower case. So `3.5`, `example.com` and `e.g. the` stay in one
-  sentence. A full-width stop (`。！？`) needs no space after it.
-- Words are counted as the word count counts them. A piece with no words is
-  not a sentence.
+  start in lower case, past any opening quote. So `3.5`, `example.com` and
+  `e.g. the` stay in one sentence. A full-width stop (`。！？`) needs no
+  space after it.
+- Words are counted as the word count counts them, leaving out sentence
+  marks. A piece with no words is not a sentence.
 - A long sentence has more than 25 words (`LONG_SENTENCE`).
 
 The panel says the draft's average and long share beside the pages' range, in

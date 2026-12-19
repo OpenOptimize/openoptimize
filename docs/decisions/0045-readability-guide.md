@@ -13,19 +13,25 @@ as a sentence, and what counts as a long one.
 
 ## Decision
 
-- **Only paragraphs and quotes are read.** Headings, list items, table cells
-  and code are left out. They are often fragments ("Rye flour"), and reading
-  them as one- or two-word sentences would pull every average down by however
-  many lists a page happens to have.
+- **Only paragraphs are read.** Headings, list items, table cells and code
+  are left out. They are often fragments ("Rye flour"), and reading them as
+  one- or two-word sentences would pull every average down by however many
+  lists a page happens to have. Quotes are left out too: the editor keeps
+  each paragraph of a quote apart, but the extractor reads a ranking page's
+  quote as one block, so a quote could not be measured alike on both.
 - **A sentence ends** at a line break, or at a run of `.`, `!`, `?` or `…`
   (with any closing quote or bracket kept with it) followed by a space,
-  unless the next word starts with a lower-case letter. So `3.5`,
-  `example.com` and `e.g. the` do not split a sentence. A full-width stop
-  (`。！？`) ends one with no space after it. The end of a block ends the last
+  unless the next word starts with a lower-case letter, looking past any
+  opening quote or bracket. So `3.5`, `example.com`, `e.g. the` and
+  `e.g. “rye flour”` do not split a sentence. Any space within a line counts,
+  no-break ones included, since a browser and the extractor may each leave a
+  different kind. A full-width stop (`。！？`) ends one with no space after it. The end of a block ends the last
   sentence. "Mr. Smith" still splits; a rule list of abbreviations would be
   English-only and never complete.
 - **Words are counted as the word count counts them**, with the scorer's own
-  tokeniser. A piece with no words (a stray "...") is not a sentence.
+  tokeniser, leaving out the sentence marks (the tokeniser would keep a lone
+  `…` or `。` as a word). A piece with no words (a stray "...") is not a
+  sentence.
 - **A long sentence has more than 25 words.** Common plain-language guidance
   puts the warning between 20 and 25 words. At 20, ordinary web prose with a
   list of examples in it is flagged too often to be useful. Past 25, most
@@ -36,7 +42,10 @@ as a sentence, and what counts as a long one.
   guide it carries no weight, so it can afford to leave a quarter of the pages
   outside at each end. Pages with no sentences are left out. With fewer than
   three pages left there is no range, as with the title and description
-  lengths. The average is in whole words and the long share in whole percent.
+  lengths, and pages found for "also cover" keywords never stand in for
+  them. The average is in whole words and the long share in whole percent,
+  with halves rounded up in the builder as the browser rounds the draft's
+  figures (Python's own rounding sends 12.5 to 12, the browser's to 13).
 - **The scorer measures; nothing else does.** `reading()` in
   `packages/scorer` measures the draft, and the builder calls the same
   function through the scorer's `reading` operation for every ranking page.
@@ -72,6 +81,9 @@ as a sentence, and what counts as a long one.
   which are English-only and approximate, and the issue left them out.
 - **Reading list items as sentences.** Rejected above: it measures how many
   lists a page has, not how its prose reads.
+- **Splitting a page's quotes by paragraph in the extractor.** It would also
+  change where a term can be counted across the paragraphs of a quote, a
+  change to term counts well beyond this guide.
 - **First quartile to second-highest page**, the scored ranges' rule. That
   rule is wide at the top so a scored check rarely fails a ranking page; an
   unscored guide is more useful showing where most pages sit.

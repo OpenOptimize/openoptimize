@@ -122,6 +122,13 @@ def count_range(values: list[float]) -> tuple[int, int]:
     return low, max(low, round(top))
 
 
+def half_up(value: float) -> int:
+    """Round to a whole number with halves going up, as the browser rounds the draft's
+    figures. Python's own round() sends halves to the even number: 12.5 would be 12
+    on the page range and 13 for the same draft."""
+    return math.floor(value + 0.5)
+
+
 def reading_guide(measured: list[dict[str, float]]) -> dict | None:
     """The middle half of the ranking pages for sentence length: average words a
     sentence, and the share of long sentences as a whole percent.
@@ -135,7 +142,7 @@ def reading_guide(measured: list[dict[str, float]]) -> dict | None:
         return None
 
     def span(values: list[float]) -> dict[str, int]:
-        return {"min": round(quantile(values, 0.25)), "max": round(quantile(values, 0.75))}
+        return {"min": half_up(quantile(values, 0.25)), "max": half_up(quantile(values, 0.75))}
 
     return {
         "average": span([m["average"] for m in read]),
@@ -655,8 +662,9 @@ def build(
     # the general guides (decision 0029), never another keyword's results.
     checks += _meta_checks([used[d] for d in main_pages])
     # How long the pages' sentences run. Measured by the scorer, never scored.
+    # Only the main keyword's pages set it: with none of those, there is no guide.
     measured = scorer.readings(docs)
-    guide = reading_guide([measured[d] for d in structure_from])
+    guide = reading_guide([measured[d] for d in main_pages])
     brief = {
         "schema": SCHEMA_VERSION,
         "builder": BUILDER_VERSION,
@@ -708,8 +716,8 @@ def build(
         # Evidence for the readability guide. Nothing reads these to score.
         comp["reading"] = {
             "sentences": m["sentences"],
-            "average": round(m["average"], 1),
-            "long": round(100 * m["longShare"]),
+            "average": half_up(10 * m["average"]) / 10,
+            "long": half_up(100 * m["longShare"]),
         }
         # Evidence for the outline view. Nothing reads these to score.
         comp["headings"] = page.outline

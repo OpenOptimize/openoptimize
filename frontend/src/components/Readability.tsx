@@ -42,7 +42,8 @@ export function readabilitySummary(r: Reading, brief: Pick<Brief, 'reading'>): s
 }
 
 export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading: Reading }) {
-  const pages = brief.competitors.filter((c) => !c.excluded && c.reading && c.reading.sentences > 0)
+  // Only the main keyword's pages set the range, so only they are listed.
+  const pages = brief.competitors.filter((c) => !c.excluded && c.reading && c.reading.sentences > 0 && (!c.keyword || c.keyword === brief.keyword))
   const inside = withinRange(reading, brief)
   return (
     <div className="ev">
@@ -59,11 +60,11 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
         </div>
         {!brief.reading && (
           <div className="ev-part-note">
-            This brief has no range from the ranking pages. Briefs built before the guide was added get one when they are rebuilt from Pages.
+            This brief has no range from the ranking pages. A range needs at least three of the main keyword's pages with paragraphs to read. Briefs built before the guide was added get one when they are rebuilt from Pages.
           </div>
         )}
       </div>
-      {pages.length > 0 && (
+      {brief.reading && pages.length > 0 && (
         <div className="ev-parts">
           <div className="ev-part-top"><span>The ranking pages</span><span className="ev-calc">words a sentence · long</span></div>
           <ol className="ev-list mt-0!">
@@ -80,8 +81,8 @@ export function ReadabilityEvidence({ brief, reading }: { brief: Brief; reading:
         </div>
       )}
       <p className="ev-note">
-        A sentence ends at a full stop, question mark or exclamation mark followed by a space and a word that does not start in lower case, or at a line break.
-        Only paragraphs and quotes are read: headings, list items and table cells are often not sentences. Words are counted as the word count counts them.
+        A sentence ends at a full stop, question mark, exclamation mark or ellipsis followed by a space and a word that does not start in lower case, at a full-width stop, or at a line break.
+        Only paragraphs are read: headings, list items, quotes and table cells are left out. Words are counted as the word count counts them.
         A long sentence has more than {LONG_SENTENCE} words.
       </p>
     </div>

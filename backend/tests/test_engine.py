@@ -1165,6 +1165,11 @@ def test_reading_guide_is_the_middle_half_of_the_pages_with_sentences():
     guide = build_mod.reading_guide([m(12, 0.0), m(14, 0.1), m(18, 0.2), m(30, 0.5), m(0, 0, sentences=0)])
     # The page with no sentences is left out: quartiles of 12, 14, 18 and 30.
     assert guide == {"average": {"min": 14, "max": 21}, "long": {"min": 8, "max": 28}}
+    # Halves round up, as the browser rounds the draft's figures.
+    assert build_mod.reading_guide([m(12.5, 0.125), m(12.5, 0.125), m(12.5, 0.125)]) == {
+        "average": {"min": 13, "max": 13},
+        "long": {"min": 13, "max": 13},
+    }
     # Fewer than three pages with sentences give no guide, not a guess.
     assert build_mod.reading_guide([m(12, 0.0), m(14, 0.1), m(0, 0, sentences=0)]) is None
 
@@ -1176,7 +1181,7 @@ def test_build_stores_the_pages_sentence_lengths_and_their_range(monkeypatch):
     assert brief["reading"] == build_mod.reading_guide(measured)
     assert [c["reading"]["sentences"] for c in brief["competitors"]] == [m["sentences"] for m in measured]
     assert [c["reading"]["average"] for c in brief["competitors"]] == [
-        round(m["average"], 1) for m in measured
+        build_mod.half_up(10 * m["average"]) / 10 for m in measured
     ]
     # Evidence only: the same pages score the same with or without the guide.
     without = {k: v for k, v in brief.items() if k != "reading"}
@@ -1185,3 +1190,23 @@ def test_build_stores_the_pages_sentence_lengths_and_their_range(monkeypatch):
             scorer.score_blocks(brief, page.blocks)["score"]
             == scorer.score_blocks(without, page.blocks)["score"]
         )
+
+
+def test_also_cover_pages_never_set_the_reading_guide(monkeypatch):
+    from engine import serp
+
+    _meta_web(monkeypatch)
+    keyword, extra = "how to make sourdough starter", "rye starter"
+    main = [_result(i, f"main{i}.example") for i in range(1, 7)]
+    other = [_result(i, f"extra{i}.example") for i in range(1, 7)]
+    monkeypatch.setattr(
+        build_mod.serp,
+        "search",
+        lambda kw, country, language, device, depth, **_: serp.Serp(
+            kw, country, language, device, main if kw == keyword else other, [], [], True
+        ),
+    )
+    brief = build_mod.build(keyword, also=[extra], only=[r.url for r in other[:3]])
+    assert "reading" not in brief
+    # Each page still keeps its own figures as evidence.
+    assert all("reading" in c for c in brief["competitors"] if c["excluded"] is None)

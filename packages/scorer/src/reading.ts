@@ -7,11 +7,23 @@ import type { Block, Reading } from './types.ts'
 /** A sentence of more than this many words is long. */
 export const LONG_SENTENCE = 25
 
-/** The blocks read for sentences: running prose. Headings, list items, table cells and code are often not sentences at all. */
-const PROSE = new Set<Block['type']>(['p', 'quote'])
+/**
+ * The blocks read for sentences: paragraphs, the running prose. Headings, list
+ * items, table cells and code are often not sentences at all. Quotes are left
+ * out too: the editor keeps each paragraph of a quote apart, but a ranking
+ * page's quote is read as one block, so the two could not be measured alike.
+ */
+const PROSE = new Set<Block['type']>(['p'])
 
 const ENDS = '.!?…。！？'
+const WIDE = '。！？'
 const CLOSERS = '"\'”’)]»'
+/** Opening quotes and brackets are passed over to find the letter a sentence starts with. */
+const OPENERS = '"\'“‘([«'
+/** Space within a line: the kinds a browser and the page extractor may each leave, no-break ones included. */
+const SPACE = /^[^\S\n\r]$/u
+/** Sentence marks are not words, though the tokeniser keeps a full-width one or an ellipsis as one. */
+const MARKS = /[.!?…。！？]/g
 
 /** A letter a sentence would not start with: "e.g. the" is one sentence, "3.5" is never split. */
 const isLower = (ch: string) => ch !== ch.toUpperCase() && ch === ch.toLowerCase()
@@ -41,13 +53,15 @@ export function sentencesOf(text: string): string[] {
     let j = i
     while (j < chars.length && ENDS.includes(chars[j]!)) j++
     while (j < chars.length && CLOSERS.includes(chars[j]!)) j++
-    // CJK full stops need no space after them.
-    const wide = '。！？'.includes(chars[j - 1]!) || '。！？'.includes(ch)
+    // Full-width stops need no space after them.
+    const wide = WIDE.includes(chars[j - 1]!) || WIDE.includes(ch)
     let k = j
-    while (k < chars.length && (chars[k] === ' ' || chars[k] === '\t' || chars[k] === '\u00a0')) k++
+    while (k < chars.length && SPACE.test(chars[k]!)) k++
     const spaced = k > j
+    let first = k
+    while (first < chars.length && OPENERS.includes(chars[first]!)) first++
     const atEnd = k >= chars.length
-    if (atEnd || ((spaced || wide) && !isLower(chars[k]!))) {
+    if (atEnd || ((spaced || wide) && !(first < chars.length && isLower(chars[first]!)))) {
       out.push(chars.slice(start, j).join(''))
       start = k
       i = k
@@ -59,11 +73,11 @@ export function sentencesOf(text: string): string[] {
   return out
 }
 
-/** Words in a piece of text, counted as the word count counts them. */
-const wordsIn = (text: string) => tokenize(text).reduce((n, t) => n + (t === BREAK ? 0 : 1), 0)
+/** Words in a sentence, counted as the word count counts them, with its sentence marks left out. */
+const wordsIn = (text: string) => tokenize(text.replace(MARKS, ' ')).reduce((n, t) => n + (t === BREAK ? 0 : 1), 0)
 
 /**
- * Sentences in the prose of a document: how many, their words, how many are
+ * Sentences in the paragraphs of a document: how many, their words, how many are
  * long, and from those the average length and the share that are long. The
  * brief builder measures every ranking page with this, so the draft and the
  * pages are always measured alike.

@@ -52,6 +52,15 @@ describe('the readability guide', () => {
     expect(html).toContain('A guide only, never scored')
   })
 
+  it('lists only the pages that set the range', () => {
+    const also: Brief = { ...guided, competitors: [...guided.competitors, { ...page(4, 30, 60), keyword: 'rye starter' }] }
+    const html = renderToStaticMarkup(<ReadabilityEvidence brief={also} reading={r} />)
+    expect(html).toContain('site3.example')
+    expect(html).not.toContain('site4.example')
+    // With no range there is no list to explain one.
+    expect(renderToStaticMarkup(<ReadabilityEvidence brief={older} reading={r} />)).not.toContain('middle half')
+  })
+
   it('lists each ranking page with its own figures', () => {
     const html = renderToStaticMarkup(<ReadabilityEvidence brief={guided} reading={r} />)
     for (const c of guided.competitors) {

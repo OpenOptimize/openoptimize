@@ -126,7 +126,7 @@ export type BlockType = 'h1' | 'h2' | 'h3' | 'p' | 'li' | 'quote' | 'other' | 'i
 export type Block = { type: BlockType; text: string }
 
 /**
- * Sentences in a document's prose (paragraphs and quotes): how many, their
+ * Sentences in a document's paragraphs: how many, their
  * words, how many are long, the average words a sentence and the share that
  * are long (0 to 1). Both are 0 when there are no sentences.
  */

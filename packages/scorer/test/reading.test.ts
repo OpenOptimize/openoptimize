@@ -21,10 +21,19 @@ describe('sentencesOf', () => {
   it('splits after a full-width stop with no space', () => {
     expect(sentencesOf('一句。两句。')).toEqual(['一句。', '两句。'])
   })
+  it('looks past an opening quote for a lower-case continuation', () => {
+    expect(sentencesOf('Use e.g. “rye flour” for this.')).toHaveLength(1)
+    expect(sentencesOf('He stopped. “Then go.”')).toEqual(['He stopped.', '“Then go.”'])
+  })
+  it('treats any space within a line alike, no-break ones included', () => {
+    for (const space of [' ', '\u00a0', '\u202f', '\u2009', '\t']) {
+      expect(sentencesOf(`Feed it daily.${space}Use rye flour.`)).toHaveLength(2)
+    }
+  })
 })
 
 describe('reading', () => {
-  it('reads only paragraphs and quotes', () => {
+  it('reads only paragraphs', () => {
     const r = reading([
       { type: 'h1', text: 'A long title that is not a sentence' },
       { type: 'h2', text: 'A heading' },
@@ -34,7 +43,7 @@ describe('reading', () => {
       p('One two three. Four five.'),
       { type: 'quote', text: 'Patience is the main ingredient.' },
     ])
-    expect(r).toEqual({ sentences: 3, words: 10, long: 0, average: 10 / 3, longShare: 0 })
+    expect(r).toEqual({ sentences: 2, words: 5, long: 0, average: 2.5, longShare: 0 })
   })
   it('counts a sentence of more than the mark as long, and one at the mark as not', () => {
     const r = reading([p(`${words(LONG_SENTENCE)}. ${words(LONG_SENTENCE + 1)}.`)])
@@ -43,6 +52,8 @@ describe('reading', () => {
   })
   it('skips pieces with no words and gives zeros for no sentences', () => {
     expect(reading([p('... !!')])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
+    expect(reading([p('。')]).sentences).toBe(0)
+    expect(reading([p('Wait… Then stir。')])).toMatchObject({ sentences: 2, words: 3 })
     expect(reading([])).toEqual({ sentences: 0, words: 0, long: 0, average: 0, longShare: 0 })
   })
   it('counts words as the word count does', () => {
@@ -77,7 +88,7 @@ describe('the content score is unchanged', () => {
   })
 
   it('measures the draft without the brief having a guide', () => {
-    expect(score(brief, draft).reading).toEqual({ sentences: 8, words: 92, long: 1, average: 11.5, longShare: 0.125 })
+    expect(score(brief, draft).reading).toEqual({ sentences: 7, words: 87, long: 1, average: 87 / 7, longShare: 1 / 7 })
   })
 
   it('scores the same whether or not the brief has a reading guide', () => {
