@@ -8,7 +8,7 @@
       "version": "22"
     }
   },
-  "postCreateCommand": "pip install --user uv && npm run setup",
+  "postCreateCommand": "pip install --user uv && npm run setup && sudo env \"PATH=$PATH\" npm exec --workspace @openoptimize/frontend -- playwright install-deps chromium-headless-shell",
   "forwardPorts": [
     5173,
     8000

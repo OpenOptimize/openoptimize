@@ -12,9 +12,22 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## 1.2.0
+## Unreleased
 
 Builder 0.9.0, scorer 0.6.0. Every draft gets the same content score as
+under 0.4.0.
+
+### Writing
+
+- A readability guide beside the score: your draft's average sentence length
+  and share of long sentences (over 25 words), against the range on the
+  ranking pages. A guide only; it never changes the score. Briefs built
+  before builder 0.9.0 show your figures with no range until they are rebuilt
+  from Pages. See decision 0045.
+
+## 1.2.0
+
+Builder 0.8.0, scorer 0.5.0. Every draft gets the same content score as
 under 0.4.0.
 
 **Before you upgrade:** take a database backup first and keep it safe: it is
@@ -100,11 +113,6 @@ can keep showing it from their own cache.
 
 ### Writing
 
-- A readability guide beside the score: your draft's average sentence length
-  and share of long sentences (over 25 words), against the range on the
-  ranking pages. A guide only; it never changes the score. Briefs built
-  before builder 0.9.0 show your figures with no range until they are rebuilt
-  from Pages. See decision 0045.
 - Owners can change how a workspace's 100 points are split in **Settings**:
   pick Default (65/10/25), No structure, Coverage only or No usage penalty,
   or enter three whole numbers that add up to 100. Members can see the

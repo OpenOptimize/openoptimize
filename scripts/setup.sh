@@ -16,6 +16,11 @@ need uv "See https://docs.astral.sh/uv/ to install it."
 echo "setup: installing JavaScript packages"
 npm ci --no-audit --no-fund
 
+echo "setup: installing the browser the layout tests run in"
+# On Linux, the browser also needs system libraries: run
+# 'npm exec --workspace @openoptimize/frontend -- playwright install-deps chromium-headless-shell' once, as root.
+npm exec --workspace @openoptimize/frontend -- playwright install --only-shell chromium
+
 echo "setup: installing Python packages"
 (cd backend && uv sync --frozen)
 
