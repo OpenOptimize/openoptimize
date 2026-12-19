@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from . import BUILDER_VERSION, scorer, serp, terms
+from . import BUILDER_VERSION, answers, scorer, serp, terms
 from .extract import Page, extract
 from .fetch import fetch
 
@@ -277,7 +277,11 @@ def _search_all(keywords: list[str], country: str, language: str, device: str) -
     """One search per keyword, side by side: each takes a minute or more when it is not cached."""
     with ThreadPoolExecutor(max_workers=min(SEARCHES_AT_ONCE, len(keywords))) as pool:
         waiting = [
-            pool.submit(serp.search, k, country, language, device, depth=FIRST_DEPTH) for k in keywords
+            # Only the main keyword's AI Overview goes into the brief.
+            pool.submit(
+                serp.search, k, country, language, device, depth=FIRST_DEPTH, ai_overview=k == keywords[0]
+            )
+            for k in keywords
         ]
         found = []
         for k, job in zip(keywords, waiting, strict=True):
@@ -395,6 +399,7 @@ def build(
     also: list[str] | None = None,
     add: list[str] | None = None,
     off: list[str] | None = None,
+    answers_cache_only: bool = False,
 ) -> dict:
     """Build a brief.
 
@@ -404,10 +409,19 @@ def build(
     With `urls`, skip the search and read those pages. With `only`, search as
     usual but read only those results. Each keyword in `also` gets its own
     search, its pages join the brief, and it is kept as a term.
+
+    AI engines are asked the main keyword while the pages are read. With
+    `answers_cache_only`, only answers already in the cache are used.
     """
     keywords = _keywords(keyword, also)
     keyword, also = keywords[0], keywords[1:]
+    # The answers take as long as the slowest engine, so they are asked for
+    # first and collected once the pages are read. Each is cached as it comes.
+    background = ThreadPoolExecutor(max_workers=1)
+    asking = background.submit(answers.ask, keyword, country, language, device, answers_cache_only)
+    background.shutdown(wait=False)
     questions: list[str] = []
+    overview: dict | None = None
     if urls:
         sources = [Source(i + 1, u, "", _domain(u), keyword=keyword) for i, u in enumerate(urls)]
         read_pages(sources, progress)
@@ -416,6 +430,7 @@ def build(
         found = _search_all(keywords, country, language, device)
         sources = _gather(keywords, found)
         questions = list(dict.fromkeys(q for f in found for q in f.questions))
+        overview = found[0].ai_overview
         if only:
             # The searches are the ones the person chose from, served from the
             # cache. A page they no longer list is still read, after the others.
@@ -615,6 +630,14 @@ def build(
         }
         for s in sources
     ]
+    progress("Collecting AI answers")
+    asked = asking.result()
+    # AI Mode before the engines, so samples always come in the same order.
+    samples = [s for s in [answers.overview_sample(overview)] if s] + sorted(
+        asked.samples, key=lambda s: s["id"] != "ai_mode"
+    )
+    # Evidence for the AI search score. Nothing scores against it yet.
+    brief["ai"] = answers.summary(samples, asked.failed, keyword)
     # Before the pages are scored, so their scores are against the terms in force.
     leave_out(brief, off or [])
     # `uses` lists follow the order of the pages that were read.

@@ -15,6 +15,7 @@ from accounts.models import User, Workspace
 from engine import build as engine_build
 from engine import cache, scorer
 
+from . import sample_answers
 from .models import Brief, Draft
 
 KEYWORD = "how to clean gutters"
@@ -316,8 +317,10 @@ def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool
     # The builder reads pages through the cache, so putting them there keeps it off the network.
     for address, title, opening, sections in _PAGES:
         cache.put("page", address, {"html": _html(title, opening, sections), "via": "sample", "error": None})
+    sample_answers.put_in_cache(KEYWORD, "AU")
     fresh = Workspace.objects.get(id=workspace.id)
-    data = engine_build.build(KEYWORD, urls=URLS, weights=fresh.score_weights())
+    # Only the cached answers: the sample never asks an engine, even with keys set.
+    data = engine_build.build(KEYWORD, urls=URLS, weights=fresh.score_weights(), answers_cache_only=True)
     result = scorer.score_doc(data, DOC, SEO_TITLE, DESCRIPTION)
     with transaction.atomic():
         brief = Brief.objects.create(

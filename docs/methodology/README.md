@@ -29,7 +29,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.7.1`.
+`backend/engine`, in Python. Builder version `0.8.0`.
 
 ### 1. Find the pages
 
@@ -412,6 +412,26 @@ Outline view shows both, and picks out the subheadings worded as a question.
 pages cover and plan a piece from it. The headings are shown as the pages
 wrote them, so the odd one that is not about the topic comes through. See
 [decision 0017](../decisions/0017-outline-is-evidence.md).
+
+### 9. Collect facts from AI answers
+
+For the AI search score, the brief keeps the facts AI engines give for the main
+keyword. ChatGPT, Perplexity, Gemini and Claude are each asked the keyword 3
+times through DataForSEO, with web search asked for where it is offered. Google's
+AI Overview comes from the main keyword's search and AI Mode from one more
+request. Every answer is cached and costs nothing on a rebuild; the brief
+records what they cost, about 2 US cents.
+
+Each answer is split into its sentences and list items, leaving out headings,
+questions, lead-ins, chat filler and anything under 4 or over 40 words. Two
+sentences say the same thing when at least half their content words match,
+leaving out the keyword's own words, and never when they give different
+quantities. A sentence is kept as a fact when at least 2 answers say it, and
+the brief lists which answers and engines did. The answers themselves are kept
+too, with their citations and whether the engine says it searched the web.
+
+**None of it is scored yet.** See
+[decision 0043](../decisions/0043-ai-answer-facts.md).
 
 ## Scoring a draft
 

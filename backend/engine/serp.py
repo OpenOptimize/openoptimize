@@ -51,6 +51,8 @@ class Serp:
     questions: list[str]
     related: list[str]
     cached: bool
+    # Google's AI Overview item as DataForSEO gave it, when the results had one.
+    ai_overview: dict | None = None
 
 
 def search(
@@ -60,8 +62,13 @@ def search(
     device: str = "desktop",
     depth: int = 10,
     cache_only: bool = False,
+    ai_overview: bool = False,
 ) -> Serp | None:
-    """The results for a keyword. With `cache_only`, None when the search was never paid for."""
+    """The results for a keyword. With `cache_only`, None when the search was never paid for.
+
+    With `ai_overview`, a new search also waits for an AI Overview that loads
+    after the page (a fifth of a US cent more, refunded when there is none).
+    """
     keyword = " ".join(keyword.split()).lower()
     if country not in LOCATIONS:
         raise SerpError(f"Unsupported country: {country}")
@@ -71,7 +78,7 @@ def search(
     if raw is None and cache_only:
         return None
     if raw is None:
-        raw = _request(keyword, country, language, device, depth)
+        raw = _request(keyword, country, language, device, depth, ai_overview)
         cache.put("serp", key, raw)
     found = _parse(raw, keyword, country, language, device, cached)
     _resolve_links(found, key, cache_only)
@@ -131,7 +138,9 @@ def _convert(urls: list[str]) -> dict[str, str]:
     return out
 
 
-def _request(keyword: str, country: str, language: str, device: str, depth: int) -> dict:
+def _request(
+    keyword: str, country: str, language: str, device: str, depth: int, ai_overview: bool = False
+) -> dict:
     login, password = os.environ.get("DATAFORSEO_LOGIN"), os.environ.get("DATAFORSEO_PASSWORD")
     if not login or not password:
         raise SerpError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
@@ -144,6 +153,7 @@ def _request(keyword: str, country: str, language: str, device: str, depth: int)
             "depth": depth,
             # Resolving Google's redirect links adds a minute or so to the request.
             "resolve_goto_urls": True,
+            **({"load_async_ai_overview": True} if ai_overview else {}),
         }
     ]
     try:
@@ -165,6 +175,7 @@ def _parse(task: dict, keyword: str, country: str, language: str, device: str, c
     results: list[SerpResult] = []
     questions: list[str] = []
     related: list[str] = []
+    overview: dict | None = None
     for item in items:
         kind = item.get("type")
         if kind == "organic" and item.get("url"):
@@ -181,4 +192,6 @@ def _parse(task: dict, keyword: str, country: str, language: str, device: str, c
             questions += [q["title"] for q in item.get("items") or [] if q.get("title")]
         elif kind == "related_searches":
             related += [str(r) for r in item.get("items") or []]
-    return Serp(keyword, country, language, device, results, questions, related, cached)
+        elif kind == "ai_overview" and overview is None:
+            overview = item
+    return Serp(keyword, country, language, device, results, questions, related, cached, overview)
