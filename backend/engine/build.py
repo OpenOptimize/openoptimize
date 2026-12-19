@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from . import BUILDER_VERSION, scorer, serp, terms
+from . import BUILDER_VERSION, answers, scorer, serp, terms
 from .extract import Page, extract
 from .fetch import fetch
 
@@ -285,6 +286,7 @@ def _search_all(
     language: str,
     device: str,
     still_wanted: Callable[[], None] = lambda: None,
+    on_failure: Callable[[], None] = lambda: None,
 ) -> list[serp.Serp]:
     """One search per keyword, side by side: each takes a minute or more when it is not cached.
 
@@ -295,36 +297,88 @@ def _search_all(
     found: dict[int, serp.Serp] = {}
     running: dict[Future[serp.Serp], int] = {}
     left = iter(range(len(keywords)))
+    stopped = threading.Event()
+
+    def stop() -> None:
+        stopped.set()
+        on_failure()
+
+    def search_wanted() -> None:
+        # Another search failing stops this one paying, as well as a deleted brief.
+        if stopped.is_set():
+            raise _Failed
+        still_wanted()
+        # The check above can wait on the database while another search fails.
+        if stopped.is_set():
+            raise _Failed
+
+    first_failure: list[tuple[int, BaseException]] = []
+    noting = threading.Lock()
+
+    def search_one(i: int) -> serp.Serp:
+        try:
+            return serp.search(
+                keywords[i],
+                country,
+                language,
+                device,
+                depth=FIRST_DEPTH,
+                # Only the main keyword's AI Overview goes into the brief.
+                ai_overview=i == 0,
+                before_paying=search_wanted,
+            )
+        except BaseException as e:
+            # Noted, then said by the search itself, before the build hears
+            # of it, so nothing more is paid for in the meantime, and the
+            # build reports this failure, not a search it stopped.
+            if not isinstance(e, _Failed):
+                with noting:
+                    if not first_failure:
+                        first_failure.append((i, e))
+            stop()
+            raise
+
     with ThreadPoolExecutor(max_workers=at_once) as pool:
 
         def start_next() -> None:
             i = next(left, None)
-            if i is None:
-                return
-            still_wanted()
-            running[
-                pool.submit(
-                    serp.search,
-                    keywords[i],
-                    country,
-                    language,
-                    device,
-                    depth=FIRST_DEPTH,
-                    before_paying=still_wanted,
-                )
-            ] = i
+            if i is None or stopped.is_set():
+                return  # a search has failed: the loop below raises it
+            try:
+                search_wanted()
+            except _Failed:
+                return  # a search has failed: the loop below reports it
+            except BaseException:
+                # Said before the running searches are waited for.
+                stop()
+                raise
+            running[pool.submit(search_one, i)] = i
 
         for _ in range(at_once):
             start_next()
         while running:
             done, _ = wait(running, return_when=FIRST_COMPLETED)
-            for job in done:
+            # Every finished search is looked at before another starts: a
+            # failure among them stops the build, whatever order they come in.
+            # A search stopped because another failed says less than the
+            # failure itself, which is the one raised.
+            failures: list[tuple[int, BaseException]] = []
+            for job in sorted(done, key=running.__getitem__):
                 i = running.pop(job)
                 try:
                     found[i] = job.result()
-                except serp.SerpError as e:
+                except BaseException as e:  # noqa: BLE001 - raised below
+                    failures.append((i, e))
+            if failures:
+                stop()
+                failures.sort(key=lambda f: isinstance(f[1], _Failed))
+                with noting:
+                    i, e = first_failure[0] if first_failure else failures[0]
+                if isinstance(e, serp.SerpError):
                     k = keywords[i]
                     raise BuildError(str(e) if i == 0 else f'{e} (searching for "{k}")') from e
+                raise e
+            for _ in done:
                 start_next()
     return [found[i] for i in range(len(keywords))]
 
@@ -430,6 +484,10 @@ def leave_out(brief: dict, off: list[str]) -> dict:
     return brief
 
 
+class _Failed(Exception):
+    """The build failed, so no more of its AI answers are bought."""
+
+
 def build(
     keyword: str,
     country: str = "AU",
@@ -444,6 +502,7 @@ def build(
     add: list[str] | None = None,
     off: list[str] | None = None,
     still_wanted: Callable[[], None] = lambda: None,
+    given_answers: answers.Asked | None = None,
 ) -> dict:
     """Build a brief.
 
@@ -456,18 +515,94 @@ def build(
     With `urls`, skip the search and read those pages. With `only`, search as
     usual but read only those results. Each keyword in `also` gets its own
     search, its pages join the brief, and it is kept as a term.
+
+    AI engines are asked the main keyword while the pages are read, and stop
+    being asked as soon as the build fails. `given_answers` stands in for them,
+    so nothing is asked (the sample brief uses it).
     """
+    main = _keywords(keyword, also)[0]
+    if urls is None and country not in serp.LOCATIONS:
+        # The search would refuse it: say so before any answer is bought.
+        raise BuildError(f"Unsupported country: {country}")
+    failed = threading.Event()
+
+    def answers_wanted() -> None:
+        if failed.is_set():
+            raise _Failed
+        try:
+            still_wanted()
+        except BaseException:
+            # The other answers stop too, not only this one.
+            failed.set()
+            raise
+        # The check above can wait on the database while a search fails.
+        if failed.is_set():
+            raise _Failed
+
+    asking: Future[answers.Asked] = Future()
+    if given_answers is not None:
+        asking.set_result(given_answers)
+    else:
+        # The answers take as long as the slowest engine, so they are asked for
+        # first and collected once the pages are read. Each is cached as it comes.
+        background = ThreadPoolExecutor(max_workers=1)
+        asking = background.submit(answers.ask, main, country, language, device, answers_wanted)
+        background.shutdown(wait=False)
+    try:
+        return _build(
+            keyword,
+            country,
+            language,
+            device,
+            urls,
+            weights,
+            term_limit,
+            progress,
+            only,
+            also,
+            add,
+            off,
+            still_wanted,
+            asking=asking,
+            on_failure=failed.set,
+        )
+    except BaseException:
+        failed.set()
+        raise
+
+
+def _build(
+    keyword: str,
+    country: str = "AU",
+    language: str = "en",
+    device: str = "desktop",
+    urls: list[str] | None = None,
+    weights: dict[str, float] | None = None,
+    term_limit: int = 60,
+    progress: Callable[[str], None] = lambda _: None,
+    only: list[str] | None = None,
+    also: list[str] | None = None,
+    add: list[str] | None = None,
+    off: list[str] | None = None,
+    still_wanted: Callable[[], None] = lambda: None,
+    *,
+    asking: Future[answers.Asked],
+    on_failure: Callable[[], None] = lambda: None,
+) -> dict:
+    """The build itself. `asking` gives the AI answers, asked for by `build`."""
     keywords = _keywords(keyword, also)
     keyword, also = keywords[0], keywords[1:]
     questions: list[str] = []
+    overview: dict | None = None
     if urls:
         sources = [Source(i + 1, u, "", _domain(u), keyword=keyword) for i, u in enumerate(urls)]
         read_pages(sources, progress, still_wanted=still_wanted)
     else:
         progress("Searching" if not also else f"Searching for {len(keywords)} keywords")
-        found = _search_all(keywords, country, language, device, still_wanted)
+        found = _search_all(keywords, country, language, device, still_wanted, on_failure)
         sources = _gather(keywords, found)
         questions = list(dict.fromkeys(q for f in found for q in f.questions))
+        overview = found[0].ai_overview
         if only:
             # The searches are the ones the person chose from, served from the
             # cache. A page they no longer list is still read, after the others.
@@ -672,6 +807,18 @@ def build(
         }
         for s in sources
     ]
+    progress("Collecting AI answers")
+    asked = asking.result()
+    # AI Mode before the engines, so samples always come in the same order.
+    failed = list(asked.failed)
+    try:
+        first = [s for s in [answers.overview_sample(overview)] if s]
+    except Exception as e:  # noqa: BLE001 - an odd overview must not cost the person their brief
+        first = []
+        failed.insert(0, {"id": "ai_overview", "error": f"Unreadable answer: {type(e).__name__}"})
+    samples = first + sorted(asked.samples, key=lambda s: s["id"] != "ai_mode")
+    # Evidence for the AI search score. Nothing scores against it yet.
+    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost)
     # Before the pages are scored, so their scores are against the terms in force.
     leave_out(brief, off or [])
     # `uses` lists follow the order of the pages that were read.

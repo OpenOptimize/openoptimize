@@ -1,0 +1,33 @@
+{
+  "id": "00000000-0000-0000-0000-000000000002",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "cost": 0.004,
+  "result": [
+    {
+      "keyword": "how to make sourdough starter",
+      "item_types": ["ai_overview", "organic"],
+      "items": [
+        {
+          "type": "ai_overview",
+          "rank_group": 1,
+          "rank_absolute": 1,
+          "asynchronous_ai_overview": false,
+          "items": [
+            {
+              "type": "ai_overview_element",
+              "position": "left",
+              "title": "Making a starter",
+              "text": "Mix equal weights of flour and water and feed the mix once a day.",
+              "markdown": "Mix equal weights of flour and water and feed the mix once a day.\n\n* A starter takes about seven days to become active.",
+              "references": [
+                {"type": "ai_overview_reference", "source": "Bakery", "domain": "bakery.example", "url": "https://bakery.example/starter", "title": "Starter basics", "text": "..."}
+              ]
+            }
+          ]
+        },
+        {"type": "organic", "url": "https://bakery.example/starter", "title": "Starter basics", "domain": "bakery.example", "description": "How to make a starter."}
+      ]
+    }
+  ]
+}

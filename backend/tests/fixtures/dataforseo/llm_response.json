@@ -1,0 +1,47 @@
+{
+  "version": "0.1.20251201",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "4.1 sec.",
+  "cost": 0.00121,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "4.0 sec.",
+      "cost": 0.00121,
+      "result_count": 1,
+      "path": ["v3", "ai_optimization", "chat_gpt", "llm_responses", "live"],
+      "data": {"api": "ai_optimization", "function": "llm_responses", "se": "chat_gpt"},
+      "result": [
+        {
+          "model_name": "gpt-4o-mini-2024-07-18",
+          "input_tokens": 12,
+          "output_tokens": 180,
+          "web_search": true,
+          "money_spent": 0.00061,
+          "datetime": "2026-12-19 01:00:00 +00:00",
+          "items": [
+            {
+              "type": "message",
+              "sections": [
+                {
+                  "type": "text",
+                  "text": "A sourdough starter takes about seven days to become active [1].\n\n- Feed the starter once a day with equal weights of flour and water.\n- Discard half of the starter before each feed.\n\nThe starter is ready when it doubles in size within six hours of feeding.",
+                  "annotations": [
+                    {"title": "Starter basics", "url": "https://bakery.example/starter", "start_index": 0, "end_index": 60, "text": "[1]"}
+                  ]
+                }
+              ]
+            }
+          ],
+          "fan_out_queries": null,
+          "search_results": null
+        }
+      ]
+    }
+  ]
+}

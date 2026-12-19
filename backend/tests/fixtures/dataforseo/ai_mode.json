@@ -1,0 +1,44 @@
+{
+  "version": "0.1.20251201",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "6.2 sec.",
+  "cost": 0.004,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "6.1 sec.",
+      "cost": 0.004,
+      "result_count": 1,
+      "path": ["v3", "serp", "google", "ai_mode", "live", "advanced"],
+      "data": {"api": "serp", "function": "live", "se": "google", "se_type": "ai_mode"},
+      "result": [
+        {
+          "keyword": "how to make sourdough starter",
+          "type": "ai_mode",
+          "se_domain": "google.com.au",
+          "location_code": 2036,
+          "language_code": "en",
+          "item_types": ["ai_overview"],
+          "items_count": 1,
+          "items": [
+            {
+              "type": "ai_overview",
+              "rank_group": 1,
+              "rank_absolute": 1,
+              "markdown": "A sourdough starter takes about a week to become active.\n\n* Feed it daily with equal weights of flour and water.\n* It is ready when it doubles within six hours of a feed.",
+              "items": [],
+              "references": [
+                {"type": "ai_overview_reference", "source": "Flour Notes", "domain": "flour.example", "url": "https://flour.example/starter", "title": "Starter in a week", "text": "..."}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
