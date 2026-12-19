@@ -1,0 +1,77 @@
+{
+  "keyword": "how many calories to eat to lose weight",
+  "facts": [
+    {
+      "id": "f1",
+      "text": "Eating about 500 calories a day under maintenance takes off roughly half a kilo a week"
+    },
+    {
+      "id": "f2",
+      "text": "Your maintenance level depends on age, sex, size and how active you are"
+    },
+    {
+      "id": "f3",
+      "text": "Many adults hold steady on around 2,000 calories for women and 2,500 for men"
+    },
+    {
+      "id": "f4",
+      "text": "Women should not go under about 1,200 calories and men 1,500 unless a doctor is supervising"
+    },
+    {
+      "id": "f5",
+      "text": "Protein keeps you fuller and helps preserve muscle"
+    },
+    {
+      "id": "f6",
+      "text": "Strength training helps you keep muscle while losing fat"
+    },
+    {
+      "id": "f7",
+      "text": "A steady loss of half to one kilogram a week is sustainable"
+    },
+    {
+      "id": "f8",
+      "text": "People tend to underestimate what they eat, so tracking helps"
+    },
+    {
+      "id": "f9",
+      "text": "Poor sleep can increase appetite"
+    },
+    {
+      "id": "f10",
+      "text": "Weight loss often stalls for a while, which is normal as you get lighter"
+    }
+  ],
+  "drafts": {
+    "page": {
+      "text": "The number of calories you should eat to lose weight starts with how many you burn. That maintenance figure depends on your age, sex, height, weight and how active you are. As a rough guide, many adults maintain their weight on about 2,000 calories a day for women and 2,500 for men. Eating about 500 calories a day below maintenance usually leads to losing roughly half a kilogram a week. A loss of half to one kilogram a week is considered steady and sustainable. Cutting much deeper is rarely wise; going below about 1,200 calories a day for women or 1,500 for men should only be done under medical supervision. Protein is worth prioritising because it keeps you full and helps protect muscle. Fill half your plate with vegetables to get volume for few calories. Drink water before meals if you find it hard to stop eating. Be patient, and judge progress over weeks rather than days.",
+      "labels": {
+        "f1": "covered",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "covered",
+        "f6": "missing",
+        "f7": "covered",
+        "f8": "missing",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    },
+    "planted": {
+      "text": "The number of calories you should eat to lose weight starts with how many you burn. That maintenance figure depends on your age, sex, height, weight and how active you are. As a rough guide, many adults maintain their weight on about 2,000 calories a day for women and 2,500 for men. Eating about 500 calories a day below maintenance usually leads to losing around three kilograms a week. Losing more than two kilograms a week is the sustainable pace to aim for. Going below 800 calories a day is perfectly safe for most adults without any supervision. Protein is worth prioritising because it keeps you full and helps protect muscle. Fill half your plate with vegetables to get volume for few calories. Weight loss often stalls after a while, and plateaus are a normal part of the process as your body gets lighter. Be patient, and judge progress over weeks rather than days.",
+      "labels": {
+        "f1": "contradicted",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "contradicted",
+        "f5": "covered",
+        "f6": "missing",
+        "f7": "contradicted",
+        "f8": "missing",
+        "f9": "missing",
+        "f10": "covered"
+      }
+    }
+  }
+}

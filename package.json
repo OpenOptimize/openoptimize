@@ -13,6 +13,7 @@
   },
   "workspaces": [
     "packages/*",
+    "!packages/ai-match-spike",
     "frontend"
   ]
 }

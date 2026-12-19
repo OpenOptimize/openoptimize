@@ -1,0 +1,77 @@
+{
+  "keyword": "what is compound interest",
+  "facts": [
+    {
+      "id": "f1",
+      "text": "Compound interest is earned on the starting amount and on interest already added"
+    },
+    {
+      "id": "f2",
+      "text": "Simple interest is worked out on the original amount only"
+    },
+    {
+      "id": "f3",
+      "text": "Compounding more often, such as monthly rather than yearly, gives a slightly bigger balance"
+    },
+    {
+      "id": "f4",
+      "text": "The standard formula is A equals P times one plus r over n, all raised to the power n times t"
+    },
+    {
+      "id": "f5",
+      "text": "A quick way to estimate how long money takes to double is to divide 72 by the annual rate"
+    },
+    {
+      "id": "f6",
+      "text": "Starting early matters because growth builds on itself over time"
+    },
+    {
+      "id": "f7",
+      "text": "Compounding also works against borrowers, for example on credit card debt"
+    },
+    {
+      "id": "f8",
+      "text": "At a 7 percent return, money roughly doubles in ten years"
+    },
+    {
+      "id": "f9",
+      "text": "Regular extra deposits raise the final balance substantially"
+    },
+    {
+      "id": "f10",
+      "text": "Inflation eats into the real value of what you earn"
+    }
+  ],
+  "drafts": {
+    "page": {
+      "text": "Compound interest is often called the most powerful idea in personal finance, and the basic idea is simple. It is interest earned on your original deposit and also on the interest that has already been added. Simple interest, by contrast, is worked out only on the original amount. The usual formula is A = P(1 + r/n)^(nt), where P is the starting amount, r the annual rate, n the number of times it compounds each year and t the number of years. The more often interest compounds, for example monthly instead of yearly, the slightly higher your balance ends up. Time does most of the work, which is why starting early beats starting big. Adding money regularly each month pushes the final balance up much faster than a single deposit. The same arithmetic works against you when you owe money, which is why credit card balances grow so quickly. Check whether your account compounds daily, monthly or yearly. Compare accounts using the effective annual rate, not just the headline rate.",
+      "labels": {
+        "f1": "covered",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "missing",
+        "f6": "covered",
+        "f7": "covered",
+        "f8": "missing",
+        "f9": "covered",
+        "f10": "missing"
+      }
+    },
+    "planted": {
+      "text": "Compound interest is often called the most powerful idea in personal finance, and the basic idea is simple. It is interest earned on your original deposit and also on the interest that has already been added. Simple interest, by contrast, is worked out on the original amount plus all interest added so far. The usual formula is A = P(1 + r/n)^(nt), where P is the starting amount, r the annual rate, n the number of times it compounds each year and t the number of years. How often interest compounds makes no difference to your balance at all. Time does most of the work, which is why starting early beats starting big. Adding money regularly each month pushes the final balance up much faster than a single deposit. The same arithmetic does not apply to debt, so credit card balances grow only slowly. A handy shortcut is the rule of 72: divide 72 by the annual rate to estimate the years needed to double your money. Compare accounts using the effective annual rate, not just the headline rate.",
+      "labels": {
+        "f1": "covered",
+        "f2": "contradicted",
+        "f3": "contradicted",
+        "f4": "covered",
+        "f5": "covered",
+        "f6": "covered",
+        "f7": "contradicted",
+        "f8": "missing",
+        "f9": "covered",
+        "f10": "missing"
+      }
+    }
+  }
+}

@@ -1,21 +1,36 @@
-"""Images uploaded into a draft: checked by content, kept in Postgres, served so they cannot run as pages."""
+"""Images uploaded into a draft: checked by content, kept in Postgres, served so they cannot run as pages.
+
+Who may see an image, and by which address, is decision 0041.
+"""
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import ipaddress
+import posixpath
 import re
+import socket
+import unicodedata
 from collections.abc import Callable
+from urllib.parse import SplitResult, unquote, urlsplit
 from uuid import UUID
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.http import HttpRequest, HttpResponse
+from django.http.request import split_domain_port, validate_host
+from django.utils.crypto import constant_time_compare
 from ninja.errors import HttpError
 
 from accounts.models import hold_workspace
 
+from . import limits
 from .image_metadata import clean_image
-from .models import Brief, Upload
+from .linktokens import hash_token
+from .models import Brief, ShareLink, Upload
 
 # What a multipart request adds around the file itself.
 _ENVELOPE = 64_000
@@ -24,6 +39,8 @@ _QUOTA_LOCK = 7_061_003
 _UNSAFE = re.compile(r"[^A-Za-z0-9._ -]+")
 _EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 TYPES = "PNG, JPEG, GIF or WebP"
+# How long a browser may keep an image without asking again.
+CACHE_SECONDS = 300
 
 
 def kind_of(data: bytes) -> str | None:
@@ -44,17 +61,353 @@ def _megabytes(size: int) -> str:
 
 
 def address(upload_id: UUID) -> str:
+    """Where the draft keeps an image. It loads with a session in the image's workspace."""
     return f"/api/uploads/{upload_id}"
 
 
-def out(upload: Upload) -> dict:
+def outside_address(upload_id: UUID, key: str) -> str:
+    """Where an image is seen outside the app, by anyone, until its brief is deleted."""
+    return f"/api/uploads/{upload_id}/{key}"
+
+
+# An upload's id in any form the API takes: hyphens anywhere or none, in braces, or as a URN.
+_ID = r"(?:urn:uuid:)?\{?[0-9a-f](?:-*[0-9a-f]){31}\}?"
+# Any address this install gives an upload: the kept one, one with a key, or one through a link.
+_CARRIED = re.compile(
+    rf"^/api/(?:uploads/({_ID})(?:/.*)?|shared/[^/]+/uploads/({_ID}))$", re.IGNORECASE | re.DOTALL
+)
+# A browser drops these from an address before it follows it: tabs and line breaks anywhere,
+# and control characters and spaces at either end.
+_IGNORED = re.compile(r"[\t\n\r]|^[\x00-\x20]+|[\x00-\x20]+$")
+
+
+def _id_of(text: str) -> UUID:
+    return UUID(re.sub(r"(?i)urn:uuid:|[{}-]", "", text))
+
+
+def _decoded(text: str) -> str:
+    """Percent-encoding undone, as often as it was applied (a browser asks once; the server decodes once)."""
+    for _ in range(4):
+        plain = unquote(text)
+        if plain == text:
+            break
+        text = plain
+    return text
+
+
+def _as_followed(src: str) -> str:
+    """An address as a browser reads it: tabs and line breaks dropped, backslashes as slashes."""
+    return _IGNORED.sub("", src.strip()).replace("\\", "/")
+
+
+def _host_name(name: str) -> str:
+    """A host name as a browser resolves it: percent-encoding undone, full-width and other
+    look-alike letters folded, Unicode as its ASCII form, an IPv4 address in short or hex
+    form written out (127.1 is 127.0.0.1), and an IPv6 address in one spelling."""
+    name = unicodedata.normalize("NFKC", unquote(name)).strip("[]").rstrip(".").lower()
+    if not name:
+        return ""
+    try:
+        return ipaddress.ip_address(name).compressed
+    except ValueError:
+        pass
+    if re.fullmatch(r"[0-9a-fx.]+", name) and name[0].isdigit():
+        try:
+            return socket.inet_ntoa(socket.inet_aton(name))
+        except OSError:
+            pass
+    try:
+        return name.encode("idna").decode()
+    except UnicodeError:
+        return name
+
+
+def _allowed(pattern: str) -> str:
+    return "." + _host_name(pattern[1:]) if pattern.startswith(".") else _host_name(pattern)
+
+
+def _this_install(parts: SplitResult, host: str) -> bool:
+    """Whether an address, by its scheme and host, is one this install serves. The port is not
+    compared: an address on this install's host name is treated as this install's either way.
+    Host names are compared as a browser resolves them, so no spelling of one gets past."""
+    if parts.scheme.lower() not in ("", "http", "https"):
+        return False
+    if not parts.netloc:
+        return True
+    hostname = _host_name(parts.hostname or "")
+    domain, _ = split_domain_port(host)
+    allowed = [domain, *(h for h in settings.ALLOWED_HOSTS if h != "*")]
+    return bool(hostname) and validate_host(hostname, [_allowed(h) for h in allowed if h])
+
+
+def upload_of(src: object, host: str) -> UUID | None:
+    """The upload an image address on this install points to, by any of its addresses, or None."""
+    if not isinstance(src, str):
+        return None
+    try:
+        parts = urlsplit(_as_followed(src))
+    except ValueError:
+        return None
+    if not _this_install(parts, host):
+        return None
+    path = _decoded(parts.path)
+    if not path.startswith("/"):
+        return None
+    found = _CARRIED.match(posixpath.normpath(path))
+    if not found:
+        return None
+    return _id_of(found.group(1) or found.group(2))
+
+
+# A share link's token: 32 URL-safe characters (decision 0042).
+_TOKEN_LENGTH = 32
+# A run of URL-safe characters a token is looked for in.
+_TOKEN_RUN = re.compile(rf"[A-Za-z0-9_-]{{{_TOKEN_LENGTH},}}")
+
+
+def _token_places(run: str) -> set[str]:
+    """Where a token can sit in a run so that it still works: the whole run, or its start or
+    end with letters run on to the other side. Two places at most, so a draft made of many
+    runs costs at most two hashes a run, and a token buried mid-run opens nothing."""
+    return {run[:_TOKEN_LENGTH], run[-_TOKEN_LENGTH:]}
+
+
+class _Credentials:
+    """A brief's link tokens and image keys, read only when an image address needs checking.
+
+    Link tokens are kept sealed, so they are matched by their lookup hash: a token is found
+    even when the link key has changed and it can no longer be unsealed.
+    """
+
+    def __init__(self, brief: Brief) -> None:
+        self.brief = brief
+        self._read: tuple[set[str], set[str], dict[str, UUID]] | None = None
+
+    def _load(self) -> tuple[set[str], set[str], dict[str, UUID]]:
+        if self._read is None:
+            workspace = self.brief.workspace
+            images = list(
+                Upload.objects.in_workspace(workspace).filter(brief=self.brief).values_list("id", "key")
+            )
+            links = list(
+                ShareLink.objects.in_workspace(workspace)
+                .filter(brief=self.brief)
+                .values_list("id", "token_hash")
+            )
+            held = {key for _, key in images} | {
+                link_key(key, link_id) for _, key in images for link_id, _ in links
+            }
+            hashes = {token_hash for _, token_hash in links}
+            self._read = (held, hashes, {upload_id.hex: upload_id for upload_id, _ in images})
+        return self._read
+
+    def carried_by(self, src: str) -> tuple[bool, UUID | None]:
+        """Whether an address carries one of them, and which of the brief's images it names."""
+        held, hashes, images = self._load()
+        plain = _decoded(_as_followed(src))
+        carries = any(secret in plain or secret in src for secret in held) or any(
+            hash_token(place) in hashes
+            for place in {
+                place
+                for text in {plain, src}
+                for run in _TOKEN_RUN.findall(text)
+                for place in _token_places(run)
+            }
+        )
+        if not carries:
+            return False, None
+        digits = re.sub(r"[^0-9a-f]", "", plain.lower())
+        return True, next((upload_id for hex_id, upload_id in images.items() if hex_id in digits), None)
+
+
+def kept_doc(doc: object, host: str, brief: Brief | None = None) -> object:
+    """A draft with every image from this install at the address the draft keeps.
+
+    A copy pasted in, or an address typed into Add image, can carry a key or a share
+    link. Kept in the draft, it would go on working for whoever reads the draft later,
+    a writer on a view-only link included. Images from elsewhere are left as they are.
+
+    With the brief, an address in any other form that still carries one of the brief's
+    link tokens or image keys is caught too: it becomes the image's own address, or,
+    naming none of the brief's images, it is taken out.
+    """
+    return _kept(doc, host, _Credentials(brief) if brief is not None else None)
+
+
+def _kept(doc: object, host: str, credentials: _Credentials | None) -> object:
+    if isinstance(doc, list):
+        kept = (_kept(item, host, credentials) for item in doc)
+        return [item for item in kept if item is not _GONE]
+    if not isinstance(doc, dict):
+        return doc
+    attrs = doc.get("attrs")
+    if doc.get("type") == "image" and isinstance(attrs, dict):
+        src = _clean(attrs.get("src"), host, credentials)
+        if src is _GONE:
+            return _GONE
+        if src is not None:
+            doc = {**doc, "attrs": {**attrs, "src": src}}
+    if doc.get("type") == "text":
+        doc = _kept_text(doc, host, credentials)
+    return {key: _kept(value, host, credentials) if key == "content" else value for key, value in doc.items()}
+
+
+def _clean(src: object, host: str, credentials: _Credentials | None) -> object:
+    """The address an image address, or a link to an image, is kept at: None to keep it as it
+    is, or `_GONE` when it carries one of the brief's secrets and names none of its images."""
+    upload_id = upload_of(src, host)
+    if upload_id is None and credentials is not None and isinstance(src, str):
+        carries, upload_id = credentials.carried_by(src)
+        if carries and upload_id is None:
+            return _GONE
+    return address(upload_id) if upload_id is not None else None
+
+
+# Anything in written text that could be an address: up to a space, a quote or a bracket.
+_WORD = re.compile(r"[^\s<>()\[\]\"'`]+")
+
+
+def _kept_text(node: dict, host: str, credentials: _Credentials | None) -> dict:
+    """Text, and the links on it, with no key or link token in any address to an image.
+
+    A link to an image, or an export pasted in as text, would otherwise hand on the key
+    as surely as the image itself.
+    """
+    marks = node.get("marks")
+    if isinstance(marks, list):
+        kept_marks = []
+        for mark in marks:
+            attrs = mark.get("attrs") if isinstance(mark, dict) else None
+            if isinstance(mark, dict) and mark.get("type") == "link" and isinstance(attrs, dict):
+                href = _clean(attrs.get("href"), host, credentials)
+                if href is _GONE:
+                    continue
+                if href is not None:
+                    mark = {**mark, "attrs": {**attrs, "href": href}}
+            kept_marks.append(mark)
+        node = {**node, "marks": kept_marks}
+    text = node.get("text")
+    if isinstance(text, str) and "/" in text:
+
+        def plain(found: re.Match[str]) -> str:
+            word = found.group(0)
+            if "/" not in word:
+                return word
+            kept = _clean(word, host, credentials)
+            if kept is _GONE:
+                return "[image address removed]"
+            return kept if isinstance(kept, str) and kept != word else word
+
+        node = {**node, "text": _WORD.sub(plain, text)}
+    return node
+
+
+# An image taken out of a draft by `_kept`.
+_GONE = object()
+
+
+def used_in(host: str, *docs: object) -> set[UUID]:
+    """The uploads these documents show."""
+    found: set[UUID] = set()
+
+    def walk(node: object) -> None:
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+        elif isinstance(node, dict):
+            attrs = node.get("attrs")
+            if node.get("type") == "image" and isinstance(attrs, dict):
+                upload_id = upload_of(attrs.get("src"), host)
+                if upload_id is not None:
+                    found.add(upload_id)
+            walk(node.get("content"))
+
+    for doc in docs:
+        walk(doc)
+    return found
+
+
+def copied_into(copy: Brief, source: Brief, doc: object, host: str, user=None) -> object:
+    """A copy of `doc` for a duplicated brief, with each of the source brief's images it shows
+    copied into the new brief, under a new id and key, and its address changed to match.
+
+    Images belong to one brief: left pointing at the source, they would not load through the
+    copy's share links and would stop when the source was deleted.
+    """
+    doc = kept_doc(doc, host, source)
+    shown = used_in(host, doc)
+    moved: dict[UUID, UUID] = {}
+    for image in Upload.objects.in_workspace(source.workspace).filter(brief=source, id__in=shown):
+        made = Upload.objects.create(
+            workspace=copy.workspace,
+            brief=copy,
+            name=image.name,
+            kind=image.kind,
+            size=image.size,
+            data=image.data,
+            created_by=user if getattr(user, "is_authenticated", False) else None,
+        )
+        moved[image.id] = made.id
+
+    def walk(node: object) -> object:
+        if isinstance(node, list):
+            return [walk(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        attrs = node.get("attrs")
+        if node.get("type") == "image" and isinstance(attrs, dict):
+            upload_id = upload_of(attrs.get("src"), host)
+            if upload_id in moved:
+                node = {**node, "attrs": {**attrs, "src": address(moved[upload_id])}}
+        return {key: walk(value) if key == "content" else value for key, value in node.items()}
+
+    return walk(doc)
+
+
+def link_key(key: str, link_id: UUID) -> str:
+    """An image's key for one share link. It opens the image only while that link is live.
+
+    Made from the image's own key, so a writer's copy never carries the link's token,
+    and nobody without the image's key can make one.
+    """
+    digest = hmac.new(key.encode(), f"link:{link_id}".encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+def link_outside_address(upload_id: UUID, link_id: UUID, key: str) -> str:
+    """Where an image a writer copies out is seen, by anyone, until that writer's link is revoked."""
+    return f"/api/uploads/{upload_id}/{link_id}/{link_key(key, link_id)}"
+
+
+def out(upload: Upload, outside: str) -> dict:
     return {
         "id": upload.id,
         "url": address(upload.id),
+        "outside": outside,
         "name": upload.name,
         "kind": upload.kind,
         "size": upload.size,
     }
+
+
+def outside_addresses(brief: Brief) -> dict[str, str]:
+    """Each of the brief's images by id, with its address for outside the app. For members only."""
+    rows = Upload.objects.in_workspace(brief.workspace).filter(brief=brief).values_list("id", "key")
+    return {str(upload_id): outside_address(upload_id, key) for upload_id, key in rows}
+
+
+def link_outside_addresses(link: ShareLink, shown: set[UUID]) -> dict[str, str]:
+    """The address a writer's copy carries, for each image the draft or the writer's brief shows.
+
+    Only those: an image uploaded and taken out again, or never put in, is not the
+    writer's to see.
+    """
+    rows = (
+        Upload.objects.in_workspace(link.workspace)
+        .filter(brief_id=link.brief_id, brief__workspace=link.workspace, id__in=shown)
+        .values_list("id", "key")
+    )
+    return {str(upload_id): link_outside_address(upload_id, link.id, key) for upload_id, key in rows}
 
 
 def _held(brief: Brief) -> int:
@@ -119,15 +472,59 @@ def store(request: HttpRequest, brief: Brief, user=None, hold: Callable[[], None
         )
 
 
-def serve(upload_id: UUID) -> HttpResponse:
-    """Send an image to whoever has its address.
+def _consistent():
+    """Images whose brief is in the image's own workspace. A row that disagrees opens nothing."""
+    return Upload.objects.filter(brief__workspace_id=F("workspace_id"))
 
-    The address is the proof of access, as a share link's token is: a draft is
-    read on a share link and its exports are opened elsewhere, where there is no
-    session. The id is random and unguessable, and the row is looked up by that
-    alone, not through a workspace.
+
+def for_member(workspace, upload_id: UUID) -> Upload | None:
+    """An image seen in the app, by a member of the workspace it belongs to."""
+    return Upload.objects.in_workspace(workspace).filter(id=upload_id, brief__workspace=workspace).first()
+
+
+def for_link(link: ShareLink, upload_id: UUID) -> Upload | None:
+    """An image seen through a live share link: only one of the link's own brief."""
+    return (
+        Upload.objects.in_workspace(link.workspace)
+        .filter(id=upload_id, brief_id=link.brief_id, brief__workspace=link.workspace)
+        .first()
+    )
+
+
+def for_outside(upload_id: UUID, key: str) -> Upload | None:
+    """An image seen outside the app. The key is the proof, as a share link's token is.
+
+    Looked up by id alone, across workspaces, because whoever opens it has no session.
+    Only the key is read until it matches, so a wrong key never loads the image.
+    A wrong key answers as a missing image does.
     """
-    upload = Upload.objects.filter(id=upload_id).first()
+    kept = _consistent().filter(id=upload_id).values_list("key", flat=True).first()
+    if kept is None or not constant_time_compare(kept, key):
+        return None
+    return _consistent().filter(id=upload_id).first()
+
+
+def for_link_outside(upload_id: UUID, link_id: UUID, key: str) -> Upload | None:
+    """An image a writer copied out, seen while their link is live.
+
+    The link must be live, for the image's own brief, in the image's workspace, and the
+    key must be the one made for that link. Only then is the link's budget counted and
+    the image read.
+    """
+    row = _consistent().filter(id=upload_id).values("key", "brief_id", "workspace_id").first()
+    if row is None or not constant_time_compare(link_key(row["key"], link_id), key):
+        return None
+    live = ShareLink.objects.filter(
+        id=link_id, revoked__isnull=True, brief_id=row["brief_id"], workspace_id=row["workspace_id"]
+    ).exists()
+    if not live:
+        return None
+    limits.by_link(link_id, "image")
+    return _consistent().filter(id=upload_id).first()
+
+
+def serve(upload: Upload | None) -> HttpResponse:
+    """Send an image so it is shown and never run, and is not kept long once it is gone."""
     if upload is None:
         raise HttpError(404, "Image not found")
     response = HttpResponse(bytes(upload.data), content_type=upload.kind)
@@ -136,6 +533,7 @@ def serve(upload_id: UUID) -> HttpResponse:
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     stem = upload.name.rsplit(".", 1)[0] or "image"
     response["Content-Disposition"] = f'inline; filename="{stem}.{_EXTENSIONS[upload.kind]}"'
-    # An image never changes once stored, so it can be kept by any cache.
-    response["Cache-Control"] = "public, max-age=31536000, immutable"
+    # Kept by the browser for a few minutes and never by a shared cache, so an image
+    # stops loading soon after its brief is deleted, its link revoked or its member removed.
+    response["Cache-Control"] = f"private, max-age={CACHE_SECONDS}"
     return response

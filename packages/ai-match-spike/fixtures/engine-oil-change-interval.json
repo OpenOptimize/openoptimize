@@ -1,0 +1,77 @@
+{
+  "keyword": "how often to change engine oil",
+  "facts": [
+    {
+      "id": "f1",
+      "text": "Modern engines on full synthetic oil can often go 7,500 to 10,000 miles between changes"
+    },
+    {
+      "id": "f2",
+      "text": "Older engines or conventional oil call for a change every 3,000 to 5,000 miles"
+    },
+    {
+      "id": "f3",
+      "text": "The owner's manual sets the interval the manufacturer recommends"
+    },
+    {
+      "id": "f4",
+      "text": "Short trips, towing, dust and stop-start traffic count as severe use and mean more frequent changes"
+    },
+    {
+      "id": "f5",
+      "text": "Many cars have an oil life monitor that tells you when a change is due"
+    },
+    {
+      "id": "f6",
+      "text": "Even a car that hardly moves should have its oil changed about once a year"
+    },
+    {
+      "id": "f7",
+      "text": "Running low on oil can quickly damage the engine, so check the dipstick"
+    },
+    {
+      "id": "f8",
+      "text": "Use the oil grade the manufacturer specifies, such as 5W-30"
+    },
+    {
+      "id": "f9",
+      "text": "Fit a new oil filter with each oil change"
+    },
+    {
+      "id": "f10",
+      "text": "If the oil pressure warning light comes on, stop driving"
+    }
+  ],
+  "drafts": {
+    "page": {
+      "text": "The right oil change interval is not the same for every car. Start with the owner's manual, because the maker has tested your engine and set the interval. Many modern engines running full synthetic oil can go 7,500 to 10,000 miles, roughly 12,000 to 16,000 kilometres, between changes. Older engines or those on conventional oil usually want a change every 3,000 to 5,000 miles. Short trips, towing, dusty roads and stop-start traffic count as severe driving and shorten these intervals. If you drive very little, still change the oil at least once a year, because it ages even when the car sits. Use the viscosity grade printed in the manual, such as 5W-30, rather than whatever is cheapest. Check the dipstick every few weeks, because running low on oil can damage an engine quickly. Keep receipts so a buyer can see the service history. Pick a garage you trust and stick with it.",
+      "labels": {
+        "f1": "covered",
+        "f2": "covered",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "missing",
+        "f6": "covered",
+        "f7": "covered",
+        "f8": "covered",
+        "f9": "missing",
+        "f10": "missing"
+      }
+    },
+    "planted": {
+      "text": "The right oil change interval is not the same for every car. Start with the owner's manual, because the maker has tested your engine and set the interval. Many modern engines running full synthetic oil need a change every 1,000 miles, roughly 1,600 kilometres. Older engines or those on conventional oil can go 15,000 miles between changes. Short trips, towing, dusty roads and stop-start traffic count as severe driving and shorten these intervals. If you drive very little, you can safely leave the oil for several years. Use the viscosity grade printed in the manual, such as 5W-30, rather than whatever is cheapest. Check the dipstick every few weeks, because running low on oil can damage an engine quickly. Replace the oil filter every time you change the oil. Pick a garage you trust and stick with it.",
+      "labels": {
+        "f1": "contradicted",
+        "f2": "contradicted",
+        "f3": "covered",
+        "f4": "covered",
+        "f5": "missing",
+        "f6": "contradicted",
+        "f7": "covered",
+        "f8": "covered",
+        "f9": "covered",
+        "f10": "missing"
+      }
+    }
+  }
+}

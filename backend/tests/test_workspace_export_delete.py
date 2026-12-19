@@ -353,7 +353,9 @@ def test_no_secret_or_token_appears_in_the_archive(owner, two_workspaces, monkey
     secrets += two_workspaces["filled_a"]["secrets"] + two_workspaces["filled_b"]["secrets"]
     secrets += [u.password for u in User.objects.all()]
     secrets += [s.session_key for s in Session.objects.all()]
-    assert Session.objects.count() >= 2
+    # An image's key opens it for anyone (decision 0041).
+    secrets += [key for key in Upload.objects.values_list("key", flat=True)]
+    assert Session.objects.count() >= 2 and Upload.objects.exists()
     for name, data in files.items():
         for secret in secrets:
             # As written, as Markdown escapes it, and as JSON escapes a line break before it.

@@ -22,7 +22,7 @@ from django.db import models
 
 from accounts.models import Invite, Membership, Organisation, ResetLink, Workspace
 from briefs.models import Brief, Draft, Job, ShareLink, Upload, empty_doc
-from briefs.uploads import _EXTENSIONS
+from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
 from .markdown import to_markdown
@@ -130,6 +130,20 @@ def share_token_hashes(workspace: Workspace) -> list[str]:
     return found
 
 
+def image_secrets(workspace: Workspace) -> list[str]:
+    """Each image's key, and its key for each share link of its brief: either opens the
+    image for anyone (decision 0041), so the redactor takes them out of any text."""
+    links: dict[object, list[object]] = {}
+    for link_id, brief_id in ShareLink.objects.in_workspace(workspace).values_list("id", "brief_id"):
+        links.setdefault(brief_id, []).append(link_id)
+    found = []
+    rows = Upload.objects.in_workspace(workspace).values_list("brief_id", "key")
+    for brief_id, key in rows.iterator(chunk_size=500):
+        found.append(key)
+        found += [link_key(key, link_id) for link_id in links.get(brief_id, [])]
+    return found
+
+
 def _is_empty(doc) -> bool:
     return not doc or doc == empty_doc()
 
@@ -143,7 +157,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
     counts: dict[str, int] = {}
     # The workspace's share link tokens are never written, and are taken out of any
     # text that quotes them, along with anything else that looks like a credential.
-    redactor = Redactor(share_token_hashes(workspace))
+    redactor = Redactor(share_token_hashes(workspace), image_secrets(workspace))
     root = f"openoptimize-{_slug(redactor.text(workspace.name))}-{now:%Y-%m-%d}"
 
     def path(name: str) -> str:
@@ -210,7 +224,8 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             file = f"images/{upload.id}.{_EXTENSIONS.get(upload.kind, 'bin')}"
             image_files[str(upload.id)] = file
             # The content type and the archive's own path are the app's, not people's.
-            images.add({**_row(upload, skip={"data"}), "file": file}, _named(Upload, "kind", "file"))
+            # The key opens the image for anyone, so it is a secret (decision 0041).
+            images.add({**_row(upload, skip={"data", "key"}), "file": file}, _named(Upload, "kind", "file"))
             counts["images"] = counts.get("images", 0) + 1
         images.close()
         for upload_id, file in image_files.items():

@@ -23,7 +23,8 @@ function Field({ label, value, placeholder, onChange }: { label: string; value: 
 /** An image in the draft. Selected, it shows what can be changed about it: description, caption, size, place, the file itself. */
 export function ImageView({ node, selected, editor, updateAttributes, deleteNode, extension }: NodeViewProps) {
   const attrs = node.attrs as ImageAttrs
-  const uploads = (extension.options as { uploads: () => Uploads | null }).uploads()
+  const options = extension.options as { uploads: () => Uploads | null; shown: () => (src: string) => string }
+  const uploads = options.uploads()
   const editing = editor.isEditable && selected
   const figure = useRef<HTMLElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -74,7 +75,7 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
   return (
     <NodeViewWrapper className="image-block" data-align={attrs.align ?? undefined} data-selected={selected || undefined}>
       <figure ref={figure} style={{ width: width ? `${width}%` : undefined }}>
-        <img src={attrs.src ?? ''} alt={attrs.alt ?? ''} title={attrs.title ?? undefined} draggable={false} />
+        <img src={attrs.src ? options.shown()(attrs.src) : ''} alt={attrs.alt ?? ''} title={attrs.title ?? undefined} draggable={false} />
         {attrs.caption && <figcaption>{attrs.caption}</figcaption>}
         {editor.isEditable && !attrs.alt?.trim() && <span className="image-flag">No description</span>}
         {editing && <button type="button" tabIndex={-1} aria-label="Drag to resize" title="Drag to resize" className="image-grip" onPointerDown={resize} />}
