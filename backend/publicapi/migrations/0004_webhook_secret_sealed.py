@@ -7,6 +7,8 @@ from briefs import linktokens
 
 BATCH = 500
 PURPOSE = b"openoptimize webhook secrets"
+# Written back for a turned-off webhook whose secret was sealed with a key that is gone.
+UNREADABLE = "unreadable"
 
 
 # The format is written out here, not imported from the model, so a later change to the model's
@@ -43,8 +45,11 @@ def seal_secrets(apps, schema_editor):
 def unseal_secrets(apps, schema_editor):
     Webhook = apps.get_model("publicapi", "Webhook")
     changed = []
-    for hook in Webhook.objects.only("id", "secret_sealed").iterator(chunk_size=BATCH):
+    for hook in Webhook.objects.only("id", "secret_sealed", "revoked").iterator(chunk_size=BATCH):
         secret = _read(hook.id, hook.secret_sealed)
+        if secret is None and hook.revoked is not None:
+            # Turned off and unreadable: it can never sign again, so it needs no secret back.
+            secret = UNREADABLE
         if secret is None:
             raise RuntimeError(
                 f"Webhook {hook.id} holds a secret that cannot be read: it was sealed with a different link "

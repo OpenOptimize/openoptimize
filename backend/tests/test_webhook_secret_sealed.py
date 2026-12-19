@@ -323,3 +323,25 @@ def test_the_export_writes_no_sealed_secret_if_webhooks_are_ever_exported(two): 
 
     assert "secret_sealed" not in row and "secret" not in row
     assert "whsec_row" not in str(row) and hook.secret_sealed not in str(row)
+
+
+def test_a_webhook_without_a_secret_is_refused(two):  # noqa: F811
+    with pytest.raises(ValueError, match="needs a secret"):
+        Webhook.objects.create(workspace=two["a"]["workspace"], url=URL, events=["brief.ready"])
+
+
+def test_undoing_the_migration_skips_a_turned_off_webhook_that_cannot_be_read(two):  # noqa: F811
+    from django.utils import timezone
+
+    hook = Webhook.objects.create(
+        workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret="whsec_off"
+    )
+    Webhook.objects.filter(id=hook.id).update(revoked=timezone.now())
+    try:
+        with override_settings(LINK_KEY="a different key"):
+            migrate(BEFORE)
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT secret FROM publicapi_webhook")
+                assert cursor.fetchall() == [("unreadable",)]
+    finally:
+        migrate()

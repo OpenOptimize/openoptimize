@@ -178,15 +178,16 @@ The other Docker volume holds saved searches and pages and a generated key.
 Losing it means everyone signs in again and pages are read again the next
 time a brief is built. Share links keep opening, but the Links screen can't
 copy them again; end them and make new ones to send. Webhooks stop sending
-until you make them again. Set a key in `.env` first (see "The link key"
-below) so a restore onto a new install keeps working links and webhooks.
+until you make them again. On the new install, set the old install's key in `.env` before you restore (see
+"The link key" below) so links and webhooks keep working.
 
 ### The link key
 
 Share links and webhook secrets are kept encrypted in the database, so the
 links and secrets in a backup can't be read or used without the link key.
-This holds for backups made after the update that added it; an older backup
-holds every link and webhook secret readable.
+This holds for backups made after the update that sealed them. An older backup
+holds them readable: share links from before the link key update, and webhook
+secrets from before the webhook update.
 The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
 `.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
 set. Keep it apart from your database backups. If the key changes, links
@@ -248,8 +249,7 @@ owner's, it could have left a way back in that outlasts the session. Check:
 
 ## Update
 
-Back up the database first. That backup holds every webhook secret readable, so
-keep it safe and delete it once the update works. If you pinned
+Back up the database first. If you pinned
 `OPENOPTIMIZE_VERSION` in `.env`, update it to the new release (leaving it unset follows `latest`), then pull and
 restart:
 

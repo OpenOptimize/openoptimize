@@ -34,7 +34,8 @@ as real. It was the last signing secret the database held in plain text.
 - **The migration seals every existing secret** with the key the server has
   when it runs and drops the readable column. Deliveries keep verifying.
   Undoing it makes the secrets readable again, and refuses if one was sealed
-  with a different key.
+  with a different key, except for a turned-off webhook, which gets the
+  placeholder `unreadable` because it can never sign again.
 - **If the link key is lost or changed, webhooks have to be made again.**
   A secret sealed with an old key cannot be read, so nothing can sign for
   that webhook. Its deliveries fail at once, without retrying, with "The
@@ -49,9 +50,13 @@ as real. It was the last signing secret the database held in plain text.
 
 ## Consequences
 
-- A database copy made after this upgrade cannot sign anything on its own. One
+- A database dump made after this upgrade cannot sign anything on its own. One
   made before it holds the secrets readable, and the update steps ask for such
-  a copy. Someone with both the database and the link key can still read them,
+  a copy. Postgres can keep the old readable rows in its own files until they
+  are reused, so a copy of the database volume made just after the update may
+  still hold them. Dumps and backups made with `pg_dump` do not.
+- The old worker can still be running while the new web container updates the
+  database. Its deliveries fail until it is replaced, then retry as usual. Someone with both the database and the link key can still read them,
   so keep backups of the key apart from backups of the database.
 - Rotating the key is not covered: changing it means making webhooks again.
 - Receivers check signatures as before. Nothing about the signature changes.

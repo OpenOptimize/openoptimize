@@ -96,6 +96,11 @@ class Webhook(WorkspaceOwned):
     class Meta:
         ordering = ["-created"]
 
+    def save(self, *args, **kwargs):
+        if not self.secret_sealed:
+            raise ValueError("A webhook needs a secret")
+        super().save(*args, **kwargs)
+
     @staticmethod
     def new_secret() -> str:
         return SECRET_START + secrets.token_urlsafe(32)
