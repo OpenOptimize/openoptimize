@@ -18,13 +18,13 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 
 ### Writing
 
-- A second dial, **AI search readiness**, sits beside the score. Five plain
-  checks, out of 100: a short answer first, at least two sections with text,
-  some question headings, a list or table, and an SEO title and description of
-  the right length. Click it to see what each check found and how to fix it.
-  It never changes the score or the workspace's split. The **Scoring** screen
-  lists the checks and shows the dial for its worked example. See decision
-  0039.
+- **AI search advice** sits under the score. Five plain checks: a short
+  answer first, at least two sections with text, some question headings, a
+  list or table, and an SEO title and description of the right length. It is
+  advice only, with no number. Click it to see what each check found and how
+  to fix it. It never changes the score or the workspace's split. The
+  **Scoring** screen lists the checks and shows them for its worked example.
+  See decision 0039.
 - Importing a page the brief builder already paid the page-fetch service for
   no longer pays for it again. Every payment is kept as its own record,
   so no reply, retry or race leads to paying twice for a page within a day. A reply
@@ -33,9 +33,9 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 
 ### Scorer package
 
-- `readiness()`, `tablesInDoc()`, `listsInDoc()` and `isQuestion()`, with the weights and
-  thresholds, are new exports, and the command line has a `readiness`
-  operation. Nothing existing changed.
+- `readiness()`, `readinessFromDoc()`, `tablesInDoc()`, `listsInDoc()` and
+  `isQuestion()`, with the thresholds, are new exports, and the command line
+  has a `readiness` operation. Nothing existing changed.
 
 ### API and webhooks
 

@@ -9,7 +9,7 @@ import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
 import { CustomWeightsTag } from './CustomWeightsTag'
-import { ReadinessDial, ReadinessEvidence } from './Readiness'
+import { adviceSummary, ReadinessEvidence } from './Readiness'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { isCustomWeights } from '@/lib/weights'
 
@@ -81,7 +81,6 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
   const term = terms.find((t) => TERM + t.id === open)
   const met = result.score >= target
-  const passedChecks = readiness ? readiness.checks.filter((c) => c.pass).length : 0
 
   return (
     <div className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -89,7 +88,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
             <button onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
-            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search readiness' : 'How the score adds up'}</span>
+            <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
@@ -134,14 +133,13 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           </button>
 
           {readiness && (
-            <button onClick={() => setOpen('readiness')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`AI search readiness ${readiness.score} of 100, ${passedChecks} of ${readiness.checks.length} checks passed. Separate from the content score. Explain`}>
-              <ReadinessDial value={readiness.score} />
+            <button onClick={() => setOpen('readiness')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`AI search advice: ${adviceSummary(readiness)}. Advice only, separate from the content score. Explain`}>
+              <span className="ev-dot" data-pass={readiness.checks.every((c) => c.pass)} />
               <span className="flex min-w-0 flex-col leading-tight">
-                <span className="truncate font-medium">AI search readiness</span>
-                <span className="truncate text-[12.5px] text-muted-foreground">{passedChecks} of {readiness.checks.length} checks passed</span>
+                <span className="truncate font-medium">AI search advice</span>
+                <span className="truncate text-[12.5px] text-muted-foreground">{adviceSummary(readiness)}</span>
               </span>
-              <span className="ml-auto font-semibold tabular-nums" style={{ fontFamily: 'var(--num-font)' }}>{readiness.score}</span>
-              <span className="rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
+              <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
             </button>
           )}
 

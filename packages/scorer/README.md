@@ -21,15 +21,13 @@ const result = score(brief, blocksFromDoc(editor.getJSON()))
 result.score // 0 to 100
 ```
 
-AI search readiness is a separate result, never part of the score:
+AI search advice is a separate result with no number, never part of the score:
 
 ```ts
-import { listsInDoc, readiness, tablesInDoc } from '@openoptimize/scorer'
+import { readinessFromDoc } from '@openoptimize/scorer'
 
-const doc = editor.getJSON()
-const ready = readiness(brief, blocksFromDoc(doc), { title, description }, tablesInDoc(doc), listsInDoc(doc))
-ready.score // 0 to 100, the points of the checks that pass
-ready.checks // each with what it found, the fix and its points
+const ready = readinessFromDoc(brief, editor.getJSON(), { title, description })
+ready.checks // each with whether it passes, what it found and the fix
 ```
 
 The brief JSON shape matches what the OpenOptimize brief builder produces. For

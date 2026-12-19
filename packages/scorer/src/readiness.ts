@@ -1,10 +1,10 @@
-// AI search readiness: a second dial, beside the content score and never part
-// of it. Plain rules about how easy a draft is to lift an answer from. See
-// docs/decisions/0039-ai-search-readiness.md for each rule and its weight.
+// AI search advice: plain rules about how easy a draft is to lift an answer
+// from. Advice only: no number, and never part of the content score. See
+// docs/decisions/0039-ai-search-readiness.md for each rule and why there is no number.
 import { chars, guides, SCORER_VERSION } from './score.ts'
 import { countWords } from './tokenize.ts'
 import type { Block, Brief, PageMeta } from './types.ts'
-import type { PMNode } from './tiptap.ts'
+import { blocksFromDoc, type PMNode } from './tiptap.ts'
 
 export type ReadinessCheckId = 'answer_first' | 'sections' | 'question_headings' | 'lists_or_tables' | 'title_and_description'
 
@@ -19,26 +19,11 @@ export type ReadinessCheck = {
   /** What to do to pass. Empty when the check passes. */
   fix: string
   pass: boolean
-  /** Points this check is worth. The weights add up to 100. */
-  weight: number
-  /** Points still available from this check: its weight when it fails, 0 when it passes. */
-  gain: number
 }
 
 export type Readiness = {
   scorer: string
-  /** 0 to 100: the weights of the checks that pass. */
-  score: number
   checks: ReadinessCheck[]
-}
-
-/** Points per check. They add up to 100. */
-export const READINESS_WEIGHTS: Readonly<Record<ReadinessCheckId, number>> = {
-  answer_first: 30,
-  sections: 25,
-  question_headings: 15,
-  lists_or_tables: 15,
-  title_and_description: 15,
 }
 
 /** How long the opening answer may be, in words as the scorer counts them. */
@@ -71,8 +56,8 @@ const quoted = (text: string) => {
 /** Whether a subheading is phrased as a question. */
 export function isQuestion(text: string, english = true): boolean {
   const t = text.trim()
-  // Latin, full-width and Arabic question marks, at the end once closing quotes, brackets and the space some languages put before them are set aside (German closes with “, which Unicode files as an opening quote; the straight and full-width quotes " ' ＂ ＇ belong to no quote category), and the Spanish opening mark.
-  if (/[?？؟][\s\p{Pe}\p{Pf}\p{Pi}"'＂＇]*$/u.test(t) || t.startsWith('¿')) return true
+  // Latin, full-width and Arabic question marks, at the end once closing quotes, brackets and the space some languages put before them are set aside (German closes with “, which Unicode files as an opening quote; the straight and full-width quotes " ' ＂ ＇ and the ornament quotes ❛ ❜ ❝ ❞ ❮ ❯ belong to no quote category), and the Spanish opening mark.
+  if (/[?？؟][\s\p{Pe}\p{Pf}\p{Pi}"'＂＇❛❜❝❞❮❯]*$/u.test(t) || t.startsWith('¿')) return true
   return english && ASKING.has(firstWord(t))
 }
 
@@ -92,9 +77,7 @@ export function listsInDoc(doc: PMNode): number {
   return n
 }
 
-type Parts = Omit<ReadinessCheck, 'weight' | 'gain'>
-
-function answerFirst(blocks: Block[], english: boolean): Parts {
+function answerFirst(blocks: Block[], english: boolean): ReadinessCheck {
   const base = {
     id: 'answer_first' as const,
     name: 'Answers first',
@@ -107,6 +90,8 @@ function answerFirst(blocks: Block[], english: boolean): Parts {
   const at = blocks.findIndex((b, i) => i > h1 && b.type !== 'image')
   const first = at < 0 ? undefined : blocks[at]
   if (!first) return { ...base, found: 'There is no opening paragraph yet.', fix: `Open with a ${ANSWER_WORDS.min} to ${ANSWER_WORDS.max} word answer to the question`, pass: false }
+  // Checked first: whatever follows the title, a subheading above it has to move before any opening can pass.
+  if (h1 > 0 && blocks.slice(0, h1).some((b) => b.type === 'h2' || b.type === 'h3')) return { ...base, found: 'A subheading comes before the title.', fix: 'Move the subheading below the title, and put a short answer straight after the title', pass: false }
   if (first.type === 'h1') return { ...base, found: 'A second H1 comes straight after the title.', fix: 'Put a short answer straight after the title', pass: false }
   if (isHeading(first)) return { ...base, found: 'The draft opens with a subheading.', fix: 'Put a short answer above your first subheading', pass: false }
   // Only images lie between the H1 and the opening, so a subheading before the opening sits above the title.
@@ -120,7 +105,7 @@ function answerFirst(blocks: Block[], english: boolean): Parts {
   return { ...base, found: `The opening paragraph has ${words} words and comes before the first subheading.`, fix: '', pass: true }
 }
 
-function sections(blocks: Block[]): Parts {
+function sections(blocks: Block[]): ReadinessCheck {
   const base = {
     id: 'sections' as const,
     name: 'Sections',
@@ -143,7 +128,7 @@ function sections(blocks: Block[]): Parts {
 }
 
 // Every subheading: H2 and H3 blocks, which include the editor's H4 to H6 (blocksFromDoc reads them as H3, as the structure checks do).
-function questionHeadings(blocks: Block[], english: boolean): Parts {
+function questionHeadings(blocks: Block[], english: boolean): ReadinessCheck {
   const subs = blocks.filter((b) => b.type === 'h2' || b.type === 'h3')
   const need = Math.max(1, Math.ceil(subs.length * QUESTION_SHARE))
   const asked = subs.filter((b) => isQuestion(b.text, english)).length
@@ -158,7 +143,7 @@ function questionHeadings(blocks: Block[], english: boolean): Parts {
   }
 }
 
-function listsOrTables(blocks: Block[], tables: number, lists: number): Parts {
+function listsOrTables(blocks: Block[], tables: number, lists: number): ReadinessCheck {
   // Lists are only said to be there: a list item with two paragraphs reads as two blocks, so a count would mislead.
   const list = lists > 0 || blocks.some((b) => b.type === 'li')
   const pass = list || tables > 0
@@ -173,7 +158,7 @@ function listsOrTables(blocks: Block[], tables: number, lists: number): Parts {
   }
 }
 
-function titleAndDescription(brief: Pick<Brief, 'checks'>, meta: PageMeta): Parts {
+function titleAndDescription(brief: Pick<Brief, 'checks'>, meta: PageMeta): ReadinessCheck {
   const g = guides(brief)
   const fields = [
     { name: 'SEO title', a: 'an', have: chars(meta.title), ...g.title },
@@ -200,9 +185,14 @@ function titleAndDescription(brief: Pick<Brief, 'checks'>, meta: PageMeta): Part
   }
 }
 
+/** The advice for an editor document: the same reading the editor, the Scoring screen and the server use, so they cannot drift apart. */
+export function readinessFromDoc(brief: Pick<Brief, 'checks'> & { locale?: Brief['locale'] }, doc: PMNode, meta: PageMeta = { title: '', description: '' }): Readiness {
+  return readiness(brief, blocksFromDoc(doc), meta, tablesInDoc(doc), listsInDoc(doc))
+}
+
 /**
- * How ready a draft is for AI search answers, 0 to 100. Separate from the
- * content score: nothing here changes `score()`, and nothing from `score()` is
+ * Advice on how easy a draft is to quote in AI search answers. Advice only: it
+ * gives no number, nothing here changes `score()`, and nothing from `score()` is
  * read here. `tables` and `lists` are how many tables and non-empty list items
  * the draft has (see `tablesInDoc` and `listsInDoc`): the blocks alone cannot
  * always tell.
@@ -211,10 +201,6 @@ export function readiness(brief: Pick<Brief, 'checks'> & { locale?: Brief['local
   // A blank block is no block, as blocksFromDoc already treats it, so blocks passed in directly read the same as a document.
   const blocks = given.filter((b) => b.type === 'image' || b.text.trim() !== '')
   const english = !brief.locale || brief.locale.language.toLowerCase().startsWith('en')
-  const parts: Parts[] = [answerFirst(blocks, english), sections(blocks), questionHeadings(blocks, english), listsOrTables(blocks, tables, lists), titleAndDescription(brief, meta)]
-  const checks = parts.map((p): ReadinessCheck => {
-    const weight = READINESS_WEIGHTS[p.id]
-    return { ...p, weight, gain: p.pass ? 0 : weight }
-  })
-  return { scorer: SCORER_VERSION, score: checks.reduce((s, c) => s + (c.pass ? c.weight : 0), 0), checks }
+  const checks = [answerFirst(blocks, english), sections(blocks), questionHeadings(blocks, english), listsOrTables(blocks, tables, lists), titleAndDescription(brief, meta)]
+  return { scorer: SCORER_VERSION, checks }
 }

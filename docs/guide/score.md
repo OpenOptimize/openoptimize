@@ -77,25 +77,24 @@ The terms are sorted into essential, important and nice to have. Phrases that
 only two pages use appear after them as a long tail. They carry the lowest
 weight and prompt you without steering the score.
 
-## AI search readiness
+## AI search advice
 
-Beside the score is a second dial, **AI search readiness**, out of 100. It
-asks how easy your draft is for an AI answer to quote. It is separate: it
+Under the score is **AI search advice**: five plain checks on how easy your
+draft is for an AI answer to quote. It is advice only. It gives no number, it
 never changes the score, and changing the score split never changes it.
 
-| Check | Points | What it asks |
-| --- | ---: | --- |
-| **Answers first** | 30 | Does the opening paragraph answer the question on its own, in 10 to 60 words, before the first subheading? |
-| **Sections** | 25 | Are there at least two H2 sections, each with text under it? |
-| **Question headings** | 15 | Are a quarter of the subheadings, at least one, phrased as questions? |
-| **Lists or tables** | 15 | Is there at least one list or table? |
-| **Title and description** | 15 | Are the SEO title and meta description both a length in range? |
+| Check | What it asks |
+| --- | --- |
+| **Answers first** | Does the opening paragraph answer the question on its own, in 10 to 60 words, before the first subheading? |
+| **Sections** | Are there at least two H2 sections, each with text under it? |
+| **Question headings** | Are a quarter of the subheadings, at least one, phrased as questions? |
+| **Lists or tables** | Is there at least one list or table? |
+| **Title and description** | Are the SEO title and meta description both a length in range? |
 
-Click the dial to see what each check found and how to fix it. The dial is
-green from 80, yellow from 50 and orange below. Like the score, it uses no
-language model and the same draft always gets the same result. It checks form,
-not meaning: a draft can pass every check and still not answer the question
-well.
+The row shows how many suggestions are open. Click it to see what each check
+found and how to fix it. Like the score, it uses no language model and the
+same draft always gets the same advice. It checks form, not meaning: a draft
+can pass every check and still not answer the question well.
 
 ## Use it well
 

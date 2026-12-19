@@ -36,11 +36,11 @@ async function mount() {
 const title = (host: HTMLElement) => host.querySelector('.h-12 .font-semibold')?.textContent
 const click = async (el: Element | null | undefined) => { await act(async () => (el as HTMLElement).click()) }
 
-it('opens the readiness working from the dial even when a term is called "readiness"', async () => {
+it('opens the AI search advice from its row even when a term is called "readiness"', async () => {
   const host = await mount()
-  await click(host.querySelector('[aria-label^="AI search readiness"]'))
-  expect(title(host)).toBe('AI search readiness')
-  expect(host.textContent).toContain('AI search readiness 30 of 100')
+  await click(host.querySelector('[aria-label^="AI search advice"]'))
+  expect(title(host)).toBe('AI search advice')
+  expect(host.querySelector('.ev-title')?.textContent).toBe('AI search advice')
 })
 
 it('opens the term, not the view, when a term shares a view\'s name', async () => {

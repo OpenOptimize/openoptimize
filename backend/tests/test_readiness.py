@@ -27,9 +27,10 @@ TITLE = "How to make a sourdough starter in a week"
 DESCRIPTION = "Make a sourdough starter from flour and water in about a week. " + "x" * 70
 
 
-def test_readiness_is_its_own_result_out_of_100():
+def test_readiness_is_advice_with_no_number():
     ready = scorer.readiness_doc(BRIEF, DOC, TITLE, DESCRIPTION)
-    assert ready["score"] == 100
+    assert sorted(ready) == ["checks", "scorer"]
+    assert all(c["pass"] for c in ready["checks"])
     assert ready["scorer"] == scorer.version()["scorer"]
     assert [c["id"] for c in ready["checks"]] == [
         "answer_first",
@@ -38,10 +39,8 @@ def test_readiness_is_its_own_result_out_of_100():
         "lists_or_tables",
         "title_and_description",
     ]
-    assert sum(c["weight"] for c in ready["checks"]) == 100
 
 
 def test_readiness_explains_what_is_missing():
     empty = scorer.readiness_doc(BRIEF, {"type": "doc", "content": []})
-    assert empty["score"] == 0
-    assert all(c["fix"] and c["gain"] == c["weight"] for c in empty["checks"])
+    assert all(c["fix"] and not c["pass"] for c in empty["checks"])

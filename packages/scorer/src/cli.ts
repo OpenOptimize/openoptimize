@@ -13,7 +13,7 @@
 //   { "op": "version" }                                      -> { scorer, schema }
 import { compile, countTokens, tokenizeBlocks } from './match.ts'
 import { SCORER_VERSION, chars, score, shape } from './score.ts'
-import { listsInDoc, readiness, tablesInDoc } from './readiness.ts'
+import { readiness, readinessFromDoc } from './readiness.ts'
 import { blocksFromDoc } from './tiptap.ts'
 import { BREAK, tokenize } from './tokenize.ts'
 import { SCHEMA_VERSION, type Block, type Brief, type PageMeta } from './types.ts'
@@ -39,8 +39,7 @@ function handle(req: Request): unknown {
     case 'readiness': {
       const meta = { title: req.meta?.title ?? '', description: req.meta?.description ?? '' }
       if (req.blocks) return readiness(req.brief, req.blocks, meta, req.tables ?? 0, req.lists ?? 0)
-      const doc = (req.doc ?? {}) as never
-      return readiness(req.brief, blocksFromDoc(doc), meta, tablesInDoc(doc), listsInDoc(doc))
+      return readinessFromDoc(req.brief, (req.doc ?? {}) as never, meta)
     }
     case 'count': {
       const m = compile(req.terms)

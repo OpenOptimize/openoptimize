@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { ANSWER_WORDS, READINESS_WEIGHTS, SCORER_VERSION, blocksFromDoc, isQuestion, listsInDoc, readiness, score, tablesInDoc, type Block, type Brief, type PageMeta, type PMNode, type ReadinessCheckId } from '../src/index.ts'
+import { ANSWER_WORDS, SCORER_VERSION, blocksFromDoc, isQuestion, listsInDoc, readiness, readinessFromDoc, score, tablesInDoc, type Block, type Brief, type PageMeta, type PMNode, type ReadinessCheckId } from '../src/index.ts'
 import { brief } from './fixture.ts'
 
 const h = (level: 1 | 2 | 3, text: string): Block => ({ type: level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3', text })
@@ -26,27 +26,24 @@ const ready: Block[] = [
 
 const check = (id: ReadinessCheckId, blocks: Block[], meta: PageMeta = good, tables = 0, b: Brief = brief) => readiness(b, blocks, meta, tables).checks.find((c) => c.id === id)!
 
-describe('readiness weights', () => {
-  it('add up to 100', () => {
-    expect(Object.values(READINESS_WEIGHTS).reduce((s, w) => s + w, 0)).toBe(100)
-  })
-  it('scores 100 for a draft that passes every check and 0 for an empty one', () => {
+describe('AI search advice', () => {
+  it('passes every check for a ready draft and none for an empty one', () => {
     const r = readiness(brief, ready, good)
     expect(r.checks.filter((c) => !c.pass)).toEqual([])
-    expect(r.score).toBe(100)
     expect(r.scorer).toBe(SCORER_VERSION)
-    expect(readiness(brief, []).score).toBe(0)
+    expect(readiness(brief, []).checks.every((c) => !c.pass)).toBe(true)
   })
-  it('adds up only the weights of the checks that pass, and puts each failing weight up as its gain', () => {
+  it('gives no number: only the checks, each pass or fail', () => {
     const r = readiness(brief, ready, { title: '', description: '' })
-    expect(r.score).toBe(100 - READINESS_WEIGHTS.title_and_description)
-    expect(r.checks.map((c) => [c.id, c.gain])).toEqual([
-      ['answer_first', 0],
-      ['sections', 0],
-      ['question_headings', 0],
-      ['lists_or_tables', 0],
-      ['title_and_description', 15],
+    expect(Object.keys(r).sort()).toEqual(['checks', 'scorer'])
+    expect(r.checks.map((c) => [c.id, c.pass])).toEqual([
+      ['answer_first', true],
+      ['sections', true],
+      ['question_headings', true],
+      ['lists_or_tables', true],
+      ['title_and_description', false],
     ])
+    for (const c of r.checks) expect(Object.keys(c).sort()).toEqual(['about', 'fix', 'found', 'id', 'name', 'pass'])
   })
   it('explains every check, and gives a fix only when it fails', () => {
     for (const c of readiness(brief, []).checks) {
@@ -140,7 +137,25 @@ describe('sections', () => {
   })
 })
 
+describe('a subheading above the title', () => {
+  it('asks for it to move, whatever comes straight after the title', () => {
+    for (const blocks of [
+      [h(2, 'Ingredients'), h(1, 'Starter'), h(2, 'Method'), p(answer)],
+      [p(answer), h(2, 'Ingredients'), h(1, 'Starter'), h(2, 'Method'), p(answer)],
+      [h(2, 'Ingredients'), h(1, 'Starter'), p(answer), h(2, 'Method')],
+    ]) {
+      const c = check('answer_first', blocks)
+      expect(c.pass).toBe(false)
+      expect(c.fix).toBe('Move the subheading below the title, and put a short answer straight after the title')
+    }
+    expect(check('answer_first', [h(1, 'Starter'), p(answer), h(2, 'Method'), h(2, 'Feeding')]).pass).toBe(true)
+  })
+})
+
 describe('question headings', () => {
+  it('count a question mark inside ornament quotes', () => {
+    expect(['❝どうする？❞', '❛どうする？❜', '❮How?❯'].map((t) => isQuestion(t, false))).toEqual([true, true, true])
+  })
   it('reads a question mark in any language and a question word in English', () => {
     expect(['What do you need?', 'How to feed a starter', 'Is rye better', 'Faut-il du seigle ?', '¿Qué harina usar'].map((t) => isQuestion(t))).toEqual([true, true, true, true, true])
     expect(['Feeding the starter', 'Whatever works', 'Howling yeast'].map((t) => isQuestion(t))).toEqual([false, false, false])
@@ -264,7 +279,7 @@ describe('browser and server', () => {
       const m = meta ?? { title: '', description: '' }
       expect(run({ op: 'readiness', brief, doc, meta })).toEqual(readiness(brief, blocksFromDoc(doc), m, tablesInDoc(doc), listsInDoc(doc)))
     }
-    expect((run({ op: 'readiness', brief, doc, meta: good }) as { score: number }).score).toBe(100)
+    expect((run({ op: 'readiness', brief, doc, meta: good }) as { checks: { pass: boolean }[] }).checks.every((c) => c.pass)).toBe(true)
     // A list whose only text is a quote is found on both sides.
     const quoted: PMNode = { type: 'doc', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'blockquote', content: [para('Mix flour and water.')] }] }] }] }
     expect(run({ op: 'readiness', brief, doc: quoted })).toEqual(readiness(brief, blocksFromDoc(quoted), undefined, 0, 1))
@@ -274,6 +289,15 @@ describe('browser and server', () => {
     expect(run({ op: 'readiness', brief, blocks: ready, meta: good })).toEqual(readiness(brief, ready, good))
     expect(run({ op: 'readiness', brief, blocks: [p(answer)], tables: 1 })).toEqual(readiness(brief, [p(answer)], undefined, 1))
     expect(run({ op: 'readiness', brief, blocks: [p(answer)], lists: 1 })).toEqual(readiness(brief, [p(answer)], undefined, 0, 1))
+  })
+
+  it('read a document the same way wherever it is shown', () => {
+    // A list whose only text is a quote: the Scoring screen once read it with no list count and disagreed with the editor.
+    const quoted: PMNode = { type: 'doc', content: [para(answer), { type: 'bulletList', content: [{ type: 'listItem', content: [para(''), { type: 'blockquote', content: [para('Mix flour and water.')] }] }] }] }
+    const advice = readinessFromDoc(brief, quoted)
+    expect(advice).toEqual(readiness(brief, blocksFromDoc(quoted), undefined, tablesInDoc(quoted), listsInDoc(quoted)))
+    expect(advice.checks.find((c) => c.id === 'lists_or_tables')!.pass).toBe(true)
+    expect(run({ op: 'readiness', brief, doc: quoted })).toEqual(advice)
   })
 
   it('leave the score op as it was', () => {

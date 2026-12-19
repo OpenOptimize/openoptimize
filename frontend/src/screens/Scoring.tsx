@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { blocksFromDoc, credit, K, readiness, score, tablesInDoc, type PMNode } from '@openoptimize/scorer'
+import { blocksFromDoc, credit, K, readiness, readinessFromDoc, score, type PMNode } from '@openoptimize/scorer'
 import { Minus, Plus } from 'lucide-react'
 import { CustomWeightsTag } from '@/components/CustomWeightsTag'
-import { ReadinessDial } from '@/components/Readiness'
 import { Head } from '@/components/Head'
 import { DOCS } from '@/components/Shell'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -60,8 +59,7 @@ export function Scoring() {
   // Worked out on its own, from the same draft: the split above never touches it.
   const aiReady = useMemo(() => {
     if (!example?.data) return null
-    const doc = example.draft.doc as PMNode
-    return readiness(example.data, blocksFromDoc(doc), { title: example.draft.seo_title, description: example.draft.description }, tablesInDoc(doc))
+    return readinessFromDoc(example.data, example.draft.doc as PMNode, { title: example.draft.seo_title, description: example.draft.description })
   }, [example])
   // The checks as they read for any draft, so the recipe shows before a brief is built.
   const aiChecks = aiReady?.checks ?? readiness({ checks: [] }, []).checks
@@ -119,13 +117,12 @@ export function Scoring() {
             <p className="mt-2 break-words font-mono text-[12px] text-muted-foreground">credit = (uses ÷ (uses + {K})) ÷ (min ÷ (min + {K})), capped at 1</p>
           </div>
 
-          <h2 className="mt-8 font-semibold">AI search readiness</h2>
-          <p className="mt-1 text-muted-foreground">A second dial beside the score, out of 100. It never changes the score. Each check is plain rules, worth the points shown when it passes.</p>
+          <h2 className="mt-8 font-semibold">AI search advice</h2>
+          <p className="mt-1 text-muted-foreground">Plain checks on how easy a draft is to quote in an AI answer. Advice only: they give no number and never change the score.</p>
           <div className="box mt-3 divide-y">
             {aiChecks.map((c) => (
               <div key={c.id} className="flex items-start gap-4 px-4 py-3.5 max-sm:px-3.5">
                 <div className="min-w-0 flex-1"><div className="font-medium">{c.name}</div><p className="text-muted-foreground">{c.about}</p></div>
-                <span className="tag flex-none"><b>{c.weight}</b> points</span>
               </div>
             ))}
           </div>
@@ -183,13 +180,9 @@ export function Scoring() {
                 </div>
                 {aiReady && (
                   <div className="mt-5 border-t pt-4">
-                    <div className="flex items-center gap-2.5">
-                      <ReadinessDial value={aiReady.score} />
-                      <span className="font-semibold">AI search readiness</span>
-                      <span className="ml-auto text-[22px] font-bold tracking-[-0.03em] tabular-nums">{aiReady.score}</span>
-                    </div>
+                    <div className="font-semibold">AI search advice</div>
                     <ul className="ev-checks">
-                      {aiReady.checks.map((c) => <li key={c.id} data-pass={c.pass}><span className="ev-dot" /><span className="min-w-0 flex-1">{c.name}</span><span className="tabular-nums">{c.pass ? c.weight : 0} of {c.weight}</span></li>)}
+                      {aiReady.checks.map((c) => <li key={c.id} data-pass={c.pass}><span className="ev-dot" /><span className="min-w-0 flex-1">{c.name}</span><span>{c.pass ? 'Done' : 'To do'}</span></li>)}
                     </ul>
                   </div>
                 )}
