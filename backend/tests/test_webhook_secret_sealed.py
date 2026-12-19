@@ -52,7 +52,7 @@ def test_a_sealed_secret_round_trips(two):  # noqa: F811
 
     assert stored.secret == secret
     assert stored.secret_sealed != secret
-    assert linktokens.unseal(stored.secret_sealed) == secret
+    assert linktokens.unseal(stored.secret_sealed) == f"{hook.id}:{secret}"
 
 
 def test_two_webhooks_with_one_secret_store_different_ciphertexts(two):  # noqa: F811
