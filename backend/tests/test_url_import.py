@@ -13,7 +13,7 @@ from time import monotonic, sleep
 import httpx
 import pytest
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, transaction
 from lxml import html
 
 from briefs import jobs
@@ -931,12 +931,16 @@ def test_two_imports_of_one_page_at_the_same_time_pay_once(web, monkeypatch):
 
 
 def test_an_import_stops_when_its_requester_has_left_the_workspace(owner, ready_draft, web):
-    from accounts.models import Membership
+    from accounts.models import Membership, hold_workspace
 
     _, requests, _ = web
     started = send(owner, "post", f"{ready_draft}/import", {"url": ORIGINAL}).json()
     user_id = jobs.Job.objects.get(id=started["id"]).payload["user_id"]
-    Membership.objects.filter(user_id=user_id).delete()
+    gone = Membership.objects.filter(user_id=user_id)
+    # The workspace first, as the app removes someone (decision 0040, rule 1).
+    with transaction.atomic():
+        hold_workspace(jobs.Job.objects.get(id=started["id"]).workspace_id)
+        gone.delete()
     jobs.run_next()
     job = jobs.Job.objects.get(id=started["id"])
     assert (job.status, job.error) == ("failed", jobs.NO_ACCESS)

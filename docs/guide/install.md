@@ -176,7 +176,64 @@ docker compose start web worker
 
 The other Docker volume holds saved searches and pages and a generated key.
 Losing it means everyone signs in again and pages are read again the next
-time a brief is built.
+time a brief is built. Share links keep opening, but the Links screen can't
+copy them again; end them and make new ones to send.
+
+### The link key
+
+Share links are kept encrypted in the database, so the links in a backup
+can't be read or opened without the link key. This holds for backups made
+after the update that added it; an older backup holds every link readable.
+The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
+`.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
+set. Keep it apart from your database backups. If the key changes, links
+still open, but the Links screen shows **Can't copy** for links made before
+the change. Set the old key back to copy them again.
+
+### If a backup gets out
+
+The link key protects share links only. A backup still holds every brief,
+draft and image, everyone's email address, the secrets that sign webhooks, and
+the session of everyone who was signed in when it was made. A session works as
+that person, Links screen included, for up to 30 days. To end every session
+at once:
+
+```bash
+docker compose exec web python manage.py end_sessions
+```
+
+Everyone signs in again with their password. It also ends every password
+reset link not yet used, since a session from the backup could have made one
+for any account and kept it for later. Make new reset links for anyone who
+still needs one. Then end and remake any webhooks
+on the Automation screen, so receivers stop trusting the old secrets.
+
+End every share link too if any of these is true:
+
+- the backup was made before share links were encrypted;
+- the link key may have got out with it, such as a copy of `.env` or the data
+  volume beside the database. Changing the key afterwards does not help: anyone
+  who already read the links keeps them;
+- someone may have used a session from it, since a session can copy links
+  from the Links screen.
+
+```bash
+docker compose exec web python manage.py end_links
+```
+
+Links that were ended open nothing. Make new ones on the Links screen and send
+them again.
+
+A session from the backup may have been used before you ended it. If it was an
+owner's, it could have left a way back in that outlasts the session. Check:
+
+- **API and webhooks**: revoke any access token you don't recognise, and any
+  webhook you didn't add.
+- **People**: remove anyone you don't recognise, and cancel any invite you
+  didn't send.
+- Anyone who says their password changed without them doing it: make them a
+  new reset link. An owner can make a reset link for anyone, so a stolen owner
+  session could have taken over another account.
 
 ## Update
 

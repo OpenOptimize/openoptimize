@@ -12,7 +12,8 @@ import secrets
 import uuid
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
-from django.db import models
+from django.db import connection, models
+from django.utils.crypto import salted_hmac
 
 
 class UserManager(BaseUserManager):
@@ -33,6 +34,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     created = models.DateTimeField(auto_now_add=True)
+    # Raised to end every session the account has, including one a sign-in in flight
+    # stores after the raise: each session carries the value it was made with.
+    session_epoch = models.PositiveIntegerField(default=0)
 
     objects = UserManager()
 
@@ -41,6 +45,16 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self) -> str:
         return self.email
+
+    def _get_session_auth_hash(self, secret=None):
+        # Django's own hash at epoch 0, so sessions made before this field still work.
+        value = self.password if not self.session_epoch else f"{self.password}\x00{self.session_epoch}"
+        return salted_hmac(
+            "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash",
+            value,
+            secret=secret,
+            algorithm="sha256",
+        ).hexdigest()
 
 
 class Organisation(models.Model):
@@ -140,6 +154,18 @@ def workspace_for(user: User) -> Workspace | None:
     return membership.organisation.workspaces.first()
 
 
+def hold_workspace(workspace_id) -> bool:
+    """Lock the workspace row FOR KEY SHARE until the transaction ends, and say whether
+    it still exists. Deleting a workspace takes the row FOR UPDATE first, so it waits
+    for work that holds the row, and work that starts later finds it gone. Holders do
+    not wait for each other, nor for the inserts that point at the row."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f'SELECT 1 FROM "{Workspace._meta.db_table}" WHERE "id" = %s FOR KEY SHARE', [workspace_id]
+        )
+        return cursor.fetchone() is not None
+
+
 def new_link_token() -> tuple[str, str]:
     """A fresh token for an invite or reset link, and the hash that is stored.
 
@@ -165,6 +191,9 @@ class Invite(models.Model):
     created = models.DateTimeField(auto_now_add=True)
     expires = models.DateTimeField()
     accepted = models.DateTimeField(null=True, blank=True)
+    # Who accepted it. Only this ties an account to the invite: an email address alone
+    # could be anyone's, invited or not.
+    accepted_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     revoked = models.DateTimeField(null=True, blank=True)
 
     class Meta:

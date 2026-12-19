@@ -50,7 +50,7 @@ def from_urls(monkeypatch):
     by_url = dict(zip(URLS, pages(), strict=True))
     monkeypatch.setattr(build_mod, "MIN_WORDS", 20)
     monkeypatch.setattr(
-        build_mod, "fetch", lambda url, usable=None: fetch.Fetched(url, "<html>" + url, "direct", None)
+        build_mod, "fetch", lambda url, usable=None, **_: fetch.Fetched(url, "<html>" + url, "direct", None)
     )
     monkeypatch.setattr(build_mod, "extract", lambda html, url=None: by_url[html.removeprefix("<html>")])
 
@@ -223,10 +223,47 @@ def test_the_search_keeps_the_ai_overview_and_asks_for_it_on_the_main_keyword(ke
 def test_also_cover_searches_do_not_pay_for_an_ai_overview(monkeypatch):
     asked = {}
 
-    def search(keyword, country, language, device, depth=10, cache_only=False, ai_overview=False):
+    def search(keyword, country, language, device, depth=10, cache_only=False, ai_overview=False, **_):
         asked[keyword] = ai_overview
         return serp.Serp(keyword, country, language, device, [], [], [], True)
 
     monkeypatch.setattr(build_mod.serp, "search", search)
     build_mod._search_all(["main keyword", "other keyword"], "AU", "en", "desktop")
     assert asked == {"main keyword": True, "other keyword": False}
+
+
+class Gone(Exception):
+    pass
+
+
+def test_a_brief_deleted_part_way_pays_for_no_more_answers(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    cache.put(
+        "ai-answer",
+        answers.answer_key("chat_gpt", KEYWORD, "AU", 1),
+        _fixture("llm_response.json")["tasks"][0],
+    )
+
+    def still_wanted():
+        raise Gone
+
+    with pytest.raises(Gone):
+        answers.ask(KEYWORD, "AU", before_paying=still_wanted)
+    assert fake.calls == [] and _spend_lines() == []
+
+
+def test_a_build_passes_its_check_to_the_answers(from_urls, monkeypatch):
+    seen = {}
+
+    def ask(*args, **kwargs):
+        seen["check"] = args[5] if len(args) > 5 else kwargs.get("before_paying")
+        return answers.Asked([], [])
+
+    monkeypatch.setattr(build_mod.answers, "ask", ask)
+
+    def still_wanted():
+        return None
+
+    build_mod.build(KEYWORD, urls=URLS, still_wanted=still_wanted)
+    assert seen["check"] is still_wanted

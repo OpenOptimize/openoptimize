@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout, password_validation
+from django.contrib.auth import authenticate, get_user_model, login, logout, password_validation
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
@@ -26,15 +26,16 @@ from pydantic import Field
 
 from accounts import api as people_api
 from accounts import throttle
-from accounts.models import User, Workspace, workspace_for
+from accounts.models import User, Workspace, hold_workspace, workspace_for
 from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
+from workspaces import api as workspaces_api
 
-from . import jobs, limits, uploads
+from . import jobs, limits, linktokens, uploads
 from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, Job, ShareLink
 
 api = NinjaAPI(title="OpenOptimize", version="1.1.0", docs_url=None, openapi_url=None)
@@ -230,7 +231,9 @@ class LinkIn(Schema):
 
 class LinkOut(Schema):
     id: UUID
-    token: str
+    # None when the link has ended, or when the link key changed since it was made: such a link
+    # still opens, but cannot be shown.
+    token: str | None
     label: str
     can_edit: bool
     can_edit_brief: bool
@@ -286,7 +289,10 @@ def _workspace_brief(workspace: Workspace, brief_id: UUID, lock: bool = False) -
 
 def _shared_with(brief: Brief) -> str | None:
     """Who the brief is with: the label of its newest active link, if it has one."""
-    active = [link for link in brief.links.all() if link.revoked is None]
+    # A link row from another workspace never counts, even if it points at this brief.
+    active = [
+        link for link in brief.links.all() if link.revoked is None and link.workspace_id == brief.workspace_id
+    ]
     if not active:
         return None
     return max(active, key=lambda link: link.created).label or "Shared"
@@ -295,7 +301,8 @@ def _shared_with(brief: Brief) -> str | None:
 def _link_out(link: ShareLink) -> dict:
     return {
         "id": link.id,
-        "token": link.token,
+        # An ended link is never sent again, so its token is never unsealed.
+        "token": None if link.revoked else link.token,
         "label": link.label,
         "can_edit": link.can_edit,
         "can_edit_brief": link.can_edit_brief,
@@ -494,8 +501,15 @@ def sign_in(request: HttpRequest, payload: LoginIn):
     if user is None:
         raise HttpError(400, "That email and password do not match")
     attempt.succeeded()
-    login(request, user)
-    return {"setup_needed": False, "user": user, "workspace": workspace_for(user)}
+    with transaction.atomic():
+        # The account is held while it signs in, so a workspace delete that would remove
+        # it either finishes first, and this sign-in fails as a wrong password would, or
+        # waits and then ends the new session (decision 0040).
+        held = get_user_model().objects.select_for_update().filter(id=user.id, is_active=True).first()
+        if held is None:
+            raise HttpError(400, "That email and password do not match")
+        login(request, held, backend=getattr(user, "backend", None))
+    return {"setup_needed": False, "user": held, "workspace": workspace_for(held)}
 
 
 @private.post("/logout", response={204: None})
@@ -874,6 +888,10 @@ def list_links(request: HttpRequest, brief_id: UUID):
 def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
     brief = _brief(request, brief_id)
     with transaction.atomic():
+        # The workspace first (decision 0040, rule 1): the new link's row key-shares it, and
+        # taking that after the brief could deadlock a workspace delete.
+        if not hold_workspace(brief.workspace_id):
+            raise HttpError(404, "Brief not found")
         # A brief being deleted is locked; wait for it and answer 404 rather than fail the insert.
         brief = _lock(brief)
         link = ShareLink.objects.create(
@@ -890,7 +908,14 @@ def create_link(request: HttpRequest, brief_id: UUID, payload: LinkIn):
 
 @private.get("/links", response=list[LinkOut])
 def list_all_links(request: HttpRequest):
-    links = ShareLink.objects.in_workspace(_workspace(request)).select_related("brief").defer("brief__data")
+    workspace = _workspace(request)
+    # The brief too: a link row that names another workspace's brief must not show its keyword.
+    links = (
+        ShareLink.objects.in_workspace(workspace)
+        .filter(brief__workspace=workspace)
+        .select_related("brief")
+        .defer("brief__data")
+    )
     return [_link_out(link) for link in links]
 
 
@@ -947,7 +972,11 @@ def _link(request: HttpRequest, token: str, kind: str) -> ShareLink:
     request never reads the brief or the draft. A token that does not work counts
     against the address instead.
     """
-    link = ShareLink.objects.select_related("workspace").filter(token=token, revoked__isnull=True).first()
+    link = (
+        ShareLink.objects.select_related("workspace")
+        .filter(token_hash=linktokens.hash_token(token), revoked__isnull=True)
+        .first()
+    )
     if link is None:
         limits.miss(request)
         raise HttpError(404, "This link is no longer active")
@@ -1032,3 +1061,4 @@ api.add_router("", private)
 api.add_router("/shared", shared)
 api.add_router("", people_api.people)
 api.add_router("/access", people_api.links)
+api.add_router("", workspaces_api.router)

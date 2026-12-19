@@ -143,9 +143,12 @@ docker compose exec -T db pg_restore -U openoptimize -d openoptimize --clean --i
 docker compose start web worker
 ```
 
-The `data` volume holds only the page and search caches and a generated
-secret key. Losing it costs nothing but a fresh sign-in for everyone and a
-re-read of pages the next time a brief is built.
+The `data` volume holds the page and search caches and a generated secret
+key. Losing the key signs everyone out, and the Links screen can no longer copy
+share links made before: they still open, but to send one again you end it and
+make a new one. To keep the key, set `DJANGO_SECRET_KEY` (or
+`OPENOPTIMIZE_LINK_KEY` for links alone) in `.env` and back up `.env` apart
+from the database. See the install guide's "The link key".
 
 ### Serving over https
 

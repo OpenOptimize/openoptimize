@@ -4,3 +4,4 @@ export { compile, countTokens, findUses, tokenizeBlocks, hasAllTokens, type Matc
 export { score, credit, status, countTerms, shape, chars, guides, TITLE_GUIDE, DESCRIPTION_GUIDE, SCORER_VERSION, K } from './score.ts'
 export { blocksFromDoc, sourcedBlocksFromDoc, type PMNode, type Run, type SourcedBlock } from './tiptap.ts'
 export { locate, type Piece, type TermUse } from './locate.ts'
+export { readiness, readinessFromDoc, isQuestion, tablesInDoc, listsInDoc, ANSWER_WORDS, MIN_SECTIONS, QUESTION_SHARE, type Readiness, type ReadinessCheck, type ReadinessCheckId } from './readiness.ts'

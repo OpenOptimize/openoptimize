@@ -15,6 +15,7 @@ dependencies = [
     "gunicorn>=27.0.1",
     "whitenoise>=6.12.0",
     "pillow>=12.3",
+    "cryptography>=44",
 ]
 
 [tool.uv.sources]
@@ -38,3 +39,4 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 DJANGO_SETTINGS_MODULE = "config.settings"
+markers = ["no_lock_order_check: the test breaks lock order on purpose, to check the check"]

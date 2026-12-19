@@ -14,6 +14,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
+
 ### Briefs
 
 - A brief now keeps the facts AI engines give for its keyword. ChatGPT,
@@ -23,8 +25,32 @@ A brief keeps the builder version it was built with until you rebuild it.
   about 2 US cents a brief, are cached, and cost nothing on a rebuild. Nothing
   is scored against the facts yet. Builder 0.8.0. See decision 0043.
 
+### Workspaces
+
+- Owners can export everything in a workspace as one zip file from
+  **Settings**: briefs, drafts as JSON and Markdown, writer's briefs, uploaded
+  images, share links, people and settings. Passwords, tokens and secrets are
+  never included, and links or keys pasted into drafts are replaced with
+  `redacted`. The download is for the owner who asked and works for 24
+  hours. See decision 0040.
+- Owners can delete a workspace for good by typing its name. Everything in it
+  goes, everyone in it is signed out, and people in no other workspace lose
+  their account. Shared cache files stay. A delete that would touch another
+  workspace's data is refused and deletes nothing, in either direction.
+  Brief builds and page imports in that workspace stop before paying for
+  anything more.
+- The web server now runs threaded workers (four threads each), so a long
+  download is not cut off by the request timeout.
+
 ### Writing
 
+- **AI search advice** sits under the score. Five plain checks: a short
+  answer first, at least two sections with text, some question headings, a
+  list or table, and an SEO title and description of the right length. It is
+  advice only, with no number. Click it to see what each check found and how
+  to fix it. It never changes the score or the workspace's split. The
+  **Scoring** screen lists the checks and shows them for its worked example.
+  See decision 0039.
 - Importing a page the brief builder already paid the page-fetch service for
   no longer pays for it again. Every payment is kept as its own record,
   so no reply, retry or race leads to paying twice for a page within a day. A reply
@@ -38,9 +64,37 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ### Running it
 
+- Share link tokens are no longer stored readable. The database keeps a hash
+  to find each link and a copy encrypted with the link key, so the links in a
+  leaked database or backup can't be opened without the key. Links made before the upgrade are
+  converted when you update and keep working, and the Links screen still
+  copies them. The key is the new optional `OPENOPTIMIZE_LINK_KEY`, or
+  `DJANGO_SECRET_KEY` when it is not set. If the key changes, links still
+  open but show **Can't copy**. Ended links no longer send their token to
+  the Links screen. See decision 0042.
+- New `manage.py end_sessions` signs everyone out and ends every unused
+  password reset link, for when a database backup may have got out: a backup
+  holds the sessions of everyone signed in. See
+  "If a backup gets out" in the install guide.
+- New `manage.py end_links` ends every share link, for when an older backup
+  (which holds links readable), a backup together with its link key, or a
+  session from any backup may have got out. The install guide also lists the
+  access tokens, invites and people to check if an owner's session was used.
+- Django's query log stays off at every log level, so session keys and link
+  tokens never reach the logs.
+- The Links screen no longer shows a brief from another workspace, and a
+  brief no longer shows another workspace's link label, if a link row ever
+  disagrees with its brief. A link whose sealed copy is not its own is never
+  sent.
 - The worker now imports pages as well as building briefs, so imports need
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.
+
+### Scorer package
+
+- `readiness()`, `readinessFromDoc()`, `tablesInDoc()`, `listsInDoc()` and
+  `isQuestion()`, with the thresholds, are new exports, and the command line
+  has a `readiness` operation. Nothing existing changed.
 
 ### API and webhooks
 

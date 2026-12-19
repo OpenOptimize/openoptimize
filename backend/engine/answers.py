@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
@@ -117,12 +118,14 @@ def _llm_body(engine: Engine, keyword: str, country: str) -> dict:
 
 def _one(job: tuple) -> tuple[str, dict | None, str | None]:
     """One cached request. Returns its id, the task and any error."""
-    sample_id, kind, key, url, body, what, cache_only = job
+    sample_id, kind, key, url, body, what, cache_only, before_paying = job
     task = cache.get(kind, key)
     if task is not None:
         return sample_id, task, None
     if cache_only or _credentials() is None:
         return sample_id, None, None
+    # Raises when the brief was deleted meanwhile, so nothing more is paid for.
+    before_paying()
     try:
         task = _post(url, body, what)
     except AnswerError as e:
@@ -143,12 +146,14 @@ def ask(
     language: str = "en",
     device: str = "desktop",
     cache_only: bool = False,
+    before_paying: Callable[[], None] = lambda: None,
 ) -> Asked:
     """Every engine's answers to the keyword, and AI Mode's, cached or fresh.
 
     Without DataForSEO keys, or with `cache_only`, only answers already in the
     cache are used. A request that fails is listed in `failed` and not cached,
-    so the next build tries it again.
+    so the next build tries it again. `before_paying` runs before each paid
+    request and raises to stop.
     """
     keyword = _tidy(keyword)
     jobs: list[tuple] = []
@@ -163,6 +168,7 @@ def ask(
                     _llm_body(engine, keyword, country),
                     f"ai answer: {engine.id} {n} ({keyword})",
                     cache_only,
+                    before_paying,
                 )
             )
     location = serp.LOCATIONS.get(country)
@@ -182,6 +188,7 @@ def ask(
                 mode_body,
                 f"ai mode: {keyword} ({country})",
                 cache_only,
+                before_paying,
             )
         )
     with ThreadPoolExecutor(max_workers=REQUESTS_AT_ONCE) as pool:
