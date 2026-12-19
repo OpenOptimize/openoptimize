@@ -6,17 +6,19 @@ from django.db import migrations, models
 from briefs import linktokens
 
 BATCH = 500
+PURPOSE = b"openoptimize webhook secrets"
 
 
 # The format is written out here, not imported from the model, so a later change to the model's
 # helpers can't change what this migration does. Each secret is sealed as "<webhook id>:<secret>".
-# The sealing itself is `briefs.linktokens`, which this migration relies on staying as it is.
+# The label is written out too. The sealing itself is `briefs.linktokens`, which this migration
+# relies on staying as it is.
 def _seal(hook_id, secret: str) -> str:
-    return linktokens.seal(f"{hook_id}:{secret}")
+    return linktokens.seal(f"{hook_id}:{secret}", purpose=PURPOSE)
 
 
 def _read(hook_id, sealed: str) -> str | None:
-    opened = linktokens.unseal(sealed)
+    opened = linktokens.unseal(sealed, purpose=PURPOSE)
     if opened is None:
         return None
     owner, _, secret = opened.partition(":")

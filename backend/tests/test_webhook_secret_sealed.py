@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import importlib
 import uuid
 
 import pytest
@@ -53,7 +54,9 @@ def test_a_sealed_secret_round_trips(two):  # noqa: F811
 
     assert stored.secret == secret
     assert stored.secret_sealed != secret
-    assert linktokens.unseal(stored.secret_sealed) == f"{hook.id}:{secret}"
+    assert (
+        linktokens.unseal(stored.secret_sealed, purpose=linktokens.WEBHOOK_PURPOSE) == f"{hook.id}:{secret}"
+    )
 
 
 def test_two_webhooks_with_one_secret_store_different_ciphertexts(two):  # noqa: F811
@@ -242,11 +245,11 @@ def test_losing_the_key_is_logged_without_the_secret(two, sent, caplog):  # noqa
 
 
 def test_the_api_never_unseals_a_secret(owner, monkeypatch):
-    made = send(owner, "post", "/api/automation/webhooks", {"url": URL, "events": ["brief.ready"]}).json()
-    hook_id = made["webhook"]["id"]
     opened = []
     real = linktokens.unseal
     monkeypatch.setattr(linktokens, "unseal", lambda *a, **k: opened.append(1) or real(*a, **k))
+    made = send(owner, "post", "/api/automation/webhooks", {"url": URL, "events": ["brief.ready"]}).json()
+    hook_id = made["webhook"]["id"]
 
     assert owner.get("/api/automation/").status_code == 200
     assert owner.get(f"/api/automation/webhooks/{hook_id}/deliveries").status_code == 200
@@ -276,10 +279,35 @@ def test_the_id_may_be_spelled_any_way_when_the_secret_is_set(two):  # noqa: F81
     assert read_secret(hook_id.hex, seal_secret(hook_id, "whsec_x")) == "whsec_x"
 
 
-def test_a_webhook_with_no_id_yet_seals_and_reads_without_raising():
-    hook = Webhook(id=None, url=URL, events=["brief.ready"])
+def test_a_secret_needs_the_webhooks_id_first_and_a_bad_id_reads_as_unreadable():
+    with pytest.raises(ValueError, match="id before its secret"):
+        Webhook(id=None, url=URL, events=["brief.ready"]).secret = "whsec_unsaved"
 
-    hook.secret = "whsec_unsaved"
+    assert read_secret("not-a-uuid", seal_secret(uuid.uuid4(), "whsec_x")) is None
 
-    assert hook.secret == "whsec_unsaved"
-    assert read_secret("not-a-uuid", seal_secret("not-a-uuid", "whsec_x")) == "whsec_x"
+
+def test_a_webhook_secret_and_a_share_link_token_are_sealed_with_different_labels():
+    hook_id = uuid.uuid4()
+
+    assert linktokens.unseal(seal_secret(hook_id, "whsec_x")) is None
+    assert linktokens.unseal(linktokens.seal("a-token"), purpose=linktokens.WEBHOOK_PURPOSE) is None
+
+
+def test_the_migration_converts_more_than_one_batch_both_ways(two, monkeypatch):  # noqa: F811
+    migration = importlib.import_module("publicapi.migrations.0004_webhook_secret_sealed")
+    monkeypatch.setattr(migration, "BATCH", 2)
+    wanted = {}
+    for number in range(5):
+        hook = Webhook.objects.create(
+            workspace=two["a"]["workspace"], url=URL, events=["brief.ready"], secret=f"whsec_{number}"
+        )
+        wanted[hook.id] = f"whsec_{number}"
+    migrate(BEFORE)
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT id, secret FROM publicapi_webhook")
+            assert dict(cursor.fetchall()) == wanted
+    finally:
+        migrate()
+
+    assert {hook.id: hook.secret for hook in Webhook.objects.all()} == wanted

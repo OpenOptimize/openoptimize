@@ -2,8 +2,8 @@
 and webhook secrets (sealed only).
 
 A copy of the database alone opens no shared brief and signs no webhook delivery. See
-docs/decisions/0042 and 0043. The key label below is shared by both and can't change: it
-would make every sealed token and webhook secret unreadable.
+docs/decisions/0042 and 0043. Each kind has its own key label, derived from the one link
+key. A label can't change: it would make everything sealed with it unreadable.
 """
 
 from __future__ import annotations
@@ -19,6 +19,9 @@ from django.conf import settings
 
 # Part of the derived key. Changing it makes every sealed token unreadable.
 _PURPOSE = b"openoptimize share link tokens"
+# Webhook secrets get a key of their own from the same link key, so a sealed value of one kind
+# never opens as the other (decision 0043). Changing it makes every sealed webhook secret unreadable.
+WEBHOOK_PURPOSE = b"openoptimize webhook secrets"
 
 
 def hash_token(token: str) -> str:
@@ -29,19 +32,19 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-@lru_cache(maxsize=4)
-def _fernet(key: str) -> Fernet:
-    derived = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_PURPOSE).derive(key.encode())
+@lru_cache(maxsize=8)
+def _fernet(key: str, purpose: bytes) -> Fernet:
+    derived = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=purpose).derive(key.encode())
     return Fernet(base64.urlsafe_b64encode(derived))
 
 
-def seal(token: str, key: str | None = None) -> str:
-    return _fernet(key or settings.LINK_KEY).encrypt(token.encode()).decode()
+def seal(token: str, key: str | None = None, purpose: bytes = _PURPOSE) -> str:
+    return _fernet(key or settings.LINK_KEY, purpose).encrypt(token.encode()).decode()
 
 
-def unseal(sealed: str, key: str | None = None) -> str | None:
+def unseal(sealed: str, key: str | None = None, purpose: bytes = _PURPOSE) -> str | None:
     """The token, or None when it was sealed with a key this server no longer has."""
     try:
-        return _fernet(key or settings.LINK_KEY).decrypt(sealed.encode()).decode()
+        return _fernet(key or settings.LINK_KEY, purpose).decrypt(sealed.encode()).decode()
     except InvalidToken:
         return None

@@ -183,11 +183,8 @@ copy them again; end them and make new ones to send.
 
 Share links and webhook secrets are kept encrypted in the database, so the
 links and secrets in a backup can't be read or used without the link key.
-Share links have been encrypted since the update that added the link key, and
-webhook secrets since the update after it (decision 0043). A backup made
-before the matching update holds that kind of secret readable, so a backup
-from before the second update has readable webhook secrets even if its share
-links are encrypted.
+This holds for backups made after the update that added it; an older backup
+holds every link and webhook secret readable.
 The key that encrypts them is `OPENOPTIMIZE_LINK_KEY` in
 `.env`, or `DJANGO_SECRET_KEY` (or the generated key above) when that is not
 set. Keep it apart from your database backups. If the key changes, links

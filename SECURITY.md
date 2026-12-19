@@ -46,7 +46,8 @@ otherwise.
   unused password reset links) and `manage.py end_links` ends every share
   link. Turn off and remake webhooks too, if the copy was made before their
   secrets were sealed or the link key got out with it. Ending links matters
-  too if the link key got out with the copy, since changing the key does not stop links already read. A session
+  too if the link key got out with the copy, since changing the key does not
+  stop links already read. A session
   that was used may have made access tokens or invites, so check those as
   well; the install guide's backup section has the steps.
   Revoking waits for a save already under way, and nothing sent through the

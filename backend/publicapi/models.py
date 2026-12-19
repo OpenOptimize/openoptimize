@@ -28,24 +28,25 @@ def hash_token(token: str) -> str:
 
 def _id(hook_id) -> str:
     """One spelling of an id, whether it is a UUID or text in any case, with or without hyphens."""
-    try:
-        return str(uuid.UUID(str(hook_id)))
-    except ValueError:
-        return str(hook_id)
+    return str(uuid.UUID(str(hook_id)))
 
 
 def seal_secret(hook_id, secret: str) -> str:
     """Seal a secret for one webhook. The row's id goes inside, so a sealed copy moved to another
     row (a bad repair or import, or a share link's sealed token) is not read as that row's secret."""
-    return linktokens.seal(f"{_id(hook_id)}:{secret}")
+    return linktokens.seal(f"{_id(hook_id)}:{secret}", purpose=linktokens.WEBHOOK_PURPOSE)
 
 
 def read_secret(hook_id, sealed: str) -> str | None:
-    opened = linktokens.unseal(sealed)
+    try:
+        wanted = _id(hook_id)
+    except ValueError:
+        return None
+    opened = linktokens.unseal(sealed, purpose=linktokens.WEBHOOK_PURPOSE)
     if opened is None:
         return None
     owner, _, secret = opened.partition(":")
-    return secret if owner == _id(hook_id) else None
+    return secret if owner == wanted else None
 
 
 class ApiToken(WorkspaceOwned):
@@ -110,6 +111,8 @@ class Webhook(WorkspaceOwned):
     # The secret is bound to the id the row has now: set `id` before `secret`.
     @secret.setter
     def secret(self, value: str) -> None:
+        if self.id is None:
+            raise ValueError("Set the webhook's id before its secret")
         self.secret_sealed = seal_secret(self.id, value)
 
 

@@ -11,14 +11,17 @@ must be able to read it again and it cannot be a one-way hash. It was stored
 readable. A copy of the database, such as a leaked backup, therefore let its
 holder sign `brief.ready` deliveries for any workspace's receivers. A receiver
 that acts on them, by publishing a draft or pulling it into a CMS, takes them
-as real. It was the last secret kept for the app to use again that the database still held in plain text.
+as real. It was the last secret kept for the app to use again that the
+database still held in plain text.
 
 ## Decision
 
 - **The secret is stored sealed, never readable.** `Webhook.secret_sealed`
   holds it encrypted with the link key, with the same helpers as share links
   (`briefs.linktokens`: HKDF-SHA256 from `OPENOPTIMIZE_LINK_KEY`, else
-  `DJANGO_SECRET_KEY`, then Fernet). No new key and no new crypto.
+  `DJANGO_SECRET_KEY`, then Fernet). No new key to keep and no new crypto. Webhook
+  secrets use their own HKDF label, so a sealed webhook secret never opens as a
+  share link token or the other way round.
 - **A sealed secret belongs to its row.** The webhook's id is sealed inside
   it, so a sealed copy moved to another webhook, or a share link's sealed token
   put in its place, reads as unreadable instead of signing with another
