@@ -471,7 +471,7 @@ def test_a_webhook_for_someone_with_access_still_sends(two, sent):
     assert len(sent) == 1
 
 
-def test_a_token_stops_only_in_the_organisation_its_creator_lost(two):
+def test_a_membership_elsewhere_does_not_keep_a_token_working(two):
     user = two["a"]["user"]
     headers = bearer(two["a"]["secret"])
     assert Client().get("/api/v1/me", headers=headers).status_code == 200
@@ -495,3 +495,16 @@ def test_a_send_under_way_stops_and_says_why_when_the_creator_loses_access(two, 
     monkeypatch.setattr(webhooks, "_post", fake)
     assert _deliver(two, two["a"]["user"]) == [("failed", webhooks.NO_ACCESS)]
     assert sent_to == []
+
+
+def test_a_send_stopped_by_a_removal_signal_keeps_the_turned_off_reason(two, monkeypatch):
+    def fake(url, body, headers, still_active=None):
+        # What removing a person does: the webhook goes off, and the membership goes with it.
+        Webhook.objects.update(revoked="2026-01-01T00:00Z")
+        Membership.objects.filter(user=two["a"]["user"])._raw_delete("default")
+        if not still_active():
+            raise webhooks.TurnedOff("The webhook was turned off")
+        return httpx.Response(200)
+
+    monkeypatch.setattr(webhooks, "_post", fake)
+    assert _deliver(two, two["a"]["user"]) == [("failed", "The webhook was turned off")]

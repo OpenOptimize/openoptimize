@@ -286,17 +286,21 @@ def deliver(job: Job) -> None:
 
     def still_active() -> bool:
         nonlocal lost_access
-        lost_access = not has_access(hook.created_by_id, delivery.workspace)
-        return (
+        lost_access = False
+        # Turned off, or the attempt replaced, is the cause that counts; access is asked last so a
+        # send stopped by a removal signal keeps the reason that signal recorded.
+        if not (
             Webhook.objects.in_workspace(delivery.workspace).filter(id=hook.id, revoked__isnull=True).exists()
-            # Access may end between the claim and the send, with no signal to turn the webhook off.
-            and not lost_access
             and WebhookDelivery.objects.in_workspace(delivery.workspace)
             .filter(id=delivery.id, status=WebhookDelivery.Status.PENDING, claimed_by=delivery.claimed_by)
             .exists()
             # The queue may have replaced this attempt before its replacement claimed the delivery.
             and _running(delivery.workspace, delivery.claimed_by).exists()
-        )
+        ):
+            return False
+        # Access may end between the claim and the send, with no signal to turn the webhook off.
+        lost_access = not has_access(hook.created_by_id, delivery.workspace)
+        return not lost_access
 
     code, error, retry = None, "", True
     try:
