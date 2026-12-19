@@ -50,6 +50,8 @@ export function sentencesOf(text: string): string[] {
     const ch = chars[i]!
     if (ch === '\n' || ch === '\r' || ch === '\u2028' || ch === '\u2029') {
       out.push(chars.slice(start, i).join(''))
+      // \r\n is one break, not two.
+      if (ch === '\r' && chars[i + 1] === '\n') i++
       start = ++i
       continue
     }
@@ -62,7 +64,9 @@ export function sentencesOf(text: string): string[] {
       let gap = i + 1
       while (gap < chars.length && SPACE.test(chars[gap]!)) gap++
       // Only single dots: "over.  ...Was" is a stop and then an opening ellipsis.
-      if (gap > i + 1 && chars[gap] === '.' && chars[gap + 1] !== '.') {
+      // Nor a word that starts with a dot: "C#. .NET is" is two sentences.
+      const next = chars[gap + 1]
+      if (gap > i + 1 && chars[gap] === '.' && next !== '.' && !(next !== undefined && /[\p{L}\p{N}]/u.test(next))) {
         i = gap
         continue
       }
