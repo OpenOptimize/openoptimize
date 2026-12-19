@@ -13,6 +13,8 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from functools import reduce
+from operator import or_
 from urllib.parse import urlsplit
 
 import httpx
@@ -154,7 +156,7 @@ def queue_event(
         # The workspace before its hooks (decision 0040, rule 1).
         if not hold_workspace(workspace.id):
             return made
-        for hook in hooks.select_for_update(no_key=True):
+        for hook in hooks.select_for_update(no_key=True).order_by("id"):
             if only is None and event not in hook.events:
                 continue
             delivery = WebhookDelivery.objects.create(
@@ -177,20 +179,59 @@ def on_brief_settled(sender, brief: Brief, **kwargs) -> None:
         queue_event(brief.workspace, event, brief)
 
 
-@transaction.atomic
 def disable(workspace: Workspace, hooks: WorkspaceQuerySet) -> None:
-    hold_workspace(workspace.id)
-    # Lock the hooks before touching their deliveries, the same order as queue_event.
-    ids = list(hooks.filter(revoked__isnull=True).select_for_update(no_key=True).values_list("id", flat=True))
-    hooks.filter(id__in=ids).update(revoked=timezone.now())
-    WebhookDelivery.objects.in_workspace(workspace).filter(
-        webhook_id__in=ids, status=WebhookDelivery.Status.PENDING
-    ).update(status=WebhookDelivery.Status.FAILED, next_attempt=None, error="The webhook was turned off")
+    _disable([hooks.filter(workspace=workspace)])
+
+
+@transaction.atomic
+def _disable(hook_sets: list[WorkspaceQuerySet]) -> None:
+    """Turn webhooks off and fail their pending deliveries.
+
+    Every hook is locked, in id order, before any delivery: the order queue_event takes, even
+    when the hooks span several workspaces. Going back to a hook after a delivery could deadlock.
+    """
+    if not hook_sets:
+        return
+    live = reduce(or_, hook_sets).filter(revoked__isnull=True)
+    # Each workspace before its hooks, in id order (decision 0040, rule 1). Found without locks
+    # first; a workspace deleted meanwhile took its hooks with it.
+    found = sorted(set(live.values_list("workspace_id", flat=True)))
+    live = live.filter(workspace_id__in=[w for w in found if hold_workspace(w)])
+    held = list(live.select_for_update(no_key=True).order_by("id").values_list("workspace_id", "id"))
+    by_workspace: dict = {}
+    for workspace_id, hook_id in held:
+        by_workspace.setdefault(workspace_id, []).append(hook_id)
+    if not by_workspace:
+        return
+    # Each in one statement across the workspaces, every part read through its own workspace.
+    workspaces = {w: Workspace(id=w) for w in by_workspace}
+    hooks = reduce(
+        or_,
+        (Webhook.objects.in_workspace(workspaces[w]).filter(id__in=ids) for w, ids in by_workspace.items()),
+    )
+    hooks.update(revoked=timezone.now())
+    pending = reduce(
+        or_,
+        (
+            WebhookDelivery.objects.in_workspace(workspaces[w]).filter(webhook_id__in=ids)
+            for w, ids in by_workspace.items()
+        ),
+    ).filter(status=WebhookDelivery.Status.PENDING)
+    # Locked in id order first: an UPDATE takes its rows in whatever order the scan finds them.
+    waiting = list(pending.select_for_update().order_by("id").values_list("id", flat=True))
+    pending.filter(id__in=waiting).update(
+        status=WebhookDelivery.Status.FAILED, next_attempt=None, error="The webhook was turned off"
+    )
 
 
 def on_member_removed(sender, instance: Membership, **kwargs) -> None:
-    for workspace in Workspace.objects.filter(organisation_id=instance.organisation_id):
-        disable(workspace, Webhook.objects.in_workspace(workspace).filter(created_by_id=instance.user_id))
+    # Every workspace of the organisation in one transaction, all hooks before any delivery.
+    _disable(
+        [
+            Webhook.objects.in_workspace(workspace).filter(created_by_id=instance.user_id)
+            for workspace in Workspace.objects.filter(organisation_id=instance.organisation_id)
+        ]
+    )
 
 
 def _post(
@@ -275,12 +316,29 @@ def fail_delivery(job: Job) -> None:
 
 
 def deliver(job: Job) -> None:
-    """Send one due attempt. The delivery is locked to claim the attempt and again to
-    record it, but not while sending, so turning a webhook off never waits for a receiver."""
+    """Send one due attempt.
+
+    The delivery is locked to claim the attempt and again to record it, but not while sending,
+    so turning a webhook off never waits for a receiver. The job attempt's own row is held from
+    before the send until the attempt is recorded: stale recovery skips a locked job, so the
+    queue cannot hand the delivery to another attempt between the last check and the send.
+    """
     claimed = _claim(job)
     if claimed is None:
         return
     delivery, body, headers = claimed
+    with transaction.atomic():
+        # The workspace before the job (decision 0040, rule 1); gone, it took the job with it.
+        if (
+            not hold_workspace(delivery.workspace_id)
+            or not _running(delivery.workspace, delivery.claimed_by).select_for_update().exists()
+        ):
+            # Replaced after its claim was committed: this attempt sends nothing and records nothing.
+            raise jobs.LeaseLost
+        _send_claimed(job, delivery, body, headers)
+
+
+def _send_claimed(job: Job, delivery: WebhookDelivery, body: bytes, headers: dict[str, str]) -> None:
     hook = delivery.webhook
 
     lost_access = False
@@ -288,29 +346,34 @@ def deliver(job: Job) -> None:
     def still_active() -> bool:
         nonlocal lost_access
         lost_access = False
-        # Turned off, or the attempt replaced, is the cause that counts; access is asked last so a
-        # send stopped by a removal signal logs the same reason that signal wrote on the delivery.
-        if not (
-            Webhook.objects.in_workspace(delivery.workspace).filter(id=hook.id, revoked__isnull=True).exists()
-            and WebhookDelivery.objects.in_workspace(delivery.workspace)
-            .filter(id=delivery.id, status=WebhookDelivery.Status.PENDING, claimed_by=delivery.claimed_by)
-            .exists()
-            # The queue may have replaced this attempt before its replacement claimed the delivery.
-            and _running(delivery.workspace, delivery.claimed_by).exists()
-        ):
-            return False
-        # Access may end between the claim and the send, with no signal to turn the webhook off.
-        lost_access = not has_access(hook.created_by_id, delivery.workspace)
-        if (
-            lost_access
-            and not Webhook.objects.in_workspace(delivery.workspace)
-            .filter(id=hook.id, revoked__isnull=True)
-            .exists()
-        ):
-            # The removal's own signal turned the webhook off between the two reads.
-            lost_access = False
-            return False
-        return not lost_access
+        # In a savepoint: a failed read here aborts only the savepoint, so the attempt can still be
+        # recorded and retried like any other send error, in the transaction that holds the job.
+        with transaction.atomic():
+            # Turned off, or the attempt replaced, is the cause that counts; access is asked last so a
+            # send stopped by a removal signal logs the same reason that signal wrote on the delivery.
+            if not (
+                Webhook.objects.in_workspace(delivery.workspace)
+                .filter(id=hook.id, revoked__isnull=True)
+                .exists()
+                and WebhookDelivery.objects.in_workspace(delivery.workspace)
+                .filter(id=delivery.id, status=WebhookDelivery.Status.PENDING, claimed_by=delivery.claimed_by)
+                .exists()
+                # The queue may have replaced this attempt before its replacement claimed the delivery.
+                and _running(delivery.workspace, delivery.claimed_by).exists()
+            ):
+                return False
+            # Access may end between the claim and the send, with no signal to turn the webhook off.
+            lost_access = not has_access(hook.created_by_id, delivery.workspace)
+            if (
+                lost_access
+                and not Webhook.objects.in_workspace(delivery.workspace)
+                .filter(id=hook.id, revoked__isnull=True)
+                .exists()
+            ):
+                # The removal's own signal turned the webhook off between the two reads.
+                lost_access = False
+                return False
+            return not lost_access
 
     code, error, retry = None, "", True
     try:
@@ -369,6 +432,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         else:
             delivery.error = NO_ACCESS
         delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
+        jobs.finish(job)  # with the delivery's outcome, in this transaction
         return None
 
     if delivery.attempts >= MAX_ATTEMPTS:
@@ -378,6 +442,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         delivery.claimed_by = ""
         delivery.error = delivery.error or "The delivery job stopped before it finished"
         delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
+        jobs.finish(job)  # with the delivery's outcome, in this transaction
         return None
 
     secret = hook.secret  # The one place a secret is unsealed (decision 0044).
@@ -389,6 +454,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
         log.warning("Webhook %s secret can't be read", hook.id)
         delivery.error = "The webhook's secret can't be read. Turn it off and add it again"
         delivery.save(update_fields=["status", "next_attempt", "claimed_by", "error"])
+        jobs.finish(job)  # with the delivery's outcome, in this transaction
         return None
 
     delivery.attempts += 1
@@ -436,8 +502,8 @@ def _record(job: Job, sent: WebhookDelivery, code: int | None, error: str, retry
         or delivery.status != WebhookDelivery.Status.PENDING
         or delivery.claimed_by != sent.claimed_by
     ):
-        # Turned off, given up by the queue, or this job attempt replaced while it was sent:
-        # keep its outcome, and leave the delivery to whoever owns it now.
+        # Turned off while it was sent (`deliver` holds the job, so the queue cannot replace the
+        # attempt meanwhile): keep its outcome, and leave the delivery as it now stands.
         delivery.save(update_fields=["history"])
         if still_running:
             jobs.finish(job)

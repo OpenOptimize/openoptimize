@@ -132,6 +132,11 @@ first four tries, in case it is new, then fails the delivery. A disallowed
 address fails the delivery straight away. Redirects are not followed.
 **Turn off** cancels pending deliveries. The delivery history stays in the list.
 
+Only one attempt of a delivery is sent at a time. A delivery can still arrive
+more than once: if OpenOptimize stops after your receiver answered but before
+it recorded the answer, for example while restarting, it sends the delivery
+again. Deduplicate on its ID, as below.
+
 ### Check the signature
 
 Every delivery has an `OpenOptimize-Signature` header like

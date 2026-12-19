@@ -11,7 +11,7 @@ from html import escape
 
 from django.db import transaction
 
-from accounts.models import User, Workspace
+from accounts.models import User, Workspace, hold_workspace
 from engine import build as engine_build
 from engine import cache, scorer
 
@@ -320,6 +320,10 @@ def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool
     data = engine_build.build(KEYWORD, urls=URLS, weights=fresh.score_weights())
     result = scorer.score_doc(data, DOC, SEO_TITLE, DESCRIPTION)
     with transaction.atomic():
+        # The workspace first (decision 0040, rule 1): a delete running now must not meet these
+        # rows' commit-time locks after it holds the workspace.
+        if not hold_workspace(workspace.id):
+            raise Workspace.DoesNotExist
         brief = Brief.objects.create(
             workspace=workspace,
             keyword=KEYWORD,

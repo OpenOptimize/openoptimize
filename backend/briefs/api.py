@@ -36,7 +36,7 @@ from engine.terms import clean_also
 from workspaces import api as workspaces_api
 
 from . import jobs, limits, linktokens, uploads
-from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, Job, ShareLink
+from .models import DESCRIPTION_MAX, SEO_TITLE_MAX, Brief, Draft, Job, ShareLink, Upload
 
 api = NinjaAPI(title="OpenOptimize", version="1.1.0", docs_url=None, openapi_url=None)
 private = Router(auth=django_auth)
@@ -675,7 +675,8 @@ def create_brief(request: HttpRequest, payload: BriefIn):
         )
         Draft.objects.create(workspace=workspace, brief=brief)
         jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
-    return Status(201, _full(brief, request.get_host()))
+        # Answered before the commit: once it lands, a worker or a delete can change the brief.
+        return Status(201, _full(brief, request.get_host()))
 
 
 @private.get("/briefs/{brief_id}", response=BriefOut)
@@ -706,6 +707,11 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
     if source.status != Brief.Status.READY or not source.data:
         raise HttpError(409, "Only a finished brief can be duplicated")
     with transaction.atomic():
+        # The workspace first (decision 0040, rule 1). The copy's rows point at it and at the
+        # person, and Postgres locks both at commit: without this, a workspace delete holding
+        # the workspace and waiting for the person deadlocks with the commit.
+        if not hold_workspace(source.workspace_id):
+            raise HttpError(404, "Brief not found")
         copy = Brief.objects.create(
             workspace=source.workspace,
             keyword=source.keyword,
@@ -730,7 +736,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         copy.writer_brief = uploads.copied_into(copy, source, source.writer_brief, host, request.user)
         copy.save(update_fields=["writer_brief"])
         Draft.objects.create(workspace=source.workspace, brief=copy)
-    return Status(201, _full(copy, request.get_host()))
+        return Status(201, _full(copy, request.get_host()))
 
 
 @private.delete("/briefs/{brief_id}", response={204: None})
@@ -752,6 +758,14 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
             .values_list("id", flat=True)
         )
         Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=locked).first()
+        # The cascade deletes several uploads in one statement, in no set order: lock them by id first.
+        list(
+            Upload.objects.in_workspace(brief.workspace)
+            .select_for_update()
+            .filter(brief=locked)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
         locked.delete()
     return Status(204, None)
 

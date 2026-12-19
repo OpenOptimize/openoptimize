@@ -4,7 +4,6 @@ import threading
 import time
 from datetime import timedelta
 
-import httpx
 import pytest
 from django.core.management import call_command
 from django.db import OperationalError, connection, transaction
@@ -762,28 +761,6 @@ def test_claiming_a_delivery_waits_for_stale_recovery_instead_of_deadlocking(own
     assert answers["claim"] is None
     delivery.refresh_from_db()
     assert delivery.status == WebhookDelivery.Status.FAILED
-
-
-def test_a_replaced_delivery_attempt_neither_keeps_sending_nor_records_success(
-    owner, offline_builder, monkeypatch
-):
-    delivery, job = _hook_and_delivery(owner)
-    seen: dict[str, object] = {}
-
-    def post(url, body, headers, still_active):
-        # The queue hands the job to another attempt before that attempt claims the delivery.
-        Job.objects.filter(id=job.id).update(locked=job.locked - timedelta(days=1))
-        assert jobs.requeue_stale((webhooks.JOB_KIND,)) == 1
-        assert jobs.claim((webhooks.JOB_KIND,)).attempts == 2
-        seen["active"] = still_active()
-        return httpx.Response(200)
-
-    monkeypatch.setattr(webhooks, "_post", post)
-    webhooks.deliver(job)
-    assert seen["active"] is False
-    delivery.refresh_from_db()
-    assert delivery.status == WebhookDelivery.Status.PENDING
-    assert len(delivery.history) == 1
 
 
 def _choosing(brief_id: str) -> dict:

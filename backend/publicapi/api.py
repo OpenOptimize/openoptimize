@@ -302,7 +302,8 @@ def create_brief(request: HttpRequest, payload: BriefIn):
         )
         Draft.objects.create(workspace=workspace, brief=brief)
         jobs.enqueue(workspace, jobs.kind_for(brief), {"brief_id": str(brief.id)})
-    return Status(201, full(_workspace_brief(workspace, brief.id)))
+        # Answered before the commit: once it lands, a worker or a delete can change the brief.
+        return Status(201, full(_workspace_brief(workspace, brief.id)))
 
 
 @v1.get("/briefs/{brief_id}", response=BriefOut, summary="Read a brief, its status and its terms")

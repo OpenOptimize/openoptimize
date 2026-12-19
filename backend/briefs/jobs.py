@@ -11,7 +11,7 @@ import logging
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import cache
 
 from django.conf import settings
@@ -40,6 +40,10 @@ IMPORT_STALE_AFTER = timedelta(minutes=2)
 QUICK_KINDS = ("import_page",)
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
+# A job out of attempts whose failure cannot be written whole is tried again by every recovery
+# pass. Once the first of those passes is this long ago, its failure is written without telling
+# listeners, so the brief does not stay building and hold a build slot for good (decision 0038).
+GIVE_UP_AFTER = timedelta(days=1)
 # The fewest pages a brief can be built from.
 MIN_PAGES = 3
 # What a rebuild can change, and so what a failed one puts back.
@@ -100,26 +104,67 @@ def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
     # Found without locks, then each taken in its own transaction, workspace first (rule
     # 1 of decision 0040): a job's row locked before its workspace could deadlock a delete.
     for job_id, workspace_id in list(stale.order_by("created").values_list("id", "workspace_id")):
-        with transaction.atomic():
-            if not hold_workspace(workspace_id):
-                continue
-            job = (
-                # The job's row only, as `claim` does: the workspace is already held, and
-                # an export holding it while it writes must not hide this job.
-                stale.select_for_update(skip_locked=True, of=("self",))
-                .select_related("workspace")
-                .filter(id=job_id)
-                .first()
-            )
-            if job is None:
-                continue  # another worker is recovering it, or it finished meanwhile
-            if job.attempts < MAX_ATTEMPTS:
-                job.status = Job.Status.QUEUED
-                job.save(update_fields=["status"])
-            else:
-                _fail(job, "The job stopped before it finished")
+        try:
+            with transaction.atomic():
+                if not hold_workspace(workspace_id):
+                    continue
+                job = (
+                    # The job's row only, as `claim` does: the workspace is already held, and
+                    # an export holding it while it writes must not hide this job.
+                    stale.select_for_update(skip_locked=True, of=("self",))
+                    .select_related("workspace")
+                    .filter(id=job_id)
+                    .first()
+                )
+                if job is None:
+                    continue  # another worker is recovering it, or it finished meanwhile
+                if job.attempts < MAX_ATTEMPTS:
+                    job.status = Job.Status.QUEUED
+                    job.save(update_fields=["status"])
+                else:
+                    _fail(job, "The job stopped before it finished")
+            # Counted once it has committed, not before.
             moved += 1
+        except Exception:
+            # Its failure could not be written whole, so none of it was: the job stays stale and
+            # the next pass tries again, unless it has been failing for too long. The other stale
+            # jobs are still recovered.
+            try:
+                if _give_up(stale, job_id, workspace_id, now):
+                    moved += 1
+                    continue
+            except Exception:
+                log.exception("Could not give up on job %s", job_id)
+            log.exception("Could not recover job %s; it is tried again on the next pass", job_id)
     return moved
+
+
+def _give_up(stale: WorkspaceQuerySet, job_id, workspace_id, now) -> bool:
+    """Fail a job out of attempts whose failure has not been written whole for GIVE_UP_AFTER.
+
+    The first pass that cannot write it notes when, in the job's result, which nothing reads
+    while it runs. A later pass past the limit writes the failure without its settlement.
+    """
+    with transaction.atomic():
+        if not hold_workspace(workspace_id):
+            return False
+        job = (
+            stale.select_for_update(skip_locked=True, of=("self",))
+            .select_related("workspace")
+            .filter(id=job_id, attempts__gte=MAX_ATTEMPTS)
+            .first()
+        )
+        if job is None:
+            return False
+        since = (job.result or {}).get("unsettled_since") if isinstance(job.result, dict) else None
+        if since is None:
+            _current(job).update(result={"unsettled_since": now.isoformat()})
+            return False
+        if datetime.fromisoformat(since) > now - GIVE_UP_AFTER:
+            return False
+        _fail(job, "The job stopped before it finished", settle=False)
+    log.error("Job %s (%s) failed without telling its listeners: they could not be told", job.id, job.kind)
+    return True
 
 
 class Gone(Exception):
@@ -138,11 +183,11 @@ def run(job: Job) -> None:
         log.warning("Job %s (%s) attempt %s was replaced; it stops", job.id, job.kind, job.attempts)
         return
     except JobFailed as e:
-        _fail(job, str(e), shown=True)
+        _fail_or_leave(job, str(e), shown=True)
         return
     except Exception as e:
         log.exception("Job %s (%s) failed", job.id, job.kind)
-        _fail(job, f"{type(e).__name__}")
+        _fail_or_leave(job, f"{type(e).__name__}")
         return
     # A handler that writes an outcome finishes its job in the same transaction (`finish`).
     if job.status != Job.Status.DONE:
@@ -194,7 +239,15 @@ def run_next(kinds: tuple[str, ...] | None = None) -> bool:
     return True
 
 
-def _fail(job: Job, message: str, *, shown: bool = False) -> None:
+def _fail_or_leave(job: Job, message: str, *, shown: bool = False) -> None:
+    """Fail the job, or, if its failure cannot be written whole, leave it running for recovery."""
+    try:
+        _fail(job, message, shown=shown)
+    except Exception:
+        log.exception("Job %s (%s) could not be marked failed; recovery tries again", job.id, job.kind)
+
+
+def _fail(job: Job, message: str, *, shown: bool = False, settle: bool = True) -> None:
     try:
         with leased(job):
             job.status = Job.Status.FAILED
@@ -213,7 +266,8 @@ def _fail(job: Job, message: str, *, shown: bool = False) -> None:
                     id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
                 )
                 _keep_or_fail(waiting, job, "Something went wrong building this brief. Try again.")
-            _settled(job)
+            if settle:
+                _settled(job)
     except LeaseLost:
         return
 
@@ -222,7 +276,8 @@ def _settled(job: Job) -> None:
     """Tell listeners, such as webhooks, how a brief stands now that its job is over.
 
     Runs inside the transaction that finishes the job, holding the job and the brief, so the
-    brief it reports is the one this job left. Listeners that write use their own savepoint.
+    brief it reports is the one this job left. A listener's work is part of the outcome: if
+    it fails, the whole transaction does, and nothing of the outcome is left without it.
     """
     if job.kind not in ("build_brief", "find_pages"):
         return
@@ -235,10 +290,8 @@ def _settled(job: Job) -> None:
     )
     if brief is None:
         return
-    # A listener that breaks must not undo or fail the build it is told about.
-    for receiver, outcome in signals.brief_settled.send_robust(sender=Brief, brief=brief):
-        if isinstance(outcome, Exception):
-            log.error("Listener %r failed for brief %s", receiver, brief.id, exc_info=outcome)
+    # Not `send_robust`: a webhook delivery that failed to be queued would be lost for good.
+    signals.brief_settled.send(sender=Brief, brief=brief)
 
 
 def _keep_or_fail(briefs: WorkspaceQuerySet, job: Job, error: str) -> None:
@@ -433,11 +486,15 @@ def importable(brief: Brief) -> bool:
 def enqueue_import(brief: Brief, url: str, user: User) -> Job:
     # The page each import made is only kept until the editor has had time to collect it.
     # A newer import of the same brief, from another tab, leaves an uncollected one alone.
-    Job.objects.in_workspace(brief.workspace).filter(
+    expired = Job.objects.in_workspace(brief.workspace).filter(
         kind="import_page",
         status__in=[Job.Status.DONE, Job.Status.FAILED],
         finished__lt=timezone.now() - KEEP_IMPORTS,
-    ).delete()
+    )
+    with transaction.atomic():
+        # Locked in id order first: a DELETE takes its rows in whatever order the scan finds them.
+        gone = list(expired.select_for_update().order_by("id").values_list("id", flat=True))
+        expired.filter(id__in=gone).delete()
     return enqueue(
         brief.workspace,
         "import_page",

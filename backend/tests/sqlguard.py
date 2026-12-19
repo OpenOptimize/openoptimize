@@ -82,7 +82,6 @@ def _ids(params) -> set[str]:
 class _Txn:
     step: int = 0
     rank: int = -1
-    holds_workspace: bool = False
     seen: list[str] = field(default_factory=list)
     # The ids each table was locked or written with so far in this transaction.
     held: dict[str, set[str]] = field(default_factory=dict)
@@ -91,6 +90,11 @@ class _Txn:
     by_scope: dict[str, set[str]] = field(default_factory=dict)
     # Account ids locked so far, to check later ones come in id order.
     accounts: set[str] = field(default_factory=set)
+    # Workspaces this transaction holds shared (FOR KEY SHARE or FOR SHARE).
+    shared: set[str] = field(default_factory=set)
+    # The workspaces it locked itself, and those it made: a workspace it made is no one else's.
+    held_workspaces: set[str] = field(default_factory=set)
+    made_workspaces: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -162,6 +166,17 @@ class LockOrder:
 
     def _check(self, txn: _Txn, sql: str, params) -> None:
         table, implicit = self._table(sql)
+        # Postgres locks the workspace an insert points at only when the transaction commits,
+        # after every other row it holds, so it has to be held first (decision 0040, rule 1).
+        ours = txn.held_workspaces | txn.made_workspaces
+        if implicit and table is not None and table[1:] in self.keyed:
+            # Its own workspace: a hold on another one does not cover it.
+            unheld = not (_ids(params) & ours)
+        else:
+            # A membership points at an organisation, which its workspace's hold stands in for.
+            unheld = implicit and not ours
+        if table == "+" + self.workspace:
+            txn.made_workspaces.update(_ids(params))
         if table is not None and table.startswith("+"):
             # The new row is this transaction's from the start: writing it again later
             # waits on no one, whatever step the transaction has reached.
@@ -190,9 +205,7 @@ class LockOrder:
             or (table in txn.by_scope and bool(scoped) and scoped <= txn.by_scope[table])
         )
         rank = self.rank.get(table, -1)
-        problem = (implicit and not txn.holds_workspace and txn.step > 1) or (
-            not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank))
-        )
+        problem = unheld or (not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank)))
         if (
             step == 3
             and _LOCKS.search(sql)
@@ -206,10 +219,19 @@ class LockOrder:
             if new and txn.accounts and min(new) < max(txn.accounts):
                 problem = True
             txn.accounts.update(new)
+        if step == 1 and (mode := _LOCKS.search(sql)):
+            strength = re.sub(r"\s+", " ", mode.group(1).upper())
+            if strength == "UPDATE" and (ids & txn.shared or len(txn.seen) > 1):
+                # FOR UPDATE waits for every KEY SHARE, so two transactions that each hold a
+                # workspace shared and then take it FOR UPDATE wait for each other. Only a
+                # workspace delete takes it FOR UPDATE, and as its first lock.
+                problem = True
+            elif strength in ("KEY SHARE", "SHARE"):
+                txn.shared.update(ids)
         if problem:
             self.problems.append([*txn.seen])
-        if step == 1 or implicit:
-            txn.holds_workspace = True
+        if step == 1:
+            txn.held_workspaces.update(ids)
         if table is not None:
             txn.held.setdefault(table, set()).update(ids)
             if not ids:
