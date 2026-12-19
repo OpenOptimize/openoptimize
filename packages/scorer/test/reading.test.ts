@@ -35,6 +35,7 @@ describe('sentencesOf', () => {
   it('reads French and German guillemets either way round', () => {
     expect(sentencesOf('« Tu viens ? » demanda-t-elle.')).toHaveLength(1)
     expect(sentencesOf('« Tu viens\u00a0? »\u00a0Oui.')).toHaveLength(2)
+    expect(sentencesOf('Er ging. »Komm zurück!«')).toEqual(['Er ging.', '»Komm zurück!«'])
     expect(sentencesOf('Sie fragte: »Kommst du?« Dann wartete sie.')).toEqual(['Sie fragte: »Kommst du?«', 'Dann wartete sie.'])
   })
   it('keeps a German closing quote with its sentence', () => {

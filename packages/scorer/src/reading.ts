@@ -21,6 +21,7 @@ const WIDE = '。！？'
 const CLOSERS = '"\'”’“‘)]»›«‹」』'
 /** French sets a space before its closing guillemet: « Tu viens ? » */
 const SPACED_CLOSERS = '»›'
+const WORDLIKE = /^[\p{L}\p{N}]$/u
 /** Opening quotes and brackets are passed over to find the letter a sentence starts with. */
 const OPENERS = '"\'“‘„‚([«‹「『'
 /** Space within a line: the kinds a browser and the page extractor may each leave, no-break ones included. */
@@ -68,7 +69,8 @@ export function sentencesOf(text: string): string[] {
       else {
         let t = j
         while (t < chars.length && SPACE.test(chars[t]!)) t++
-        if (t > j && t < chars.length && SPACED_CLOSERS.includes(chars[t]!)) j = t + 1
+        // A German » opens a quote and runs straight into its first word: »Komm.
+        if (t > j && t < chars.length && SPACED_CLOSERS.includes(chars[t]!) && !WORDLIKE.test(chars[t + 1] ?? '')) j = t + 1
         else break
       }
     }
