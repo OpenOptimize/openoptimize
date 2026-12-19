@@ -21,8 +21,11 @@ time, so one answer per engine is not enough to tell the two apart.
   DataForSEO account that already pays for searches, so nobody needs a key for
   an AI service. The models are small ones: `gpt-4o-mini`, `sonar`,
   `gemini-2.5-flash` and `claude-haiku-4-5`. Web search is asked for wherever
-  DataForSEO offers it (Perplexity always searches), and pointed at the
-  brief's country where the engine allows it. Google's AI Overview comes from
+  DataForSEO offers it, and pointed at the brief's country where the engine
+  allows it: the engines people use answer from the web, and the maintainer
+  chose to keep it on by default despite the cost. `OPENOPTIMIZE_AI_WEB_SEARCH=false`
+  turns it off for ChatGPT, Gemini and Claude. Perplexity's Sonar models always
+  search; the request has no switch for it. Google's AI Overview comes from
   the main keyword's search, which now asks DataForSEO to wait for an overview
   that loads late ($0.002 more, refunded when there is none). A search already
   in the cache from before, or made first for an "also cover" keyword, was

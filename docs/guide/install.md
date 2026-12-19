@@ -35,10 +35,11 @@ following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 
 ## Keys it needs
 
-| Setting | Needed | What it is for |
-| --- | --- | --- |
-| `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` | Yes | Search results. Use the API login and API password from your DataForSEO [API access page](https://app.dataforseo.com/api-access), not your account password. |
-| `FIRECRAWL_API_KEY` | No | Reading pages that a plain request cannot fetch. OpenOptimize always tries a plain request first. |
+| Setting                                      | Needed | What it is for                                                                                                                                                    |
+| -------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` | Yes    | Search results. Use the API login and API password from your DataForSEO [API access page](https://app.dataforseo.com/api-access), not your account password.      |
+| `FIRECRAWL_API_KEY`                          | No     | Reading pages that a plain request cannot fetch. OpenOptimize always tries a plain request first.                                                                 |
+| `OPENOPTIMIZE_AI_WEB_SEARCH`                 | No     | On unless set to `false`. Lets ChatGPT, Gemini and Claude search the web when a brief asks them about its keyword. See [What searches cost](#what-searches-cost). |
 
 Keep `.env` private and never commit it. Without the DataForSEO keys the
 **New brief** page says a brief cannot be built yet. Add the keys and restart.
@@ -65,7 +66,15 @@ for each one. A brief costs one search for the main keyword and one for each
 extra keyword you add, plus one more when the first results are thin. Reading
 the pages themselves costs nothing, unless a page needs Firecrawl.
 
-Every search and every page is saved on disk, so building the same brief again
+Each brief also asks ChatGPT, Perplexity, Gemini and Claude about its main
+keyword, three times each, and asks Google's AI Mode once, all through
+DataForSEO. These answers cost a few US cents a brief. The engines search the
+web for their answers, which DataForSEO charges at each engine's own rate, so
+with web search a brief's answers cost several times as much. To turn web
+search off, set `OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and restart.
+Perplexity searches either way. Each brief shows what its answers cost.
+
+Every search, page and answer is saved on disk, so building the same brief again
 costs nothing the second time.
 
 The app does not show a running total yet. To see what has been spent, run

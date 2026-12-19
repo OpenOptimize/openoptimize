@@ -392,3 +392,30 @@ def test_the_scorer_is_not_sent_the_ai_answers(monkeypatch):
     scorer.score_doc(brief, {"type": "doc", "content": []})
     scorer.score_blocks(brief, [])
     assert all("ai" not in r["brief"] for r in sent) and "ai" in brief
+
+
+def test_web_search_can_be_turned_off_and_asks_again_when_it_is(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    answers.ask(KEYWORD, "AU")
+    first = len(fake.calls)
+    monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", "false")
+    answers.ask(KEYWORD, "AU")
+    bodies = {url.split("/")[-3]: body for url, body in fake.calls[first:] if "ai_optimization" in url}
+    assert bodies["chat_gpt"] == {"user_prompt": KEYWORD, "model_name": "gpt-4o-mini"}
+    assert bodies["gemini"] == {"user_prompt": KEYWORD, "model_name": "gemini-2.5-flash"}
+    assert bodies["claude"] == {"user_prompt": KEYWORD, "model_name": "claude-haiku-4-5"}
+    # Perplexity always searches, so its request is the same and it is not asked again.
+    assert "perplexity" not in bodies
+    assert len(fake.calls) - first == 3 * answers.SAMPLES
+
+
+@pytest.mark.parametrize(
+    ("value", "on"), [(None, True), ("true", True), ("1", True), ("false", False), ("0", False)]
+)
+def test_the_web_search_setting_is_on_unless_turned_off(monkeypatch, value, on):
+    if value is None:
+        monkeypatch.delenv("OPENOPTIMIZE_AI_WEB_SEARCH", raising=False)
+    else:
+        monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", value)
+    assert answers.web_search() is on

@@ -127,9 +127,22 @@ def _post(url: str, body: dict, what: str) -> dict:
     return task
 
 
-def _llm_body(engine: Engine, keyword: str, country: str) -> dict:
-    body: dict = {"user_prompt": keyword[:MAX_PROMPT], "model_name": engine.model, **engine.request}
-    searches = engine.request.get("web_search") or engine.id == "perplexity"
+def web_search() -> bool:
+    """Whether the engines are asked to search the web. On unless
+    OPENOPTIMIZE_AI_WEB_SEARCH is set to something other than 1, true, yes or on."""
+    return os.environ.get("OPENOPTIMIZE_AI_WEB_SEARCH", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+
+_SEARCH_FIELDS = ("web_search", "force_web_search")
+
+
+def _llm_body(engine: Engine, keyword: str, country: str, searching: bool = True) -> dict:
+    # Perplexity's Sonar models search whatever the setting: the request has no switch for it.
+    request = (
+        engine.request if searching else {k: v for k, v in engine.request.items() if k not in _SEARCH_FIELDS}
+    )
+    body: dict = {"user_prompt": keyword[:MAX_PROMPT], "model_name": engine.model, **request}
+    searches = request.get("web_search") or engine.id == "perplexity"
     allowed = engine.countries is None or country in engine.countries
     if searches and allowed:
         body["web_search_country_iso_code"] = country
@@ -201,15 +214,17 @@ def ask(
 ) -> Asked:
     """Every engine's answers to the keyword, and AI Mode's, cached or fresh.
 
-    Without DataForSEO keys, only answers already in the cache are used. A
+    Engines are asked to search the web unless OPENOPTIMIZE_AI_WEB_SEARCH
+    turns it off. Without DataForSEO keys, only answers already in the cache are used. A
     request that fails is listed in `failed`; it is asked again next time
     unless DataForSEO refused it for what was asked. `before_paying` runs
     before each paid request and raises to stop.
     """
     keyword = _tidy(keyword)
+    searching = web_search()
     jobs: list[_Job] = []
     for engine in ENGINES:
-        body = _llm_body(engine, keyword, country)
+        body = _llm_body(engine, keyword, country, searching)
         for n in range(1, SAMPLES + 1):
             jobs.append(
                 _Job(
