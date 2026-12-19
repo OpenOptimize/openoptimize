@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,6 +13,8 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import httpx
 
 from . import cache
+
+log = logging.getLogger(__name__)
 
 ENDPOINT = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
 CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
@@ -147,7 +150,7 @@ def _convert(urls: list[str]) -> dict[str, str]:
         data = httpx.post(CONVERTER, json=[{"urls": urls}], auth=(login, password), timeout=300).json()
     except (httpx.HTTPError, ValueError):
         return {}
-    cache.record_spend("dataforseo", float(data.get("cost") or 0), f"resolve {len(urls)} result links")
+    _record_spend(data, f"resolve {len(urls)} result links")
     out: dict[str, str] = {}
     for task in data.get("tasks") or []:
         for row in task.get("result") or []:
@@ -198,12 +201,31 @@ def _request(
     except (httpx.HTTPError, ValueError) as e:
         raise SerpError(f"DataForSEO request failed: {type(e).__name__}") from e
     if data.get("status_code") != 20000:
-        raise SerpError(f"DataForSEO: {data.get('status_message', 'unknown error')}")
+        raise SerpError(_refused(data.get("status_code")))
     task = (data.get("tasks") or [{}])[0]
     if task.get("status_code") != 20000:
-        raise SerpError(f"DataForSEO: {task.get('status_message', 'unknown error')}")
-    cache.record_spend("dataforseo", float(data.get("cost") or 0), f"serp: {keyword} ({country})")
+        raise SerpError(_refused(task.get("status_code")))
+    _record_spend(data, f"serp: {keyword} ({country})")
     return task
+
+
+def _refused(code: object) -> str:
+    # DataForSEO's own message can speak of the account, and a failed build's
+    # error is shown with the brief: only the code is kept.
+    return (
+        f"DataForSEO refused the search (status {code})"
+        if isinstance(code, int)
+        else "DataForSEO refused the search"
+    )
+
+
+def _record_spend(data: dict, what: str) -> None:
+    try:
+        cache.record_spend("dataforseo", float(data.get("cost") or 0), what)
+    except (OSError, TypeError, ValueError) as e:
+        # The search is paid for: losing it to a tally that cannot be written
+        # would pay again next time.
+        log.warning("Could not record search spend: %s", type(e).__name__)
 
 
 def _parse(task: dict, keyword: str, country: str, language: str, device: str, cached: bool) -> Serp:

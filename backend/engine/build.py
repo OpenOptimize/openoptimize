@@ -486,6 +486,9 @@ def build(
         if failed.is_set():
             raise _Failed
         still_wanted()
+        # The check above can wait on the database while a search fails.
+        if failed.is_set():
+            raise _Failed
 
     asking: Future[answers.Asked] = Future()
     if given_answers is not None:

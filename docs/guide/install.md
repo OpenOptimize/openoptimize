@@ -72,7 +72,9 @@ DataForSEO. Each engine is asked to search the web for its answer where it
 can (Gemini decides for itself whether to), and DataForSEO charges that at
 each engine's own rate, so the answers can cost more than the searches: about
 US$0.19 a brief in December 2026. To stop ChatGPT, Gemini and Claude
-searching, set `OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and restart.
+searching, set `OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and run
+`docker compose up -d --force-recreate web worker` (a plain restart keeps the
+old setting).
 Perplexity's Sonar searches by default either way, so it can still be charged
 for searching. The brief's data records what its answers cost.
 

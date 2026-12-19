@@ -21,7 +21,7 @@ Scorer 0.5.0. Every draft gets the same content score as under 0.4.0.
 - A brief now keeps the facts AI engines give for its keyword. ChatGPT,
   Perplexity, Gemini and Claude are each asked 3 times through DataForSEO,
   and Google's AI Overview and AI Mode answers are added. A fact is kept when
-  at least two answers say it, with the answers that did. The brief shows
+  at least two answers say it, with the answers that did. The brief records
   what the answers cost; they are cached and cost nothing on a rebuild.
   Nothing is scored against the facts yet. Builder 0.8.0. See decision 0043.
 - The engines are asked to search the web for their answers where they can,

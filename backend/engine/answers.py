@@ -77,10 +77,11 @@ FAILURE_KEPT_FOR = 24 * 60 * 60
 
 
 class AnswerError(RuntimeError):
-    def __init__(self, message: str, cost: float = 0.0, lasting: bool = False):
+    def __init__(self, message: str, cost: float = 0.0, lasting: bool = False, maybe_charged: bool = False):
         super().__init__(message)
         self.cost = cost
         self.lasting = lasting
+        self.maybe_charged = maybe_charged
 
 
 def _tidy(keyword: str) -> str:
@@ -115,8 +116,11 @@ def _post(url: str, body: dict, what: str) -> dict:
         raise AnswerError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
     try:
         data = httpx.post(url, json=[body], auth=auth, timeout=TIMEOUT).json()
-    except (httpx.HTTPError, ValueError) as e:
+    except (httpx.ConnectError, httpx.ConnectTimeout) as e:
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}") from e
+    except (httpx.HTTPError, ValueError) as e:
+        # Sent, but the reply was lost: DataForSEO may have charged for it.
+        raise AnswerError(f"DataForSEO request failed: {type(e).__name__}", maybe_charged=True) from e
     if not isinstance(data, dict):
         raise AnswerError("DataForSEO sent a reply that could not be read")
     cost = _money(data.get("cost"))
@@ -268,7 +272,7 @@ def _buy(job: _Job) -> _Outcome:
     except AnswerError as e:
         # A refusal of what was asked, or one that was charged for, is not
         # asked again for a day: asking again would fail or pay again.
-        if e.lasting or e.cost > 0:
+        if e.lasting or e.cost > 0 or e.maybe_charged:
             _remember_failure(job, str(e), e.cost)
         return _Outcome(job.id, error=str(e), cost=e.cost)
     except Exception as e:  # noqa: BLE001 - an odd reply must not cost the person their brief
@@ -435,6 +439,8 @@ def _overview_text(item: dict) -> tuple[str, list[dict]]:
     _citations(item.get("references"), cited)
     parts: list[str] = []
     for element in item.get("items") or []:
+        if "paid" in str(element.get("type") or ""):
+            continue  # an advert beside the answer is not part of it
         text = element.get("markdown") or element.get("text") or ""
         if element.get("title") and not element.get("markdown"):
             text = f"{element['title']}\n{text}"
@@ -513,7 +519,8 @@ _LINK = re.compile(r"\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)")
 _CITE = re.compile(r"\[\d+(?:[,\s]+\d+)*\]|【[^】]*】|\[\^?\d+\]")
 _URL = re.compile(r"https?://\S+")
 # A decimal stays one number: "1.5 litres" is not "1" and "5".
-_WORD = re.compile(r"\d+(?:[.,]\d+)*|[a-z0-9]+(?:'[a-z]+)?")
+# A currency and a percentage stay with their number: "$250" is not "€250".
+_WORD = re.compile(r"[$€£¥]?\d+(?:[.,]\d+)*%?|[a-z0-9]+(?:'[a-z]+)?")
 
 
 # Google's AI answers mark the quoted passage and name their sources inline:
@@ -676,14 +683,42 @@ _NEGATIONS = frozenset(
     {"not", "never", "no", "nor", "none", "cannot", "without", "avoid", "don't", "doesn't"}
 )
 _NEGATED = "~not"
+# Words that say the opposite of each other without a "not". Each word maps
+# to its pair and its side of it.
+_OPPOSITE_PAIRS = (
+    ("safe", "unsafe"),
+    ("safe", "dangerous"),
+    ("necessary", "unnecessary"),
+    ("effective", "ineffective"),
+    ("suitable", "unsuitable"),
+    ("advisable", "inadvisable"),
+    ("possible", "impossible"),
+    ("legal", "illegal"),
+    ("likely", "unlikely"),
+    ("common", "uncommon"),
+    ("healthy", "unhealthy"),
+    ("easy", "difficult"),
+    ("easy", "hard"),
+    ("allowed", "prohibited"),
+    ("permitted", "prohibited"),
+    ("recommended", "discouraged"),
+    ("required", "optional"),
+)
+_OPPOSITES: dict[str, str] = {}
+for _at, (_yes, _no) in enumerate(_OPPOSITE_PAIRS):
+    _OPPOSITES.setdefault(_yes, f"{_at}y")
+    _OPPOSITES.setdefault(_no, f"{_at}n")
 
 
 # Words between a number and what it counts: "2 times a year", "3 or 4 months".
 _COUNT_FILLER = frozenset({"a", "an", "per", "times", "time", "or", "to", "and", "x", "every", "each"})
 
 
+_DIGIT = re.compile(r"[$€£¥]?\d")
+
+
 def _number(word: str) -> str | None:
-    return _NUMBERS.get(word) or (word if word[0].isdigit() or word in _QUANTITIES else None)
+    return _NUMBERS.get(word) or (word if _DIGIT.match(word) or word in _QUANTITIES else None)
 
 
 def _quantity_marks(found: list[str]) -> set[str]:
@@ -713,6 +748,7 @@ def _content(text: str, skip: frozenset[str]) -> frozenset[str]:
     }
     if any(w in _NEGATIONS or w.endswith("n't") for w in found):
         words.add(_NEGATED)
+    words |= {f"~{_OPPOSITES[w]}" for w in found if w in _OPPOSITES}
     words = {w for w in words if w not in skip and w not in _WEAK}
     return frozenset(words | _quantity_marks(found))
 
@@ -725,19 +761,26 @@ def _bindings(words: frozenset[str]) -> dict[str, set[str]]:
     out: dict[str, set[str]] = {}
     for w in words:
         if w.startswith("@"):
+            # A quantity given twice ("5 litres for the deck and 5 litres
+            # for the fence") keeps the words after each.
             quantity, after = w[1:].split("=", 1)
-            out[quantity] = set(after.split(","))
+            out.setdefault(quantity, set()).update(after.split(","))
     return out
 
 
 def _marks(words: frozenset[str]) -> frozenset[str]:
-    return frozenset(w for w in words if w.startswith(("#", "@")) or w == _NEGATED)
+    return frozenset(w for w in words if w.startswith(("#", "@", "~")))
 
 
 def _conflict(a: frozenset[str], b: frozenset[str]) -> bool:
     """Different quantities ("every 2 or 3 months", "every 3 or 4 months"), or
     one sentence saying not to."""
     if (_NEGATED in a) != (_NEGATED in b):
+        return True
+    # "safe" and "unsafe": the same pair, opposite sides.
+    sides_a = {w[1:-1]: w[-1] for w in a if w.startswith("~") and w != _NEGATED}
+    sides_b = {w[1:-1]: w[-1] for w in b if w.startswith("~") and w != _NEGATED}
+    if any(sides_a[p] != sides_b[p] for p in sides_a.keys() & sides_b.keys()):
         return True
     qa, qb = _quantities(a), _quantities(b)
     if qa and qb and qa != qb:

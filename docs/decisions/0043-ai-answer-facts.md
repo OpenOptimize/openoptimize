@@ -56,7 +56,8 @@ time, so one answer per engine is not enough to tell the two apart.
   shared with writers. One DataForSEO
   refused for what was asked (a field it does not accept, a country AI Mode
   is not offered in) is remembered for a day and not asked again meanwhile;
-  so is one DataForSEO charged for, and one paid for but not saved; any
+  so is one DataForSEO charged for, one paid for but not saved, and one
+  whose reply was lost after it was sent (it may have been charged); any
   other is asked again on the next build. An unexpected reply is listed
   as a failure and the brief is built without it, and so is a reply with no
   list of items. A saved answer that cannot be read is listed as a failure
@@ -93,8 +94,10 @@ time, so one answer per engine is not enough to tell the two apart.
   and in digits ("twice", "2 times") is the same quantity; "2 or 3" and
   "3 or 4" are not. A quantity is compared with what it counts and the words
   after it: "2 weeks" is not "2 months", and "5 litres for the deck" is not
-  "5 litres for the fence". A sentence that says not to ("never", "don't", "avoid")
-  never matches one that says to. A sentence is kept as a fact when
+  "5 litres for the fence". A currency or percentage stays with its number
+  ("$250" is not "€250"). A sentence that says not to ("never", "don't", "avoid")
+  never matches one that says to, and neither do sentences that differ only
+  by a common opposite ("safe" and "unsafe", "required" and "optional"). A sentence is kept as a fact when
   sentences like it come from at least 2 of the answers. The fact's text is
   the sentence most like the others in its group. Answers are read in a fixed
   order, so the same answers always give the same facts.

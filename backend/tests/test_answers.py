@@ -960,3 +960,156 @@ def test_any_search_error_stops_the_answers_at_once(keys, monkeypatch):
     with pytest.raises(OSError):
         build_mod.build(KEYWORD, also=["rye starter"])
     assert seen["stopped"] is True
+
+
+def test_facts_are_the_same_under_any_hash_seed(tmp_path):
+    script = tmp_path / "facts.py"
+    script.write_text(
+        "from engine import answers\n"
+        "t = 'Mix 5 litres for the deck and 5 litres for the fence.'\n"
+        "s = [{'id': 'x-1', 'source': 'x', 'text': t},\n"
+        "     {'id': 'y-1', 'source': 'y', 'text': 'Mix 5 litres for the deck.'}]\n"
+        "print(answers.facts(s, 'outdoor jobs'))\n",
+        "utf-8",
+    )
+    import os
+    import subprocess
+    import sys
+
+    outputs = {
+        subprocess.run(
+            [sys.executable, str(script)],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=Path(__file__).resolve().parents[1],
+            env={
+                **os.environ,
+                "PYTHONHASHSEED": seed,
+                "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+            },
+        ).stdout
+        for seed in ("1", "6", "42")
+    }
+    assert len(outputs) == 1
+
+
+def test_a_search_is_kept_when_the_spend_tally_cannot_be_written(keys, monkeypatch):
+    sent = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        sent.append(url)
+        data = {"status_code": 20000, "cost": 0.006, "tasks": [_fixture("organic_with_ai_overview.json")]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    def broken(*_args, **_kwargs):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(cache, "record_spend", broken)
+    serp.search(KEYWORD, "AU", depth=20)
+    serp.search(KEYWORD, "AU", depth=20)
+    assert len(sent) == 1
+
+
+def test_an_answer_whose_reply_was_lost_is_not_bought_again_that_day(keys, monkeypatch):
+    calls = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        calls.append(url)
+        raise httpx.ReadTimeout("lost", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    answers.ask(KEYWORD, "AU")
+    first = len(calls)
+    answers.ask(KEYWORD, "AU")
+    assert len(calls) == first
+
+
+def test_an_answer_that_never_reached_dataforseo_is_asked_again(keys, monkeypatch):
+    calls = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        calls.append(url)
+        raise httpx.ConnectError("no route", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    answers.ask(KEYWORD, "AU")
+    first = len(calls)
+    answers.ask(KEYWORD, "AU")
+    assert len(calls) == 2 * first
+
+
+@pytest.mark.parametrize("where", ["envelope", "task"])
+def test_dataforseos_own_message_is_kept_out_of_a_failed_search(keys, monkeypatch, where):
+    def post(url, json=None, auth=None, timeout=None):
+        if where == "envelope":
+            data = {"status_code": 40200, "status_message": "Account paused: secret-token-123"}
+        else:
+            data = {
+                "status_code": 20000,
+                "tasks": [{"status_code": 40200, "status_message": "secret-token-123"}],
+            }
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    with pytest.raises(serp.SerpError) as e:
+        serp.search(KEYWORD, "AU", depth=20)
+    assert "secret-token-123" not in str(e.value) and "40200" in str(e.value)
+
+
+def test_no_answer_is_bought_once_the_build_fails_during_the_brief_check(keys, monkeypatch):
+    checking = threading.Event()
+    search_failed = threading.Event()
+
+    def still_wanted():
+        if threading.current_thread() is not threading.main_thread():
+            checking.set()
+            search_failed.wait(2)
+
+    def search(keyword, country, language, device, depth=10, before_paying=lambda: None, **_):
+        checking.wait(2)
+        time.sleep(0.05)
+        try:
+            raise serp.SerpError("refused")
+        finally:
+            threading.Timer(0.1, search_failed.set).start()
+
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    with pytest.raises(build_mod.BuildError):
+        build_mod.build(KEYWORD, still_wanted=still_wanted)
+    time.sleep(0.5)
+    assert fake.calls == []
+
+
+def test_amounts_in_different_currencies_are_different_quantities():
+    samples = [
+        _sample("x-1", "The annual fee is $250 for this service."),
+        _sample("y-1", "The annual fee is €250 for this service."),
+    ]
+    assert answers.facts(samples, "gutter cleaning") == []
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Bleach is safe on sealed timber decks.", "Bleach is unsafe on sealed timber decks."),
+        ("A permit is required for tree removal here.", "A permit is optional for tree removal here."),
+    ],
+)
+def test_opposite_words_are_never_one_fact(a, b):
+    assert answers.facts([_sample("x-1", a), _sample("y-1", b)], "outdoor jobs") == []
+
+
+def test_an_advert_beside_googles_answer_is_left_out():
+    item = {
+        "type": "ai_overview",
+        "items": [
+            {"type": "ai_overview_element", "text": "Clear the downpipes before the first heavy rain."},
+            {"type": "ai_overview_paid", "text": "Book Acme Gutters today for half price cleaning."},
+        ],
+    }
+    sample = answers.sample_from_task("ai_mode", {"cost": 0.004, "result": [{"items": [item]}]})
+    assert "Acme" not in sample["text"] and "downpipes" in sample["text"]
