@@ -137,6 +137,21 @@ describe('a keyword with no count', () => {
   })
 })
 
+describe('twin terms', () => {
+  it('moves every term the scorer counts as a keyword out of Terms, and counts with the first', () => {
+    const twin = term('gutter-guards-2', 'gutter guards', { variants: ['gutter guards'] })
+    const b = { ...brief, terms: [...brief.terms, twin] } as Brief
+    const keywords = targetKeywords(b)
+    expect(keywords[1]!.term?.id).toBe('gutter-guard')
+    expect([...keywordTermIds(keywords)]).toEqual(['how-to-clean-gutters', 'gutter-guard', 'gutter-guards-2'])
+    const r = { ...result, terms: [...result.terms, { id: 'gutter-guards-2', count: 0, status: 'missing', credit: 0, inRange: 0, gain: 3 }] } as Result
+    const html = renderToStaticMarkup(<BriefPanel brief={b} result={r} target={80} />)
+    expect(html).not.toContain('gutter guards</span><b')
+    expect(html).not.toContain('gutter guards<b>')
+    expect(html).toContain('1 of 1 covered')
+  })
+})
+
 describe('builtBefore', () => {
   it('compares builder versions part by part', () => {
     expect(builtBefore('0.5.2', [0, 7, 0])).toBe(true)

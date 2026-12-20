@@ -43,7 +43,7 @@ export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief
         ) : (
           <span className={`tag ${WRAP}`}><span className="min-w-0 [overflow-wrap:anywhere]">{k.keyword}</span></span>
         )}
-        <p className="mt-1 text-[12.5px] text-muted-foreground">
+        <p className="mt-1 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">
           {noCount(k, brief.keywordTokens ?? [], canEdit)}{pagesText(k)}
         </p>
       </li>

@@ -83,6 +83,20 @@ test('a keyword as long as the form allows wraps inside the panel on a phone, co
   await expectNoPageOverflow(page)
 })
 
+test('a long unbroken keyword left out wraps its explanation on a phone', async ({ page, api }) => {
+  const id = 'XJ9000PROGUTTERVACATTACHMENTKITREPLACEMENTWANDEXTENSIONSETWITHHOSEADAPTERANDNOZZLE'
+  api.shapeBrief = (b) => ({ ...b, keyword: id, keywordTokens: [id.toLowerCase()], off: [{ ...b.terms[0]!, id: 'kw', term: id, variants: [id], at: 0 }] })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.locator('.card.page').getByRole('button', { name: /^Score \d+ of 100\. Open the brief\.$/ }).click()
+  const brief = page.getByRole('complementary', { name: 'Brief' })
+  await brief.getByRole('button', { name: 'Target keywords' }).click()
+  const list = brief.locator('.brief-terms')
+  await expect(list).toContainText('No count: it was left out of the terms')
+  expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await expectNoPageOverflow(page)
+})
+
 test('a brief built before keywords were kept as terms says why there is no count', async ({ page, api }) => {
   api.shapeBrief = (b) => ({ ...b, builder: '0.5.2' })
   await page.setViewportSize({ width: 390, height: 844 })

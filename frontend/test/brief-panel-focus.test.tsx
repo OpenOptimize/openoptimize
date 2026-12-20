@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it } from 'vitest'
 import { score, type Block, type Brief, type Term } from '@openoptimize/scorer'
-import { BriefPanel } from '../src/components/BriefPanel'
+import { BriefPanel, type TermsControl } from '../src/components/BriefPanel'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -25,19 +25,25 @@ const blocks: Block[] = [{ type: 'p', text: 'Clean gutters with a ladder.' }]
 let root: ReturnType<typeof createRoot> | null = null
 afterEach(() => { act(() => root?.unmount()); document.body.innerHTML = '' })
 
-async function mount() {
+async function mount(edit?: TermsControl, onDrawerEscape?: () => void) {
   const host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  await act(async () => root!.render(<BriefPanel brief={brief} result={score(brief, blocks)} target={80} />))
-  return host
+  // Stands in for the phone drawer, which closes on an Escape nothing inside has handled.
+  const drawer = (b: Brief) => (
+    <aside onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) onDrawerEscape?.() }}>
+      <BriefPanel brief={b} result={score(b, blocks)} target={80} edit={edit} />
+    </aside>
+  )
+  await act(async () => root!.render(drawer(brief)))
+  return { host, show: (b: Brief) => root!.render(drawer(b)) }
 }
 // A keyboard press on a button focuses it, then clicks it.
 const press = async (el: Element | null | undefined) => { await act(async () => { (el as HTMLElement).focus(); (el as HTMLElement).click() }) }
 const back = (host: HTMLElement) => host.querySelector('button[aria-label="Back"]')
 
 it('moves focus to Back when a keyword opens, and back to that keyword when it closes', async () => {
-  const host = await mount()
+  const { host } = await mount()
   await press(host.querySelector('button[aria-label="Target keywords"]'))
   const chip = () => host.querySelector('[data-opens="keyword:gutter guards"]')
   await press(chip())
@@ -48,7 +54,7 @@ it('moves focus to Back when a keyword opens, and back to that keyword when it c
 })
 
 it('returns focus to the term after Escape', async () => {
-  const host = await mount()
+  const { host } = await mount()
   const chip = () => host.querySelector('[data-opens="term:ladder"]')
   await press(chip())
   expect(document.activeElement).toBe(back(host))
@@ -57,11 +63,37 @@ it('returns focus to the term after Escape', async () => {
 })
 
 it('leaves focus alone when the view closes while you type elsewhere', async () => {
-  const host = await mount()
+  const { host } = await mount()
   const outside = document.createElement('input')
   document.body.append(outside)
   await press(host.querySelector('[data-opens="term:ladder"]'))
   outside.focus()
   await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
   expect(document.activeElement).toBe(outside)
+})
+
+it('takes Escape on Back as one step back, not as closing the drawer', async () => {
+  let closed = 0
+  const { host } = await mount(undefined, () => { closed += 1 })
+  await press(host.querySelector('button[aria-label="Target keywords"]'))
+  await press(host.querySelector('[data-opens="keyword:gutter guards"]'))
+  await act(async () => { back(host)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  expect(back(host)).toBeNull()
+  expect(closed).toBe(0)
+  expect(host.querySelector('button[aria-label="Target keywords"]')?.getAttribute('aria-pressed')).toBe('true')
+  // With no view open, Escape is the drawer's again.
+  await act(async () => { (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  expect(closed).toBe(1)
+})
+
+it('puts focus on the switch when the keyword that opened the view is left out', async () => {
+  const left: Brief = { ...brief, terms: brief.terms.filter((t) => t.id !== 'gutter-guards'), off: [{ ...brief.terms[1]!, at: 1 }] }
+  let ctl: Awaited<ReturnType<typeof mount>> | null = null
+  ctl = await mount({ added: [], set: async () => { ctl!.show(left) } })
+  const host = ctl.host
+  await press(host.querySelector('button[aria-label="Target keywords"]'))
+  await press(host.querySelector('[data-opens="keyword:gutter guards"]'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave this term out'))
+  expect(host.querySelector('[data-opens="keyword:gutter guards"]')).toBeNull()
+  expect(document.activeElement).toBe(host.querySelector('button[aria-label="Target keywords"]'))
 })

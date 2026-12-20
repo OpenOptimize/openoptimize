@@ -52,7 +52,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     opener.current = null
     const active = document.activeElement
     if (key === null || (active && active !== document.body && !panel.current?.contains(active))) return
-    panel.current?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(key)}"]`)?.focus()
+    // The opener can be gone (a term just left out), so fall back to the list's switch.
+    const target = panel.current?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(key)}"]`) ?? panel.current?.querySelector<HTMLElement>('.brief-filter [aria-pressed="true"]')
+    target?.focus()
   }, [open])
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
@@ -115,7 +117,12 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const met = result.score >= target
 
   return (
-    <div ref={panel} className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div
+      ref={panel}
+      className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden"
+      // Escape inside an open view goes back one step; the drawer around the panel closes only on the next.
+      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(null) } }}
+    >
       {open ? (
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">

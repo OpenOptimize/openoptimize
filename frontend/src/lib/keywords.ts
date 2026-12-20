@@ -7,6 +7,8 @@ export type TargetKeyword = {
   main: boolean
   /** The brief term the builder made for it, which the scorer counts. Absent when it was left out, or on a brief built before keywords were kept as terms. */
   term: Term | null
+  /** Every term in the brief the scorer counts as this keyword: an older brief can hold two spellings as separate terms. */
+  terms: Term[]
   /** Left out by a person, so not scored. */
   off: boolean
   /** No term because the brief predates builder 0.7.0, which keeps every keyword as a term. A rebuild adds one. */
@@ -28,12 +30,14 @@ export function targetKeywords(brief: Brief): TargetKeyword[] {
   return [brief.keyword, ...also].map((keyword, i) => {
     // A term still in the brief wins: an older brief can hold two terms the scorer counts the same,
     // and with one left out the other still counts the keyword's uses.
-    const term = brief.terms.find((t) => addedIn(t, [keyword]).length > 0) ?? null
+    const terms = brief.terms.filter((t) => addedIn(t, [keyword]).length > 0)
+    const term = terms[0] ?? null
     const off = !term && (brief.off ?? []).some((t) => addedIn(t, [keyword]).length > 0)
     return {
       keyword,
       main: i === 0,
       term,
+      terms,
       off,
       old: !term && !off && old,
       // Pages carry the keyword that found them only when there is more than one, and a page is
@@ -55,7 +59,7 @@ export function builtBefore(version: string | undefined, than: number[]): boolea
 }
 
 /** The IDs of the terms that stand for a target keyword, so the terms list can leave them to their own tab. */
-export const keywordTermIds = (keywords: TargetKeyword[]) => new Set(keywords.flatMap((k) => (k.term ? [k.term.id] : [])))
+export const keywordTermIds = (keywords: TargetKeyword[]) => new Set(keywords.flatMap((k) => k.terms.map((t) => t.id)))
 
 const regions = new Intl.DisplayNames(['en-AU'], { type: 'region' })
 /** "AU" as "Australia". An unknown code is shown as it is. */
