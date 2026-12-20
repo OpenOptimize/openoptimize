@@ -35,7 +35,7 @@ Terms are the words and phrases the ranking pages share. They are grouped by
 how much they matter, and each shows how often your draft uses it against its
 target range, for example `2/4–9`.
 
-- **Terms** or **To do** switches between every term and what is not yet in
+- **Terms** or **To do** switches between every coverage term and what is not yet in
   range. **Keywords** shows the keywords the page targets instead (see below).
 - Hover a term for a one-line hint. Click it for **Why this term**: which
   pages use it, how often, what makes up its weight and how its range was set.
@@ -68,7 +68,9 @@ gutters".
 
 Each page is listed once, under the first keyword that found it. So an "also
 cover" keyword shows how many pages its search added, not every page it
-returned.
+returned. With "also cover" keywords, the main keyword says how many pages are
+listed under it: a page kept through a rebuild is listed there whichever search
+found it.
 
 ### Leave a term out
 

@@ -46,7 +46,7 @@ for (const width of [390, 768]) {
     await expect(list.getByRole('button', { name: /^how to clean gutters\. / })).toBeVisible()
     await expect(list).toContainText('Keyword in the first 100 words')
     await expect(list).toContainText('Also cover')
-    await expect(list).toContainText('2 pages read from its search.')
+    await expect(list).toContainText('2 pages listed under it.')
     await expect(list).toContainText('Its search added 1 page.')
     await expectNoPageOverflow(page)
     // Kept for the pull request's screenshots.
@@ -105,5 +105,5 @@ test('a brief built before keywords were kept as terms says why there is no coun
   const brief = page.getByRole('complementary', { name: 'Brief' })
   await brief.getByRole('button', { name: 'Target keywords' }).click()
   await expect(brief.locator('.brief-terms')).toContainText('No count: this brief was built before keywords were kept as terms.')
-  await expect(brief.locator('.brief-terms')).toContainText('The checks below still look for clean, gutters.')
+  await expect(brief.locator('.brief-terms')).toContainText('The keyword checks below still apply.')
 })

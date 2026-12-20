@@ -1,5 +1,5 @@
 import type { Brief, Term } from '@openoptimize/scorer'
-import { addedIn } from './format'
+import { addedIn, scorerKey } from './format'
 
 /** A keyword the page targets: the brief's own, or one it was asked to also cover. */
 export type TargetKeyword = {
@@ -13,6 +13,8 @@ export type TargetKeyword = {
   off: boolean
   /** No term because the brief predates builder 0.7.0, which keeps every keyword as a term. A rebuild adds one. */
   old: boolean
+  /** True when the brief has no "also cover" keywords, so every page read came from the main keyword's search. */
+  alone: boolean
   /** Pages listed under this keyword: for the main keyword every page its search gave, for an "also cover" keyword the ones its search added. */
   pages: number
 }
@@ -30,9 +32,12 @@ export function targetKeywords(brief: Brief): TargetKeyword[] {
   return [brief.keyword, ...also].map((keyword, i) => {
     // A term still in the brief wins: an older brief can hold two terms the scorer counts the same,
     // and with one left out the other still counts the keyword's uses.
-    const terms = brief.terms.filter((t) => addedIn(t, [keyword]).length > 0)
+    // A keyword with no words the scorer counts (such as "$") would match every other such term, so only its own text does.
+    const own = scorerKey(keyword) === ''
+    const counts = (t: Term) => (own ? t.term.toLowerCase() === keyword.toLowerCase() : addedIn(t, [keyword]).length > 0)
+    const terms = brief.terms.filter(counts)
     const term = terms[0] ?? null
-    const off = !term && (brief.off ?? []).some((t) => addedIn(t, [keyword]).length > 0)
+    const off = !term && (brief.off ?? []).some(counts)
     return {
       keyword,
       main: i === 0,
@@ -43,6 +48,7 @@ export function targetKeywords(brief: Brief): TargetKeyword[] {
       // Pages carry the keyword that found them only when there is more than one, and a page is
       // listed once, under the first keyword that found it (decision 0011).
       pages: also.length > 0 ? read.filter((c) => c.keyword === keyword).length : read.length,
+      alone: also.length === 0,
     }
   })
 }

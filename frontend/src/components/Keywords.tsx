@@ -8,12 +8,15 @@ const WRAP = 'h-auto! min-h-[26px] max-w-full whitespace-normal! py-1 text-left'
 
 const pagesText = (k: TargetKeyword) => {
   const n = `${k.pages} ${k.pages === 1 ? 'page' : 'pages'}`
-  return k.main ? `${n} read from its search.` : `Its search added ${n}.`
+  // A page kept through a rebuild is filed under the main keyword whichever search found it, so with
+  // other keywords the main one says only how many pages it lists.
+  if (k.main) return k.alone ? `${n} read from its search.` : `${n} listed under it.`
+  return `Its search added ${n}.`
 }
 
 /** Why a keyword shows no count, in plain words, and what gets one. Empty when it has a count. */
-function noCount(k: TargetKeyword, words: string[], canEdit: boolean): string {
-  const checks = k.main && words.length > 0 ? ` The checks below still look for ${words.join(', ')}.` : ''
+function noCount(k: TargetKeyword, canEdit: boolean): string {
+  const checks = k.main ? ' The keyword checks below still apply.' : ''
   if (k.off) return `No count: it was left out of the terms, so its uses are not scored.${canEdit ? ' Use it again from Left out under Terms.' : ''}${checks} `
   if (k.old) return `No count: this brief was built before keywords were kept as terms.${canEdit ? ' Rebuilding it, by changing its pages or adding a term, adds the count.' : ' A rebuild adds the count.'}${checks} `
   if (!k.term) return `No count: it is not a term in this brief.${checks} `
@@ -37,8 +40,8 @@ export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief
     const chips = k.terms.flatMap((t, i) => {
       const scored = byId.get(t.id)
       if (!scored) return []
-      // Twins are told apart by their own words; a lone term shows the keyword as it was typed.
-      const label = k.terms.length > 1 ? t.term : k.keyword
+      // Each chip says the words of the term it opens, so twins are told apart and a survivor keeps its own name.
+      const label = t.term
       return [(
         <button key={t.id} className={i > 0 ? `tag ${WRAP} ml-1.5` : `tag ${WRAP}`} data-opens={`keyword:${k.keyword}:${t.id}`} data-status={scored.status} aria-label={`${label}. ${termHint({ ...t, count: scored.count })} Why this term`} onClick={() => open(t.id)}>
           <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span><b className="flex-none">{scored.count}/{rangeText(t)}</b>
@@ -51,7 +54,7 @@ export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief
           <span className={`tag ${WRAP}`}><span className="min-w-0 [overflow-wrap:anywhere]">{k.keyword}</span></span>
         )}
         <p className="mt-1 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">
-          {noCount(k, brief.keywordTokens ?? [], canEdit)}{pagesText(k)}
+          {noCount(k, canEdit)}{pagesText(k)}
         </p>
       </li>
     )

@@ -35,11 +35,16 @@ several keywords they were hard to find and easy to mistake for coverage terms.
   someone left it out. The list says which, and what gets a count back: a
   rebuild (changing pages or adding a term), or using it again from Left out.
   The controls are named only to someone who can use them. For the main
-  keyword it adds which words the checks look for (`keywordTokens`). A term
+  keyword it adds that its checks still apply, without naming the words: the
+  checks can fall back from `keywordTokens` to the keyword's own words. A term
   still in the brief wins over a left-out one the scorer counts the same.
 - **Pages are counted as the brief lists them.** A page is listed once, under
   the first keyword that found it (decision 0011), so an "also cover" keyword
-  says how many pages its search added.
+  says how many pages its search added. With "also cover" keywords the main
+  keyword says only how many pages are listed under it, because a page kept
+  through a rebuild is filed under it whichever search found it. A keyword
+  with no words the scorer counts (such as "$") matches only a term with its
+  own text.
 - **Focus follows the panel.** Opening a keyword or term moves focus to Back;
   going back returns it to what opened the view, unless focus has moved out
   of the panel meanwhile.
