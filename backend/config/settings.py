@@ -160,6 +160,9 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
 ]
 
+# Off, the first owner can only be made with `manage.py create_owner` (decision 0058).
+SETUP_IN_BROWSER = _flag("OPENOPTIMIZE_SETUP_IN_BROWSER", True)
+
 # Off by default so a first run over plain http on localhost works. Turn on behind https.
 _secure_cookies = _flag("OPENOPTIMIZE_SECURE_COOKIES")
 SESSION_COOKIE_SECURE = _secure_cookies
