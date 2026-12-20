@@ -472,7 +472,8 @@ def set_done(request: HttpRequest, brief_id: UUID, payload: DoneIn):
         brief,
         payload.done,
         person=token.created_by,
-        # Asked again under the brief's lock: a token revoked, or its owner removed, while this waited.
+        # Asked again with the workspace held, before the brief is locked: a token revoked, or its
+        # owner removed or demoted, while this waited.
         allowed=lambda: (
             ApiToken.objects.filter(id=token.id, revoked__isnull=True).exists()
             and can_edit_draft(token.created_by_id, token.workspace, brief_id, held=True)

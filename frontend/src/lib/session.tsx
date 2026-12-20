@@ -45,6 +45,7 @@ export function SessionGate({ children, setup, signIn }: {
   const [failed, setFailed] = useState(false)
   // A write was refused because another tab moved the session to another workspace.
   const [moved, setMoved] = useState(false)
+  const [comeBack, setComeBack] = useState({ busy: false, error: '' })
   useEffect(() => {
     const show = () => setMoved(true)
     window.addEventListener(WORKSPACE_MOVED, show)
@@ -82,8 +83,26 @@ export function SessionGate({ children, setup, signIn }: {
     <Ctx.Provider value={{ user: session.user, workspace: here, meta, signOut, setUser, can, switchTo }}>
       {moved && (
         <div role="alert" className="fixed inset-x-0 top-3 z-50 mx-auto flex w-fit max-w-[calc(100%-24px)] items-center gap-3 rounded-[10px] bg-(--over-bg) px-4 py-2.5 text-(--over-fg)">
-          <span>Another tab is working in a different workspace, so changes here are not being saved.</span>
-          <button type="button" className="btn" onClick={() => void switchTo(here.id).then(() => setMoved(false), () => window.location.reload())}>
+          <span>
+            Another tab is working in a different workspace, so changes here are not being saved.
+            {comeBack.error && <> {comeBack.error}</>}
+          </span>
+          <button
+            type="button"
+            className="btn"
+            disabled={comeBack.busy}
+            onClick={() => {
+              setComeBack({ busy: true, error: '' })
+              // A failure leaves the page as it is, with what was typed, to try again.
+              switchTo(here.id).then(
+                () => {
+                  setComeBack({ busy: false, error: '' })
+                  setMoved(false)
+                },
+                (e: unknown) => setComeBack({ busy: false, error: e instanceof Error ? e.message : 'Try again.' }),
+              )
+            }}
+          >
             Work in {here.name} again
           </button>
         </div>

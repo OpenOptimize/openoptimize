@@ -54,6 +54,7 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
   const [state, setState] = useState<SaveState>('saved')
   const [saver] = useState(() => new Autosave<T>(initialRevision, save, setState))
   useEffect(() => {
+    saver.open()
     const warn = (e: BeforeUnloadEvent) => { if (saver.pending) e.preventDefault() }
     window.addEventListener('beforeunload', warn)
     return () => {

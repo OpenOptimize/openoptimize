@@ -180,6 +180,8 @@ export class MockApi {
   guests: Guest[] = []
   /** The briefs given to the signed-in guest. */
   myBriefs: MyBrief[] = []
+  /** The draft as last saved, with the revision it was saved over; served again on reload. */
+  savedDraft: { doc: unknown; revision: number } | null = null
   /** Exports asked for through the Settings screen. */
   exports: WorkspaceExport[] = []
   /** When set, the session is in this workspace, not the one the tab shows: writes get 412. */
@@ -243,7 +245,11 @@ export class MockApi {
       return json(page)
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
-    if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) return json({ ...fullBrief(this.ticked), done: this.done, draft: { ...fullBrief(this.ticked).draft, done: this.done } })
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
+      const draft = { ...fullBrief(this.ticked).draft, done: this.done }
+      const saved = this.savedDraft ? { doc: this.savedDraft.doc, revision: this.savedDraft.revision + 1 } : {}
+      return json({ ...fullBrief(this.ticked), done: this.done, draft: { ...draft, ...saved } })
+    }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
       this.done = done ? { at: new Date().toISOString(), by: 'Sam Owner', edited_since: false } : null
@@ -265,7 +271,8 @@ export class MockApi {
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
-      return json({ revision: 4, score: 20, words: 9, scorer: 'test', updated: WHEN })
+      this.savedDraft = request.postDataJSON() as { doc: unknown; revision: number }
+      return json({ revision: this.savedDraft.revision + 1, score: 20, words: 9, scorer: 'test', updated: WHEN })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/links`) return json(this.links)
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/guests`) return json(this.guests)

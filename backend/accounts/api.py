@@ -59,6 +59,7 @@ from .models import (
 people = Router(auth=django_auth)
 links = Router()
 
+DELETED = "This workspace was deleted."
 GONE = "This link has expired or has already been used. Ask an owner or admin for a new one."
 ONLY_OWNER = "Only an owner can do that"
 ONLY_MANAGER = "Only an owner or admin can do that"
@@ -266,12 +267,15 @@ def _lock_members(workspace: Workspace, siblings: bool = True) -> list[Membershi
     update and touches no other, and holding the others after it would deadlock two
     deletes of sibling workspaces, each holding its own and waiting for the other's."""
     if siblings:
-        for workspace_id in (
+        found = list(
             Workspace.objects.filter(organisation_id=workspace.organisation_id)
             .order_by("id")
             .values_list("id", flat=True)
-        ):
-            hold_workspace(workspace_id)
+        )
+        held_ids = {workspace_id for workspace_id in found if hold_workspace(workspace_id)}
+        # Deleted while this waited: there is nothing left here to change.
+        if workspace.id not in held_ids:
+            raise HttpError(404, DELETED)
     # Only the memberships: their logins are read, not locked. A caller that needs a login
     # locks it afterwards, in id order (decision 0040, rule 1).
     return list(
@@ -356,9 +360,18 @@ def _live_invite(token: str, lock: bool = False) -> Invite:
         revoked__isnull=True,
         expires__gt=timezone.now(),
     ).first()
-    if invite is None:
+    if invite is None or not _inviter_still_may(invite):
         raise HttpError(404, GONE)
     return invite
+
+
+def _inviter_still_may(invite: Invite) -> bool:
+    """Whether the person who made the invite may still make it: an invite ends with its
+    maker's right to make it, as a reset link does (decision 0051)."""
+    if invite.created_by_id is None:
+        return False
+    role = access.role_in(invite.created_by_id, invite.workspace)
+    return access.allows(role, Action.OWN if invite.role == OWNER else Action.MANAGE)
 
 
 def only_here(user_id, organisation_id) -> bool:
@@ -514,6 +527,13 @@ def suspend(membership: Membership, user: User, now: datetime) -> bool:
     it is when no other live membership is left; their sessions then end."""
     membership.suspended = now
     membership.save(update_fields=["suspended"])
+    # Links they made to bring others in end with them (accepting checks again anyway).
+    Invite.objects.filter(
+        created_by=user,
+        workspace__organisation_id=membership.organisation_id,
+        accepted__isnull=True,
+        revoked__isnull=True,
+    ).update(revoked=now)
     ResetLink.objects.filter(
         user=user, used__isnull=True, workspace__organisation_id=membership.organisation_id
     ).update(used=now)
@@ -613,21 +633,18 @@ def create_invite(request: HttpRequest, payload: InviteIn):
         raise HttpError(400, CHOOSE_ROLE)
     if payload.role == OWNER and not place.allows(Action.OWN):
         raise HttpError(403, ONLY_OWNER)
-    existing = (
-        Membership.objects.filter(organisation_id=workspace.organisation_id, user__email=email)
-        .select_related("user")
-        .first()
-    )
-    if existing is not None and existing.suspended is not None:
-        raise HttpError(409, "That person was removed. Restore them from the list of people instead.")
-    if existing is not None and access.has_access(existing.user_id, workspace):
-        raise HttpError(409, "That person is already in this workspace")
+    _not_in_already(workspace, email)
     token, token_hash = new_link_token()
     now = timezone.now()
     with transaction.atomic():
+        # Takes turns with an accept for the same email (see `accept_invite`), so an invite
+        # accepted while this waited is seen below, not replaced by a link no one can use.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"login {email}"])
         # The workspace, then the requester's membership, before its invites (decision
         # 0040, rule 1). A demotion that came first is seen; one after waits.
         workspace = held(request, Action.OWN if payload.role == OWNER else Action.MANAGE)
+        _not_in_already(workspace, email)
         # One live link per email: asking again replaces the old one. Two people inviting
         # the same email at once take turns here, so the second replaces the first.
         with connection.cursor() as cursor:
@@ -651,6 +668,18 @@ def create_invite(request: HttpRequest, payload: InviteIn):
             expires=now + timedelta(days=settings.INVITE_DAYS),
         )
     return Status(201, {"token": token, "expires": invite.expires, "invite": _invite_out(invite)})
+
+
+def _not_in_already(workspace: Workspace, email: str) -> None:
+    existing = (
+        Membership.objects.filter(organisation_id=workspace.organisation_id, user__email=email)
+        .select_related("user")
+        .first()
+    )
+    if existing is not None and existing.suspended is not None:
+        raise HttpError(409, "That person was removed. Restore them from the list of people instead.")
+    if existing is not None and access.has_access(existing.user_id, workspace):
+        raise HttpError(409, "That person is already in this workspace")
 
 
 @people.delete("/invites/{invite_id}", response={204: None})
@@ -688,6 +717,19 @@ def email_invite(request: HttpRequest, invite_id: UUID, payload: EmailLinkIn):
 def _set_role(workspace: Workspace, target: Membership, role: str) -> None:
     """Give the membership this role in this workspace. Owner and admin are organisation
     roles; member, viewer and guest are this workspace's."""
+    # What a role in one workspace was never chosen to be in another: an owner or admin
+    # reaches every workspace without rows, and someone made member, viewer or guest here
+    # from owner or admin is that here only. Rows left from before would come back.
+    everywhere = {"workspace__organisation_id": workspace.organisation_id, "membership": target}
+    if role in (OWNER, ADMIN):
+        WorkspaceAccess.objects.filter(**everywhere).delete()
+        BriefAssignment.objects.filter(**everywhere).delete()
+    elif target.role != MEMBER:
+        WorkspaceAccess.objects.filter(**everywhere).exclude(workspace=workspace).delete()
+        BriefAssignment.objects.filter(**everywhere).delete()
+    elif role != GUEST:
+        # No longer a guest here: the briefs they were given aren't theirs to come back to.
+        BriefAssignment.objects.filter(workspace=workspace, membership=target).delete()
     if role in (OWNER, ADMIN):
         target.role = role
         target.save(update_fields=["role"])
@@ -1131,7 +1173,9 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
     with transaction.atomic():
         # A login that doesn't exist yet can't be locked, so two invites for the same new
         # email accepted at once take turns by the email instead: the second then finds
-        # the login the first made. Nothing else takes this lock, so it can come first.
+        # the login the first made. Making an invite for the email takes it too, so a new
+        # link is never made for someone joining at that moment. Each takes it first, before
+        # any row, so it can't wait on a row lock held by the other.
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"login {invite.email}"])
         # Then the order of decision 0040, rule 1: the workspace, the login's

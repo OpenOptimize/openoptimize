@@ -18,6 +18,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from django.utils import timezone
+from ninja.errors import HttpError
 
 from accounts import access
 from accounts import api as people_api
@@ -1082,12 +1083,17 @@ def test_an_invite_accepted_by_a_session_from_before_a_password_reset_is_refused
 
 def test_an_admin_can_replace_an_owners_invite_once_it_has_expired(place):
     owner = place["owner"]
-    send(owner, "post", "/api/invites", {"email": "new@example.com", "role": "owner"})
-    Invite.objects.filter(email="new@example.com").update(expires=timezone.now() - timedelta(minutes=1))
+    made = send(owner, "post", "/api/invites", {"email": "new@example.com", "role": "owner"})
+    assert made.status_code == 201, made.content
+    old = Invite.objects.get(email="new@example.com")
+    assert old.role == "owner"
+    Invite.objects.filter(id=old.id).update(expires=timezone.now() - timedelta(minutes=1))
     ada = _login("ada@example.com")
     made = send(ada, "post", "/api/invites", {"email": "new@example.com", "role": "member"})
     assert made.status_code == 201, made.content
     assert Invite.objects.get(email="new@example.com", revoked__isnull=True).role == "member"
+    old.refresh_from_db()
+    assert old.revoked is not None
 
 
 def test_an_admin_cannot_replace_an_owners_invite(place):
@@ -1233,9 +1239,10 @@ def test_two_owners_deleting_sibling_workspaces_at_once_both_finish(place, monke
         return original(workspace, **kwargs)
 
     monkeypatch.setattr(workspaces_api, "_lock_members", after_both_hold)
+    _person("otto@example.com", place["a"].organisation, "owner")
     sessions = {}
-    for key, name in (("a", "My workspace"), ("b", "Workspace B")):
-        client = _login(OWNER["email"])
+    for key, name, email in (("a", "My workspace", OWNER["email"]), ("b", "Workspace B", "otto@example.com")):
+        client = _login(email)
         send(client, "post", "/api/session/workspace", {"workspace": str(place[key].id)})
         sessions[key] = (client, {"workspace": str(place[key].id), "name": name})
     results = {}
@@ -1277,12 +1284,15 @@ def test_two_invites_for_one_new_email_accepted_at_once_make_one_login(place, mo
 
     monkeypatch.setattr(people_api, "_login_of", then_wait)
     statuses = []
+    details = {}
 
     def accept(token):
         try:
             browser = Client(enforce_csrf_checks=True)
             body = {"name": "New", "password": "a new passphrase!"}
-            statuses.append(send(browser, "post", f"/api/access/invite/{token}", body).status_code)
+            response = send(browser, "post", f"/api/access/invite/{token}", body)
+            statuses.append(response.status_code)
+            details[token] = response.json().get("detail")
         finally:
             connection.close()
 
@@ -1294,6 +1304,14 @@ def test_two_invites_for_one_new_email_accepted_at_once_make_one_login(place, mo
     # The second finds the login the first made, and is asked to sign in as it.
     assert sorted(statuses) == [200, 409]
     assert User.objects.filter(email="new@example.com").count() == 1
+    [left] = [t for t, detail in details.items() if detail]
+    assert details[left] == "This email already has a login. Sign in as new@example.com to accept."
+    # Signed in as that login, the link left over still works.
+    monkeypatch.undo()
+    signed_in = Client(enforce_csrf_checks=True)
+    login = {"email": "new@example.com", "password": "a new passphrase!"}
+    assert send(signed_in, "post", "/api/login", login).status_code == 200
+    assert send(signed_in, "post", f"/api/access/invite/{left}", {}).status_code == 200
 
 
 def test_deleting_the_only_workspace_of_someone_removed_makes_the_removal_final(place):
@@ -1312,14 +1330,22 @@ def test_deleting_the_only_workspace_of_someone_removed_makes_the_removal_final(
 
 
 @pytest.mark.no_lock_order_check
-@pytest.mark.parametrize("quoted", [True, False])
-def test_the_lock_guard_reads_raw_sql_as_well_as_djangos(place, quoted):
-    """A membership locked before its workspace, written by hand, is caught either way."""
+@pytest.mark.parametrize(
+    "table",
+    [
+        '"accounts_membership"',
+        "accounts_membership",
+        "ACCOUNTS_MEMBERSHIP",
+        "public.accounts_membership",
+        '"public"."accounts_membership"',
+    ],
+)
+def test_the_lock_guard_reads_raw_sql_as_well_as_djangos(place, table):
+    """A membership locked before its workspace, written by hand, is caught however it is written."""
     from django.db import connection, transaction
 
     from .sqlguard import LockOrder, watching
 
-    table = '"accounts_membership"' if quoted else "accounts_membership"
     checker = LockOrder()
     with watching(checker), transaction.atomic():
         with connection.cursor() as cursor:
@@ -1363,3 +1389,135 @@ def test_marking_done_refuses_someone_demoted_while_it_waited(place, monkeypatch
     monkeypatch.setattr(briefs_api, "can_edit_draft", then_viewer)
     assert send(mel, "put", f"/api/briefs/{brief.id}/done", {"done": True}).status_code == 403
     assert Draft.objects.get(brief=brief).done_at is None
+
+
+def test_changing_roles_in_a_workspace_deleted_meanwhile_is_404_not_a_crash(place):
+    """`_lock_members` holds the workspace it was given: one deleted while the request
+    waited is gone, and nothing is written for it."""
+    from django.db import transaction
+
+    stale = Workspace.objects.get(id=place["b"].id)
+    named = {"workspace": str(place["b"].id), "name": "Workspace B"}
+    send(place["owner"], "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
+    assert send(place["owner"], "post", "/api/workspace/delete", named).status_code == 204
+    with pytest.raises(HttpError) as gone, transaction.atomic():
+        people_api._lock_members(stale)
+    assert gone.value.status_code == 404
+
+
+def test_an_invite_is_not_made_for_someone_who_joined_while_it_waited(place, monkeypatch):
+    owner = place["owner"]
+    first = send(owner, "post", "/api/invites", {"email": "vic2@example.com", "role": "viewer"}).json()[
+        "token"
+    ]
+    real = people_api._not_in_already
+    calls = []
+
+    def joined_meanwhile(workspace, email):
+        calls.append(email)
+        real(workspace, email)
+        if len(calls) == 1:
+            # Accepted between the first look and the write.
+            browser = Client(enforce_csrf_checks=True)
+            body = {"name": "Vic Two", "password": "a new passphrase!"}
+            assert send(browser, "post", f"/api/access/invite/{first}", body).status_code == 200
+
+    monkeypatch.setattr(people_api, "_not_in_already", joined_meanwhile)
+    again = send(owner, "post", "/api/invites", {"email": "vic2@example.com", "role": "member"})
+    assert again.status_code == 409, again.content
+    assert not Invite.objects.filter(
+        email="vic2@example.com", accepted__isnull=True, revoked__isnull=True
+    ).exists()
+
+
+def test_deleting_a_workspace_leaves_people_who_work_only_in_another_signed_in(place):
+    b_only = _person("bea@example.com", place["a"].organisation, b=(place["b"], "member"))
+    bea = _login("bea@example.com")
+    send(bea, "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
+    mel = _login("mel@example.com")
+    named = {"workspace": str(place["a"].id), "name": "My workspace"}
+    assert send(place["owner"], "post", "/api/workspace/delete", named).status_code == 204
+    assert bea.get("/api/session").json()["user"]["id"] == str(b_only.id)
+    # Mel worked only in the deleted workspace: her sessions end.
+    assert mel.get("/api/session").json()["user"] is None
+
+
+def test_an_invite_ends_when_its_maker_can_no_longer_make_it(place):
+    ada = _login("ada@example.com")
+    made = send(ada, "post", "/api/invites", {"email": "friend@example.com", "role": "admin"})
+    assert made.status_code == 201, made.content
+    token = made.json()["token"]
+    # Ada is made a member of this workspace: she can't invite any more.
+    admin = place["people"]["admin"]
+    assert send(place["owner"], "patch", f"/api/people/{admin.id}", {"role": "member"}).status_code == 200
+    assert Client().get(f"/api/access/invite/{token}").status_code == 404
+    body = {"name": "Friend", "password": "a new passphrase!"}
+    assert (
+        send(Client(enforce_csrf_checks=True), "post", f"/api/access/invite/{token}", body).status_code == 404
+    )
+    assert not User.objects.filter(email="friend@example.com").exists()
+
+
+def test_removing_someone_ends_the_invites_they_made(place):
+    ada = _login("ada@example.com")
+    send(ada, "post", "/api/invites", {"email": "friend@example.com", "role": "member"})
+    admin = place["people"]["admin"]
+    assert send(place["owner"], "delete", f"/api/people/{admin.id}").status_code == 204
+    assert Invite.objects.get(email="friend@example.com").revoked is not None
+
+
+def test_access_rows_from_before_a_promotion_do_not_come_back_after_a_demotion(place):
+    owner = place["owner"]
+    pia = _person("pia@example.com", place["a"].organisation, b=(place["b"], "member"))
+    # Made admin from B, where she is a member, then viewer from A.
+    send(owner, "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
+    assert send(owner, "patch", f"/api/people/{pia.id}", {"role": "admin"}).status_code == 200
+    send(owner, "post", "/api/session/workspace", {"workspace": str(place["a"].id)})
+    assert send(owner, "patch", f"/api/people/{pia.id}", {"role": "viewer"}).status_code == 200
+    assert access.role_in(pia.pk, place["a"]) == "viewer"
+    assert access.role_in(pia.pk, place["b"]) is None
+
+
+def test_a_guest_made_member_and_guest_again_gets_back_no_briefs(place):
+    owner, gus = place["owner"], place["people"]["guest"]
+    assert send(owner, "patch", f"/api/people/{gus.id}", {"role": "member"}).status_code == 200
+    assert send(owner, "patch", f"/api/people/{gus.id}", {"role": "guest"}).status_code == 200
+    assert not BriefAssignment.objects.filter(workspace=place["a"], membership__user=gus).exists()
+    assert _login("gus@example.com").get("/api/briefs").json()["items"] == []
+
+
+def test_only_those_who_can_change_a_brief_get_its_lasting_image_addresses(place):
+    briefs = place["briefs"]
+    Upload.objects.create(
+        workspace=place["a"], brief=briefs["mine"], name="a.png", kind="image/png", size=1, data=b"x", key="k"
+    )
+    member = _login("mel@example.com").get(f"/api/briefs/{briefs['mine'].id}").json()
+    viewer = _login("vic@example.com").get(f"/api/briefs/{briefs['mine'].id}").json()
+    guest = _login("gus@example.com").get(f"/api/briefs/{briefs['mine'].id}").json()
+    assert len(member["images"]) == 1
+    assert viewer["images"] == {} and guest["images"] == {}
+
+
+@pytest.mark.no_lock_order_check
+@pytest.mark.parametrize(
+    ("order", "in_order"),
+    [
+        ("ORDER BY id", True),
+        ("ORDER BY 1", True),
+        ("ORDER BY accounts_user.id", True),
+        ('ORDER BY "accounts_user"."id"', True),
+        ("ORDER BY id DESC", False),
+        ("ORDER BY email", False),
+        ("", False),
+    ],
+)
+def test_the_lock_guard_knows_accounts_locked_in_id_order_however_it_is_written(place, order, in_order):
+    from django.db import connection, transaction
+
+    from .sqlguard import LockOrder, watching
+
+    ids = [place["people"]["owner"].pk, place["people"]["member"].pk]
+    checker = LockOrder()
+    with watching(checker), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(f"SELECT id FROM accounts_user WHERE id IN (%s, %s) {order} FOR UPDATE", ids)
+    assert (not checker.problems) == in_order, checker.problems

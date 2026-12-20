@@ -15,7 +15,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F
+from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
@@ -284,10 +284,28 @@ def delete_workspace(workspace: Workspace) -> None:
         organisation._raw_delete(organisation.db)
     check_constraints()
 
-    # Every session these people have ends, including one a sign-in still in flight
+    # Someone who still works in another workspace of the organisation keeps their sessions:
+    # nothing of theirs went, and the app moves them on from this workspace by itself.
+    remaining = list(Workspace.objects.filter(organisation_id=organisation_id).values_list("id", flat=True))
+    staying = set(
+        Membership._base_manager.filter(
+            organisation_id=organisation_id, suspended__isnull=True, user_id__in=people
+        )
+        .filter(
+            Q(role__in=[Membership.Role.OWNER, Membership.Role.ADMIN])
+            | Q(
+                id__in=WorkspaceAccess._base_manager.filter(workspace_id__in=remaining).values(
+                    "membership_id"
+                )
+            )
+        )
+        .values_list("user_id", flat=True)
+    )
+    ended = people - staying
+    # Every session the others have ends, including one a sign-in still in flight
     # stores after this commits: it carries the old epoch, which no longer matches.
-    get_user_model().objects.filter(id__in=people).update(session_epoch=F("session_epoch") + 1)
-    sign_out(people)
+    get_user_model().objects.filter(id__in=ended).update(session_epoch=F("session_epoch") + 1)
+    sign_out(ended)
     kept = still_needed(people)
     _delete_accounts(people - kept)
     # Someone kept only because another workspace's rows name them, with no workspace

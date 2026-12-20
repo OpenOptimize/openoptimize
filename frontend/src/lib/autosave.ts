@@ -20,6 +20,9 @@ export class Autosave<T = JSONContent> {
   private changes = 0
   private running: Promise<unknown> | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
+  // Once the editor is gone, its last save is sent once and never retried: writing left behind
+  // must not be saved later, when the reason it failed has passed.
+  private disposed = false
   private onState: (state: SaveState) => void
 
   constructor(revision: number, save: Save<T>, onState: (state: SaveState) => void = () => {}) {
@@ -95,10 +98,16 @@ export class Autosave<T = JSONContent> {
     await this.flush()
   }
 
+  /** The screen is showing this saver (again: in development React mounts a screen twice). */
+  open = () => {
+    this.disposed = false
+  }
+
   /** Leaving the screen: send what is unsaved now rather than lose it. */
   dispose = () => {
     clearTimeout(this.timer)
     void this.flush()
+    this.disposed = true
   }
 
   private async send(doc: T): Promise<SaveResult> {
@@ -123,6 +132,7 @@ export class Autosave<T = JSONContent> {
 
   private later(ms: number) {
     clearTimeout(this.timer)
+    if (this.disposed) return
     this.timer = setTimeout(() => void this.flush(), ms)
   }
 

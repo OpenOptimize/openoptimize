@@ -122,7 +122,9 @@ are (decisions 0031 and 0042).
   refused with 412 instead of landing in a workspace nobody was looking at.
   Not 409, which the editor reads as "your draft is out of date": on 412 the
   app keeps what was typed and offers to work in that workspace again, then
-  sends it.
+  sends it. If that fails, the page stays as it is, with an error, to try
+  again; it is never reloaded for you. Writing in an editor that was closed is
+  sent once and never retried.
 - **One live invite per email in a workspace**, enforced by the database.
   Asking again replaces the old link, except that an admin can't replace an
   owner's invite that has not expired. An invite can't change the role of someone already in the
@@ -137,6 +139,18 @@ are (decisions 0031 and 0042).
   sign in as it.
 - **A reset link made by an admin ends** if the admin loses the right to make
   it (removed or demoted) or the person becomes an owner before it is used.
+- **An invite ends with its maker's right to make it.** Accepting checks that
+  the person who made it can still invite (and still make owners, for an owner
+  invite); removing someone revokes the invites they made.
+- **A role is where it was given.** Making someone owner or admin clears their
+  rows in each workspace, and making an owner or admin a member, viewer or
+  guest makes them that in this workspace only, so old rows never come back.
+  Someone who stops being a guest here loses the briefs they were given here.
+- **Lasting image addresses are for those who can change the brief.** A viewer
+  or guest copies images with the in-app address, which ends with their access.
+- **Deleting a workspace leaves the others alone.** People who still work in
+  another workspace of the organisation stay signed in; only those left with
+  nowhere to work, or whose account goes, are signed out.
 - **A switched-off login is never taken over.** An invite to the email of a
   login that is switched off, or of any login, is accepted only by signing in
   as it, and the session must still be that login's as it is now.

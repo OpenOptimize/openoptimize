@@ -39,6 +39,23 @@ describe('Autosave', () => {
     expect(saver.pending).toBe(true)
   })
 
+  it('sends once on leaving, and never again after a refusal, so writing left behind is not saved later', async () => {
+    // A tab whose session moved to another workspace: refused until it is moved back.
+    let moved = true
+    const save = vi.fn(async (_d: unknown, revision: number) => {
+      if (moved) throw new ApiError(412, 'This tab shows another workspace')
+      return { revision: revision + 1 }
+    })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('left behind'))
+    saver.dispose()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(save).toHaveBeenCalledTimes(1)
+    moved = false
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
   it('retries a failed save', async () => {
     let fail = true
     const save = vi.fn(async (_d: unknown, revision: number) => {

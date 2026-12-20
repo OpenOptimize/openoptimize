@@ -56,6 +56,12 @@ function csrfToken(): string {
  * the session has since moved to another workspace (another tab, or access ended). */
 let shownWorkspace: string | null = null
 export const WORKSPACE_MOVED = 'openoptimize:workspace-moved'
+
+/** A 412 means the session moved to another workspace in another tab: the session layer offers
+ * to come back, and whatever was refused (an unsaved draft, say) is kept and sent again. */
+function movedOn(status: number) {
+  if (status === 412) window.dispatchEvent(new Event(WORKSPACE_MOVED))
+}
 export function showingWorkspace(id: string | null) {
   shownWorkspace = id
 }
@@ -94,9 +100,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!response.ok) {
     const detail = (data as { detail?: unknown } | null)?.detail
     const message = typeof detail === 'string' ? detail : 'Something went wrong. Try again.'
-    // The session moved to another workspace in another tab: the session layer offers to
-    // come back, and whatever was refused (an unsaved draft, say) is kept and sent again.
-    if (response.status === 412) window.dispatchEvent(new Event(WORKSPACE_MOVED))
+    movedOn(response.status)
     const standing = (data as { budget?: BudgetStanding } | null)?.budget
     if (response.status === 409 && standing && typeof standing.estimate === 'number') throw new OverBudget(message, standing)
     throw new ApiError(response.status, message)
@@ -116,6 +120,7 @@ async function upload<T>(path: string, file: File): Promise<T> {
   }
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
+    movedOn(response.status)
     const detail = (data as { detail?: unknown } | null)?.detail
     throw new ApiError(response.status, typeof detail === 'string' ? detail : 'That image could not be uploaded. Try again.')
   }

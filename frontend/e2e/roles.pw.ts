@@ -122,6 +122,9 @@ test('a draft refused because another tab moved the session is kept and saved on
   await expect(page.getByText(/changed this draft|reload/i)).toHaveCount(0)
   await banner.getByRole('button', { name: 'Work in Test workspace again' }).click()
   await expect(banner).toHaveCount(0)
-  await expect.poll(() => api.writes.filter((w) => w === `PUT /briefs/${BRIEF_ID}/draft`).length, { timeout: 10000 }).toBeGreaterThan(1)
-  await expect(draft).toContainText('Kept words.')
+  // Saved over the revision the page had: what was typed while refused, not a fresh copy.
+  await expect.poll(() => JSON.stringify(api.savedDraft?.doc ?? null), { timeout: 10000 }).toContain('Kept words.')
+  expect(api.savedDraft?.revision).toBe(3)
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Kept words.')
 })

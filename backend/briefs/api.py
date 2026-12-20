@@ -431,7 +431,10 @@ def _row(brief: Brief) -> dict:
     }
 
 
-def _full(brief: Brief, host: str) -> dict:
+def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
+    """`keyed` gives each image its address for outside the app, which works without signing
+    in and doesn't end. Only for those who can change the brief: a viewer's or guest's copy
+    keeps the in-app address, so their access ending ends what their copy shows."""
     return {
         **_row(brief),
         "data": brief.data,
@@ -442,7 +445,7 @@ def _full(brief: Brief, host: str) -> dict:
         "pages": brief.pages,
         "terms_added": brief.terms_added,
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
-        "images": uploads.outside_addresses(brief),
+        "images": uploads.outside_addresses(brief) if keyed else {},
         "writer_brief": _writer_brief(brief, host),
     }
 
@@ -599,9 +602,9 @@ def _set_done(
 
     The workspace is held first, so the draft.done delivery is queued in this transaction
     (decision 0040, rule 1). The draft is written by an update, so its last-edited time is
-    left alone: marking it done is not an edit. `allowed` is asked again once the brief is held, so
-    someone removed meanwhile, or a token revoked, changes nothing. `then` reads the answer from the
-    locked brief, still inside the transaction.
+    left alone: marking it done is not an edit. `allowed` is asked again with the workspace held,
+    before the brief is locked, so someone removed or demoted meanwhile, or a token revoked,
+    changes nothing. `then` reads the answer from the locked brief, still inside the transaction.
     """
     with transaction.atomic():
         if not hold_workspace(brief.workspace_id):
@@ -908,7 +911,9 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
 
 @private.get("/briefs/{brief_id}", response=BriefOut)
 def get_brief(request: HttpRequest, brief_id: UUID):
-    return _full(_brief(request, brief_id), request.get_host())
+    brief = _brief(request, brief_id)
+    keyed = people_api.place_of(request).can(Action.CHANGE, brief_id)
+    return _full(brief, request.get_host(), keyed=keyed)
 
 
 @private.patch("/briefs/{brief_id}", response=BriefOut)
@@ -1241,7 +1246,9 @@ def upload_image(request: HttpRequest, brief_id: UUID):
     upload = uploads.store(
         request, brief, request.user, hold=lambda: _lock(brief, by=(request.user.pk, Action.WRITE))
     )
-    return Status(201, uploads.out(upload, uploads.outside_address(upload.id, upload.key)))
+    keyed = people_api.place_of(request).can(Action.CHANGE, brief_id)
+    outside = uploads.outside_address(upload.id, upload.key) if keyed else uploads.address(upload.id)
+    return Status(201, uploads.out(upload, outside))
 
 
 @private.get("/uploads/{upload_id}")
