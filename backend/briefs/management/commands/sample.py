@@ -4,7 +4,7 @@
     docker compose exec web python manage.py sample --workspace "My workspace"
 
 The brief is built by the real builder from invented pages kept in the
-repository, so it makes no network calls and spends nothing. On a published
+repository, so it calls no search or page service and spends nothing. On a published
 install, name an existing workspace: the command never makes an account there.
 """
 
@@ -22,7 +22,8 @@ from django.db import transaction
 from accounts import access
 from accounts.models import User, Workspace
 from accounts.setup import create_first_owner
-from briefs import sample
+from briefs import sample, seed
+from briefs.models import Brief
 
 
 class Command(BaseCommand):
@@ -80,15 +81,19 @@ class Command(BaseCommand):
                     "There is more than one workspace. Pass --workspace or --email to choose one."
                 )
             target = workspaces[0]
+        had_one = (
+            replace
+            and Brief.objects.in_workspace(target).filter(keyword=sample.KEYWORD, title=sample.TITLE).exists()
+        )
         try:
-            if replace and (gone := sample.remove(target)):
-                self.stdout.write(
-                    f"Deleted {gone} sample brief{'s' if gone != 1 else ''} from {target.name}."
-                )
-            brief, made = sample.install(target, user)
+            brief, made = sample.install(target, user, replace=replace)
         except Workspace.DoesNotExist as error:
             raise CommandError("The workspace was deleted while adding the sample.") from error
-        if made:
+        except seed.SeedError as error:
+            raise CommandError(f"Nothing was changed. {error}") from error
+        if made and had_one:
+            self.stdout.write(f"Replaced the sample brief in {target.name}: /briefs/{brief.id}")
+        elif made:
             self.stdout.write(f"Added the sample brief to {target.name}: /briefs/{brief.id}")
         else:
             self.stdout.write(
@@ -99,10 +104,12 @@ class Command(BaseCommand):
     def _named_workspace(self, given: str) -> Workspace:
         given = given.strip()
         try:
-            found = Workspace.objects.filter(id=UUID(given))
+            matches = list(Workspace.objects.filter(id=UUID(given))[:2])
         except ValueError:
-            found = Workspace.objects.filter(name__iexact=given)
-        matches = list(found[:2])
+            matches = []
+        if not matches:
+            # Also when the name merely looks like an id.
+            matches = list(Workspace.objects.filter(name__iexact=given)[:2])
         if not matches:
             raise CommandError(f"No workspace has the id or name {given}")
         if len(matches) > 1:

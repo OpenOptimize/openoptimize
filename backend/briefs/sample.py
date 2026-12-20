@@ -309,27 +309,13 @@ WRITER_BRIEF = {
 }
 
 
-def remove(workspace: Workspace) -> int:
-    """Delete the sample brief from a workspace, and only that one. Returns how many went."""
-    # The same locked delete `load_seed --clear` uses, so a save or rebuild running now either
-    # finishes first or finds the brief gone (decision 0040).
-    from . import seed
+def install(workspace: Workspace, user: User | None = None, *, replace: bool = False) -> tuple[Brief, bool]:
+    """Add the sample brief to a workspace. Returns it and whether it was made just now.
 
-    with transaction.atomic():
-        if not hold_workspace(workspace.id):
-            raise Workspace.DoesNotExist
-        ours = list(
-            Brief.objects.in_workspace(workspace)
-            .filter(keyword=KEYWORD, title=TITLE)
-            .values_list("id", flat=True)
-        )
-        return seed._clear(workspace, only=ours) if ours else 0
-
-
-def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool]:
-    """Add the sample brief to a workspace. Returns it and whether it was made just now."""
+    With `replace`, a sample already there is deleted and the new one added in one transaction,
+    so a build that fails leaves the old sample in place."""
     existing = Brief.objects.in_workspace(workspace).filter(keyword=KEYWORD, title=TITLE).first()
-    if existing is not None:
+    if existing is not None and not replace:
         return existing, False
     # The builder reads pages through the cache, so putting them there keeps it off the network.
     for address, title, opening, sections in _PAGES:
@@ -345,6 +331,13 @@ def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool
         # rows' commit-time locks after it holds the workspace.
         if not hold_workspace(workspace.id):
             raise Workspace.DoesNotExist
+        if existing is not None:
+            # The locked delete `load_seed --clear` uses, for the sample alone, so a save or
+            # rebuild running now either finishes first or finds the brief gone (decision 0040).
+            from . import seed
+
+            old = Brief.objects.in_workspace(workspace).filter(keyword=KEYWORD, title=TITLE)
+            seed._clear(workspace, only=list(old.values_list("id", flat=True)))
         brief = Brief.objects.create(
             workspace=workspace,
             keyword=KEYWORD,

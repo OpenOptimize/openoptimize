@@ -1,7 +1,6 @@
 from io import StringIO
 from stat import S_IMODE
 
-import httpx
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -14,16 +13,6 @@ from engine import cache
 from .helpers import OWNER
 
 pytestmark = pytest.mark.django_db(transaction=True)
-
-
-@pytest.fixture
-def no_network(monkeypatch):
-    def refuse(*args, **kwargs):
-        raise AssertionError("The sample must not use the network")
-
-    monkeypatch.setattr(httpx, "get", refuse)
-    monkeypatch.setattr(httpx, "post", refuse)
-    monkeypatch.setattr(httpx.Client, "send", refuse)
 
 
 def test_the_sample_is_refused_outside_development(owner, settings):
@@ -196,7 +185,7 @@ def test_replace_refreshes_the_sample_and_leaves_other_briefs_alone(owner, setti
     assert new.id != old.id and not Brief.objects.filter(id=old.id).exists()
     assert Draft.objects.get(brief=new).seo_title == sample.SEO_TITLE
     assert Brief.objects.filter(id=other.id).exists() and Brief.objects.count() == 2
-    assert "Deleted 1 sample brief" in stdout.getvalue()
+    assert "Replaced the sample brief" in stdout.getvalue()
 
 
 def test_replace_with_no_sample_there_just_adds_it(owner, settings, no_network):
@@ -225,3 +214,40 @@ def test_replace_cannot_be_combined_with_a_new_account(settings, tmp_path):
     with pytest.raises(CommandError, match="--replace"):
         call_command("sample", "--with-account", "--replace")
     assert not User.objects.exists()
+
+
+def test_a_workspace_named_like_an_id_can_still_be_found_by_name(owner, settings, no_network):
+    settings.DEBUG = False
+    workspace = Workspace.objects.get()
+    Workspace.objects.filter(id=workspace.id).update(name="0123456789abcdef0123456789abcdef")
+
+    call_command("sample", "--workspace", "0123456789abcdef0123456789abcdef", stdout=StringIO())
+
+    assert Brief.objects.get().workspace_id == workspace.id
+
+
+def test_a_failed_replace_leaves_the_old_sample_in_place(owner, settings, no_network, monkeypatch):
+    settings.DEBUG = False
+    workspace = Workspace.objects.get()
+    call_command("sample", "--workspace", workspace.name, stdout=StringIO())
+    old = Brief.objects.get()
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("the builder failed")
+
+    monkeypatch.setattr(sample.engine_build, "build", broken)
+    with pytest.raises(RuntimeError):
+        call_command("sample", "--workspace", workspace.name, "--replace", stdout=StringIO())
+
+    assert Brief.objects.get().id == old.id and Draft.objects.filter(brief=old).exists()
+
+
+def test_a_replace_that_cannot_delete_says_so_as_a_command_error(owner, settings, no_network, monkeypatch):
+    settings.DEBUG = False
+    workspace = Workspace.objects.get()
+    call_command("sample", "--workspace", workspace.name, stdout=StringIO())
+    monkeypatch.setattr("briefs.api.held_elsewhere", lambda *args: True)
+
+    with pytest.raises(CommandError, match="Nothing was changed"):
+        call_command("sample", "--workspace", workspace.name, "--replace", stdout=StringIO())
+    assert Brief.objects.count() == 1
