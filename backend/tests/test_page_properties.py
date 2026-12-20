@@ -702,3 +702,23 @@ def test_a_duplicate_copies_the_source_as_it_is_once_locked(ready, monkeypatch):
     made = send(client, "post", f"/api/briefs/{brief.id}/duplicate", {})
     assert made.status_code == 201, made.content
     assert Brief.objects.get(id=made.json()["id"]).target == 77
+
+
+def test_a_duplicate_asks_to_try_again_if_the_brief_was_refiled_meanwhile(ready, monkeypatch):
+    from briefs import api as briefs_api
+    from briefs.models import Folder
+
+    client, brief = ready["client"], ready["brief"]
+    folder = Folder.objects.create(workspace=ready["workspace"], name="Late")
+    real = briefs_api.groups.snapshot
+    calls = []
+
+    def snapshot_then_refile(source):
+        out = real(source)
+        if not calls:
+            Brief.objects.filter(id=source.id).update(folder=folder)
+        calls.append(1)
+        return out
+
+    monkeypatch.setattr(briefs_api.groups, "snapshot", snapshot_then_refile)
+    assert send(client, "post", f"/api/briefs/{brief.id}/duplicate", {}).status_code == 409
