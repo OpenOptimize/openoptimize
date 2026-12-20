@@ -171,7 +171,8 @@ test('reading a site\'s pages asks first when it could go over the monthly budge
   await expect(ask.getByText('This could go over the monthly budget')).toBeVisible()
   await ask.getByRole('button', { name: 'Go ahead' }).click()
   await expect(section.getByText(/Reading pages…/)).toBeVisible()
-  expect(api.siteReads).toEqual(['/sites/au/read-pages', '/sites/au/read-pages?over_budget=true'])
+  // The go-ahead names the most it was shown, so a site grown since is asked about again.
+  expect(api.siteReads).toEqual(['/sites/au/read-pages', '/sites/au/read-pages?over_budget=true&agreed=6.2'])
 })
 
 test('a site with no pages found yet cannot be read, and a viewer cannot read one', async ({ page, api }) => {

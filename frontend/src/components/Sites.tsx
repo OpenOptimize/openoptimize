@@ -7,7 +7,7 @@ import { BookOpen, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { api, ApiError } from '@/lib/api'
+import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
 import { usd } from '@/lib/format'
 import type { Market, Site, SiteScope, Sites as SitesList } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
@@ -452,8 +452,15 @@ export function Sites() {
   // Paid reads may follow, so this asks first when they could go over the monthly budget.
   const readPages = async (site: Site) => {
     setFindError('')
+    const path = `/sites/${site.id}/read-pages`
     try {
-      await api.post(`/sites/${site.id}/read-pages`, {})
+      try {
+        await api.postUnasked(path, {})
+      } catch (e) {
+        if (!(e instanceof OverBudget)) throw e
+        // The go-ahead is for the most it showed: a site grown since is asked about again.
+        await askOverBudget(e, () => api.postUnasked(`${overBudget(path)}&agreed=${e.standing.estimate}`, {}))
+      }
     } catch (err) {
       setFindError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
     }

@@ -162,12 +162,13 @@ def measure(reads: list[Read], picked: list[list[list[str]]], suffix: str) -> li
             for cand in row:
                 by_key.setdefault(keyed[cand[0]], []).extend(cand)
             grouped.append(by_key)
-        union = sorted({k for g in grouped for k in g})
-        variants = {k: sorted({f for g in grouped for f in g.get(k, [])}) for k in union}
+        # Each page's term is counted with that page's own ways of writing it only, so a
+        # page's counts never depend on which other pages share its batch.
+        terms = sorted({tuple(sorted(set(v))) for g in grouped for v in g.values()})
+        at = {t: i for i, t in enumerate(terms)}
         # The page's text already holds its headings, the H1 included.
         docs = [r.blocks for r in batch]
-        counts, words = scorer.count([{"variants": variants[k]} for k in union], docs)
-        at = {k: i for i, k in enumerate(union)}
+        counts, words = scorer.count([{"variants": list(t)} for t in terms], docs)
         for i in range(len(batch)):
             merged: dict[str, dict] = {}
             for source, text in anchors[i]:
@@ -177,11 +178,11 @@ def measure(reads: list[Read], picked: list[list[list[str]]], suffix: str) -> li
                         merged[key]["sources"].append(source)
                 elif key:
                     merged[key] = {"text": text, "sources": [source]}
-            found = [
-                {"text": g[0], "key": k, "uses": counts[i][at[k]]}
-                for k, g in grouped[i].items()
-                if k and counts[i][at[k]] > 0
-            ]
+            found = []
+            for k, g in grouped[i].items():
+                uses = counts[i][at[tuple(sorted(set(g)))]]
+                if k and uses > 0:
+                    found.append({"text": g[0], "key": k, "uses": uses})
             out.append({"words": words[i], "anchors": list(merged.values()), "candidates": found})
     return out
 

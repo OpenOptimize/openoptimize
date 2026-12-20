@@ -37,21 +37,29 @@ part way through.
   do (0050), and the run's own total is kept on the site.
 - **The budget is asked once, at the start**, with the most the run could cost:
   every listed page paid for at the budget's price for a paid page (half a US
-  cent), the same figure the site shows. The run never pays past that figure:
-  a page that would is left unread, so a site that grew meanwhile can't spend
-  more than was agreed. Finding pages and reading them never run at once for a
-  site. Spending is written after each page, so the budget sees it as it
-  happens and a stopped run loses none of it.
+  cent), the same figure the site shows. A go-ahead names the figure it was
+  given for, and a run that could now cost more is asked about again. The run
+  never pays past that figure: before each paid request the most it can cost
+  is counted against the run, and once the answer comes, what it did cost
+  takes its place. A request that may have been charged with no answer keeps
+  the most counted. A page that would go past the figure is left unread, so a
+  site that grew meanwhile can't spend more than was agreed. Finding pages and
+  reading them never run at once for a site. Spending is written as soon as it
+  is known, so the budget sees it as it happens and a stopped run loses none.
 - **Redirects and canonicals never make a second page.** Where a page leads is
   its canonical if it names one, otherwise where its redirects ended. If that is
   an address inside the site that no page has, it becomes the page's own and
   the old one an alias (`redirect` or `variant`). If another page already has
   it, this page's addresses become that page's aliases, this page is kept,
-  marked, and the site lists the other page and reads it in the same run. An
-  address outside the site only marks the page. A redirect is followed only to
-  an address the site's rules allow (its scopes, skipped paths and
-  `robots.txt`); otherwise the page is marked redirected and nothing more is
-  asked for. Only the first request carries `ETag` and `Last-Modified`.
+  marked, and the site lists the other page in its place and reads it in the
+  same run; the run's total grows by it. A canonical nobody has read yet is read
+  at its own address before anything is kept for it. A page whose address
+  another site's run moved while it was being read is read again at its new
+  address. An address outside the site only marks the page. A redirect is
+  followed only to an address the site's rules allow (its scopes, skipped paths
+  and `robots.txt`), and a paid read is kept only when it ended at one;
+  otherwise the page is marked redirected and nothing more is asked for. Only
+  the first request carries `ETag` and `Last-Modified`.
 - **Marked pages are kept, without a profile**: `noindex` (meta tag or
   `X-Robots-Tag`, for every bot or ours), not `200`, canonical elsewhere,
   redirected elsewhere, kept out by `robots.txt`, refused, or failed.
@@ -62,14 +70,19 @@ part way through.
   picked from each page on its own, as a brief's are; every key and count comes
   from the scorer CLI. The rules and the weight are in
   [docs/methodology](../methodology/README.md#site-index), and the profile
-  carries its own version.
+  carries its own version. A page's counts use its own ways of writing a term
+  only, so they never depend on the other pages counted with it. Pages the
+  owner now skips are left out, and lose their profile unless another site lists
+  them. A profile is written only while the page and the title ending are still
+  what it was built from.
 - **The user agent is `OpenOptimizeBot/<version> (+<guide>)`.** Its first word
   is the bot's name, so a `robots.txt` group for `OpenOptimizeBot` applies to it
   (the old `Mozilla/5.0 (compatible; OpenOptimize/0.1; ...)` matched only `*`
   groups). `OPENOPTIMIZE_INSTALL_NAME` adds a self-hosted install's name.
   Every page read uses it, brief builds included.
 - **Rate.** No faster than the site's rate, or the `Crawl-delay` in
-  `robots.txt` for our bot if that is slower.
+  `robots.txt` for our bot if that is slower. Every request keeps to it,
+  redirects and paid reads included.
 - **Locks**: workspace, job, site, the workspace's advisory lock for pages (only
   when addresses move), pages in id order, their addresses, the site's own
   `SitePage` rows, then page links.
