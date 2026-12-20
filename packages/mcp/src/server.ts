@@ -7,7 +7,7 @@ import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/proto
 import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { ApiError, type Brief, type OpenOptimizeApi } from './api.ts'
-import { digestBrief, formatBrief, formatBriefList, formatScore } from './format.ts'
+import { digestBrief, formatBrief, formatBriefList, formatProperties, formatScore } from './format.ts'
 import { markdownToBlocks } from './markdown.ts'
 
 export const SERVER_NAME = 'openoptimize'
@@ -79,6 +79,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
       instructions:
         'OpenOptimize builds a content brief from the pages ranking for a keyword, then scores a draft against it out of 100. ' +
         'Typical flow: create_brief, then wait_for_brief, then get_brief for the terms and word count, write the draft, and score_draft it. ' +
+        'save_draft stores a draft with its slug, excerpt and featured image, and get_draft reads it back. ' +
         'Improve the draft with the listed next steps and score it again. Building a brief costs search and fetch credits, so reuse an existing brief (list_briefs) when one fits.',
     },
   )
@@ -214,6 +215,88 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
       const result = await api.score(args.id, body)
       return ok(formatScore(result), { ...result })
     }),
+  )
+
+  server.registerTool(
+    'get_draft',
+    {
+      title: 'Get a draft',
+      description:
+        'Read a brief\'s saved draft: the text as Tiptap JSON, the SEO title, meta description, slug, excerpt and featured image (with which image "first" comes to), the revision and the score. The slug, excerpt and image are never part of the score.',
+      inputSchema: { id: z.string().min(1).describe('The brief ID') },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    guarded(async ({ id }: { id: string }) => {
+      const draft = await api.getDraft(id)
+      const lines = [
+        `Draft of brief ${id}, revision ${draft.revision}. Score ${draft.score ?? 'not scored'}, ${draft.words} words.`,
+        `SEO title: ${draft.seo_title || '(none)'}`,
+        `Meta description: ${draft.description || '(none)'}`,
+        formatProperties(draft.slug, draft.properties),
+      ]
+      return ok(lines.join('\n'), { ...draft })
+    }),
+  )
+
+  server.registerTool(
+    'save_draft',
+    {
+      title: 'Save a draft',
+      description:
+        'Save a brief\'s draft and its page fields, and score it. Anything you leave out is kept as it is: send only the slug to change only the slug. ' +
+        'Send the text as Tiptap JSON in doc; without doc the saved text is kept. The slug is lower case letters, digits and hyphens, at most 200 characters; an empty string clears it. ' +
+        'The featured image is first (the first image in the draft), none, or chosen with featured_image set to an upload id of this brief. ' +
+        'Pass the revision from get_draft to refuse the save if someone changed the draft since.',
+      inputSchema: {
+        id: z.string().min(1).describe('The brief ID'),
+        doc: z.record(z.string(), z.unknown()).optional().describe('The draft as a Tiptap (ProseMirror) JSON document. Left out, the saved text is kept'),
+        revision: z.number().int().min(0).optional().describe('The revision you read. Left out, the current one is used'),
+        seo_title: z.string().optional().describe('The SEO title, scored for the keyword and its length'),
+        description: z.string().optional().describe('The meta description, scored for the keyword and its length'),
+        slug: z.string().optional().describe('The page address, for example best-gutter-guards. Not scored'),
+        excerpt: z.string().optional().describe('A short summary for listing pages, up to 1,000 characters. Not scored'),
+        featured_mode: z.enum(['first', 'none', 'chosen']).optional().describe('Which image is the featured one'),
+        featured_image: z.string().optional().describe('An upload id of this brief. Only with featured_mode chosen'),
+        featured_alt: z.string().optional().describe('Alt text for the featured image, up to 300 characters. Not scored'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    guarded(
+      async (args: {
+        id: string
+        doc?: Record<string, unknown>
+        revision?: number
+        seo_title?: string
+        description?: string
+        slug?: string
+        excerpt?: string
+        featured_mode?: 'first' | 'none' | 'chosen'
+        featured_image?: string
+        featured_alt?: string
+      }) => {
+        // Without the text or a revision, the saved draft supplies them, so a properties-only save keeps the words.
+        const current = args.doc === undefined || args.revision === undefined ? await api.getDraft(args.id) : null
+        const featured = {
+          ...(args.featured_mode !== undefined ? { mode: args.featured_mode } : {}),
+          ...(args.featured_image !== undefined ? { image: args.featured_image } : {}),
+          ...(args.featured_alt !== undefined ? { alt: args.featured_alt } : {}),
+        }
+        const properties = {
+          ...(args.excerpt !== undefined ? { excerpt: args.excerpt } : {}),
+          ...(Object.keys(featured).length ? { featured } : {}),
+        }
+        const saved = await api.saveDraft(args.id, {
+          doc: args.doc ?? current!.doc,
+          revision: args.revision ?? current!.revision,
+          ...(args.seo_title !== undefined ? { seo_title: args.seo_title } : {}),
+          ...(args.description !== undefined ? { description: args.description } : {}),
+          ...(args.slug !== undefined ? { slug: args.slug } : {}),
+          ...(Object.keys(properties).length ? { properties } : {}),
+        })
+        const text = [`Saved revision ${saved.revision}. Score ${saved.score ?? 'not scored'}, ${saved.words} words.`, formatProperties(saved.slug, saved.properties)]
+        return ok(text.join('\n'), { ...saved })
+      },
+    ),
   )
 
   server.registerTool(

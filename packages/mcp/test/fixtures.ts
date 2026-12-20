@@ -1,4 +1,4 @@
-import type { Brief, BriefSummary, ScoreOut } from '../src/api.ts'
+import type { Brief, BriefSummary, Draft, DraftSaved, ScoreOut } from '../src/api.ts'
 
 export const TOKEN = 'oo_test_secret_value'
 export const BASE = 'http://localhost:8000'
@@ -75,3 +75,23 @@ export function stubFetch(answers: { status?: number; body: unknown }[]) {
   }
   return { calls, fetchImpl }
 }
+
+const properties = {
+  excerpt: 'How to groom a dog.',
+  featured: { mode: 'first', image: null, alt: '', resolved: { id: 'u1', url: '/api/uploads/u1', alt: 'A brush' } },
+} as const
+
+export const savedDraft: Draft = {
+  doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Brush your dog.' }] }] },
+  seo_title: 'Best groomers',
+  description: '',
+  slug: 'best-groomers',
+  properties,
+  revision: 4,
+  score: 42,
+  words: 900,
+  scorer: '1.4.0',
+  updated: '2026-12-01T00:00:00Z',
+}
+
+export const savedAnswer: DraftSaved = { revision: 5, slug: 'new-slug', properties, score: 44, words: 905, scorer: '1.4.0' }

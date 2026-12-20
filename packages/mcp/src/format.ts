@@ -2,7 +2,7 @@
 // The brief's raw `data` is left out on purpose; it is large and the agent
 // needs the targets, not the evidence behind them.
 
-import type { Brief, BriefList, BriefSummary, DoneOut, ScoreOut, Weights } from './api.ts'
+import type { Brief, BriefList, BriefSummary, DoneOut, PageProperties, ScoreOut, Weights } from './api.ts'
 
 const TIERS = ['essential', 'important', 'nice', 'longtail']
 
@@ -65,6 +65,9 @@ export type BriefDigest = {
   questions: string[]
   // What AI answers repeat for the keyword, and the writer's own ticks. A checklist: never part of the score.
   facts: { text: string; engines: string[]; answers: number; ticked: boolean }[]
+  // The draft's slug and page properties. Never part of the score.
+  slug: string
+  properties: PageProperties | null
 }
 
 export function digestBrief(b: Brief): BriefDigest {
@@ -88,6 +91,8 @@ export function digestBrief(b: Brief): BriefDigest {
     terms: (b.terms ?? []).map((t) => ({ id: t.id, term: t.term, tier: t.tier, weight: t.weight, min: t.min, max: t.max })),
     questions: b.questions ?? [],
     facts: (b.facts ?? []).map((f) => ({ text: f.text, engines: f.sources.map(engine), answers: f.answers, ticked: f.ticked })),
+    slug: b.slug ?? '',
+    properties: b.properties ?? null,
   }
 }
 
@@ -98,6 +103,7 @@ export function formatBrief(d: BriefDigest): string {
   else if (isCustom(d.weights)) out.push(`Custom weights (${split(d.weights)}).`)
   if (d.done) out.push(`Marked done by ${d.done.by} on ${d.done.at.slice(0, 10)}${d.done.edited_since ? '. The draft has been edited since' : ''}.`)
   if (d.also.length) out.push(`Also covers: ${d.also.join(', ')}`)
+  if (d.properties) out.push(formatProperties(d.slug, d.properties))
 
   if (d.status === 'choosing') {
     out.push('', 'Waiting for pages to be chosen. Call choose_pages with the URLs to build from.')
@@ -161,3 +167,11 @@ export function formatScore(s: ScoreOut): string {
 }
 
 const round = (n: number) => Math.round(n * 10) / 10
+
+/** A draft's page properties as short lines. Never part of the score. */
+export function formatProperties(slug: string, p: PageProperties): string {
+  const featured = p.featured
+  const image = featured.resolved ? `${featured.resolved.url}${featured.resolved.alt ? ` (alt: ${featured.resolved.alt})` : ''}` : 'no image'
+  const how = featured.mode === 'first' ? 'first image in the draft' : featured.mode === 'none' ? 'none' : 'chosen upload'
+  return [`Slug: ${slug || '(none yet)'}`, `Excerpt: ${p.excerpt || '(none)'}`, `Featured image: ${how}, ${image}`].join('\n')
+}

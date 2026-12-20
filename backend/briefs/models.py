@@ -7,7 +7,7 @@ import secrets
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models.functions import Lower
 
 from accounts.models import Workspace
@@ -17,6 +17,14 @@ from . import linktokens
 # Far longer than any search result shows: a guard against pasting a page in, not a target.
 SEO_TITLE_MAX = 300
 DESCRIPTION_MAX = 1000
+# Page properties kept with the draft (decision 0054).
+SLUG_MAX = 200
+EXCERPT_MAX = 1000
+ALT_MAX = 300
+FEATURED_FIRST = "first"
+FEATURED_NONE = "none"
+FEATURED_CHOSEN = "chosen"
+FEATURED_MODES = (FEATURED_FIRST, FEATURED_NONE, FEATURED_CHOSEN)
 
 
 def empty_doc() -> dict:
@@ -144,12 +152,39 @@ class BriefTag(WorkspaceOwned):
         indexes = [models.Index(fields=["workspace", "tag"])]
 
 
+def reset_featured(collector, field, sub_objs, using):
+    """When the upload a draft chose as its featured image is deleted, the draft goes back to
+    "first image in the draft", in the same cascade that clears the key (decision 0054).
+
+    One conditional UPDATE per draft, in the database: a draft that switched to another image
+    since the collector read it matches nothing and keeps its new choice. A draft filed under
+    another workspace than its upload is left alone, so the delete is refused by the key
+    instead of one tenant's delete rewriting another's draft."""
+    for draft in sub_objs:
+        Draft._base_manager.using(using).filter(
+            id=draft.pk,
+            featured_upload_id=draft.featured_upload_id,
+            featured_upload__workspace_id=models.F("workspace_id"),
+        ).update(featured_upload=None, featured_mode=FEATURED_FIRST)
+
+
 class Draft(WorkspaceOwned):
     brief = models.OneToOneField(Brief, on_delete=models.CASCADE, related_name="draft")
     doc = models.JSONField(default=empty_doc)
     # The page's SEO title and meta description, written beside the draft and scored with it.
     seo_title = models.CharField(max_length=SEO_TITLE_MAX, blank=True)
     description = models.CharField(max_length=DESCRIPTION_MAX, blank=True)
+    # The rest of what the page says wherever it goes: its address, a short summary and its
+    # featured image. Saved with the doc, in the same revision, and never read by the scorer
+    # (decision 0054). An empty slug means "none yet": the keyword's slug is only offered.
+    slug = models.CharField(max_length=SLUG_MAX, blank=True)
+    excerpt = models.CharField(max_length=EXCERPT_MAX, blank=True)
+    # "first" takes the first image in the draft, "none" has no image, "chosen" uses `featured_upload`.
+    featured_mode = models.CharField(max_length=8, default=FEATURED_FIRST)
+    featured_upload = models.ForeignKey(
+        "Upload", null=True, blank=True, on_delete=reset_featured, related_name="+"
+    )
+    featured_alt = models.CharField(max_length=ALT_MAX, blank=True)
     # Goes up by one on every save, so a stale tab cannot overwrite newer work.
     revision = models.PositiveIntegerField(default=0)
     # The server's own score of the stored draft, and the scorer version that made it.
@@ -169,6 +204,13 @@ class Draft(WorkspaceOwned):
     # did, a label (maybe empty) when a share link did.
     done_by_name = models.CharField(max_length=254, blank=True, default="")
     done_by_link_label = models.CharField(max_length=120, null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(featured_mode__in=FEATURED_MODES), name="briefs_draft_featured_mode"
+            )
+        ]
 
 
 class Upload(WorkspaceOwned):
@@ -191,6 +233,12 @@ class Upload(WorkspaceOwned):
 
     class Meta:
         indexes = [models.Index(fields=["workspace", "brief"])]
+
+    def delete(self, *args, **kwargs):
+        # One transaction from the collector's first read to the delete, so the reset of a
+        # draft's featured image can never commit without the delete it belongs to.
+        with transaction.atomic():
+            return super().delete(*args, **kwargs)
 
 
 class ShareLink(WorkspaceOwned):

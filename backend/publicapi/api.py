@@ -29,17 +29,22 @@ from pydantic import Field
 from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, held
-from briefs import groups, jobs
+from briefs import groups, jobs, uploads
 from briefs.api import (
     DEVICES,
     DONE,
     DONE_FILTER,
     LANGUAGES,
     STATES,
+    DraftIn,
+    DraftOut,
+    SavedOut,
     _also,
+    _draft,
     _lock_build_queue,
     _queue_selected_pages,
     _room_to_build,
+    _save_draft,
     _set_done,
     _workspace_brief,
     in_groups,
@@ -47,6 +52,7 @@ from briefs.api import (
 from briefs.done import DoneIn, DoneOut, can_edit_draft
 from briefs.groups import GroupOut
 from briefs.models import Brief, Draft, Folder, Tag
+from briefs.properties import PropertiesOut
 from engine import BUILDER_VERSION, scorer
 from engine.serp import LOCATIONS
 from usage import access as usage_access
@@ -55,7 +61,7 @@ from usage.api import CostOut, brief_cost
 
 from . import webhooks
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
-from .shapes import full, summary
+from .shapes import bearer_properties, full, summary
 
 MAX_PAGE_SIZE = 200
 BLOCK_TYPES = Literal["h1", "h2", "h3", "p", "li", "quote", "other", "image"]
@@ -195,6 +201,10 @@ class BriefOut(BriefSummary):
         description="Facts that at least two AI answers repeat for the keyword, with the writer's ticks."
     )
     data: dict | None = Field(description="The whole brief as it was built, as the scorer reads it.")
+    slug: str = Field(description="The draft's page address. Empty until someone sets one. Never scored.")
+    properties: PropertiesOut | None = Field(
+        description="The draft's excerpt and featured image, with the image `first` or `chosen` comes to."
+    )
     cost: CostOut | None = Field(
         description=(
             "What the brief's builds and imports have cost in paid calls, in US dollars, split into "
@@ -307,10 +317,10 @@ def _brief(request: HttpRequest, brief_id: UUID, action: Action = Action.READ) -
     return _workspace_brief(_token(request).workspace, brief_id)
 
 
-def _full(brief: Brief, token: ApiToken) -> dict:
+def _full(brief: Brief, token: ApiToken, host: str = "") -> dict:
     # Cost is shown to those who may see usage, as in the app; the token acts as its maker.
     sees = usage_access.can_see_usage(usage_access.role(token.created_by_id, brief.workspace))
-    return {**full(brief), "cost": brief_cost(brief.workspace, brief.id) if sees else None}
+    return {**full(brief, host), "cost": brief_cost(brief.workspace, brief.id) if sees else None}
 
 
 # --- v1 ---------------------------------------------------------------------
@@ -429,12 +439,12 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             workspace, jobs.kind_for(brief), jobs.build_payload(brief, token.created_by_id, token_id=token.id)
         )
         # Answered before the commit: once it lands, a worker or a delete can change the brief.
-        return Status(201, _full(_workspace_brief(workspace, brief.id), token))
+        return Status(201, _full(_workspace_brief(workspace, brief.id), token, request.get_host()))
 
 
 @v1.get("/briefs/{brief_id}", response=BriefOut, summary="Read a brief, its status and its terms")
 def get_brief(request: HttpRequest, brief_id: UUID):
-    return _full(_brief(request, brief_id), _token(request))
+    return _full(_brief(request, brief_id), _token(request), request.get_host())
 
 
 @v1.post(
@@ -458,7 +468,7 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
         _queue_selected_pages(
             brief, payload.urls, token.created_by_id, over_budget=over_budget, token_id=token.id
         )
-        return _full(brief, token)
+        return _full(brief, token, request.get_host())
 
 
 @v1.put("/briefs/{brief_id}/done", response=BriefSummary, summary="Mark a brief's draft done, or undo it")
@@ -480,6 +490,56 @@ def set_done(request: HttpRequest, brief_id: UUID, payload: DoneIn):
         ),
         then=summary,
     )
+
+
+@v1.get(
+    "/briefs/{brief_id}/draft",
+    response=DraftOut,
+    summary="Read a brief's draft with its SEO title, meta description, slug and properties",
+)
+def get_draft(request: HttpRequest, brief_id: UUID):
+    """The draft as the editor saves it. `properties` holds the excerpt and the featured image,
+    with `featured.resolved` saying which image "first" or "chosen" comes to. None of the page
+    fields is part of the score except the SEO title and meta description."""
+    brief = _brief(request, brief_id)
+    shown = _draft(brief, request.get_host())
+    return {**shown, "properties": bearer_properties(shown["properties"])}
+
+
+@v1.put(
+    "/briefs/{brief_id}/draft",
+    response=SavedOut,
+    summary="Save a brief's draft, its SEO title, meta description, slug and properties",
+)
+def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
+    """Saves the draft and scores it, as the editor does. Send the `revision` you read: a draft
+    changed since is refused with 409. Any of `seo_title`, `description`, `slug` or `properties`
+    (or a key inside it) left out is kept as it is; an empty string clears it. `featured.image`
+    is an upload id of this brief and goes only with the mode `chosen`."""
+    token = _token(request)
+    brief = _brief(request, brief_id, Action.WRITE)
+    saved = _save_draft(
+        brief,
+        payload,
+        host=request.get_host(),
+        by=(token.created_by_id, Action.WRITE),
+        # Asked again in the write, with the token's row held: a revoke waits for this save to
+        # land, and one that landed first is seen here. (The maker's role is held by `by`.)
+        allowed=lambda: (
+            ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
+        ),
+    )
+    return {**saved, "properties": bearer_properties(saved["properties"])}
+
+
+@v1.get("/uploads/{upload_id}", summary="An image of a brief's draft", response={200: None})
+def get_upload(request: HttpRequest, upload_id: UUID):
+    """The image a featured image's `resolved.url` points at, for a token that may read its brief."""
+    token = _token(request)
+    upload = uploads.for_member(token.workspace, upload_id)
+    if upload is not None:
+        _may(request, Action.READ, upload.brief_id)
+    return uploads.serve(upload)
 
 
 @v1.post("/briefs/{brief_id}/score", response=ScoreOut, summary="Score a draft against a brief")
