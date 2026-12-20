@@ -97,7 +97,7 @@ interface Spike1Case {
   kind: string
   fact: string
   truth: Label
-  pairs: { entailment: number; contradiction: number; sim: number }[]
+  pairs: { at: number[]; entailment: number; contradiction: number; sim: number }[]
 }
 
 const methods: [string, Case[], string][] = []
@@ -115,6 +115,10 @@ if (fs.existsSync(spike1File)) {
     if (c.fact !== f.text || c.keyword !== d.keyword || c.kind !== d.kind || c.truth !== d.labels[f.id].label) throw new Error(`SPIKE1 case ${i} is not ${d.id} / ${f.id}`)
     // Spike 1 always keeps its top passages; an empty list means a broken file, not a miss.
     if (!Array.isArray(c.pairs) || !c.pairs.length) throw new Error(`SPIKE1 case ${i} has no passages`)
+    // Spike 1's output names no page, so two pages of one keyword are told apart only by
+    // order; passage positions past the end of the draft show a misplaced record.
+    const n = splitSentences(d.text).length
+    if (c.pairs.some((p) => p.at.some((j) => j >= n))) throw new Error(`SPIKE1 case ${i} cites a sentence ${d.id} does not have`)
     return caseOf(d, f, decideWithFloor(c.pairs))
   }), 'model'])
 }

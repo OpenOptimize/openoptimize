@@ -149,6 +149,10 @@ export function checkOutputPath(file: string): string {
     base = path.dirname(base)
   }
   const abs = path.join(fs.realpathSync(base), ...rest)
+  // Any checkout above the path counts, not only this one: a worktree sits inside the main checkout.
+  for (let dir = path.dirname(abs); dir !== path.dirname(dir); dir = path.dirname(dir))
+    if (fs.existsSync(path.join(dir, '.git')) && !safeCacheDir(abs, dir))
+      throw new Error(`${abs} is inside the repository at ${dir} but not under its .cache/: page text must not be committed`)
   if (!safeCacheDir(abs, fs.realpathSync(path.join(here, '..', '..', '..', '..')))) throw new Error(`${abs} is inside the repository but not under .cache/: page text must not be committed`)
   return abs
 }

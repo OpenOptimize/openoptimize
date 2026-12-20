@@ -132,13 +132,15 @@ number in the tables.
    closest by meaning, passages of one or two sentences, instead of three
    passages. Finds more, but makes more wrong calls. Methods 1, 4, 5 and 6 all
    use this shortlist of passages.
-2. **Words, normalised.** Numbers in words become digits ("seven to nine
-   hours" is 420–540 minutes), units are converted, Australian and US spellings
-   are folded ("mould" and "mold", "tyre" and "tire", "-ise" and "-ize"), and
-   words are stemmed. A fact is covered when one to three adjacent sentences
+2. **Words, normalised.** Australian and US spellings are folded ("mould"
+   and "mold", "tyre" and "tire", "-ise" and "-ize") and words are stemmed.
+   Numbers are left out of the word count and not checked at all, so "two
+   hours" and "two minutes" look alike here; method 3 adds the amount check. A fact is covered when one to three adjacent sentences
    hold at least 35% of its words, each word weighted by how rare it is in the
    draft (40% in the frozen setting). No model. Pure TypeScript.
-3. **Words + amounts + opposites.** Method 2 at 35%, lowered to 20% when the
+3. **Words + amounts + opposites.** Numbers in words become digits ("seven to
+   nine hours" is 420–540 minutes) and units are converted. Then method 2 at
+   35%, lowered to 20% when the
    fact has an amount with a unit (a bare number such as a score of 661 keeps
    35%), plus: every amount in the fact, with or without a unit, must agree
    with one in the passage ("4 to 6 hours" does not cover "6 to 8
@@ -208,8 +210,9 @@ Error types for method 3, with short examples:
 
 The entailment models add the opposite failure: they miss plain restatements
 with a different frame (#230 found the same). The large model finds a little
-more than the base model (69% of covered facts against 65%), but is no more
-precise on the keywords it was not tuned on.
+more than the base model (69% of covered facts against 65%) and is a little
+more precise on the keywords it was not tuned on (55% against 50% on their
+pages), but both are far below the bar there.
 
 The LLM judge makes fewer of these mistakes, but not few enough. Of its 16
 wrong "covered" calls on check-half pages, on my reading 2 are right and the
@@ -290,5 +293,6 @@ The LLM judge's inputs (numbered page sentences) hold page text, so they are
 never committed: `src/m2/judge-prep.ts <folder outside the repo>` writes them,
 and refuses a folder inside the repository unless it is under `.cache/`.
 `m2-judge/index.json` ties each saved answer to its draft by id, sentence count
-and the hash of its input, and `npm run m2` refuses an answer that leaves out a
+and the hash of its input (stamped by file name after the judge ran, so it
+catches a file moved later, not one misnamed at the time), and `npm run m2` refuses an answer that leaves out a
 fact or cites a sentence the draft does not have.

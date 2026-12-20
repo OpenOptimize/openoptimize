@@ -28,8 +28,10 @@ export function judgeInput(sentences: string[], facts: { id: string; text: strin
 export const sha = (text: string) => crypto.createHash('sha256').update(text, 'utf8').digest('hex')
 
 /**
- * Writes into each saved answer the hash of the input file it answered, read from the
- * folder the judge was given. compare.ts refuses an answer whose hash is not its draft's.
+ * Writes into each saved answer the hash of the input file with the same name in the
+ * folder the judge was given. It trusts that name: an answer saved under the wrong name
+ * before stamping, for a draft with the same facts, would pass. After stamping, compare.ts
+ * refuses an answer whose hash is not its draft's.
  */
 function stamp(inputs: string) {
   const out = path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'm2-judge', 'out')
@@ -52,9 +54,10 @@ else if (import.meta.url === `file://${process.argv[1]}`) {
       const id = `d${String(i).padStart(2, '0')}`
       const s = splitSentences(d.text)
       const body = judgeInput(s, d.facts)
-      fs.writeFileSync(path.join(dir, `${id}.txt`), body)
+      // Checked per file too, so a link planted in the folder cannot redirect it.
+      fs.writeFileSync(checkOutputPath(path.join(dir, `${id}.txt`)), body)
       return { id, draft: d.id, keyword: d.keyword, kind: d.kind, n: s.length, facts: d.facts.map((f) => f.id), sha256: sha(body) }
     })
-  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index, null, 1))
+  fs.writeFileSync(checkOutputPath(path.join(dir, 'index.json')), JSON.stringify(index, null, 1))
   console.log(`${index.length} drafts written to ${dir}`)
 }

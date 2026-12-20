@@ -187,6 +187,8 @@ export function quantities(text: string): Quantity[] {
   const f = fold(text)
     .replace(/\bper cent\b/g, 'percent')
     .replace(/(\d)\s*-\s*(?=\d)/g, '$1 to ')
+    // "1 hour-1 day": a dash after a number and its unit joins a range too.
+    .replace(new RegExp(`(\\d\\s*${UNIT_WORD})\\s*-\\s*(?=\\d)`, 'g'), '$1 to ')
     .replace(/(\d)%/g, '$1 %')
     .replace(/\$\s*(\d)/g, '$ $1')
   // A dash before a number that does not follow a number or word is a minus sign: "-5 °C".

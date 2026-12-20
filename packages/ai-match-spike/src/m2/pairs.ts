@@ -106,6 +106,8 @@ export function loadPairs(model: string, drafts: Draft[], file = pairsFile(model
     const { d, f, sha } = order[i]
     if (s.model !== model) throw new Error(`${file} was scored by ${s.model ?? 'an unknown model'}, not ${model}`)
     if (s.draft !== d.id || s.textSha !== sha || s.fact !== f.text) throw new Error(`${file}: case ${i} is not ${d.id} / ${f.id} as it stands; run npm run m2:pairs -- ${model}`)
+    // Every case keeps its shortlist; an empty one means a damaged file, not a miss.
+    if (!s.candidates?.length) throw new Error(`${file}: case ${i} (${d.id} / ${f.id}) has no candidates`)
     const l = d.labels[f.id]
     return { ...s, set: d.set, keyword: d.keyword, kind: d.kind, half: d.half, truth: l.label, at: l.at, hasUnits: quantities(f.text).some((q) => q.dim !== 'count') }
   })
