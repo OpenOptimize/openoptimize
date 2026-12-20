@@ -181,7 +181,7 @@ export class MockApi {
   /** The briefs given to the signed-in guest. */
   myBriefs: MyBrief[] = []
   /** The draft as last saved, with the revision it was saved over; served again on reload. */
-  savedDraft: { doc: unknown; revision: number } | null = null
+  savedDraft: { doc: unknown; revision: number; slug?: string } | null = null
   /** Exports asked for through the Settings screen. */
   exports: WorkspaceExport[] = []
   /** When set, the session is in this workspace, not the one the tab shows: writes get 412. */
@@ -267,7 +267,7 @@ export class MockApi {
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
       const draft = { ...fullBrief(this.ticked, this.shapeBrief).draft, done: this.done }
-      const saved = this.savedDraft ? { doc: this.savedDraft.doc, revision: this.savedDraft.revision + 1 } : {}
+      const saved = this.savedDraft ? { doc: this.savedDraft.doc, revision: this.savedDraft.revision + 1, slug: this.savedDraft.slug ?? '' } : {}
       return json({ ...fullBrief(this.ticked, this.shapeBrief), done: this.done, draft: { ...draft, ...saved } })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
@@ -291,7 +291,7 @@ export class MockApi {
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
-      this.savedDraft = request.postDataJSON() as { doc: unknown; revision: number }
+      this.savedDraft = request.postDataJSON() as { doc: unknown; revision: number; slug?: string }
       return json({ revision: this.savedDraft.revision + 1, score: 20, words: 9, scorer: 'test', updated: WHEN })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/writer-brief`) {

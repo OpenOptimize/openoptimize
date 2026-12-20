@@ -377,6 +377,24 @@ def test_a_guest_sees_and_changes_only_the_briefs_given_to_them(place):
     assert gus.get("/api/people").status_code == 403
 
 
+def test_the_slug_is_written_by_a_guest_and_only_read_by_a_viewer(place):
+    briefs = place["briefs"]
+    gus, vic = _login("gus@example.com"), _login("vic@example.com")
+    path = f"/api/briefs/{briefs['mine'].id}/draft"
+    current = gus.get(f"/api/briefs/{briefs['mine'].id}").json()["draft"]
+    saved = send(
+        gus, "put", path, {"doc": current["doc"], "revision": current["revision"], "slug": "from-a-guest"}
+    )
+    assert saved.status_code == 200 and saved.json()["slug"] == "from-a-guest"
+    seen = vic.get(f"/api/briefs/{briefs['mine'].id}").json()["draft"]
+    assert seen["slug"] == "from-a-guest"
+    refused = send(
+        vic, "put", path, {"doc": seen["doc"], "revision": seen["revision"], "slug": "from-a-viewer"}
+    )
+    assert refused.status_code == 403
+    assert vic.get(f"/api/briefs/{briefs['mine'].id}").json()["draft"]["slug"] == "from-a-guest"
+
+
 def test_a_guest_lists_their_briefs_in_every_organisation_and_opens_each(place):
     gus = _login("gus@example.com")
     mine = gus.get("/api/my-briefs").json()

@@ -66,6 +66,7 @@ export function keptText(kept: KeptWriting): string {
   if (kept.draft) {
     if (kept.draft.seo_title) parts.push(kept.draft.seo_title)
     if (kept.draft.description) parts.push(kept.draft.description)
+    if (kept.draft.slug) parts.push(`/${kept.draft.slug}`)
     parts.push(text(kept.draft.doc))
   }
   if (kept.writer) parts.push(text(kept.writer))

@@ -74,3 +74,90 @@ describe('MetaFields folded away', () => {
     }
   })
 })
+
+describe('MetaFields slug', () => {
+  const draw = (props: { slug?: string; editable?: boolean; keyword?: string }) => {
+    localStorage.setItem('openoptimize.seo-fields', 'open')
+    const host = document.createElement('div')
+    document.body.append(host)
+    const calls: string[] = []
+    return {
+      host,
+      calls,
+      render: async () => {
+        vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+        const root = createRoot(host)
+        await act(async () => root.render(<MetaFields brief={brief([])} meta={meta} editable={props.editable ?? true} onChange={() => {}} slug={props.slug ?? ''} keyword={props.keyword ?? 'Best Gutter Guards'} onSlug={(s) => calls.push(s)} />))
+        return root
+      },
+    }
+  }
+
+  it('shows the keyword as the placeholder and fills it in with a button', async () => {
+    const { host, calls, render } = draw({})
+    const root = await render()
+    const input = host.querySelector('input[id$="-slug"]') as HTMLInputElement
+    expect(input.placeholder).toBe('best-gutter-guards')
+    expect(host.querySelector('label[for$="-slug"]')?.textContent).toBe('Slug')
+    const button = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Use the keyword')!
+    await act(async () => button.click())
+    expect(calls).toEqual(['best-gutter-guards'])
+    await act(async () => root.unmount())
+  })
+
+  it('has no button once the slug is the keyword’s, and none when it cannot be edited', async () => {
+    for (const props of [{ slug: 'best-gutter-guards' }, { editable: false }]) {
+      const { host, render } = draw(props)
+      const root = await render()
+      expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Use the keyword')).toBe(false)
+      if (props.editable === false) expect((host.querySelector('input[id$="-slug"]') as HTMLInputElement).disabled).toBe(true)
+      await act(async () => root.unmount())
+    }
+  })
+
+  it('takes what is typed as it is, and puts no range or score on it', async () => {
+    const { host, calls, render } = draw({})
+    const root = await render()
+    const input = host.querySelector('input[id$="-slug"]') as HTMLInputElement
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      set.call(input, 'Best Guards ')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(calls).toEqual(['Best Guards '])
+    const field = input.closest('div.grid')!
+    expect(field.querySelector('.tag')).toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it('adds /slug to the folded line, and nothing when there is none', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    localStorage.setItem('openoptimize.seo-fields', 'closed')
+    for (const [slug, shown] of [['best-gutter-guards', true], ['', false]] as const) {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const root = createRoot(host)
+      await act(async () => root.render(<MetaFields brief={brief([])} meta={meta} editable onChange={() => {}} slug={slug} keyword="x" onSlug={() => {}} />))
+      expect(host.textContent?.includes('/best-gutter-guards')).toBe(shown)
+      await act(async () => root.unmount())
+    }
+  })
+
+  it('names a slug that cannot be saved, and makes a typed one into a slug on blur', async () => {
+    const bad = draw({ slug: '!!!' })
+    let root = await bad.render()
+    expect(bad.host.textContent).toContain('at least one letter or number')
+    expect(bad.host.querySelector('input[id$="-slug"]')?.getAttribute('aria-invalid')).toBe('true')
+    await act(async () => root.unmount())
+    const typed = draw({ slug: 'Best Guards ' })
+    root = await typed.render()
+    const input = typed.host.querySelector('input[id$="-slug"]') as HTMLInputElement
+    await act(async () => {
+      input.focus()
+      input.blur()
+    })
+    expect(typed.calls).toEqual(['best-guards'])
+    expect(typed.host.textContent).not.toContain('at least one letter or number')
+    await act(async () => root.unmount())
+  })
+})
