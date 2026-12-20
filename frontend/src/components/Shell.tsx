@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { CircleHelp, FileText, Inbox, Link2, LogOut, Menu, PanelLeft, Plus, Receipt, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -181,6 +181,17 @@ function MenuDrawer({ groups, opener, onClose }: { groups: Group[]; opener: Reac
     return () => {
       window.removeEventListener('keydown', onKey)
       document.removeEventListener('focusin', onFocus)
+    }
+  }, [])
+  // Taken away with focus in it (the window grew past a phone's width): focus goes to the screen's
+  // content rather than nowhere. Before the drawer leaves the page, while focus can still be seen in it.
+  useLayoutEffect(() => {
+    const node = self.current
+    return () => {
+      if (!node?.contains(document.activeElement)) return
+      requestAnimationFrame(() => {
+        if (!document.activeElement || document.activeElement === document.body) document.getElementById('main')?.focus()
+      })
     }
   }, [])
   return (

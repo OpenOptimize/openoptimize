@@ -101,6 +101,16 @@ test('Escape closes the drawer wherever focus is, and focus is not trapped in it
   expect(await reachable(account)).toBe(true)
 })
 
+test('widening the window with focus in the drawer moves focus to the content', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.goto('/briefs')
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await page.keyboard.press('Tab')
+  await page.setViewportSize({ width: 800, height: 740 })
+  await expect(page.getByRole('complementary', { name: 'Menu' })).toHaveCount(0)
+  await expect(page.locator('main')).toBeFocused()
+})
+
 test('opening the menu from the keyboard puts the brief drawer away', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto(`/briefs/${BRIEF_ID}`)
