@@ -28,6 +28,7 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
+from sites.api import refs as site_refs
 from workspaces.delete import Mixed, check_constraints
 
 from .models import GROUP_NAME_MAX, Brief, BriefTag, Folder, Tag
@@ -136,7 +137,7 @@ def snapshot(brief: Brief) -> tuple[UUID | None, list[UUID]]:
 
 
 def attach(briefs: list[Brief], workspace_id) -> None:
-    """Read the folder and tags of a page of briefs in two queries, for `grouping`."""
+    """Read the folder, tags and site of a page of briefs in three queries, for `grouping`."""
     folder_ids = {b.folder_id for b in briefs if b.folder_id}
     folders = {
         row["id"]: row
@@ -151,12 +152,18 @@ def attach(briefs: list[Brief], workspace_id) -> None:
     )
     for link in links:
         tags[link["brief_id"]].append({"id": link["tag_id"], "name": link["tag__name"]})
+    sites = site_refs(workspace_id, (b.site_id for b in briefs))
     for brief in briefs:
-        brief.__dict__["_grouping"] = {"folder": folders.get(brief.folder_id), "tags": tags[brief.id]}
+        brief.__dict__["_grouping"] = {
+            "folder": folders.get(brief.folder_id),
+            "tags": tags[brief.id],
+            "site": sites.get(brief.site_id),
+        }
 
 
 def grouping(brief: Brief) -> dict:
-    """The brief's folder and tags, as `{"folder": {...} | None, "tags": [...]}`.
+    """The brief's folder, tags and site, as `{"folder": {...} | None, "tags": [...],
+    "site": {...} | None}`.
 
     Only the brief's own workspace's: a row that points elsewhere is never shown."""
     if "_grouping" not in brief.__dict__:

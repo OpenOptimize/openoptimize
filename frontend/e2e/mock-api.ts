@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
+import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -188,6 +188,8 @@ export class MockApi {
   movedTo: string | null = null
   /** How many attempts to move the session back to this tab's workspace fail before one goes through. */
   failSwitches = 0
+  /** The workspace's sites, as the server keeps them. */
+  sites: Site[] = []
 
   /**
    * Answers for every page in the browser context, popups included. Anything that would leave the
@@ -332,6 +334,21 @@ export class MockApi {
       return json({ usd: asked.usd, spent: 1.28, left: asked.usd === null ? null : asked.usd - 1.28 })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/cost`) return json(cost(0.002, 0.0174, 0.003, 15, 2))
+    if (method === 'GET' && path === '/sites') {
+      return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
+    }
+    if (method === 'POST' && path === '/sites') {
+      const sent = request.postDataJSON() as Omit<Site, 'id' | 'briefs' | 'created'>
+      const home = new URL(sent.home.includes('://') ? sent.home : `https://${sent.home}`)
+      const scopes: SiteScope[] = sent.scopes.length > 0 ? sent.scopes : [{ host: home.hostname, path: home.pathname, kind: 'include' }]
+      const site: Site = { ...sent, scopes, id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 || sent.is_default, briefs: 0, created: WHEN }
+      this.sites.push(site)
+      return json(site, 201)
+    }
+    if (method === 'DELETE' && path.startsWith('/sites/')) {
+      this.sites = this.sites.filter((s) => `/sites/${s.id}` !== path)
+      return route.fulfill({ status: 204 })
+    }
     if (method === 'GET' && path === '/settings') return json({ can_manage: true, score_split: split, default_score_split: split } satisfies WorkspaceSettings)
 
     this.unhandled.push(`${method} ${path}${url.search}`)

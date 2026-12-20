@@ -30,6 +30,7 @@ from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
 from publicapi.models import ApiToken, Webhook
+from sites.models import Site
 
 from .helpers import DOC, member_of, send
 
@@ -134,6 +135,17 @@ BODIES = {
     ("POST", "/api/v1/briefs/{brief_id}/score"): {"doc": DOC},
     ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
+    ("POST", "/api/sites"): {
+        "name": "A site",
+        "home": "https://example.com/",
+        "markets": [{"country": "AU"}],
+    },
+    ("PUT", "/api/sites/{site_id}"): {
+        "name": "Mine now",
+        "home": "https://example.com/",
+        "markets": [{"country": "AU"}],
+        "is_default": True,
+    },
 }
 
 
@@ -227,6 +239,9 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     )
     folder = Folder.objects.create(workspace=other, name="Theirs")
     tag = Tag.objects.create(workspace=other, name="Theirs")
+    site = Site.objects.create(
+        workspace=other, name="Theirs", home="https://theirs.example/", is_default=True
+    )
     address = fill(
         path,
         brief_id=theirs.id,
@@ -237,6 +252,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
         hook_id=hook.id,
         folder_id=folder.id,
         tag_id=tag.id,
+        site_id=site.id,
     )
     body = BODIES.get((method, path))
     if (method, path) in BEARER:
@@ -258,6 +274,7 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert Membership.objects.get(user=stranger).role == Membership.Role.MEMBER
     assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1
+    assert Site.objects.get(id=site.id).name == "Theirs"
     token.refresh_from_db()
     hook.refresh_from_db()
     assert token.revoked is None and hook.revoked is None and not hook.deliveries.exists()

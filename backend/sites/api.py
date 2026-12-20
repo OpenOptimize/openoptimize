@@ -1,0 +1,444 @@
+"""Sites in Settings: owners and admins change them, members and viewers look. See
+docs/decisions/0053.
+
+Locks follow docs/decisions/0038: workspace -> job -> folder -> tag -> site -> site scope
+-> site market -> site source -> brief. Every change to a workspace's sites takes one
+advisory lock for that workspace first, so two changes never race over which site is the
+default. A brief that points at a site holds the site FOR KEY SHARE before it locks the
+brief, so a site being deleted either finishes first (and the brief is refused) or waits.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterable
+from datetime import datetime
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from django.db import IntegrityError, connection, transaction
+from django.db.models.functions import Lower
+from django.http import HttpRequest
+from ninja import Router, Schema, Status
+from ninja.errors import HttpError
+from ninja.security import django_auth
+from pydantic import Field
+
+from accounts import access
+from accounts.access import Action
+from accounts.api import allowed, refusal
+from accounts.models import Workspace, hold_workspace
+from briefs.models import Brief
+from engine.serp import LOCATIONS
+from workspaces.delete import Mixed, check_constraints
+
+from . import addresses
+from .models import ADDRESS_MAX, SITE_NAME_MAX, Site, SiteMarket, SiteScope, SiteSource
+
+router = Router(auth=django_auth)
+
+LANGUAGES = {"en"}
+RATE_MIN, RATE_MAX = 0.1, 10.0
+GONE = "That site no longer exists. Reload and try again."
+
+
+class ScopeIn(Schema):
+    host: str = Field(min_length=1, max_length=300)
+    path: str = Field(default="/", max_length=600)
+    kind: str = "include"
+
+
+class ScopeOut(Schema):
+    host: str
+    path: str
+    kind: str
+
+
+class MarketIn(Schema):
+    country: str = Field(min_length=2, max_length=2)
+    language: str = Field(default="en", max_length=8)
+    is_primary: bool = False
+
+
+class MarketOut(Schema):
+    country: str
+    language: str
+    is_primary: bool
+
+
+class SiteIn(Schema):
+    name: str = Field(min_length=1, max_length=SITE_NAME_MAX)
+    home: str = Field(min_length=1, max_length=ADDRESS_MAX)
+    # With no scope that includes pages, the home page's host and path are one.
+    scopes: list[ScopeIn] = []
+    markets: list[MarketIn] = Field(min_length=1)
+    sitemaps: list[str] = []
+    # Page addresses pasted in, one per item.
+    pages: list[str] = []
+    respect_robots: bool = True
+    rate: float = 2.0
+    include: list[str] = []
+    exclude: list[str] | None = None
+    # Sent as true, the site becomes the default. A workspace's first site always is.
+    is_default: bool = False
+
+
+class SiteOut(Schema):
+    id: UUID
+    name: str
+    home: str
+    is_default: bool
+    scopes: list[ScopeOut]
+    markets: list[MarketOut]
+    sitemaps: list[str]
+    pages: list[str]
+    respect_robots: bool
+    rate: float
+    include: list[str]
+    exclude: list[str]
+    # How many of the workspace's briefs are written for it.
+    briefs: int
+    created: datetime
+
+
+class SitesOut(Schema):
+    can_manage: bool
+    sites: list[SiteOut]
+
+
+class SiteRef(Schema):
+    id: UUID
+    name: str
+
+
+# --- reading ------------------------------------------------------------------
+
+
+def _out(site: Site, children: dict, briefs: int) -> dict:
+    scopes, markets, sources = children
+    return {
+        "id": site.id,
+        "name": site.name,
+        "home": site.home,
+        "is_default": site.is_default,
+        "scopes": [{"host": s.host, "path": s.path, "kind": s.kind} for s in scopes],
+        "markets": [
+            {"country": m.country, "language": m.language, "is_primary": m.is_primary} for m in markets
+        ],
+        "sitemaps": [s.value for s in sources if s.kind == SiteSource.Kind.SITEMAP],
+        "pages": [s.value for s in sources if s.kind == SiteSource.Kind.LIST],
+        "respect_robots": site.respect_robots,
+        "rate": site.rate,
+        "include": list(site.include),
+        "exclude": list(site.exclude),
+        "briefs": briefs,
+        "created": site.created,
+    }
+
+
+def listing(workspace_id) -> list[dict]:
+    """The workspace's sites, the default first, then by name. Only this workspace's rows."""
+    sites = list(Site.objects.in_workspace(workspace_id).order_by("-is_default", Lower("name"), "id"))
+    ids = [s.id for s in sites]
+    children: dict[UUID, tuple[list, list, list]] = {s.id: ([], [], []) for s in sites}
+    for n, model in enumerate((SiteScope, SiteMarket, SiteSource)):
+        rows = model.objects.in_workspace(workspace_id).filter(site_id__in=ids).order_by("position", "id")
+        for row in rows:
+            children[row.site_id][n].append(row)
+    # Counted here, not with GROUP BY: this runs inside the writes too, where every read of
+    # briefs has to name the rows it reads (decision 0038's lock-order check).
+    counts = Counter(
+        Brief.objects.in_workspace(workspace_id).filter(site_id__in=ids).values_list("site_id", flat=True)
+    )
+    return [_out(s, children[s.id], counts.get(s.id, 0)) for s in sites]
+
+
+def _one(workspace_id, site_id: UUID) -> dict:
+    found = next((s for s in listing(workspace_id) if s["id"] == site_id), None)
+    if found is None:
+        raise HttpError(404, GONE)
+    return found
+
+
+def refs(workspace_id, site_ids: Iterable[UUID | None]) -> dict[UUID, dict]:
+    """Names for these sites, by id, for showing on briefs. Only this workspace's sites:
+    a row that points at another workspace's site (only a bad import makes one) names none."""
+    wanted = {i for i in site_ids if i is not None}
+    if not wanted:
+        return {}
+    rows = Site.objects.in_workspace(workspace_id).filter(id__in=wanted).values("id", "name")
+    return {row["id"]: {"id": row["id"], "name": row["name"]} for row in rows}
+
+
+# --- checking what was sent -----------------------------------------------------
+
+
+def _clean(payload: SiteIn) -> dict:
+    """Everything the site will hold, checked and put in one form, or a 400 that says
+    which field is wrong."""
+    name = " ".join(payload.name.split())
+    if not name:
+        raise HttpError(400, "Enter a name for the site")
+    try:
+        home = addresses.page_address(payload.home)
+    except addresses.Refused as e:
+        raise HttpError(400, f"Home page: {e}") from None
+
+    scopes = []
+    raw_scopes = list(payload.scopes)
+    if not any(scope.kind == SiteScope.Kind.INCLUDE for scope in raw_scopes):
+        # Nothing said what the site covers, only perhaps what it leaves out: it covers its
+        # home page and everything under it.
+        parts = urlsplit(home)
+        raw_scopes.insert(0, ScopeIn(host=parts.hostname or "", path=parts.path or "/"))
+    for scope in raw_scopes:
+        if scope.kind not in SiteScope.Kind.values:
+            raise HttpError(400, "A scope is either include or exclude")
+        try:
+            host = addresses.public_host(scope.host)
+            path = addresses.scope_path(scope.path)
+        except addresses.Refused as e:
+            raise HttpError(400, f"Scope {scope.host}{scope.path}: {e}") from None
+        if any((host, path) == (s["host"], s["path"]) for s in scopes):
+            raise HttpError(400, f"The scope {host}{path} is listed twice")
+        scopes.append({"host": host, "path": path, "kind": scope.kind})
+
+    markets = []
+    for market in payload.markets:
+        country = market.country.upper()
+        if country not in LOCATIONS:
+            raise HttpError(400, f"{market.country} is not an available country yet")
+        language = market.language.lower()
+        if language not in LANGUAGES:
+            raise HttpError(400, "Only English is available in this release")
+        if any((country, language) == (m["country"], m["language"]) for m in markets):
+            raise HttpError(400, f"The market {country} {language} is listed twice")
+        markets.append({"country": country, "language": language, "is_primary": market.is_primary})
+    primaries = sum(m["is_primary"] for m in markets)
+    if primaries > 1:
+        raise HttpError(400, "Choose one primary market")
+    if primaries == 0:
+        markets[0]["is_primary"] = True
+
+    sources = []
+    for kind, values, label in (
+        (SiteSource.Kind.SITEMAP, payload.sitemaps, "Sitemap"),
+        (SiteSource.Kind.LIST, payload.pages, "Page"),
+    ):
+        seen: set[str] = set()
+        for raw in values:
+            if not raw.strip():
+                continue
+            try:
+                value = addresses.page_address(raw)
+            except addresses.Refused as e:
+                raise HttpError(400, f"{label} {raw.strip()[:200]}: {e}") from None
+            if value not in seen:
+                seen.add(value)
+                sources.append({"kind": kind, "value": value})
+
+    if not RATE_MIN <= payload.rate <= RATE_MAX:
+        raise HttpError(400, f"Read between {RATE_MIN:g} and {RATE_MAX:g} pages a second")
+    try:
+        include = [addresses.path_pattern(p) for p in payload.include if p.strip()]
+        exclude = (
+            None
+            if payload.exclude is None
+            else [addresses.path_pattern(p) for p in payload.exclude if p.strip()]
+        )
+    except addresses.Refused as e:
+        raise HttpError(400, f"Path pattern: {e}") from None
+
+    return {
+        "name": name,
+        "home": home,
+        "scopes": scopes,
+        "markets": markets,
+        "sources": sources,
+        "respect_robots": payload.respect_robots,
+        "rate": payload.rate,
+        "include": list(dict.fromkeys(include)),
+        "exclude": None if exclude is None else list(dict.fromkeys(exclude)),
+        "is_default": payload.is_default,
+    }
+
+
+# --- changing -------------------------------------------------------------------
+
+
+def _manage(request: HttpRequest) -> Workspace:
+    return allowed(request, Action.MANAGE).workspace
+
+
+def _begin(request: HttpRequest, workspace: Workspace) -> None:
+    """Inside the write's transaction, before any other row: the workspace held (new rows
+    point at it, decision 0040), the person's role checked again with their membership
+    held, then the workspace's one lock for changing sites."""
+    if not hold_workspace(workspace.id):
+        raise HttpError(404, "Workspace not found")
+    if not access.held_can(request.user.pk, Action.MANAGE, workspace):
+        raise HttpError(403, refusal(Action.MANAGE))
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"sites {workspace.id}"])
+
+
+def _lock_sites(workspace: Workspace) -> list[Site]:
+    """Every site of the workspace, locked in id order: a change of default touches two."""
+    return list(Site.objects.in_workspace(workspace).select_for_update().order_by("id"))
+
+
+def _write_children(site: Site, cleaned: dict) -> None:
+    """Replace the site's scopes, markets and sources, in lock order."""
+    for model, rows in (
+        (SiteScope, cleaned["scopes"]),
+        (SiteMarket, cleaned["markets"]),
+        (SiteSource, cleaned["sources"]),
+    ):
+        old = model.objects.in_workspace(site.workspace_id).filter(site=site)
+        held = list(old.select_for_update().order_by("id").values_list("id", flat=True))
+        if held:
+            gone = model._base_manager.filter(workspace_id=site.workspace_id, id__in=held)
+            gone._raw_delete(gone.db)
+        model.objects.bulk_create(
+            [
+                model(workspace_id=site.workspace_id, site=site, position=n, **row)
+                for n, row in enumerate(rows)
+            ]
+        )
+
+
+def _taken(name: str) -> HttpError:
+    return HttpError(409, f"There is already a site called {name}")
+
+
+@router.get("/sites", response=SitesOut)
+def list_sites(request: HttpRequest):
+    place = allowed(request, Action.SEE_ALL)
+    return {"can_manage": place.allows(Action.MANAGE), "sites": listing(place.workspace.id)}
+
+
+@router.post("/sites", response={201: SiteOut})
+def create_site(request: HttpRequest, payload: SiteIn):
+    workspace = _manage(request)
+    cleaned = _clean(payload)
+    with transaction.atomic():
+        _begin(request, workspace)
+        sites = _lock_sites(workspace)
+        first = not sites
+        if cleaned["is_default"] and not first:
+            Site.objects.filter(id__in=[s.id for s in sites if s.is_default]).update(is_default=False)
+        extra = {} if cleaned["exclude"] is None else {"exclude": cleaned["exclude"]}
+        try:
+            with transaction.atomic():
+                site = Site.objects.create(
+                    workspace=workspace,
+                    name=cleaned["name"],
+                    home=cleaned["home"],
+                    is_default=first or cleaned["is_default"],
+                    respect_robots=cleaned["respect_robots"],
+                    rate=cleaned["rate"],
+                    include=cleaned["include"],
+                    **extra,
+                )
+        except IntegrityError as e:
+            raise _taken(cleaned["name"]) from e
+        _write_children(site, cleaned)
+        return Status(201, _one(workspace.id, site.id))
+
+
+@router.put("/sites/{site_id}", response=SiteOut)
+def update_site(request: HttpRequest, site_id: UUID, payload: SiteIn):
+    workspace = _manage(request)
+    cleaned = _clean(payload)
+    with transaction.atomic():
+        _begin(request, workspace)
+        sites = _lock_sites(workspace)
+        site = next((s for s in sites if s.id == site_id), None)
+        if site is None:
+            raise HttpError(404, GONE)
+        if site.is_default and not cleaned["is_default"]:
+            raise HttpError(400, "Make another site the default instead")
+        if cleaned["is_default"] and not site.is_default:
+            Site.objects.filter(id__in=[s.id for s in sites if s.is_default]).update(is_default=False)
+            site.is_default = True
+        site.name = cleaned["name"]
+        site.home = cleaned["home"]
+        site.respect_robots = cleaned["respect_robots"]
+        site.rate = cleaned["rate"]
+        site.include = cleaned["include"]
+        if cleaned["exclude"] is not None:
+            site.exclude = cleaned["exclude"]
+        try:
+            with transaction.atomic():
+                site.save()
+        except IntegrityError as e:
+            raise _taken(cleaned["name"]) from e
+        _write_children(site, cleaned)
+        return _one(workspace.id, site.id)
+
+
+@router.delete("/sites/{site_id}", response={204: None})
+def delete_site(request: HttpRequest, site_id: UUID):
+    """Delete the site and keep every brief: they stop being written for it. If it was the
+    default, the oldest site left becomes the default."""
+    workspace = _manage(request)
+    with transaction.atomic():
+        _begin(request, workspace)
+        sites = _lock_sites(workspace)
+        site = next((s for s in sites if s.id == site_id), None)
+        if site is None:
+            raise HttpError(404, GONE)
+        for model in (SiteScope, SiteMarket, SiteSource):
+            rows = model.objects.in_workspace(workspace).filter(site=site)
+            held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
+            gone = model._base_manager.filter(workspace=workspace, id__in=held)
+            gone._raw_delete(gone.db)
+        briefs = Brief.objects.in_workspace(workspace)
+        held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))
+        # `updated` stays: a brief losing its site is not an edit to it.
+        briefs.filter(id__in=held).update(site=None)
+        # Not through Django's cascade, which would follow the foreign key into any workspace.
+        gone = Site._base_manager.filter(workspace=workspace, id=site.id)
+        gone._raw_delete(gone.db)
+        if site.is_default:
+            left = sorted((s for s in sites if s.id != site.id), key=lambda s: (s.created, s.id))
+            if left:
+                Site.objects.filter(id=left[0].id).update(is_default=True)
+        # A row of another workspace still pointing at it (only a bad import makes one) would
+        # fail the foreign key at commit. Check now and refuse, so nothing is deleted.
+        try:
+            check_constraints()
+        except Mixed as e:
+            raise HttpError(409, "Another workspace still uses this site. Nothing was deleted.") from e
+    return Status(204, None)
+
+
+# --- for briefs -----------------------------------------------------------------
+
+
+def hold(workspace_id, site_id: UUID | None) -> None:
+    """Hold the site a brief is about to point at FOR KEY SHARE until the transaction ends,
+    or refuse (400) if it is not this workspace's or no longer exists. Call before the
+    brief is locked (decision 0038)."""
+    if site_id is None:
+        return
+    table = Site._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f'SELECT "{table}"."id" FROM "{table}" WHERE "{table}"."workspace_id" = %s '
+            f'AND "{table}"."id" = %s FOR KEY SHARE',
+            [workspace_id, site_id],
+        )
+        found = cursor.fetchone() is not None
+    if not found:
+        raise HttpError(400, "That site no longer exists. Reload and try again.")
+
+
+def still_there(workspace_id, site_id: UUID | None) -> UUID | None:
+    """The site, held as `hold` holds it, if it still exists; otherwise None. For a copy,
+    which keeps what it can rather than failing."""
+    try:
+        hold(workspace_id, site_id)
+    except HttpError:
+        return None
+    return site_id

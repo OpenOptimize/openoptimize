@@ -12,6 +12,19 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
+## Unreleased
+
+### Sites
+
+- Sites. Owners and admins tell OpenOptimize which websites a workspace writes
+  for, under **Settings**: the parts of the web each covers (a host and path,
+  such as `example.com/au/`, with parts left out), the countries it is written
+  for, and its sitemaps and pasted page addresses. Members and viewers see them
+  read-only. A site never limits who sees which brief. One site is the default.
+  A brief can be given a site through the app's API; deleting a site keeps its
+  briefs. Exports include `sites.json`. Nothing is read from the web yet. See
+  decision 0053.
+
 ## 1.3.0
 
 Builder 0.9.0, scorer 0.6.0. Every draft gets the same content score as

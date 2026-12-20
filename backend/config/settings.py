@@ -135,6 +135,7 @@ INSTALLED_APPS = [
     "publicapi",
     "workspaces",
     "usage",
+    "sites",
 ]
 
 MIDDLEWARE = [
