@@ -30,10 +30,11 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from briefs.models import Brief
+from engine import fetch
 from engine.serp import LOCATIONS
 from workspaces.delete import Mixed, check_constraints
 
-from . import addresses
+from . import addresses, finding
 from .models import ADDRESS_MAX, SITE_NAME_MAX, Site, SiteMarket, SiteScope, SiteSource
 
 router = Router(auth=django_auth)
@@ -102,6 +103,14 @@ class SiteOut(Schema):
     # How many of the workspace's briefs are written for it.
     briefs: int
     created: datetime
+    # Its pages, found from its sitemaps (decision 0053): how many, and what reading every
+    # one would cost at most if each needed the paid fallback.
+    page_count: int
+    read_cost_max: float
+    find_status: str
+    find_error: str
+    find_problems: list[str]
+    found_at: datetime | None
 
 
 class SitesOut(Schema):
@@ -119,6 +128,7 @@ class SiteRef(Schema):
 
 def _out(site: Site, children: dict, briefs: int) -> dict:
     scopes, markets, sources = children
+    pages = finding.page_count(site.workspace_id, scopes)
     return {
         "id": site.id,
         "name": site.name,
@@ -136,6 +146,12 @@ def _out(site: Site, children: dict, briefs: int) -> dict:
         "exclude": list(site.exclude),
         "briefs": briefs,
         "created": site.created,
+        "page_count": pages,
+        "read_cost_max": round(pages * fetch.FIRECRAWL_USD_PER_CREDIT, 4),
+        "find_status": site.find_status,
+        "find_error": site.find_error,
+        "find_problems": list(site.find_problems),
+        "found_at": site.found_at,
     }
 
 
@@ -432,6 +448,21 @@ def delete_site(request: HttpRequest, site_id: UUID):
         except Mixed as e:
             raise HttpError(409, "Another workspace still uses this site. Nothing was deleted.") from e
     return Status(204, None)
+
+
+@router.post("/sites/{site_id}/find-pages", response={202: SiteOut})
+def find_pages(request: HttpRequest, site_id: UUID):
+    """Queue a run that finds the site's pages from its sitemaps, or leave the one already
+    queued or running. Plain reads only: it never spends money."""
+    workspace = _manage(request)
+    try:
+        started = finding.start(workspace, request.user, site_id)
+    except finding.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    if not started:
+        raise HttpError(404, GONE)
+    with _snapshot():
+        return Status(202, _one(workspace.id, site_id))
 
 
 # --- for briefs -----------------------------------------------------------------

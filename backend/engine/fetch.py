@@ -229,6 +229,49 @@ async def _direct(url: str, *, for_import: bool = False) -> tuple[str, str]:
         raise httpx.HTTPError("Too many redirects")
 
 
+SITE_FILE_MAX_BYTES = 10_000_000
+
+
+async def _site_file(url: str, accept: str, limit: int) -> tuple[bytes, str, str]:
+    """One plain read of a file on someone's site, with the import's checks (decision 0034):
+    a public address on a standard port, looked up once and connected to as checked, and
+    every redirect checked again before it is followed. Never paid for."""
+    headers = {"User-Agent": USER_AGENT, "Accept": accept, "Accept-Encoding": "identity"}
+    async with httpx.AsyncClient(
+        follow_redirects=False,
+        trust_env=False,
+        timeout=httpx.Timeout(20, connect=10),
+        headers=headers,
+        limits=httpx.Limits(max_keepalive_connections=0),
+    ) as client:
+        for _hop in range(MAX_REDIRECTS + 1):
+            response = await _send_pinned(client, url, await _resolve(url, True))
+            try:
+                if response.is_redirect and response.headers.get("location"):
+                    try:
+                        destination = web_url(url).join(response.headers["location"])
+                    except (httpx.InvalidURL, ValueError) as e:
+                        raise Blocked("Invalid redirect address") from e
+                    url = str(destination.copy_with(username=None, password=None, fragment=None))
+                    continue
+                if response.status_code != 200:
+                    raise httpx.HTTPError(f"HTTP {response.status_code}")
+                body = await _body(response, limit, identity_only=True)
+                return bytes(body), url, response.headers.get("content-type", "")
+            finally:
+                await response.aclose()
+        raise httpx.HTTPError("Too many redirects")
+
+
+def read_site_file(
+    url: str, *, accept: str = "*/*", limit: int = SITE_FILE_MAX_BYTES
+) -> tuple[bytes, str, str]:
+    """The bytes of a file such as a sitemap or `robots.txt`, the address it was finally
+    read from and its content type. Raises `Blocked` for an address that is not public,
+    and `httpx.HTTPError` for one that could not be read."""
+    return asyncio.run(_site_file(url, accept, limit))
+
+
 def _scrape_reply(body: bytes | bytearray) -> dict:
     try:
         data = json.loads(body)

@@ -1,12 +1,13 @@
 // The websites the workspace writes for (decision 0053). Owners and admins change them;
 // members and viewers see them. A site is a name, the parts of the web it covers and the
 // countries it is written for: nothing is read from the web yet.
-import { cloneElement, useId, useState, type FormEvent, type ReactElement } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { cloneElement, useEffect, useId, useState, type FormEvent, type ReactElement } from 'react'
+import { FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { api, ApiError } from '@/lib/api'
+import { usd } from '@/lib/format'
 import type { Market, Site, SiteScope, Sites as SitesList } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
@@ -271,12 +272,23 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
   )
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete }: {
+const BUSY = new Set<Site['find_status']>(['queued', 'finding'])
+
+function found(site: Site): string {
+  if (BUSY.has(site.find_status)) return 'Finding pages…'
+  if (site.find_status === 'idle') return 'Pages not found yet'
+  const count = site.page_count === 1 ? '1 page' : `${site.page_count} pages`
+  const when = site.found_at ? new Date(site.found_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+  return `${count} found${when ? ` on ${when}` : ''}`
+}
+
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind }: {
   site: Site
   manage: boolean
   countryName: (code: string) => string
   onEdit: () => void
   onDelete: () => void
+  onFind: () => void
 }) {
   const covers = site.scopes.filter((s) => s.kind === 'include').map(scopeText)
   const out = site.scopes.filter((s) => s.kind === 'exclude').map(scopeText)
@@ -294,6 +306,15 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete }: {
         <p className="text-[12.5px] text-muted-foreground">
           {markets.join(', ')} · {site.briefs === 1 ? '1 brief' : `${site.briefs} briefs`}
         </p>
+        <p className="text-[12.5px] text-muted-foreground" aria-live="polite">
+          {found(site)}
+          {site.page_count > 0 && !BUSY.has(site.find_status) && (
+            <span> · reading them all costs at most {usd(site.read_cost_max)}, and nothing when the site allows plain reads</span>
+          )}
+        </p>
+        {site.find_status === 'failed' && site.find_error && (
+          <p className="text-[12.5px] text-(--over-fg)">{site.find_error}</p>
+        )}
         <details className="mt-1 text-[12.5px] text-muted-foreground">
           <summary className="cursor-pointer">Details</summary>
           <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -312,11 +333,23 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete }: {
             </dd>
             {site.include.length > 0 && (<><dt>Reads only</dt><dd className="font-mono">{site.include.join(', ')}</dd></>)}
             {site.exclude.length > 0 && (<><dt>Skips</dt><dd className="font-mono">{site.exclude.join(', ')}</dd></>)}
+            {site.find_problems.length > 0 && (
+              <><dt>Couldn't read</dt><dd className="min-w-0 break-all">{site.find_problems.join('; ')}</dd></>
+            )}
           </dl>
         </details>
       </div>
       {manage && (
         <div className="flex flex-none gap-1.5">
+          <button
+            type="button"
+            className="btn flex items-center gap-1.5"
+            onClick={onFind}
+            disabled={BUSY.has(site.find_status)}
+            aria-label={`Find pages for ${site.name}`}
+          >
+            <FileSearch className="size-3.5" /> Find pages
+          </button>
           <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${site.name}`}>
             <Pencil className="size-3.5" /> Edit
           </button>
@@ -336,8 +369,27 @@ export function Sites() {
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
   const [editing, setEditing] = useState<Site | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Site | null>(null)
+  const [findError, setFindError] = useState('')
   const manage = data?.can_manage ?? false
   const sites = data?.sites ?? []
+  const working = sites.some((s) => BUSY.has(s.find_status))
+
+  // Check back every few seconds while a site's pages are being found.
+  useEffect(() => {
+    if (!working) return
+    const timer = window.setInterval(() => void reload(), 3000)
+    return () => window.clearInterval(timer)
+  }, [working, reload])
+
+  const findPages = async (site: Site) => {
+    setFindError('')
+    try {
+      await api.post(`/sites/${site.id}/find-pages`, {})
+    } catch (err) {
+      setFindError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+    }
+    void reload()
+  }
 
   return (
     <section className="mt-10" aria-labelledby="sites-heading">
@@ -354,6 +406,7 @@ export function Sites() {
         {!manage && ' Only an owner or admin can change them.'}
       </p>
       {error && <div className="mt-3"><Notice tone="over">{error.message}</Notice></div>}
+      {findError && <div className="mt-3"><Notice tone="over">{findError}</Notice></div>}
       {!data && loading ? (
         <p className="py-6 text-muted-foreground">Loading…</p>
       ) : data && (
@@ -364,7 +417,7 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} />
+              <SiteRow key={site.id} site={site} manage={manage} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} />
             ))}
           </div>
         )

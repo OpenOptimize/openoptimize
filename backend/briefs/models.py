@@ -125,6 +125,8 @@ class Brief(WorkspaceOwned):
     # The site the brief is written for, if one is chosen (decision 0053). Never part of the
     # brief's build or its score. Always one of the brief's own workspace's sites.
     site = models.ForeignKey("sites.Site", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # The live page this brief is for, once published or refreshed. Cleared if the page goes.
+    page = models.ForeignKey("sites.Page", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     # Instructions for the writer, kept beside the draft and never in it: never scored, never exported.
     writer_brief = models.JSONField(default=empty_doc)
     # Goes up by one on every save, like the draft's, so a stale tab cannot overwrite newer instructions.

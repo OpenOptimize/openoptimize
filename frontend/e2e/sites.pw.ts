@@ -11,6 +11,7 @@ function site(id: string, name: string, isDefault: boolean): Site {
     markets: [{ country: 'AU', language: 'en', is_primary: true }],
     sitemaps: [`https://example.com/${id}/sitemap.xml`], pages: [`https://example.com/${id}/about`], respect_robots: true, rate: 2,
     include: [], exclude: ['/tag/'], briefs: 0, created: '2026-12-01T00:00:00Z',
+    page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
   }
 }
 
@@ -52,6 +53,7 @@ test('a member sees the sites and is offered no change', async ({ page, api }) =
     scopes: [{ host: 'example.com', path: '/au/', kind: 'include' }, { host: 'example.com', path: '/au/careers/', kind: 'exclude' }],
     markets: [{ country: 'AU', language: 'en', is_primary: true }],
     sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [], briefs: 3, created: '2026-12-01T00:00:00Z',
+    page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
   }]
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/settings')
@@ -108,4 +110,26 @@ test('a site read at a rate between the tenths is still saved when only its name
   await dialog.getByRole('button', { name: 'Save changes' }).click()
   await expect(dialog).toHaveCount(0)
   expect(api.siteEdits.map((b) => b.rate)).toEqual([0.15])
+})
+
+test('an owner finds a site\'s pages and sees how many and the most reading them could cost', async ({ page, api }) => {
+  api.sites = [site('au', 'Example AU', true)]
+  api.pagesFound = 1240
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/settings')
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await expect(section.getByText('Pages not found yet')).toBeVisible()
+  await section.getByRole('button', { name: 'Find pages for Example AU' }).click()
+  await expect(section.getByText(/1240 pages found/)).toBeVisible()
+  await expect(section.getByText(/costs at most US\$1\.24/)).toBeVisible()
+})
+
+test('a viewer sees how many pages a site has but cannot find them', async ({ page, api }) => {
+  api.role = 'viewer'
+  api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 12, read_cost_max: 0.012, found_at: '2026-12-01T00:00:00Z' }]
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/settings')
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await expect(section.getByText(/12 pages found/)).toBeVisible()
+  await expect(section.getByRole('button', { name: /Find pages/ })).toHaveCount(0)
 })

@@ -190,6 +190,8 @@ export class MockApi {
   failSwitches = 0
   /** The workspace's sites, as the server keeps them. */
   sites: Site[] = []
+  /** How many pages finding a site's pages turns up. */
+  pagesFound = 0
   /** Bodies sent to add or change a site, in order. */
   siteCreates: Record<string, unknown>[] = []
   siteEdits: Record<string, unknown>[] = []
@@ -345,9 +347,19 @@ export class MockApi {
       this.siteCreates.push(sent as unknown as Record<string, unknown>)
       const home = new URL(sent.home.includes('://') ? sent.home : `https://${sent.home}`)
       const scopes: SiteScope[] = sent.scopes.length > 0 ? sent.scopes : [{ host: home.hostname, path: home.pathname, kind: 'include' }]
-      const site: Site = { ...sent, scopes, id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 || sent.is_default, briefs: 0, created: WHEN }
+      const site: Site = {
+        ...sent, scopes, id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 || sent.is_default, briefs: 0, created: WHEN,
+        page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
+      }
       this.sites.push(site)
       return json(site, 201)
+    }
+    if (method === 'POST' && path.endsWith('/find-pages')) {
+      const site = this.sites.find((s) => path === `/sites/${s.id}/find-pages`)
+      if (!site) return json({ detail: 'That site no longer exists.' }, 404)
+      // Found at once here; the server queues a run and the screen checks back.
+      Object.assign(site, { find_status: 'done', page_count: this.pagesFound, read_cost_max: this.pagesFound * 0.001, found_at: WHEN })
+      return json(site, 202)
     }
     if (method === 'PUT' && path.startsWith('/sites/')) {
       const sent = request.postDataJSON() as Site
