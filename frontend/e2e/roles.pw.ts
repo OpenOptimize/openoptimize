@@ -112,14 +112,21 @@ test('the People screen offers all five roles to an owner', async ({ page }) => 
 test('a draft refused because another tab moved the session is kept and saved once this tab works here again', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/briefs/${BRIEF_ID}`)
-  api.movedTo = 'w2'
   const draft = page.getByRole('textbox', { name: 'Draft' })
   await draft.click()
+  // Another tab moves the session once this one has loaded.
+  api.movedTo = 'w2'
   await page.keyboard.press('End')
   await page.keyboard.type(' Kept words.')
   const banner = page.getByRole('alert').filter({ hasText: 'Another tab is working in a different workspace' })
   await expect(banner).toBeVisible({ timeout: 5000 })
   await expect(page.getByText(/changed this draft|reload/i)).toHaveCount(0)
+  // The first attempt to come back fails: the page stays, with what was typed and the error.
+  api.failSwitches = 1
+  await banner.getByRole('button', { name: 'Work in Test workspace again' }).click()
+  await expect(banner).toContainText('Something went wrong. Try again.')
+  await expect(draft).toContainText('Kept words.')
+  expect(api.savedDraft).toBeNull()
   await banner.getByRole('button', { name: 'Work in Test workspace again' }).click()
   await expect(banner).toHaveCount(0)
   // Saved over the revision the page had: what was typed while refused, not a fresh copy.

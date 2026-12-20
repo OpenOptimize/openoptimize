@@ -39,6 +39,8 @@ already has a login is asked to sign in first, then accepts; their password
 is not touched. The link works once and for 7 days. Until they join, they are
 listed as **Invited, not joined yet**, and an owner or admin can choose
 **Cancel invite**. Inviting the same email again replaces the earlier link.
+An invite also stops working if the person who made it is removed or can no
+longer invite.
 
 Send the link over a channel you trust. Anyone who has it can join as that
 person.

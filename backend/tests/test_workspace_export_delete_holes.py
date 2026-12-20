@@ -234,7 +234,9 @@ def test_a_sign_in_whose_account_is_deleted_meanwhile_is_refused_cleanly(owner, 
     assert client.get("/api/session").json()["user"] is None
 
 
-def test_a_session_a_delete_ends_mid_request_signs_the_browser_out(owner, two_workspaces, monkeypatch):
+def test_a_sign_in_a_delete_lands_in_keeps_its_session_in_the_other_workspace(
+    owner, two_workspaces, monkeypatch
+):
     a, shared = two_workspaces["a"], two_workspaces["shared"]
     client = _sign_in(shared.email)
     real = SessionMiddleware.process_response
@@ -249,7 +251,8 @@ def test_a_session_a_delete_ends_mid_request_signs_the_browser_out(owner, two_wo
     got = send(client, "post", "/api/login", {"email": shared.email, "password": PASSWORD})
     assert got.status_code == 200, got.content
     monkeypatch.undo()
-    assert client.get("/api/session").json()["user"] is None
+    # Still in B: nothing of theirs went, so the sign-in stands and opens B (decision 0051).
+    assert client.get("/api/session").json()["workspace"]["id"] == str(two_workspaces["b"].id)
     # The account is still B's, and signing in again works.
     assert _sign_in(shared.email).get("/api/briefs").status_code == 200
 

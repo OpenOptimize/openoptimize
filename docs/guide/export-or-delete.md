@@ -48,9 +48,10 @@ anything back.
 3. Choose **Delete workspace for good**.
 
 This deletes every brief, draft, image, share link, invite, access token,
-webhook and queued job in the workspace, and any exports of it. Everyone
-signed in to it is signed out, and every share link and token stops working
-at once.
+webhook and queued job in the workspace, and any exports of it. Every share
+link and token stops working at once. Anyone signed in who has no other
+workspace is signed out; someone with another workspace, you included, moves
+to it.
 
 People who belong to no other workspace lose their account. Someone who is
 also in another workspace, or whose work is still in one, keeps their

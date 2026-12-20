@@ -37,10 +37,20 @@ def _written(match: re.Match) -> str:
     return match.group(2).lower()
 
 
-# Ordered by id, however it is written: ORDER BY 1, id, "id", users.id or "users"."id".
+# Ordered by id, rising, however it is written: id, "id", users.id, "users"."id", or 1 when the
+# first column selected is the id. Anything after but ASC (DESC, NULLS FIRST) is not in order.
 _BY_ID = re.compile(
-    r'ORDER BY\s+(?:1\b|(?:"?\w+"?\.)?"?id"?(?:\s+ASC)?(?:\s*$|\s*[,)]|\s+(?:FOR|LIMIT)\b))', re.I
+    r'ORDER BY\s+(?P<column>1|(?:"?\w+"?\.)?"?id"?)(?:\s+ASC)?(?=\s*$|\s*[,)]|\s+(?:FOR|LIMIT|OFFSET)\b)',
+    re.I,
 )
+_FIRST_IS_ID = re.compile(
+    r'^\s*SELECT\s+(?:DISTINCT\s+)?(?:"?\w+"?\.)?"?id"?(?:\s+AS\s+"?id"?)?\s*(?:,|FROM\b)', re.I
+)
+
+
+def _by_id(sql: str) -> bool:
+    found = _BY_ID.search(sql)
+    return found is not None and (found["column"] != "1" or _FIRST_IS_ID.match(sql) is not None)
 
 
 def _scope_columns() -> dict[str, set[str]]:
@@ -231,7 +241,7 @@ class LockOrder:
         )
         rank = self.rank.get(table, -1)
         problem = unheld or (not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank)))
-        if step == 3 and _LOCKS.search(sql) and len(ids) > 1 and not _BY_ID.search(sql):
+        if step == 3 and _LOCKS.search(sql) and len(ids) > 1 and not _by_id(sql):
             problem = True  # several accounts, not taken in id order
         if step == 3 and table == self.user and (_LOCKS.search(sql) or _WRITE.match(sql)):
             # Accounts across statements too: one taken after another must have a higher id.

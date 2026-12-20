@@ -195,12 +195,13 @@ def test_an_invite_never_accepted_touches_nobody(owner, two_workspaces):
 def test_an_invite_accepted_elsewhere_during_a_delete_can_be_accepted_again(
     owner, two_workspaces, monkeypatch
 ):
-    a, b, sam = two_workspaces["a"], two_workspaces["b"], two_workspaces["sam"]
+    a, b = two_workspaces["a"], two_workspaces["b"]
     # Was in A only. Signed in, accepts an invite to B while A is being deleted (decision
     # 0051: a login accepts as itself). A's delete takes the login with it, so the accept
     # can't join a login that is gone; it says so, and the invite still works.
     wanderer = _person(a, "wanderer@example.com")
-    token = _invite(b, "wanderer@example.com", sam)
+    # Made by B's owner: an invite ends with its maker's right to make it.
+    token = _invite(b, "wanderer@example.com", two_workspaces["b_owner"])
     signed_in = _sign_in("wanderer@example.com")
     accepted: dict = {}
     real_still_needed = delete_module.still_needed

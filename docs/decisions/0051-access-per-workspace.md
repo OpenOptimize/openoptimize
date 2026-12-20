@@ -116,15 +116,20 @@ are (decisions 0031 and 0042).
   workspace and the person's membership held (`access.held_can`), so it lands
   only if they may still make it. The same goes for a token's maker, and for
   the person who asked for an export when the worker builds it.
-- **A write names the workspace its tab shows.** The app sends `X-Workspace`
-  with every write. If the session has moved to another workspace since
-  (another tab switched, or access ended and it fell back), the write is
-  refused with 412 instead of landing in a workspace nobody was looking at.
+- **A request names the workspace its tab shows.** The app sends
+  `X-Workspace` with every request, reads included. If the session has moved
+  to another workspace since (another tab switched, or access ended and it
+  fell back), the request is refused with 412: a write doesn't land in a
+  workspace nobody was looking at, and a read doesn't put another workspace's
+  data in this tab, to be saved back here later. A request naming no
+  workspace (an image, an API client) is answered from the session's.
   Not 409, which the editor reads as "your draft is out of date": on 412 the
   app keeps what was typed and offers to work in that workspace again, then
   sends it. If that fails, the page stays as it is, with an error, to try
-  again; it is never reloaded for you. Writing in an editor that was closed is
-  sent once and never retried.
+  again; it is never reloaded for you. An image refused this way waits, with
+  its placeholder, and is sent once the tab works there again. Writing in an
+  editor that was closed is sent once, after any save under way, and never
+  retried; writing the person agreed to lose on leaving is never sent.
 - **One live invite per email in a workspace**, enforced by the database.
   Asking again replaces the old link, except that an admin can't replace an
   owner's invite that has not expired. An invite can't change the role of someone already in the
@@ -141,16 +146,23 @@ are (decisions 0031 and 0042).
   it (removed or demoted) or the person becomes an owner before it is used.
 - **An invite ends with its maker's right to make it.** Accepting checks that
   the person who made it can still invite (and still make owners, for an owner
-  invite); removing someone revokes the invites they made.
-- **A role is where it was given.** Making someone owner or admin clears their
-  rows in each workspace, and making an owner or admin a member, viewer or
+  invite). Removing someone revokes the invites they made, and lowering their
+  role revokes those the new role can't make (all of them for a member,
+  viewer or guest; owner invites for an admin), so a later promotion doesn't
+  bring them back.
+- **A role is where it was given.** Making someone owner or admin, on People
+  or by an invite, clears their rows in each workspace, and making an owner or admin a member, viewer or
   guest makes them that in this workspace only, so old rows never come back.
   Someone who stops being a guest here loses the briefs they were given here.
 - **Lasting image addresses are for those who can change the brief.** A viewer
   or guest copies images with the in-app address, which ends with their access.
+  An upload decides which address to hand back while it holds the person's
+  membership, so a role changed meanwhile never turns a stored image into an
+  error.
 - **Deleting a workspace leaves the others alone.** People who still work in
-  another workspace of the organisation stay signed in; only those left with
-  nowhere to work, or whose account goes, are signed out.
+  another workspace, of this organisation or another, stay signed in, the
+  owner who deleted it included, and move to it; only those left with nowhere
+  to work, or whose account goes, are signed out.
 - **A switched-off login is never taken over.** An invite to the email of a
   login that is switched off, or of any login, is accepted only by signing in
   as it, and the session must still be that login's as it is now.

@@ -212,21 +212,22 @@ class WorkspaceSettingsOut(Schema):
 # --- helpers ----------------------------------------------------------------
 
 
-MOVED = "This tab shows another workspace than you are working in now. Reload to carry on."
+MOVED = "This tab shows a different workspace from the one you're working in now."
 
 
 def place_of(request: HttpRequest) -> Place:
     """The workspace this request works in, or 403.
 
-    A write from the app names the workspace its tab shows (`X-Workspace`). If the session
-    has moved to another since (another tab switched, or access ended and it fell back),
-    the write is refused with 412 rather than done in a workspace nobody was looking at.
-    Not 409, which the editor takes to mean its draft is out of date."""
+    The app names the workspace its tab shows (`X-Workspace`) on every request. If the
+    session has moved to another since (another tab switched, or access ended and it fell
+    back), the request is refused with 412: a write is not done in a workspace nobody was
+    looking at, and a read does not put another workspace's data in this tab, to be saved
+    back here later. Not 409, which the editor takes to mean its draft is out of date."""
     place = access.current(request)
     if place is None:
         raise HttpError(403, access.NO_WORKSPACE)
     shown = request.headers.get("X-Workspace")
-    if shown and request.method not in ("GET", "HEAD", "OPTIONS") and shown != str(place.workspace.id):
+    if shown and shown != str(place.workspace.id):
         raise HttpError(412, MOVED)
     return place
 
@@ -257,6 +258,13 @@ def held(request: HttpRequest, action: Action) -> Workspace:
     return place.workspace
 
 
+def _organisation_workspaces(organisation_id) -> list[UUID]:
+    """The organisation's workspaces, in the id order they are held in."""
+    return list(
+        Workspace.objects.filter(organisation_id=organisation_id).order_by("id").values_list("id", flat=True)
+    )
+
+
 def _lock_members(workspace: Workspace, siblings: bool = True) -> list[Membership]:
     """Hold every membership of the workspace's organisation until the transaction ends,
     so two owners demoting each other at once cannot leave nobody in charge. Every
@@ -267,11 +275,7 @@ def _lock_members(workspace: Workspace, siblings: bool = True) -> list[Membershi
     update and touches no other, and holding the others after it would deadlock two
     deletes of sibling workspaces, each holding its own and waiting for the other's."""
     if siblings:
-        found = list(
-            Workspace.objects.filter(organisation_id=workspace.organisation_id)
-            .order_by("id")
-            .values_list("id", flat=True)
-        )
+        found = _organisation_workspaces(workspace.organisation_id)
         held_ids = {workspace_id for workspace_id in found if hold_workspace(workspace_id)}
         # Deleted while this waited: there is nothing left here to change.
         if workspace.id not in held_ids:
@@ -714,6 +718,34 @@ def email_invite(request: HttpRequest, invite_id: UUID, payload: EmailLinkIn):
     return _send_link(request, mail.invite_message, invite.email, f"/invite/{payload.token}", "invite")
 
 
+def _promote(target: Membership, role: str) -> None:
+    """Make the membership owner or admin. Call with every workspace of the organisation
+    held, then the membership: its rows in each go, since an owner or admin reaches every
+    workspace without them, and rows left would come back with a later demotion."""
+    everywhere = {"workspace__organisation_id": target.organisation_id, "membership": target}
+    WorkspaceAccess.objects.filter(**everywhere).delete()
+    BriefAssignment.objects.filter(**everywhere).delete()
+    target.role = role
+    target.save(update_fields=["role"])
+
+
+def _end_invites_beyond(target: Membership, role: str) -> None:
+    """Revoke the invites the membership made that its new role can't make: all of them
+    for a member, viewer or guest, owner invites for an admin. Revoked, not only refused
+    while it lasts, so a later promotion doesn't bring them back."""
+    if role == OWNER:
+        return
+    made = Invite.objects.filter(
+        created_by_id=target.user_id,
+        workspace__organisation_id=target.organisation_id,
+        accepted__isnull=True,
+        revoked__isnull=True,
+    )
+    if role == ADMIN:
+        made = made.filter(role=OWNER)
+    made.update(revoked=timezone.now())
+
+
 def _set_role(workspace: Workspace, target: Membership, role: str) -> None:
     """Give the membership this role in this workspace. Owner and admin are organisation
     roles; member, viewer and guest are this workspace's."""
@@ -721,19 +753,16 @@ def _set_role(workspace: Workspace, target: Membership, role: str) -> None:
     # reaches every workspace without rows, and someone made member, viewer or guest here
     # from owner or admin is that here only. Rows left from before would come back.
     everywhere = {"workspace__organisation_id": workspace.organisation_id, "membership": target}
+    _end_invites_beyond(target, role)
     if role in (OWNER, ADMIN):
-        WorkspaceAccess.objects.filter(**everywhere).delete()
-        BriefAssignment.objects.filter(**everywhere).delete()
-    elif target.role != MEMBER:
+        _promote(target, role)
+        return
+    if target.role != MEMBER:
         WorkspaceAccess.objects.filter(**everywhere).exclude(workspace=workspace).delete()
         BriefAssignment.objects.filter(**everywhere).delete()
     elif role != GUEST:
         # No longer a guest here: the briefs they were given aren't theirs to come back to.
         BriefAssignment.objects.filter(workspace=workspace, membership=target).delete()
-    if role in (OWNER, ADMIN):
-        target.role = role
-        target.save(update_fields=["role"])
-        return
     if target.role != MEMBER:
         target.role = MEMBER
         target.save(update_fields=["role"])
@@ -1143,10 +1172,10 @@ def _join(invite: Invite, user: User) -> None:
         # by a second link.
         raise HttpError(409, "You're already in this workspace. Ask an owner or admin to change your role.")
     if invite.role in (OWNER, ADMIN):
-        # Never lowers an organisation role someone already has.
+        # Never lowers an organisation role someone already has. Made the way People makes
+        # it, so their rows in other workspaces don't come back with a later demotion.
         if membership.role == MEMBER or (membership.role == ADMIN and invite.role == OWNER):
-            membership.role = invite.role
-            membership.save(update_fields=["role"])
+            _promote(membership, invite.role)
     elif membership.role == MEMBER:
         _set_role(invite.workspace, membership, invite.role)
 
@@ -1182,7 +1211,16 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
         # membership there, the login, then the invite. A delete takes the workspace
         # first, so an invite accepted while its workspace is being deleted waits, then
         # finds it gone.
-        if not hold_workspace(invite.workspace_id):
+        # An owner or admin invite can clear the person's rows in every workspace of the
+        # organisation, so it holds them all, in id order, as People does.
+        held = (
+            [w for w in _organisation_workspaces(invite.workspace.organisation_id) if hold_workspace(w)]
+            if invite.role in (OWNER, ADMIN)
+            else [invite.workspace_id]
+            if hold_workspace(invite.workspace_id)
+            else []
+        )
+        if invite.workspace_id not in held:
             raise HttpError(404, GONE)
         list(
             Membership.objects.select_for_update(of=("self",))

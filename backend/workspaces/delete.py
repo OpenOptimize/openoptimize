@@ -284,20 +284,17 @@ def delete_workspace(workspace: Workspace) -> None:
         organisation._raw_delete(organisation.db)
     check_constraints()
 
-    # Someone who still works in another workspace of the organisation keeps their sessions:
-    # nothing of theirs went, and the app moves them on from this workspace by itself.
-    remaining = list(Workspace.objects.filter(organisation_id=organisation_id).values_list("id", flat=True))
+    # Someone who still works in another workspace, of this organisation or any other, keeps
+    # their sessions: nothing of theirs went, and the app moves them on by itself. This
+    # workspace's access rows are gone already, so any row left is for a workspace that is.
     staying = set(
-        Membership._base_manager.filter(
-            organisation_id=organisation_id, suspended__isnull=True, user_id__in=people
-        )
+        Membership._base_manager.filter(suspended__isnull=True, user_id__in=people)
         .filter(
-            Q(role__in=[Membership.Role.OWNER, Membership.Role.ADMIN])
-            | Q(
-                id__in=WorkspaceAccess._base_manager.filter(workspace_id__in=remaining).values(
-                    "membership_id"
-                )
+            Q(
+                role__in=[Membership.Role.OWNER, Membership.Role.ADMIN],
+                organisation_id__in=Workspace.objects.values("organisation_id"),
             )
+            | Q(id__in=WorkspaceAccess._base_manager.values("membership_id"))
         )
         .values_list("user_id", flat=True)
     )

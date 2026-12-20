@@ -500,8 +500,10 @@ def test_delete_removes_everything_in_the_workspace_and_nothing_else(owner, two_
     ) == [b.organisation_id]
     assert User.objects.filter(id=two_workspaces["b_owner"].id).exists()
 
-    # Everyone who was signed in to A is signed out; B carries on.
-    for client in (owner, member, shared):
+    # Everyone signed in to A with nowhere else to work is signed out. Someone also in
+    # B carries on there (decision 0051).
+    assert shared.get("/api/session").json()["workspace"]["id"] == str(b.id)
+    for client in (owner, member):
         assert client.get("/api/briefs").status_code == 401
     assert bravo.get("/api/briefs").status_code == 200
     assert send(_sign_in("shared@example.com"), "get", "/api/session").json()["workspace"]["id"] == str(b.id)

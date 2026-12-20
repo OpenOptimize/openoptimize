@@ -62,7 +62,7 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
       saver.dispose()
     }
   }, [saver])
-  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
+  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, discard: saver.discard, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
 }
 
 const frozen = new PluginKey('frozen')
@@ -81,7 +81,7 @@ function freeze(editor: Editor) {
  * Moving to another screen inside the app closes this one, and anything unsaved goes with it.
  * What is waiting is sent first; if any of it is not kept, the person is asked before leaving.
  */
-function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean }[]) {
+function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean; discard: () => void }[]) {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && savers.some((s) => s.pending()))
   const leaving = blocker.state === 'blocked'
   const answer = useRef(blocker)
@@ -93,8 +93,12 @@ function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: ()
       await Promise.all(savers.map((s) => s.settle()))
       if (gone) return
       const lost = savers.some((s) => s.pending())
-      if (!lost || window.confirm('Some changes here are not saved and will be lost if you leave. Leave anyway?')) answer.current.proceed?.()
-      else answer.current.reset?.()
+      if (!lost) answer.current.proceed?.()
+      else if (window.confirm('Some changes here are not saved and will be lost if you leave. Leave anyway?')) {
+        // Agreed to lose them: leaving must not send them after all.
+        savers.forEach((s) => s.discard())
+        answer.current.proceed?.()
+      } else answer.current.reset?.()
     })()
     return () => { gone = true }
     // The savers are the same for the life of the screen; only a new attempt to leave asks again.

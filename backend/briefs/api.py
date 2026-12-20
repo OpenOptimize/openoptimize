@@ -810,9 +810,10 @@ def list_briefs(
     page = max(page, 1)
     page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
 
-    workspace = _workspace(request)
+    place = people_api.allowed(request, Action.SEE)
+    workspace = place.workspace
     # A guest's list is the briefs assigned to them; everyone else's is the workspace's.
-    everything = access.visible_briefs(request.user.pk, workspace, Brief.objects.in_workspace(workspace))
+    everything = place.visible(Brief.objects.in_workspace(workspace))
     searched = in_groups(everything, workspace, folder, tag)
     term = " ".join(q.split())
     if term:
@@ -1213,7 +1214,12 @@ def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn, over_b
     except Blocked as e:
         raise HttpError(400, "Enter a public web address starting with http:// or https://.") from e
     budget.guard(brief.workspace, request.user.pk, budget.estimate_import(), over_budget)
-    job = jobs.enqueue_import(brief, str(address.copy_with(fragment=None)), request.user)
+    with transaction.atomic():
+        # The workspace and membership held, and the role asked again, before the old jobs
+        # are cleared and this one queued: a workspace deleted or a role lowered meanwhile
+        # answers 404 or 403, never a job for a workspace that is gone.
+        _still((request.user.pk, Action.CHANGE), brief.workspace, brief.id)
+        job = jobs.enqueue_import(brief, str(address.copy_with(fragment=None)), request.user)
     return Status(202, _import_out(job))
 
 
@@ -1242,11 +1248,18 @@ def save_writer_brief(request: HttpRequest, brief_id: UUID, payload: DraftIn):
 @private.post("/briefs/{brief_id}/uploads", response={201: UploadOut})
 def upload_image(request: HttpRequest, brief_id: UUID):
     brief = _brief(request, brief_id, Action.WRITE)
+    keyed = False
+
+    def hold() -> None:
+        nonlocal keyed
+        # Decided with the membership held, before any tenant row: the address handed back
+        # is the one the role allows as the image is stored, and nothing after the commit
+        # can turn a stored image into an error.
+        keyed = access.held_can(request.user.pk, Action.CHANGE, brief.workspace, brief_id)
+        _lock(brief, by=(request.user.pk, Action.WRITE))
+
     # The brief before the quota lock, the order a shared upload takes.
-    upload = uploads.store(
-        request, brief, request.user, hold=lambda: _lock(brief, by=(request.user.pk, Action.WRITE))
-    )
-    keyed = people_api.place_of(request).can(Action.CHANGE, brief_id)
+    upload = uploads.store(request, brief, request.user, hold=hold)
     outside = uploads.outside_address(upload.id, upload.key) if keyed else uploads.address(upload.id)
     return Status(201, uploads.out(upload, outside))
 

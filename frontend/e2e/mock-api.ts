@@ -186,6 +186,8 @@ export class MockApi {
   exports: WorkspaceExport[] = []
   /** When set, the session is in this workspace, not the one the tab shows: writes get 412. */
   movedTo: string | null = null
+  /** How many attempts to work in this tab's workspace again fail before one goes through. */
+  failSwitches = 0
 
   /**
    * Answers for every page in the browser context, popups included. Anything that would leave the
@@ -220,10 +222,16 @@ export class MockApi {
       this.shown.push(request.headers()['x-workspace'] ?? null)
     }
     if (method === 'POST' && path === '/session/workspace') {
+      if (this.failSwitches > 0) {
+        this.failSwitches -= 1
+        return json({ detail: 'Something went wrong. Try again.' }, 500)
+      }
       this.movedTo = null
       return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
     }
-    if (method !== 'GET' && this.movedTo) return json({ detail: 'This tab shows another workspace than you are working in now. Reload to carry on.' }, 412)
+    const named = request.headers()['x-workspace']
+    const unbound = method === 'GET' && (path === '/session' || path === '/meta' || !named)
+    if (this.movedTo && !unbound) return json({ detail: "This tab shows a different workspace from the one you're working in now." }, 412)
 
     if (method === 'GET' && path === '/session') {
       return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)

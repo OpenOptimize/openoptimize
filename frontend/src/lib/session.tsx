@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, showingWorkspace, WORKSPACE_MOVED } from './api'
+import { api, showingWorkspace, WORKSPACE_BACK, WORKSPACE_MOVED } from './api'
 import { allows, type Action } from './roles'
 import type { Meta, Session, User, Workspace } from './types'
 
@@ -98,6 +98,7 @@ export function SessionGate({ children, setup, signIn }: {
                 () => {
                   setComeBack({ busy: false, error: '' })
                   setMoved(false)
+                  window.dispatchEvent(new Event(WORKSPACE_BACK))
                 },
                 (e: unknown) => setComeBack({ busy: false, error: e instanceof Error ? e.message : 'Try again.' }),
               )

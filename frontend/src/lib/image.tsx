@@ -6,6 +6,7 @@ import { ReactNodeViewRenderer } from '@tiptap/react'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { DOMSerializer, type Node as PMNode, type Schema } from '@tiptap/pm/model'
+import { ApiError, WORKSPACE_BACK } from './api'
 import { keptAddress } from './image-address'
 import { ImageView } from '@/components/ImageView'
 
@@ -81,10 +82,19 @@ function send(view: EditorView, uploads: Uploads, files: File[], pos: number): v
       else tr.setMeta('addToHistory', false)
       view.dispatch(tr)
     }
-    uploads.send(file).then(settle, (e: unknown) => {
-      settle(null)
-      uploads.onError(e instanceof Error ? e.message : 'That image could not be uploaded. Try again.')
-    })
+    const attempt = (): void => {
+      uploads.send(file).then(settle, (e: unknown) => {
+        if (e instanceof ApiError && e.status === 412 && !view.isDestroyed) {
+          // Another tab moved the session: the placeholder and the file wait until this tab
+          // works in its workspace again, then the image is sent again.
+          window.addEventListener(WORKSPACE_BACK, attempt, { once: true })
+          return
+        }
+        settle(null)
+        uploads.onError(e instanceof Error ? e.message : 'That image could not be uploaded. Try again.')
+      })
+    }
+    attempt()
   }
 }
 

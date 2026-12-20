@@ -77,7 +77,7 @@ function DeleteDialog({ open, onOpenChange, target, current }: { open: boolean; 
     try {
       // The id of the workspace on this page, so a stale tab cannot delete another one.
       await api.post('/workspace/delete', { workspace: target.id, name: typed })
-      // Everyone in the workspace is signed out, this browser included.
+      // Opens another workspace, or signs in again if this browser has none left.
       window.location.assign('/')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
@@ -91,7 +91,7 @@ function DeleteDialog({ open, onOpenChange, target, current }: { open: boolean; 
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Delete {name}?</DialogTitle>
           <DialogDescription className="text-[13.5px]">
-            This deletes every brief, draft, image, share link, access token and webhook in the workspace, and signs everyone in it out. It cannot be undone. If you might want anything back, close this and export the workspace first.
+            This deletes every brief, draft, image, share link, access token and webhook in the workspace, and signs out everyone in it who has no other workspace. It cannot be undone. If you might want anything back, close this and export the workspace first.
           </DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)}>

@@ -118,7 +118,9 @@ def delete(request: HttpRequest, payload: DeleteIn):
         _delete(request, payload, workspace.id)
     except Mixed as e:
         raise HttpError(409, MIXED) from e
-    logout(request)
+    # Signed out only with nowhere left to work; otherwise the app opens another workspace.
+    if not access.workspaces_of(request.user.pk):
+        logout(request)
     return Status(204, None)
 
 

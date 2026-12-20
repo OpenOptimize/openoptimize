@@ -59,6 +59,9 @@ export const WORKSPACE_MOVED = 'openoptimize:workspace-moved'
 
 /** A 412 means the session moved to another workspace in another tab: the session layer offers
  * to come back, and whatever was refused (an unsaved draft, say) is kept and sent again. */
+/** The session works in this tab's workspace again: what was held back can be sent. */
+export const WORKSPACE_BACK = 'openoptimize:workspace-back'
+
 function movedOn(status: number) {
   if (status === 412) window.dispatchEvent(new Event(WORKSPACE_MOVED))
 }
@@ -66,10 +69,12 @@ export function showingWorkspace(id: string | null) {
   shownWorkspace = id
 }
 
+function shownHeader(): Record<string, string> {
+  return shownWorkspace ? { 'X-Workspace': shownWorkspace } : {}
+}
+
 function writeHeaders(): Record<string, string> {
-  const headers: Record<string, string> = { 'X-CSRFToken': csrfToken() }
-  if (shownWorkspace) headers['X-Workspace'] = shownWorkspace
-  return headers
+  return { 'X-CSRFToken': csrfToken(), ...shownHeader() }
 }
 
 async function request<T>(method: string, path: string, body?: unknown, ask = true): Promise<T> {
@@ -82,7 +87,8 @@ async function request<T>(method: string, path: string, body?: unknown, ask = tr
 }
 
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', ...(method !== 'GET' ? writeHeaders() : {}) }
+  // Reads name the workspace too, so a tab never shows another workspace's data as its own.
+  const headers: Record<string, string> = { Accept: 'application/json', ...(method !== 'GET' ? writeHeaders() : shownHeader()) }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let response: Response
   try {

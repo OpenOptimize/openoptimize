@@ -23,6 +23,8 @@ export class Autosave<T = JSONContent> {
   // Once the editor is gone, its last save is sent once and never retried: writing left behind
   // must not be saved later, when the reason it failed has passed.
   private disposed = false
+  // The writer agreed to lose what is unsaved: nothing more is sent.
+  private dropped = false
   private onState: (state: SaveState) => void
 
   constructor(revision: number, save: Save<T>, onState: (state: SaveState) => void = () => {}) {
@@ -51,7 +53,7 @@ export class Autosave<T = JSONContent> {
   }
 
   flush = async () => {
-    if (this.running || !this.dirty || !this.latest || this.state === 'conflict') return
+    if (this.dropped || this.running || !this.dirty || !this.latest || this.state === 'conflict') return
     this.dirty = false
     const result = await this.send(this.latest)
     if (result.ok) {
@@ -103,11 +105,25 @@ export class Autosave<T = JSONContent> {
     this.disposed = false
   }
 
-  /** Leaving the screen: send what is unsaved now rather than lose it. */
+  /** Leaving the screen: send what is unsaved once, after any save under way, rather than lose it. */
   dispose = () => {
     clearTimeout(this.timer)
-    void this.flush()
     this.disposed = true
+    void (async () => {
+      while (this.running) await this.running
+      // Shown again (in development React mounts a screen twice): it saves as usual.
+      if (!this.disposed || this.dropped) return
+      if (!this.dirty || !this.latest || this.state === 'conflict') return
+      this.dirty = false
+      await this.send(this.latest)
+    })()
+  }
+
+  /** Leaving after the writer agreed to lose what is unsaved: it is never sent. */
+  discard = () => {
+    clearTimeout(this.timer)
+    this.dropped = true
+    this.dirty = false
   }
 
   private async send(doc: T): Promise<SaveResult> {

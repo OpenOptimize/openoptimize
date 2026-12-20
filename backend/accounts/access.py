@@ -219,6 +219,13 @@ class Place:
     def can(self, action: Action, brief_id=None) -> bool:
         return can(self.user.pk, action, self.workspace, brief_id)
 
+    def visible(self, briefs: QuerySet) -> QuerySet:
+        """`briefs` cut down to those this person may read, from the role already found:
+        only a guest's list needs another query, for the briefs given to them."""
+        if self.role == GUEST:
+            return visible_briefs(self.user.pk, self.workspace, briefs)
+        return briefs if self.allows(Action.READ) else briefs.none()
+
 
 def current(request: HttpRequest) -> Place | None:
     """The workspace this browser works in: the one its session names while the login can

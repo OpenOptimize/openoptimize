@@ -40,7 +40,10 @@ under 0.4.0.
 - Removing someone, or leaving, can be undone for 90 days. Invites can go to an
   email that already has a login: the person signs in, then accepts.
 - Reset links work only for a login that is in no other organisation.
-- Access tokens and webhooks act with what their maker can do now.
+- Access tokens, webhooks and invites act with what their maker can do now.
+- A tab left on one workspace while another tab switches stops saving and
+  offers to work in its workspace again; nothing typed is lost.
+- Deleting a workspace signs out only people with no other workspace left.
 
 ### Writing
 
