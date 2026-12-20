@@ -169,6 +169,8 @@ function MenuDrawer({ groups, opener, onClose }: { groups: Group[]; opener: Reac
         id="menu-drawer"
         aria-label="Menu"
         onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) close() }}
+        // Not a modal: moving focus out of it by keyboard puts it away, so Escape is never needed from outside.
+        onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) onClose() }}
         className="drawer-left fixed inset-y-0 left-0 z-40 flex w-[min(264px,calc(100vw-48px))] flex-col overflow-y-auto bg-background px-3 pb-3"
       >
         <div className="-ml-1 flex h-[52px] flex-none items-center gap-1">

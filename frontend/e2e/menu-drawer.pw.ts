@@ -68,6 +68,29 @@ test('the drawer is on every signed-in screen at 390 px, not only the editor', a
   await expect(drawer).toHaveCount(0)
 })
 
+test('a guest finds My briefs in the drawer and none of the workspace screens', async ({ page, api }) => {
+  api.role = 'guest'
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.goto('/my-briefs')
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  const drawer = page.getByRole('complementary', { name: 'Menu' })
+  await expect(drawer.locator('a.nav-item')).toHaveText(['Briefs', 'My briefs'])
+  await expect(drawer.getByRole('button', { name: 'New brief' })).toHaveCount(0)
+})
+
+test('moving focus out of the drawer by keyboard puts it away', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.goto('/briefs')
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  await menu.click()
+  const drawer = page.getByRole('complementary', { name: 'Menu' })
+  await expect(drawer.getByRole('button', { name: 'Close menu' })).toBeFocused()
+  // Back from its first stop leaves it for the app bar.
+  await page.keyboard.press('Shift+Tab')
+  await expect(drawer).toHaveCount(0)
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+})
+
 test(`at ${TABLET} px the rail is as before and there is no Menu button`, async ({ page }) => {
   await page.setViewportSize({ width: TABLET, height: 800 })
   await page.goto(`/briefs/${BRIEF_ID}`)

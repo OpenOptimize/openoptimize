@@ -22,8 +22,8 @@ afterEach(() => {
 /** A window `width` px wide, as far as `useNarrow` can tell. */
 function windowWidth(width: number) {
   vi.stubGlobal('matchMedia', (query: string) => {
-    const max = Number(/max-width: (\d+)px/.exec(query)?.[1] ?? Infinity)
-    return { matches: width <= max, addEventListener() {}, removeEventListener() {} }
+    const under = Number(/width < (\d+)px/.exec(query)?.[1] ?? Infinity)
+    return { matches: width < under, addEventListener() {}, removeEventListener() {} }
   })
 }
 

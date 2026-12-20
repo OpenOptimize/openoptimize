@@ -57,7 +57,7 @@ describe('useNarrow', () => {
     const listeners = new Set<() => void>()
     const list = { matches, addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f) }
     vi.stubGlobal('matchMedia', (query: string) => {
-      expect(query).toBe('(max-width: 1023px)')
+      expect(query).toBe('(width < 1024px)')
       return list
     })
     return { set: (next: boolean) => { list.matches = next; listeners.forEach((f) => f()) }, listeners }
