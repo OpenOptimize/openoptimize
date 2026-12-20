@@ -9,12 +9,13 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection, transaction
 
-from accounts.models import Workspace, hold_workspace
+from accounts.models import BriefAssignment, Membership, User, Workspace, hold_workspace
 from briefs import seed
-from briefs.models import Brief, BriefTag, Draft, Folder, Job, Tag
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from engine import scorer
 from usage.models import CostRecord
 
+from .helpers import send
 from .test_publicapi import make_workspace
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -165,7 +166,10 @@ def test_a_seed_with_titles_loads_over_an_older_load_without_them(owner):
     workspace = Workspace.objects.get()
     seed.load(workspace, _seed(_brief()))
     loaded = seed.load(workspace, _seed(_brief(title="How to water a fern: the basics")))
-    assert loaded.skipped == ["how to water a fern"] and Brief.objects.count() == 1
+    assert (
+        loaded.skipped == [("how to water a fern", "the workspace already has it")]
+        and Brief.objects.count() == 1
+    )
 
 
 def test_a_brief_with_another_title_is_not_taken_for_the_seeds(owner):
@@ -394,7 +398,7 @@ def test_a_reload_that_adds_nothing_changes_nothing(owner):
     seed.load(workspace, _seed(_brief()))
     Folder.objects.in_workspace(workspace).update(name="Renamed")
     loaded = seed.load(workspace, _seed(_brief()))
-    assert loaded.skipped == ["how to water a fern"] and not loaded.added
+    assert loaded.skipped == [("how to water a fern", "the workspace already has it")] and not loaded.added
     assert [f.name for f in Folder.objects.in_workspace(workspace)] == ["Renamed"]
 
 
@@ -427,6 +431,65 @@ def test_an_image_from_another_site_is_kept(owner):
     assert Draft.objects.get().doc["content"][-1] == image
 
 
+def test_clear_deletes_briefs_with_links_uploads_tags_and_guests(owner, tmp_path):
+    workspace = Workspace.objects.get()
+    seed.load(workspace, _seed(_brief("one", tags=["a", "b", "c"]), _brief("two", tags=["a", "b"])))
+    guests = []
+    with transaction.atomic():
+        hold_workspace(workspace.id)
+        for n in range(2):
+            user = User.objects.create_user(f"guest{n}@example.com", "a long enough passphrase")
+            guests.append(
+                Membership.objects.create(user=user, organisation=workspace.organisation, role="member")
+            )
+    for brief in Brief.objects.all():
+        assert send(owner, "post", f"/api/briefs/{brief.id}/links", {"label": "x"}).status_code == 201
+        with transaction.atomic():
+            hold_workspace(workspace.id)
+            for _ in range(2):
+                Upload.objects.create(workspace=workspace, brief=brief, kind="image/png", size=1, data=b"x")
+            for membership in guests:
+                BriefAssignment.objects.create(workspace=workspace, brief=brief, membership=membership)
+
+    # The lock-order guard (decision 0040) watches this clear, as it watches every test.
+    call_command(
+        "load_seed", _write(tmp_path, _seed(_brief())), "--workspace", "default", "--clear", stdout=StringIO()
+    )
+
+    assert [b.keyword for b in Brief.objects.all()] == ["how to water a fern"]
+    assert not Upload.objects.exists() and not ShareLink.objects.exists()
+    assert not BriefAssignment.objects.exists()
+
+
+def test_a_failed_brief_for_the_same_keyword_does_not_stop_the_seeds(owner):
+    workspace = Workspace.objects.get()
+    with transaction.atomic():
+        hold_workspace(workspace.id)
+        Brief.objects.create(
+            workspace=workspace, keyword="how to water a fern", country="AU", status="failed"
+        )
+    loaded = seed.load(workspace, _seed(_brief()))
+    assert len(loaded.added) == 1 and Brief.objects.filter(status=Brief.Status.READY).count() == 1
+
+
+def test_a_brief_the_seed_lists_twice_is_added_once(owner):
+    workspace = Workspace.objects.get()
+    loaded = seed.load(workspace, _seed(_brief(), _brief("other"), _brief()))
+    assert [b.keyword for b, _ in loaded.added] == ["how to water a fern", "other"]
+    assert loaded.skipped == [("how to water a fern", "the seed lists it more than once")]
+
+
+def test_the_app_will_not_delete_a_brief_whose_draft_another_workspace_holds(owner):
+    workspace = Workspace.objects.get()
+    other, _ = make_workspace("other@example.com")
+    seed.load(workspace, _seed(_brief()))
+    brief = Brief.objects.get()
+    Draft.objects.filter(brief=brief).update(workspace=other)
+    response = send(owner, "delete", f"/api/briefs/{brief.id}")
+    assert response.status_code == 409
+    assert Brief.objects.filter(id=brief.id).exists() and Draft.objects.filter(workspace=other).exists()
+
+
 def test_tags_that_differ_only_in_case_are_one_tag(owner):
     workspace = Workspace.objects.get()
     seed.load(workspace, _seed(_brief(tags=["Care", "care", "CARE"])))
@@ -441,7 +504,7 @@ def test_clear_stops_at_a_brief_another_workspace_holds_rows_on(owner, tmp_path)
     # Only a bad import makes this: a draft in another workspace on this workspace's brief.
     Draft.objects.filter(brief__keyword="keep me").update(workspace=other)
     path = _write(tmp_path, _seed(_brief()))
-    with pytest.raises(CommandError, match="Another workspace still uses this brief"):
+    with pytest.raises(CommandError, match="Another workspace still uses"):
         call_command("load_seed", path, "--workspace", str(workspace.id), "--clear")
     assert [b.keyword for b in Brief.objects.all()] == ["keep me"]
     assert Draft.objects.filter(workspace=other).count() == 1

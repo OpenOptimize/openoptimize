@@ -7,6 +7,7 @@ nothing is spent. Each draft is scored by the scorer, so its score matches this 
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID
@@ -17,6 +18,7 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from accounts import access
 from accounts.models import Workspace, hold_workspace
 from engine import scorer
 
@@ -43,7 +45,8 @@ class SeedError(ValueError):
 @dataclass
 class Loaded:
     added: list[tuple[Brief, int | None]] = field(default_factory=list)
-    skipped: list[str] = field(default_factory=list)
+    # Each brief left out, with why, in the seed's order.
+    skipped: list[tuple[str, str]] = field(default_factory=list)
     cleared: int = 0
 
 
@@ -79,6 +82,10 @@ _NODES = {
 _MARKS = {"bold", "italic", "strike", "code", "link", "underline", "highlight"}
 
 
+# An upload's address on any install, directly or through a share link.
+_UPLOAD_PATH = re.compile(r"/api/(?:shared/[^/]+/)?uploads/")
+
+
 def _doc_problem(node) -> str | None:
     if not isinstance(node, dict) or node.get("type") not in _NODES:
         kind = node.get("type") if isinstance(node, dict) else node
@@ -92,7 +99,7 @@ def _doc_problem(node) -> str | None:
         src = (node.get("attrs") or {}).get("src")
         # A seed carries no image files. An image uploaded to an install would point at an
         # upload this workspace does not have, or at one `--clear` is about to delete.
-        if isinstance(src, str) and (uploads.used_in("", node) or "/api/uploads/" in src):
+        if isinstance(src, str) and (uploads.used_in("", node) or _UPLOAD_PATH.search(src)):
             return "it shows an image uploaded to the app. A seed cannot carry them."
     content = node.get("content", [])
     if not isinstance(content, list):
@@ -268,8 +275,8 @@ def _entry(raw) -> _Entry:
     if len(country) != 2:
         raise SeedError(f"{keyword}: country must be a two-letter code")
     target = raw.get("target", 80)
-    if not isinstance(target, int) or isinstance(target, bool) or not 0 <= target <= 100:
-        raise SeedError(f"{keyword}: target must be a whole number from 0 to 100")
+    if not isinstance(target, int) or isinstance(target, bool) or not 1 <= target <= 100:
+        raise SeedError(f"{keyword}: target must be a whole number from 1 to 100")
     writer = raw.get("writer_brief") or {}
     if not isinstance(writer, dict):
         raise SeedError(f"{keyword}: writer_brief must be an object")
@@ -293,8 +300,8 @@ def _entry(raw) -> _Entry:
         keyword=keyword,
         title=_text(raw, "title", 120),
         country=country.upper(),
-        language=_text(raw, "language", 8, "en") or "en",
-        device=_text(raw, "device", 8, "desktop") or "desktop",
+        language=(_text(raw, "language", 8, "en") or "en").lower(),
+        device=(_text(raw, "device", 8, "desktop") or "desktop").lower(),
         also=_strings(raw.get("also"), f"{keyword}: also"),
         target=target,
         data=data,
@@ -402,6 +409,8 @@ def _exists(workspace: Workspace, entry: _Entry) -> bool:
         Brief.objects.in_workspace(workspace)
         .filter(
             Q(title=entry.title) | Q(title=""),
+            # A queued or failed brief for the same keyword is not the seed's brief.
+            status=Brief.Status.READY,
             keyword=entry.keyword,
             country=entry.country,
             language=entry.language,
@@ -481,10 +490,9 @@ def _clear(workspace: Workspace) -> int:
     ids = _held(Brief, workspace, id__in=found)
     if not ids:
         return 0
-    for brief_id in ids:
-        # The cascade follows a foreign key into any workspace (only a bad import makes one).
-        if held_elsewhere(workspace, brief_id):
-            raise SeedError(f"Another workspace still uses this brief ({brief_id}). Nothing was deleted.")
+    # The cascade follows a foreign key into any workspace (only a bad import makes one).
+    if held_elsewhere(workspace, ids):
+        raise SeedError("Another workspace still uses one of these briefs. Nothing was deleted.")
     _held(ShareLink, workspace, brief_id__in=ids)
     # The tag links go in one statement as soon as they are held, as the app's delete does.
     tagged = _held(BriefTag, workspace, brief_id__in=ids)
@@ -492,6 +500,7 @@ def _clear(workspace: Workspace) -> int:
     gone._raw_delete(gone.db)
     _held(Draft, workspace, brief_id__in=ids)
     _held(Upload, workspace, brief_id__in=ids)
+    access.hold_assignments(workspace, ids)
     Brief.objects.in_workspace(workspace).filter(id__in=ids).delete()
     return len(ids)
 
@@ -517,10 +526,13 @@ def load(workspace: Workspace, seed, *, clear_first: bool = False) -> Loaded:
         # (unless it is being cleared) or one the seed has already named is left out.
         adding: list[tuple[_Entry, dict | None]] = []
         seen: set[tuple] = set()
-        for entry, scored in reversed(list(zip(entries, scores, strict=True))):
+        for entry, scored in zip(entries, scores, strict=True):
             key = (entry.keyword, entry.title, entry.country, entry.language, entry.device)
-            if key in seen or (not clear_first and _exists(workspace, entry)):
-                result.skipped.append(entry.keyword)
+            if key in seen:
+                result.skipped.append((entry.keyword, "the seed lists it more than once"))
+                continue
+            if not clear_first and _exists(workspace, entry):
+                result.skipped.append((entry.keyword, "the workspace already has it"))
                 continue
             seen.add(key)
             adding.append((entry, scored))
@@ -530,7 +542,8 @@ def load(workspace: Workspace, seed, *, clear_first: bool = False) -> Loaded:
         if clear_first:
             result.cleared = _clear(workspace)
         # Oldest first, so the briefs list (newest first) shows them in the seed's order.
-        for entry, scored in adding:
+        for entry, scored in reversed(adding):
             added = _add(workspace, entry, scored, folders, tags)
             result.added.append((added, scored["score"] if scored else None))
+        result.added.reverse()  # reported in the seed's order
     return result

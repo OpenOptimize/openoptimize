@@ -46,8 +46,9 @@ answer text, so they cannot ship in the repository.
   name a fact the brief has, as a save keeps them. A draft marked done keeps
   its time and who marked it (as text, decision 0052), at revision 0 too; one
   marked "edited since" stays so.
-- **Loading twice adds nothing.** A brief with the same keyword and market,
-  and the same title or none, is skipped. "Or none" covers a load made before
+- **Loading twice adds nothing.** A ready brief with the same keyword and
+  market, and the same title or none, is skipped; a queued or failed one is
+  not the seed's brief. A brief the seed lists twice is added once. "Or none" covers a load made before
   the seed carried titles. A brief with another title, such as the sample
   brief, is a different brief.
 - **`--clear` is off by default.** It deletes the workspace's briefs inside the
@@ -55,7 +56,9 @@ answer text, so they cannot ship in the repository.
   uses is held first, as a folder or tag delete holds the group before its
   briefs. Then each table is locked for all the briefs at once, in decision
   0038's order and in id order: briefs, share links, brief tags, drafts,
-  uploads. A draft save or rebuild either finishes first or waits and finds its
+  uploads, then guest assignments (through `accounts.access`, decision 0051).
+  The app's brief delete now locks a brief's guest assignments before the
+  cascade too. A draft save or rebuild either finishes first or waits and finds its
   brief gone. Folders and tags stay.
 - **A brief another workspace holds a row on is not deleted.** Django's
   cascade follows a foreign key into any workspace. Only a bad import makes

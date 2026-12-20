@@ -53,8 +53,8 @@ class Command(BaseCommand):
         for brief, score in loaded.added:
             shown = "not started" if score is None else f"score {score}"
             self.stdout.write(f"Added {brief.keyword} ({brief.country}), {shown}: /briefs/{brief.id}")
-        for keyword in loaded.skipped:
-            self.stdout.write(f"Skipped {keyword}: the workspace already has it.")
+        for keyword, why in loaded.skipped:
+            self.stdout.write(f"Skipped {keyword}: {why}.")
         self.stdout.write(f"Loaded {len(loaded.added)} briefs into {target.name}. Nothing was spent.")
 
     def _workspace(self, given: str) -> Workspace:

@@ -28,7 +28,7 @@ from pydantic import Field
 from accounts import access, throttle
 from accounts import api as people_api
 from accounts.access import Action
-from accounts.models import BriefAssignment, User, Workspace, hold_workspace
+from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, scorer
 from engine.build import UNRESOLVED, leave_out
@@ -1060,7 +1060,7 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
         )
         # Django's cascade follows the foreign key into any workspace. A row another workspace
         # holds on this brief (only a bad import makes one) is not this delete's to take.
-        if held_elsewhere(brief.workspace, locked.id):
+        if held_elsewhere(brief.workspace, [locked.id]):
             raise HttpError(409, "Another workspace still uses this brief. Nothing was deleted.")
         gone = tagged.filter(id__in=held)
         gone._raw_delete(gone.db)
@@ -1073,15 +1073,16 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
             .order_by("id")
             .values_list("id", flat=True)
         )
+        access.hold_assignments(brief.workspace, [locked.id])
         locked.delete()
     return Status(204, None)
 
 
-def held_elsewhere(workspace: Workspace, brief_id: UUID) -> bool:
-    """Whether any row a brief's delete would cascade to belongs to another workspace."""
-    return any(
-        model._base_manager.filter(brief_id=brief_id).exclude(workspace_id=workspace.id).exists()
-        for model in (BriefTag, Draft, ShareLink, Upload, BriefAssignment)
+def held_elsewhere(workspace: Workspace, brief_ids) -> bool:
+    """Whether any row a delete of these briefs would cascade to belongs to another workspace."""
+    return access.assigned_elsewhere(workspace, brief_ids) or any(
+        model._base_manager.filter(brief_id__in=brief_ids).exclude(workspace_id=workspace.id).exists()
+        for model in (BriefTag, Draft, ShareLink, Upload)
     )
 
 

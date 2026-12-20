@@ -280,3 +280,21 @@ def held_role(user_id: UserId, workspace: Workspace) -> str | None:
         .first()
     )
     return _role(membership, workspace)
+
+
+def assigned_elsewhere(workspace: Workspace, brief_ids) -> bool:
+    """Whether a guest assignment of another workspace points at any of these briefs (only a
+    bad import makes one). A brief delete would cascade into it."""
+    return BriefAssignment.objects.filter(brief_id__in=brief_ids).exclude(workspace_id=workspace.id).exists()
+
+
+def hold_assignments(workspace: Workspace, brief_ids) -> None:
+    """Lock these briefs' guest assignments, in id order, before a delete cascades into them
+    (decision 0040: delete locks every row it removes first, never several in one unordered
+    statement)."""
+    list(
+        BriefAssignment.objects.filter(workspace_id=workspace.id, brief_id__in=brief_ids)
+        .select_for_update()
+        .order_by("id")
+        .values_list("id", flat=True)
+    )
