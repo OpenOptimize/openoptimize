@@ -395,6 +395,48 @@ def test_the_slug_is_written_by_a_guest_and_only_read_by_a_viewer(place):
     assert vic.get(f"/api/briefs/{briefs['mine'].id}").json()["draft"]["slug"] == "from-a-guest"
 
 
+@pytest.mark.parametrize("who", ["owner", "admin", "member", "guest"])
+def test_the_featured_image_alt_text_and_excerpt_are_written_by_everyone_who_writes(place, who):
+    brief = place["briefs"]["mine"]
+    person = _login(place["people"][who].email)
+    current = person.get(f"/api/briefs/{brief.id}").json()["draft"]
+    properties = {"excerpt": f"By {who}", "featured": {"mode": "none", "alt": f"Alt by {who}"}}
+    saved = send(
+        person,
+        "put",
+        f"/api/briefs/{brief.id}/draft",
+        {"doc": current["doc"], "revision": current["revision"], "properties": properties},
+    )
+    assert saved.status_code == 200, saved.content
+    assert saved.json()["properties"]["excerpt"] == f"By {who}"
+    assert saved.json()["properties"]["featured"]["mode"] == "none"
+
+
+def test_a_viewer_reads_the_page_properties_and_the_refusal_names_each_field_it_was_sent(place):
+    brief = place["briefs"]["mine"]
+    vic = _login("vic@example.com")
+    path = f"/api/briefs/{brief.id}/draft"
+    seen = vic.get(f"/api/briefs/{brief.id}").json()["draft"]
+    assert seen["properties"]["featured"]["mode"] == "first"
+    attempt = {
+        "doc": seen["doc"],
+        "revision": seen["revision"],
+        "slug": "nope",
+        "properties": {"excerpt": "No", "featured": {"mode": "none", "alt": "No"}},
+    }
+    refused = send(vic, "put", path, attempt)
+    assert refused.status_code == 403
+    message = refused.json()["detail"]
+    for named in ("slug", "excerpt", "featured image", "featured image alt text"):
+        assert named in message
+    assert "was not saved" in message
+    # A save of the text alone is refused as before, with nothing to name.
+    plain = send(vic, "put", path, {"doc": seen["doc"], "revision": seen["revision"]})
+    assert plain.status_code == 403 and "not saved" not in plain.json()["detail"]
+    after = vic.get(f"/api/briefs/{brief.id}").json()["draft"]
+    assert after["slug"] == "" and after["properties"]["excerpt"] == ""
+
+
 def test_a_guest_lists_their_briefs_in_every_organisation_and_opens_each(place):
     gus = _login("gus@example.com")
     mine = gus.get("/api/my-briefs").json()

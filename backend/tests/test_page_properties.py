@@ -334,6 +334,7 @@ def test_a_writing_link_edits_properties_and_a_view_only_link_reads_them(ready):
         content_type="application/json",
     )
     assert refused.status_code == 403
+    assert "slug" in refused.json()["detail"] and "was not saved" in refused.json()["detail"]
     assert Draft.objects.get(brief=brief).slug == "from-a-writer"
 
 
@@ -472,6 +473,7 @@ def test_a_token_of_someone_who_cannot_write_reads_but_does_not_save(ready):
         secret, "put", path, {"doc": seen.json()["doc"], "revision": seen.json()["revision"], "slug": "no"}
     )
     assert refused.status_code == 403
+    assert "slug" in refused.json()["detail"]
     assert Draft.objects.get(brief=brief).slug == ""
 
 

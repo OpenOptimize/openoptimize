@@ -299,7 +299,7 @@ def test_a_brief_is_given_a_site_and_loses_it_when_the_site_goes(place):  # noqa
     brief = place["briefs"]["theirs"]
     response = send(client, "patch", f"/api/briefs/{brief.id}", {"site": site["id"]})
     assert response.status_code == 200, response.content
-    assert response.json()["site"] == {"id": site["id"], "name": "Example AU"}
+    assert response.json()["site"] == {"id": site["id"], "name": "Example AU", "host": "example.com"}
     before = Brief.objects.get(id=brief.id).updated
     listed_briefs = client.get("/api/briefs").json()["items"]
     assert next(b for b in listed_briefs if b["id"] == str(brief.id))["site"]["name"] == "Example AU"

@@ -43,7 +43,7 @@ from workspaces import api as workspaces_api
 from . import facts, groups, jobs, limits, linktokens, signals, uploads
 from . import properties as page_properties
 from .done import DoneIn, DoneOut, can_edit_draft, done_out, person_name
-from .groups import GroupOut
+from .groups import GroupOut, SiteRef
 from .models import (
     DESCRIPTION_MAX,
     SEO_TITLE_MAX,
@@ -176,7 +176,7 @@ class BriefRow(Schema):
     shared_with: str | None
     folder: GroupOut | None
     tags: list[GroupOut]
-    site: GroupOut | None = None
+    site: SiteRef | None = None
     done: DoneOut | None = None
     created: datetime
     updated: datetime
@@ -1265,8 +1265,9 @@ def _queue_selected_pages(
 
 @private.put("/briefs/{brief_id}/draft", response=SavedOut)
 def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
-    brief = _brief(request, brief_id, Action.WRITE)
-    return _save_draft(brief, payload, host=request.get_host(), by=(request.user.pk, Action.WRITE))
+    with page_properties.naming_refusals(payload.slug, payload.properties):
+        brief = _brief(request, brief_id, Action.WRITE)
+        return _save_draft(brief, payload, host=request.get_host(), by=(request.user.pk, Action.WRITE))
 
 
 @private.put("/briefs/{brief_id}/draft/facts", response=FactsTicked)
@@ -1624,10 +1625,10 @@ def get_shared(request: HttpRequest, token: str):
 @shared.put("/{token}/draft", response=SavedOut)
 def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
     link = _link(request, token, "save")
-    if not link.can_edit:
-        raise HttpError(403, "This link is view only")
-    saved = _save_draft(_linked_brief(link), payload, link, host=request.get_host())
-    return saved
+    with page_properties.naming_refusals(payload.slug, payload.properties):
+        if not link.can_edit:
+            raise HttpError(403, "This link is view only")
+        return _save_draft(_linked_brief(link), payload, link, host=request.get_host())
 
 
 @shared.put("/{token}/draft/facts", response=FactsTicked)

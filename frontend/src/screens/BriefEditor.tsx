@@ -132,6 +132,7 @@ export function BriefEditor() {
       keepAs={brief.id}
       brief={brief.data}
       keyword={brief.keyword}
+      host={brief.site?.host}
       target={brief.target}
       draft={brief.draft}
       canEdit={writes}

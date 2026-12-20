@@ -118,7 +118,7 @@ export type BriefRow = {
   folder: Group | null
   tags: Group[]
   /** The site the brief is written for, if one is chosen. */
-  site?: Group | null
+  site?: (Group & { host?: string }) | null
   /** Set once the draft is marked done. */
   done?: DoneInfo | null
   created: string
@@ -147,7 +147,9 @@ export type FeaturedImage = { mode: 'first' | 'none' | 'chosen'; image: string |
 export type PageProperties = { excerpt: string; featured: FeaturedImage }
 export type DraftState = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PageProperties; revision: number; score: number | null; words: number; scorer: string; updated: string; facts_ticked?: string[]; done?: DoneInfo | null }
 /** What a save sends: the draft and the SEO title and meta description written beside it. */
-export type DraftBody = { doc: JSONContent; seo_title: string; description: string; slug?: string }
+/** The page properties a save sends. `image` goes only with the mode `chosen`. */
+export type PropertiesBody = { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image?: string; alt: string } }
+export type DraftBody = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PropertiesBody }
 /** Instructions for the writer, kept beside the draft. Never scored, never exported. */
 export type WriterBrief = { doc: JSONContent; revision: number }
 export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string> }

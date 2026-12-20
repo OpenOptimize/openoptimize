@@ -43,6 +43,11 @@ class GroupOut(Schema):
     name: str
 
 
+class SiteRef(GroupOut):
+    # The site's host name, such as example.com, for the preview of a search result.
+    host: str = ""
+
+
 class GroupRow(GroupOut):
     # How many of the workspace's briefs are in the folder or carry the tag.
     briefs: int

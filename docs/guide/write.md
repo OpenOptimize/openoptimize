@@ -46,6 +46,28 @@ each, and the length of each, worth 15 points of 100 together. In an older
 brief the lengths are a guide only, and hovering one says so. The fields do
 not count towards terms, and the draft's own title is still its heading 1.
 
+## Properties
+
+The side panel has a **Brief | Properties** switch. Your browser remembers which
+you left it on. Under 1,024 pixels the panel slides over the page, and the score
+at the top of the page always opens it on the brief.
+
+**Properties** holds what a page needs besides its search result, all saved with
+the draft and none of it scored:
+
+- **In search results** is a plain preview built from the SEO title, meta
+  description and slug, under the site's domain if the brief has a site, or
+  "your site". Press it to go to those fields above the draft.
+- **Featured image** is the first image in the draft (automatic), none, or one
+  you choose. Choose from the draft's images, or upload a new one, as a header
+  image often is not in the text. The **alt text** starts as that image's
+  description in the draft, and you can change it.
+- **Excerpt** is a short summary, with a plain count of its characters. It has
+  no range, as it is not scored.
+
+Members, guests and writing share links can change them. Viewers and view-only
+links can read them, and see the switch only once something is set.
+
 ## Formatting
 
 The toolbar above the page has:

@@ -6,6 +6,8 @@ They are saved with the doc, in the same revision, and are never read by the sco
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Literal
 from uuid import UUID
 
@@ -88,6 +90,36 @@ def check_slug(slug: str) -> str:
             "with no hyphen at either end or doubled",
         )
     return slug
+
+
+def named(slug: str | None, properties: PropertiesIn | None) -> list[str]:
+    """The page fields a save carries, by the name a person gives them."""
+    found = ["slug"] if slug is not None else []
+    if properties is None:
+        return found
+    if properties.excerpt is not None:
+        found.append("excerpt")
+    featured = properties.featured
+    if featured is not None:
+        if featured.mode is not None or featured.image is not None:
+            found.append("featured image")
+        if featured.alt is not None:
+            found.append("featured image alt text")
+    return found
+
+
+@contextmanager
+def naming_refusals(slug: str | None, properties: PropertiesIn | None) -> Iterator[None]:
+    """A 403 on a save that carries page fields says which ones were not saved, so a refusal
+    reads as "view only" for the field and not only for the text (decision 0054)."""
+    try:
+        yield
+    except HttpError as error:
+        fields = named(slug, properties)
+        if error.status_code != 403 or not fields:
+            raise
+        listed = fields[0] if len(fields) == 1 else ", ".join(fields[:-1]) + " and " + fields[-1]
+        raise HttpError(403, f"{str(error).rstrip('.')}, so the {listed} was not saved") from error
 
 
 def _text(value: str, what: str) -> str:
