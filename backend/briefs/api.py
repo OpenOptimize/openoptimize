@@ -718,7 +718,7 @@ def _save_writer_brief(
 def session(request: HttpRequest):
     get_token(request)  # hands the page its CSRF cookie
     if not request.user.is_authenticated:
-        return {"setup_needed": not User.objects.exists()}
+        return {"setup_needed": settings.SETUP_IN_BROWSER and not User.objects.exists()}
     return people_api.session_out(request)
 
 
@@ -737,6 +737,8 @@ def choose_workspace(request: HttpRequest, payload: ChooseWorkspaceIn):
 def setup(request: HttpRequest, payload: SetupIn):
     """Create the first account, its organisation and workspace. Works once."""
     _require_csrf(request)
+    if not settings.SETUP_IN_BROWSER:
+        raise HttpError(403, "Setup in the browser is turned off. Run create_owner on the server.")
     email = payload.email.strip().lower()
     try:
         validate_email(email)

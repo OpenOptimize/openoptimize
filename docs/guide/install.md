@@ -60,6 +60,29 @@ That account owns the install. You are signed in at once.
 Create it straight away. Whoever reaches a new install first becomes its
 owner. To add colleagues, see [People and accounts](people.md).
 
+### Create the owner from the server instead
+
+If the install will be reachable from the internet, make the owner from the
+server before you open it up, so nobody else can reach the setup page first:
+
+```bash
+docker compose exec web python manage.py create_owner --email you@example.com
+```
+
+It asks for the password twice and never prints it. Add `--name` and
+`--workspace-name` to set them; they default to the start of your email and
+"My workspace". To run it from a script, put the password in a file the
+container can read and pass `--password-file /path/to/file`. The command takes
+no password as an argument, so it never lands in your shell history or the
+process list.
+
+The command refuses, and changes nothing, once the install has an owner.
+
+To turn the setup page off altogether, so only this command can create the
+owner, set `OPENOPTIMIZE_SETUP_IN_BROWSER=false` in `.env` and restart. Until
+the command has run, the page then shows the sign-in form and nobody can sign
+in.
+
 ## What searches cost
 
 Every brief runs searches on DataForSEO, and DataForSEO charges your account
@@ -133,7 +156,10 @@ your server or managing TLS certificates by hand.
    docker compose --profile tunnel up -d
    ```
 
-   Open `https://briefs.example.com` and create the first account straight away.
+   Create the first account before you open the address to anyone: run
+   `docker compose exec web python manage.py create_owner --email you@example.com`
+   (see [Create the owner from the server instead](#create-the-owner-from-the-server-instead)),
+   then open `https://briefs.example.com` and sign in.
    If you want `docker compose up -d` and `docker compose pull` upgrades to
    include the tunnel without passing `--profile tunnel` each time, add
    `COMPOSE_PROFILES=tunnel` to `.env`.
