@@ -222,6 +222,13 @@ def _current(job: Job) -> WorkspaceQuerySet:
     )
 
 
+def heartbeat(job: Job) -> None:
+    """Show this attempt is still alive, so a job that runs longer than STALE_AFTER is not
+    handed to a second worker. Raises `LeaseLost` once the attempt no longer holds it."""
+    if not _current(job).update(locked=timezone.now()):
+        raise LeaseLost
+
+
 @contextmanager
 def leased(job: Job) -> Iterator[None]:
     """Write as this attempt, only while it still holds the job.

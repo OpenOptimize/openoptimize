@@ -32,7 +32,7 @@ from accounts.models import (
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
-from sites.models import Site, SiteMarket, SiteScope, SiteSource
+from sites.models import Page, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 from usage.models import Budget, CostRecord
 
 from .markdown import to_markdown
@@ -60,6 +60,9 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SiteScope: "site-scopes.json",
     SiteMarket: "site-markets.json",
     SiteSource: "site-sources.json",
+    Page: "pages.json",
+    PageUrl: "page-urls.json",
+    SitePage: "site-pages.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -284,6 +287,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         # A folder of another workspace (only a bad import ties one on) is not this archive's to name.
         own_folders = set(Folder.objects.in_workspace(workspace).values_list("id", flat=True))
         own_sites = set(Site.objects.in_workspace(workspace).values_list("id", flat=True))
+        own_pages = set(Page.objects.in_workspace(workspace).values_list("id", flat=True))
         briefs = _JsonList(archive, path("briefs.json"), redactor)
         for brief in Brief.objects.in_workspace(workspace).order_by("created").iterator(chunk_size=50):
             # The whole id: two briefs with one title must never share a file name.
@@ -293,6 +297,8 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
                 row["folder"] = None
             if row["site"] not in own_sites:
                 row["site"] = None
+            if row["page"] not in own_pages:
+                row["page"] = None
             briefs.add(row, _named(Brief))
             counts["briefs"] = counts.get("briefs", 0) + 1
         briefs.close()
@@ -364,6 +370,32 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             ):
                 listed.add(_row(row), _named(model, *fixed))
             listed.close()
+        # The pages found on the workspace's sites, and every address each has been known by.
+        pages_file = _JsonList(archive, path("pages.json"), redactor)
+        for page in (
+            Page.objects.in_workspace(workspace).order_by("first_seen", "id").iterator(chunk_size=500)
+        ):
+            pages_file.add(_row(page), _named(Page))
+            counts["pages"] = counts.get("pages", 0) + 1
+        pages_file.close()
+        urls_file = _JsonList(archive, path("page-urls.json"), redactor)
+        for url in (
+            PageUrl.objects.in_workspace(workspace)
+            .filter(page__workspace=workspace)
+            .order_by("page_id", "id")
+            .iterator(chunk_size=500)
+        ):
+            urls_file.add(_row(url), _named(PageUrl))
+        urls_file.close()
+        site_pages = _JsonList(archive, path("site-pages.json"), redactor)
+        for row in (
+            SitePage.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace, page__workspace=workspace)
+            .order_by("site_id", "page_id")
+            .iterator(chunk_size=500)
+        ):
+            site_pages.add(_row(row), _named(SitePage))
+        site_pages.close()
 
         links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
@@ -425,6 +457,9 @@ sites.json         The websites briefs are written for.
 site-scopes.json   The parts of the web each site covers or leaves out.
 site-markets.json  The countries and languages each site is written for.
 site-sources.json  Each site's sitemaps and pasted page addresses.
+pages.json         The pages found on the sites, as last seen from outside.
+page-urls.json     Every address each page has been known by.
+site-pages.json    Which pages each site lists, as pairs of ids.
 brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
 drafts/            Every draft as Markdown, with its SEO title and description.

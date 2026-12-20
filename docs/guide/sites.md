@@ -25,16 +25,36 @@ Press **Add site** and fill in:
 - **Countries.** The countries the site is written for. Tick more than one
   when the same pages serve several countries, and choose the main one.
   English only for now.
-- **Sitemaps** and **Pages.** Where its pages can be found later: sitemap
-  addresses, or page addresses you paste in, one per line.
+- **Sitemaps** and **Pages.** Where its pages are found: sitemap addresses,
+  or page addresses you paste in, one per line.
 
 Addresses must be on the public web. An IP address, `localhost` or a name
 like `intranet` or `printer.local` is refused.
 
 Under **Reading the site** you can set how fast pages will be read (2 a
 second unless you change it), whether the site's `robots.txt` is followed,
-and which paths to read only or skip. Tag, author, page and category lists are
+and which paths to read only or skip. A path such as `/tag/` matches wherever it
+appears, so it skips `/au/tag/…` too. Tag, author, page and category lists are
 skipped unless you change that.
+
+## Find a site's pages
+
+Press **Find pages** beside a site. OpenOptimize reads the site's sitemaps,
+keeps the pages inside the site, and shows how many it found. It reads the
+sitemaps you gave, or the ones the site's `robots.txt` names, or
+`/sitemap.xml` on the home page's host. Page addresses you pasted in are taken
+as they are, without reading anything.
+
+Finding pages never costs anything. The site also shows the most that reading
+every page could cost later, if none of them allowed a plain read: about a
+tenth of a US cent a page. Your own site almost always allows a plain read, so
+it usually costs nothing.
+
+A page that drops out of the sitemap leaves the site's count. If some sitemaps
+could not be read that time, nothing is taken off: the site says so, and the
+next run tries again.
+Sitemaps are read at most once a day: pressing **Find pages** again the same
+day uses what was read.
 
 ## One site or several
 

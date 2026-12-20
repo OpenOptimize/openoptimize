@@ -40,6 +40,20 @@ class Site(WorkspaceOwned):
     exclude = models.JSONField(default=default_exclude, blank=True)
     created = models.DateTimeField(auto_now_add=True)
 
+    class FindStatus(models.TextChoices):
+        IDLE = "idle"
+        QUEUED = "queued"
+        FINDING = "finding"
+        DONE = "done"
+        FAILED = "failed"
+
+    # Finding its pages from its sitemaps (decision 0053): where the last run stands, when it
+    # finished, and what it could not read.
+    find_status = models.CharField(max_length=10, choices=FindStatus.choices, default=FindStatus.IDLE)
+    find_error = models.CharField(max_length=500, blank=True, default="")
+    find_problems = models.JSONField(default=list, blank=True)
+    found_at = models.DateTimeField(null=True, blank=True)
+
     class Meta:
         constraints = [
             models.UniqueConstraint(Lower("name"), "workspace", name="sites_site_name_unique"),
@@ -103,4 +117,70 @@ class SiteSource(WorkspaceOwned):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["site", "kind", "value"], name="sites_source_unique"),
+        ]
+
+
+class Page(WorkspaceOwned):
+    """A page on the web, as seen from outside: owned by the workspace, not by a site. It
+    belongs to every site whose scopes cover one of its addresses, so two overlapping sites
+    share one row. It never holds what a writer intends: that stays on the draft."""
+
+    class Status(models.TextChoices):
+        FOUND = "found"
+        READ = "read"
+        FAILED = "failed"
+        EXCLUDED = "excluded"
+
+    address = models.CharField(max_length=ADDRESS_MAX)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.FOUND)
+    # Left out by the owner, whatever the sitemaps say.
+    excluded = models.BooleanField(default=False)
+    # Kept when no site lists it any more: its history may still matter. Which sites list it
+    # is in `SitePage`.
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+
+
+class PageUrl(WorkspaceOwned):
+    """An address a page has been known by. Search Console, analytics and publishing each
+    find their page through these. `key` is the address in one spelling (see
+    `sites.addresses.page_key`); host and path are kept apart so the pages inside a site are
+    a prefix query, never a stored list."""
+
+    class Kind(models.TextChoices):
+        CURRENT = "current"
+        FORMER = "former"
+        REDIRECT = "redirect"
+        VARIANT = "variant"
+
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="urls")
+    key = models.CharField(max_length=ADDRESS_MAX)
+    host = models.CharField(max_length=HOST_MAX)
+    path = models.CharField(max_length=ADDRESS_MAX)
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.CURRENT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "key"], name="sites_pageurl_key_unique"),
+        ]
+        indexes = [
+            models.Index(
+                fields=["workspace", "host", "path"],
+                name="sites_pageurl_prefix",
+                opclasses=["uuid_ops", "varchar_pattern_ops", "varchar_pattern_ops"],
+            ),
+        ]
+
+
+class SitePage(WorkspaceOwned):
+    """A page a site lists, in its sitemaps or its pasted addresses, as its last run found.
+    Kept apart from the page because two sites that overlap can disagree: one site's run
+    only ever adds or removes its own rows."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "page"], name="sites_sitepage_unique"),
         ]

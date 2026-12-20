@@ -58,7 +58,8 @@ some paths, and a help centre or CRM serves others. If any one of them defined
 - **Reading settings are stored now and used later.** Whether `robots.txt` is
   followed (yes by default), a top rate of 2 pages a second by default (0.1 to
   10), and path patterns to read only or to skip. Skip starts with `/tag/`,
-  `/author/`, `/page/` and `/category/`. Nothing is read from the web yet.
+  `/author/`, `/page/` and `/category/`. Finding pages uses `robots.txt` and
+  the patterns; the rate applies once pages themselves are read.
 - **A brief can name a site.** `Brief.site` is optional and set to null when
   the site is deleted; that is not an edit, so **Last edited** stays. It is
   never part of the brief's build or score. A brief only points at its own
@@ -86,13 +87,81 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   default first takes the workspace's lock for sites shared, so a change that
   moves or deletes the default never leaves it with no site.
 
+## Pages (issue #258)
+
+- **A page belongs to the workspace, not to a site.** `Page` is a page on the
+  web as seen from outside: its address and when it was first and last seen.
+  Two overlapping sites share one row per page. Which pages a site lists is
+  stored, as the site's own `SitePage` rows, because two overlapping sites can
+  disagree: one site's sitemap may skip a section another site's lists. A run
+  only ever adds or removes its own site's rows. A site's page count is its
+  rows whose page has not been left out by hand.
+- **A page is known by its addresses.** Each is a `PageUrl` row with a key, the
+  host and path kept apart, and a kind: current, former, redirect or variant.
+  Search Console, analytics and publishing each find their page through these.
+  The key is the address in one spelling: no scheme, a lower-case host, no
+  default port, a path of at least `/` with its query, no `#` part. It is the
+  page cache's key (0034) without the scheme, so the http and https copies of
+  an address are one page. An address only ever listed over http is kept as a
+  variant; https wins when both are listed.
+- **Finding pages reads sitemaps and nothing else.** Find pages queues a
+  `discover_site_pages` job (owners and admins only). It reads `robots.txt`
+  on each host the site covers, then the site's own sitemaps, or failing those
+  the sitemaps `robots.txt` names, or failing those `/sitemap.xml` on the home
+  page's host. Sitemap indexes are followed four deep, up to 1,000 files tried
+  (read or not), and
+  `.gz` files are opened up to 50 MB. One run holds at most 500,000 page
+  addresses; a larger site is read up to there. A sitemap is parsed as it is
+  read, never held as one tree, and one with a document type is refused, so an
+  entity can't expand without end. A sitemap must be UTF-8, as sitemaps.org
+  says, so that check can't be dodged with another encoding. Addresses pasted in are taken
+  as they are, and a site with only pasted addresses reads nothing at all.
+- **Plain reads only, cached for a day.** Every read is a plain request with
+  the import's checks (0034): a public address on a standard port, connected to
+  as checked, every redirect checked again. Nothing here is paid for, so it is
+  not recorded in usage or checked against the budget. Each file is cached on
+  disk for 24 hours: `robots.txt` as text under the `site-file` kind, a sitemap
+  as the addresses it lists under `site-sitemap`, so the cache grows with the
+  addresses, not the files. A failure, or a sitemap cut short by the limit, is
+  not cached.
+- **`robots.txt` as RFC 9309 says.** A `robots.txt` the site answers 4xx for
+  allows everything. One it fails to serve (5xx, or no answer) allows nothing,
+  so a site that follows `robots.txt` reads nothing that run and says why.
+- **A long run stays its own.** Each file read refreshes the job's lease, so a
+  run longer than the queue's stale limit is not handed to a second worker. A
+  run whose job was taken back stops before its next file.
+- **What is kept.** An address is kept if the site's scopes cover it, its read-only
+  and skip patterns allow it and, when the site follows `robots.txt`, robots
+  allows it. A pattern matches wherever it appears in the path, whole segments
+  only: `/tag/` skips a section's `/au/tag/` lists too, and `/tag` skips `/tag`
+  and `/tag/x` but not `/tagline`. Sitemaps `robots.txt` disallows are not read
+  either.
+- **Nothing is deleted.** A page a later run no longer finds leaves the site's
+  list, and the page itself is kept. A run that could not read every sitemap,
+  or stopped at a limit, or could not read a `robots.txt`, only adds to the list: one sitemap failing to load
+  must not unlist the pages it holds. A page left out by hand stays left out.
+- **The worst case is shown.** The site shows how many pages it has and what
+  reading all of them would cost at most if every one needed the paid
+  fallback: the count times `FIRECRAWL_USD_PER_CREDIT`. Reading itself comes
+  with the next issue.
+- **A brief can name its live page.** `Brief.page` is optional and set to null
+  if the page is deleted. Nothing sets it yet.
+- **Export and delete.** The archive adds `pages.json` and `page-urls.json`.
+  Workspace delete removes both.
+- **Lock order.** Pages come after site sources and before briefs: … → site
+  sources → pages → page addresses → brief → … The job reads outside any
+  transaction, then in one transaction holds the workspace and the job, locks
+  the site, takes the workspace's advisory lock for pages (so two runs for
+  overlapping sites never make the same page twice), then locks pages in id
+  order and writes them.
+
 ## Consequences
 
 - Search Console, analytics, WordPress and page reading can each attach to a
   site without changing what a site is.
 - A site with overlapping scopes, or two overlapping sites, is allowed. The
-  page index (the next issue) stores each page once for the workspace, so
-  overlapping sites share their pages rather than copy them.
+  page index stores each page once for the workspace, so overlapping sites
+  share their pages rather than copy them.
 - Only English and the countries briefs can already target are offered as
   markets. More come with more countries and languages for briefs.
 - The briefs list and the new brief screen don't show or choose a site yet;

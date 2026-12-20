@@ -71,7 +71,7 @@ itself; there is nothing else to do.
   read-only. A site never limits who sees which brief. One site is the default,
   and new briefs are written for it.
   A brief can be given a site through the app's API; deleting a site keeps its
-  briefs. Exports include `sites.json` and its scopes, markets and sources. Nothing is read from the web yet. See
+  briefs. Exports include `sites.json` and its scopes, markets and sources. Find pages reads a site's sitemaps, for free, and shows how many pages it has and the most reading them all could cost; pages are exported too. See
   decision 0053.
 
 ## 1.3.0

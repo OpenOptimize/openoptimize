@@ -106,3 +106,19 @@ def page_address(raw: str) -> str:
     if len(address.encode()) > ADDRESS_MAX:
         raise Refused("that address is too long")
     return address
+
+
+def page_key(address: str) -> tuple[str, str, str]:
+    """One spelling of a page's address, for matching it across sources: the key, its host
+    and its path (with any query). Built on the page cache's key (decision 0034): lower-case
+    host, no default port, a path of at least "/", no fragment. Unlike that key it has no
+    scheme, so the http and https copies of an address are one page. Only an address that
+    `page_address` accepted is passed here."""
+    parts = urlsplit(address)
+    host = (parts.hostname or "").lower()
+    port = parts.port
+    netloc = host if port in (None, 80, 443) else f"{host}:{port}"
+    path = parts.path or "/"
+    if parts.query:
+        path = f"{path}?{parts.query}"
+    return f"{netloc}{path}", host, path

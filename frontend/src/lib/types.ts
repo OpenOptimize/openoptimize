@@ -23,6 +23,12 @@ export type Site = {
   exclude: string[]
   briefs: number
   created: string
+  page_count: number
+  read_cost_max: number
+  find_status: 'idle' | 'queued' | 'finding' | 'done' | 'failed'
+  find_error: string
+  find_problems: string[]
+  found_at: string | null
 }
 export type Sites = { can_manage: boolean; sites: Site[] }
 export type WorkspaceExport = {

@@ -30,11 +30,12 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from briefs.models import Brief
+from engine import fetch
 from engine.serp import LOCATIONS
 from workspaces.delete import Mixed, check_constraints
 
-from . import addresses
-from .models import ADDRESS_MAX, SITE_NAME_MAX, Site, SiteMarket, SiteScope, SiteSource
+from . import addresses, finding
+from .models import ADDRESS_MAX, SITE_NAME_MAX, Site, SiteMarket, SitePage, SiteScope, SiteSource
 
 router = Router(auth=django_auth)
 
@@ -102,6 +103,14 @@ class SiteOut(Schema):
     # How many of the workspace's briefs are written for it.
     briefs: int
     created: datetime
+    # Its pages, found from its sitemaps (decision 0053): how many, and what reading every
+    # one would cost at most if each needed the paid fallback.
+    page_count: int
+    read_cost_max: float
+    find_status: str
+    find_error: str
+    find_problems: list[str]
+    found_at: datetime | None
 
 
 class SitesOut(Schema):
@@ -117,7 +126,7 @@ class SiteRef(Schema):
 # --- reading ------------------------------------------------------------------
 
 
-def _out(site: Site, children: dict, briefs: int) -> dict:
+def _out(site: Site, children: dict, briefs: int, pages: int) -> dict:
     scopes, markets, sources = children
     return {
         "id": site.id,
@@ -136,6 +145,12 @@ def _out(site: Site, children: dict, briefs: int) -> dict:
         "exclude": list(site.exclude),
         "briefs": briefs,
         "created": site.created,
+        "page_count": pages,
+        "read_cost_max": round(pages * fetch.FIRECRAWL_USD_PER_CREDIT, 4),
+        "find_status": site.find_status,
+        "find_error": site.find_error,
+        "find_problems": list(site.find_problems),
+        "found_at": site.found_at,
     }
 
 
@@ -153,7 +168,8 @@ def listing(workspace_id) -> list[dict]:
     counts = Counter(
         Brief.objects.in_workspace(workspace_id).filter(site_id__in=ids).values_list("site_id", flat=True)
     )
-    return [_out(s, children[s.id], counts.get(s.id, 0)) for s in sites]
+    pages = finding.page_counts(workspace_id, ids)
+    return [_out(s, children[s.id], counts.get(s.id, 0), pages.get(s.id, 0)) for s in sites]
 
 
 def _one(workspace_id, site_id: UUID) -> dict:
@@ -409,7 +425,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
         site = next((s for s in sites if s.id == site_id), None)
         if site is None:
             raise HttpError(404, GONE)
-        for model in (SiteScope, SiteMarket, SiteSource):
+        for model in (SiteScope, SiteMarket, SiteSource, SitePage):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
@@ -432,6 +448,21 @@ def delete_site(request: HttpRequest, site_id: UUID):
         except Mixed as e:
             raise HttpError(409, "Another workspace still uses this site. Nothing was deleted.") from e
     return Status(204, None)
+
+
+@router.post("/sites/{site_id}/find-pages", response={202: SiteOut})
+def find_pages(request: HttpRequest, site_id: UUID):
+    """Queue a run that finds the site's pages from its sitemaps, or leave the one already
+    queued or running. Plain reads only: it never spends money."""
+    workspace = _manage(request)
+    try:
+        started = finding.start(workspace, request.user, site_id)
+    except finding.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    if not started:
+        raise HttpError(404, GONE)
+    with _snapshot():
+        return Status(202, _one(workspace.id, site_id))
 
 
 # --- for briefs -----------------------------------------------------------------
