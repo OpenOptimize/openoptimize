@@ -28,7 +28,7 @@ from pydantic import Field
 from accounts import access, throttle
 from accounts import api as people_api
 from accounts.access import Action
-from accounts.models import User, Workspace, hold_workspace
+from accounts.models import BriefAssignment, User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
 from engine import BUILDER_VERSION, scorer
 from engine.build import UNRESOLVED, leave_out
@@ -1020,6 +1020,14 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
     return Status(204, None)
 
 
+def _held_elsewhere(workspace: Workspace, brief_id: UUID) -> bool:
+    """Whether any row the brief's delete would cascade to belongs to another workspace."""
+    return any(
+        model._base_manager.filter(brief_id=brief_id).exclude(workspace_id=workspace.id).exists()
+        for model in (BriefTag, Draft, ShareLink, Upload, BriefAssignment)
+    )
+
+
 def remove_brief(workspace: Workspace, brief_id: UUID) -> None:
     """Delete a brief and what hangs off it, inside a transaction that already holds the
     workspace. The one delete the app and `load_seed --clear` both use."""
@@ -1040,10 +1048,9 @@ def remove_brief(workspace: Workspace, brief_id: UUID) -> None:
     # Its tags go with it, in one statement: lock them by id first, after the links.
     tagged = BriefTag.objects.in_workspace(workspace)
     held = list(tagged.select_for_update().filter(brief=locked).order_by("id").values_list("id", flat=True))
-    # Django's cascade follows the foreign key into any workspace. A tag link another
-    # workspace holds on this brief (only a bad import makes one) is not this delete's to take.
-    elsewhere = BriefTag._base_manager.filter(brief_id=locked.id).exclude(workspace_id=workspace.id)
-    if elsewhere.exists():
+    # Django's cascade follows the foreign key into any workspace. A row another workspace
+    # holds on this brief (only a bad import makes one) is not this delete's to take.
+    if _held_elsewhere(workspace, locked.id):
         raise HttpError(409, "Another workspace still uses this brief. Nothing was deleted.")
     gone = tagged.filter(id__in=held)
     gone._raw_delete(gone.db)

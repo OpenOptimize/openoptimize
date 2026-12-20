@@ -202,24 +202,67 @@ def test_without_clear_existing_briefs_stay(owner, tmp_path):
     assert Brief.objects.count() == 2
 
 
-def test_an_unwritten_draft_stays_unscored(owner):
+def test_an_unwritten_draft_stays_unscored_and_keeps_its_done(owner):
     workspace = Workspace.objects.get()
     blank = _brief()
-    blank["draft"] = {"revision": 0, "done": {"at": "2026-12-20T12:00:00Z", "by": "x"}}
+    blank["draft"] = {"revision": 0, "done": {"at": "2026-12-20T12:00:00Z", "by": "Kim"}}
     seed.load(workspace, _seed(blank))
     draft = Draft.objects.get()
-    assert draft.score is None and draft.scorer == "" and draft.done_at is None
+    assert draft.score is None and draft.scorer == ""
+    assert draft.done_revision == 0 and draft.done_by_name == "Kim" and draft.done_at is not None
 
 
-def test_a_bad_seed_writes_nothing_not_even_the_clear(owner, tmp_path):
+def _bad_done(entry: dict) -> None:
+    entry["draft"] = {**entry["draft"], "done": {"at": "2026-02-30T12:00:00Z", "by": "x"}}
+
+
+def _bad_terms_added(entry: dict) -> None:
+    entry["terms_added"] = [{}]
+
+
+def _bad_terms(entry: dict) -> None:
+    entry["data"] = {**DATA, "terms": [None]}
+
+
+def _bad_checks(entry: dict) -> None:
+    # Readable terms, but the scorer cannot score it: the load stops instead of saving it ready.
+    entry["data"] = {**DATA, "checks": None}
+
+
+def _no_data(entry: dict) -> None:
+    entry["data"] = None
+
+
+@pytest.mark.parametrize("spoil", [_no_data, _bad_done, _bad_terms_added, _bad_terms, _bad_checks])
+def test_a_bad_seed_writes_nothing_not_even_the_clear(owner, tmp_path, spoil):
     workspace = Workspace.objects.get()
     seed.load(workspace, _seed(_brief("keep me")))
     bad = _brief("second")
-    bad["data"] = None
+    spoil(bad)
     path = _write(tmp_path, _seed(_brief(), bad))
     with pytest.raises(CommandError, match="Nothing was loaded.*second"):
         call_command("load_seed", path, "--workspace", "default", "--clear")
     assert [b.keyword for b in Brief.objects.all()] == ["keep me"]
+
+
+def test_tags_that_differ_only_in_case_are_one_tag(owner):
+    workspace = Workspace.objects.get()
+    seed.load(workspace, _seed(_brief(tags=["Care", "care", "CARE"])))
+    assert [t.name for t in Tag.objects.in_workspace(workspace)] == ["Care"]
+    assert BriefTag.objects.count() == 1
+
+
+def test_clear_stops_at_a_brief_another_workspace_holds_rows_on(owner, tmp_path):
+    workspace = Workspace.objects.get()
+    other, _ = make_workspace("other@example.com")
+    seed.load(workspace, _seed(_brief("keep me")))
+    # Only a bad import makes this: a draft in another workspace on this workspace's brief.
+    Draft.objects.filter(brief__keyword="keep me").update(workspace=other)
+    path = _write(tmp_path, _seed(_brief()))
+    with pytest.raises(CommandError, match="Another workspace still uses this brief"):
+        call_command("load_seed", path, "--workspace", str(workspace.id), "--clear")
+    assert [b.keyword for b in Brief.objects.all()] == ["keep me"]
+    assert Draft.objects.filter(workspace=other).count() == 1
 
 
 def test_the_workspace_must_be_named_when_there_are_several(owner, tmp_path):

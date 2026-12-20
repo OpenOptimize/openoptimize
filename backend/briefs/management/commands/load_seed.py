@@ -14,6 +14,7 @@ from pathlib import Path
 from uuid import UUID
 
 from django.core.management.base import BaseCommand, CommandError
+from ninja.errors import HttpError
 
 from accounts.models import Workspace
 from briefs import seed
@@ -44,7 +45,9 @@ class Command(BaseCommand):
         try:
             loaded = seed.load(target, content, clear_first=clear)
         except seed.SeedError as error:
-            raise CommandError(f"Nothing was loaded. {error}") from error
+            raise CommandError(f"Nothing was loaded or deleted. {error}") from error
+        except HttpError as error:
+            raise CommandError(f"Nothing was loaded or deleted. {error}") from error
         except Workspace.DoesNotExist as error:
             raise CommandError("The workspace was deleted while loading.") from error
 
