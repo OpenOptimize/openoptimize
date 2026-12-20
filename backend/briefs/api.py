@@ -938,7 +938,12 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
         _still((request.user.pk, Action.CHANGE), workspace)
         _lock_build_queue(workspace)
         groups.hold_all(workspace.id, payload.folder, payload.tags)
-        sites_api.hold(workspace.id, payload.site)
+        # A brief that names no site is written for the default site; null means none.
+        if "site" in payload.model_fields_set:
+            sites_api.hold(workspace.id, payload.site)
+            site = payload.site
+        else:
+            site = sites_api.default_held(workspace.id)
         _room_to_build(workspace)
         budget.guard(workspace, request.user.pk, budget.estimate_build(kind, also), over_budget)
         brief = Brief.objects.create(
@@ -950,7 +955,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             also=also,
             choose_pages=payload.choose_pages,
             folder_id=payload.folder,
-            site_id=payload.site,
+            site_id=site,
             created_by=request.user,
         )
         if payload.tags:
@@ -1025,15 +1030,15 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         if not hold_workspace(source.workspace_id):
             raise HttpError(404, "Brief not found")
         _still((request.user.pk, Action.CHANGE), source.workspace, source.id)
-        # The copy keeps the folder and tags that still exist, held before it is made. Both are
-        # read in one statement, so the copy never mixes the source's folder from before a
-        # filing change with its tags from after it.
-        source_folder, source_tags = groups.snapshot(source)
+        # The copy keeps the folder, tags and site that still exist, held before it is made. All
+        # three are read in one statement, so the copy never mixes the source's filing from
+        # before a change with any of it from after.
+        source_folder, source_tags, source_site = groups.snapshot(source)
         folder = None
         if source_folder and groups.hold(Folder, source.workspace_id, [source_folder]):
             folder = source_folder
         tags = groups.hold(Tag, source.workspace_id, source_tags)
-        site = sites_api.still_there(source.workspace_id, source.site_id)
+        site = sites_api.still_there(source.workspace_id, source_site)
         # The source held, in the order every write takes (brief, then its tags, then its draft), so
         # a delete of it cannot land between reading it and copying its images. Everything below
         # is copied from this locked row (decision 0038, lock then read). The folder, tags and site
@@ -1044,7 +1049,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             raise HttpError(404, "Brief not found")
         if locked.status != Brief.Status.READY or not locked.data:
             raise HttpError(409, "Only a finished brief can be duplicated")
-        if locked.site_id != source.site_id or groups.snapshot(locked) != (source_folder, source_tags):
+        if groups.snapshot(locked) != (source_folder, source_tags, source_site):
             raise HttpError(409, "This brief changed while it was being copied. Try again.")
         source = locked
         copy = Brief.objects.create(
@@ -1118,10 +1123,9 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
         held = list(
             tagged.select_for_update().filter(brief=locked).order_by("id").values_list("id", flat=True)
         )
-        # Django's cascade follows the foreign key into any workspace. A tag link another
-        # workspace holds on this brief (only a bad import makes one) is not this delete's to take.
-        elsewhere = BriefTag._base_manager.filter(brief_id=locked.id).exclude(workspace_id=brief.workspace_id)
-        if elsewhere.exists():
+        # Django's cascade follows the foreign key into any workspace. A row another workspace
+        # holds on this brief (only a bad import makes one) is not this delete's to take.
+        if held_elsewhere(brief.workspace, [locked.id]):
             raise HttpError(409, "Another workspace still uses this brief. Nothing was deleted.")
         gone = tagged.filter(id__in=held)
         gone._raw_delete(gone.db)
@@ -1138,8 +1142,17 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
             .order_by("id")
             .values_list("id", flat=True)
         )
+        access.hold_assignments(brief.workspace, [locked.id])
         locked.delete()
     return Status(204, None)
+
+
+def held_elsewhere(workspace: Workspace, brief_ids) -> bool:
+    """Whether any row a delete of these briefs would cascade to belongs to another workspace."""
+    return access.assigned_elsewhere(workspace, brief_ids) or any(
+        model._base_manager.filter(brief_id__in=brief_ids).exclude(workspace_id=workspace.id).exists()
+        for model in (BriefTag, Draft, ShareLink, Upload)
+    )
 
 
 @private.put("/briefs/{brief_id}/terms", response=BriefOut)

@@ -50,6 +50,11 @@ def public_host(raw: str) -> str:
     return host
 
 
+def has_control(text: str) -> bool:
+    """Whether the text holds a control character, which Postgres may not store (a NUL)."""
+    return any(ord(c) < 32 or 127 <= ord(c) < 160 for c in text)
+
+
 def scope_path(raw: str) -> str:
     """A path a scope covers: starts with a slash, with no query or fragment."""
     path = raw.strip() or "/"
@@ -57,6 +62,8 @@ def scope_path(raw: str) -> str:
         path = "/" + path
     if "?" in path or "#" in path or any(c.isspace() for c in path):
         raise Refused("a scope's path can't have a query, a # part or spaces")
+    if has_control(path):
+        raise Refused("a path can't contain control characters")
     if len(path) > PATH_MAX:
         raise Refused(f"keep the path under {PATH_MAX} characters")
     return path
@@ -73,6 +80,10 @@ def path_pattern(raw: str) -> str:
 def page_address(raw: str) -> str:
     """An http(s) address on a public host, without its # part."""
     text = raw.strip()
+    # Spaces and control characters are never part of an address, and Postgres can't store a
+    # NUL: refuse them here rather than fail on the insert.
+    if any(c.isspace() for c in text) or has_control(text):
+        raise Refused("an address can't contain spaces or control characters")
     if "://" not in text:
         text = "https://" + text
     try:
@@ -90,6 +101,8 @@ def page_address(raw: str) -> str:
     # A port is kept unless it is the scheme's own: http on 443 is not the same address.
     netloc = host if port in (None, {"http": 80, "https": 443}[parts.scheme]) else f"{host}:{port}"
     address = urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
-    if len(address) > ADDRESS_MAX:
-        raise Refused(f"keep addresses under {ADDRESS_MAX} characters")
+    # Counted in bytes: an index entry has a byte limit, and a character outside ASCII takes
+    # up to four.
+    if len(address.encode()) > ADDRESS_MAX:
+        raise Refused("that address is too long")
     return address

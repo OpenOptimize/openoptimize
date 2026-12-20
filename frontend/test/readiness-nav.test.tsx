@@ -13,7 +13,7 @@ const term = (id: string): Term => ({
   uses: [1], usedBy: 1, inHeadings: 0, signals: { prevalence: 1, headings: 0, specificity: 1, relevance: 1 },
 })
 const brief: Brief = {
-  schema: 1, builder: 'test', keyword: 'readiness', keywordTokens: ['readiness'],
+  schema: 1, builder: 'test', keyword: 'answer readiness', keywordTokens: ['answer', 'readiness'],
   locale: { country: 'AU', language: 'en', device: 'desktop' }, fetchedAt: '2026-12-18T00:00:00Z',
   weights: { coverage: 0.65, usage: 0.1, structure: 0.25 },
   terms: ['readiness', 'pages', 'outline', 'score'].map(term), checks: [],

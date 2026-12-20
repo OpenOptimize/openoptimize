@@ -82,11 +82,11 @@ function row(i: number): BriefRow {
   }
 }
 
-function fullBrief(ticked: string[]): BriefFull {
+function fullBrief(ticked: string[], shape: (b: Brief) => Brief = (b) => b): BriefFull {
   return {
     ...row(1),
     keyword: 'how to clean gutters',
-    data: { ...longBrief(), ai: { facts: FACTS, samples: [], cost: 0 } } as Brief,
+    data: { ...shape(longBrief()), ai: { facts: FACTS, samples: [], cost: 0 } } as Brief,
     draft: {
       doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to clean gutters' }] }, paragraph('Start at the downpipe and work along the gutter.')] },
       seo_title: '',
@@ -188,9 +188,12 @@ export class MockApi {
   movedTo: string | null = null
   /** How many attempts to move the session back to this tab's workspace fail before one goes through. */
   failSwitches = 0
+  /** Changes the first brief's built data before it is served, for a test that needs another shape. */
+  shapeBrief: (b: Brief) => Brief = (b) => b
   /** The workspace's sites, as the server keeps them. */
   sites: Site[] = []
-  /** Bodies sent to change a site, in order. */
+  /** Bodies sent to add or change a site, in order. */
+  siteCreates: Record<string, unknown>[] = []
   siteEdits: Record<string, unknown>[] = []
 
   /**
@@ -261,9 +264,9 @@ export class MockApi {
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
-      const draft = { ...fullBrief(this.ticked).draft, done: this.done }
+      const draft = { ...fullBrief(this.ticked, this.shapeBrief).draft, done: this.done }
       const saved = this.savedDraft ? { doc: this.savedDraft.doc, revision: this.savedDraft.revision + 1 } : {}
-      return json({ ...fullBrief(this.ticked), done: this.done, draft: { ...draft, ...saved } })
+      return json({ ...fullBrief(this.ticked, this.shapeBrief), done: this.done, draft: { ...draft, ...saved } })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
@@ -279,7 +282,7 @@ export class MockApi {
       return json({ facts_ticked: this.ticked })
     }
     if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
-      const full = { ...fullBrief(this.ticked) }
+      const full = { ...fullBrief(this.ticked, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done }
       const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
       return json(shared)
@@ -341,6 +344,7 @@ export class MockApi {
     }
     if (method === 'POST' && path === '/sites') {
       const sent = request.postDataJSON() as Omit<Site, 'id' | 'briefs' | 'created'>
+      this.siteCreates.push(sent as unknown as Record<string, unknown>)
       const home = new URL(sent.home.includes('://') ? sent.home : `https://${sent.home}`)
       const scopes: SiteScope[] = sent.scopes.length > 0 ? sent.scopes : [{ host: home.hostname, path: home.pathname, kind: 'include' }]
       const site: Site = { ...sent, scopes, id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 || sent.is_default, briefs: 0, created: WHEN }
