@@ -149,8 +149,8 @@ describe('narrow-window layout', () => {
       expect(status?.textContent).toContain('Not saved. Trying again…')
       expect(status?.className).toContain('max-sm:order-last')
       expect(status?.className).toContain('max-sm:basis-full')
-      expect(host.querySelector('button[aria-label="Show brief"]')).not.toBeNull()
-      expect(host.querySelector('span.hidden.sm\\:contents')?.textContent).toBe('Briefs/')
+      expect(host.querySelector('button[aria-label="Score not known yet. Open the brief."]')).not.toBeNull()
+      expect(host.querySelector('span.hidden.md\\:contents')?.textContent).toBe('Briefs/')
     } finally {
       vi.unstubAllGlobals()
       vi.useRealTimers()

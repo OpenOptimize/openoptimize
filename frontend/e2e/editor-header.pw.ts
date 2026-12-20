@@ -2,7 +2,7 @@ import { BRIEF_ID } from './mock-api.ts'
 import { box, expect, PHONES, reachable, test, within } from './fixtures.ts'
 
 for (const width of PHONES) {
-  test(`a failed autosave at ${width} px keeps Export and Show brief inside the editor card`, async ({ page, api }) => {
+  test(`a failed autosave at ${width} px keeps Export and the score inside the editor card`, async ({ page, api }) => {
     api.failSaves = true
     await page.setViewportSize({ width, height: 740 })
     await page.goto(`/briefs/${BRIEF_ID}`)
@@ -16,8 +16,7 @@ for (const width of PHONES) {
     await expect(card.getByRole('status').filter({ hasText: 'Not saved. Trying again…' })).toBeVisible({ timeout: 5000 })
 
     const cardBox = await box(card)
-    for (const name of ['Export', 'Show brief']) {
-      const button = card.getByRole('button', { name, exact: true })
+    for (const [name, button] of [['Export', card.getByRole('button', { name: 'Export', exact: true })], ['The score', card.getByRole('button', { name: /Open the brief\.$/ })]] as const) {
       expect(within(await box(button), cardBox), `${name} sits inside the card`).toBe(true)
       expect(await reachable(button), `${name} can be pressed`).toBe(true)
     }

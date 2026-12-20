@@ -8,7 +8,7 @@ for (const size of DRAWER_SIZES) {
   test(`a long brief in the drawer keeps every term reachable at ${size.width} × ${size.height}`, async ({ page }) => {
     await page.setViewportSize(size)
     await page.goto(`/briefs/${BRIEF_ID}`)
-    await page.getByRole('button', { name: 'Show brief' }).click()
+    await page.getByRole('button', { name: /Open the brief\.$/ }).click()
 
     const drawer = page.getByRole('complementary', { name: 'Brief' })
     await expect(drawer).toBeVisible()
