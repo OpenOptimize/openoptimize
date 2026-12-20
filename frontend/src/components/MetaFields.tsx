@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { chars, guides, status, type Brief, type Guide, type PageMeta } from '@openoptimize/scorer'
 import { useRememberedOpen } from '@/lib/remember'
-import { SLUG_MAX, savedSlug, slugOf, typedSlug } from '@/lib/slug'
+import { savedSlug, slugOf, typedSlug } from '@/lib/slug'
 
 // Far longer than a search result shows. Matches the server's own limits.
 const TITLE_MAX = 300
@@ -52,12 +52,13 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
   const fromKeyword = slugOf(keyword)
   // Rewriting what is typed (a space to a hyphen, a capital to lower case) would send the cursor to the end.
   const slugInput = useRef<HTMLInputElement>(null)
-  const caret = useRef<number | null>(null)
-  useLayoutEffect(() => {
-    const el = slugInput.current
-    if (caret.current !== null && el && el === document.activeElement) el.setSelectionRange(caret.current, caret.current)
-    caret.current = null
-  }, [slug])
+  const putCaret = (at: number) => {
+    // After React has written the value back, which it does even when the slug did not change.
+    queueMicrotask(() => {
+      const el = slugInput.current
+      if (el && el === document.activeElement) el.setSelectionRange(at, at)
+    })
+  }
   const field = 'w-full rounded-lg bg-transparent px-2.5 py-1.5 text-[14.5px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-muted-foreground focus-visible:shadow-[inset_0_0_0_1.5px_var(--ring)] disabled:opacity-70'
   const label = 'text-[12.5px] font-semibold text-muted-foreground'
   if (!open) {
@@ -102,14 +103,14 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
           <label htmlFor={`${ids}-slug`} className={label}>Slug</label>
           <span id={`${ids}-slug-note`} className="text-[12.5px] text-muted-foreground">The page address. Not scored.</span>
           {editable && fromKeyword && slug !== fromKeyword && (
-            <button type="button" className="ml-auto rounded-md px-1.5 py-0.5 text-[12.5px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { onSlug?.(fromKeyword); caret.current = fromKeyword.length; slugInput.current?.focus() }}>
+            <button type="button" className="ml-auto rounded-md px-1.5 py-0.5 text-[12.5px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { onSlug?.(fromKeyword); slugInput.current?.focus(); putCaret(fromKeyword.length) }}>
               Use the keyword
             </button>
           )}
         </div>
         <div className="relative">
           <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 grid select-none place-items-center text-[14.5px] text-muted-foreground">/</span>
-          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note`} className={`${field} pl-5`} value={slug} maxLength={SLUG_MAX} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { const at = e.target.selectionStart ?? e.target.value.length; caret.current = Array.from(typedSlug(e.target.value.slice(0, at))).length; onSlug?.(typedSlug(e.target.value)) }} onBlur={() => savedSlug(slug) !== slug && onSlug?.(savedSlug(slug))} />
+          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note`} className={`${field} pl-5`} value={slug} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { if ((e.nativeEvent as InputEvent).isComposing) return onSlug?.(e.target.value); const at = e.target.selectionStart ?? e.target.value.length; putCaret(typedSlug(e.target.value.slice(0, at)).length); onSlug?.(typedSlug(e.target.value)) }} onCompositionEnd={(e) => onSlug?.(typedSlug(e.currentTarget.value))} onBlur={() => savedSlug(slug) !== slug && onSlug?.(savedSlug(slug))} />
         </div>
       </div>
     </section>

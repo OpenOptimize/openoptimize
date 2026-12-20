@@ -83,3 +83,14 @@ test('the keyboard stays on the slug after Use the keyword, and editing mid-slug
   await page.keyboard.type('X')
   await expect(slug).toHaveValue('best-gutter-xguards')
 })
+
+test('a space typed mid-slug that changes nothing keeps the cursor', async ({ page }) => {
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const slug = page.getByRole('region', { name: 'SEO title and meta description' }).getByRole('textbox', { name: 'Slug' })
+  await slug.fill('ab-cd')
+  await slug.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2))
+  await page.keyboard.type(' ')
+  await expect(slug).toHaveValue('ab-cd')
+  await page.keyboard.type('X')
+  await expect(slug).toHaveValue('ab-xcd')
+})
