@@ -396,7 +396,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           <FileText className="size-4 flex-none text-muted-foreground" />
           {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
           {crumb && <span className="hidden md:contents">{crumb}</span>}
-          <span className="min-w-0 truncate font-medium max-sm:flex-1">{keyword}</span>
+          <span className="min-w-0 truncate font-medium max-sm:min-w-[100px] max-sm:flex-1">{keyword}</span>
           <span
             className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over max-sm:order-last max-sm:ml-0 max-sm:basis-full max-sm:leading-snug' : 'text-muted-foreground'}`}
             role="status"
@@ -419,7 +419,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           {/* Where the brief is a drawer, the score stands in for Show brief and opens it. With #248's
               Brief | Properties switch, the chip always opens it on Brief: a tap on a score wants the score. */}
           {narrow
-            ? <ScoreChip ref={opener} score={result?.score ?? null} target={target} open={shown} onOpen={() => show(true)} />
+            ? <ScoreChip ref={opener} score={result?.score ?? null} target={target} open={shown} onOpen={() => (shown ? closeDrawer() : show(true))} />
             : !shown && <button ref={opener} aria-label="Show brief" title="Show brief" aria-expanded={false} className="tool flex-none" onClick={() => show(true)}><PanelRight className="size-4" /></button>}
         </div>
         <DoneNote state={doneState} />

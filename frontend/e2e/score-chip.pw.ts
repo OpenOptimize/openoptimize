@@ -11,7 +11,7 @@ async function chipScore(page: Page) {
   return Number(/Score (\d+)/.exec(label ?? '')?.[1])
 }
 
-for (const width of [360, 390, 640]) {
+for (const width of [320, 360, 390, 640]) {
   test(`at ${width} px the score is in the editor bar and opens the brief`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 })
     await page.goto(`/briefs/${BRIEF_ID}`)
@@ -42,6 +42,14 @@ for (const width of [360, 390, 640]) {
     await page.keyboard.press('Escape')
     await expect(brief).toHaveCount(0)
     await expect(chip).toBeFocused()
+
+    // Reached by keyboard while the drawer is open, the chip puts it away again.
+    await chip.click()
+    await expect(brief).toBeVisible()
+    await chip.focus()
+    await page.keyboard.press('Enter')
+    await expect(brief).toHaveCount(0)
+    await expect(chip).toHaveAttribute('aria-expanded', 'false')
   })
 }
 
