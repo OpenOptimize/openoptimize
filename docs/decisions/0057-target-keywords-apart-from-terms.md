@@ -1,0 +1,45 @@
+# 0057: Target keywords listed apart from the terms
+
+**Status:** accepted (2026-12-21)
+
+## Context
+
+A brief's main keyword and its "also cover" keywords (decision 0011) were
+shown as ordinary chips among the terms. The builder keeps each one as a term
+so the phrase is always asked for, but nothing marked them as the keywords the
+page targets rather than terms picked from the ranking pages. On a brief with
+several keywords they were hard to find and easy to mistake for coverage terms.
+
+## Decision
+
+- **A Keywords choice joins the switch above the term list**, which now reads
+  Keywords, Terms and To do (Terms was "All terms"). Its accessible name is
+  "Target keywords", and the list it shows starts with that label. Terms stays
+  the default, so the panel opens as it did. A second switch was tried, but
+  the bar then wrapped to two lines and left a 1366 × 768 window no room for
+  the terms; one switch keeps the bar to one line.
+- **Target keywords lists the main keyword, then each "also cover" keyword.**
+  Each shows its uses against its range as the same chip a term has, and how
+  many pages its own search gave. The main keyword also shows the scorer's
+  keyword checks (title, first 100 words, SEO title, meta description), and the
+  tab says which country was searched. Opening a chip opens "Why this term".
+- **The Terms tab lists the coverage terms alone.** A term that stands for a
+  target keyword moves to the keywords tab, and "covered" counts the terms
+  shown. The keywords still count in the score exactly as before: this only
+  changes where they are listed.
+- **No matching of our own.** The term for a keyword is found by the scorer's
+  key, the way an added text is (`addedIn`). Counts, ranges, status and check
+  results all come from the scorer's result. A long keyword the builder kept
+  only in parts has no term; the tab says it is not counted as a term and that
+  the checks look for all its words.
+- **No schema, builder or scorer change.** Older briefs without `also` show the
+  main keyword alone.
+
+## Consequences
+
+- A writer can see at a glance what the page targets and how each keyword is
+  doing, apart from the coverage terms.
+- The Terms tab's "covered" count no longer matches the number of terms in the
+  brief when a keyword is a term. The score explanation still lists every term.
+- A keyword whose term was left out shows as left out, and is put back from the
+  Left out list in the Terms tab as before.

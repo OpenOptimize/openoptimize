@@ -13,6 +13,8 @@ import { ReadabilityEvidence, readabilitySummary, withinRange } from './Readabil
 import { FactsEvidence, type FactsControl } from './Facts'
 import { factsOf, tickedSummary } from '@/lib/facts'
 import { rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
+import { KeywordsList } from './Keywords'
+import { keywordTermIds, targetKeywords } from '@/lib/keywords'
 
 // A term's ID can be any slug, "readiness" or "pages" included, so an open term is kept apart from the panel's own views.
 const TERM = 'term:'
@@ -37,7 +39,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     setPlace(showTerm(openTerm, 0))
     return () => { showTerm(null, 0) }
   }, [showTerm, openTerm])
-  const [filter, setFilter] = useState<'all' | 'todo'>('all')
+  // One switch for the list: the target keywords, every coverage term, or the terms still to do.
+  const [filter, setFilter] = useState<'keywords' | 'all' | 'todo'>('all')
+  const keywords = useMemo(() => targetKeywords(brief), [brief])
   const shown = useTicker(result?.score ?? 0)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
@@ -82,6 +86,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   if (!result) return <div className="card grid min-h-0 flex-1 place-items-center text-muted-foreground">Scoring…</div>
 
   const term = terms.find((t) => TERM + t.id === open)
+  // The target keywords have their own tab, so the terms list is the coverage terms alone.
+  const keywordIds = keywordTermIds(keywords)
+  const coverage = terms.filter((t) => !keywordIds.has(t.id))
   const met = result.score >= target
 
   return (
@@ -211,15 +218,17 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
           <div className="brief-filter flex flex-none flex-wrap items-center gap-2 border-t px-4 py-2.5">
             <div className="seg">
-              <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All terms</button>
+              <button aria-pressed={filter === 'keywords'} aria-label="Target keywords" onClick={() => setFilter('keywords')}>Keywords</button>
+              <button aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Terms</button>
               <button aria-pressed={filter === 'todo'} onClick={() => setFilter('todo')}>To do</button>
             </div>
-            <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground">{covered(terms)} of {terms.length} covered</span>
+            <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground">{filter === 'keywords' ? `${keywords.length} ${keywords.length === 1 ? 'keyword' : 'keywords'}` : `${covered(coverage)} of ${coverage.length} covered`}</span>
           </div>
           <div className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+            {filter === 'keywords' ? <KeywordsList brief={brief} result={result} keywords={keywords} open={(id) => setOpen(TERM + id)} /> : <>
             <TooltipProvider delay={300}>
             {tiers.map((tier) => {
-              const all = terms.filter((t) => t.tier === tier)
+              const all = coverage.filter((t) => t.tier === tier)
               const list = filter === 'todo' ? all.filter((t) => t.status !== 'ok') : all
               if (all.length === 0) return null
               return (
@@ -259,6 +268,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 </form>
               </>
             )}
+            </>}
             {footer}
           </div>
         </div>
