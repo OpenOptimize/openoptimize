@@ -126,10 +126,15 @@ are (decisions 0031 and 0042).
   Not 409, which the editor reads as "your draft is out of date": on 412 the
   app keeps what was typed and offers to work in that workspace again, then
   sends it. If that fails, the page stays as it is, with an error, to try
-  again; it is never reloaded for you. An image refused this way waits, with
-  its placeholder, and is sent once the tab works there again. Writing in an
-  editor that was closed is sent once, after any save under way, and never
-  retried; writing the person agreed to lose on leaving is never sent.
+  again; it is never reloaded for you. A screen whose load was refused loads
+  again then; one that loaded is left alone. An image refused this way,
+  inserted or replacing another, waits and is sent once the tab works there
+  again, unless its editor closed or the image left the draft meanwhile.
+  Saves go one at a time, each finished before the next starts, so none is
+  sent over a revision another has not taken in. Writing in an editor that
+  was closed is sent once, after any save under way, and never retried;
+  writing the person agreed to lose on leaving is never sent. Someone who
+  changes their own role on People sees the app go by the new one at once.
 - **One live invite per email in a workspace**, enforced by the database.
   Asking again replaces the old link, except that an admin can't replace an
   owner's invite that has not expired. An invite can't change the role of someone already in the

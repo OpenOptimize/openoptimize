@@ -13,6 +13,8 @@ type Signed = {
   can: (action: Action) => boolean
   /** Work in another workspace this login can open: one a guest was given a brief in. */
   switchTo: (workspaceId: string) => Promise<void>
+  /** Ask the server again who this is and what their role is: after changing their own role, say. */
+  refresh: () => Promise<void>
 }
 const Ctx = createContext<Signed | null>(null)
 
@@ -64,6 +66,9 @@ export function SessionGate({ children, setup, signIn }: {
     setSession(await api.get<Session>('/session'))
   }, [])
 
+  const refresh = useCallback(async () => {
+    setSession(await api.get<Session>('/session'))
+  }, [])
   const setUser = useCallback((user: User) => setSession((s) => (s ? { ...s, user } : s)), [])
   const switchTo = useCallback(async (workspaceId: string) => {
     setSession(await api.post<Session>('/session/workspace', { workspace: workspaceId }))
@@ -80,7 +85,7 @@ export function SessionGate({ children, setup, signIn }: {
   if (!session.workspace) return <NoWorkspace email={session.user.email} signOut={signOut} />
   const here = session.workspace
   return (
-    <Ctx.Provider value={{ user: session.user, workspace: here, meta, signOut, setUser, can, switchTo }}>
+    <Ctx.Provider value={{ user: session.user, workspace: here, meta, signOut, setUser, can, switchTo, refresh }}>
       {moved && (
         <div role="alert" className="fixed inset-x-0 top-3 z-50 mx-auto flex w-fit max-w-[calc(100%-24px)] items-center gap-3 rounded-[10px] bg-(--over-bg) px-4 py-2.5 text-(--over-fg)">
           <span>

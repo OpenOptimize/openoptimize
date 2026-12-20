@@ -6,7 +6,7 @@ import { ReactNodeViewRenderer } from '@tiptap/react'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { DOMSerializer, type Node as PMNode, type Schema } from '@tiptap/pm/model'
-import { ApiError, WORKSPACE_BACK } from './api'
+import { Abandoned, sendWhenHere } from './held-upload'
 import { keptAddress } from './image-address'
 import { ImageView } from '@/components/ImageView'
 
@@ -41,6 +41,17 @@ function place(attrs: ImageAttrs, block: boolean): Record<string, string> {
 }
 
 const uploading = new PluginKey<DecorationSet>('imageUploads')
+
+// Aborted when its editor closes, so an upload waiting for its workspace is never sent after.
+const closing = new WeakMap<EditorView, AbortController>()
+function leaving(view: EditorView): AbortSignal {
+  let controller = closing.get(view)
+  if (!controller) {
+    controller = new AbortController()
+    closing.set(view, controller)
+  }
+  return controller.signal
+}
 type Change = { add?: { id: object; pos: number }; remove?: { id: object } }
 
 /** Whether any image is still on its way into this draft. */
@@ -82,19 +93,13 @@ function send(view: EditorView, uploads: Uploads, files: File[], pos: number): v
       else tr.setMeta('addToHistory', false)
       view.dispatch(tr)
     }
-    const attempt = (): void => {
-      uploads.send(file).then(settle, (e: unknown) => {
-        if (e instanceof ApiError && e.status === 412 && !view.isDestroyed) {
-          // Another tab moved the session: the placeholder and the file wait until this tab
-          // works in its workspace again, then the image is sent again.
-          window.addEventListener(WORKSPACE_BACK, attempt, { once: true })
-          return
-        }
-        settle(null)
-        uploads.onError(e instanceof Error ? e.message : 'That image could not be uploaded. Try again.')
-      })
-    }
-    attempt()
+    const held = () => uploading.getState(view.state)?.find(undefined, undefined, (spec: { id?: object }) => spec.id === id).length
+    // Refused by a stale tab, the placeholder and the file wait until this tab works in its
+    // workspace again; an editor closed, or a placeholder gone, meanwhile sends nothing.
+    sendWhenHere(uploads.send, file, () => view.isDestroyed || !held(), leaving(view)).then(settle, (e: unknown) => {
+      settle(null)
+      if (!(e instanceof Abandoned)) uploads.onError(e instanceof Error ? e.message : 'That image could not be uploaded. Try again.')
+    })
   }
 }
 
@@ -204,6 +209,7 @@ export const DraftImage = Image.extend<Options>({
             return next
           },
         },
+        view: (view) => ({ destroy: () => closing.get(view)?.abort() }),
         props: {
           decorations: (state) => uploading.getState(state),
           // A copy made with the keyboard carries what Copy draft carries, so it loads wherever it is pasted.

@@ -1382,7 +1382,7 @@ def my_briefs(request: HttpRequest):
     for workspace, role in access.workspaces_of(request.user.pk):
         if role != access.GUEST:
             continue
-        mine = access.visible_briefs(request.user.pk, workspace, Brief.objects.in_workspace(workspace))
+        mine = access.given_to(request.user.pk, workspace, Brief.objects.in_workspace(workspace))
         organisation = workspace.organisation.name
         for brief in mine.select_related("draft").defer("data", "found", "writer_brief", "draft__doc"):
             found.append(

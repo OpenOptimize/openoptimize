@@ -62,6 +62,14 @@ def _login(email: str) -> Client:
     return client
 
 
+def _owner_again(place) -> Client:
+    """The owner signed in a second time, in a browser of their own."""
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(place["people"]["owner"])
+    client.get("/api/session")
+    return client
+
+
 def _person(email: str, organisation: Organisation, role: str = "member", **access_rows) -> User:
     """A login in this organisation. `access_rows` maps a workspace to a role there."""
     user = User.objects.filter(email=email).first() or User.objects.create_user(email, PASSWORD, name=email)
@@ -1407,7 +1415,7 @@ def test_marking_done_refuses_someone_demoted_while_it_waited(place, monkeypatch
     assert Draft.objects.get(brief=brief).done_at is None
 
 
-def test_changing_roles_in_a_workspace_deleted_meanwhile_is_404_not_a_crash(place):
+def test_locking_the_members_of_a_workspace_deleted_meanwhile_is_404_not_a_crash(place):
     """`_lock_members` holds the workspace it was given: one deleted while the request
     waited is gone, and nothing is written for it."""
     from django.db import transaction
@@ -1419,6 +1427,120 @@ def test_changing_roles_in_a_workspace_deleted_meanwhile_is_404_not_a_crash(plac
     with pytest.raises(HttpError) as gone, transaction.atomic():
         people_api._lock_members(stale)
     assert gone.value.status_code == 404
+
+
+def test_a_role_change_in_a_workspace_deleted_while_it_waited_is_404(place, monkeypatch):
+    from .test_workspace_export_delete_edges import _in_thread
+
+    owner = place["owner"]
+    send(owner, "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
+    bea = _person("bea@example.com", place["a"].organisation, b=(place["b"], "member"))
+    real = people_api._lock_members
+    deleting = _owner_again(place)
+    send(deleting, "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
+
+    def deleted_first(workspace):
+        # The request has found its workspace; it is deleted on another connection before
+        # the members are locked.
+        named = {"workspace": str(place["b"].id), "name": "Workspace B"}
+        thread, result = _in_thread(lambda: send(deleting, "post", "/api/workspace/delete", named))
+        thread.join(timeout=30)
+        assert result["value"].status_code == 204, result
+        return real(workspace)
+
+    monkeypatch.setattr(people_api, "_lock_members", deleted_first)
+    changed = send(owner, "patch", f"/api/people/{bea.id}", {"role": "viewer"})
+    assert changed.status_code == 404, changed.content
+    assert not Workspace.objects.filter(id=place["b"].id).exists()
+
+
+def test_a_role_change_waits_for_an_import_that_checked_the_role(place, monkeypatch):
+    from .test_workspace_export_delete_edges import _in_thread, _waiting_on_a_lock
+
+    brief = place["briefs"]["mine"]
+    _ready(brief)
+    mel = _login("mel@example.com")
+    member = place["people"]["member"]
+    real = briefs_api.jobs.enqueue_import
+    change: dict = {}
+
+    def demoted_meanwhile(*args, **kwargs):
+        # Inside the import's transaction, after its role was checked: the demotion on
+        # another connection waits until the import is queued.
+        change["thread"], change["result"] = _in_thread(
+            lambda: send(place["owner"], "patch", f"/api/people/{member.id}", {"role": "viewer"})
+        )
+        assert _waiting_on_a_lock(change["result"]), change["result"]
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(briefs_api.jobs, "enqueue_import", demoted_meanwhile)
+    queued = send(mel, "post", f"/api/briefs/{brief.id}/draft/import", {"url": "https://example.com/page"})
+    change["thread"].join(timeout=30)
+    assert queued.status_code == 202, queued.content
+    assert change["result"]["value"].status_code == 200, change["result"]
+    assert access.role_in(member.pk, place["a"]) == "viewer"
+
+
+def test_a_guest_upload_address_is_decided_under_the_role_it_was_checked_with(place, monkeypatch):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from .test_uploads import PNG
+    from .test_workspace_export_delete_edges import _in_thread, _waiting_on_a_lock
+
+    gus = _login("gus@example.com")
+    guest = place["people"]["guest"]
+    brief = place["briefs"]["mine"]
+    _ready(brief)
+    real = briefs_api._lock
+    change: dict = {}
+
+    def promoted_meanwhile(*args, **kwargs):
+        # The guest's address is decided; making them a member on another connection waits
+        # until the upload is stored, so it can't come back with an address they lack.
+        change["thread"], change["result"] = _in_thread(
+            lambda: send(place["owner"], "patch", f"/api/people/{guest.id}", {"role": "member"})
+        )
+        assert _waiting_on_a_lock(change["result"]), change["result"]
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(briefs_api, "_lock", promoted_meanwhile)
+    image = SimpleUploadedFile("a.png", PNG, content_type="image/png")
+    made = gus.post(
+        f"/api/briefs/{brief.id}/uploads",
+        {"file": image},
+        headers={"X-CSRFToken": gus.cookies["csrftoken"].value},
+    )
+    change["thread"].join(timeout=30)
+    assert made.status_code == 201, made.content
+    assert made.json()["outside"] == f"/api/uploads/{made.json()['id']}"
+    assert change["result"]["value"].status_code == 200, change["result"]
+
+
+def test_an_admin_invite_accepted_while_a_sibling_workspace_is_deleted_takes_turns(place, monkeypatch):
+    from .test_workspace_export_delete_edges import _in_thread, _waiting_on_a_lock
+
+    owner, gus = place["owner"], place["people"]["guest"]
+    send(owner, "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
+    token = send(owner, "post", "/api/invites", {"email": "gus@example.com", "role": "admin"}).json()["token"]
+    deleting = _owner_again(place)
+    deletion: dict = {}
+    real = people_api._promote
+
+    def deleted_meanwhile(target, role):
+        # Every workspace of the organisation is held: deleting one waits for the accept.
+        named = {"workspace": str(place["a"].id), "name": "My workspace"}
+        deletion["thread"], deletion["result"] = _in_thread(
+            lambda: send(deleting, "post", "/api/workspace/delete", named)
+        )
+        assert _waiting_on_a_lock(deletion["result"]), deletion["result"]
+        return real(target, role)
+
+    monkeypatch.setattr(people_api, "_promote", deleted_meanwhile)
+    accepted = send(_login("gus@example.com"), "post", f"/api/access/invite/{token}", {})
+    deletion["thread"].join(timeout=30)
+    assert accepted.status_code == 200, accepted.content
+    assert deletion["result"]["value"].status_code == 204, deletion["result"]
+    assert access.role_in(gus.pk, place["b"]) == "admin"
 
 
 def test_an_invite_being_made_and_one_being_accepted_for_the_same_email_take_turns(place, monkeypatch):
@@ -1575,6 +1697,35 @@ def test_the_lock_guard_takes_order_by_1_as_id_order_only_when_the_id_is_selecte
     checker = LockOrder()
     with watching(checker), transaction.atomic(), connection.cursor() as cursor:
         cursor.execute("SELECT email, id FROM accounts_user WHERE id IN (%s, %s) ORDER BY 1 FOR UPDATE", ids)
+    assert checker.problems
+
+
+@pytest.mark.no_lock_order_check
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # Only the inner query is in order; the accounts are locked in falling order.
+        "SELECT id FROM accounts_user WHERE id IN"
+        " (SELECT id FROM accounts_user WHERE id IN (%s, %s) ORDER BY id) ORDER BY id DESC FOR UPDATE",
+        # The first column is the membership's id, not the account's.
+        'SELECT "accounts_membership"."id", "accounts_user"."id" FROM "accounts_user" INNER JOIN'
+        ' "accounts_membership" ON ("accounts_membership"."user_id" = "accounts_user"."id")'
+        ' WHERE "accounts_user"."id" IN (%s, %s) ORDER BY 1 FOR UPDATE OF "accounts_user"',
+        # An id with no table named, in a join, could be either table's.
+        'SELECT "accounts_user"."id" FROM "accounts_user" INNER JOIN "accounts_membership"'
+        ' ON ("accounts_membership"."user_id" = "accounts_user"."id")'
+        ' WHERE "accounts_user"."id" IN (%s, %s) ORDER BY id FOR UPDATE OF "accounts_user"',
+    ],
+)
+def test_the_lock_guard_goes_by_the_outer_order_and_the_locked_table(place, sql):
+    from django.db import connection, transaction
+
+    from .sqlguard import LockOrder, watching
+
+    ids = [place["people"]["owner"].pk, place["people"]["member"].pk]
+    checker = LockOrder()
+    with watching(checker), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(sql, ids)
     assert checker.problems
 
 

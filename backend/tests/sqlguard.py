@@ -40,17 +40,45 @@ def _written(match: re.Match) -> str:
 # Ordered by id, rising, however it is written: id, "id", users.id, "users"."id", or 1 when the
 # first column selected is the id. Anything after but ASC (DESC, NULLS FIRST) is not in order.
 _BY_ID = re.compile(
-    r'ORDER BY\s+(?P<column>1|(?:"?\w+"?\.)?"?id"?)(?:\s+ASC)?(?=\s*$|\s*[,)]|\s+(?:FOR|LIMIT|OFFSET)\b)',
+    r'ORDER BY\s+(?P<column>1|(?:"?(?P<table>\w+)"?\.)?"?id"?)(?:\s+ASC)?'
+    r"(?=\s*$|\s*,|\s+(?:FOR|LIMIT|OFFSET)\b)",
     re.I,
 )
-_FIRST_IS_ID = re.compile(
-    r'^\s*SELECT\s+(?:DISTINCT\s+)?(?:"?\w+"?\.)?"?id"?(?:\s+AS\s+"?id"?)?\s*(?:,|FROM\b)', re.I
+_FIRST = re.compile(
+    r'^\s*SELECT\s+(?:DISTINCT\s+)?(?:"?(?P<table>\w+)"?\.)?"?(?P<column>\w+)"?(?:\s+AS\s+"?\w+"?)?\s*(?:,|FROM\b)',
+    re.I,
 )
+_JOINS = re.compile(r"\bJOIN\b", re.I)
 
 
-def _by_id(sql: str) -> bool:
-    found = _BY_ID.search(sql)
-    return found is not None and (found["column"] != "1" or _FIRST_IS_ID.match(sql) is not None)
+def _outer(sql: str) -> str:
+    """The statement with every bracketed part taken out: what is left is the outer query."""
+    out, depth = [], 0
+    for ch in sql:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def _by_id(sql: str, table: str) -> bool:
+    """Whether the outer query takes `table`'s rows in rising id order. An id that could be
+    another table's (a join with no table named) counts as not in order."""
+    outer = _outer(sql)
+    found = _BY_ID.search(outer)
+    if found is None:
+        return False
+
+    def ours(named: str | None) -> bool:
+        return named.lower() == table.lower() if named else not _JOINS.search(outer)
+
+    if found["column"] != "1":
+        return ours(found["table"])
+    first = _FIRST.match(outer)
+    return first is not None and first["column"].lower() == "id" and ours(first["table"])
 
 
 def _scope_columns() -> dict[str, set[str]]:
@@ -241,7 +269,7 @@ class LockOrder:
         )
         rank = self.rank.get(table, -1)
         problem = unheld or (not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank)))
-        if step == 3 and _LOCKS.search(sql) and len(ids) > 1 and not _by_id(sql):
+        if step == 3 and _LOCKS.search(sql) and len(ids) > 1 and not _by_id(sql, table):
             problem = True  # several accounts, not taken in id order
         if step == 3 and table == self.user and (_LOCKS.search(sql) or _WRITE.match(sql)):
             # Accounts across statements too: one taken after another must have a higher id.

@@ -95,7 +95,7 @@ it('shows a member the current split without controls to change it', async () =>
     expect(text).toContain('85%')
     expect(text).toContain('15%')
     expect(text).toContain('0%')
-    expect(text).toContain('Only an owner can change the workspace score split.')
+    expect(text).toContain('Only an owner or admin can change the workspace score split.')
     expect(host.querySelector('input[type="number"]')).toBeNull()
     expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Save changes')).toBeUndefined()
   } finally {

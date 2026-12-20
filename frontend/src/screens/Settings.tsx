@@ -103,7 +103,7 @@ export function Settings() {
     <div className="card flex h-full flex-col overflow-hidden">
       <Head
         title="Settings"
-        sub={manage ? 'Workspace defaults for new and rebuilt briefs.' : 'Workspace defaults for new and rebuilt briefs. Only an owner can change these.'}
+        sub={manage ? 'Workspace defaults for new and rebuilt briefs.' : 'Workspace defaults for new and rebuilt briefs. Only an owner or admin can change these.'}
       />
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-10 max-sm:px-4 max-sm:pb-8">
         <div className="max-w-[720px]">
@@ -195,7 +195,7 @@ export function Settings() {
                   </button>
                 </div>
               ) : (
-                <p className="mt-4 text-[12.5px] text-muted-foreground">Only an owner can change the workspace score split.</p>
+                <p className="mt-4 text-[12.5px] text-muted-foreground">Only an owner or admin can change the workspace score split.</p>
               )}
 
               {said && <div className="mt-4"><Notice tone={said.tone}>{said.text}</Notice></div>}

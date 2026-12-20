@@ -170,9 +170,18 @@ def visible_briefs(user_id: UserId, workspace: Workspace, briefs: QuerySet) -> Q
         return briefs.none()
     if role != GUEST:
         return briefs
-    assigned = BriefAssignment.objects.filter(workspace_id=workspace.id, membership_id=membership[0]).values(
-        "brief_id"
-    )
+    return given_to(user_id, workspace, briefs)
+
+
+def given_to(user_id: UserId, workspace: Workspace, briefs: QuerySet) -> QuerySet:
+    """`briefs` cut down to those given to this login as a guest, for a caller that already
+    found its role is guest: the role is not read again, so it can't change part way."""
+    assigned = BriefAssignment.objects.filter(
+        workspace_id=workspace.id,
+        membership__user_id=user_id,
+        membership__suspended__isnull=True,
+        membership__organisation_id=workspace.organisation_id,
+    ).values("brief_id")
     return briefs.filter(id__in=assigned)
 
 
@@ -223,7 +232,7 @@ class Place:
         """`briefs` cut down to those this person may read, from the role already found:
         only a guest's list needs another query, for the briefs given to them."""
         if self.role == GUEST:
-            return visible_briefs(self.user.pk, self.workspace, briefs)
+            return given_to(self.user.pk, self.workspace, briefs)
         return briefs if self.allows(Action.READ) else briefs.none()
 
 

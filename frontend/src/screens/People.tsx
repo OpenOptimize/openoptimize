@@ -8,6 +8,7 @@ import { ago, initials } from '@/lib/format'
 import { ROLES, roleLabel } from '@/lib/roles'
 import type { MadeInvite, MadeLink, People as PeopleData, Person, Role } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { useSignedIn } from '@/lib/session'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 
@@ -166,18 +167,21 @@ export function People() {
   const [resetting, setResetting] = useState<Person | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
   const [problem, setProblem] = useState('')
+  const signedIn = useSignedIn()
   const manage = data?.can_manage ?? false
   const canOwn = data?.can_own ?? false
   // An admin can't change, remove or reset an owner: only another owner can.
   const reaches = (role: Role) => manage && (canOwn || role !== 'owner')
 
-  const act = async (work: () => Promise<unknown>) => {
+  const act = async (work: () => Promise<unknown>, mine = false) => {
     setProblem('')
     try {
       await work()
     } catch (err) {
       setProblem(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
     }
+    // Their own role changed: the whole app goes by the new one, not only this list.
+    if (mine) await signedIn?.refresh().catch(() => undefined)
     await reload()
   }
 
@@ -206,7 +210,7 @@ export function People() {
                   </span>
                 </span>
                 <span className="w-[150px] flex-none">
-                  {mine ? <RolePicker value={p.role} canOwn={canOwn} label={`Role for ${p.name || p.email}`} onChange={(role) => { if (role !== p.role) void act(() => api.patch(`/people/${p.id}`, { role })) }} />
+                  {mine ? <RolePicker value={p.role} canOwn={canOwn} label={`Role for ${p.name || p.email}`} onChange={(role) => { if (role !== p.role) void act(() => api.patch(`/people/${p.id}`, { role }), me) }} />
                     : <span className="tag">{roleLabel(p.role)}</span>}
                 </span>
                 <span className="w-[120px] flex-none text-muted-foreground">{ago(p.joined)}</span>

@@ -108,6 +108,41 @@ describe('Autosave', () => {
     expect(saver.state).toBe('saved')
   })
 
+  it('never sends older writing over a document saved now, when leaving during that save', async () => {
+    const answers: (() => void)[] = []
+    const save = vi.fn((_d: unknown, revision: number) => new Promise<{ revision: number }>((ok) => { answers.push(() => ok({ revision: revision + 1 })) }))
+    const saver = new Autosave(1, save)
+    saver.changed(doc('before the move'))
+    const now = saver.saveNow(doc('after the move'))
+    const leaving = saver.settle()
+    saver.dispose()
+    answers.shift()!()
+    expect(await now).toEqual({ ok: true })
+    await leaving
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenLastCalledWith(doc('after the move'), 1)
+    expect(saver.pending).toBe(false)
+  })
+
+  it('settles only once writing typed during the last save is saved too', async () => {
+    const answers: (() => void)[] = []
+    const save = vi.fn((_d: unknown, revision: number) => new Promise<{ revision: number }>((ok) => { answers.push(() => ok({ revision: revision + 1 })) }))
+    const saver = new Autosave(1, save)
+    saver.changed(doc('A'))
+    let settled = false
+    const leaving = saver.settle().then(() => { settled = true })
+    saver.changed(doc('AB'))
+    answers.shift()!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+    expect(save).toHaveBeenCalledTimes(2)
+    answers.shift()!()
+    await leaving
+    expect(save).toHaveBeenLastCalledWith(doc('AB'), 2)
+    expect(saver.pending).toBe(false)
+  })
+
   it('retries a failed save', async () => {
     let fail = true
     const save = vi.fn(async (_d: unknown, revision: number) => {
