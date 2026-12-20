@@ -111,6 +111,7 @@ function Account() {
         <div className="flex items-center justify-between">
           <span>Theme</span>
           <div className="seg">
+            <button aria-pressed={look.theme === 'system'} onClick={() => change({ ...look, theme: 'system' })}>System</button>
             <button aria-pressed={look.theme === 'dark'} onClick={() => change({ ...look, theme: 'dark' })}>Dark</button>
             <button aria-pressed={look.theme === 'light'} onClick={() => change({ ...look, theme: 'light' })}>Light</button>
           </div>

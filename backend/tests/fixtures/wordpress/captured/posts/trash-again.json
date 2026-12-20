@@ -1,0 +1,27 @@
+{
+  "name": "trash-again",
+  "note": "Trashing a post that's already in the trash: 410.",
+  "request": {
+    "method": "DELETE",
+    "url": "{{SITE}}/wp-json/wp/v2/posts/36",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 410,
+    "headers": {
+      "allow": "GET, POST, PUT, PATCH, DELETE",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_already_trashed",
+      "message": "The post has already been deleted.",
+      "data": {
+        "status": 410
+      }
+    }
+  }
+}

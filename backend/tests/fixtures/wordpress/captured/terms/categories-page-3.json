@@ -1,0 +1,38 @@
+{
+  "name": "categories-page-3",
+  "note": "The last page.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/categories?per_page=2&page=3&orderby=name&_fields=id,name,slug,parent,count",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/wp/v2/categories?per_page=2&page=2&orderby=name&_fields=id%2Cname%2Cslug%2Cparent%2Ccount>; rel=\"prev\"",
+      "x-wp-total": "6",
+      "x-wp-totalpages": "3"
+    },
+    "set_cookie": false,
+    "json": [
+      {
+        "id": 5,
+        "count": 0,
+        "name": "Tutorials",
+        "slug": "tutorials",
+        "parent": 0
+      },
+      {
+        "id": 1,
+        "count": 1,
+        "name": "Uncategorized",
+        "slug": "uncategorized",
+        "parent": 0
+      }
+    ]
+  }
+}

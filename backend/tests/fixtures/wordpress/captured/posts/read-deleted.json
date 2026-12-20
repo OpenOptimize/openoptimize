@@ -1,0 +1,26 @@
+{
+  "name": "read-deleted",
+  "note": "A deleted post: 404 rest_post_invalid_id.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/posts/36?context=edit",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_post_invalid_id",
+      "message": "Invalid post ID.",
+      "data": {
+        "status": 404
+      }
+    }
+  }
+}

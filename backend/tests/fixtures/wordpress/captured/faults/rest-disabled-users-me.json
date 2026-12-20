@@ -1,0 +1,26 @@
+{
+  "name": "rest-disabled-users-me",
+  "note": "A plugin that refuses every REST request: nothing can be done over REST.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/users/me?context=edit",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_disabled",
+      "message": "The REST API has been disabled on this site.",
+      "data": {
+        "status": 403
+      }
+    }
+  }
+}

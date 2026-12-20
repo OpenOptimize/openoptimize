@@ -1,0 +1,19 @@
+{
+  "name": "http-wp-json-plain-permalinks",
+  "note": "With plain permalinks /wp-json/ is not routed; follow the Link header.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/?_fields=name,description,url,home,gmt_offset,timezone_string,namespaces,authentication",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=UTF-8",
+      "link": "<{{SITE}}/index.php?rest_route=/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta charset=\"UTF-8\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name='robots' content='max-image-preview:large' />\n<title>Spike</title>\n<link rel=\"alternate\" type=\"application/rss+xml\" title=\"Spike &raquo; Feed\" href=\"{{SITE}}/?feed=rss2\" />\n<link rel=\"alternate\" type=\"application/rss+xml\" title=\"Spike &raquo; Comments Feed\" href=\"{{SITE}}/?feed=comments-rss2\" />\n<style>[removed]</style>\n<style>[removed]</style>\n<style>[removed]</style>\n<style>[removed]</style>\n<style>[removed]</style>\n<link rel='stylesheet' id=...[16077 more characters not kept]"
+  }
+}

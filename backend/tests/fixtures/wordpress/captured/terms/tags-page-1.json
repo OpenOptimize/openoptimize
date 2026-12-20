@@ -1,0 +1,54 @@
+{
+  "name": "tags-page-1",
+  "note": "Tags list the same way.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/tags?per_page=100&page=1&_fields=id,name,slug,count",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "x-wp-total": "5",
+      "x-wp-totalpages": "1"
+    },
+    "set_cookie": false,
+    "json": [
+      {
+        "id": 11,
+        "count": 0,
+        "name": "briefs",
+        "slug": "briefs"
+      },
+      {
+        "id": 8,
+        "count": 0,
+        "name": "content",
+        "slug": "content"
+      },
+      {
+        "id": 10,
+        "count": 0,
+        "name": "keywords",
+        "slug": "keywords"
+      },
+      {
+        "id": 7,
+        "count": 0,
+        "name": "seo",
+        "slug": "seo"
+      },
+      {
+        "id": 9,
+        "count": 0,
+        "name": "wordpress",
+        "slug": "wordpress"
+      }
+    ]
+  }
+}

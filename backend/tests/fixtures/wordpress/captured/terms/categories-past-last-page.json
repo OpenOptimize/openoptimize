@@ -1,0 +1,23 @@
+{
+  "name": "categories-past-last-page",
+  "note": "Past the last page of terms is a 200 with an empty list (posts answer 400 instead).",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/categories?per_page=2&page=9",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/wp/v2/categories?per_page=2&page=3>; rel=\"prev\"",
+      "x-wp-total": "6",
+      "x-wp-totalpages": "3"
+    },
+    "set_cookie": false,
+    "json": []
+  }
+}

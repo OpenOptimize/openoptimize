@@ -1,0 +1,32 @@
+{
+  "name": "header-stripped-create-post",
+  "note": "Writes fail with 401 rest_cannot_create.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/posts",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "title": "Never arrives",
+      "status": "draft"
+    }
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_cannot_create",
+      "message": "Sorry, you are not allowed to create posts as this user.",
+      "data": {
+        "status": 401
+      }
+    }
+  }
+}
