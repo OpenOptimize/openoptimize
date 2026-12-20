@@ -159,6 +159,20 @@ def test_loading_twice_adds_nothing_the_second_time(owner, tmp_path):
     assert Brief.objects.count() == 1 and "Skipped" in out.getvalue()
 
 
+def test_a_seed_with_titles_loads_over_an_older_load_without_them(owner):
+    workspace = Workspace.objects.get()
+    seed.load(workspace, _seed(_brief()))
+    loaded = seed.load(workspace, _seed(_brief(title="How to water a fern: the basics")))
+    assert loaded.skipped == ["how to water a fern"] and Brief.objects.count() == 1
+
+
+def test_a_brief_with_another_title_is_not_taken_for_the_seeds(owner):
+    workspace = Workspace.objects.get()
+    seed.load(workspace, _seed(_brief(title="Sample: how to water a fern")))
+    seed.load(workspace, _seed(_brief(title="How to water a fern: the basics")))
+    assert Brief.objects.count() == 2
+
+
 def test_an_existing_folder_or_tag_is_reused_whatever_its_case(owner, tmp_path):
     workspace = Workspace.objects.get()
     Folder.objects.create(workspace=workspace, name="GARDEN EXAMPLES")

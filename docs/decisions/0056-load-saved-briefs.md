@@ -30,8 +30,10 @@ answer text, so they cannot ship in the repository.
   name a fact the brief has, as a save keeps them. A draft marked done keeps
   its time and who marked it (as text, decision 0052); one marked "edited
   since" stays so.
-- **Loading twice adds nothing.** A brief with the same keyword, title and
-  market is skipped.
+- **Loading twice adds nothing.** A brief with the same keyword and market,
+  and the same title or none, is skipped. "Or none" covers a load made before
+  the seed carried titles. A brief with another title, such as the sample
+  brief, is a different brief.
 - **`--clear` is off by default.** It deletes the workspace's briefs one at a
   time with the same delete the app uses, so it takes locks in the same order
   (decisions 0038, 0040). Folders and tags stay.

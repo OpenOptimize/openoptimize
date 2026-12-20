@@ -12,6 +12,7 @@ from datetime import datetime
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -183,11 +184,14 @@ def _score(entry: _Entry) -> dict | None:
 
 
 def _exists(workspace: Workspace, entry: _Entry) -> bool:
+    """Whether the workspace already has this brief: same keyword and market, and the same
+    title or none. A load made before the seed carried titles left them blank, and loading
+    the newer seed over it must not add the same briefs again."""
     return (
         Brief.objects.in_workspace(workspace)
         .filter(
+            Q(title=entry.title) | Q(title=""),
             keyword=entry.keyword,
-            title=entry.title,
             country=entry.country,
             language=entry.language,
             device=entry.device,
