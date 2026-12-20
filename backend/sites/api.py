@@ -182,6 +182,8 @@ def _clean(payload: SiteIn) -> dict:
     name = " ".join(payload.name.split())
     if not name:
         raise HttpError(400, "Enter a name for the site")
+    if addresses.has_control(name):
+        raise HttpError(400, "A site's name can't contain control characters")
     try:
         home = addresses.page_address(payload.home)
     except addresses.Refused as e:

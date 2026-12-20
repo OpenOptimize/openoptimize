@@ -256,6 +256,12 @@ def test_a_null_in_a_path_or_an_address_too_long_in_bytes_is_a_400(place, extra)
     assert not Site.objects.exists()
 
 
+def test_a_null_in_a_sites_name_is_a_400_not_a_500(place):  # noqa: F811
+    response = send(place["owner"], "post", "/api/sites", body("Shop\x00"))
+    assert response.status_code == 400, response.content
+    assert not Site.objects.exists()
+
+
 @pytest.mark.parametrize("path", ["/a?b=1", "/a#b", "/a b"])
 def test_a_scope_path_has_no_query_fragment_or_space(place, path):  # noqa: F811
     response = send(

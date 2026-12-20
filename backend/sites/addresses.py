@@ -50,7 +50,7 @@ def public_host(raw: str) -> str:
     return host
 
 
-def _control(text: str) -> bool:
+def has_control(text: str) -> bool:
     """Whether the text holds a control character, which Postgres may not store (a NUL)."""
     return any(ord(c) < 32 or 127 <= ord(c) < 160 for c in text)
 
@@ -62,7 +62,7 @@ def scope_path(raw: str) -> str:
         path = "/" + path
     if "?" in path or "#" in path or any(c.isspace() for c in path):
         raise Refused("a scope's path can't have a query, a # part or spaces")
-    if _control(path):
+    if has_control(path):
         raise Refused("a path can't contain control characters")
     if len(path) > PATH_MAX:
         raise Refused(f"keep the path under {PATH_MAX} characters")
@@ -82,7 +82,7 @@ def page_address(raw: str) -> str:
     text = raw.strip()
     # Spaces and control characters are never part of an address, and Postgres can't store a
     # NUL: refuse them here rather than fail on the insert.
-    if any(c.isspace() for c in text) or _control(text):
+    if any(c.isspace() for c in text) or has_control(text):
         raise Refused("an address can't contain spaces or control characters")
     if "://" not in text:
         text = "https://" + text
