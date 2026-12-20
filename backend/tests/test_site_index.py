@@ -1132,3 +1132,12 @@ def test_a_page_grown_too_large_keeps_what_was_read_before(fixture_site, monkeyp
     read(client, site)
     flights = by_path("/au/flights")
     assert flights.mark == "failed" and PageLink.objects.filter(page=flights).count() == links > 0
+
+
+def test_a_page_that_is_no_longer_html_loses_its_links(fixture_site):
+    client, site, _, replies = fixture_site
+    read(client, site)
+    replies["/au/flights"] = httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF")
+    read(client, site)
+    flights = by_path("/au/flights")
+    assert flights.mark == "not_ok" and not PageLink.objects.filter(page=flights).exists()
