@@ -68,9 +68,15 @@ def transport(*fixtures: dict[str, Any]) -> httpx.MockTransport:
             assert dict(httpx.QueryParams(request.content.decode())) == expected["form"]
         elif "bytes" in expected:
             assert len(request.content) == expected["bytes"]
-        auth = expected["headers"].get("Authorization")
-        if auth is not None:
-            assert request.headers.get("Authorization", "").split(" ")[0] == auth.split(" ")[0]
+        else:
+            assert request.content == b"", "no body was recorded"
+        # Every recorded header must be sent as recorded, and no credentials
+        # may be sent where none were.
+        for name, value in expected["headers"].items():
+            assert request.headers.get(name) == value, (name, request.headers.get(name), value)
+        for name in ("Authorization", "Cookie"):
+            if name not in expected["headers"]:
+                assert name not in request.headers, f"unexpected {name}"
         return response_for(fixture)
 
     return httpx.MockTransport(handle)

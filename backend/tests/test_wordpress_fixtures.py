@@ -3,6 +3,7 @@ network, they hold no secrets, and they still show what the decision record
 says WordPress does."""
 
 import datetime
+import html
 import json
 import re
 from urllib.parse import urlencode
@@ -42,7 +43,7 @@ def test_each_fixture_replays_without_a_network(group, name, fixture):
         body = urlencode(request["form"]).encode()
     elif "bytes" in request:
         body = b"\0" * request["bytes"]
-    headers = {k: v for k, v in request["headers"].items() if k == "Authorization"}
+    headers = request["headers"]
     with httpx.Client(transport=transport(fixture)) as client:
         response = client.request(request["method"], request["url"], content=body, headers=headers)
     recorded = fixture["response"]
@@ -62,7 +63,7 @@ SECRETS = [
         r"\b(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{24}\b"
     ),  # unchunked
     re.compile(r"password=(?!\{\{APP_PASSWORD\}\})[A-Za-z0-9%]{10,}"),
-    re.compile(r"wordpress_(logged_in|sec)_[0-9a-f]{8,}"),
+    re.compile(r"wordpress_(logged_in_|sec_)?[0-9a-f]{32}"),
     re.compile(r"_wpnonce\W+(value=)?\W*[0-9a-f]{10}\b"),
     re.compile(r"nonce[^0-9a-f]{1,12}[0-9a-f]{10}\b"),
     re.compile(r"spike-(admin|editor|author|contributor)-pw"),
@@ -316,7 +317,14 @@ def test_seo_write_paths(plugin, attempt, written):
     assert 200 <= result["status"] < 300
     sent = load(f"seo-{plugin}", attempt)["response"]
     assert sent["status"] == result["status"]
-    shown = load(f"seo-{plugin}", f"head-{attempt}")["shown"]
+    head = load(f"seo-{plugin}", f"head-{attempt}")
+    shown = head["shown"]
+    # The recorded <head> itself must say what "shown" says.
+    page = head["response"]["text"]
+    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
+    desc = re.search(r'<meta name="description" content="([^"]*)"', page)
+    assert shown["title"] == (html.unescape(title.group(1)) if title else None)
+    assert shown["description"] == (html.unescape(desc.group(1)) if desc else None)
     assert summary["asked_for"]["title"] == TITLE
     assert (shown == summary["asked_for"]) is written
 

@@ -22,14 +22,14 @@
     "set_cookie": false,
     "json": {
       "id": 7,
-      "date": "2026-12-20T11:43:54",
-      "date_gmt": "2026-12-20T11:43:54",
+      "date": "2026-12-20T11:54:35",
+      "date_gmt": "2026-12-20T11:54:35",
       "guid": {
         "rendered": "{{SITE}}/wp-content/uploads/2026/12/big.png",
         "raw": "{{SITE}}/wp-content/uploads/2026/12/big.png"
       },
-      "modified": "2026-12-20T11:43:54",
-      "modified_gmt": "2026-12-20T11:43:54",
+      "modified": "2026-12-20T11:54:35",
+      "modified_gmt": "2026-12-20T11:54:35",
       "slug": "big",
       "status": "inherit",
       "type": "attachment",

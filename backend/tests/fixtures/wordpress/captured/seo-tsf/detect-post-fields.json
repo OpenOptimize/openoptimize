@@ -18,14 +18,14 @@
     "set_cookie": false,
     "json": {
       "id": 62,
-      "date": "2026-12-20T22:45:37",
-      "date_gmt": "2026-12-20T11:45:37",
+      "date": "2026-12-20T22:56:55",
+      "date_gmt": "2026-12-20T11:56:55",
       "guid": {
         "rendered": "{{SITE}}/pricing-guide-tsf-editor/",
         "raw": "{{SITE}}/pricing-guide-tsf-editor/"
       },
-      "modified": "2026-12-20T22:45:37",
-      "modified_gmt": "2026-12-20T11:45:37",
+      "modified": "2026-12-20T22:56:55",
+      "modified_gmt": "2026-12-20T11:56:55",
       "password": "",
       "slug": "pricing-guide-tsf-editor",
       "status": "publish",

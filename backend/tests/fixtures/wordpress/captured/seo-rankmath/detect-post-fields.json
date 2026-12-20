@@ -18,14 +18,14 @@
     "set_cookie": false,
     "json": {
       "id": 45,
-      "date": "2026-12-20T22:44:39",
-      "date_gmt": "2026-12-20T11:44:39",
+      "date": "2026-12-20T22:55:45",
+      "date_gmt": "2026-12-20T11:55:45",
       "guid": {
         "rendered": "{{SITE}}/pricing-guide-rankmath-editor/",
         "raw": "{{SITE}}/pricing-guide-rankmath-editor/"
       },
-      "modified": "2026-12-20T22:44:39",
-      "modified_gmt": "2026-12-20T11:44:39",
+      "modified": "2026-12-20T22:55:45",
+      "modified_gmt": "2026-12-20T11:55:45",
       "password": "",
       "slug": "pricing-guide-rankmath-editor",
       "status": "publish",

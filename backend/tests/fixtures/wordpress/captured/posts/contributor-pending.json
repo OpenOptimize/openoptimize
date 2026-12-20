@@ -24,14 +24,14 @@
     "set_cookie": false,
     "json": {
       "id": 24,
-      "date": "2026-12-20T22:44:17",
-      "date_gmt": "2026-12-20T11:44:17",
+      "date": "2026-12-20T22:55:05",
+      "date_gmt": "2026-12-20T11:55:05",
       "guid": {
         "rendered": "{{SITE}}/?p=24",
         "raw": "{{SITE}}/?p=24"
       },
-      "modified": "2026-12-20T22:44:17",
-      "modified_gmt": "2026-12-20T11:44:17",
+      "modified": "2026-12-20T22:55:05",
+      "modified_gmt": "2026-12-20T11:55:05",
       "password": "",
       "slug": "",
       "status": "pending",

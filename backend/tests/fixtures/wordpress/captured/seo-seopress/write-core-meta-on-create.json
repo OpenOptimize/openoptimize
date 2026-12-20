@@ -28,14 +28,14 @@
     "set_cookie": false,
     "json": {
       "id": 61,
-      "date": "2026-12-20T22:45:26",
-      "date_gmt": "2026-12-20T11:45:26",
+      "date": "2026-12-20T22:56:41",
+      "date_gmt": "2026-12-20T11:56:41",
       "guid": {
         "rendered": "{{SITE}}/created-with-fields-write-core-meta-on-create-2/",
         "raw": "{{SITE}}/created-with-fields-write-core-meta-on-create-2/"
       },
-      "modified": "2026-12-20T22:45:26",
-      "modified_gmt": "2026-12-20T11:45:26",
+      "modified": "2026-12-20T22:56:41",
+      "modified_gmt": "2026-12-20T11:56:41",
       "password": "",
       "slug": "created-with-fields-write-core-meta-on-create-2",
       "status": "publish",

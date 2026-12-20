@@ -23,14 +23,14 @@
     "set_cookie": false,
     "json": {
       "id": 5,
-      "date": "2026-12-20T11:43:49",
-      "date_gmt": "2026-12-20T11:43:49",
+      "date": "2026-12-20T11:54:30",
+      "date_gmt": "2026-12-20T11:54:30",
       "guid": {
         "rendered": "{{SITE}}/wp-content/uploads/2026/12/pricing-table.png",
         "raw": "{{SITE}}/wp-content/uploads/2026/12/pricing-table.png"
       },
-      "modified": "2026-12-20T11:43:49",
-      "modified_gmt": "2026-12-20T11:43:49",
+      "modified": "2026-12-20T11:54:30",
+      "modified_gmt": "2026-12-20T11:54:30",
       "slug": "pricing-table",
       "status": "inherit",
       "type": "attachment",

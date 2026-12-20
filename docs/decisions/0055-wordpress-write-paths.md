@@ -37,8 +37,8 @@ Each finding is what this setup showed. Where a case wasn't tried, it says so.
 | What | Confirmed |
 |---|---|
 | Finding the REST root | The home page's `Link` header names it: `<…/wp-json/>; rel="https://api.w.org/"`. With plain permalinks it's `<…/index.php?rest_route=/>`, and `/wp-json/` returns the home page as HTML with a 200, so check for JSON. `?rest_route=/` works either way. Ask for the root with `_fields` (name, url, timezone_string, namespaces, authentication): the full root lists every route and is large. |
-| Authorise application screen | Advertised in the root under `authentication.application-passwords.endpoints.authorization`. Approving sends a 302 to the return address with `site_url`, `user_login` and `password` added to its query string. A `state` value already there survives. Rejecting adds `success=false` and no password. Logged out, the screen sends the person to log in first. An `app_id` that isn't a UUID is refused. |
-| An http return address | Refused on a production-type install (`invalid_redirect_scheme`), except for `127.0.0.1` and `[::1]`; `localhost` is refused. Allowed when WordPress's environment type is `local` (`staging` and `development` weren't tried). So a self-hosted OpenOptimize on plain http can use the Authorise screen only if the browser reaches it at `127.0.0.1` or `[::1]`; otherwise it needs the paste fallback. |
+| Authorise application screen | Advertised in the root under `authentication.application-passwords.endpoints.authorization`. Approving sends a 302 to the return address with `site_url`, `user_login` and `password` added to its query string. A `state` value already there survives. Rejecting with no `reject_url` given sends the person to the return address with `success=false` and no password. Logged out, the screen sends the person to log in first. An `app_id` that isn't a UUID is refused. |
+| An http return address | Refused on a production-type install (`invalid_redirect_scheme`), except for `127.0.0.1` and `[::1]`; `localhost` is refused. Allowed when WordPress's environment type is `local` (`staging` and `development` weren't tried). On a `local` install any http address was accepted. Live sites are production-type, so a self-hosted OpenOptimize on plain http can use the Authorise screen only if the browser reaches it at `127.0.0.1` or `[::1]`; otherwise it needs the paste fallback. |
 | Logging in | `Authorization: Basic` with the user name and application password. Over plain http on a production-type install, WordPress ignores application passwords altogether. |
 | `users/me?context=edit` | Gives `roles` and a `capabilities` map. The ones that matter: `publish_posts`, `edit_others_posts`, `upload_files`, `manage_categories`, `edit_pages`, `publish_pages`. Administrator and Editor have all of them; Author has `publish_posts` and `upload_files`; Contributor has neither. |
 | Post types | `/wp/v2/types?context=edit` lists the types with their `rest_base`. |
@@ -73,10 +73,11 @@ can. A list item may hold several paragraphs, images, code blocks or quotes.
 WordPress's block registry (`captured/blocks/block-rules.json`) says a
 `core/list-item` holds rich text (inline content only) and nested lists, and a
 `core/table` cell holds rich text only. Line breaks (`<br>`) inside both are
-valid. The renderer (#261) has to flatten these: join paragraphs with `<br>`,
-and move anything else in a list item to just after the list. How the editor
-treats markup that breaks these rules wasn't recorded, so the renderer should
-never emit it.
+valid, and a list item whose text is wrapped in one `<p>` was accepted too
+(`markup.json` variants). The renderer (#261) has to flatten these: join
+paragraphs with `<br>`, and move anything else in a list item to just after
+the list. Images, code blocks or several paragraphs inside a list item or
+table cell weren't tried in the editor, so the renderer should never emit them.
 
 ### Media
 
@@ -148,7 +149,7 @@ went in the request that made the post; "update" means a later request.
 
 | Plugin | Detect over REST | Write the SEO title and description | Tested as |
 |---|---|---|---|
-| Yoast SEO 29.1 | `yoast/v1` in the root's namespaces; `yoast_head_json` on posts | Core post `meta`: `_yoast_wpseo_title`, `_yoast_wpseo_metadesc`, on create or update. **Needs Yoast 27.7 or later:** of the releases sampled (25.0 to 29.1), the fields appear in REST meta from 27.7; writes were tried on 29.1 only. 27.6 and older: none. | Editor (create, update), Author (update) |
+| Yoast SEO 29.1 | `yoast/v1` in the root's namespaces; `yoast_head_json` on posts | Core post `meta`: `_yoast_wpseo_title`, `_yoast_wpseo_metadesc`, on create or update. **Needs Yoast 27.7 or later:** of the releases sampled (25.0 to 29.1), both fields appear in REST meta from 27.7 and not both before it; writes were tried on 29.1 only. Before 27.7, use the copy buttons. | Editor (create, update), Author (update) |
 | Rank Math 1.0.285 | `rankmath/v1` namespace | `POST /rankmath/v1/updateMeta` with `objectType: "post"`, `objectID` and `meta: {rank_math_title, rank_math_description}`, after the post exists. Core `meta` is ignored. | Editor, Author (route); Editor (core meta, refused) |
 | All in One SEO 5.0.7 | `aioseo/v1` namespace; `aioseo_meta_data` on posts | `aioseo_meta_data: {title, description}` on the core post request (create or update), or `POST /aioseo/v1/post` with `id`, `title`, `description`. Core `meta` is ignored. | Editor (field and route); Author (route) |
 | SEOPress 10.5.2 | `seopress/v1` namespace; `_seopress_*` keys in post `meta` | Core post `meta`: `_seopress_titles_title`, `_seopress_titles_desc` (create or update), or `PUT /seopress/v1/posts/<id>/title-description-metas` with `title`, `description`. | Editor (meta and route); Author (meta) |
@@ -169,8 +170,9 @@ Things that matter for the build:
   SEO Framework shows only in the page's HTML; an Administrator can also see
   it in `/wp/v2/plugins`. Either way there's nothing to write to.
 - **This changes the design.** It expected Yoast to need a helper plugin.
-  Yoast 27.7 and later doesn't. Of the five, only The SEO Framework and older
-  Yoast versions need the copy buttons the design already plans.
+  Yoast 27.7 and later doesn't (shown on 29.1; the sampled releases from 27.7
+  expose the same fields). Of the five, only The SEO Framework and older Yoast
+  versions need the copy buttons the design already plans.
 
 ### Known faults
 
@@ -203,11 +205,12 @@ short, so no WordPress stylesheet or script is committed.
   list items and table cells that hold more than one line.
 - #262 (connect) can tell "switched off" and "http only" apart from a bad
   password at connect time, but can't prove a stripped header: a 401 right
-  after the Authorise screen is the best hint. Self-hosted installs on plain
-  http can use the Authorise redirect only when reached at `127.0.0.1` or
-  `[::1]`; otherwise they paste.
+  after the Authorise screen is the best hint. Against a production-type site,
+  self-hosted installs on plain http can use the Authorise redirect only when
+  reached at `127.0.0.1` or `[::1]`; otherwise they paste.
 - #263 (send) writes SEO fields in the create or update request for Yoast
-  27.7+, All in One SEO and SEOPress, and with one extra request for Rank Math. It must
+  27.7+, All in One SEO and SEOPress, and with one extra request for Rank
+  Math. It must
   read every SEO field back, always send a date with a scheduled post, and
   store the slug and `modified_gmt` WordPress returns.
 - #264 (updates) can compare `modified_gmt`, but must check for the trash

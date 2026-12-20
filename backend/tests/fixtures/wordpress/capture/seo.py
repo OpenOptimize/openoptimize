@@ -107,9 +107,13 @@ def head(post_id: int, label: str) -> dict:
         raise RuntimeError(f"{link} answered {ex['response']['status']}")
     # Only the page's <head> counts: the same words in the body prove nothing.
     whole = ex["response"]["text"] or ""
-    page = whole[: whole.lower().find("</head>")] if "</head>" in whole.lower() else ""
-    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
-    desc = re.search(r'<meta name="description" content="([^"]*)"', page)
+    if "</head>" not in whole.lower():
+        raise RuntimeError(f"{link} has no </head>, so the page can't be checked")
+    page = whole[: whole.lower().find("</head>")]
+    # Comments and scripts can hold the same words without the page showing them.
+    visible = re.sub(r"(?is)<!--.*?-->|<script\b.*?</script>", "", page)
+    title = re.search(r"<title[^>]*>(.*?)</title>", visible, re.S)
+    desc = re.search(r'<meta name="description" content="([^"]*)"', visible)
     ex["response"]["text"] = "\n".join(re.findall(KEPT_HEAD_LINES, page, re.S))
     shown = {
         "title": html.unescape(title.group(1)) if title else None,
