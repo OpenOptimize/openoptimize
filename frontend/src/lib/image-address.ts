@@ -92,10 +92,11 @@ const trim = (origin: string) => origin.replace(/\/+$/, '')
 
 /**
  * For a member. `images` gives each of the brief's uploads its address outside the app; read
- * each time, so an image uploaded since the page loaded is there too. An upload it does not
+ * each time, so an image uploaded since the page loaded is there too. `listsUploads` is false for
+ * those the server gives no list to (a guest). An upload it does not
  * know, such as one pasted from another brief, keeps the in-app address.
  */
-export function memberAddresses(origin: string, images: () => Record<string, string>): ImageAddresses {
+export function memberAddresses(origin: string, images: () => Record<string, string>, listsUploads = true): ImageAddresses {
   return {
     shown: (src) => {
       const id = uploadIdOf(src)
@@ -105,7 +106,8 @@ export function memberAddresses(origin: string, images: () => Record<string, str
       const id = uploadIdOf(src)
       return id ? trim(origin) + (images()[id] ?? `/api/uploads/${id}`) : src
     },
-    owns: (id) => id in images(),
+    // Only where the list is the brief's whole set: a guest's holds none of the images that were already there.
+    ...(listsUploads ? { owns: (id: string) => id in images() } : {}),
   }
 }
 
