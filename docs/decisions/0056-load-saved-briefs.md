@@ -48,9 +48,12 @@ answer text, so they cannot ship in the repository.
   marked "edited since" stays so.
 - **Loading twice adds nothing.** A ready brief with the same keyword and
   market, and the same title or none, is skipped; a queued or failed one is
-  not the seed's brief. A brief the seed lists twice is added once. "Or none" covers a load made before
-  the seed carried titles. A brief with another title, such as the sample
-  brief, is a different brief.
+  not the seed's brief. A brief the seed lists twice is added once. "Or none"
+  covers a load made before the seed carried titles. A brief with another
+  title, such as the sample brief, is a different brief.
+- **The market must be one the app offers.** Country, language and device are
+  checked against the app's lists, so a brief whose rebuild would fail is
+  refused up front.
 - **`--clear` is off by default.** It deletes the workspace's briefs inside the
   load's transaction, in decision 0040's order. Every folder and tag the seed
   uses is held first, as a folder or tag delete holds the group before its

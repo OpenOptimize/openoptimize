@@ -21,6 +21,7 @@ from django.utils.dateparse import parse_datetime
 from accounts import access
 from accounts.models import Workspace, hold_workspace
 from engine import scorer
+from engine.serp import LOCATIONS
 
 from . import facts, uploads
 from .models import (
@@ -83,7 +84,9 @@ _MARKS = {"bold", "italic", "strike", "code", "link", "underline", "highlight"}
 
 
 # An upload's address on any install, directly or through a share link.
-_UPLOAD_PATH = re.compile(r"/api/(?:shared/[^/]+/)?uploads/")
+_UPLOAD_PATH = re.compile(
+    r"/api/(?:shared/[^/]+/)?uploads/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:[/?#]|$)"
+)
 
 
 def _doc_problem(node) -> str | None:
@@ -296,12 +299,20 @@ def _entry(raw) -> _Entry:
     writer_revision = writer.get("revision", 0)
     if not isinstance(writer_revision, int) or isinstance(writer_revision, bool) or writer_revision < 0:
         raise SeedError(f"{keyword}: the writer's brief revision must be a whole number")
+    country = country.upper()
+    language = (_text(raw, "language", 8, "en") or "en").lower()
+    device = (_text(raw, "device", 8, "desktop") or "desktop").lower()
+    # Imported here: the API module pulls in the whole app, which a plain seed read does not need.
+    from .api import DEVICES, LANGUAGES
+
+    if country not in LOCATIONS or language not in LANGUAGES or device not in DEVICES:
+        raise SeedError(f"{keyword}: {country}, {language}, {device} is not a market the app offers")
     return _Entry(
         keyword=keyword,
         title=_text(raw, "title", 120),
-        country=country.upper(),
-        language=(_text(raw, "language", 8, "en") or "en").lower(),
-        device=(_text(raw, "device", 8, "desktop") or "desktop").lower(),
+        country=country,
+        language=language,
+        device=device,
         also=_strings(raw.get("also"), f"{keyword}: also"),
         target=target,
         data=data,

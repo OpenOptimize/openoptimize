@@ -290,6 +290,10 @@ def _uploaded_image_by_full_address(entry: dict) -> None:
     entry["draft"] = {**entry["draft"], "doc": {"type": "doc", "content": [*DOC["content"], image]}}
 
 
+def _unknown_market(entry: dict) -> None:
+    entry["country"] = "XX"
+
+
 def _no_data(entry: dict) -> None:
     entry["data"] = None
 
@@ -312,6 +316,7 @@ def _no_data(entry: dict) -> None:
         _unknown_mark,
         _unknown_block_in_writer_brief,
         _uploaded_image_by_full_address,
+        _unknown_market,
     ],
 )
 def test_a_bad_seed_writes_nothing_not_even_the_clear(owner, tmp_path, spoil):
@@ -477,6 +482,32 @@ def test_a_brief_the_seed_lists_twice_is_added_once(owner):
     loaded = seed.load(workspace, _seed(_brief(), _brief("other"), _brief()))
     assert [b.keyword for b, _ in loaded.added] == ["how to water a fern", "other"]
     assert loaded.skipped == [("how to water a fern", "the seed lists it more than once")]
+
+
+def test_an_image_on_another_site_under_an_uploads_path_is_kept(owner):
+    workspace = Workspace.objects.get()
+    image = {"type": "image", "attrs": {"src": "https://cdn.example.com/api/uploads/photo.jpg"}}
+    entry = _brief()
+    entry["draft"] = {**entry["draft"], "doc": {"type": "doc", "content": [*DOC["content"], image]}}
+    seed.load(workspace, _seed(entry))
+    assert Draft.objects.get().doc["content"][-1] == image
+
+
+def test_the_app_deletes_a_brief_with_several_guests(owner):
+    workspace = Workspace.objects.get()
+    seed.load(workspace, _seed(_brief()))
+    brief = Brief.objects.get()
+    with transaction.atomic():
+        hold_workspace(workspace.id)
+        for n in range(3):
+            user = User.objects.create_user(f"guest{n}@example.com", "a long enough passphrase")
+            membership = Membership.objects.create(
+                user=user, organisation=workspace.organisation, role="member"
+            )
+            BriefAssignment.objects.create(workspace=workspace, brief=brief, membership=membership)
+    # Under the lock-order guard: the assignments are locked in id order before the cascade.
+    assert send(owner, "delete", f"/api/briefs/{brief.id}").status_code == 204
+    assert not Brief.objects.exists() and not BriefAssignment.objects.exists()
 
 
 def test_the_app_will_not_delete_a_brief_whose_draft_another_workspace_holds(owner):
