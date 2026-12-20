@@ -42,7 +42,8 @@ part way through.
   about again. The run
   never pays past that figure: before each paid request the most it can cost
   is counted against the run, and once the answer comes, what it did cost
-  takes its place, in the same transaction as the workspace's record of it. A
+  takes its place, in the same transaction as the workspace's record of it; a
+  record that can't be written fails the run rather than count it alone. A
   request that may have been charged with no answer keeps the most counted. A
   page already paid for in the last day is read from that payment and counts
   nothing. A page that would go past the figure is left unread, so a
@@ -58,7 +59,8 @@ part way through.
   same run; the run's total grows by it. A page another site's run made an
   alias is replaced, on this site's list, by the page it leads to. A page that
   moved from `http` to `https` takes the `https` address. A canonical nobody has read yet is read
-  at its own address before anything is kept for it. A page whose address
+  at its own address before anything is kept for it, up to four reads a page;
+  one still unread after that only marks the page. A page whose address
   another site's run moved while it was being read is read again at its new
   address. An address outside the site only marks the page. A redirect is
   followed only to an address the site's rules allow (its scopes, skipped paths
@@ -80,7 +82,8 @@ part way through.
   owner now skips are left out, and lose their profile unless another site lists
   them. A profile is written only while the page and the title ending are still
   what it was built from; a title ending that keeps changing while profiles are
-  written fails the run, to be read again.
+  written fails the run, to be read again. The run is marked done only while
+  the ending is still the one the profiles used.
 - **The user agent is `OpenOptimizeBot/<version> (+<guide>)`.** Its first word
   is the bot's name, so a `robots.txt` group for `OpenOptimizeBot` applies to it
   (the old `Mozilla/5.0 (compatible; OpenOptimize/0.1; ...)` matched only `*`
@@ -90,7 +93,8 @@ part way through.
   `robots.txt` for our bot if that is slower. Every request keeps to it,
   redirects and paid reads included, timed from after the address lookup.
   `robots.txt` is read over `https`, and over `http` when `https` can't serve
-  it.
+  it; only a file `http` serves stands in, so no file there still allows
+  nothing.
 - **Locks**: workspace, job, site, the workspace's advisory lock for pages (only
   when addresses move), pages in id order, their addresses, the site's own
   `SitePage` rows, then page links.

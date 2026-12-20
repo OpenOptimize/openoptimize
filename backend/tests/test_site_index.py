@@ -603,7 +603,7 @@ def test_paid_reads_name_the_person_and_are_written_as_they_happen(fixture_site,
 
     flushes = []
     real = record.flush
-    monkeypatch.setattr(record, "flush", lambda: (flushes.append(1), real())[1])
+    monkeypatch.setattr(record, "flush", lambda **kw: (flushes.append(1), real(**kw))[1])
     read(client, site)
     job = Job.objects.get(kind="index_site")
     [paid] = CostRecord.objects.filter(job_kind="index_site", cached=False)
@@ -878,13 +878,16 @@ def test_a_plain_http_sites_robots_txt_is_read_there(fixture_site, monkeypatch):
     from engine import sitemaps
 
     asked_for = []
-    real = sitemaps.robots
 
     def https_fails(home):
         asked_for.append(home)
         if home.startswith("https://"):
             return sitemaps._nothing_allowed(home + "robots.txt"), [], "robots.txt could not be read"
-        return real("https://" + home.removeprefix("http://"))
+        from urllib.robotparser import RobotFileParser
+
+        parser = RobotFileParser(home + "robots.txt")
+        parser.parse(["User-agent: *", "Allow: /"])
+        return parser, [], None
 
     client, site, requests, _ = fixture_site
     monkeypatch.setattr(sitemaps, "robots", https_fails)
@@ -904,3 +907,80 @@ def test_the_pace_is_kept_from_after_the_address_lookup(fixture_site, monkeypatc
     monkeypatch.setattr(fetch, "_resolve", looked_up)
     fetch.read_site_page("https://example.com/au/flights", pace=lambda: order.append("pace"))
     assert order == ["lookup", "pace"]
+
+
+# --- fourth review ----------------------------------------------------------------------
+
+
+def test_a_canonical_chain_longer_than_a_page_is_read_leaves_the_page_marked(fixture_site):
+    client, site, requests, replies = fixture_site
+
+    def named(to):
+        return CARS.replace("<head>", f'<head><link rel="canonical" href="https://example.com{to}">')
+
+    hops = ["/au/cars", "/au/b", "/au/c", "/au/d", "/au/e"]
+    for here, there in zip(hops, hops[1:], strict=False):
+        replies[here] = httpx.Response(200, headers=HTML, text=named(there))
+    read(client, site)
+    assert asked(requests, "/au/e") == 0
+    assert not Page.objects.filter(address="https://example.com/au/e").exists()
+    page = Page.objects.get(address="https://example.com/au/d")
+    assert page.mark == "canonical" and page.profile == {}
+
+
+def test_a_title_ending_set_after_the_last_profile_is_built_again(fixture_site, monkeypatch):
+    client, site, _, _ = fixture_site
+    real = indexing.build_profiles
+    calls = []
+
+    def owner_sets_it_after(job, s, rules=None):
+        used = real(job, s, rules)
+        calls.append(used)
+        if len(calls) == 1:
+            Site.objects.filter(id=site["id"]).update(title_suffix=" | Mine", title_suffix_set=True)
+        return used
+
+    monkeypatch.setattr(indexing, "build_profiles", owner_sets_it_after)
+    shown = read(client, site)
+    assert shown["index_status"] == "done" and calls[-1] == " | Mine"
+    assert by_path("/au/cars").profile["suffix"] == " | Mine"
+
+
+def test_robots_that_https_cant_serve_are_not_replaced_by_none_over_http(fixture_site, monkeypatch):
+    from engine import sitemaps
+
+    def https_fails(home):
+        if home.startswith("https://"):
+            return sitemaps._nothing_allowed(home + "robots.txt"), [], "robots.txt could not be read"
+        return None, [], None  # 404 over http
+
+    client, site, requests, _ = fixture_site
+    monkeypatch.setattr(sitemaps, "robots", https_fails)
+    shown = read(client, site)
+    assert shown["index_read"] == 0 and asked(requests, "/au/cars") == 0
+
+
+def test_a_page_that_fails_loses_its_profile_as_it_is_marked(fixture_site, monkeypatch):
+    client, site, _, replies = fixture_site
+    read(client, site)
+    replies["/au/cars"] = httpx.Response(403)
+    monkeypatch.setattr(indexing, "build_profiles", lambda *a, **k: "")
+    monkeypatch.setattr(indexing, "_build_profiles", lambda *a, **k: "")
+    read(client, site)
+    assert by_path("/au/cars").profile == {}
+
+
+def test_spending_that_cant_be_recorded_is_never_counted_on_its_own(fixture_site, monkeypatch):
+    client, site, _, _ = blocked(fixture_site, monkeypatch)
+
+    def refuses(*args, **kwargs):
+        raise RuntimeError("no room")
+
+    monkeypatch.setattr(CostRecord.objects, "bulk_create", refuses)
+    assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    while jobs.run_next(("index_site",)):
+        pass
+    shown = next(s for s in client.get("/api/sites").json()["sites"] if s["id"] == site["id"])
+    # Only the most set aside before paying stands: what it cost was never counted without
+    # its record.
+    assert shown["index_status"] == "failed" and shown["index_cost"] == pytest.approx(0.005)

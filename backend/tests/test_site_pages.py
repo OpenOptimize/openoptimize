@@ -541,3 +541,16 @@ def test_the_export_carries_pages_and_their_addresses(place, site_web):  # noqa:
     assert urls[0]["page"] == pages[0]["id"]
     listed = json.loads(files["site-pages.json"])
     assert [(row["site"], row["page"]) for row in listed] == [(site["id"], pages[0]["id"])]
+
+
+def test_an_http_page_listed_at_https_sends_none_of_its_validators_there(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", scheme="http"))
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"])
+    find(place["owner"], site)
+    Page.objects.update(etag='"http"', last_modified="Mon, 21 Dec 2026 00:00:00 GMT")
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
+    find(place["owner"], site)
+    page = Page.objects.get()
+    assert (page.address, page.etag, page.last_modified) == ("https://example.com/au/a", "", "")

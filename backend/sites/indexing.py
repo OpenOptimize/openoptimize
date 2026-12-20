@@ -236,7 +236,6 @@ def _read(
         and read.error != "Not an HTML page"
         and _key(read.address) is not None
     ):
-        wait()
         out.charge = "maybe"  # until the paid read says otherwise
         try:
             got = fetch.read_paid(read.address, read.error, before_paying)
@@ -335,16 +334,34 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
         if site is None:
             raise jobs.Gone
         other = None
-        if target is not None:
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"pages {workspace_id}"])
-            other = (
+        own = _key(out.address)
+
+        def holder_of_own() -> object | None:
+            """Another page that has this page's address now: this one is its alias."""
+            if own is None:
+                return None
+            return (
                 PageUrl.objects.in_workspace(workspace_id)
-                .filter(key=target[1])
+                .filter(key=own[0])
+                .exclude(page_id=out.page_id)
                 .values_list("page_id", flat=True)
                 .first()
             )
-        ids = sorted({out.page_id, *([other] if other else [])})
+
+        replacement = holder_of_own()
+        if target is not None or replacement is not None:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"pages {workspace_id}"])
+            replacement = holder_of_own()
+            if target is not None:
+                other = (
+                    PageUrl.objects.in_workspace(workspace_id)
+                    .filter(key=target[1])
+                    .values_list("page_id", flat=True)
+                    .first()
+                )
+        # Every page this write may touch or list is locked here, in id order.
+        ids = sorted({out.page_id, *(i for i in (other, replacement) if i)})
         pages = {
             p.id: p
             for p in Page.objects.in_workspace(workspace_id)
@@ -377,15 +394,7 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             # one this site lists in its place.
             listed_here = False
             counts["index_excluded"] = 1
-            own = _key(page.address)
-            if own is not None:
-                new_other = (
-                    PageUrl.objects.in_workspace(workspace_id)
-                    .filter(key=own[0])
-                    .exclude(page_id=page.id)
-                    .values_list("page_id", flat=True)
-                    .first()
-                )
+            new_other = replacement
             if page.profile_version is not None:
                 page.profile, page.profile_version = {}, None
                 page.save(update_fields=["profile", "profile_version"])
@@ -396,11 +405,13 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
         elif out.text is None:
             page.read_at, page.mark, page.read_error = now, out.mark, out.error
             page.status_code = out.status
-            fields = ["read_at", "mark", "read_error", "status_code"]
+            # A marked page has no profile, from the moment it is marked.
+            page.profile, page.profile_version = {}, None
+            fields = ["read_at", "mark", "read_error", "status_code", "profile", "profile_version"]
             if out.mark in (Mark.NOT_OK, Mark.ROBOTS, Mark.REDIRECTED):
                 # Gone, or not to be read: what it said before no longer stands.
-                page.profile, page.profile_version, page.etag, page.last_modified = {}, None, "", ""
-                fields += ["profile", "profile_version", "etag", "last_modified"]
+                page.etag, page.last_modified = "", ""
+                fields += ["etag", "last_modified"]
                 links = []
             page.save(update_fields=fields)
             key = "index_excluded" if out.mark in (Mark.ROBOTS, Mark.REDIRECTED) else "index_failed"
@@ -418,6 +429,10 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
                 mark = Mark.REDIRECTED if moved else Mark.CANONICAL
                 new_other = other
                 listed_here = False
+            elif target is not None and not again and target[1] != (_key(out.final) or ("",))[0]:
+                # A canonical still unread after every read the page gets: it is not taken on
+                # without being read, so the page is only marked.
+                mark = Mark.CANONICAL
             elif target is not None:
                 # The address it leads to is this page's own from now on, and the old one an alias.
                 kind = PageUrl.Kind.REDIRECT if moved else PageUrl.Kind.VARIANT
@@ -535,7 +550,7 @@ def _blocks(text: str) -> list[dict]:
     return [{"type": "p", "text": part} for part in text.split("\n\n") if part]
 
 
-def build_profiles(job: Job | None, site: Site, rules: finding.Rules | None = None) -> None:
+def build_profiles(job: Job | None, site: Site, rules: finding.Rules | None = None) -> str:
     """Profile every page of the site that can have one, against the site's other pages.
 
     A page keeps what was picked and counted from it until anything it was built from (its
@@ -544,17 +559,18 @@ def build_profiles(job: Job | None, site: Site, rules: finding.Rules | None = No
     holds what was profiled: a page another run has read since keeps that run's profile. A
     title ending an owner sets meanwhile has the profiles built again with it. With `rules`,
     pages the site's owner now skips are left out, and lose their profile unless another
-    site lists them.
+    site lists them. Returns the title ending the profiles were built with.
     """
     for _attempt in range(3):
-        if _build_profiles(job, site, rules):
-            return
+        built = _build_profiles(job, site, rules)
+        if built is not None:
+            return built
     raise jobs.JobFailed(SUFFIX_MOVED)
 
 
-def _build_profiles(job: Job | None, site: Site, rules: finding.Rules | None) -> bool:
-    """One go at `build_profiles`. False when the title ending changed while profiles were
-    being written, so the profiles must be built again."""
+def _build_profiles(job: Job | None, site: Site, rules: finding.Rules | None) -> str | None:
+    """One go at `build_profiles`: the title ending used, or None when it changed while
+    profiles were being written, so the profiles must be built again."""
     workspace_id = site.workspace_id
     listed = SitePage.objects.in_workspace(workspace_id).filter(site_id=site.id).values("page_id")
     rows = list(
@@ -655,7 +671,7 @@ def _build_profiles(job: Job | None, site: Site, rules: finding.Rules | None) ->
             if now_suffix is None:
                 raise jobs.Gone
             if now_suffix != suffix:
-                return False
+                return None
             ids = [r["id"] for r in chunk]
             held = {
                 p["id"]: p
@@ -675,7 +691,7 @@ def _build_profiles(job: Job | None, site: Site, rules: finding.Rules | None) ->
                     profile_version=profiling.PROFILE_VERSION,
                     words=r["profile"]["words"],
                 )
-    return True
+    return suffix
 
 
 # --- the job ---------------------------------------------------------------------------
@@ -723,9 +739,10 @@ def run(job: Job) -> None:
             jobs.heartbeat(job)
             parser, _, problem = sitemaps.robots(f"https://{host}/")
             if problem is not None:
-                # A host that serves only plain HTTP keeps its robots.txt there.
+                # A host that serves only plain HTTP keeps its robots.txt there. Only a file it
+                # serves stands in for the one https could not: no file there allows nothing more.
                 plain, _, plain_problem = sitemaps.robots(f"http://{host}/")
-                if plain_problem is None:
+                if plain is not None and plain_problem is None:
                     parser = plain
             robots[host] = parser
             if parser is not None:
@@ -739,7 +756,9 @@ def run(job: Job) -> None:
 
     def before_paying() -> None:
         """Count the most a paid read costs against the run before the request goes, so the
-        run never pays past its most, whatever happens to the request or the worker."""
+        run never pays past its most, whatever happens to the request or the worker. The paid
+        request keeps to the site's pace from here, right before it goes."""
+        wait()
         with jobs.leased(job):
             found = (
                 Site.objects.in_workspace(workspace_id)
@@ -773,7 +792,7 @@ def run(job: Job) -> None:
                 Site.objects.in_workspace(workspace_id).filter(id=site.id).update(
                     index_cost=F("index_cost") + cost
                 )
-            record.flush()
+            record.flush(strict=True)
 
     def to_read() -> list[Page]:
         """This site's pages its run has not dealt with yet, in a fixed order."""
@@ -804,19 +823,28 @@ def run(job: Job) -> None:
             if more is not None:
                 pending.append(more)
 
-    jobs.heartbeat(job)
-    build_profiles(job, site, rules)
-    with jobs.leased(job):
-        found = (
-            Site.objects.in_workspace(workspace_id).select_for_update(no_key=True).filter(id=site.id).first()
-        )
-        if found is None:
+    for _attempt in range(3):
+        jobs.heartbeat(job)
+        suffix = build_profiles(job, site, rules)
+        with jobs.leased(job):
+            found = (
+                Site.objects.in_workspace(workspace_id)
+                .select_for_update(no_key=True)
+                .filter(id=site.id)
+                .first()
+            )
+            if found is None:
+                jobs.finish(job)
+                return
+            if found.title_suffix != suffix:
+                # An owner set the ending after the last profile was written: built again.
+                continue
+            Site.objects.in_workspace(workspace_id).filter(id=site.id).update(
+                index_status=Site.FindStatus.DONE, index_error="", indexed_at=timezone.now()
+            )
             jobs.finish(job)
             return
-        Site.objects.in_workspace(workspace_id).filter(id=site.id).update(
-            index_status=Site.FindStatus.DONE, index_error="", indexed_at=timezone.now()
-        )
-        jobs.finish(job)
+    raise jobs.JobFailed(SUFFIX_MOVED)
 
 
 def failed(job: Job) -> None:

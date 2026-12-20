@@ -262,9 +262,10 @@ def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool
             row = known[key]
             if row.kind == PageUrl.Kind.VARIANT:
                 PageUrl.objects.in_workspace(workspace_id).filter(id=row.id).update(kind=PageUrl.Kind.CURRENT)
+                # Validators from the http address must never be sent to the https one.
                 Page.objects.in_workspace(workspace_id).filter(
                     id=row.page_id, address__startswith="http://"
-                ).update(address=kept[key][0])
+                ).update(address=kept[key][0], etag="", last_modified="")
         listed = set(seen_ids)
         fresh = [key for key in keys if key not in known]
         for n in range(0, len(fresh), BATCH):

@@ -96,8 +96,9 @@ class Recorder:
             self._closed = True
         self.flush()
 
-    def flush(self) -> None:
-        """Write what has been recorded so far. A failure keeps them for the next flush."""
+    def flush(self, strict: bool = False) -> None:
+        """Write what has been recorded so far. A failure keeps them for the next flush, and
+        with `strict` raises too, so a caller's transaction never commits without them."""
         with self._lock:
             rows, self._pending = self._pending, []
         if not rows:
@@ -111,6 +112,8 @@ class Recorder:
             log.exception("Could not record what %s paid calls cost; tried again later", len(rows))
             with self._lock:
                 self._pending[:0] = rows
+            if strict:
+                raise
 
 
 _current: ContextVar[Recorder | None] = ContextVar("usage_recorder", default=None)
@@ -157,8 +160,9 @@ def recording(job) -> Iterator[None]:
         recorder.close()
 
 
-def flush() -> None:
-    """Write what the running job has spent so far, so the Usage screen keeps up with a long build."""
+def flush(strict: bool = False) -> None:
+    """Write what the running job has spent so far, so the Usage screen keeps up with a long build.
+    With `strict`, a failure to write raises (see `Recorder.flush`)."""
     recorder = _current.get()
     if recorder is not None:
-        recorder.flush()
+        recorder.flush(strict)
