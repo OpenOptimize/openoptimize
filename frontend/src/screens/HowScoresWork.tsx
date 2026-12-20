@@ -26,13 +26,19 @@ const facts = [
  */
 export function HowScoresWork() {
   const { meta } = useSession()
-  const canChange = useCan()('manage')
-  const { data: settings, error: settingsError } = useLoad(() => api.get<WorkspaceSettings>('/settings'), [])
+  const can = useCan()
+  const canChange = can('manage')
+  // A guest cannot read the workspace's settings, so is never told a split it may not use.
+  const seesAll = can('see_all')
+  const { data: settings, error: settingsError } = useLoad(() => (seesAll ? api.get<WorkspaceSettings>('/settings') : Promise.resolve(null)), [seesAll])
   const w = settings?.score_split ?? DEFAULT_SPLIT
   const [pick, setPick] = useState<string | null>(null)
   const { data: briefs } = useLoad(() => api.get<BriefPage>('/briefs?state=ready&page_size=200'), [])
   const ready = useMemo(() => briefs?.items ?? [], [briefs])
-  const { data: example } = useLoad(() => (pick ? api.get<BriefFull>(`/briefs/${pick}`) : Promise.resolve(null)), [pick])
+  const picked = useLoad(() => (pick ? api.get<BriefFull>(`/briefs/${pick}`) : Promise.resolve(null)), [pick])
+  // Only the answer for the brief now picked: never the last brief's numbers under this one's name.
+  const example = picked.fresh ? picked.data : null
+  const exampleFailed = !picked.fresh && !picked.loading && picked.error !== null
 
   useEffect(() => {
     if (!pick && ready[0]) setPick(ready[0].id)
@@ -73,7 +79,9 @@ export function HowScoresWork() {
               </div>
             ))}
           </div>
-          <p className="mt-2.5 text-[12.5px] text-muted-foreground">
+          {!seesAll ? (
+            <p className="mt-2.5 text-[12.5px] text-muted-foreground">These are the default shares. Each brief's Explain panel gives the split its score uses.</p>
+          ) : <p className="mt-2.5 text-[12.5px] text-muted-foreground">
             {/* Never claim the workspace's split before it has loaded. */}
             {!settings
               ? settingsError ? "This workspace's split could not be loaded, so the default (65, 10 and 25) is shown." : ''
@@ -82,7 +90,7 @@ export function HowScoresWork() {
                 : `This workspace uses its own split: ${w.coverage}, ${w.usage} and ${w.structure}.`}{' '}
             New and rebuilt briefs use it; a brief keeps the split it was built with.{' '}
             {canChange && <Link to="/settings/scoring" className="underline underline-offset-2 hover:text-foreground">Change</Link>}
-          </p>
+          </p>}
 
           <h2 className="mt-8 font-semibold">How one term earns coverage</h2>
           <div className="box mt-3 px-4 py-3.5 max-sm:px-3.5">
@@ -130,7 +138,7 @@ export function HowScoresWork() {
                     <SelectContent>{ready.map((b) => <SelectItem key={b.id} value={b.id}>{b.title || b.keyword}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
-                <p className="mt-2 text-muted-foreground">As the draft stands now.</p>
+                <p className="mt-2 text-muted-foreground">{exampleFailed ? <>This brief could not be loaded. <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => void picked.reload()}>Try again</button></> : 'As the draft stands now.'}</p>
                 {briefSplit && settings && !sameSplit(briefSplit, w) && (
                   <p className="mt-1 text-[12px] text-muted-foreground">This brief was built with a split of {shortSplit(briefSplit)}, so its score uses that.</p>
                 )}
@@ -139,20 +147,20 @@ export function HowScoresWork() {
                     {lines.map((l) => (
                       <tr key={l.id} className="h-9">
                         <td>{l.name}</td>
-                        <td className="whitespace-nowrap text-right text-muted-foreground">{Math.round(l.share * 100)}% of {l.of}</td>
+                        <td className="whitespace-nowrap text-right text-muted-foreground">{Number((l.share * 100).toFixed(1))}% of {l.of}</td>
                         <td className="w-16 whitespace-nowrap text-right font-semibold">{l.points.toFixed(1)}</td>
                       </tr>
                     ))}
                     <tr className="h-12 border-t">
                       <td className="font-semibold">Score</td>
-                      <td className="whitespace-nowrap text-right text-muted-foreground">target {example?.target ?? 80}</td>
+                      <td className="whitespace-nowrap text-right text-muted-foreground">target {example?.target ?? '–'}</td>
                       <td className="whitespace-nowrap text-right text-[22px] font-bold tracking-[-0.03em]">{result ? result.score : '–'}</td>
                     </tr>
                   </tbody>
                 </table>
                 <div className="relative mt-2 h-2 rounded-full bg-track">
                   <div className="h-full rounded-full bg-foreground transition-[width] duration-200" style={{ width: `${result?.score ?? 0}%` }} />
-                  <div className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${example?.target ?? 80}% - 1.5px)` }} />
+                  <div className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${example?.target ?? 80}% - 1.5px)`, visibility: example ? undefined : 'hidden' }} />
                 </div>
                 {aiReady && (
                   <div className="mt-5 border-t pt-4">

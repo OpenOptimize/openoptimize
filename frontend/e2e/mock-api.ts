@@ -404,6 +404,8 @@ export class MockApi {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', base_url: 'http://localhost:5173', ...this.automation } satisfies Automation)
     }
     if (method === 'GET' && path === '/settings') {
+      // As the server: settings need see_all, which a guest lacks.
+      if (this.role === 'guest') return json({ detail: 'You do not have access to this.' }, 403)
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', score_split: this.split, default_score_split: split } satisfies WorkspaceSettings)
     }
 

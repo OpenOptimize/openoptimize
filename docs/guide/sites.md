@@ -4,8 +4,8 @@ description: Tell OpenOptimize which websites your workspace writes for, the par
 ---
 
 A **site** is a website your workspace writes for. Owners and admins set them
-up under **Settings**, in **Sites**. A site never limits who sees which brief:
-everyone in the workspace sees every site's briefs.
+up under **Settings**, in **Sites**. A site never changes who can open a
+brief: that still depends on each person's role and the briefs they are given.
 
 A site's pages are found from its sitemaps, then read, so OpenOptimize knows
 what each one is about. Sites are also where internal link suggestions,

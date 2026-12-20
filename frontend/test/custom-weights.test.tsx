@@ -266,7 +266,7 @@ it('keeps the briefs list free of the Custom weights badge', async () => {
   }
 })
 
-function mountScoring(settings: () => Promise<WorkspaceSettings>) {
+function mountScoring(settings: () => Promise<WorkspaceSettings>, example?: () => Promise<BriefFull>) {
   const weights = { coverage: 0.65, usage: 0.1, structure: 0.25 }
   const item = {
     id: 'b1', keyword: 'how to clean gutters', title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready',
@@ -289,7 +289,7 @@ function mountScoring(settings: () => Promise<WorkspaceSettings>) {
   vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
     if (path === '/settings') return (await settings()) as never
     if (path.startsWith('/briefs?')) return page as never
-    if (path === '/briefs/b1') return full as never
+    if (path === '/briefs/b1') return (example ? await example() : full) as never
     throw new Error(`Unexpected GET ${path}`)
   })
   return mount(<MemoryRouter><HowScoresWork /></MemoryRouter>)
@@ -320,6 +320,63 @@ it('says the workspace split could not be loaded instead of claiming the default
     const text = host.textContent ?? ''
     expect(text).toContain("This workspace's split could not be loaded, so the default (65, 10 and 25) is shown.")
     expect(text).not.toContain('This workspace uses the default split')
+  } finally {
+    done()
+  }
+})
+
+it('offers a guest no How scores work link, since a guest cannot read the workspace split', async () => {
+  vi.spyOn(session, 'useSignedIn').mockReturnValue({
+    user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
+    workspace: { id: 'w1', name: 'My workspace', role: 'guest' },
+  } as never)
+  vi.spyOn(session, 'useCan').mockReturnValue((action) => action === 'see' || action === 'read' || action === 'write')
+  const brief = makeBrief({ coverage: 0.7, usage: 0.1, structure: 0.2 })
+  const { host, done } = await mount(<MemoryRouter><ScoreEvidence brief={brief} result={score(brief, [{ type: 'p', text: 'Gutters.' }])} target={80} /></MemoryRouter>)
+  try {
+    expect(host.textContent).toContain('This brief weights coverage 70, usage 10, structure 20.')
+    expect(host.querySelector('a[href="/how-scores-work"]')).toBeNull()
+  } finally {
+    done()
+  }
+})
+
+it('never asks for the workspace split for a guest who opens How scores work, and claims none', async () => {
+  vi.spyOn(session, 'useCan').mockReturnValue((action) => action === 'see' || action === 'read' || action === 'write')
+  const settings = vi.fn(async () => defaults)
+  const { host, done } = await mountScoring(settings)
+  try {
+    await act(async () => { await Promise.resolve() })
+    expect(settings).not.toHaveBeenCalled()
+    const text = host.textContent ?? ''
+    expect(text).toContain("These are the default shares. Each brief's Explain panel gives the split its score uses.")
+    expect(text).not.toContain('This workspace uses')
+    expect(host.querySelector('a[href="/settings/scoring"]')).toBeNull()
+  } finally {
+    done()
+  }
+})
+
+it('shows no worked numbers until the picked brief has loaded, and offers a retry when it fails', async () => {
+  let fail = true
+  const weights = { coverage: 0.65, usage: 0.1, structure: 0.25 }
+  const ok = { id: 'b1', target: 80, data: makeBrief(weights), draft: { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Clean gutters safely.' }] }] }, seo_title: '', description: '' } } as unknown as BriefFull
+  const { host, done } = await mountScoring(async () => defaults, async () => {
+    if (fail) throw new Error('offline')
+    return ok
+  })
+  try {
+    await act(async () => { await Promise.resolve() })
+    await act(async () => { await Promise.resolve() })
+    const scoreCell = () => [...host.querySelectorAll('tr')].find((r) => r.textContent?.startsWith('Score'))?.lastElementChild?.textContent
+    expect(host.textContent).toContain('This brief could not be loaded.')
+    expect(scoreCell()).toBe('–')
+    fail = false
+    const retry = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!
+    await act(async () => { retry.click() })
+    await act(async () => { await Promise.resolve() })
+    expect(host.textContent).not.toContain('This brief could not be loaded.')
+    expect(scoreCell()).toMatch(/^\d+$/)
   } finally {
     done()
   }

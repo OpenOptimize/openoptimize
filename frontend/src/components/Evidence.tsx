@@ -2,7 +2,7 @@
 import type { Brief, Result, Term, TermResult } from '@openoptimize/scorer'
 import { Link } from 'react-router'
 import { pct, shortDate } from '@/lib/format'
-import { useSignedIn } from '@/lib/session'
+import { useCan, useSignedIn } from '@/lib/session'
 import { isCustomWeights, splitFromWeights } from '@/lib/weights'
 
 export type ScoredTerm = Term & TermResult
@@ -72,8 +72,10 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
   ]
   const read = brief.competitors.filter((c) => !c.excluded)
   const skipped = brief.competitors.filter((c) => c.excluded && !c.excluded.startsWith('Not needed'))
-  // A shared link's writer has no account, so How scores work is not theirs to open.
-  const signedIn = useSignedIn() !== null
+  // How scores work is for those who read every brief. A shared link's writer has no account,
+  // and a guest cannot read the workspace's split it shows.
+  const seesAll = useCan()('see_all')
+  const showRecipe = useSignedIn() !== null && seesAll
   const split = isCustomWeights(w) ? splitFromWeights(w) : null
   return (
     <div className="ev">
@@ -119,7 +121,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
         Built from {read.length} pages ranking for "{brief.keyword}" in {brief.locale.country} on {brief.locale.device}, fetched {shortDate(brief.fetchedAt)}.
         Builder {brief.builder}, scorer {result.scorer}. A typical page runs {brief.words.min.toLocaleString('en-AU')} to {brief.words.max.toLocaleString('en-AU')} words; word count is a guide and carries no weight.
       </p>
-      {signedIn && <p className="ev-note"><Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link></p>}
+      {showRecipe && <p className="ev-note"><Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link></p>}
     </div>
   )
 }

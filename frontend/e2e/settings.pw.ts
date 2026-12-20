@@ -109,7 +109,7 @@ for (const size of WIDTHS) {
         // Settings shows only the sections a role can change: none, for anyone but owners and admins.
         await page.goto('/settings/scoring')
         if (role === 'owner' || role === 'admin') await expect(page).toHaveURL(/\/settings\/scoring$/)
-        else await expect(page).toHaveURL(role === 'guest' ? /\/(how-scores-work|my-briefs)$/ : /\/how-scores-work$/)
+        else await expect(page).toHaveURL(role === 'guest' ? /\/(briefs|my-briefs)$/ : /\/how-scores-work$/)
       }
     })
 
@@ -132,6 +132,12 @@ for (const size of WIDTHS) {
       await page.goto('/how-scores-work')
       await expect(page.getByText('This workspace uses its own split: 70, 10 and 20.')).toBeVisible()
       await expect(page.getByRole('link', { name: 'Change', exact: true })).toHaveCount(0)
+
+      // A guest cannot read the workspace's settings, so is told no split it may not use.
+      api.role = 'guest'
+      await page.goto('/how-scores-work')
+      await expect(page.getByText("These are the default shares. Each brief's Explain panel gives the split its score uses.")).toBeVisible()
+      await expect(page.getByText(/This workspace uses/)).toHaveCount(0)
     })
 
     test('the Explain panel gives the split as one plain line and links to How scores work', async ({ page, api }) => {

@@ -280,9 +280,10 @@ export function Settings() {
   const { section } = useParams()
   const sections = useSettingsSections()
   const phone = useNarrow(640)
+  const seesAll = useCan()('see_all')
 
-  // Nothing here this role can change: the split is on How scores work, the rest is not theirs.
-  if (sections.length === 0) return <Navigate to={section === 'scoring' ? '/how-scores-work' : '/briefs'} replace />
+  // Nothing here this role can change: those who read every brief find the split on How scores work.
+  if (sections.length === 0) return <Navigate to={section === 'scoring' && seesAll ? '/how-scores-work' : '/briefs'} replace />
   const open = sections.find((s) => s.slug === section)
   if (!section && !phone) return <Navigate to={`/settings/${sections[0].slug}`} replace />
   if (section && !open) return <Navigate to={section === 'scoring' ? '/how-scores-work' : '/settings'} replace />

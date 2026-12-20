@@ -42,7 +42,8 @@ Word count is shown but carries no weight. Length targets only reward padding.
 ## Changing the score split
 
 An owner or admin can change how the 100 points are split in **Settings**, in
-**Scoring**. Everyone else sees the workspace's split on **How scores work**.
+**Scoring**. Members and viewers see the workspace's split on **How scores work**;
+a guest sees a brief's split in its score's **Explain** panel.
 
 You can pick a preset or enter any three whole numbers that add up to 100, and
 reset back to the defaults (65, 10 and 25) at any time:
