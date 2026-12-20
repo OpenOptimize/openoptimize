@@ -76,9 +76,15 @@ test('the chip follows the draft as it is written', async ({ page }) => {
   await page.keyboard.press('End')
   await page.keyboard.type(' gutter term 1, gutter term 2, gutter term 3, gutter term 5 and gutter term 6.')
   await expect.poll(() => chipScore(page)).not.toBe(before)
-  const now = await chipScore(page)
   await page.locator('.card.page').getByRole('button', { name: CHIP }).click()
-  await expect(page.getByRole('complementary', { name: 'Brief' }).getByLabel(`Score ${now} of 100`, { exact: true })).toBeVisible()
+  // The score can still move once more after the first change, so compare the two as they settle.
+  const brief = page.getByRole('complementary', { name: 'Brief' })
+  await expect
+    .poll(async () => {
+      const now = await chipScore(page)
+      return brief.getByLabel(`Score ${now} of 100`, { exact: true }).isVisible()
+    })
+    .toBe(true)
 })
 
 test('a view-only link shows the score in the bar on a phone', async ({ page }) => {
