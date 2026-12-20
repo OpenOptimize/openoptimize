@@ -15,9 +15,9 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
 from django.db import IntegrityError, connection, transaction
-from django.db.models import F
+from django.db.models import F, Q
 
-from accounts.models import Membership, Organisation, Workspace
+from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
@@ -41,6 +41,8 @@ ORDER = (
     Upload,
     Draft,
     BriefTag,
+    BriefAssignment,
+    WorkspaceAccess,
     Brief,
     Tag,
     Folder,
@@ -134,13 +136,32 @@ def tied_elsewhere(workspace: Workspace) -> list[str]:
                 )
                 here = f'"{table}"."{child[0]}"'
                 there = f'p."{parent[0]}"'
-                for mine, theirs in ((here, there), (there, here)):
-                    mine_id = ids["workspace"] if mine == here else ids[parent[1]]
-                    theirs_id = ids[parent[1]] if mine == here else ids["workspace"]
-                    cursor.execute(
-                        f"SELECT {here} {join} WHERE {mine} = %s AND {theirs} <> %s LIMIT 1",
-                        [mine_id, theirs_id],
+                checks = [
+                    (
+                        f"SELECT {here} {join} WHERE {here} = %s AND {there} <> %s LIMIT 1",
+                        [ids["workspace"], ids[parent[1]]],
                     )
+                ]
+                if parent[1] == "organisation":
+                    # A row of a sibling workspace may point at a membership of the same
+                    # organisation (an access row, a guest's brief): that is not mixed. One
+                    # in another organisation's workspace is.
+                    checks.append(
+                        (
+                            f'SELECT {here} {join} JOIN "{Workspace._meta.db_table}" AS w ON w."id" = {here} '
+                            f'WHERE {there} = %s AND w."organisation_id" <> %s LIMIT 1',
+                            [ids["organisation"], ids["organisation"]],
+                        )
+                    )
+                else:
+                    checks.append(
+                        (
+                            f"SELECT {here} {join} WHERE {there} = %s AND {here} <> %s LIMIT 1",
+                            [ids[parent[1]], ids["workspace"]],
+                        )
+                    )
+                for sql, params in checks:
+                    cursor.execute(sql, params)
                     if cursor.fetchone() is not None:
                         found.append(f"{model.__name__}.{f.name}")
     return found
@@ -237,6 +258,22 @@ def delete_workspace(workspace: Workspace) -> None:
     gone = Workspace._base_manager.filter(id=workspace.id)
     gone._raw_delete(gone.db)
 
+    # Someone removed whose only workspace this was could be restored from nowhere now:
+    # their removal becomes final, as it would after 90 days (decision 0051). Owners and
+    # admins reach every workspace, so theirs can still be restored from another.
+    # Read as ids alone: whether any access row is left for them, not what one holds.
+    stranded = set(
+        Membership._base_manager.filter(
+            organisation_id=organisation_id, suspended__isnull=False, role=Membership.Role.MEMBER
+        )
+        .exclude(id__in=WorkspaceAccess._base_manager.values("membership_id"))
+        .values_list("user_id", flat=True)
+    )
+    if stranded:
+        people.update(stranded)
+        final = Membership._base_manager.filter(organisation_id=organisation_id, user_id__in=stranded)
+        final._raw_delete(final.db)
+
     # Memberships belong to the organisation. Each holds one workspace in this release,
     # so with its last workspace gone, the organisation and its memberships go too.
     if not Workspace.objects.filter(organisation_id=organisation_id).exists():
@@ -247,10 +284,25 @@ def delete_workspace(workspace: Workspace) -> None:
         organisation._raw_delete(organisation.db)
     check_constraints()
 
-    # Every session these people have ends, including one a sign-in still in flight
+    # Someone who still works in another workspace, of this organisation or any other, keeps
+    # their sessions: nothing of theirs went, and the app moves them on by itself. This
+    # workspace's access rows are gone already, so any row left is for a workspace that is.
+    staying = set(
+        Membership._base_manager.filter(suspended__isnull=True, user_id__in=people)
+        .filter(
+            Q(
+                role__in=[Membership.Role.OWNER, Membership.Role.ADMIN],
+                organisation_id__in=Workspace.objects.values("organisation_id"),
+            )
+            | Q(id__in=WorkspaceAccess._base_manager.values("membership_id"))
+        )
+        .values_list("user_id", flat=True)
+    )
+    ended = people - staying
+    # Every session the others have ends, including one a sign-in still in flight
     # stores after this commits: it carries the old epoch, which no longer matches.
-    get_user_model().objects.filter(id__in=people).update(session_epoch=F("session_epoch") + 1)
-    sign_out(people)
+    get_user_model().objects.filter(id__in=ended).update(session_epoch=F("session_epoch") + 1)
+    sign_out(ended)
     kept = still_needed(people)
     _delete_accounts(people - kept)
     # Someone kept only because another workspace's rows name them, with no workspace

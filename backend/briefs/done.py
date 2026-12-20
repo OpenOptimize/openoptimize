@@ -6,7 +6,9 @@ from datetime import datetime
 
 from ninja import Schema
 
-from accounts.models import Workspace, has_access
+from accounts import access
+from accounts.access import Action
+from accounts.models import Workspace
 
 from .models import Draft
 
@@ -26,13 +28,15 @@ class DoneIn(Schema):
     revision: int | None = None
 
 
-def can_edit_draft(user_id, workspace: Workspace) -> bool:
-    """Whether this person may change a brief's draft, and so mark it done or undo it.
+def can_edit_draft(user_id, workspace: Workspace, brief_id, *, held: bool = False) -> bool:
+    """Whether this person may change this brief's draft, and so mark it done or undo it: the
+    draft's WRITE (decision 0051), so a viewer can't and a guest can on a brief given to them.
 
-    The one place the app and the public API ask. Every member can today; per-workspace roles
-    (#195) refuse viewers here.
+    The one place the app and the public API ask. `held` asks again inside the write, with the
+    workspace and the person's membership held (`access.held_can`), before the brief is locked.
     """
-    return has_access(user_id, workspace)
+    ask = access.held_can if held else access.can
+    return ask(user_id, Action.WRITE, workspace, brief_id)
 
 
 def who(draft: Draft, shared: bool = False) -> str:

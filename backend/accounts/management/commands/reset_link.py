@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from django.core.management.base import BaseCommand, CommandError
 
+from accounts import access
 from accounts.api import make_reset_link
 from accounts.mail import install_address
-from accounts.models import User, workspace_for
+from accounts.models import User
 
 
 class Command(BaseCommand):
@@ -27,7 +28,9 @@ class Command(BaseCommand):
 
     def handle(self, *args, email: str, base: str | None, **options) -> None:
         user = User.objects.filter(email=email.strip().lower(), is_active=True).first()
-        workspace = workspace_for(user) if user else None
+        # Any workspace the login can open: a reset link changes the one password it has.
+        found = access.workspaces_of(user.pk) if user else []
+        workspace = found[0][0] if found else None
         if user is None or workspace is None:
             raise CommandError(f"No account in a workspace uses {email}")
         made = make_reset_link(user, workspace, created_by=None)

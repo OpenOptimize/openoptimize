@@ -208,10 +208,11 @@ def test_an_owner_demoted_while_their_export_is_made_cannot_download_it(owner, t
     a, sam = two_workspaces["a"], two_workspaces["sam"]
     _person(a, "second-owner@example.com", "owner")
     export = exports.start(Workspace.objects.get(id=a.id), sam)
-    # Another owner demotes them before the archive is ready.
+    # Another owner demotes them before the archive is ready: it is not made (decision 0051).
     Membership.objects.filter(user=sam).update(role=Membership.Role.MEMBER)
     jobs.run(jobs.claim((exports.JOB_KIND,)))
-    assert WorkspaceExport.objects.get(id=export.id).status == WorkspaceExport.Status.READY
+    made = WorkspaceExport.objects.get(id=export.id)
+    assert (made.status, made.error) == (WorkspaceExport.Status.FAILED, exports.NO_LONGER)
 
     assert exports.download(Workspace.objects.get(id=a.id), sam, export.id) is None
 

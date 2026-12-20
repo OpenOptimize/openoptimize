@@ -52,6 +52,42 @@ function csrfToken(): string {
   return found ? decodeURIComponent(found.slice('csrftoken='.length)) : ''
 }
 
+/** The workspace this tab shows. Every request names it, and the server refuses it (412) if
+ * the session has since moved to another workspace (another tab, or access ended). */
+let shownWorkspace: string | null = null
+
+/**
+ * Sent once, on the first 412: another tab moved the session. From then on this tab sends no
+ * more writes or uploads (they are refused here, without reaching the server) until it is
+ * reloaded. `detail.upload` is true when an image upload was dropped.
+ */
+export const WORKSPACE_MOVED = 'openoptimize:workspace-moved'
+export type MovedDetail = { upload: boolean }
+const MOVED_HERE = 'Another tab moved to a different workspace. Reload to keep working here.'
+let moved = false
+
+function movedOn(status: number, upload = false) {
+  if (status !== 412) return
+  if (!moved || upload) window.dispatchEvent(new CustomEvent<MovedDetail>(WORKSPACE_MOVED, { detail: { upload } }))
+  moved = true
+}
+export function showingWorkspace(id: string | null) {
+  shownWorkspace = id
+}
+/** Whether this tab has stopped writing because the session moved. For tests, `reset` starts it again. */
+export function stoppedWriting(reset = false): boolean {
+  if (reset) moved = false
+  return moved
+}
+
+function shownHeader(): Record<string, string> {
+  return shownWorkspace ? { 'X-Workspace': shownWorkspace } : {}
+}
+
+function writeHeaders(): Record<string, string> {
+  return { 'X-CSRFToken': csrfToken(), ...shownHeader() }
+}
+
 async function request<T>(method: string, path: string, body?: unknown, ask = true): Promise<T> {
   try {
     return await send<T>(method, path, body)
@@ -61,9 +97,11 @@ async function request<T>(method: string, path: string, body?: unknown, ask = tr
   }
 }
 
-async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (method !== 'GET') headers['X-CSRFToken'] = csrfToken()
+async function send<T>(method: string, path: string, body?: unknown, always = false): Promise<T> {
+  if (moved && method !== 'GET' && !always) throw new ApiError(412, MOVED_HERE)
+  // Reads name the workspace too, so a tab never shows another workspace's data as its own.
+  // Moving back names no workspace: the session is in another one, which is the point.
+  const headers: Record<string, string> = { Accept: 'application/json', ...(always ? { 'X-CSRFToken': csrfToken() } : method !== 'GET' ? writeHeaders() : shownHeader()) }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let response: Response
   try {
@@ -81,6 +119,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!response.ok) {
     const detail = (data as { detail?: unknown } | null)?.detail
     const message = typeof detail === 'string' ? detail : 'Something went wrong. Try again.'
+    movedOn(response.status)
     const standing = (data as { budget?: BudgetStanding } | null)?.budget
     if (response.status === 409 && standing && typeof standing.estimate === 'number') throw new OverBudget(message, standing)
     throw new ApiError(response.status, message)
@@ -90,16 +129,21 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 
 /** Send one file. The browser sets the multipart type and boundary itself. */
 async function upload<T>(path: string, file: File): Promise<T> {
+  if (moved) {
+    movedOn(412, true)
+    throw new ApiError(412, MOVED_HERE)
+  }
   const body = new FormData()
   body.append('file', file)
   let response: Response
   try {
-    response = await fetch(`/api${path}`, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRFToken': csrfToken() }, credentials: 'same-origin', body })
+    response = await fetch(`/api${path}`, { method: 'POST', headers: { Accept: 'application/json', ...writeHeaders() }, credentials: 'same-origin', body })
   } catch {
     throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
   }
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
+    movedOn(response.status, true)
     const detail = (data as { detail?: unknown } | null)?.detail
     throw new ApiError(response.status, typeof detail === 'string' ? detail : 'That image could not be uploaded. Try again.')
   }
@@ -115,4 +159,7 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   delete: <T>(path: string) => request<T>('DELETE', path),
+  /** Move the session back to this tab's workspace before reloading it: the one write a
+   * tab that stopped writing still sends. */
+  workBackIn: <T>(workspaceId: string) => send<T>('POST', '/session/workspace', { workspace: workspaceId }, true),
 }

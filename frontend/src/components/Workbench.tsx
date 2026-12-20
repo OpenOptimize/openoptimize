@@ -15,6 +15,9 @@ import { setTerms, showTerm } from '@/lib/terms'
 import type { DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
 import { Autosave, type Save, type SaveState } from '@/lib/autosave'
 import { uploadsPending } from '@/lib/image'
+import { WORKSPACE_MOVED } from '@/lib/api'
+import { forgetWriting, keepWriting, keptText, keptWriting } from '@/lib/kept-writing'
+import { useSignedIn } from '@/lib/session'
 import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
@@ -54,6 +57,7 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
   const [state, setState] = useState<SaveState>('saved')
   const [saver] = useState(() => new Autosave<T>(initialRevision, save, setState))
   useEffect(() => {
+    saver.open()
     const warn = (e: BeforeUnloadEvent) => { if (saver.pending) e.preventDefault() }
     window.addEventListener('beforeunload', warn)
     return () => {
@@ -61,7 +65,7 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
       saver.dispose()
     }
   }, [saver])
-  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
+  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, discard: saver.discard, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
 }
 
 const frozen = new PluginKey('frozen')
@@ -80,7 +84,7 @@ function freeze(editor: Editor) {
  * Moving to another screen inside the app closes this one, and anything unsaved goes with it.
  * What is waiting is sent first; if any of it is not kept, the person is asked before leaving.
  */
-function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean }[]) {
+function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: () => boolean; discard: () => void }[]) {
   const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname && savers.some((s) => s.pending()))
   const leaving = blocker.state === 'blocked'
   const answer = useRef(blocker)
@@ -92,8 +96,12 @@ function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: ()
       await Promise.all(savers.map((s) => s.settle()))
       if (gone) return
       const lost = savers.some((s) => s.pending())
-      if (!lost || window.confirm('Some changes here are not saved and will be lost if you leave. Leave anyway?')) answer.current.proceed?.()
-      else answer.current.reset?.()
+      if (!lost) answer.current.proceed?.()
+      else if (window.confirm('Some changes here are not saved and will be lost if you leave. Leave anyway?')) {
+        // Agreed to lose them: leaving must not send them after all.
+        savers.forEach((s) => s.discard())
+        answer.current.proceed?.()
+      } else answer.current.reset?.()
     })()
     return () => { gone = true }
     // The savers are the same for the life of the screen; only a new attempt to leave asks again.
@@ -106,7 +114,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done, keepAs }: {
   brief: Brief
   keyword: string
   target: number
@@ -131,6 +139,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   tickFact?: TickFact
   /** Marks the draft done, or undoes it. Left out where this person may only see the status. */
   done?: DoneControl
+  /** The brief's id, under which writing this tab could not save is kept in the browser. */
+  keepAs?: string
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
   const initialDoc = useRef(draft.doc)
@@ -210,7 +220,12 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
   const factTicks = useFactTicks(draft.facts_ticked ?? [], canEdit ? tickFact : undefined)
   const writerSave = useAutosave(writerBrief?.revision ?? 0, writerBrief?.save ?? noSave)
-  const writerChanged = writerSave.changed
+  // The writer's brief as last typed, to keep in the browser if this tab has to stop.
+  const writerLatest = useRef<JSONContent | null>(null)
+  const writerChanged = useCallback((next: JSONContent) => {
+    writerLatest.current = next
+    writerSave.changed(next)
+  }, [writerSave.changed])
   const canEditBrief = Boolean(writerBrief?.canEdit)
   const writer = useWriterBriefEditor({ doc: writerBrief?.doc ?? { type: 'doc', content: [{ type: 'paragraph' }] }, editable: canEditBrief, onChange: writerChanged, addresses })
   const [, setWriterOpen] = useWriterBriefOpen()
@@ -292,6 +307,68 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   }, [writerConflict, writer])
   useSaveBeforeLeaving([autosave, writerSave])
 
+  // Another tab moved the session to a different workspace: this tab stops writing until it is
+  // reloaded. What it had not saved is kept in the browser, with the revision it was written
+  // over, to offer back after the reload.
+  const userId = useSignedIn()?.user.id
+  const keeper = keepAs && userId ? { userId, briefId: keepAs } : null
+  const movedAway = useRef<() => void>(() => {})
+  // Only the first notice keeps anything: by a later one the savers are dropped, and what it
+  // would keep could leave out what the first kept.
+  const stopped = useRef(false)
+  movedAway.current = () => {
+    if (stopped.current) return
+    stopped.current = true
+    const writerText = writerSave.pending() ? writerLatest.current ?? undefined : undefined
+    const kept = {
+      draft: autosave.pending() ? body() : undefined,
+      draftRevision: autosave.revision(),
+      writer: writerText,
+      writerRevision: writerSave.revision(),
+    }
+    if (keeper && (kept.draft || kept.writer)) keepWriting(keeper.userId, keeper.briefId, kept)
+    autosave.discard()
+    writerSave.discard()
+    if (editor && !editor.isDestroyed) editor.setEditable(false, false)
+    if (writer && !writer.isDestroyed) writer.setEditable(false, false)
+  }
+  useEffect(() => {
+    const stop = () => movedAway.current()
+    window.addEventListener(WORKSPACE_MOVED, stop)
+    return () => window.removeEventListener(WORKSPACE_MOVED, stop)
+  }, [])
+  const [kept, setKept] = useState(() => (keeper && canEdit ? keptWriting(keeper.userId, keeper.briefId) : null))
+  // Put back only over the copy it was written over: one saved since (by someone else, or this
+  // person in another tab) is never overwritten by it. Otherwise it can be copied instead.
+  // Compared with what the savers hold now, so a save in this tab after the reload counts too.
+  const fits = Boolean(kept)
+    && (!kept?.draft || kept.draftRevision === autosave.revision())
+    && (!kept?.writer || (canEditBrief && kept.writerRevision === writerSave.revision()))
+  const [copiedKept, setCopiedKept] = useState<boolean | null>(null)
+  const putBack = () => {
+    if (!kept || !keeper || !fits) return
+    if (kept.draft && editor) {
+      onMeta({ title: kept.draft.seo_title, description: kept.draft.description })
+      editor.commands.setContent(kept.draft.doc)
+    }
+    if (kept.writer && writer) writer.commands.setContent(kept.writer)
+    setKept(null)
+    // Forgotten once it is saved: until then the browser still has it.
+    void Promise.all([autosave.settle(), writerSave.settle()]).then(() => {
+      if (!autosave.pending() && !writerSave.pending()) forgetWriting(keeper.userId, keeper.briefId)
+    })
+  }
+  const copyKept = async () => {
+    if (!kept) return
+    const text = keptText(kept)
+    const html = text.split('\n').map((line) => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join('')
+    setCopiedKept(await copyRich(html, text))
+  }
+  const dropKept = () => {
+    if (keeper) forgetWriting(keeper.userId, keeper.briefId)
+    setKept(null)
+  }
+
   // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
   const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])
   const statesKey = states.join()
@@ -361,6 +438,19 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <span className="ml-auto flex flex-none gap-2">
               <button className="btn bg-(--page-bg)" disabled={moving} onClick={() => editor && keepBriefTable(editor)}>Keep in draft</button>
               <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60" disabled={moving} onClick={() => void moveTable()}>{moving ? 'Moving…' : 'Move to writer’s brief'}</button>
+            </span>
+          </div>
+        )}
+        {kept && editor && (
+          <div className="flex flex-none flex-wrap items-center gap-3 bg-(--low-bg) px-4 py-2.5" role="status">
+            {fits
+              ? 'This browser kept writing you had not saved here when the session moved to a different workspace.'
+              : 'This browser kept writing you had not saved here, but this brief was saved since, so it can’t be put back over that. Copy it to add what you need.'}
+            <span className="ml-auto flex flex-none gap-2">
+              <button className="btn bg-(--page-bg)" onClick={dropKept}>Discard it</button>
+              {fits
+                ? <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={putBack}>Put it back</button>
+                : <button className="btn bg-(--page-bg)" onClick={() => void copyKept()}>{copiedKept ? 'Copied' : copiedKept === false ? 'Couldn’t copy. Try again' : 'Copy it'}</button>}
             </span>
           </div>
         )}

@@ -1,0 +1,25 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it } from 'vitest'
+import { forgetAllWriting, keepWriting, keptText, keptWriting } from '../src/lib/kept-writing'
+
+const body = (text: string) => ({ doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }, seo_title: 'Title', description: '' })
+
+afterEach(() => localStorage.clear())
+
+it('keeps writing for one person, never offering it to another on the same browser', () => {
+  keepWriting('sam', 'b1', { draft: body('Mine'), draftRevision: 3 })
+  expect(keptWriting('sam', 'b1')?.draftRevision).toBe(3)
+  expect(keptWriting('kim', 'b1')).toBeNull()
+})
+
+it('forgets everyone\'s kept writing on sign-out, and nothing else', () => {
+  keepWriting('sam', 'b1', { draft: body('Mine') })
+  localStorage.setItem('openoptimize:look', 'dark')
+  forgetAllWriting()
+  expect(keptWriting('sam', 'b1')).toBeNull()
+  expect(localStorage.getItem('openoptimize:look')).toBe('dark')
+})
+
+it('gives the kept writing as plain text to copy', () => {
+  expect(keptText({ draft: body('Some words.'), writer: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Brief note' }] }] }, at: 0 })).toBe('Title\n\nSome words.\n\nBrief note')
+})

@@ -11,7 +11,8 @@ const noun = { folders: 'folder', tags: 'tag' } as const
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
 
 /** The workspace's folders and tags, by name, with how many briefs each has. */
-export function useGroups() {
+/** The workspace's folders and tags. Off for a guest, who is not shown them. */
+export function useGroups(enabled = true) {
   const [folders, setFolders] = useState<Group[]>([])
   const [tags, setTags] = useState<Group[]>([])
   // Each list counts as loaded only once it has come back: a failed load must not make a
@@ -28,7 +29,7 @@ export function useGroups() {
     if (t.status === 'fulfilled') setTags(t.value)
     setLoaded((now) => ({ folders: now.folders || f.status === 'fulfilled', tags: now.tags || t.status === 'fulfilled' }))
   }
-  useEffect(() => { void reload() }, [])
+  useEffect(() => { if (enabled) void reload() }, [enabled])
   return { folders, tags, loaded, reload }
 }
 

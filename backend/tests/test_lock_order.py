@@ -47,6 +47,7 @@ from django.test import Client
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from accounts import access
 from accounts.models import Membership, User, Workspace, hold_workspace
 from briefs import api as briefs_api
 from briefs import jobs, uploads
@@ -59,7 +60,7 @@ from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from workspaces import api as workspaces_api
 from workspaces import delete as workspace_delete
 
-from .helpers import DOC, send
+from .helpers import DOC, member_of, send
 from .pages import URLS
 from .test_score_split import offline_builder  # noqa: F401 - a fixture
 from .test_uploads import PNG, draft_with
@@ -581,7 +582,7 @@ def _work() -> None:
 
 def _member(workspace: Workspace, email: str) -> User:
     user = User.objects.create_user(email, "a long enough passphrase", name=email)
-    Membership.objects.create(user=user, organisation=workspace.organisation, role=Membership.Role.MEMBER)
+    member_of(user=user, organisation=workspace.organisation, role=Membership.Role.MEMBER)
     return user
 
 
@@ -645,6 +646,7 @@ def test_the_check_sees_the_upload_quota_lock(owner, offline_builder, row_locks)
     assert any(b.startswith(f"briefs_brief after ['{QUOTA}']") for b in row_locks.broken)
 
 
+@pytest.mark.no_lock_order_check
 def test_the_check_refuses_two_tables_locked_by_one_statement(owner, offline_builder, row_locks):  # noqa: F811
     brief_id = _ready_brief(owner)
     row_locks.broken.clear()
@@ -1057,6 +1059,8 @@ def _upload_without_its_workspace(monkeypatch) -> None:
     # Checked, not held: the upload's foreign key then takes the workspace at commit, after the
     # brief and the quota, and waits behind a workspace delete that waits for the brief.
     monkeypatch.setattr(uploads, "hold_workspace", lambda w: Workspace.objects.filter(id=w).exists())
+    # The access recheck holds the workspace too, so it goes the same way.
+    monkeypatch.setattr(access, "hold_workspace", lambda w: Workspace.objects.filter(id=w).exists())
 
 
 def _build_queue_for_update(monkeypatch) -> None:
@@ -1069,6 +1073,7 @@ def _build_queue_for_update(monkeypatch) -> None:
 
 def _duplicate_without_its_workspace(monkeypatch) -> None:
     monkeypatch.setattr(briefs_api, "hold_workspace", lambda w: Workspace.objects.filter(id=w).exists())
+    monkeypatch.setattr(access, "hold_workspace", lambda w: Workspace.objects.filter(id=w).exists())
 
 
 def _no_link_lock(monkeypatch) -> None:

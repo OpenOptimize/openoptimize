@@ -124,7 +124,7 @@ def test_someone_outside_the_workspace_cannot_mark_it(ready):
 
 
 def test_the_edit_check_lives_in_one_function(ready, monkeypatch):
-    monkeypatch.setattr("briefs.api.can_edit_draft", lambda user_id, workspace: False)
+    monkeypatch.setattr("briefs.api.can_edit_draft", lambda *args, **kwargs: False)
     res = _mark(ready["client"], ready["brief"])
     assert res.status_code == 403
     assert Draft.objects.get(brief=ready["brief"]).done_at is None

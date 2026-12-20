@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { api, ApiError } from '@/lib/api'
 import type { WorkspaceExport, WorkspaceExports } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
+import { useCan } from '@/lib/session'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
@@ -76,7 +77,7 @@ function DeleteDialog({ open, onOpenChange, target, current }: { open: boolean; 
     try {
       // The id of the workspace on this page, so a stale tab cannot delete another one.
       await api.post('/workspace/delete', { workspace: target.id, name: typed })
-      // Everyone in the workspace is signed out, this browser included.
+      // Opens another workspace, or signs in again if this browser has none left.
       window.location.assign('/')
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
@@ -90,7 +91,7 @@ function DeleteDialog({ open, onOpenChange, target, current }: { open: boolean; 
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Delete {name}?</DialogTitle>
           <DialogDescription className="text-[13.5px]">
-            This deletes every brief, draft, image, share link, access token and webhook in the workspace, and signs everyone in it out. It cannot be undone. If you might want anything back, close this and export the workspace first.
+            This deletes every brief, draft, image, share link, access token and webhook in the workspace, and signs out everyone in it who has no other workspace. It cannot be undone. If you might want anything back, close this and export the workspace first.
           </DialogDescription>
         </DialogHeader>
         <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)}>
@@ -116,6 +117,8 @@ function DeleteDialog({ open, onOpenChange, target, current }: { open: boolean; 
 // workspace the server now reports is another one (signed in to it in a second tab),
 // nothing can be deleted from this page until it is reloaded.
 export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
+  // Only an owner deletes a workspace; an admin exports it.
+  const canDelete = useCan()('own')
   const { data, error, set, reload } = useLoad(() => api.get<WorkspaceExports>('/workspace/exports'), [])
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState('')
@@ -172,7 +175,7 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
         {said && <div className="mt-3"><Notice tone="over">{said}</Notice></div>}
       </section>
 
-      <section className="mt-10" aria-labelledby="delete-heading">
+      {canDelete && <section className="mt-10" aria-labelledby="delete-heading">
         <h2 id="delete-heading" className="font-semibold">Delete this workspace</h2>
         <p className="mt-1 text-muted-foreground">
           Deletes everything in <strong className="font-semibold text-foreground">{name}</strong> for good and signs everyone out. People in no other workspace lose their account. This cannot be undone, so export the workspace first if you might want anything back.
@@ -183,7 +186,7 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
           </button>
         </div>
         {stale && <div className="mt-3"><Notice tone="over">You are now signed in to a different workspace, in another tab. Reload this page before deleting anything.</Notice></div>}
-      </section>
+      </section>}
       {deleting && (
         <DeleteDialog open onOpenChange={(o) => { if (!o) setDeleting(null) }} target={deleting} current={{ id, name }} />
       )}

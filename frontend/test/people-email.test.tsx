@@ -9,6 +9,9 @@ import { People } from '../src/screens/People'
 const people: PeopleData = {
   can_manage: true,
   can_email: true,
+  can_own: true,
+  my_role: 'owner',
+  removed: [],
   me: 'sam',
   members: [{ id: 'sam', email: 'sam@example.com', name: 'Sam', role: 'owner', joined: new Date().toISOString() }],
   invites: [],

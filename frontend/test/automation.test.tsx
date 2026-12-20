@@ -58,7 +58,7 @@ it('shows an owner their tokens, webhooks and the API address', async () => {
 it('tells a member that only an owner can manage these', async () => {
   const { host, done } = await render({ can_manage: false, base_url: 'https://seo.example.com', tokens: [], webhooks: [] })
   try {
-    expect(host.textContent).toContain('Only an owner can make tokens and webhooks.')
+    expect(host.textContent).toContain('Only an owner or admin can make tokens and webhooks.')
     expect(host.textContent).not.toContain('New token')
   } finally {
     done()

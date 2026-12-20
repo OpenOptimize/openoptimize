@@ -1,6 +1,15 @@
 # 0033: Public API, webhooks and an MCP server
 
-**Status:** accepted (2026-12-17)
+**Status:** accepted (2026-12-17); access amended by
+[0051](0051-access-per-workspace.md) (2026-12-20)
+
+> Amended by 0051: owners and admins make tokens and webhooks. A token no
+> longer has a member's reach; it acts with what its maker can do now, asked on
+> every request, so a maker made a viewer reads but changes nothing and one
+> who lost the workspace gets 401. A webhook stops when its maker can no
+> longer see every brief in the workspace, as for a guest. Removal now
+> suspends the membership, which revokes tokens and turns off webhooks as
+> deleting it did.
 
 ## Context
 

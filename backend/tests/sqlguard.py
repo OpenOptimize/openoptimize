@@ -20,10 +20,74 @@ from django.db.backends.signals import connection_created
 from accounts.models import Membership, Organisation, Workspace
 from workspaces.tenancy import tenant_models, user_fields, workspace_field
 
-_TABLE = r'"(\w+)"'
+# Django quotes table names; raw SQL may not, may write them in capitals, or may name the
+# schema. Every table name is read lower case (see `_reads` and `_written`).
+_TABLE = r'(?:"?\w+"?\.)?"?(\w+)"?'
 _READS = re.compile(rf"\b(?:FROM|JOIN)\s+{_TABLE}", re.I)
 _WRITE = re.compile(rf"^\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+{_TABLE}", re.I)
 _LOCKS = re.compile(r"\bFOR\s+(UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)\b", re.I)
+_LOCKS_OF = re.compile(r"\bFOR\s+(?:UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)\s+OF\b", re.I)
+# The tables a lock names with OF, which are the only ones it locks.
+_LOCKED_OF = re.compile(
+    r'\bFOR\s+(?:UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)\s+OF\s+((?:"?\w+"?\s*,\s*)*"?\w+"?)', re.I
+)
+
+
+def _locked_of(sql: str) -> list[str]:
+    """Every table the statement's locking clauses name with OF, in every clause."""
+    return [t.strip().strip('"').lower() for found in _LOCKED_OF.findall(sql) for t in found.split(",")]
+
+
+def _reads(sql: str) -> list[str]:
+    return [t.lower() for t in _READS.findall(sql)]
+
+
+def _written(match: re.Match) -> str:
+    return match.group(2).lower()
+
+
+# Ordered by id, rising, however it is written: id, "id", users.id, "users"."id", or 1 when the
+# first column selected is the id. Anything after but ASC (DESC, NULLS FIRST) is not in order.
+_BY_ID = re.compile(
+    r'ORDER BY\s+(?P<column>1|(?:"?(?P<table>\w+)"?\.)?"?id"?)(?:\s+ASC)?'
+    r"(?=\s*$|\s*,|\s+(?:FOR|LIMIT|OFFSET)\b)",
+    re.I,
+)
+_FIRST = re.compile(
+    r'^\s*SELECT\s+(?:DISTINCT\s+)?(?:"?(?P<table>\w+)"?\.)?"?(?P<column>\w+)"?(?:\s+AS\s+"?\w+"?)?\s*(?:,|FROM\b)',
+    re.I,
+)
+_JOINS = re.compile(r"\bJOIN\b", re.I)
+
+
+def _outer(sql: str) -> str:
+    """The statement with every bracketed part taken out: what is left is the outer query."""
+    out, depth = [], 0
+    for ch in sql:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def _by_id(sql: str, table: str) -> bool:
+    """Whether the outer query takes `table`'s rows in rising id order. An id that could be
+    another table's (a join with no table named) counts as not in order."""
+    outer = _outer(sql)
+    found = _BY_ID.search(outer)
+    if found is None:
+        return False
+
+    def ours(named: str | None) -> bool:
+        return named.lower() == table.lower() if named else not _JOINS.search(outer)
+
+    if found["column"] != "1":
+        return ours(found["table"])
+    first = _FIRST.match(outer)
+    return first is not None and first["column"].lower() == "id" and ours(first["table"])
 
 
 def _scope_columns() -> dict[str, set[str]]:
@@ -139,7 +203,7 @@ class LockOrder:
         takes step 1 (an insert pointing at a workspace)."""
         write = _WRITE.match(sql)
         if write:
-            verb, table = write.group(1).upper(), write.group(2)
+            verb, table = write.group(1).upper(), _written(write)
             if verb.startswith("INSERT"):
                 # A new row is no one else's to wait on. What an insert locks is the rows it
                 # points at: a workspace (or organisation), key-shared by Postgres itself.
@@ -147,7 +211,8 @@ class LockOrder:
             return table, False
         if not _LOCKS.search(sql):
             return None, False
-        tables = _READS.findall(sql)
+        # Only the tables OF names are locked, whichever the query starts from.
+        tables = _locked_of(sql) or _reads(sql)
         return (tables[0] if tables else None), False
 
     def _step(self, table: str | None) -> int:
@@ -168,6 +233,15 @@ class LockOrder:
         return execute(sql, params, many, context)
 
     def _check(self, txn: _Txn, sql: str, params) -> None:
+        if len(_locked_of(sql)) > 1:
+            # The guard follows one table a statement locks; two in one would go unchecked.
+            self.problems.append(["Locks several tables in one statement; lock one at a time:", sql[:300]])
+            return
+        if _LOCKS.search(sql) and not _LOCKS_OF.search(sql) and len(set(_reads(sql))) > 1:
+            # Postgres locks every table a join reads unless the lock names one: the guard
+            # would see only the first, and the others would be taken out of order.
+            self.problems.append(["Locks every table it joins; name one with of=(...):", sql[:300]])
+            return
         table, implicit = self._table(sql)
         # Postgres locks the workspace an insert points at only when the transaction commits,
         # after every other row it holds, so it has to be held first (decision 0040, rule 1).
@@ -209,12 +283,7 @@ class LockOrder:
         )
         rank = self.rank.get(table, -1)
         problem = unheld or (not again and (0 < step < txn.step or (step == 4 and 0 <= rank < txn.rank)))
-        if (
-            step == 3
-            and _LOCKS.search(sql)
-            and len(ids) > 1
-            and not re.search(r'ORDER BY\s+(?:1\b|"\w+"\."id")', sql)
-        ):
+        if step == 3 and _LOCKS.search(sql) and len(ids) > 1 and not _by_id(sql, table):
             problem = True  # several accounts, not taken in id order
         if step == 3 and table == self.user and (_LOCKS.search(sql) or _WRITE.match(sql)):
             # Accounts across statements too: one taken after another must have a higher id.
@@ -329,12 +398,12 @@ class Scope:
         )
         bad = []
         for sql, params in self.statements:
-            tables = {t for t in _READS.findall(sql) if t in columns}
+            tables = {t for t in _reads(sql) if t in columns}
             write = _WRITE.match(sql)
             if write and write.group(1).upper().startswith("INSERT"):
                 continue  # the row carries its workspace; nothing else is read
-            if write and write.group(2) in columns:
-                tables.add(write.group(2))
+            if write and _written(write) in columns:
+                tables.add(_written(write))
             if not tables:
                 continue
             if _ids_only(sql, tables, columns, people):

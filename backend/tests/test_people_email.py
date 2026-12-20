@@ -12,6 +12,7 @@ from django.core import mail
 
 from accounts.models import Invite, Membership, Organisation, ResetLink, User, Workspace, new_link_token
 
+from .helpers import member_of
 from .test_people import browser, invite, member, send
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -141,7 +142,7 @@ def test_only_owners_can_send(owner_client, mail_on):
 def test_another_workspaces_links_cannot_be_emailed_even_with_their_token(owner_client, mail_on):
     other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
     kim = User.objects.create_user("kim@other.example", "a long enough passphrase", name="Kim")
-    Membership.objects.create(user=kim, organisation=other.organisation, role=Membership.Role.MEMBER)
+    member_of(user=kim, organisation=other.organisation, role=Membership.Role.MEMBER)
     token, token_hash = new_link_token()
     theirs = Invite.objects.create(
         workspace=other, email="lee@other.example", token_hash=token_hash, expires="2999-01-01T00:00:00Z"

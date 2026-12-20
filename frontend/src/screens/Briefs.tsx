@@ -11,6 +11,7 @@ import { stageOf, stageTag } from '@/lib/status'
 import type { BriefFull, BriefPage, BriefRow, BriefSort, BriefState } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useTitle } from '@/lib/page'
+import { useCan } from '@/lib/session'
 import { DELETE_IMAGES } from '@/lib/image-address'
 
 const PAGE_SIZE = 50
@@ -55,7 +56,11 @@ export function Briefs() {
   const [problem, setProblem] = useState<string | null>(null)
   const [organising, setOrganising] = useState(false)
   const [filing, setFiling] = useState<BriefRow | null>(null)
-  const groups = useGroups()
+  // Viewers and guests read; renaming, filing, copying and deleting are for members and up.
+  const can = useCan()
+  const changes = can('change')
+  const guest = !can('see_all')
+  const groups = useGroups(!guest)
 
   const query = new URLSearchParams({ sort, direction: dir, page: String(page), page_size: String(PAGE_SIZE) })
   if (search) query.set('q', search)
@@ -150,7 +155,7 @@ export function Briefs() {
           ))}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">
-          <div className="flex items-center gap-2 max-sm:w-full">
+          {!guest && <div className="flex items-center gap-2 max-sm:w-full">
             <Menu className="max-w-[180px] max-sm:min-w-0 max-sm:max-w-none max-sm:flex-1" aria-label="Folder" value={folder} onChange={(e) => refine({ folder: e.target.value })}>
               <option value="">All folders</option>
               <option value="none">No folder</option>
@@ -163,8 +168,8 @@ export function Briefs() {
               {groups.tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               {tag && !groups.tags.some((t) => t.id === tag) && <option value={tag}>This tag</option>}
             </Menu>
-            <button aria-label="Folders and tags" title="Folders and tags" onClick={() => setOrganising(true)} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent"><FolderCog className="size-4" /></button>
-          </div>
+            {changes && <button aria-label="Folders and tags" title="Folders and tags" onClick={() => setOrganising(true)} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent"><FolderCog className="size-4" /></button>}
+          </div>}
           <label className="flex items-center gap-2 text-muted-foreground">
             Sort
             <Menu aria-label="Sort by" value={sort} onChange={(e) => refine({ sort: e.target.value === 'updated' ? '' : e.target.value, dir: '' })}>
@@ -174,7 +179,7 @@ export function Briefs() {
           <button aria-label={dir === 'asc' ? 'Ascending. Switch to descending' : 'Descending. Switch to ascending'} onClick={() => refine({ dir: dir === 'asc' ? 'desc' : 'asc' })} className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent">
             {dir === 'asc' ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
           </button>
-          <button onClick={() => navigate('/briefs/new')} className="flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 font-medium hover:bg-accent max-sm:ml-auto"><Plus className="size-4" />New brief</button>
+          {changes && <button onClick={() => navigate('/briefs/new')} className="flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 font-medium hover:bg-accent max-sm:ml-auto"><Plus className="size-4" />New brief</button>}
         </div>
       </div>
       <dl className="mx-6 grid flex-none grid-cols-4 divide-x rounded-xl border max-sm:mx-4 max-sm:grid-cols-2 max-sm:divide-x-0">
@@ -256,12 +261,12 @@ export function Briefs() {
                   )}
               </span>
               <span data-col="updated" aria-hidden={!isRenaming} className="w-[104px] text-right text-muted-foreground">{updated}</span>
-              <span className="relative z-10 flex w-[112px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
+              {changes ? <span className="relative z-10 flex w-[112px] justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
                 <button aria-label={`Folder and tags for ${name}`} title="Folder and tags" onClick={() => setFiling(b)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Tags className="size-3.5" /></button>
                 <button aria-label={`Rename ${name}`} title="Rename" onClick={() => setRenaming(b.id)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="size-3.5" /></button>
                 {b.status === 'ready' && <button aria-label={`Duplicate ${name}`} title="Duplicate" onClick={() => setAction({ kind: 'duplicate', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Copy className="size-3.5" /></button>}
                 <button aria-label={`Delete ${name}`} title="Delete" onClick={() => setAction({ kind: 'delete', brief: b })} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"><Trash2 className="size-3.5" /></button>
-              </span>
+              </span> : <span className="w-[112px]" />}
             </div>
           )
         })}
@@ -270,8 +275,9 @@ export function Briefs() {
           <div className="grid place-items-center gap-3 px-6 py-16 text-center">
             {(counts?.all ?? 0) === 0 && !search && !state && !folder && !tag ? (
               <>
-                <p className="max-w-[380px] text-muted-foreground">No briefs yet. Enter a keyword and OpenOptimize builds a brief from the pages that already rank for it.</p>
-                <button onClick={() => navigate('/briefs/new')} className="flex h-9 items-center gap-2 rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" />New brief</button>
+                <p className="max-w-[380px] text-muted-foreground">{guest ? 'No briefs have been given to you in this workspace yet.'
+                  : changes ? 'No briefs yet. Enter a keyword and OpenOptimize builds a brief from the pages that already rank for it.' : 'No briefs yet.'}</p>
+                {changes && <button onClick={() => navigate('/briefs/new')} className="flex h-9 items-center gap-2 rounded-[10px] bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" />New brief</button>}
               </>
             ) : <p className="text-muted-foreground">No briefs match.</p>}
           </div>

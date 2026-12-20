@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, People, Session, SharedBrief, ShareLink, Usage, WorkspaceSettings } from '../src/lib/types.ts'
+import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -156,6 +156,8 @@ export function usage(): Usage {
 }
 
 export class MockApi {
+  /** The signed-in person's role in the workspace. */
+  role: Role = 'owner'
   links = shareLinks(20)
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
@@ -170,6 +172,22 @@ export class MockApi {
   ended: string[] = []
   /** Monthly budgets set through the API, in order. */
   budgets: (number | null)[] = []
+  /** Every request that would change something, as "METHOD /path". */
+  writes: string[] = []
+  /** The workspace each write named in X-Workspace, in order. */
+  shown: (string | null)[] = []
+  /** The workspace's guests, and whether the brief is given to each. */
+  guests: Guest[] = []
+  /** The briefs given to the signed-in guest. */
+  myBriefs: MyBrief[] = []
+  /** The draft as last saved, with the revision it was saved over; served again on reload. */
+  savedDraft: { doc: unknown; revision: number } | null = null
+  /** Exports asked for through the Settings screen. */
+  exports: WorkspaceExport[] = []
+  /** When set, the session is in this workspace, not the one the tab shows: writes get 412. */
+  movedTo: string | null = null
+  /** How many attempts to move the session back to this tab's workspace fail before one goes through. */
+  failSwitches = 0
 
   /**
    * Answers for every page in the browser context, popups included. Anything that would leave the
@@ -199,9 +217,27 @@ export class MockApi {
     const path = url.pathname.replace(/^\/api/, '')
     const method = request.method()
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+    if (method !== 'GET') {
+      this.writes.push(`${method} ${path}`)
+      this.shown.push(request.headers()['x-workspace'] ?? null)
+    }
+    if (method === 'POST' && path === '/session/workspace') {
+      if (this.failSwitches > 0) {
+        this.failSwitches -= 1
+        return json({ detail: 'Something went wrong. Try again.' }, 500)
+      }
+      this.movedTo = null
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
+    }
+    const named = request.headers()['x-workspace']
+    const unbound = method === 'GET' && (path === '/session' || path === '/meta' || !named)
+    if (this.movedTo && !unbound) return json({ detail: "This tab shows a different workspace from the one you're working in now." }, 412)
 
+    if (method === 'GET' && path === '/session' && this.movedTo) {
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: this.movedTo, name: 'Other workspace', role: this.role } } satisfies Session)
+    }
     if (method === 'GET' && path === '/session') {
-      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace' } } satisfies Session)
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
     }
     if (method === 'GET' && path === '/meta') {
       return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false })
@@ -220,7 +256,11 @@ export class MockApi {
       return json(page)
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
-    if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) return json({ ...fullBrief(this.ticked), done: this.done, draft: { ...fullBrief(this.ticked).draft, done: this.done } })
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
+      const draft = { ...fullBrief(this.ticked).draft, done: this.done }
+      const saved = this.savedDraft ? { doc: this.savedDraft.doc, revision: this.savedDraft.revision + 1 } : {}
+      return json({ ...fullBrief(this.ticked), done: this.done, draft: { ...draft, ...saved } })
+    }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
       this.done = done ? { at: new Date().toISOString(), by: 'Sam Owner', edited_since: false } : null
@@ -242,9 +282,29 @@ export class MockApi {
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
-      return json({ revision: 4, score: 20, words: 9, scorer: 'test', updated: WHEN })
+      this.savedDraft = request.postDataJSON() as { doc: unknown; revision: number }
+      return json({ revision: this.savedDraft.revision + 1, score: 20, words: 9, scorer: 'test', updated: WHEN })
+    }
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/writer-brief`) {
+      const { revision } = request.postDataJSON() as { revision: number }
+      return json({ revision: revision + 1 })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/links`) return json(this.links)
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}/guests`) return json(this.guests)
+    const guest = new RegExp(`^/briefs/${BRIEF_ID}/guests/([^/]+)$`).exec(path)
+    if ((method === 'PUT' || method === 'DELETE') && guest) {
+      this.guests = this.guests.map((g) => (g.id === guest[1] ? { ...g, assigned: method === 'PUT' } : g))
+      return json(this.guests)
+    }
+    if (method === 'GET' && path === '/my-briefs') return json(this.myBriefs)
+    if (method === 'GET' && path === '/workspace/exports') {
+      return json({ workspace: 'Test workspace', workspace_id: 'w1', exports: this.exports, hours: 24 } satisfies WorkspaceExports)
+    }
+    if (method === 'POST' && path === '/workspace/exports') {
+      const made: WorkspaceExport = { id: `x${this.exports.length + 1}`, status: 'queued', error: '', file_name: '', size: 0, created: '2026-12-20T01:00:00Z', finished: null, expires: null }
+      this.exports = [made, ...this.exports]
+      return json(made, 201)
+    }
     if (method === 'GET' && path === '/links') return json(this.links)
     const end = /^\/links\/([^/]+)$/.exec(path)
     if (method === 'DELETE' && end) {
@@ -255,8 +315,11 @@ export class MockApi {
     if (method === 'GET' && path === '/people') {
       const people: People = {
         can_manage: true,
+        can_own: true,
         can_email: false,
         me: 'u1',
+        my_role: 'owner',
+        removed: [],
         members: Array.from({ length: 12 }, (_, i) => ({ id: i === 0 ? 'u1' : `u${i + 1}`, email: `person${i + 1}@example.com`, name: `Person ${i + 1}`, role: i === 0 ? 'owner' : 'member', joined: WHEN })),
         invites: [{ id: 'i1', email: 'invited@example.com', role: 'member', created: WHEN, expires: '2026-12-31T00:00:00Z' }],
       }

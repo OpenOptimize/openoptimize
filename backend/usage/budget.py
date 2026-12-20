@@ -1,8 +1,8 @@
 """The monthly budget, what the month has spent, and the estimate shown before paid work.
 
-The budget is off unless an owner sets one. With one set, work that could take the month
-over it asks first: the person sees the estimate and what is left, and only an owner can
-go ahead. Nothing is stopped part way, and nothing is refused without saying why.
+The budget is off unless an owner or admin sets one. With one set, work that could take
+the month over it asks first: the person sees the estimate and what is left, and only an
+owner or admin can go ahead. Nothing is stopped part way, and nothing is refused without saying why.
 """
 
 from __future__ import annotations
@@ -111,17 +111,20 @@ class OverBudget(Exception):
     @property
     def message(self) -> str:
         if self.refused:
-            return "Only an owner can go over the monthly budget."
+            return "Only an owner or admin can go over the monthly budget."
         if self.can_go_ahead:
             return "This could take the workspace over its monthly budget. Go ahead anyway?"
-        return "This could take the workspace over its monthly budget. Ask an owner to go ahead or raise it."
+        return (
+            "This could take the workspace over its monthly budget. "
+            "Ask an owner or admin to go ahead or raise it."
+        )
 
     def out(self) -> dict:
         return {"detail": self.message, "budget": self.standing.out(self.can_go_ahead)}
 
 
 def guard(workspace: Workspace, user_id: uuid.UUID | str | None, estimate: Decimal, go_ahead: bool) -> None:
-    """Raise OverBudget when the work could take the month over budget, unless an owner said
+    """Raise OverBudget when the work could take the month over budget, unless an owner or admin said
     to go ahead. Plain reads only, so it fits inside any transaction (decision 0040)."""
     now = standing(workspace, estimate)
     if not now.over:

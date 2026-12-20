@@ -2,6 +2,7 @@ import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { AlignCenter, AlignLeft, AlignRight } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Input } from './ui/input'
+import { ApiError } from '@/lib/api'
 import { IMAGE_TYPES, MIN_WIDTH, limitText, type Align, type ImageAttrs, type Uploads } from '@/lib/image'
 
 const SIZES: [string, number][] = [['Small', 33], ['Medium', 50], ['Large', 75], ['Full', 100]]
@@ -66,7 +67,8 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
     try {
       updateAttributes({ src: await uploads.send(file) })
     } catch (e) {
-      uploads.onError(e instanceof Error ? e.message : 'That image could not be uploaded. Try again.')
+      // Refused because another tab moved the session: the notice that stops this tab says so.
+      if (!(e instanceof ApiError && e.status === 412)) uploads.onError(e instanceof Error ? e.message : 'That image could not be uploaded. Try again.')
     } finally {
       setBusy(false)
     }

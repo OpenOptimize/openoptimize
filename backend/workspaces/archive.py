@@ -20,7 +20,15 @@ from typing import BinaryIO
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 
-from accounts.models import Invite, Membership, Organisation, ResetLink, Workspace
+from accounts.models import (
+    BriefAssignment,
+    Invite,
+    Membership,
+    Organisation,
+    ResetLink,
+    Workspace,
+    WorkspaceAccess,
+)
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
@@ -46,6 +54,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     BriefTag: "brief-tags.json",
     CostRecord: "usage.json",
     Budget: "budget.json",
+    BriefAssignment: "guests.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -56,6 +65,7 @@ LEFT_OUT: dict[type[models.Model], str] = {
     WebhookDelivery: "The delivery log belongs to webhooks, which are left out.",
     WorkspaceExport: "Earlier exports are copies of the same data.",
     ExportPart: "Earlier exports are copies of the same data.",
+    WorkspaceAccess: "Each person's role in the workspace is in people.json.",
 }
 
 # Never written, whatever model they turn up on.
@@ -198,17 +208,26 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
 
         people = _JsonList(archive, path("people.json"), redactor)
         members = (
-            Membership.objects.filter(organisation_id=workspace.organisation_id, user__is_active=True)
+            Membership.objects.filter(
+                organisation_id=workspace.organisation_id, user__is_active=True, suspended__isnull=True
+            )
             .select_related("user")
             .order_by("created")
         )
+        roles = dict(
+            WorkspaceAccess.objects.filter(workspace_id=workspace.id).values_list("membership_id", "role")
+        )
         for m in members:
+            # Their role in this workspace; someone with none here is not in it.
+            role = m.role if m.role in ("owner", "admin") else roles.get(m.id)
+            if role is None:
+                continue
             people.add(
                 {
                     "id": m.user.id,
                     "name": m.user.name,
                     "email": m.user.email,
-                    "role": m.role,
+                    "role": role,
                     "joined": m.created,
                 },
                 {"role"},
@@ -335,6 +354,17 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         for row in Budget.objects.in_workspace(workspace):
             budget.add(_row(row), _named(Budget))
         budget.close()
+        guests = _JsonList(archive, path("guests.json"), redactor)
+        people_ids = dict(
+            Membership.objects.filter(organisation_id=workspace.organisation_id).values_list("id", "user_id")
+        )
+        for row in BriefAssignment.objects.filter(workspace_id=workspace.id).order_by("created", "id"):
+            guests.add(
+                {"brief": row.brief_id, "person": people_ids.get(row.membership_id), "assigned": row.created},
+                set(),
+            )
+            counts["guests"] = counts.get("guests", 0) + 1
+        guests.close()
 
         text(
             "manifest.json",
@@ -371,6 +401,7 @@ usage.json         Every paid call to a search, AI answer or page service, and e
                    one the cache answered for nothing: when, what it cost in US
                    dollars, and the brief and person it was for.
 budget.json        The monthly budget, if one was set.
+guests.json        Which guests each brief is assigned to.
 manifest.json      When this was made and how many of each there are.
 
 Not included: passwords, sign-in sessions, access tokens, webhooks and their

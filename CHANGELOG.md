@@ -22,13 +22,29 @@ under 0.4.0.
 - Every paid search, AI answer and page fetch is recorded against its brief
   and the person or API token that started it. Saved results are recorded at
   no cost. A brief's cost shows in its **More** menu, and the API returns it.
-- A **Usage** screen for owners: this month so far by brief and by person,
+- A **Usage** screen for owners and admins: this month so far by brief and by person,
   and earlier months.
 - An optional monthly budget in US dollars, off by default. Before a build or
   import that could take the month over it, people see the estimate and the
-  budget left, and only an owner can go ahead. Nothing is stopped part way.
+  budget left, and only an owner or admin can go ahead. Nothing is stopped part way.
   The workspace export includes `usage.json` and `budget.json`. See decision
   0050.
+
+### People
+
+- Access is set per workspace, with five roles: owner, admin, member, viewer
+  and guest. A viewer reads every brief and changes nothing. A guest reads and
+  writes only the briefs given to them, and finds them under **My briefs**.
+  Everyone keeps the access they had: owners stay owners and members become
+  members of their workspace.
+- Removing someone, or leaving, can be undone for 90 days. Invites can go to an
+  email that already has a login: the person signs in, then accepts.
+- Reset links work only for a login that is in no other organisation.
+- Access tokens, webhooks and invites act with what their maker can do now.
+- A tab left on one workspace while another tab switches stops saving and
+  asks you to reload. What you had not saved is kept in the browser and
+  offered back after the reload.
+- Deleting a workspace signs out only people with no other workspace left.
 
 ### Writing
 

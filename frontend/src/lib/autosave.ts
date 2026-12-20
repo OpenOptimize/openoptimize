@@ -18,8 +18,15 @@ export class Autosave<T = JSONContent> {
   private latest: T | null = null
   private dirty = false
   private changes = 0
-  private running: Promise<unknown> | null = null
+  // Every save in turn, with what it records once answered: the next starts only after that,
+  // so none is sent over a revision another has not finished taking in.
+  private busy: Promise<void> | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
+  // Once the editor is gone, its last save is sent once and never retried: writing left behind
+  // must not be saved later, when the reason it failed has passed.
+  private disposed = false
+  // The writer agreed to lose what is unsaved: nothing more is sent.
+  private dropped = false
   private onState: (state: SaveState) => void
 
   constructor(revision: number, save: Save<T>, onState: (state: SaveState) => void = () => {}) {
@@ -35,11 +42,11 @@ export class Autosave<T = JSONContent> {
 
   /** Something is still to be sent, or on its way, or was refused as stale and is only on this screen. */
   get pending(): boolean {
-    return this.dirty || this.running !== null || this.state === 'conflict'
+    return this.dirty || this.busy !== null || this.state === 'conflict'
   }
 
   changed = (doc: T) => {
-    if (this.state === 'conflict') return
+    if (this.state === 'conflict' || this.dropped) return
     this.latest = doc
     this.dirty = true
     this.changes += 1
@@ -47,82 +54,117 @@ export class Autosave<T = JSONContent> {
     this.later(SAVE_AFTER)
   }
 
-  flush = async () => {
-    if (this.running || !this.dirty || !this.latest || this.state === 'conflict') return
-    this.dirty = false
-    const result = await this.send(this.latest)
-    if (result.ok) {
-      if (this.dirty) void this.flush()
-      else this.set('saved')
-    } else if (result.status !== 409) {
-      this.dirty = true
-      this.set('failed')
-      this.later(RETRY_AFTER)
-    }
-  }
+  /** Sends what is waiting, after any save under way. Writing typed while it was on its way is
+   * sent next, behind anything already waiting its turn; `settle` waits for all of it. */
+  flush = (): Promise<void> =>
+    this.queue(async () => {
+      if (!this.dirty || !this.latest || this.dropped || this.state === 'conflict') return
+      this.dirty = false
+      const result = await this.send(this.latest)
+      if (result.ok) {
+        if (this.dirty) void this.flush()
+        else this.set('saved')
+      } else if (result.status !== 409) {
+        this.set('failed')
+        // Dropped meanwhile (the tab stopped, or the writer left): nothing is tried again.
+        if (this.dropped) return
+        this.dirty = true
+        this.later(RETRY_AFTER)
+      }
+    })
 
   /** Sends this document now, after any save under way, and says whether it was kept. Nothing is retried. */
-  saveNow = async (doc: T): Promise<SaveResult> => {
+  saveNow = (doc: T): Promise<SaveResult> => {
     clearTimeout(this.timer)
     // Counted before waiting: anything changed from here on is newer than this document.
     const before = this.changes
-    while (this.running) await this.running
-    if (this.state === 'conflict') return { ok: false, status: 409 }
-    const result = await this.send(doc)
-    if (result.ok) {
-      if (this.changes === before) {
-        this.latest = doc
-        this.dirty = false
-        this.set('saved')
-      } else {
-        // Writing typed while this was on its way is newer: it is sent next, over this.
-        void this.flush()
+    return this.queue(async (): Promise<SaveResult> => {
+      if (this.state === 'conflict') return { ok: false, status: 409 }
+      const result = await this.send(doc)
+      if (result.ok) {
+        if (this.changes === before) {
+          this.latest = doc
+          this.dirty = false
+          this.set('saved')
+        } else {
+          // Writing typed while this was on its way is newer: it is sent next, over this,
+          // even if a save that went first already sent it.
+          this.dirty = true
+          void this.flush()
+        }
+      } else if (result.status !== 409) {
+        // Earlier changes that were waiting still go; this document does not.
+        if (this.dirty) {
+          this.set('failed')
+          this.later(RETRY_AFTER)
+        } else this.set('saved')
       }
-    } else if (result.status !== 409) {
-      // Earlier changes that were waiting still go; this document does not.
-      if (this.dirty) {
-        this.set('failed')
-        this.later(RETRY_AFTER)
-      } else this.set('saved')
-    }
-    return result
+      return result
+    })
   }
 
   /** Sends what is waiting now, and returns once nothing is on its way. */
   settle = async () => {
     clearTimeout(this.timer)
-    while (this.running) await this.running
     await this.flush()
+    while (this.busy) await this.busy
   }
 
-  /** Leaving the screen: send what is unsaved now rather than lose it. */
+  /** The screen is showing this saver (again: in development React mounts a screen twice). */
+  open = () => {
+    this.disposed = false
+  }
+
+  /** Leaving the screen: send what is unsaved once, after any save under way, rather than lose it. */
   dispose = () => {
     clearTimeout(this.timer)
-    void this.flush()
+    this.disposed = true
+    void this.queue(async () => {
+      // Shown again (in development React mounts a screen twice): it saves as usual.
+      if (!this.disposed || this.dropped) return
+      if (!this.dirty || !this.latest || this.state === 'conflict') return
+      this.dirty = false
+      await this.send(this.latest)
+    })
+  }
+
+  /** Never send what is unsaved: the writer agreed to lose it on leaving, or the tab stopped
+   * writing and kept it in the browser instead. */
+  discard = () => {
+    clearTimeout(this.timer)
+    this.dropped = true
+    this.dirty = false
   }
 
   private async send(doc: T): Promise<SaveResult> {
     this.set('saving')
-    const run = (async (): Promise<SaveResult> => {
-      try {
-        this.revision = (await this.save(doc, this.revision)).revision
-        return { ok: true }
-      } catch (e) {
-        const status = e instanceof ApiError ? e.status : 0
-        if (status === 409) this.set('conflict')
-        return { ok: false, status }
-      }
-    })()
-    this.running = run
     try {
-      return await run
-    } finally {
-      this.running = null
+      this.revision = (await this.save(doc, this.revision)).revision
+      return { ok: true }
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0
+      if (status === 409) this.set('conflict')
+      return { ok: false, status }
     }
+  }
+
+  private queue<R>(op: () => Promise<R>): Promise<R> {
+    // Nothing under way: started at once, as a caller that sends now expects.
+    const result = this.busy ? this.busy.then(op) : op()
+    const done = result.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.busy = done
+    void done.then(() => {
+      if (this.busy === done) this.busy = null
+    })
+    return result
   }
 
   private later(ms: number) {
     clearTimeout(this.timer)
+    if (this.disposed) return
     this.timer = setTimeout(() => void this.flush(), ms)
   }
 

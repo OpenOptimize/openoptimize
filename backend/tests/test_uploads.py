@@ -12,7 +12,7 @@ from briefs import limits, uploads
 from briefs.linktokens import hash_token
 from briefs.models import Brief, Draft, ShareLink, Upload
 
-from .helpers import send
+from .helpers import member_of, send
 
 pytestmark = pytest.mark.django_db
 
@@ -260,7 +260,7 @@ def test_the_bare_address_needs_a_session_in_the_images_workspace(owner, brief_i
     other_org = Organisation.objects.create(name="Other")
     Workspace.objects.create(organisation=other_org, name="Other")
     lee = User.objects.create_user("lee@example.com", "a long enough passphrase", name="Lee")
-    Membership.objects.create(user=lee, organisation=other_org, role="owner")
+    member_of(user=lee, organisation=other_org, role="owner")
     stranger = Client()
     stranger.force_login(lee)
     assert stranger.get(made["url"]).status_code == 404

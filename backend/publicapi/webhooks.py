@@ -22,7 +22,9 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from accounts.models import Membership, Workspace, has_access, hold_workspace
+from accounts import access
+from accounts.access import Action
+from accounts.models import Membership, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Job, WorkspaceQuerySet
 from engine.fetch import pinned_request
@@ -229,6 +231,12 @@ def _disable(hook_sets: list[WorkspaceQuerySet]) -> None:
     )
 
 
+def _may_hear(hook: Webhook, workspace: Workspace) -> bool:
+    """Whether the webhook's maker may still hear about every brief in the workspace: a
+    guest, who sees only their own, may not (decision 0051)."""
+    return access.can(hook.created_by_id, Action.SEE_ALL, workspace)
+
+
 def on_member_removed(sender, instance: Membership, **kwargs) -> None:
     # Every workspace of the organisation in one transaction, all hooks before any delivery.
     _disable(
@@ -401,7 +409,7 @@ def _send_claimed(job: Job, delivery: WebhookDelivery, body: bytes, headers: dic
             ):
                 return False
             # Access may end between the claim and the send, with no signal to turn the webhook off.
-            lost_access = not has_access(hook.created_by_id, delivery.workspace)
+            lost_access = not _may_hear(hook, delivery.workspace)
             if (
                 lost_access
                 and not Webhook.objects.in_workspace(delivery.workspace)
@@ -466,7 +474,7 @@ def _claim(job: Job) -> tuple[WebhookDelivery, bytes, dict[str, str]] | None:
     if (
         hook.workspace_id != delivery.workspace_id
         or hook.revoked is not None
-        or not has_access(hook.created_by_id, delivery.workspace)
+        or not _may_hear(hook, delivery.workspace)
     ):
         delivery.status = WebhookDelivery.Status.FAILED
         delivery.next_attempt = None

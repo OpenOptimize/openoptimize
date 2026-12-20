@@ -39,6 +39,147 @@ describe('Autosave', () => {
     expect(saver.pending).toBe(true)
   })
 
+  it('sends once on leaving, and never again after a refusal, so writing left behind is not saved later', async () => {
+    // A tab whose session moved to another workspace: refused until it is moved back.
+    let moved = true
+    const save = vi.fn(async (_d: unknown, revision: number) => {
+      if (moved) throw new ApiError(412, 'This tab shows another workspace')
+      return { revision: revision + 1 }
+    })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('left behind'))
+    saver.dispose()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(save).toHaveBeenCalledTimes(1)
+    moved = false
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('never sends what the writer agreed to lose on leaving, even once the reason it failed has passed', async () => {
+    let moved = true
+    const save = vi.fn(async (_d: unknown, revision: number) => {
+      if (moved) throw new ApiError(412, 'This tab shows another workspace')
+      return { revision: revision + 1 }
+    })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('let go'))
+    await saver.settle()
+    expect(saver.pending).toBe(true)
+    // "Leave anyway?" answered yes; then the screen goes.
+    moved = false
+    saver.discard()
+    saver.dispose()
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends writing typed during a save that then fails, once, when the editor closes', async () => {
+    let finish!: (fail: boolean) => void
+    const save = vi.fn((_d: unknown, revision: number) => {
+      if (save.mock.calls.length > 1) return Promise.resolve({ revision: revision + 1 })
+      return new Promise<{ revision: number }>((resolve, reject) => {
+        finish = (fail) => (fail ? reject(new ApiError(0, 'Offline')) : resolve({ revision: revision + 1 }))
+      })
+    })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('A'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(save).toHaveBeenCalledTimes(1)
+    saver.changed(doc('AB'))
+    saver.dispose()
+    finish(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save).toHaveBeenLastCalledWith(doc('AB'), 1)
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('saves as usual when the screen is shown again after closing (development mounts twice)', async () => {
+    const save = vi.fn(async (_d: unknown, revision: number) => ({ revision: revision + 1 }))
+    const saver = new Autosave(1, save)
+    saver.open()
+    saver.dispose()
+    saver.open()
+    saver.changed(doc('typed'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(saver.state).toBe('saved')
+  })
+
+  it('never sends older writing over a document saved now, when leaving during that save', async () => {
+    const answers: (() => void)[] = []
+    const save = vi.fn((_d: unknown, revision: number) => new Promise<{ revision: number }>((ok) => { answers.push(() => ok({ revision: revision + 1 })) }))
+    const saver = new Autosave(1, save)
+    saver.changed(doc('before the move'))
+    const now = saver.saveNow(doc('after the move'))
+    const leaving = saver.settle()
+    saver.dispose()
+    answers.shift()!()
+    expect(await now).toEqual({ ok: true })
+    await leaving
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenLastCalledWith(doc('after the move'), 1)
+    expect(saver.pending).toBe(false)
+  })
+
+  it('settles only once writing typed during the last save is saved too', async () => {
+    const answers: (() => void)[] = []
+    const save = vi.fn((_d: unknown, revision: number) => new Promise<{ revision: number }>((ok) => { answers.push(() => ok({ revision: revision + 1 })) }))
+    const saver = new Autosave(1, save)
+    saver.changed(doc('A'))
+    let settled = false
+    const leaving = saver.settle().then(() => { settled = true })
+    saver.changed(doc('AB'))
+    answers.shift()!()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+    expect(save).toHaveBeenCalledTimes(2)
+    answers.shift()!()
+    await leaving
+    expect(save).toHaveBeenLastCalledWith(doc('AB'), 2)
+    expect(saver.pending).toBe(false)
+  })
+
+  it('never tries again a save refused after it was dropped', async () => {
+    let refuse: () => void = () => {}
+    const save = vi.fn(() => new Promise<{ revision: number }>((_ok, no) => { refuse = () => no(new ApiError(412, 'Moved')) }))
+    const saver = new Autosave(1, save)
+    saver.changed(doc('typed'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    // The tab stopped while the save was on its way.
+    saver.discard()
+    refuse()
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(saver.pending).toBe(false)
+  })
+
+  it('sends writing typed after a save now was asked for, even when a save ahead of it sent that writing first', async () => {
+    const answers: (() => void)[] = []
+    const save = vi.fn((_d: unknown, revision: number) => new Promise<{ revision: number }>((ok) => { answers.push(() => ok({ revision: revision + 1 })) }))
+    const step = async () => { answers.shift()!(); await vi.advanceTimersByTimeAsync(0) }
+    const saver = new Autosave(1, save)
+    saver.changed(doc('A'))
+    void saver.settle()
+    // A flush waits its turn behind A, then the save now behind that.
+    void saver.flush()
+    const now = saver.saveNow(doc('D'))
+    saver.changed(doc('X'))
+    await step()
+    expect(save).toHaveBeenLastCalledWith(doc('X'), 2)
+    await step()
+    expect(save).toHaveBeenLastCalledWith(doc('D'), 3)
+    await step()
+    expect(await now).toEqual({ ok: true })
+    // D went over X: X goes again, over D.
+    expect(save).toHaveBeenLastCalledWith(doc('X'), 4)
+    await step()
+    expect(saver.pending).toBe(false)
+  })
+
   it('retries a failed save', async () => {
     let fail = true
     const save = vi.fn(async (_d: unknown, revision: number) => {

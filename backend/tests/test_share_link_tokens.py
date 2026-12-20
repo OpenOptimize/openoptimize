@@ -11,7 +11,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import Client
 from django.test.utils import override_settings
 
-from accounts.models import Organisation, Workspace
+from accounts.models import Organisation, Workspace, hold_workspace
 from briefs import linktokens
 from briefs.models import Brief, Draft, ShareLink, new_token
 
@@ -147,9 +147,15 @@ def test_ending_every_link_and_deleting_a_brief_lock_its_links_in_one_order(owne
     # Put the lower id after the higher one in the table, so a scan finds the higher id
     # first: the order an update without ORDER BY would lock them in.
     with transaction.atomic(), connection.cursor() as cursor:
+        # Locked as the app would, so the lock-order check reads this setup like any write.
+        workspace_id = ShareLink.objects.get(id=low).workspace_id
+        hold_workspace(workspace_id)
+        list(ShareLink.objects.select_for_update().filter(id=low).values_list("id", flat=True))
         cursor.execute("CREATE TEMP TABLE moved AS SELECT * FROM briefs_sharelink WHERE id = %s", [low])
         cursor.execute("DELETE FROM briefs_sharelink WHERE id = %s", [low])
-        cursor.execute("INSERT INTO briefs_sharelink SELECT * FROM moved")
+        cursor.execute(
+            "INSERT INTO briefs_sharelink SELECT * FROM moved WHERE workspace_id = %s", [workspace_id]
+        )
         cursor.execute("DROP TABLE moved")
 
     waiting: dict[str, int] = {}

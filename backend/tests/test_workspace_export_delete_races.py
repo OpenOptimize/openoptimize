@@ -249,7 +249,7 @@ def test_a_short_install_key_never_breaks_the_archive(owner, two_workspaces, mon
 # --- 5. a sign-in in flight does not outlive the delete ---------------------------
 
 
-def test_a_sign_in_stored_after_the_delete_does_not_count(owner, two_workspaces):
+def test_a_sign_in_stored_after_the_delete_opens_the_other_workspace(owner, two_workspaces):
     a, shared = two_workspaces["a"], two_workspaces["shared"]
     # The sign-in has checked the password; its session is not stored yet.
     user = authenticate(None, username=shared.email, password=PASSWORD)
@@ -264,8 +264,10 @@ def test_a_sign_in_stored_after_the_delete_does_not_count(owner, two_workspaces)
     request.session.save()
     late = Client()
     late.cookies[settings.SESSION_COOKIE_NAME] = request.session.session_key
-    assert late.get("/api/session").json()["user"] is None
-    assert late.get("/api/briefs").status_code in (401, 403)
+    # Kept for B, and still signed in there: only people left with nowhere to work are
+    # signed out (decision 0051).
+    assert late.get("/api/session").json()["workspace"]["id"] == str(two_workspaces["b"].id)
+    assert late.get("/api/briefs").status_code == 200
     # Signing in again afterwards works: the account is still B's.
     assert _sign_in(shared.email).get("/api/briefs").status_code == 200
 

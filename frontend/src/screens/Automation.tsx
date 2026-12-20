@@ -281,7 +281,7 @@ export function Automation() {
             API address <code className="font-mono text-[12.5px] text-foreground">{data.base_url}/api/v1</code>. How to use it: <a href={`${GUIDE}api`} target="_blank" rel="noreferrer" className="text-foreground underline">the API guide</a>.
           </p>
         )}
-        {data && !manage && <div className="mx-3"><Notice>Only an owner can make tokens and webhooks. Ask an owner if you need one.</Notice></div>}
+        {data && !manage && <div className="mx-3"><Notice>Only an owner or admin can make tokens and webhooks. Ask one of them if you need one.</Notice></div>}
 
         {manage && data && (
           <>

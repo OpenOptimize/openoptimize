@@ -88,7 +88,7 @@ same brief again pays nothing for what was saved. A request that failed and
 can be retried is asked again, and can be charged again.
 
 **Usage** in the sidebar shows what each brief and each person has cost this
-month, and an owner can set a monthly budget there. See
+month, and an owner or admin can set a monthly budget there. See
 [Usage and budget](usage.md). To see the install's total per provider from the
 saved tally, run this while OpenOptimize is up:
 

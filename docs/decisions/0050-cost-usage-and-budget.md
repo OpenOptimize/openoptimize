@@ -39,6 +39,8 @@ professional tool: a budget must never cut work off silently or hide a limit.
   per-workspace roles (#195) can let admins see usage by changing one place.
   The public API acts as the token's maker: a brief's `cost` is null unless
   they can see usage, and only an owner's token can go over the budget.
+  (Amended by 0051: owners and admins see usage, set the budget and go over
+  it; members, viewers and guests do none of these.)
 - **The budget.** Off by default: no row, or `usd` null, means no budget. An
   owner sets it in US dollars. Months are calendar months in UTC.
 - **When the estimate is shown.** Before work that can spend money starts:
