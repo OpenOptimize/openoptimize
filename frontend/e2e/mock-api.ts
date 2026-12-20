@@ -194,6 +194,11 @@ export class MockApi {
   sites: Site[] = []
   /** How many pages finding a site's pages turns up. */
   pagesFound = 0
+  /** Where a site stands once reading its pages starts, and whether starting asks about the budget first. */
+  readingAs: Partial<Site> = {}
+  readOverBudget = false
+  /** Addresses asked to read a site's pages, in order. */
+  siteReads: string[] = []
   /** Bodies sent to add or change a site, in order. */
   siteCreates: Record<string, unknown>[] = []
   siteEdits: Record<string, unknown>[] = []
@@ -352,6 +357,7 @@ export class MockApi {
       const site: Site = {
         ...sent, scopes, id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 || sent.is_default, briefs: 0, created: WHEN,
         page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
+        index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
       }
       this.sites.push(site)
       return json(site, 201)
@@ -360,7 +366,20 @@ export class MockApi {
       const site = this.sites.find((s) => path === `/sites/${s.id}/find-pages`)
       if (!site) return json({ detail: 'That site no longer exists.' }, 404)
       // Found at once here; the server queues a run and the screen checks back.
-      Object.assign(site, { find_status: 'done', page_count: this.pagesFound, read_cost_max: this.pagesFound * 0.001, found_at: WHEN })
+      Object.assign(site, { find_status: 'done', page_count: this.pagesFound, read_cost_max: this.pagesFound * 0.005, found_at: WHEN })
+      return json(site, 202)
+    }
+    if (method === 'POST' && /^\/sites\/[^/]+\/read-pages/.test(path)) {
+      this.siteReads.push(path + (url.search ?? ''))
+      const site = this.sites.find((s) => path === `/sites/${s.id}/read-pages`)
+      if (!site) return json({ detail: 'That site no longer exists.' }, 404)
+      if (this.readOverBudget && !url.searchParams.has('over_budget')) {
+        return json({
+          detail: 'This could take the workspace over its monthly budget. Go ahead anyway?',
+          budget: { month: '2026-12', budget: 1, spent: 0.5, left: 0.5, estimate: site.read_cost_max, can_go_ahead: true },
+        }, 409)
+      }
+      Object.assign(site, { index_status: 'finding', index_total: site.page_count, ...this.readingAs })
       return json(site, 202)
     }
     if (method === 'PUT' && path.startsWith('/sites/')) {

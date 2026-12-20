@@ -41,8 +41,19 @@ BATCH = 1_000
 PARTIAL = "Not everything was read this time, so pages missing from this run were kept."
 
 
+class Busy(Exception):
+    """The site's pages are being read: its list of pages stays as it is until that is done."""
+
+
 class NotAllowed(Exception):
     """The person asking can no longer change the workspace's sites."""
+
+
+def _page_key(address: str) -> str | None:
+    try:
+        return addresses.page_key(addresses.page_address(address))[0]
+    except addresses.Refused:
+        return None
 
 
 def start(workspace: Workspace, user: User, site_id) -> bool:
@@ -58,6 +69,8 @@ def start(workspace: Workspace, user: User, site_id) -> bool:
             return False
         if site.find_status in BUSY:
             return True
+        if site.index_status in BUSY:
+            raise Busy
         Site.objects.in_workspace(workspace).filter(id=site.id).update(
             find_status=Site.FindStatus.QUEUED, find_error=""
         )
@@ -76,7 +89,7 @@ def _under(path: str, prefix: str) -> bool:
     )
 
 
-def _matches(path: str, pattern: str) -> bool:
+def matches(path: str, pattern: str) -> bool:
     """A read-only or skip pattern matches wherever it appears in the path, so `/tag/` skips
     `/au/tag/x` as well as `/tag/x`. It matches whole segments only: `/tag` skips `/tag` and
     `/tag/x`, never `/tagline` or `/tags/`."""
@@ -111,9 +124,9 @@ class Rules:
         if not self.in_scope(host, path):
             return False
         bare = path.split("?", 1)[0]
-        if self.include and not any(_matches(bare, p) for p in self.include):
+        if self.include and not any(matches(bare, p) for p in self.include):
             return False
-        if any(_matches(bare, p) for p in self.exclude):
+        if any(matches(bare, p) for p in self.exclude):
             return False
         parser = self.robots.get(host)
         return parser is None or parser.can_fetch(fetch.USER_AGENT, url)
@@ -252,13 +265,25 @@ def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool
             )
             Page.objects.in_workspace(workspace_id).filter(id__in=chunk).update(last_seen=now)
         # The https address wins when both are listed, even if the http one was seen first.
+        # Only the page's own http address: a variant that is another address's alias (a
+        # canonical) stays one.
         for key in sorted(k for k, row in known.items() if kept[k][3] == PageUrl.Kind.CURRENT):
             row = known[key]
-            if row.kind == PageUrl.Kind.VARIANT:
-                PageUrl.objects.in_workspace(workspace_id).filter(id=row.id).update(kind=PageUrl.Kind.CURRENT)
-                Page.objects.in_workspace(workspace_id).filter(
-                    id=row.page_id, address__startswith="http://"
-                ).update(address=kept[key][0])
+            if row.kind != PageUrl.Kind.VARIANT:
+                continue
+            address = (
+                Page.objects.in_workspace(workspace_id)
+                .filter(id=row.page_id)
+                .values_list("address", flat=True)
+                .first()
+            )
+            if address is None or not address.startswith("http://") or _page_key(address) != key:
+                continue
+            PageUrl.objects.in_workspace(workspace_id).filter(id=row.id).update(kind=PageUrl.Kind.CURRENT)
+            # Validators from the http address must never be sent to the https one.
+            Page.objects.in_workspace(workspace_id).filter(id=row.page_id).update(
+                address=kept[key][0], etag="", last_modified=""
+            )
         listed = set(seen_ids)
         fresh = [key for key in keys if key not in known]
         for n in range(0, len(fresh), BATCH):

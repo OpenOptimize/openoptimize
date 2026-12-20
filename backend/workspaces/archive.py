@@ -32,7 +32,7 @@ from accounts.models import (
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
-from sites.models import Page, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
+from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 from usage.models import Budget, CostRecord
 
 from .markdown import to_markdown
@@ -63,6 +63,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Page: "pages.json",
     PageUrl: "page-urls.json",
     SitePage: "site-pages.json",
+    PageLink: "page-links.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -396,6 +397,16 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             site_pages.add(_row(row), _named(SitePage))
         site_pages.close()
+        # The links on each page as last read (issue #259).
+        page_links = _JsonList(archive, path("page-links.json"), redactor)
+        for row in (
+            PageLink.objects.in_workspace(workspace)
+            .filter(page__workspace=workspace)
+            .order_by("page_id", "position", "id")
+            .iterator(chunk_size=500)
+        ):
+            page_links.add(_row(row), _named(PageLink))
+        page_links.close()
 
         links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
@@ -457,9 +468,10 @@ sites.json         The websites briefs are written for.
 site-scopes.json   The parts of the web each site covers or leaves out.
 site-markets.json  The countries and languages each site is written for.
 site-sources.json  Each site's sitemaps and pasted page addresses.
-pages.json         The pages found on the sites, as last seen from outside.
+pages.json         The pages found on the sites, as last read, with their profiles.
 page-urls.json     Every address each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
+page-links.json    The links on each page as last read, with their anchor text.
 brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
 drafts/            Every draft as Markdown, with its SEO title and description.

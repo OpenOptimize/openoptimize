@@ -54,6 +54,24 @@ class Site(WorkspaceOwned):
     find_problems = models.JSONField(default=list, blank=True)
     found_at = models.DateTimeField(null=True, blank=True)
 
+    # Reading its pages and profiling them (issue #259). `index_started` marks the run: a
+    # page read since then is not read again when a stopped run carries on.
+    index_status = models.CharField(max_length=10, choices=FindStatus.choices, default=FindStatus.IDLE)
+    index_error = models.CharField(max_length=500, blank=True, default="")
+    index_started = models.DateTimeField(null=True, blank=True)
+    indexed_at = models.DateTimeField(null=True, blank=True)
+    index_total = models.IntegerField(default=0)
+    index_read = models.IntegerField(default=0)
+    index_failed = models.IntegerField(default=0)
+    index_excluded = models.IntegerField(default=0)
+    index_refused = models.IntegerField(default=0)
+    # What the last run paid, in US dollars.
+    index_cost = models.DecimalField(max_digits=12, decimal_places=6, default=0)
+    # The end every page title shares, such as " | Example": found across the site unless
+    # the owner set one. Stripped before a title becomes an anchor phrase.
+    title_suffix = models.CharField(max_length=200, blank=True, default="")
+    title_suffix_set = models.BooleanField(default=False)
+
     class Meta:
         constraints = [
             models.UniqueConstraint(Lower("name"), "workspace", name="sites_site_name_unique"),
@@ -140,6 +158,39 @@ class Page(WorkspaceOwned):
     first_seen = models.DateTimeField()
     last_seen = models.DateTimeField()
 
+    class Mark(models.TextChoices):
+        NONE = ""
+        NOINDEX = "noindex"
+        NOT_OK = "not_ok"
+        CANONICAL = "canonical"
+        REDIRECTED = "redirected"
+        ROBOTS = "robots"
+        REFUSED = "refused"
+        FAILED = "failed"
+
+    # The last read (issue #259). A marked page is kept but has no profile: it asks not to be
+    # indexed, did not answer 200, names another address as canonical, or could not be read.
+    read_at = models.DateTimeField(null=True, blank=True)
+    read_via = models.CharField(max_length=10, blank=True, default="")
+    mark = models.CharField(max_length=10, choices=Mark.choices, blank=True, default="")
+    read_error = models.CharField(max_length=300, blank=True, default="")
+    status_code = models.IntegerField(null=True, blank=True)
+    final_address = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
+    canonical = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
+    noindex = models.BooleanField(default=False)
+    etag = models.CharField(max_length=300, blank=True, default="")
+    last_modified = models.CharField(max_length=100, blank=True, default="")
+    title = models.TextField(blank=True, default="")
+    h1 = models.TextField(blank=True, default="")
+    # [{"level": 2, "text": "..."}], in page order.
+    headings = models.JSONField(default=list, blank=True)
+    words = models.IntegerField(default=0)
+    text = models.TextField(blank=True, default="")
+    text_hash = models.CharField(max_length=64, blank=True, default="")
+    # Built in `engine/profile.py`: anchor phrases and distinctive terms, with its version.
+    profile = models.JSONField(default=dict, blank=True)
+    profile_version = models.IntegerField(null=True, blank=True)
+
 
 class PageUrl(WorkspaceOwned):
     """An address a page has been known by. Search Console, analytics and publishing each
@@ -179,8 +230,27 @@ class SitePage(WorkspaceOwned):
 
     site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
     page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    # When this site's reading run last dealt with the page, read or left out. The site's own
+    # mark of progress: another site reading the same page does not move it.
+    read_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["site", "page"], name="sites_sitepage_unique"),
         ]
+
+
+class PageLink(WorkspaceOwned):
+    """A link on a page, as last read: where it goes, its anchor text, and whether it stays
+    inside the site. Replaced whole each time the page is read."""
+
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    position = models.IntegerField()
+    address = models.CharField(max_length=ADDRESS_MAX)
+    key = models.CharField(max_length=ADDRESS_MAX)
+    anchor = models.CharField(max_length=500, blank=True, default="")
+    internal = models.BooleanField(default=False)
+    nofollow = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [models.Index(fields=["workspace", "key"], name="sites_pagelink_key")]

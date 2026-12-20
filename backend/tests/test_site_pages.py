@@ -200,7 +200,7 @@ def test_robots_txt_the_site_refuses_allows_everything(site_web, status):
     ],
 )
 def test_a_pattern_matches_whole_segments_only(path, pattern, matched):
-    assert finding._matches(path, pattern) is matched
+    assert finding.matches(path, pattern) is matched
 
 
 def test_repeats_cut_short_by_the_limit_still_mark_the_run_incomplete(site_web, monkeypatch):
@@ -288,7 +288,7 @@ def test_finding_pages_keeps_only_those_inside_the_site(place, site_web):  # noq
     assert addresses_found() == {"https://example.com/au/a", "https://example.com/au/b"}
     assert shown["find_status"] == "done" and shown["found_at"]
     assert shown["page_count"] == 2
-    assert shown["read_cost_max"] == pytest.approx(0.002)
+    assert shown["read_cost_max"] == pytest.approx(0.01)
 
 
 def test_robots_txt_is_followed_unless_the_site_says_not_to(place, site_web, monkeypatch):  # noqa: F811
@@ -541,3 +541,38 @@ def test_the_export_carries_pages_and_their_addresses(place, site_web):  # noqa:
     assert urls[0]["page"] == pages[0]["id"]
     listed = json.loads(files["site-pages.json"])
     assert [(row["site"], row["page"]) for row in listed] == [(site["id"], pages[0]["id"])]
+
+
+def test_an_http_page_listed_at_https_sends_none_of_its_validators_there(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", scheme="http"))
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"])
+    find(place["owner"], site)
+    Page.objects.update(etag='"http"', last_modified="Mon, 21 Dec 2026 00:00:00 GMT")
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
+    find(place["owner"], site)
+    page = Page.objects.get()
+    assert (page.address, page.etag, page.last_modified) == ("https://example.com/au/a", "", "")
+
+
+def test_a_canonical_alias_is_never_taken_for_the_pages_http_address(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/new"))
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"])
+    find(place["owner"], site)
+    page = Page.objects.get()
+    # As a read would: /au/old named /au/new as its canonical.
+    PageUrl.objects.create(
+        workspace_id=page.workspace_id,
+        page=page,
+        key="example.com/au/old",
+        host="example.com",
+        path="/au/old",
+        kind=PageUrl.Kind.VARIANT,
+    )
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/new", "/au/old"))
+    monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
+    find(place["owner"], site)
+    assert Page.objects.get(id=page.id).address == "https://example.com/au/new"
+    assert PageUrl.objects.get(key="example.com/au/old").kind == PageUrl.Kind.VARIANT

@@ -1,16 +1,18 @@
 // The websites the workspace writes for (decision 0053). Owners and admins change them;
 // members and viewers see them. A site is a name, the parts of the web it covers and the
-// countries it is written for: nothing is read from the web yet.
+// countries it is written for. Its pages are found from its sitemaps, then read and profiled
+// (issue #259).
 import { cloneElement, useEffect, useId, useState, type FormEvent, type ReactElement } from 'react'
-import { FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { api, ApiError } from '@/lib/api'
+import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
 import { usd } from '@/lib/format'
 import type { Market, Site, SiteScope, Sites as SitesList } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
+import { GUIDE } from '@/components/Shell'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
@@ -44,6 +46,10 @@ type Draft = {
   include: string
   exclude: string
   isDefault: boolean
+  titleSuffix: string
+  suffixFound: boolean
+  /** Whether the ending was set by hand when the form opened. */
+  suffixWasSet: boolean
 }
 
 function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Draft {
@@ -51,6 +57,7 @@ function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Dr
     return {
       name: '', home: '', covers: '', leavesOut: '', markets: [fallbackCountry], primaryMarket: fallbackCountry,
       sitemaps: '', pages: '', rate: '2', respectRobots: true, include: '', exclude: DEFAULT_EXCLUDE.join('\n'), isDefault: first,
+      titleSuffix: '', suffixFound: true, suffixWasSet: false,
     }
   }
   return {
@@ -67,6 +74,9 @@ function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Dr
     include: site.include.join('\n'),
     exclude: site.exclude.join('\n'),
     isDefault: site.is_default,
+    titleSuffix: site.title_suffix,
+    suffixFound: !site.title_suffix_set,
+    suffixWasSet: site.title_suffix_set,
   }
 }
 
@@ -83,6 +93,9 @@ function bodyOf(d: Draft) {
     include: lines(d.include),
     exclude: lines(d.exclude),
     is_default: d.isDefault,
+    // Null: found again from the page titles each time they are read. Left out when it was
+    // found already, so saving other changes keeps the ending found last.
+    ...(d.suffixFound ? (d.suffixWasSet ? { title_suffix: null } : {}) : { title_suffix: d.titleSuffix }),
   }
 }
 
@@ -208,6 +221,13 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
               <Field label="Skip paths under" hint="Usually lists of other pages rather than pages to link to.">
                 <textarea rows={3} className={area} value={d.exclude} onChange={(e) => set('exclude', e.target.value)} />
               </Field>
+              <label className="flex items-center gap-2.5">
+                <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={d.suffixFound} onChange={(e) => set('suffixFound', e.target.checked)} />
+                Find the title ending from the page titles
+              </label>
+              <Field label="Title ending" hint="The end your page titles share, such as | Example. It's left off when a title names a page.">
+                <Input value={d.titleSuffix} disabled={d.suffixFound} onChange={(e) => set('titleSuffix', e.target.value)} placeholder="| Example" className="h-9 font-mono text-[12.5px]" />
+              </Field>
             </div>
           </details>
 
@@ -273,23 +293,41 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
 }
 
 const BUSY = new Set<Site['find_status']>(['queued', 'finding'])
+const READ_GUIDE = `${GUIDE}read-your-site/`
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
+const pages = (n: number) => (n === 1 ? '1 page' : `${n.toLocaleString('en-AU')} pages`)
+
+function reading(site: Site): string {
+  if (site.index_status === 'queued') return 'Waiting to read pages…'
+  if (site.index_status === 'finding') {
+    const done = site.index_read + site.index_failed + site.index_excluded
+    return `Reading pages… ${done.toLocaleString('en-AU')} of ${site.index_total.toLocaleString('en-AU')}`
+  }
+  if (site.index_status !== 'done') return ''
+  const parts = [`${pages(site.index_read)} read`]
+  if (site.index_failed > 0) parts.push(`${site.index_failed.toLocaleString('en-AU')} couldn't be read`)
+  if (site.index_excluded > 0) parts.push(`${site.index_excluded.toLocaleString('en-AU')} left out`)
+  parts.push(`cost ${usd(site.index_cost)}`)
+  return `${parts.join(' · ')}${site.indexed_at ? ` on ${day(site.indexed_at)}` : ''}`
+}
 
 function found(site: Site): string {
   if (BUSY.has(site.find_status)) return 'Finding pages…'
   if (site.find_status === 'idle') return 'Pages not found yet'
-  const count = site.page_count === 1 ? '1 page' : `${site.page_count.toLocaleString('en-AU')} pages`
-  const when = site.found_at ? new Date(site.found_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
-  return `${count} found${when ? ` on ${when}` : ''}`
+  return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind }: {
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead }: {
   site: Site
   manage: boolean
   countryName: (code: string) => string
   onEdit: () => void
   onDelete: () => void
   onFind: () => void
+  onRead: () => void
 }) {
+  const busy = BUSY.has(site.find_status) || BUSY.has(site.index_status)
+  const read = reading(site)
   const covers = site.scopes.filter((s) => s.kind === 'include').map(scopeText)
   const out = site.scopes.filter((s) => s.kind === 'exclude').map(scopeText)
   const markets = site.markets.map((m) => countryName(m.country) + (m.is_primary && site.markets.length > 1 ? ' (main)' : ''))
@@ -315,6 +353,16 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind }: {
         {site.find_status === 'failed' && site.find_error && (
           <p className="text-[12.5px] text-(--over-fg)">{site.find_error}</p>
         )}
+        {read && <p className="text-[12.5px] text-muted-foreground" aria-live="polite">{read}</p>}
+        {site.index_status === 'failed' && site.index_error && (
+          <p className="text-[12.5px] text-(--over-fg)">{site.index_error}</p>
+        )}
+        {site.index_refused > 0 && (
+          <p className="text-[12.5px] text-(--over-fg)">
+            The site turned away {pages(site.index_refused)}.{' '}
+            <a className="underline underline-offset-2" href={READ_GUIDE} target="_blank" rel="noreferrer">Let OpenOptimize read your site</a>
+          </p>
+        )}
         <details className="mt-1 text-[12.5px] text-muted-foreground">
           <summary className="cursor-pointer">Details</summary>
           <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -336,6 +384,11 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind }: {
             {site.find_problems.length > 0 && (
               <><dt>Couldn't read</dt><dd className="min-w-0 break-all">{site.find_problems.join('; ')}</dd></>
             )}
+            <dt>Title ending</dt>
+            <dd className="min-w-0 break-all">
+              {site.title_suffix ? <span className="font-mono">{site.title_suffix}</span> : 'None'}
+              {site.title_suffix_set ? ' (set by hand)' : ' (found from the page titles)'}
+            </dd>
           </dl>
         </details>
       </div>
@@ -345,10 +398,19 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind }: {
             type="button"
             className="btn flex items-center gap-1.5"
             onClick={onFind}
-            disabled={BUSY.has(site.find_status)}
+            disabled={busy}
             aria-label={`Find pages for ${site.name}`}
           >
             <FileSearch className="size-3.5" /> Find pages
+          </button>
+          <button
+            type="button"
+            className="btn flex items-center gap-1.5"
+            onClick={onRead}
+            disabled={busy || site.page_count === 0}
+            aria-label={`Read pages of ${site.name}`}
+          >
+            <BookOpen className="size-3.5" /> Read pages
           </button>
           <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${site.name}`}>
             <Pencil className="size-3.5" /> Edit
@@ -372,9 +434,9 @@ export function Sites() {
   const [findError, setFindError] = useState('')
   const manage = data?.can_manage ?? false
   const sites = data?.sites ?? []
-  const working = sites.some((s) => BUSY.has(s.find_status))
+  const working = sites.some((s) => BUSY.has(s.find_status) || BUSY.has(s.index_status))
 
-  // Check back every few seconds while a site's pages are being found.
+  // Check back every few seconds while a site's pages are being found or read.
   useEffect(() => {
     if (!working) return
     const timer = window.setInterval(() => void reload(), 3000)
@@ -385,6 +447,23 @@ export function Sites() {
     setFindError('')
     try {
       await api.post(`/sites/${site.id}/find-pages`, {})
+    } catch (err) {
+      setFindError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+    }
+    void reload()
+  }
+
+  // Paid reads may follow, so this asks first when they could go over the monthly budget.
+  const readPages = async (site: Site) => {
+    setFindError('')
+    const path = `/sites/${site.id}/read-pages`
+    // The go-ahead is for the most it showed: a site grown since is asked about again.
+    const send = (to: string): Promise<unknown> => api.postUnasked(to, {}).catch((e: unknown) => {
+      if (!(e instanceof OverBudget)) throw e
+      return askOverBudget(e, () => send(`${overBudget(path)}&agreed=${e.standing.estimate}`))
+    })
+    try {
+      await send(path)
     } catch (err) {
       setFindError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
     }
@@ -417,7 +496,7 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} />
+              <SiteRow key={site.id} site={site} manage={manage} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} />
             ))}
           </div>
         )

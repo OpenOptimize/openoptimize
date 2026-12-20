@@ -13,16 +13,17 @@ from briefs import jobs
 
 log = logging.getLogger(__name__)
 
-# The longest an import thread waits before trying the database again.
+# The longest an import or site thread waits before trying the database again.
 MAX_RETRY_PAUSE = 30
 
 
-def work(kinds: tuple[str, ...] | None, once: bool) -> None:
-    """Run jobs until stopped, or until none is left when `once` is set."""
+def work(kinds: tuple[str, ...] | None, once: bool, skip: tuple[str, ...] = ()) -> None:
+    """Run jobs until stopped, or until none is left when `once` is set. Jobs of the kinds in
+    `skip` are left for the threads kept for them."""
     tidied = None
     while True:
         close_old_connections()
-        # Import threads put back lost imports themselves, so a retry never waits
+        # Import and site threads put back their own lost jobs, so a retry never waits
         # for the main thread to finish a long brief build.
         jobs.requeue_stale(kinds)
         # Housekeeping, such as deleting expired exports, is the main thread's alone.
@@ -30,7 +31,7 @@ def work(kinds: tuple[str, ...] | None, once: bool) -> None:
             for task in jobs.HOUSEKEEPING:
                 task()
             tidied = timezone.now()
-        if jobs.run_next(kinds):
+        if jobs.run_next(kinds, skip):
             continue
         if once:
             return
@@ -38,23 +39,25 @@ def work(kinds: tuple[str, ...] | None, once: bool) -> None:
 
 
 def work_on_imports(
-    sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    kinds: tuple[str, ...] = jobs.QUICK_KINDS,
 ) -> None:
-    """Run imports for as long as the worker runs.
+    """Run jobs of `kinds` (page imports unless told otherwise) for as long as the worker runs.
 
-    The main thread keeps the process alive, so an import thread that stopped on a
-    database error would never be restarted, and imports would wait behind brief builds.
+    The main thread keeps the process alive, so a thread that stopped on a database error
+    would never be restarted, and its jobs would wait behind brief builds.
     """
     pause = 1
     while True:
         began = clock()
         try:
-            work(jobs.QUICK_KINDS, False)
+            work(kinds, False)
         except Exception:
             # A thread that ran well for a while starts its waits again from the shortest.
             if clock() - began > MAX_RETRY_PAUSE * 2:
                 pause = 1
-            log.exception("Import thread hit an error; trying again in %s s", pause)
+            log.exception("Worker thread for %s hit an error; trying again in %s s", ", ".join(kinds), pause)
         finally:
             # Each thread has its own database connection, and a broken one is not reused.
             connection.close()
@@ -63,7 +66,7 @@ def work_on_imports(
 
 
 class Command(BaseCommand):
-    help = "Run background jobs (brief building and page imports) until stopped."
+    help = "Run background jobs (brief building, page imports and site reads) until stopped."
 
     def add_arguments(self, parser) -> None:
         parser.add_argument("--once", action="store_true", help="Run what is queued, then exit")
@@ -73,13 +76,30 @@ class Command(BaseCommand):
             default=int(os.environ.get("WORKER_IMPORT_THREADS", "2")),
             help="Threads that run only page imports, so an import never waits behind a brief build",
         )
+        parser.add_argument(
+            "--site-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_SITE_THREADS", "1")),
+            help="Threads that run only site reads, so a brief build never waits behind one",
+        )
 
     def handle(self, *args, **options) -> None:
         # Pages are fetched here, so older cache entries must be under their new keys first.
         call_command("normalise_page_cache")
         self.stdout.write("Worker started")
+        skip: tuple[str, ...] = ()
         if not options["once"]:
             for n in range(max(options["import_threads"], 0)):
                 threading.Thread(target=work_on_imports, name=f"imports-{n + 1}", daemon=True).start()
-        # The main thread takes any job, imports included, and puts back lost ones.
-        work(None, options["once"])
+            for n in range(max(options["site_threads"], 0)):
+                threading.Thread(
+                    target=work_on_imports,
+                    kwargs={"kinds": jobs.LONG_KINDS},
+                    name=f"sites-{n + 1}",
+                    daemon=True,
+                ).start()
+            # A site read can take an hour: with a thread of its own it never holds up a build.
+            if options["site_threads"] > 0:
+                skip = jobs.LONG_KINDS
+        # The main thread takes any other job, imports included, and puts back lost ones.
+        work(None, options["once"], skip)

@@ -1178,7 +1178,7 @@ def test_an_import_thread_logs_the_pause_it_really_takes(monkeypatch, caplog):
         runworker.work_on_imports(pauses.append, lambda: at[0])
     assert pauses == [1, 2, 1]
     logged = [r.getMessage() for r in caplog.records if r.name == runworker.__name__]
-    assert logged == [f"Import thread hit an error; trying again in {p} s" for p in pauses]
+    assert logged == [f"Worker thread for import_page hit an error; trying again in {p} s" for p in pauses]
 
 
 def test_older_cache_entries_move_to_one_spelling_keeping_what_was_paid(web, monkeypatch):

@@ -79,3 +79,20 @@ def carry[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
             return fn(*args, **kwargs)
 
     return run
+
+
+@contextmanager
+def tallied() -> Iterator[list[float]]:
+    """Add up what the work inside pays, in US dollars, as `total[0]`. Each charge still goes
+    to the sink outside, so it is recorded as before."""
+    outer = _sink.get()
+    total = [0.0]
+
+    def sink(c: Charge) -> None:
+        if not c.cached:
+            total[0] += max(c.usd, 0.0)
+        if outer is not None:
+            outer(c)
+
+    with metering(sink):
+        yield total

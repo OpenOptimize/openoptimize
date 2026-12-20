@@ -14,6 +14,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
+from decimal import Decimal
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -30,11 +31,10 @@ from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from briefs.models import Brief
-from engine import fetch
 from engine.serp import LOCATIONS
 from workspaces.delete import Mixed, check_constraints
 
-from . import addresses, finding
+from . import addresses, finding, indexing
 from .models import ADDRESS_MAX, SITE_NAME_MAX, Site, SiteMarket, SitePage, SiteScope, SiteSource
 
 router = Router(auth=django_auth)
@@ -85,6 +85,9 @@ class SiteIn(Schema):
     # moves by making another site the default, so an edit made from a stale copy never
     # takes the default back from a site another admin chose meanwhile.
     is_default: bool = False
+    # The end every page title shares, stripped before a title names a page. Left out, it is
+    # kept as it is; null, it is found again from the titles; text, it is the owner's.
+    title_suffix: str | None = Field(default=None, max_length=200)
 
 
 class SiteOut(Schema):
@@ -111,6 +114,19 @@ class SiteOut(Schema):
     find_error: str
     find_problems: list[str]
     found_at: datetime | None
+    # Reading its pages and profiling them (issue #259): where the last run stands, how many
+    # pages it read, failed on or left out, how many the site turned away, and what it cost.
+    index_status: str
+    index_error: str
+    index_total: int
+    index_read: int
+    index_failed: int
+    index_excluded: int
+    index_refused: int
+    index_cost: float
+    indexed_at: datetime | None
+    title_suffix: str
+    title_suffix_set: bool
 
 
 class SitesOut(Schema):
@@ -146,11 +162,22 @@ def _out(site: Site, children: dict, briefs: int, pages: int) -> dict:
         "briefs": briefs,
         "created": site.created,
         "page_count": pages,
-        "read_cost_max": round(pages * fetch.FIRECRAWL_USD_PER_CREDIT, 4),
+        "read_cost_max": float(indexing.estimate(pages)),
         "find_status": site.find_status,
         "find_error": site.find_error,
         "find_problems": list(site.find_problems),
         "found_at": site.found_at,
+        "index_status": site.index_status,
+        "index_error": site.index_error,
+        "index_total": site.index_total,
+        "index_read": site.index_read,
+        "index_failed": site.index_failed,
+        "index_excluded": site.index_excluded,
+        "index_refused": site.index_refused,
+        "index_cost": float(site.index_cost),
+        "indexed_at": site.indexed_at,
+        "title_suffix": site.title_suffix,
+        "title_suffix_set": site.title_suffix_set,
     }
 
 
@@ -274,9 +301,17 @@ def _clean(payload: SiteIn) -> dict:
     except addresses.Refused as e:
         raise HttpError(400, f"Path pattern: {e}") from None
 
+    suffix: tuple[str, bool] | None = None
+    if "title_suffix" in payload.model_fields_set:
+        given = payload.title_suffix
+        if given is not None and addresses.has_control(given):
+            raise HttpError(400, "A title ending can't contain control characters")
+        suffix = ("", False) if given is None else ("" if not given.strip() else given, True)
+
     return {
         "name": name,
         "home": home,
+        "title_suffix": suffix,
         "scopes": scopes,
         "markets": markets,
         "sources": sources,
@@ -332,6 +367,13 @@ def _write_children(site: Site, cleaned: dict) -> None:
         )
 
 
+def _suffix(cleaned: dict) -> dict:
+    if cleaned["title_suffix"] is None:
+        return {}
+    value, chosen = cleaned["title_suffix"]
+    return {"title_suffix": value, "title_suffix_set": chosen}
+
+
 def _taken(name: str) -> HttpError:
     return HttpError(409, f"There is already a site called {name}")
 
@@ -378,6 +420,7 @@ def create_site(request: HttpRequest, payload: SiteIn):
                     rate=cleaned["rate"],
                     include=cleaned["include"],
                     **extra,
+                    **_suffix(cleaned),
                 )
         except IntegrityError as e:
             raise _taken(cleaned["name"]) from e
@@ -405,6 +448,8 @@ def update_site(request: HttpRequest, site_id: UUID, payload: SiteIn):
         site.include = cleaned["include"]
         if cleaned["exclude"] is not None:
             site.exclude = cleaned["exclude"]
+        for field, value in _suffix(cleaned).items():
+            setattr(site, field, value)
         try:
             with transaction.atomic():
                 site.save()
@@ -459,6 +504,28 @@ def find_pages(request: HttpRequest, site_id: UUID):
         started = finding.start(workspace, request.user, site_id)
     except finding.NotAllowed:
         raise HttpError(403, refusal(Action.MANAGE)) from None
+    except finding.Busy:
+        raise HttpError(409, "The site's pages are being read. Find them again once that's done.") from None
+    if not started:
+        raise HttpError(404, GONE)
+    with _snapshot():
+        return Status(202, _one(workspace.id, site_id))
+
+
+@router.post("/sites/{site_id}/read-pages", response={202: SiteOut})
+def read_pages(request: HttpRequest, site_id: UUID, over_budget: bool = False, agreed: Decimal | None = None):
+    """Queue a run that reads the site's pages and profiles them, or leave the one already
+    queued or running. Plain reads first; a page they can't get is paid for, so it asks first
+    when that could take the month over its budget (decision 0050). `over_budget` is the
+    go-ahead from an owner or admin who saw that, with `agreed` the most they were shown: a
+    go-ahead without it, or a run that could now cost more, is asked about again."""
+    workspace = _manage(request)
+    try:
+        started = indexing.start(workspace, request.user, site_id, go_ahead=over_budget, agreed=agreed)
+    except indexing.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    except indexing.Busy:
+        raise HttpError(409, "The site's pages are still being found. Read them once that's done.") from None
     if not started:
         raise HttpError(404, GONE)
     with _snapshot():

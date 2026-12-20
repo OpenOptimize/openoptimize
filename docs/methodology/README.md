@@ -652,11 +652,62 @@ research or the first real briefs disagreed with it, the method changed:
    65/10/25 to score the SEO title and meta description), a pinned and versioned brief, one scorer
    shared by browser and server, and the claim boundary: coverage, not rank.
 
+## Site index
+
+A site's pages are read and each is given a **profile** (issue #259, decision
+[0059](../decisions/0059-site-index.md)). Internal link suggestions will match
+a draft against these profiles. Like a brief, a profile is deterministic: the
+same pages give the same profiles every run. The rules are in
+`backend/engine/profile.py`.
+
+**Which pages.** Every page the site lists that its owner has not left out, has
+been read, and is not marked. A page is marked, and has no profile, when it
+asks not to be indexed (a robots meta tag, or an `X-Robots-Tag` header, for
+every bot or for `OpenOptimizeBot`), did not answer 200, names another address
+as its canonical, redirects to another page, or `robots.txt` keeps it out.
+
+**Anchor phrases.** The phrases that could name the page, each with its source,
+in this order: the title with the site's title ending taken off, the main
+heading (H1), each H2, and the last part of its address as words
+(`/cheap-flights.html` gives "cheap flights"; `/p/12345` gives nothing).
+Phrases the scorer reads the same are one phrase with every source it came
+from. A phrase over 120 characters is left out.
+
+**The title ending.** The text after a title's last separator (` | `, ` - `,
+` – `, ` — `, ` · `, ` :: `, ` » ` or ` / `), separator included. The ending
+the most titles share is the site's, if at least two titles and 30% of titled
+pages share it; a tie goes to the alphabetically first. The owner can set it.
+
+**Distinctive terms.** Candidates are picked from each page on its own, in
+Python, as a brief's are (step 3 above): noun phrases of up to four words,
+not a fragment of a longer phrase, not a place name, and with at least one word
+more specific than everyday English (the same specificity as step 5). The 40
+the page uses most are kept. The scorer then keys and counts them: forms with
+the same key are one term, and a term's uses are the ones the scorer counts on
+the page. Each term is weighed against the site:
+
+    weight = uses × ln(1 + pages in the site ÷ pages the term is on)
+
+A term on more than half the pages of a site of four or more pages is the
+site's own, such as its name, and is left out. The ten heaviest terms are the
+page's; ties go to the alphabetically first key. Weights are rounded to six
+decimal places, so the order never depends on floating-point noise.
+
+**What is kept between runs.** A page keeps its candidates and counts until its
+text, the title ending or the profile version changes, so a run over an
+unchanged site only weighs the terms again.
+
+**Version.** Every profile records `version` (`PROFILE_VERSION` in
+`engine/profile.py`, now 1). It changes whenever the same pages could give a
+different profile.
+
 ## Versions
 
 - `schema` in a brief: the shape of the brief. Changes when fields change.
 - `builder`: how terms are chosen. Changes when the same pages could produce a
   different brief.
+- `profile` in a page's profile: how a site's pages are profiled (see
+  [Site index](#site-index)).
 - `scorer`: how a draft is scored. Changes when the same brief and draft could
   produce a different score, or when the package returns a new result (0.5.0
   added AI search advice and 0.6.0 the readability guide, each leaving the

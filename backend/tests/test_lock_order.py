@@ -83,6 +83,7 @@ ORDER = [
     "sites_page",
     "sites_pageurl",
     "sites_sitepage",
+    "sites_pagelink",
     "briefs_brief",
     "briefs_sharelink",
     "briefs_brieftag",
