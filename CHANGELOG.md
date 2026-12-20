@@ -12,10 +12,22 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.3.0
 
 Builder 0.9.0, scorer 0.6.0. Every draft gets the same content score as
 under 0.4.0.
+
+**Before you upgrade:** take a database backup. Access moves from the
+organisation to each workspace; everyone keeps the access they had, and
+owners stay owners.
+
+### Briefs
+
+- Folders and tags. A brief sits in at most one folder and can carry several
+  tags, to group briefs by client, site or campaign. The briefs list filters
+  by folder and tag, and each row shows its folder and tags. Deleting a folder
+  or tag never deletes a brief, and a duplicate keeps both. The API lists and
+  filters by them, and a workspace export includes them. See decision 0046.
 
 ### Cost and budget
 
@@ -64,7 +76,6 @@ under 0.4.0.
   and can be changed through a share link that can edit the draft. Briefs
   built before builder 0.8.0 have no facts until they are rebuilt. See
   decision 0049.
-
 - **Mark as done.** A button in the editor header marks a draft done when the
   writing is finished. The header then shows who marked it and when, and
   pressing the button again undoes it. Editing a done draft keeps it done and
@@ -73,8 +84,11 @@ under 0.4.0.
   link that can edit; a view-only link sees the status. It never changes the
   score. See decision 0052.
 
-### API
+### API and webhooks
 
+- A delivery attempt cut off by a crash or restart now shows in the delivery's
+  attempt history as interrupted, instead of disappearing once a later attempt
+  succeeds.
 - A brief's draft can be marked done and undone with
   `PUT /api/v1/briefs/{id}/done`. Briefs carry `done`, and `state=done` lists
   them. A `draft.done` webhook event is sent when one is marked done. The MCP
@@ -83,6 +97,15 @@ under 0.4.0.
 - Reading a brief (`GET /api/v1/briefs/{id}`) returns `facts`, each with its
   engines, how many answers said it, and whether the writer ticked it. The
   MCP server's `get_brief` lists them too.
+
+### Running it
+
+- The cache that keeps searches, AI answers and pages from being paid for
+  twice can now live in S3-compatible storage (AWS S3, Cloudflare R2, MinIO
+  and others), so several servers can share one. Set
+  `OPENOPTIMIZE_CACHE_BACKEND=s3` and the bucket. Nothing changes when it is
+  not set. Each outside service also sits behind one switch, ready for others
+  later. See decision 0047.
 
 ### Security
 
@@ -101,12 +124,8 @@ under 0.4.0.
   panel beside the draft. The score's **Explain** panel and the **Scoring**
   screen still show the split.
 - The menu shows the app's version, not the brief builder's.
-
-### API and webhooks
-
-- A delivery attempt cut off by a crash or restart now shows in the delivery's
-  attempt history as interrupted, instead of disappearing once a later attempt
-  succeeds.
+- On desktop the whole brief panel scrolls as one, so a long writer's brief
+  no longer hides the terms. Only the panel's header stays put.
 
 ## 1.2.0
 
@@ -256,12 +275,6 @@ can keep showing it from their own cache.
   brief no longer shows another workspace's link label, if a link row ever
   disagrees with its brief. A link whose sealed copy is not its own is never
   sent.
-- The cache that keeps searches, AI answers and pages from being paid for
-  twice can now live in S3-compatible storage (AWS S3, Cloudflare R2, MinIO
-  and others), so several servers can share one. Set
-  `OPENOPTIMIZE_CACHE_BACKEND=s3` and the bucket. Nothing changes when it is
-  not set. Each outside service also sits behind one switch, ready for others
-  later. See decision 0047.
 - The worker now imports pages as well as building briefs, so imports need
   it running. It keeps two threads for imports alone; set
   `WORKER_IMPORT_THREADS` to change that.
