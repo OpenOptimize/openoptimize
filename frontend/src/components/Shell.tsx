@@ -239,8 +239,9 @@ export function Shell() {
     const onKey = (e: KeyboardEvent) => {
       // ⌘\ on a Mac, Ctrl+\ elsewhere. The editor has nothing on these keys; with Shift they are focus mode's.
       const mod = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      // By the character where the layout has one, by the key where it does not (a UK keyboard's \\ is IntlBackslash).
-      const backslash = e.key === '\\' || e.code === 'Backslash' || e.code === 'IntlBackslash'
+      // By the character the layout gives (a UK keyboard's # sits where a US one has \\); by the key only
+      // when no character comes with it.
+      const backslash = e.key === '\\' || (e.key.length !== 1 && (e.code === 'Backslash' || e.code === 'IntlBackslash'))
       if (!mod || e.shiftKey || e.altKey || !backslash || e.defaultPrevented) return
       e.preventDefault()
       // Held down, it changes once, not with every repeat.
