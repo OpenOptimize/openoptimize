@@ -41,6 +41,11 @@ are (decisions 0031 and 0042).
 - **Viewers and guests don't see share links or the people list.** A share
   link opens a brief for writing to whoever holds it, so seeing one is a way
   to write. Clients and outside writers don't need the agency's people list.
+- **A share link outlives the member who made it.** Links a member made
+  keep working after that member is removed or demoted. A link belongs to
+  the brief, not the person: the writer holding it is working for the
+  workspace, and cutting them off because someone else left would stop work
+  nobody chose to stop. Anyone who can still change the brief can revoke it.
 - **One function decides.** `accounts/access.py` answers whether a login may
   take an action in a workspace, or on a brief, and lists the briefs it may
   read. Every route, job, export, webhook and public API path asks it. A test
