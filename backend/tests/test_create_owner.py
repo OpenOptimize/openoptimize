@@ -71,17 +71,41 @@ def test_it_refuses_passwords_that_do_not_match(monkeypatch):
     assert not User.objects.exists()
 
 
-def test_it_has_no_password_argument(password_file):
-    with pytest.raises(CommandError):
-        run("--email", "a@example.com", "--password", PASSWORD)
+@pytest.mark.parametrize("flag", ["--password", "--pass", "--passw"])
+def test_it_has_no_password_argument(flag):
+    # argparse would otherwise take an abbreviation as --password-file and print it in the error.
+    with pytest.raises(CommandError) as raised:
+        run("--email", "a@example.com", flag, PASSWORD)
+    assert "cannot be given as an argument" in str(raised.value)
+    assert PASSWORD not in str(raised.value)
     assert not User.objects.exists()
 
 
-def test_it_never_prints_the_password(password_file):
-    out = StringIO()
-    run("--email", "a@example.com", "--password-file", password_file, stdout=out)
+def test_it_stops_cleanly_when_no_password_can_be_read(monkeypatch):
+    def eof(prompt):
+        raise EOFError
 
-    assert PASSWORD not in out.getvalue()
+    monkeypatch.setattr("accounts.management.commands.create_owner.getpass", eof)
+    with pytest.raises(CommandError, match="--password-file"):
+        run("--email", "a@example.com")
+    assert not User.objects.exists()
+
+
+def test_it_never_prints_the_password(password_file, monkeypatch):
+    out, err = StringIO(), StringIO()
+    call_command(
+        "create_owner", "--email", "a@example.com", "--password-file", password_file, stdout=out, stderr=err
+    )
+    assert PASSWORD not in out.getvalue() + err.getvalue()
+
+    # Nor does a refusal, wherever the password came from.
+    for args in (
+        ["--email", "b@example.com", "--password-file", password_file],
+        ["--email", "not an email", "--password-file", password_file],
+    ):
+        with pytest.raises(CommandError) as raised:
+            run(*args)
+        assert PASSWORD not in str(raised.value)
 
 
 def test_it_refuses_a_weak_password_and_changes_nothing(tmp_path):
