@@ -115,6 +115,7 @@ function fullBrief(ticked: string[], shape: (b: Brief) => Brief = (b) => b): Bri
     // A long writer's brief, so the drawer has the most to fit above the terms.
     writer_brief: { doc: { type: 'doc', content: Array.from({ length: 30 }, (_, i) => paragraph(`Writer note ${i + 1}: keep it practical and plain.`)) }, revision: 1 },
     images: {},
+    draft_images: [],
   }
 }
 
@@ -302,7 +303,7 @@ export class MockApi {
         : {}
       const site = this.siteHost ? { id: 's1', name: 'Example', host: this.siteHost } : null
       const images = this.withImages ? { [IMAGE_ONE]: `/api/uploads/${IMAGE_ONE}/key`, [IMAGE_TWO]: `/api/uploads/${IMAGE_TWO}/key` } : {}
-      return json({ ...full, site, images, done: this.done, draft: { ...draft, ...saved } })
+      return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved } })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
