@@ -72,9 +72,10 @@ def outside_address(upload_id: UUID, key: str) -> str:
 
 # An upload's id in any form the API takes: hyphens anywhere or none, in braces, or as a URN.
 _ID = r"(?:urn:uuid:)?\{?[0-9a-f](?:-*[0-9a-f]){31}\}?"
-# Any address this install gives an upload: the kept one, one with a key, or one through a link.
+# Any address this install gives an upload: the kept one, one with a key, one through a link, or
+# the one the public API gives a token.
 _CARRIED = re.compile(
-    rf"^/api/(?:uploads/({_ID})(?:/.*)?|shared/[^/]+/uploads/({_ID}))$", re.IGNORECASE | re.DOTALL
+    rf"^/api/(?:(?:v1/)?uploads/({_ID})(?:/.*)?|shared/[^/]+/uploads/({_ID}))$", re.IGNORECASE | re.DOTALL
 )
 # A browser drops these from an address before it follows it: tabs and line breaks anywhere,
 # and control characters and spaces at either end.

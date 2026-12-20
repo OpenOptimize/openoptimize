@@ -44,6 +44,16 @@ class WorkspaceQuerySet(models.QuerySet):
         return self.filter(workspace=workspace)
 
 
+class UploadQuerySet(WorkspaceQuerySet):
+    def delete(self):
+        # The cascade resets a deleted featured image in its collection phase; one transaction
+        # keeps that reset and the delete together, as for a single upload's own `delete()`.
+        with transaction.atomic():
+            return super().delete()
+
+    delete.queryset_only = True
+
+
 class WorkspaceOwned(models.Model):
     """Base for tenant-owned rows. Read them through `.in_workspace()`, never around it."""
 
@@ -230,6 +240,8 @@ class Upload(WorkspaceOwned):
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )
     created = models.DateTimeField(auto_now_add=True)
+
+    objects = UploadQuerySet.as_manager()
 
     class Meta:
         indexes = [models.Index(fields=["workspace", "brief"])]

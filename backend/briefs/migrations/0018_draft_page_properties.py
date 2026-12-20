@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('accounts', '0008_one_live_invite'),
-        ('briefs', '0016_draft_done'),
+        ('briefs', '0017_brief_site'),
     ]
 
     operations = [
