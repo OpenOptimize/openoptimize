@@ -25,14 +25,14 @@
     "set_cookie": false,
     "json": {
       "id": 17,
-      "date": "2026-12-20T22:55:05",
-      "date_gmt": "2026-12-20T11:55:05",
+      "date": "2026-12-20T23:10:03",
+      "date_gmt": "2026-12-20T12:10:03",
       "guid": {
         "rendered": "{{SITE}}/scheduled-with-no-date/",
         "raw": "{{SITE}}/scheduled-with-no-date/"
       },
-      "modified": "2026-12-20T22:55:05",
-      "modified_gmt": "2026-12-20T11:55:05",
+      "modified": "2026-12-20T23:10:03",
+      "modified_gmt": "2026-12-20T12:10:03",
       "password": "",
       "slug": "scheduled-with-no-date",
       "status": "publish",

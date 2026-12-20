@@ -9,6 +9,11 @@ wp() { docker compose -f "$here/../compose.yaml" run --rm -q cli "$@"; }
 
 docker compose down -v --remove-orphans
 docker compose up -d
+# The image caches PHP files for 2 seconds, so a config or plugin change could
+# miss the next request. Re-check files on every request instead.
+echo "opcache.revalidate_freq=0" | docker compose exec -T -u root wordpress \
+  tee /usr/local/etc/php/conf.d/zz-spike-opcache.ini >/dev/null
+docker compose restart wordpress >/dev/null 2>&1
 until wp db query "SELECT 1" >/dev/null 2>&1; do sleep 2; done
 
 wp core install --url=http://localhost:8260 --title=Spike --admin_user=admin \

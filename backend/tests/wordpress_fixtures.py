@@ -17,7 +17,8 @@ import httpx
 
 CAPTURED = Path(__file__).parent / "fixtures" / "wordpress" / "captured"
 # The spike ran on plain http on localhost; tests stand it in for the https
-# address a real site would have.
+# address a real site would have. Fixtures whose result depends on plain http
+# (the production-type install in connect/http-*) say so in their note.
 SITE = "https://wp.example.test"
 
 # Files that record something other than one HTTP exchange.
@@ -46,6 +47,8 @@ def exchanges() -> Iterator[tuple[str, str, dict[str, Any]]]:
 def response_for(fixture: dict[str, Any]) -> httpx.Response:
     recorded = fixture["response"]
     headers = dict(recorded["headers"])
+    if recorded.get("set_cookie"):
+        headers["set-cookie"] = "{{COOKIE}}"
     if recorded.get("json") is not None:
         return httpx.Response(recorded["status"], headers=headers, json=recorded["json"])
     return httpx.Response(recorded["status"], headers=headers, text=recorded.get("text") or "")

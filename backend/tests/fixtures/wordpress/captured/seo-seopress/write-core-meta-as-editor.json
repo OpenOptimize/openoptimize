@@ -25,14 +25,14 @@
     "set_cookie": false,
     "json": {
       "id": 56,
-      "date": "2026-12-20T22:56:31",
-      "date_gmt": "2026-12-20T11:56:31",
+      "date": "2026-12-20T23:11:20",
+      "date_gmt": "2026-12-20T12:11:20",
       "guid": {
         "rendered": "{{SITE}}/pricing-guide-seopress-editor/",
         "raw": "{{SITE}}/pricing-guide-seopress-editor/"
       },
-      "modified": "2026-12-20T22:56:31",
-      "modified_gmt": "2026-12-20T11:56:31",
+      "modified": "2026-12-20T23:11:20",
+      "modified_gmt": "2026-12-20T12:11:20",
       "password": "",
       "slug": "pricing-guide-seopress-editor",
       "status": "publish",

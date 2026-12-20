@@ -40,10 +40,15 @@ def screen(name: str, params: dict[str, str], note: str) -> str:
     html = ex["response"]["text"] or ""
     form = re.search(r"<form action=\"[^\"]*authorize-application\.php\".*?</form>", html, re.S)
     errors = re.findall(r'<div[^>]*class="notice notice-error[^"]*"[^>]*>(.*?)</div>', html, re.S)
-    # Keep any error notice and the form: both say what the screen decided.
-    kept = errors + ([form.group(0)] if form else [])
+    # Keep what the screen decided, not WordPress's markup: the text of any
+    # error notice, and the form's hidden fields and buttons as name=value lines.
+    fields = re.findall(
+        r'<(?:input|button)[^>]*name="(\w+)"[^>]*value="([^"]*)"', form.group(0) if form else ""
+    )
+    kept = [re.sub(r"<[^>]+>", "", e).strip() for e in errors]
+    kept += [f"{field}={html_lib.unescape(value)}" for field, value in fields]
     ex["response"]["text"] = "\n".join(kept) or html
-    save("authorize", name, ex, note, text_limit=6000)
+    save("authorize", name, ex, note, text_limit=6000 if kept else 600)
     FORM_VALUES.clear()
     hidden = r'<input type="hidden" name="(\w+)" value="([^"]*)"'
     for field, value in re.findall(hidden, form.group(0) if form else ""):

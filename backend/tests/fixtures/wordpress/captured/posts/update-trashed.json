@@ -22,14 +22,14 @@
     "set_cookie": false,
     "json": {
       "id": 36,
-      "date": "2026-12-20T22:55:12",
-      "date_gmt": "2026-12-20T11:55:12",
+      "date": "2026-12-20T23:10:10",
+      "date_gmt": "2026-12-20T12:10:10",
       "guid": {
         "rendered": "{{SITE}}/to-be-trashed/",
         "raw": "{{SITE}}/to-be-trashed/"
       },
-      "modified": "2026-12-20T22:55:12",
-      "modified_gmt": "2026-12-20T11:55:12",
+      "modified": "2026-12-20T23:10:10",
+      "modified_gmt": "2026-12-20T12:10:10",
       "password": "",
       "slug": "to-be-trashed__trashed",
       "status": "trash",

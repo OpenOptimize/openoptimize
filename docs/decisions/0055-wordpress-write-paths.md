@@ -38,7 +38,7 @@ Each finding is what this setup showed. Where a case wasn't tried, it says so.
 |---|---|
 | Finding the REST root | The home page's `Link` header names it: `<…/wp-json/>; rel="https://api.w.org/"`. With plain permalinks it's `<…/index.php?rest_route=/>`, and `/wp-json/` returns the home page as HTML with a 200, so check for JSON. `?rest_route=/` works either way. Ask for the root with `_fields` (name, url, timezone_string, namespaces, authentication): the full root lists every route and is large. |
 | Authorise application screen | Advertised in the root under `authentication.application-passwords.endpoints.authorization`. Approving sends a 302 to the return address with `site_url`, `user_login` and `password` added to its query string. A `state` value already there survives. Rejecting with no `reject_url` given sends the person to the return address with `success=false` and no password. Logged out, the screen sends the person to log in first. An `app_id` that isn't a UUID is refused. |
-| An http return address | Refused on a production-type install (`invalid_redirect_scheme`), except for `127.0.0.1` and `[::1]`; `localhost` is refused. Allowed when WordPress's environment type is `local` (`staging` and `development` weren't tried). On a `local` install any http address was accepted. Live sites are production-type, so a self-hosted OpenOptimize on plain http can use the Authorise screen only if the browser reaches it at `127.0.0.1` or `[::1]`; otherwise it needs the paste fallback. |
+| An http return address | Refused on a production-type install (`invalid_redirect_scheme`), except for `127.0.0.1` and `[::1]`; `localhost` is refused. Allowed when WordPress's environment type is `local` (`staging` and `development` weren't tried). On a `local` install the http addresses tried were all accepted. WordPress treats a site as production unless it's set otherwise, so on a typical live site a self-hosted OpenOptimize on plain http can use the Authorise screen only if the browser reaches it at `127.0.0.1` or `[::1]`; otherwise it needs the paste fallback. |
 | Logging in | `Authorization: Basic` with the user name and application password. Over plain http on a production-type install, WordPress ignores application passwords altogether. |
 | `users/me?context=edit` | Gives `roles` and a `capabilities` map. The ones that matter: `publish_posts`, `edit_others_posts`, `upload_files`, `manage_categories`, `edit_pages`, `publish_pages`. Administrator and Editor have all of them; Author has `publish_posts` and `upload_files`; Contributor has neither. |
 | Post types | `/wp/v2/types?context=edit` lists the types with their `rest_base`. |
@@ -58,7 +58,7 @@ with 46 blocks and no warnings.
 | Highlight, underline | `<mark>`, `<u>`, kept as written and valid |
 | Headings 1–6 | `core/heading`, class `wp-block-heading`; level 2 has no attribute, the others `{"level":N}` |
 | Bulleted and numbered lists, nested | `core/list` holding `core/list-item` blocks; a nested list goes inside the `<li>` after its text; numbered is `{"ordered":true}`, a start number goes in both the comment and `<ol start>` |
-| Quote | `core/quote` holding paragraph blocks, or a paragraph and a list (tested); the block registry allows any block inside |
+| Quote | `core/quote` holding paragraph blocks, or a paragraph and a list (tested); the block registry sets no limit of its own on what goes inside |
 | Code block | `core/code`, text escaped, line breaks kept |
 | Dividing line | `core/separator` |
 | Table with a header row | `core/table`: `<figure class="wp-block-table"><table class="has-fixed-layout"><thead>…`. Header cells in the body use `<th scope="row">`; merged cells keep `colspan` |
@@ -93,8 +93,9 @@ table cell weren't tried in the editor, so the renderer should never emit them.
   limit stopped an upload, with a 413 and an HTML page before WordPress runs.
   PHP's `post_max_size` and WordPress's `upload_size_limit` filter didn't
   stop a raw REST upload on this single site. Multisite and other web servers
-  weren't tried, so a 413 or any non-JSON error must read as "too big or
-  blocked by the host".
+  weren't tried. Read a 413 as "too big"; any other answer that isn't JSON
+  means the request didn't reach the REST API as expected (a wrong address
+  answers with the home page as HTML and a 200).
 
 ### Terms
 
@@ -114,8 +115,12 @@ table cell weren't tried in the editor, so the renderer should never emit them.
 - **Statuses:** draft, pending, publish, private and future are plain
   `status` values when creating posts and pages. Changing status on update was
   tried for posts (draft to publish).
-- **Scheduled:** `status: future` with `date` in the site's own time (from the
-  root's `timezone_string`), or `date_gmt`. A date already past publishes the
+- **Scheduled:** `status: future` with `date` in the site's own time, or
+  `date_gmt`. The root gives the site's time as `timezone_string` (Sydney
+  here) and `gmt_offset`; `timezone_string` is empty on a site set to a fixed
+  offset (as on the fresh install in `connect/rest-root`), so fall back to
+  `gmt_offset`, or send `date_gmt`. Only a named time zone was tried for
+  scheduling. A date already past publishes the
   post at once, and so does `future` with no date. Always send a date with
   `future` and check the status that comes back.
 - **Roles:** an Author can publish their own posts but can't make pages. A
@@ -133,7 +138,7 @@ table cell weren't tried in the editor, so the renderer should never emit them.
   needed. It is in whole seconds, so two changes in the same second can share
   a value: compare for "different", not just "later".
 - **Revisions:** after the updates, the post's revisions list held earlier
-  versions, so an overwrite can be undone there.
+  versions (restoring one wasn't tried).
 - **Trash:** updating a trashed post succeeds and leaves it in the trash, so
   read the status before updating. Trashing twice is 410. A deleted post is
   404 `rest_post_invalid_id`, for reads and updates.
@@ -170,8 +175,8 @@ Things that matter for the build:
   SEO Framework shows only in the page's HTML; an Administrator can also see
   it in `/wp/v2/plugins`. Either way there's nothing to write to.
 - **This changes the design.** It expected Yoast to need a helper plugin.
-  Yoast 27.7 and later doesn't (shown on 29.1; the sampled releases from 27.7
-  expose the same fields). Of the five, only The SEO Framework and older Yoast
+  Yoast 29.1 doesn't, and the sampled releases from 27.7 expose the same
+  fields, so they should behave alike (not tested). Of the five, only The SEO Framework and older Yoast
   versions need the copy buttons the design already plans.
 
 ### Known faults
@@ -209,7 +214,7 @@ short, so no WordPress stylesheet or script is committed.
   self-hosted installs on plain http can use the Authorise redirect only when
   reached at `127.0.0.1` or `[::1]`; otherwise they paste.
 - #263 (send) writes SEO fields in the create or update request for Yoast
-  27.7+, All in One SEO and SEOPress, and with one extra request for Rank
+  (shown on 29.1, expected from 27.7), All in One SEO and SEOPress, and with one extra request for Rank
   Math. It must
   read every SEO field back, always send a date with a scheduled post, and
   store the slug and `modified_gmt` WordPress returns.

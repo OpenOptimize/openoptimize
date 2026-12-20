@@ -22,14 +22,14 @@
     "set_cookie": false,
     "json": {
       "id": 6,
-      "date": "2026-12-20T11:54:30",
-      "date_gmt": "2026-12-20T11:54:30",
+      "date": "2026-12-20T12:09:35",
+      "date_gmt": "2026-12-20T12:09:35",
       "guid": {
         "rendered": "{{SITE}}/wp-content/uploads/2026/12/chart.png",
         "raw": "{{SITE}}/wp-content/uploads/2026/12/chart.png"
       },
-      "modified": "2026-12-20T11:54:30",
-      "modified_gmt": "2026-12-20T11:54:30",
+      "modified": "2026-12-20T12:09:35",
+      "modified_gmt": "2026-12-20T12:09:35",
       "slug": "chart",
       "status": "inherit",
       "type": "attachment",

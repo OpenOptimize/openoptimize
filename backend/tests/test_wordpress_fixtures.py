@@ -67,7 +67,9 @@ SECRETS = [
     re.compile(r"_wpnonce\W+(value=)?\W*[0-9a-f]{10}\b"),
     re.compile(r"nonce[^0-9a-f]{1,12}[0-9a-f]{10}\b"),
     re.compile(r"spike-(admin|editor|author|contributor)-pw"),
-    re.compile(r"localhost(:|%3A|\\u003a)8260", re.IGNORECASE),
+    re.compile(r"(localhost|127\.0\.0\.1)(:|%3A|\\u003a)8260", re.IGNORECASE),
+    re.compile(r"\bpwd=(?!\{\{)"),
+    re.compile(r'"Cookie": "(?!\{\{COOKIE\}\})'),
 ]
 
 
@@ -326,7 +328,12 @@ def test_seo_write_paths(plugin, attempt, written):
     assert shown["title"] == (html.unescape(title.group(1)) if title else None)
     assert shown["description"] == (html.unescape(desc.group(1)) if desc else None)
     assert summary["asked_for"]["title"] == TITLE
-    assert (shown == summary["asked_for"]) is written
+    asked = summary["asked_for"]
+    if written:
+        assert shown == asked
+    else:
+        # Neither field may have got through: a half-written page is a write too.
+        assert shown["title"] != asked["title"] and shown["description"] != asked["description"]
 
 
 @pytest.mark.parametrize(
