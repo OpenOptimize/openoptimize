@@ -484,8 +484,9 @@ def _held(model, workspace: Workspace, **match) -> list[UUID]:
     return list(rows.values_list("id", flat=True))
 
 
-def _clear(workspace: Workspace) -> int:
-    """Delete every brief in the workspace, inside the load's transaction.
+def _clear(workspace: Workspace, only: list[UUID] | None = None) -> int:
+    """Delete every brief in the workspace, or just those named in `only`, inside the caller's
+    transaction.
 
     Decision 0040 never lets a transaction go back to a table it has passed, so each table is
     locked for every brief at once, in decision 0038's order and in id order, before anything
@@ -497,7 +498,10 @@ def _clear(workspace: Workspace) -> int:
 
     # Named by id, so every later statement names the same rows. A brief added after this
     # read is not cleared: it was not there when the load began.
-    found = list(Brief.objects.in_workspace(workspace).values_list("id", flat=True))
+    briefs = Brief.objects.in_workspace(workspace)
+    if only is not None:
+        briefs = briefs.filter(id__in=only)
+    found = list(briefs.values_list("id", flat=True))
     ids = _held(Brief, workspace, id__in=found)
     if not ids:
         return 0
