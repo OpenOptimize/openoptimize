@@ -21,7 +21,8 @@ export const propertiesOf = (saved?: PageProperties): Properties =>
 /** What a save sends. `image` goes only with the mode `chosen`, as the server asks. */
 export const propertiesBody = (p: Properties): PropertiesBody => ({
   excerpt: p.excerpt,
-  featured: { mode: p.mode, ...(p.mode === 'chosen' && p.image ? { image: p.image } : {}), alt: p.alt },
+  // A choice with no image behind it is not a choice yet, and the server would refuse the whole save for it.
+  featured: { mode: p.mode === 'chosen' && !p.image ? 'first' : p.mode, ...(p.mode === 'chosen' && p.image ? { image: p.image } : {}), alt: p.alt },
 })
 
 /** Whether any property is set, for a reader who sees the pane only when there is something in it. */
@@ -68,10 +69,11 @@ export function featuredOf(p: Properties, doc: JSONContent, addresses: ImageAddr
 }
 
 /** The images that can be chosen: the draft's own uploads, once each. Another site's images can't be, as the server holds only its own. */
-export function choices(doc: JSONContent): DraftImage[] {
+export function choices(doc: JSONContent, owns?: (id: string) => boolean): DraftImage[] {
   const seen = new Set<string>()
   return draftImages(doc).filter((i) => {
-    if (!i.id || seen.has(i.id.toLowerCase())) return false
+    // An upload of another brief, pasted in, is not the brief's own, and the server refuses it.
+    if (!i.id || (owns && !owns(i.id)) || seen.has(i.id.toLowerCase())) return false
     seen.add(i.id.toLowerCase())
     return true
   })

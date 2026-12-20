@@ -50,12 +50,14 @@ function Featured({ value, doc, addresses, editable, onChange, upload }: { value
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const featured = featuredOf(value, doc, addresses)
-  const options = choices(doc)
+  const options = choices(doc, addresses.owns)
+  // "Choose an image" with nothing to choose yet waits for an upload, and is not saved as a choice until there is one.
+  const [waiting, setWaiting] = useState(false)
   // A chosen image that the text does not show (a header image is often not in the body) still has its place in the list.
   const listed = value.image && !options.some((o) => o.id?.toLowerCase() === value.image?.toLowerCase())
     ? [{ src: `/api/uploads/${value.image}`, id: value.image, alt: '' }, ...options]
     : options
-  const choose = (image: string) => onChange({ ...value, mode: 'chosen', image })
+  const choose = (image: string) => { setWaiting(false); onChange({ ...value, mode: 'chosen', image }) }
   const send = async (file: File | undefined) => {
     if (!file || !upload) return
     setError(null)
@@ -76,7 +78,12 @@ function Featured({ value, doc, addresses, editable, onChange, upload }: { value
       <div role="radiogroup" aria-labelledby={`${ids}-heading`} className="grid gap-1">
         {MODES.map(({ mode, text }) => (
           <label key={mode} className="flex items-center gap-2 text-[14px]">
-            <input type="radio" name={`${ids}-mode`} className="size-4 accent-(--brand)" checked={value.mode === mode} disabled={!editable || (mode === 'chosen' && !listed.length && !upload)} onChange={() => (mode === 'chosen' ? onChange({ ...value, mode, image: value.image ?? listed[0]?.id ?? null }) : onChange({ ...value, mode, image: null }))} />
+            <input type="radio" name={`${ids}-mode`} className="size-4 accent-(--brand)" checked={mode === 'chosen' ? value.mode === 'chosen' || waiting : value.mode === mode && !waiting} disabled={!editable || (mode === 'chosen' && !listed.length && !upload)} onChange={() => {
+              if (mode !== 'chosen') { setWaiting(false); return onChange({ ...value, mode, image: null }) }
+              const image = value.image ?? listed[0]?.id ?? null
+              if (image) choose(image)
+              else setWaiting(true)
+            }} />
             {text}
           </label>
         ))}
@@ -86,7 +93,7 @@ function Featured({ value, doc, addresses, editable, onChange, upload }: { value
       ) : (
         <p className="text-[13px] text-muted-foreground">{value.mode === 'none' ? 'This page has no featured image.' : 'No image in the draft yet. Add one, or choose one below.'}</p>
       )}
-      {value.mode === 'chosen' && (
+      {(value.mode === 'chosen' || waiting) && (
         <div className="grid gap-2">
           {listed.length > 0 && (
             <ul className="grid grid-cols-3 gap-1.5" aria-label="Images to choose from">

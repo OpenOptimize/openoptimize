@@ -199,8 +199,6 @@ export class MockApi {
   viewProperties: { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image: string | null; alt: string; resolved: null } } | null = null
   /** The slug a view-only link shows. */
   viewSlug = ''
-  /** What a save is answered with in place of success, once, for a test of a refusal. */
-  refuseSave: { status: number; detail: string } | null = null
   /** Exports asked for through the Settings screen. */
   exports: WorkspaceExport[] = []
   /** When set, the session is in this workspace, not the one the tab shows: writes get 412. */
@@ -303,7 +301,8 @@ export class MockApi {
           }
         : {}
       const site = this.siteHost ? { id: 's1', name: 'Example', host: this.siteHost } : null
-      return json({ ...full, site, done: this.done, draft: { ...draft, ...saved } })
+      const images = this.withImages ? { [IMAGE_ONE]: `/api/uploads/${IMAGE_ONE}/key`, [IMAGE_TWO]: `/api/uploads/${IMAGE_TWO}/key` } : {}
+      return json({ ...full, site, images, done: this.done, draft: { ...draft, ...saved } })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
@@ -326,11 +325,6 @@ export class MockApi {
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
-      if (this.refuseSave) {
-        const refused = this.refuseSave
-        this.refuseSave = null
-        return json({ detail: refused.detail }, refused.status)
-      }
       this.savedDraft = request.postDataJSON() as { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody }
       return json({ revision: this.savedDraft.revision + 1, score: 20, words: 9, scorer: 'test', updated: WHEN })
     }

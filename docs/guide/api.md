@@ -119,7 +119,7 @@ up to 200 characters, empty until someone sets one) and `properties`:
 }
 ```
 
-A save by a token whose maker cannot write is refused with 403, and the message names each of these fields the save carried, such as "so the slug and excerpt were not saved".
+A save by a token whose maker cannot write is refused with 403, and the message names each of these fields the save carried, such as "so the slug and excerpt were not saved" (or "was" for one field).
 
 `featured.mode` is `first` (the first image in the draft, the default), `none`
 or `chosen`. `image` is an upload id of the same brief and goes only with

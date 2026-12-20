@@ -334,7 +334,7 @@ def test_a_writing_link_edits_properties_and_a_view_only_link_reads_them(ready):
         content_type="application/json",
     )
     assert refused.status_code == 403
-    assert "slug" in refused.json()["detail"] and "was not saved" in refused.json()["detail"]
+    assert "slug" in refused.json()["detail"] and "slug was not saved" in refused.json()["detail"]
     assert Draft.objects.get(brief=brief).slug == "from-a-writer"
 
 

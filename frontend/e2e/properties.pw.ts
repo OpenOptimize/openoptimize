@@ -121,7 +121,7 @@ test('on a short screen the pane scrolls as one, so the excerpt can be reached',
   await page.screenshot({ path: 'test-results/properties/short-desktop.png' })
 })
 
-test('a viewer sees the switch only when something is set, and reads it without changing it', async ({ page, api }) => {
+test('a viewer sees no switch while nothing is set, and sends nothing', async ({ page, api }) => {
   api.role = 'viewer'
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto(`/briefs/${BRIEF_ID}`)

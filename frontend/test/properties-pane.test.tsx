@@ -89,6 +89,15 @@ describe('the Properties pane', () => {
     expect(chosen.onChange).toHaveBeenCalledWith({ ...NO_PROPERTIES, mode: 'chosen', image: TWO })
   })
 
+  it('waits for an upload, without choosing, when the draft has no image to choose', () => {
+    const empty = { type: 'doc', content: [{ type: 'paragraph' }] }
+    const { host, onChange } = show({ doc: empty, upload: { send: vi.fn(), maxBytes: 1000 } })
+    act(() => host.querySelectorAll<HTMLInputElement>('input[type=radio]')[2].click())
+    expect(onChange).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('Upload a new image')
+    expect(host.querySelectorAll<HTMLInputElement>('input[type=radio]')[2].checked).toBe(true)
+  })
+
   it('uploads a new image and chooses it', async () => {
     const send = vi.fn().mockResolvedValue('/api/uploads/33333333-3333-4333-8333-333333333333')
     const { host, onChange } = show({ value: { ...NO_PROPERTIES, mode: 'chosen', image: ONE }, upload: { send, maxBytes: 1000 } })

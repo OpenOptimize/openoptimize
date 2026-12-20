@@ -429,7 +429,7 @@ def test_a_viewer_reads_the_page_properties_and_the_refusal_names_each_field_it_
     message = refused.json()["detail"]
     for named in ("slug", "excerpt", "featured image", "featured image alt text"):
         assert named in message
-    assert "was not saved" in message
+    assert "were not saved" in message
     # A save of the text alone is refused as before, with nothing to name.
     plain = send(vic, "put", path, {"doc": seen["doc"], "revision": seen["revision"]})
     assert plain.status_code == 403 and "not saved" not in plain.json()["detail"]

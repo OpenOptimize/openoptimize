@@ -119,7 +119,8 @@ def naming_refusals(slug: str | None, properties: PropertiesIn | None) -> Iterat
         if error.status_code != 403 or not fields:
             raise
         listed = fields[0] if len(fields) == 1 else ", ".join(fields[:-1]) + " and " + fields[-1]
-        raise HttpError(403, f"{str(error).rstrip('.')}, so the {listed} was not saved") from error
+        verb = "was" if len(fields) == 1 else "were"
+        raise HttpError(403, f"{str(error).rstrip('.')}, so the {listed} {verb} not saved") from error
 
 
 def _text(value: str, what: str) -> str:

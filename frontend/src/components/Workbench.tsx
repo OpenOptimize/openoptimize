@@ -29,6 +29,7 @@ import { FindBar } from './FindBar'
 import { MetaFields, SEO_FIELDS_KEY } from './MetaFields'
 import { PropertiesPane } from './PropertiesPane'
 import { anySet, propertiesBody, propertiesOf, type Properties } from '@/lib/properties'
+import type { PropertiesBody } from '@/lib/types'
 import { useRememberedOpen } from '@/lib/remember'
 import { savedSlug, unusable } from '@/lib/slug'
 import { ImportPageDialog } from './ImportPageDialog'
@@ -36,6 +37,9 @@ import { ScoreChip } from './ScoreChip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 const SIDE_KEY = 'openoptimize.side-panel'
+
+/** What a save sent, as the screen holds it. */
+const restored = (sent: PropertiesBody): Properties => ({ excerpt: sent.excerpt, mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt })
 
 const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
 const trouble = (state: SaveState) => state === 'failed' || state === 'conflict'
@@ -183,7 +187,10 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const fields = document.querySelector<HTMLElement>('[data-seo-fields]')
       fields?.scrollIntoView({ block: 'start' })
-      fields?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true })
+      const input = fields?.querySelector<HTMLInputElement>('input:not(:disabled)')
+      // A reader's fields are read only: focus goes back to what opened the drawer, as closing it does.
+      if (input) input.focus({ preventScroll: true })
+      else opener.current?.focus()
     }))
   }
   const closeDrawer = () => {
@@ -388,6 +395,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     if (kept.draft && editor) {
       onMeta({ title: kept.draft.seo_title, description: kept.draft.description })
       if (kept.draft.slug !== undefined) onSlug(kept.draft.slug)
+      if (kept.draft.properties) onProps(restored(kept.draft.properties))
       editor.commands.setContent(kept.draft.doc)
     }
     if (kept.writer && writer) writer.commands.setContent(kept.writer)

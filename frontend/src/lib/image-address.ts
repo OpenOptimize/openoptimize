@@ -64,6 +64,8 @@ export type ImageAddresses = {
   outside: (src: string) => string
   /** Whether a copy of this image would load outside the app yet. Left out where every copy does. */
   knows?: (src: string) => boolean
+  /** Whether the upload is one of this brief's own, which is all the featured image can be. Left out where that isn't known. */
+  owns?: (id: string) => boolean
 }
 
 type Node = { type?: string; attrs?: Record<string, unknown>; content?: Node[] }
@@ -103,6 +105,7 @@ export function memberAddresses(origin: string, images: () => Record<string, str
       const id = uploadIdOf(src)
       return id ? trim(origin) + (images()[id] ?? `/api/uploads/${id}`) : src
     },
+    owns: (id) => id in images(),
   }
 }
 
@@ -126,6 +129,7 @@ export function linkAddresses(origin: string, token: string, images: () => Recor
       const id = uploadIdOf(src)
       return !id || id in images()
     },
+    owns: (id) => id in images(),
   }
 }
 

@@ -24,6 +24,10 @@ describe('page properties', () => {
     expect(propertiesBody({ excerpt: '', mode: 'chosen', image: ONE, alt: 'a' })).toEqual({ excerpt: '', featured: { mode: 'chosen', image: ONE, alt: 'a' } })
   })
 
+  it('are never sent as a choice with no image behind it, which the server would refuse', () => {
+    expect(propertiesBody({ excerpt: '', mode: 'chosen', image: null, alt: '' }).featured).toEqual({ mode: 'first', alt: '' })
+  })
+
   it('count as set for a reader only when something was decided', () => {
     expect(anySet(NO_PROPERTIES, '')).toBe(false)
     expect(anySet({ ...NO_PROPERTIES, excerpt: '  ' }, '')).toBe(false)
@@ -48,6 +52,8 @@ describe('the draft images', () => {
 
   it('offer the draft’s own uploads once each, and not another site’s images', () => {
     expect(choices(nested).map((i) => i.id)).toEqual([ONE, TWO])
+    // And only those of this brief, where that is known: another brief's upload is refused by the server.
+    expect(choices(nested, (id) => id === TWO).map((i) => i.id)).toEqual([TWO])
   })
 
   it('give the featured image as the page shows it, with the alt text from the draft until one is set', () => {
