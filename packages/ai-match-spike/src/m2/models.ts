@@ -1,7 +1,7 @@
 // Local models for spike 2 (#206), run with transformers.js in Node, full precision.
 // Scores are cached by model and pair hash under the git-ignored .cache/, so tuning a
 // rule never runs a model twice. Throwaway spike code.
-import { AutoModelForSequenceClassification, AutoTokenizer, env, pipeline } from '@huggingface/transformers'
+import { AutoModelForSequenceClassification, AutoTokenizer, env, pipeline, type FeatureExtractionPipeline, type PreTrainedModel, type PreTrainedTokenizer } from '@huggingface/transformers'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -37,13 +37,13 @@ function store(name: string) {
 
 export async function nliScorer(modelId: string, batchSize = Number(process.env.BATCH ?? 8)) {
   const s = store(`nli-${modelId}`)
-  let model: any = null
-  let tokenizer: any = null
-  let id2label: Record<string, string> = {}
+  let loaded: { model: PreTrainedModel; tokenizer: PreTrainedTokenizer; id2label: Record<string, string> } | null = null
   const load = async () => {
-    tokenizer = await AutoTokenizer.from_pretrained(modelId)
-    model = await AutoModelForSequenceClassification.from_pretrained(modelId, { dtype: 'fp32', device: 'cpu' })
-    id2label = model.config.id2label
+    const tokenizer = await AutoTokenizer.from_pretrained(modelId)
+    const model = await AutoModelForSequenceClassification.from_pretrained(modelId, { dtype: 'fp32', device: 'cpu' })
+    // Classification models carry their label names in the config; the type does not say so.
+    const id2label = (model.config as unknown as { id2label: Record<string, string> }).id2label
+    return { model, tokenizer, id2label }
   }
   let ms = 0
   let ran = 0
@@ -52,7 +52,8 @@ export async function nliScorer(modelId: string, batchSize = Number(process.env.
     const keys = pairs.map((p) => hash(`${p.premise}\u0000${p.hypothesis}`))
     const todo = [...new Set(keys.map((k, i) => (s.map[k] ? -1 : i)).filter((i) => i >= 0).map((i) => keys[i]))].map((k) => keys.indexOf(k))
     if (todo.length) {
-      if (!model) await load()
+      loaded ??= await load()
+      const { model, tokenizer, id2label } = loaded
       // Similar lengths together, so a batch pads to its longest pair and no further.
       todo.sort((a, b) => pairs[a].premise.length - pairs[b].premise.length)
       const t0 = performance.now()
@@ -82,7 +83,7 @@ export async function nliScorer(modelId: string, batchSize = Number(process.env.
 const BGE_QUERY = 'Represent this sentence for searching relevant passages: '
 
 export async function embedder(modelId = 'Xenova/bge-small-en-v1.5') {
-  let pipe: any = null
+  let pipe: FeatureExtractionPipeline | null = null
   async function embed(texts: string[], query = false): Promise<Float32Array[]> {
     pipe ??= await pipeline('feature-extraction', modelId, { dtype: 'fp32', device: 'cpu' })
     const out: Float32Array[] = []

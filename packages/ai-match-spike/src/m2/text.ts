@@ -155,7 +155,7 @@ const UNITS: [RegExp, Dim, number][] = [
   [/^(mm|millimet(er|re)s?)$/, 'length', 1],
   [/^(cm|centimet(er|re)s?)$/, 'length', 10],
   [/^(m|met(er|re)s?)$/, 'length', 1000],
-  [/^(inch|inches|in)$/, 'length', 25.4],
+  [/^(inch|inches)$/, 'length', 25.4],
   [/^(ml|millilit(er|re)s?)$/, 'volume', 1],
   [/^(l|lit(er|re)s?)$/, 'volume', 1000],
   [/^cups?$/, 'volume', 250],
@@ -164,7 +164,7 @@ const UNITS: [RegExp, Dim, number][] = [
   [/^(g|grams?)$/, 'mass', 1],
   [/^(kg|kilograms?|kilos?)$/, 'mass', 1000],
   [/^(lb|lbs|pounds?)$/, 'mass', 453.6],
-  [/^(%|percent|per)$/, 'percent', 1],
+  [/^(%|percent)$/, 'percent', 1],
   [/^times?$/, 'times', 1],
 ]
 
@@ -178,16 +178,22 @@ const toBase = (n: number, size: number, unitWord: string): number => (unitWord 
 
 /**
  * Every amount in a text, as a range in the base unit of its dimension. "1-2 hours",
- * "1 to 2 hours", "between 1 and 2 hours" and "30 minutes to 1 hour" are ranges; a
- * lone number is a range of one value. "2 or 3" is read as a range too: for coverage,
- * a draft that says 2 or 3 says something inside it.
+ * "1 - 2 hours", "1 to 2 hours", "between 1 and 2 hours" and "30 minutes to 1 hour" are
+ * ranges; "1 hour 20 minutes" and "1 hour and 30 minutes" are one amount; a lone number
+ * is a range of one value. "2 or 3" is read as a range too: for coverage, a draft that
+ * says 2 or 3 says something inside it.
  */
 export function quantities(text: string): Quantity[] {
-  const f = fold(text).replace(/(\d)%/g, '$1 %').replace(/\$\s*(\d)/g, '$ $1')
+  const f = fold(text)
+    .replace(/\bper cent\b/g, 'percent')
+    .replace(/(\d)\s*-\s*(?=\d)/g, '$1 to ')
+    .replace(/(\d)%/g, '$1 %')
+    .replace(/\$\s*(\d)/g, '$ $1')
   const toks = f.match(/°[cf]|\$|%|\d+(?:\.\d+)?|[a-z]+/g) ?? []
+  const num = (k: number) => /^\d/.test(toks[k] ?? '')
   const out: Quantity[] = []
   for (let i = 0; i < toks.length; i++) {
-    if (!/^\d/.test(toks[i])) continue
+    if (!num(i)) continue
     const money = toks[i - 1] === '$'
     const a = Number(toks[i])
     let b = a
@@ -195,28 +201,34 @@ export function quantities(text: string): Quantity[] {
     let unitA: string | undefined
     // "30 minutes to 1 hour": a unit on each end.
     if (unitOf(toks[j])) unitA = toks[j++]
-    if (['to', 'and', 'or'].includes(toks[j]) && /^\d/.test(toks[j + 1] ?? '')) {
+    const joins = toks[j] === 'to' || toks[j] === 'or' || (toks[j] === 'and' && toks[i - 1] === 'between')
+    if (joins && num(j + 1)) {
       b = Number(toks[j + 1])
       j += 2
-    } else if (/^\d/.test(toks[j] ?? '') && toks[i + 1] === undefined) {
-      // nothing
     }
-    // "1-2 hours" arrives as "1", "2" once the dash is gone from the token list.
-    if (b === a && !unitA && /^\d/.test(toks[j] ?? '') && f.includes(`${toks[i]}-${toks[j]}`)) {
-      b = Number(toks[j])
-      j += 1
-    }
-    const unitB = toks[j]
+    const unitB = b !== a || !unitA ? toks[j] : undefined
     const ub = unitOf(unitB)
     const ua = unitA ? unitOf(unitA) : null
     let q: Quantity
     if (money) q = { lo: a, hi: b, dim: 'money' }
     else if (ub && (!ua || ua[0] === ub[0])) {
       const sa = ua ?? ub
-      q = { lo: toBase(a, sa[1], unitA ?? unitB), hi: toBase(b, ub[1], unitB), dim: ub[0] }
-    } else if (ua) q = { lo: toBase(a, ua[1], unitA!), hi: toBase(a, ua[1], unitA!), dim: ua[0] }
+      q = { lo: toBase(a, sa[1], unitA ?? unitB!), hi: toBase(b, ub[1], unitB!), dim: ub[0] }
+      j += 1
+    } else if (ua) q = { lo: toBase(a, ua[1], unitA!), hi: toBase(b, ua[1], unitA!), dim: ua[0] }
     else q = { lo: a, hi: b, dim: 'count' }
     if (q.lo > q.hi) [q.lo, q.hi] = [q.hi, q.lo]
+    // "1 hour 20 minutes", "1 hour and 30 minutes": a smaller unit of the same kind adds on.
+    if (q.lo === q.hi && q.dim === 'time') {
+      const k = toks[j] === 'and' ? j + 1 : j
+      const next = num(k) ? unitOf(toks[k + 1]) : null
+      const size = unitOf(unitA ?? unitB)?.[1] ?? 0
+      if (next && next[0] === 'time' && next[1] < size) {
+        const add = Number(toks[k]) * next[1]
+        q = { lo: q.lo + add, hi: q.hi + add, dim: 'time' }
+        j = k + 2
+      }
+    }
     out.push(q)
     i = j - 1
   }
@@ -230,11 +242,11 @@ export function quantities(text: string): Quantity[] {
  */
 export function agrees(fact: Quantity, draft: Quantity): boolean {
   if (fact.dim !== draft.dim) return false
-  const eps = 1e-9 + 0.01 * Math.max(Math.abs(fact.hi), Math.abs(draft.hi))
   const lo = Math.max(fact.lo, draft.lo)
   const hi = Math.min(fact.hi, draft.hi)
   const point = fact.lo === fact.hi || draft.lo === draft.hi
-  return point ? lo <= hi + eps : hi - lo > eps
+  // A little slack for a single value only: a converted °F lands within half a degree.
+  return point ? lo <= hi + 1e-9 + 0.005 * Math.max(Math.abs(fact.hi), Math.abs(draft.hi)) : hi - lo > 1e-9
 }
 
 // --- Opposites -------------------------------------------------------------

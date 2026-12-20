@@ -1,23 +1,45 @@
-import fs from 'node:fs'
-import { loadDrafts } from './cases.ts'
-import { splitSentences } from './text.ts'
 // Writes one input file per real draft (numbered sentences and the facts) for the
 // advice-only LLM judge, to a folder outside the repository: page text must not be
-// committed. Only index.json is copied into m2-judge/. Throwaway spike code (#206).
-const dir = process.argv[2]
-if (!dir) throw new Error('usage: judge-prep.ts <folder outside the repository>')
-fs.mkdirSync(dir, { recursive: true })
-const { drafts } = loadDrafts()
-let i = 0
-const index: any[] = []
-let chars = 0
-for (const d of drafts.filter((d) => d.set === 'real')) {
-  const id = `d${String(i++).padStart(2, '0')}`
-  const s = splitSentences(d.text)
-  const body = `DRAFT\n${s.map((x, j) => `[${j}] ${x}`).join('\n')}\n\nFACTS\n${d.facts.map((f) => `${f.id}: ${f.text}`).join('\n')}\n`
-  chars += body.length
-  fs.writeFileSync(`${dir}/${id}.txt`, body)
-  index.push({ id, keyword: d.keyword, kind: d.kind, n: s.length })
+// committed. Only index.json, which binds each output to its draft by id, sentence
+// count and input hash, is copied into m2-judge/. Throwaway spike code (#206).
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { checkOutputPath, loadDrafts } from './cases.ts'
+import { splitSentences } from './text.ts'
+
+export interface JudgeEntry {
+  id: string
+  draft: string
+  keyword: string
+  kind: string
+  /** Sentences in the draft: every cited sentence number is below this. */
+  n: number
+  facts: string[]
+  /** SHA-256 of the input file the judge read. */
+  sha256: string
 }
-fs.writeFileSync(`${dir}/index.json`, JSON.stringify(index, null, 1))
-console.log(index.length, 'drafts', chars, 'chars')
+
+export function judgeInput(sentences: string[], facts: { id: string; text: string }[]): string {
+  return `DRAFT\n${sentences.map((x, j) => `[${j}] ${x}`).join('\n')}\n\nFACTS\n${facts.map((f) => `${f.id}: ${f.text}`).join('\n')}\n`
+}
+
+export const sha = (text: string) => crypto.createHash('sha256').update(text, 'utf8').digest('hex')
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  if (!process.argv[2]) throw new Error('usage: judge-prep.ts <folder outside the repository>')
+  const dir = checkOutputPath(process.argv[2])
+  fs.mkdirSync(dir, { recursive: true })
+  const { drafts } = loadDrafts()
+  const index: JudgeEntry[] = drafts
+    .filter((d) => d.set === 'real')
+    .map((d, i) => {
+      const id = `d${String(i).padStart(2, '0')}`
+      const s = splitSentences(d.text)
+      const body = judgeInput(s, d.facts)
+      fs.writeFileSync(path.join(dir, `${id}.txt`), body)
+      return { id, draft: d.id, keyword: d.keyword, kind: d.kind, n: s.length, facts: d.facts.map((f) => f.id), sha256: sha(body) }
+    })
+  fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index, null, 1))
+  console.log(`${index.length} drafts written to ${dir}`)
+}

@@ -1,182 +1,656 @@
 [
  {
   "id": "d00",
+  "draft": "how long does paint take to dry: page 1",
   "keyword": "how long does paint take to dry",
   "kind": "page",
-  "n": 135
+  "n": 135,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "276d9848f135c15c195e368598d20498638bba13283e7bb8a7e8f2de7a98db91"
  },
  {
   "id": "d01",
+  "draft": "how long does paint take to dry: page 2",
   "keyword": "how long does paint take to dry",
   "kind": "page",
-  "n": 31
+  "n": 31,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "003936833f6ad98beb4f9f33feb4bb9f5f2feaa4f05d7bf69001767c2a7010b6"
  },
  {
   "id": "d02",
+  "draft": "how long does paint take to dry: planted",
   "keyword": "how long does paint take to dry",
   "kind": "planted",
-  "n": 7
+  "n": 7,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "645a27982980e766a3b94b6907a2c03eaf02456c31ae324290aec2768dd04ffa"
  },
  {
   "id": "d03",
+  "draft": "how long to cook a whole chicken: page 1",
   "keyword": "how long to cook a whole chicken",
   "kind": "page",
-  "n": 94
+  "n": 94,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "164ee0e3bbff14ba35554b87341a00ef6d879714218bc270ae0a8d255c9e991d"
  },
  {
   "id": "d04",
+  "draft": "how long to cook a whole chicken: page 2",
   "keyword": "how long to cook a whole chicken",
   "kind": "page",
-  "n": 36
+  "n": 36,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "7425d11d1d82762c37b160ac664b857992c67fa073e2bc173db1a0bc1252e01b"
  },
  {
   "id": "d05",
+  "draft": "how long to cook a whole chicken: planted",
   "keyword": "how long to cook a whole chicken",
   "kind": "planted",
-  "n": 9
+  "n": 9,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "3c76a7a592693a646c189d76d78f494f415bb3c1dfc58a131640db69740dcfa5"
  },
  {
   "id": "d06",
+  "draft": "how much sleep do adults need: page 1",
   "keyword": "how much sleep do adults need",
   "kind": "page",
-  "n": 28
+  "n": 28,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10"
+  ],
+  "sha256": "6e48b6b2cb777bc3d06a46cf763e7c5787068960b7581eb1570afad34e196c56"
  },
  {
   "id": "d07",
+  "draft": "how much sleep do adults need: page 2",
   "keyword": "how much sleep do adults need",
   "kind": "page",
-  "n": 55
+  "n": 55,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10"
+  ],
+  "sha256": "49409edcf49f3480b2437fc28fdd612211fb3ef835a09b6d5739d59862f40ad3"
  },
  {
   "id": "d08",
+  "draft": "how much sleep do adults need: planted",
   "keyword": "how much sleep do adults need",
   "kind": "planted",
-  "n": 5
+  "n": 5,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10"
+  ],
+  "sha256": "e3717381eba5d8af3a0c217d6bc6433026f9ec40d73be36a57be4ed0cac3ce1a"
  },
  {
   "id": "d09",
+  "draft": "how often to water indoor plants: page 1",
   "keyword": "how often to water indoor plants",
   "kind": "page",
-  "n": 52
+  "n": 52,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "d2fece987b20d0467cdd7e37d3e75dd756de97d45d4b942db83b5e1f9650bbd8"
  },
  {
   "id": "d10",
+  "draft": "how often to water indoor plants: page 2",
   "keyword": "how often to water indoor plants",
   "kind": "page",
-  "n": 87
+  "n": 87,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "58c8358e9f1a4298aae08386a8da3f5e024053883e18dda22ba3bb6c21d5fe99"
  },
  {
   "id": "d11",
+  "draft": "how often to water indoor plants: planted",
   "keyword": "how often to water indoor plants",
   "kind": "planted",
-  "n": 7
+  "n": 7,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "e61a1ec550820c8a252ee268874a61f94b2deb18fb5a9ea3939ce623c1f6c0cb"
  },
  {
   "id": "d12",
+  "draft": "how to change a flat tyre: page 1",
   "keyword": "how to change a flat tyre",
   "kind": "page",
-  "n": 46
+  "n": 46,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "fe05dc8ad78805faa2d86af3f613b0eb2cb1b4aeede3960718618622be73b6af"
  },
  {
   "id": "d13",
+  "draft": "how to change a flat tyre: page 2",
   "keyword": "how to change a flat tyre",
   "kind": "page",
-  "n": 103
+  "n": 103,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "e5104b996126a3a3f75b93dc1e8bc8934cef77d1a3b78f5f8824ff98f28db327"
  },
  {
   "id": "d14",
+  "draft": "how to change a flat tyre: planted",
   "keyword": "how to change a flat tyre",
   "kind": "planted",
-  "n": 8
+  "n": 8,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "ae0fe79c173950ceab117000d847cc6205c84f1713bf4b39c8ed32c4cb95bd82"
  },
  {
   "id": "d15",
+  "draft": "how to clean a cast iron pan: page 1",
   "keyword": "how to clean a cast iron pan",
   "kind": "page",
-  "n": 66
+  "n": 66,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "68100ff19f684acfbda86d427a04810f04fd39560ccdc577abad557b91068046"
  },
  {
   "id": "d16",
+  "draft": "how to clean a cast iron pan: page 2",
   "keyword": "how to clean a cast iron pan",
   "kind": "page",
-  "n": 70
+  "n": 70,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "bda6e608a0caa64e059dcf75bbd9c4c8d40347966ea4cd9e78a95d43b30c40f1"
  },
  {
   "id": "d17",
+  "draft": "how to clean a cast iron pan: planted",
   "keyword": "how to clean a cast iron pan",
   "kind": "planted",
-  "n": 8
+  "n": 8,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "d31bd12ffeea7f007e4ee1bbd52af0903b8661e28e4b729efc6b06a59a34f618"
  },
  {
   "id": "d18",
+  "draft": "how to descale a kettle: page 1",
   "keyword": "how to descale a kettle",
   "kind": "page",
-  "n": 29
+  "n": 29,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "91d935a26e894a00651658e715209e17b57a033a68f4030b2e8e7c011b44bba9"
  },
  {
   "id": "d19",
+  "draft": "how to descale a kettle: page 2",
   "keyword": "how to descale a kettle",
   "kind": "page",
-  "n": 78
+  "n": 78,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "9579518dedfa8de06a1a30e1b6323424a43d388d6f9921f4f84c74ca856ea062"
  },
  {
   "id": "d20",
+  "draft": "how to descale a kettle: planted",
   "keyword": "how to descale a kettle",
   "kind": "planted",
-  "n": 6
+  "n": 6,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "054b18676bfddb2d20c98f309c5e0515f3491c2e7aa393682a086d3fbeda4afd"
  },
  {
   "id": "d21",
+  "draft": "how to get rid of mould in the bathroom: page 1",
   "keyword": "how to get rid of mould in the bathroom",
   "kind": "page",
-  "n": 166
+  "n": 166,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "e810d6cef1cd47f14daa376f6723964801af0130dfaf9d727c803b15f1718d52"
  },
  {
   "id": "d22",
+  "draft": "how to get rid of mould in the bathroom: page 2",
   "keyword": "how to get rid of mould in the bathroom",
   "kind": "page",
-  "n": 22
+  "n": 22,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "67ccd76fe48d13fcb1cd6c126f71a390d9e0fd1e7a9958756067a072a7ecabea"
  },
  {
   "id": "d23",
+  "draft": "how to get rid of mould in the bathroom: planted",
   "keyword": "how to get rid of mould in the bathroom",
   "kind": "planted",
-  "n": 9
+  "n": 9,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "707ce908566d603f3af4c775f1e0a3b836479bef0cb9d4c5c61dc3a4cb7b0986"
  },
  {
   "id": "d24",
+  "draft": "how to unblock a drain: page 1",
   "keyword": "how to unblock a drain",
   "kind": "page",
-  "n": 77
+  "n": 77,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "620ba7a11f1a247f5ef7ad6853c68a3be87b7fd9ed65ef166a29281eea3b2b3a"
  },
  {
   "id": "d25",
+  "draft": "how to unblock a drain: page 2",
   "keyword": "how to unblock a drain",
   "kind": "page",
-  "n": 142
+  "n": 142,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "08cdf3d710a47330b5f9799c2118819d3643e1abb614ef987ea45045d5535b51"
  },
  {
   "id": "d26",
+  "draft": "how to unblock a drain: planted",
   "keyword": "how to unblock a drain",
   "kind": "planted",
-  "n": 8
+  "n": 8,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "28e19df0b2ca24e6c7c38d48c5f153c65cc793235724c322381f847f0796451c"
  },
  {
   "id": "d27",
+  "draft": "what is a good credit score in australia: page 1",
   "keyword": "what is a good credit score in australia",
   "kind": "page",
-  "n": 60
+  "n": 60,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "6a355a26218ee5d2b4f730dbef5ab72449a1425c2e3aa0ce2746a41bf6ed2b08"
  },
  {
   "id": "d28",
+  "draft": "what is a good credit score in australia: page 2",
   "keyword": "what is a good credit score in australia",
   "kind": "page",
-  "n": 93
+  "n": 93,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "2c0a5da522ab23d4a951fe617b617bc26c8e5e050ec111e46cc997eb6f5f43db"
  },
  {
   "id": "d29",
+  "draft": "what is a good credit score in australia: planted",
   "keyword": "what is a good credit score in australia",
   "kind": "planted",
-  "n": 7
+  "n": 7,
+  "facts": [
+   "fact-1",
+   "fact-2",
+   "fact-3",
+   "fact-4",
+   "fact-5",
+   "fact-6",
+   "fact-7",
+   "fact-8",
+   "fact-9",
+   "fact-10",
+   "fact-11",
+   "fact-12"
+  ],
+  "sha256": "1761cc98171070709939f316ae2ad289c384c37b09ccb8ee5da37a48c917886a"
  }
 ]

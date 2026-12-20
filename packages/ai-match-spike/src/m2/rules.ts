@@ -30,7 +30,8 @@ export function decide(c: Candidate[], o: RuleOptions, hasUnits: boolean): { lab
   const ok = (x: Candidate) => !o.numbers || x.numbersOk
   const byEntail = c.filter((x) => ok(x) && x.entailment >= o.entail).sort((a, b) => b.entailment - a.entailment)[0]
   if (byEntail) return { label: 'covered', where: byEntail.at }
-  const need = hasUnits && o.numbers ? Math.min(o.cover, o.coverWithNumbers) : o.cover
+  // Infinity turns the word branch off, amounts or not.
+  const need = o.cover === Infinity ? Infinity : hasUnits && o.numbers ? Math.min(o.cover, o.coverWithNumbers) : o.cover
   const byWords = c
     .filter((x) => ok(x) && x.share >= need && x.contradiction < o.veto && !(o.opposites && x.opposite))
     .sort((a, b) => b.share - a.share)[0]

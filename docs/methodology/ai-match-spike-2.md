@@ -54,7 +54,9 @@ What the bar does not cover:
 
 **No-go for now.** No method passed the bar, including an LLM judge. Every
 method that looked good on the five keywords it was tuned on fell apart on the
-other five. The next blocker is the test set itself, not only the matcher: its
+other five. The LLM judge comes closest: it finds 95% of covered facts on the
+other five, but is right only 69% of the time it says "covered" on their
+published pages. The next blocker is the test set itself, not only the matcher: its
 facts include page titles and fragments, and its labels treat partial matches
 differently from keyword to keyword. Fix those first, then re-run this harness
 (one command).
@@ -63,27 +65,29 @@ If you want something before then, the best deterministic method (words,
 amounts and opposites, method 3 below) could **suggest** ticks in the
 checklist for the writer to confirm, without feeding any number. It is fast
 (36 ms for a 2,000-word page against 30 facts), has no model, and can say
-exactly which words and amounts matched. It is wrong about a quarter of the
-time it says "covered" on published pages, so it must not tick anything on its
-own. That is a product decision, and outside this spike.
+exactly which words and amounts matched. On the keywords it was not tuned on,
+it is wrong about 4 times in 10 when it says "covered" on published pages, so
+it must not tick anything on its own. That is a product decision, and outside this spike.
 
 ## Results
 
 Each cell is **precision / recall** for "covered". Precision: of the facts it
 called covered, how many a person had marked covered. Recall: of the facts a
 person marked covered, how many it found. The bar is 90% / 80% in every column
-from "real, all" to "check half, pages".
+that the bar names: real all and pages, and each half, all and pages. The
+"tune half, all" column is left out of this table for width; it is in
+`npm run m2`'s output. "Real, planted" is shown but not judged on its own.
 
 | method | kind | real, all | real, pages | real, planted | tune half, pages | check half, all | check half, pages | hand-written | passes |
 |---|---|---|---|---|---|---|---|---|---|
 | 0. Spike 1 as run in #230 | local models | 85% / 54% | 82% / 44% | 90% / 76% | 95% / 47% | 70% / 49% | 61% / 38% | – | no |
 | 1. Spike 1 models, wider search for passages | local models | 79% / 59% | 78% / 50% | 81% / 80% | 91% / 53% | 63% / 54% | 59% / 46% | 98% / 92% | no |
-| 2. Words, normalised | deterministic | 61% / 71% | 66% / 79% | 49% / 53% | 80% / 86% | 47% / 64% | 44% / 65% | 79% / 87% | no |
-| 3. Words + amounts + opposites | deterministic | 69% / 72% | 75% / 81% | 56% / 51% | 91% / 89% | 51% / 59% | 49% / 62% | 86% / 82% | no |
-| 4. Embedding similarity only | local model | 77% / 41% | 85% / 50% | 50% / 20% | 86% / 58% | 79% / 31% | 81% / 35% | 90% / 74% | no |
-| 5. Words or base entailment model | local models | 72% / 82% | 71% / 80% | 73% / 88% | 88% / 84% | 56% / 75% | 49% / 70% | 94% / 95% | no |
-| 6. Words or large entailment model | local models | 75% / 71% | 72% / 68% | 81% / 78% | 89% / 71% | 59% / 67% | 50% / 62% | 97% / 98% | no |
-| 7. LLM judge | advice only | 82% / 91% | 81% / 90% | 85% / 94% | 94% / 99% | 64% / 80% | 59% / 73% | – | no |
+| 2. Words, normalised | deterministic | 64% / 65% | 68% / 73% | 53% / 49% | 81% / 79% | 50% / 59% | 47% / 59% | 83% / 86% | no |
+| 3. Words + amounts + opposites | deterministic | 73% / 69% | 81% / 78% | 55% / 49% | 93% / 86% | 56% / 57% | 59% / 62% | 88% / 81% | no |
+| 4. Embedding similarity only | local model | 68% / 70% | 73% / 79% | 56% / 51% | 81% / 83% | 58% / 66% | 59% / 70% | 80% / 93% | no |
+| 5. Words or base entailment model | local models | 78% / 65% | 75% / 61% | 84% / 76% | 93% / 66% | 58% / 56% | 50% / 51% | 96% / 92% | no |
+| 6. Words or large entailment model | local models | 79% / 69% | 76% / 67% | 88% / 73% | 91% / 70% | 63% / 64% | 55% / 62% | 98% / 98% | no |
+| 7. LLM judge | advice only | 87% / 97% | 84% / 97% | 94% / 96% | 94% / 99% | 75% / 95% | 69% / 95% | – | no |
 
 "Real" is the #230 set: 10 keywords, 236 cases on 20 published pages and 118
 on 10 planted drafts. "Hand-written" is the original #209 set, which is easy
@@ -96,52 +100,71 @@ Contradiction flags (right / raised) on the real set:
 | 0. Spike 1 as run in #230 | 38 / 96 | 0 / 53 |
 | 1. Spike 1 models, wider search | 39 / 123 | 2 / 79 |
 | 2 to 6 | none raised | none raised |
-| 7. LLM judge | 49 / 67 (73%) | 5 / 20 |
+| 7. LLM judge | 54 / 68 (79%) | 5 / 16 |
 
 Methods 2 to 6 were set never to flag a contradiction, which meets the bar's
-second part. No method that did flag reached 80%.
+second part. No method that did flag reached 80%; the LLM judge comes closest
+overall, but is right on only 5 of the 16 it raises on published pages.
 
-**Even with unfair tuning, no local method gets there.** Tuned on all ten
-keywords at once (so it has seen every answer), the best any setting of method
-3 reaches is 77% precision. Method 5 reaches 86%. Method 6 reaches 90% only by
-finding 40% of the covered facts on pages. That is `src/m2/ceiling.ts`.
+**Even with unfair tuning, no local method gets there.** Scored on all ten
+keywords at once (so the settings have seen every answer), no setting searched
+reaches 90% precision and 80% recall together. Within the settings searched,
+method 3's highest precision is 83% on all drafts, and then it finds 27% of
+covered facts. Method 5 reaches 91% on all drafts but 87% on pages. Method 6
+reaches 90% on pages only by finding 40% of covered facts there; method 4
+reaches it only at 3%. That is `src/m2/ceiling.ts`.
 
 ## The methods
 
 All run on the same cases with the same harness. Settings were chosen on the
-tuning half only, then frozen and run once on the check half.
+tuning half only: every setting in `src/m2/grid.ts`, ranked by F0.5 for
+"covered" on the tuning half's drafts (precision counts twice as much as
+recall), top one per method frozen. `m2-tune.txt` is the saved run. After the
+first review, fixes to the amount reader (spaced dashes, "1 hour and 30
+minutes", "in" no longer read as inches) meant re-tuning on the tuning half
+and running the check half a second time. The check half has therefore been
+looked at twice, not once.
 
 1. **Spike 1's models with a wider search** (`bge-small-en-v1.5` and
    `nli-deberta-v3-base`): the five closest passages by words plus the five
    closest by meaning, passages of one or two sentences, instead of three
-   passages. Finds more, but makes more wrong calls.
+   passages. Finds more, but makes more wrong calls. Methods 1, 4, 5 and 6 all
+   use this shortlist of passages.
 2. **Words, normalised.** Numbers in words become digits ("seven to nine
    hours" is 420–540 minutes), units are converted, Australian and US spellings
    are folded ("mould" and "mold", "tyre" and "tire", "-ise" and "-ize"), and
    words are stemmed. A fact is covered when one to three adjacent sentences
    hold at least 35% of its words, each word weighted by how rare it is in the
-   draft. No model. Pure TypeScript.
-3. **Words + amounts + opposites.** Method 2, plus: every amount with a unit
-   in the fact must agree with one in the passage ("4 to 6 hours" does not
-   cover "6 to 8 hours"); a passage that has the opposite of a fact word and not
+   draft (40% in the frozen setting). No model. Pure TypeScript.
+3. **Words + amounts + opposites.** Method 2 at 35%, or 20% when the fact has
+   an amount, plus: every amount in the fact, with or without a unit, must
+   agree with one in the passage ("4 to 6 hours" does not cover "6 to 8
+   hours"); a passage that has the opposite of a fact word and not
    the word ("faster" for "more slowly") cannot cover it; a fact that says
    "not" needs a "not" in the passage. The opposites are a general list, not
    chosen for any keyword.
 4. **Embedding similarity only.** The fact is covered when a passage's
-   `bge-small` similarity is 0.8 or more and amounts agree. Tests the "small
+   `bge-small` similarity is 0.75 or more and amounts agree. Tests the "small
    local embedding model" idea on its own.
 5. **Words or base entailment.** Covered when the entailment model is at least
-   0.9 sure, or method 3 says covered and the entailment model does not call
-   that passage a contradiction.
+   0.9 sure about a shortlisted passage, or a shortlisted passage holds 60% of
+   the fact's words (25% with an amount), its amounts agree, it has no opposite,
+   and the entailment model gives it under 0.1 for contradiction. The word check here runs on the shortlist (one or two
+   sentences), not on every window of up to three, and has no "not" check:
+   the contradiction veto stands in for it.
 6. **Words or large entailment.** Method 5 with a larger and more robust
    entailment model (`MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli`,
-   MIT), with its own settings from the tuning half.
+   MIT), with its own settings from the tuning half: entailment at 0.5, the
+   same word rule.
 7. **LLM judge (advice only, can't feed the score).** Claude Haiku (the small
    model this session offers) given the
    numbered sentences of each draft and the facts, with a fixed prompt
    (`packages/ai-match-spike/m2-judge/PROMPT.md`), asked for a label and
-   sentence numbers per fact. It ran as five agents in this session, not as
-   plain API calls, so treat it as an estimate of what a small model does.
+   sentence numbers per fact. It ran as agents in this session, not as plain
+   API calls, so treat it as an estimate of what a small model does. The first
+   run's answers for four drafts were misfiled (one agent mixed up two drafts);
+   review caught it, those four were run again, and the harness now refuses an
+   answer that does not fit its draft.
 
 The brief's own term families (#206's suggestion) were not used: the test set
 has no briefs, and a brief's term variants are mostly word endings, which the
@@ -162,13 +185,15 @@ Error types for method 3, with short examples:
 - **Shared topic words, different claim.** "Store it in a dry place" is
   matched by a sentence about drying the pan. Short facts have few words, so a
   few topic words reach the 35%.
-- **Plain numbers not required.** Credit score facts ("Equifax: 661–734 is
-  good") have numbers without units, which method 3 does not require, so a page
-  that names Equifax "covers" every band: 11 wrong calls across its two pages.
-  Requiring every number helps there and hurts elsewhere (ages in "adults aged
-  18 to 64"); the best setting with it is still 77% precision.
-- **Paraphrase.** "Emulsion paints dry quickly" against "latex paint dries
-  faster", or "recoat" against "second coat": no shared words, so missed.
+- **Numbers the reader gets wrong.** Method 3 now requires every number in a
+  fact to agree, which stops a page that names Equifax "covering" every
+  Equifax score band. But fractions ("1 1/4 hours") and a range written as two
+  compound times ("1 hour and 15 minutes to 1 hour and 30 minutes") are not
+  read as one range, so true matches are missed and a few wrong ones agree by
+  chance.
+- **Paraphrase.** A fact about emulsion paint against a page that says latex,
+  or "recoat" against a page that says second coat: no shared words, so
+  missed.
 - **Same words, opposite claim.** Planted drafts say "humidity has little
   effect" against "high humidity can slow drying". Opposites catch "faster"
   and "slower", not "little effect".
@@ -179,10 +204,11 @@ The entailment models add the opposite failure: they miss plain restatements
 with a different frame (#230 found the same), and the large model is more
 careful but finds less.
 
-The LLM judge makes fewer of these mistakes, but not few enough. Of its 19
-wrong "covered" calls on check-half pages, on my reading about 3 are right and
-the label is too strict, 3 are page-title facts, 4 are partial matches and 9
-are plainly wrong, some citing unrelated sentences.
+The LLM judge makes fewer of these mistakes, but not few enough. Of its 16
+wrong "covered" calls on check-half pages, on my reading 2 are right and the
+label is too strict, 2 are page-title facts, 6 are partial matches (the page
+states part of the fact) and 6 are plainly wrong, some citing unrelated
+sentences.
 
 ## What the test set needs
 
@@ -195,8 +221,8 @@ These are the blockers before any method can be judged against a 90% bar:
    the brief builder (decision 0043), and it helps writers whatever the matcher.
 2. **One rule for partial matches.** The labels call a fact with several parts
    "covered" when the page states most of it on some keywords, and "missing"
-   on others ("wear rubber gloves, eye protection and a P2 mask" against "wear
-   a face mask and gloves"). Write the rule down, and have a person label at
+   on others (a fact listing gloves, eye protection and a P2 mask, against a
+   page that names only a mask and gloves). Write the rule down, and have a person label at
    least 100 cases with it, or two labellers with their agreement measured.
    The current labels are from model agents with one person's review (#230).
 3. **More keywords where pages cover few facts.** That is where every method
@@ -249,6 +275,13 @@ To add the model rows, run spike 1 with
 `npm run m2:pairs -- MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli`
 (downloads 2.4 GB of models into `.cache/models/` the first time; no search or
 AI service is called). Scores are cached by hash, so a second run takes
-seconds. `src/m2/explore.ts` and `src/m2/tune.ts` are the tuning grids,
+seconds. `src/m2/tune.ts` is the tuning run,
 `src/m2/ceiling.ts` the unfair best case, and `src/m2/errors.ts` lists one
-method's mistakes on one half.
+method's mistakes on one half. The tests use `node:test`, as spike 1's do.
+
+The LLM judge's inputs (numbered page sentences) hold page text, so they are
+never committed: `src/m2/judge-prep.ts <folder outside the repo>` writes them,
+and refuses a folder inside the repository unless it is under `.cache/`.
+`m2-judge/index.json` ties each saved answer to its draft by id, sentence count
+and the hash of its input, and `npm run m2` refuses an answer that leaves out a
+fact or cites a sentence the draft does not have.

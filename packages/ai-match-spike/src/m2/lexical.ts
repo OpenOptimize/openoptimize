@@ -80,7 +80,7 @@ export function judge(p: Prepared, fact: Fact, o: LexicalOptions): Verdict {
     if (!keys.every((k) => w.stems.has(k))) continue
     if (!best || score > best.score) best = { score, w }
   }
-  const need = unitAmounts && o.numbers !== 'none' ? Math.min(o.cover, o.coverWithNumbers) : o.cover
+  const need = o.cover === Infinity ? Infinity : unitAmounts && o.numbers !== 'none' ? Math.min(o.cover, o.coverWithNumbers) : o.cover
   if (best && best.score >= need) return { label: 'covered', where: best.w.at, score: best.score, why: `share ${best.score.toFixed(2)}` }
   if (clash) return { label: 'contradicted', where: clash.w.at, score: clash.score, why: `amount differs at share ${clash.score.toFixed(2)}` }
   return { label: 'missing', where: best?.w.at, score: best?.score ?? 0, why: `best share ${(best?.score ?? 0).toFixed(2)}` }

@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { pageProblem, pageTexts } from '../pages.mjs'
+import { pageProblem, pageTexts, safeCacheDir } from '../pages.mjs'
 import { splitSentences } from './text.ts'
 
 export type Label = 'covered' | 'contradicted' | 'missing'
@@ -26,7 +26,19 @@ export interface Draft {
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
-function readDir(dir: string): any[] {
+interface HandFixture {
+  keyword: string
+  facts: { id: string; text: string }[]
+  drafts: Record<string, { text: string; labels: Record<string, Label> }>
+}
+interface RealFixture {
+  keyword: string
+  facts: { id: string; text: string }[]
+  pages: { url: string; sha256: string; fetched: string; sentences: number; labels: Draft['labels'] }[]
+  planted: { text: string; labels: Draft['labels'] }
+}
+
+function readDir<T>(dir: string): T[] {
   return fs
     .readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
@@ -44,17 +56,17 @@ export function halfOf(index: number): 'tune' | 'check' {
 
 export function loadDrafts(): { drafts: Draft[]; changed: string[] } {
   const drafts: Draft[] = []
-  const hand = readDir(path.join(here, '..', '..', 'fixtures'))
+  const hand = readDir<HandFixture>(path.join(here, '..', '..', 'fixtures'))
   hand.forEach((fx, i) => {
-    for (const [kind, d] of Object.entries<any>(fx.drafts))
+    for (const [kind, d] of Object.entries(fx.drafts))
       drafts.push({
         id: `hand-written: ${fx.keyword}: ${kind}`,
         set: 'hand-written', keyword: fx.keyword, kind: kind as Draft['kind'], half: halfOf(i), text: d.text, facts: fx.facts,
-        labels: Object.fromEntries(Object.entries<Label>(d.labels).map(([id, label]) => [id, { label, at: [] }])),
+        labels: Object.fromEntries(Object.entries(d.labels).map(([id, label]) => [id, { label, at: [] }])),
       })
   })
-  const real = readDir(path.join(here, '..', '..', 'real'))
-  const pins = pageTexts(real.flatMap((fx) => fx.pages.map((p: any) => p.url)))
+  const real = readDir<RealFixture>(path.join(here, '..', '..', 'real'))
+  const pins = pageTexts(real.flatMap((fx) => fx.pages.map((p) => p.url)))
   const changed: string[] = []
   real.forEach((fx, i) => {
     for (const [r, page] of fx.pages.entries()) {
@@ -125,4 +137,11 @@ export function metrics(cases: Case[]): Metrics {
 export function passes(m: Metrics): boolean {
   const flagsOk = m.flags === 0 || m.flagsRight / m.flags >= 0.8
   return m.precision >= 0.9 && m.recall >= 0.8 && flagsOk
+}
+
+/** Output that may hold page text or fact text goes outside the repository, or under its .cache/. */
+export function checkOutputPath(file: string): string {
+  const abs = path.resolve(file)
+  if (!safeCacheDir(abs)) throw new Error(`${abs} is inside the repository but not under .cache/: page text must not be committed`)
+  return abs
 }

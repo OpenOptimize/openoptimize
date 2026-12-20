@@ -13,6 +13,16 @@ test('amounts: words, ranges and units become one range in a base unit', () => {
   assert.deepEqual(quantities('A score of 661-734'), [{ lo: 661, hi: 734, dim: 'count' }])
 })
 
+test('amounts: spaced dashes, compound durations and words that are not units', () => {
+  assert.deepEqual(quantities('2 - 4 hours'), [{ lo: 120, hi: 240, dim: 'time' }])
+  assert.deepEqual(quantities('1 hour and 30 minutes'), [{ lo: 90, hi: 90, dim: 'time' }])
+  assert.deepEqual(quantities('1 hour 20 minutes at 180°C'), [{ lo: 80, hi: 80, dim: 'time' }, { lo: 180, hi: 180, dim: 'temp' }])
+  assert.deepEqual(quantities('3 to 4 in a row'), [{ lo: 3, hi: 4, dim: 'count' }])
+  assert.deepEqual(quantities('2 per day and 5 per cent'), [{ lo: 2, hi: 2, dim: 'count' }, { lo: 5, hi: 5, dim: 'percent' }])
+  assert.deepEqual(quantities('ages 18 and 64'), [{ lo: 18, hi: 18, dim: 'count' }, { lo: 64, hi: 64, dim: 'count' }])
+  assert.deepEqual(quantities('between 18 and 64'), [{ lo: 18, hi: 64, dim: 'count' }])
+})
+
 test('"7 hours a night" is a rate, not a second amount', () => {
   assert.deepEqual(quantities('7 hours a night'), [{ lo: 420, hi: 420, dim: 'time' }])
 })
@@ -24,6 +34,8 @@ test('amounts agree when a value sits in the range or ranges overlap, not at an 
   assert.ok(!agrees(r(360, 480), r(240, 360)))
   assert.ok(!agrees(r(60, 60), r(30, 30)))
   assert.ok(!agrees(r(60, 60), { lo: 60, hi: 60, dim: 'temp' }))
+  const c = { lo: 99, hi: 100, dim: 'temp' as const }
+  assert.ok(agrees(c, c))
 })
 
 test('Australian and US spellings fold to one form', () => {

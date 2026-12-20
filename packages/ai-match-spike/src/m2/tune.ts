@@ -1,34 +1,29 @@
-// Scratch: grid over the decision rules on the tuning half, for one saved pairs file.
-import fs from 'node:fs'
-import { metrics, type Case } from './cases.ts'
-import { apply, NO_FLAGS, SPIKE1, type RuleOptions } from './rules.ts'
-import { quantities } from './text.ts'
+// How the frozen settings in compare.ts were chosen: every setting in grid.ts, scored on
+// the tuning half only (paint, sleep, tyre, kettle, drain), ranked by F0.5 for covered on
+// all its drafts (precision counts twice as much as recall). The top setting of each
+// family was frozen. Output is metrics only; m2-tune.txt is a saved run.
+//
+//   node --experimental-strip-types src/m2/tune.ts > m2-tune.txt
+import { metrics } from './cases.ts'
+import { allRows } from './grid.ts'
 
-const scored = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).map((s: any) => ({ ...s, hasUnits: quantities(s.fact).some((q) => q.dim !== 'count') }))
-const tune = scored.filter((s: any) => s.set === 'real' && s.half === 'tune')
-const fmt = (m: ReturnType<typeof metrics>) => `P ${(100 * m.precision).toFixed(0)}% R ${(100 * m.recall).toFixed(0)}% flags ${m.flagsRight}/${m.flags}`
-const show = (name: string, o: RuleOptions, list = tune) => {
-  const c: Case[] = apply(list, o)
-  console.log(`${name}: all ${fmt(metrics(c))} | pages ${fmt(metrics(c.filter((x) => x.kind === 'page')))} | planted ${fmt(metrics(c.filter((x) => x.kind === 'planted')))}`)
+const pct = (x: number) => (Number.isNaN(x) ? '–' : `${Math.round(100 * x)}%`)
+const f05 = (p: number, r: number) => {
+  const f = (1.25 * p * r) / (0.25 * p + r)
+  return Number.isFinite(f) ? f : 0
 }
-show('spike 1 rule, wider retrieval', SPIKE1)
-const rows: [number, string, RuleOptions][] = []
-for (const entail of [0.5, 0.7, 0.8, 0.9, 0.95, Infinity])
-  for (const cover of [0.3, 0.35, 0.4, 0.5, Infinity])
-    for (const coverWithNumbers of [0.2, 0.3])
-      for (const veto of [0.3, 0.5, 0.7, 0.9, Infinity])
-        for (const numbers of [false, true])
-          for (const opposites of [false, true]) {
-            const o: RuleOptions = { entail, cover, coverWithNumbers, veto, numbers, opposites, ...NO_FLAGS }
-            const c = apply(tune, o)
-            const m = metrics(c)
-            const mp = metrics(c.filter((x) => x.kind === 'page'))
-            const f05 = (1.25 * m.precision * m.recall) / (0.25 * m.precision + m.recall)
-            rows.push([f05, `all ${fmt(m)} | pages ${fmt(mp)}`, o])
-          }
-rows.sort((a, b) => b[0] - a[0])
-for (const [f, r, o] of rows.slice(0, 12)) console.log(f.toFixed(3), r, JSON.stringify({ ...o, flag: undefined, flagSim: undefined }))
-// Contradiction flags on their own, on top of the best cover rule.
-const best = rows[0][2]
-for (const flag of [0.5, 0.7, 0.9, 0.95])
-  for (const flagSim of [0.6, 0.7, 0.8]) show(`flags ${flag} sim ${flagSim}`, { ...best, flag, flagSim })
+const byFamily = new Map<string, { f: number; line: string }[]>()
+for (const row of allRows()) {
+  const tune = row.cases.filter((c) => c.half === 'tune')
+  const all = metrics(tune)
+  const pages = metrics(tune.filter((c) => c.kind === 'page'))
+  const f = f05(all.precision, all.recall)
+  const line = `F0.5 ${f.toFixed(3)} | all ${pct(all.precision)} / ${pct(all.recall)} | pages ${pct(pages.precision)} / ${pct(pages.recall)} | ${row.label}`
+  byFamily.set(row.family, [...(byFamily.get(row.family) ?? []), { f, line }])
+}
+console.log('# Tuning half only: covered precision / recall, top 5 settings per family by F0.5\n')
+for (const [family, rows] of byFamily) {
+  console.log(`## ${family} (${rows.length} settings)`)
+  for (const r of rows.sort((a, b) => b.f - a.f).slice(0, 5)) console.log(`- ${r.line}`)
+  console.log()
+}

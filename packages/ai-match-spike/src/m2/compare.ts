@@ -1,6 +1,6 @@
 // Spike 2 (#206): every method on the same cases, against the bar in
 // docs/methodology/ai-match-spike-2.md. Settings below were chosen on the tuning half
-// only (src/m2/explore.ts, src/m2/tune.ts) and then frozen.
+// only (src/m2/tune.ts, saved as m2-tune.txt) and then frozen.
 //
 //   npm run m2
 //
@@ -10,25 +10,28 @@
 // that need no model run. SPIKE1, BASE, LARGE and JUDGE override the paths.
 import fs from 'node:fs'
 import path from 'node:path'
-import { loadDrafts, metrics, passes, type Case, type Draft, type Label, type Metrics } from './cases.ts'
+import { checkOutputPath, loadDrafts, metrics, passes, type Case, type Draft, type Label, type Metrics } from './cases.ts'
 import { judge, LEXICAL, prepare, type LexicalOptions } from './lexical.ts'
 import { apply, NO_FLAGS, SPIKE1, type RuleOptions } from './rules.ts'
 import { spikeCache } from './models.ts'
 import { pairsFile } from './pairs.ts'
 import { fileURLToPath } from 'node:url'
 import { decideWithFloor } from '../match.mjs'
-import { quantities } from './text.ts'
+import { judgeInput, sha, type JudgeEntry } from './judge-prep.ts'
+import type { Scored } from './pairs.ts'
+import { quantities, splitSentences } from './text.ts'
 
+// Each is the top setting of its family in m2-tune.txt (ties go to the first in grid order).
 /** Words only: normalised and stemmed, weighted by rarity in the draft. */
-export const WORDS: LexicalOptions = { ...LEXICAL, cover: 0.35, numbers: 'none', opposites: false, polarity: false }
+export const WORDS: LexicalOptions = { ...LEXICAL, cover: 0.4, numbers: 'none', opposites: false, polarity: false }
 /** Words, plus amounts that must agree, opposites and "not". */
-export const WORDS_AMOUNTS: LexicalOptions = { ...LEXICAL, cover: 0.35, coverWithNumbers: 0.25, numbers: 'units', opposites: true, polarity: true }
+export const WORDS_AMOUNTS: LexicalOptions = { ...LEXICAL, cover: 0.35, coverWithNumbers: 0.2, numbers: 'all', opposites: true, polarity: true }
 /** Embedding similarity alone (bge-small), amounts must agree. */
-export const EMBED_ONLY = { sim: 0.8 }
+export const EMBED_ONLY = { sim: 0.75 }
 /** Words and amounts, or a confident entailment; a contradicting passage cannot cover by words. */
-export const HYBRID: RuleOptions = { entail: 0.9, cover: 0.35, coverWithNumbers: 0.25, veto: 0.5, numbers: true, opposites: true, ...NO_FLAGS }
-/** The same with the large NLI model, whose best settings on the tuning half differ. */
-export const HYBRID_LARGE: RuleOptions = { entail: 0.5, cover: 0.5, coverWithNumbers: 0.3, veto: 0.3, numbers: true, opposites: true, ...NO_FLAGS }
+export const HYBRID: RuleOptions = { entail: 0.9, cover: 0.6, coverWithNumbers: 0.25, veto: 0.1, numbers: true, opposites: true, ...NO_FLAGS }
+/** The same with the large NLI model. */
+export const HYBRID_LARGE: RuleOptions = { entail: 0.5, cover: 0.6, coverWithNumbers: 0.25, veto: 0.1, numbers: true, opposites: true, ...NO_FLAGS }
 
 const { drafts, changed } = loadDrafts()
 const hasUnits = (fact: string) => quantities(fact).some((q) => q.dim !== 'count')
@@ -39,50 +42,76 @@ function lexicalCases(o: LexicalOptions): Case[] {
     const p = prepare(d.text)
     for (const f of d.facts) {
       const v = judge(p, f, o)
-      const l = d.labels[f.id]
-      out.push({ draft: d.id, set: d.set, keyword: d.keyword, kind: d.kind, half: d.half, fact: f.text, truth: l.label, at: l.at, got: v.label, where: v.where, why: v.why })
+      out.push(caseOf(d, f, v.label, v.where, v.why))
     }
   }
   return out
 }
 
 const order = drafts.flatMap((d) => d.facts.map((f) => ({ d, f })))
-function readPairs(file?: string) {
-  if (!file || !fs.existsSync(file)) return null
-  const list = JSON.parse(fs.readFileSync(file, 'utf8'))
+const caseOf = (d: Draft, f: { id: string; text: string }, got: Label, where?: number[], why?: string): Case => {
+  const l = d.labels[f.id]
+  return { draft: d.id, set: d.set, keyword: d.keyword, kind: d.kind, half: d.half, fact: f.text, truth: l.label, at: l.at, got, where, why }
+}
+
+type Pairs = (Scored & { hasUnits: boolean })[]
+/** Saved candidates, checked case by case against the current drafts; labels and halves come from the fixtures. */
+function readPairs(file: string): Pairs | null {
+  if (!fs.existsSync(file)) return null
+  const list: Scored[] = JSON.parse(fs.readFileSync(file, 'utf8'))
   if (list.length !== order.length) throw new Error(`${file} does not match the cases`)
-  return list.map((s: any, i: number) => {
-    if (s.fact !== order[i].f.text || s.keyword !== order[i].d.keyword) throw new Error(`${file}: case ${i} is a different fact`)
-    return { ...s, draft: order[i].d.id, hasUnits: hasUnits(s.fact) }
+  return list.map((s, i) => {
+    const { d, f } = order[i]
+    if (s.draft !== d.id || s.fact !== f.text || s.sentences !== splitSentences(d.text).length)
+      throw new Error(`${file}: case ${i} is not ${d.id} / ${f.id}; run npm run m2:pairs again`)
+    const l = d.labels[f.id]
+    return { ...s, set: d.set, keyword: d.keyword, kind: d.kind, half: d.half, truth: l.label, at: l.at, hasUnits: hasUnits(f.text) }
   })
 }
 
-function embedOnly(scored: any[], sim: number): Case[] {
-  return scored.map((s) => {
-    const best = s.candidates.filter((c: any) => c.sim >= sim && (!s.hasUnits || c.numbersOk)).sort((a: any, b: any) => b.sim - a.sim)[0]
-    return { draft: s.draft, set: s.set, keyword: s.keyword, kind: s.kind, half: s.half, fact: s.fact, truth: s.truth, at: s.at, got: best ? 'covered' : 'missing', where: best?.at }
+function embedOnly(scored: Pairs, sim: number): Case[] {
+  return scored.map((s, i) => {
+    const best = s.candidates.filter((c) => c.sim >= sim && (!s.hasUnits || c.numbersOk)).sort((a, b) => b.sim - a.sim)[0]
+    return caseOf(order[i].d, order[i].f, best ? 'covered' : 'missing', best?.at)
   })
 }
 
-/** The advice-only judge's labels, matched to cases by draft order (see prep in src/m2/judge.md). */
+/**
+ * The advice-only judge's labels. Each output is bound to its draft by the index (draft
+ * id, sentence count, fact ids and the hash of the input it was given); an output that
+ * leaves out a fact or cites a sentence the draft does not have is refused.
+ */
 function judgeCases(dir: string): Case[] | null {
   const index = path.join(dir, 'index.json')
   if (!fs.existsSync(index)) return null
-  const list: { id: string; keyword: string; kind: string }[] = JSON.parse(fs.readFileSync(index, 'utf8'))
+  const list: JudgeEntry[] = JSON.parse(fs.readFileSync(index, 'utf8'))
   const real = drafts.filter((d) => d.set === 'real')
+  if (list.length !== real.length) throw new Error('judge index does not match the real set')
   const out: Case[] = []
   list.forEach((entry, i) => {
-    const d: Draft = real[i]
-    if (d.keyword !== entry.keyword || d.kind !== entry.kind) throw new Error(`judge index ${entry.id} is not draft ${i}`)
+    const d = real[i]
+    const sentences = splitSentences(d.text)
+    if (entry.draft !== d.id || entry.n !== sentences.length || entry.sha256 !== sha(judgeInput(sentences, d.facts)))
+      throw new Error(`judge index ${entry.id} is not the input for ${d.id}`)
     const file = path.join(dir, 'out', `${entry.id}.json`)
-    const got: Record<string, { label: Label; at: number[] }> = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).labels : {}
+    const got: Record<string, { label: Label; at: number[] }> = JSON.parse(fs.readFileSync(file, 'utf8')).labels
     for (const f of d.facts) {
-      const l = d.labels[f.id]
       const g = got[f.id]
-      out.push({ draft: d.id, set: 'real', keyword: d.keyword, kind: d.kind, half: d.half, fact: f.text, truth: l.label, at: l.at, got: g?.label ?? 'missing', where: g?.at, why: g ? undefined : 'no answer' })
+      if (!g || !['covered', 'contradicted', 'missing'].includes(g.label)) throw new Error(`${file}: no label for ${f.id}`)
+      if (g.at.some((j) => !Number.isInteger(j) || j < 0 || j >= sentences.length)) throw new Error(`${file}: ${f.id} cites a sentence ${d.id} does not have`)
+      out.push(caseOf(d, f, g.label, g.at))
     }
   })
   return out
+}
+
+interface Spike1Case {
+  set: string
+  keyword: string
+  kind: string
+  fact: string
+  truth: Label
+  pairs: { entailment: number; contradiction: number; sim: number }[]
 }
 
 const methods: [string, Case[], string][] = []
@@ -90,15 +119,15 @@ const base = readPairs(process.env.BASE ?? pairsFile('Xenova/nli-deberta-v3-base
 const large = readPairs(process.env.LARGE ?? pairsFile('MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli'))
 const spike1File = process.env.SPIKE1 ?? path.join(spikeCache, 'spike1.json')
 if (fs.existsSync(spike1File)) {
-  const s1 = JSON.parse(fs.readFileSync(spike1File, 'utf8'))
-  const real = s1.filter((c: any) => c.set === 'real')
-  // Cases come out in the same draft and fact order as loadDrafts().
-  const mine = drafts.filter((d) => d.set === 'real').flatMap((d) => d.facts.map((f) => ({ d, f })))
+  const s1: Spike1Case[] = JSON.parse(fs.readFileSync(spike1File, 'utf8'))
+  const real = s1.filter((c) => c.set === 'real')
+  // Spike 1 writes cases in the same draft and fact order as loadDrafts().
+  const mine = order.filter(({ d }) => d.set === 'real')
   if (real.length !== mine.length) throw new Error('SPIKE1 does not match the real set')
-  methods.push(['0. Spike 1 as run in #230', real.map((c: any, i: number) => {
-    const { d } = mine[i]
-    if (c.fact !== mine[i].f.text) throw new Error(`SPIKE1 case ${i} is a different fact`)
-    return { draft: mine[i].d.id, set: 'real', keyword: c.keyword, kind: c.kind, half: d.half, fact: c.fact, truth: c.truth, at: [], got: decideWithFloor(c.pairs) }
+  methods.push(['0. Spike 1 as run in #230', real.map((c, i) => {
+    const { d, f } = mine[i]
+    if (c.fact !== f.text || c.keyword !== d.keyword || c.kind !== d.kind || c.truth !== d.labels[f.id].label) throw new Error(`SPIKE1 case ${i} is not ${d.id} / ${f.id}`)
+    return caseOf(d, f, decideWithFloor(c.pairs))
   }), 'model'])
 }
 if (base) methods.push(['1. Spike 1 models, wider retrieval', apply(base, SPIKE1), 'model'])
@@ -134,6 +163,7 @@ for (const [name, cases, kind] of methods) {
   const pages = ms[1]
   const checkAll = ms[5]
   const checkPages = ms[6]
+  // The bar's columns: real all and pages, and both halves, all and pages. Planted alone is shown, not judged.
   const ok = [real, pages, ms[3], ms[4], checkAll, checkPages].every(passes)
   console.log(`| ${name} | ${kind} | ${ms.map((m) => (m.n ? cell(m) : '–')).join(' | ')} | ${ok ? 'yes' : 'no'} |`)
 }
@@ -146,9 +176,10 @@ for (const [name, cases] of methods) {
 }
 if (changed.length) console.log(`\nPages left out because their text changed:\n${changed.map((c) => `- ${c}`).join('\n')}`)
 
+// Fact text comes from AI answers; keep it out of the repository with the rest.
 if (process.env.JSON_OUT)
   fs.writeFileSync(
-    process.env.JSON_OUT,
+    checkOutputPath(process.env.JSON_OUT),
     JSON.stringify(
       methods.filter(([, c]) => c.length).map(([name, cases, kind]) => ({
         name, kind,
