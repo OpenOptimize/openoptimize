@@ -10,7 +10,7 @@
     },
     "json": {
       "objectType": "post",
-      "objectID": 46,
+      "objectID": 47,
       "meta": {
         "rank_math_title": "Pricing guide for 2027 | Spike",
         "rank_math_description": "What each plan costs, what's included, and how to choose one."
@@ -20,9 +20,9 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
       "allow": "POST",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
     },
     "set_cookie": false,
     "json": {

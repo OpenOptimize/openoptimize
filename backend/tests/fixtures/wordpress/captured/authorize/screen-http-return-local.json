@@ -4,7 +4,9 @@
   "request": {
     "method": "GET",
     "url": "{{SITE}}/wp-admin/authorize-application.php?app_name=OpenOptimize&app_id=5f0c8a52-2d4e-4b39-9d55-0b5a3c1f7e21&success_url=http%3A%2F%2Flocalhost%3A9260%2Fpublishing%2Fwordpress%2Fcallback%3Fstate%3Dst-1234&reject_url=http%3A%2F%2Flocalhost%3A9260%2Fpublishing%2Fwordpress%2Fcallback%3Fstate%3Dst-1234%26rejected%3D1",
-    "headers": {}
+    "headers": {
+      "Cookie": "{{COOKIE}}"
+    }
   },
   "response": {
     "status": 200,

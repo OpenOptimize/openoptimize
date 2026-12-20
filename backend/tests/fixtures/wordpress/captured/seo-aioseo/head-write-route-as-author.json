@@ -17,8 +17,8 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/?p=51>; rel=shortlink",
-      "content-type": "text/html; charset=UTF-8"
+      "content-type": "text/html; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\", <{{SITE}}/wp-json/wp/v2/posts/52>; rel=\"alternate\"; title=\"JSON\"; type=\"application/json\", <{{SITE}}/?p=52>; rel=shortlink"
     },
     "set_cookie": false,
     "json": null,

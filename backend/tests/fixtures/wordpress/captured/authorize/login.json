@@ -18,8 +18,8 @@
   "response": {
     "status": 302,
     "headers": {
-      "location": "{{SITE}}/wp-admin/",
-      "content-type": "text/html; charset=UTF-8"
+      "content-type": "text/html; charset=UTF-8",
+      "location": "{{SITE}}/wp-admin/"
     },
     "set_cookie": true,
     "json": null,

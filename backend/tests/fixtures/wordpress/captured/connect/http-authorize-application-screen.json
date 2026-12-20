@@ -9,8 +9,8 @@
   "response": {
     "status": 302,
     "headers": {
-      "location": "{{SITE}}/wp-login.php?redirect_to={{SITE_URLENCODED}}%2Fwp-admin%2Fauthorize-application.php%3Fapp_name%3DOpenOptimize&reauth=1",
-      "content-type": "text/html; charset=UTF-8"
+      "content-type": "text/html; charset=UTF-8",
+      "location": "{{SITE}}/wp-login.php?redirect_to={{SITE_URLENCODED}}%2Fwp-admin%2Fauthorize-application.php%3Fapp_name%3DOpenOptimize&reauth=1"
     },
     "set_cookie": false,
     "json": null,

@@ -18,22 +18,22 @@
   "response": {
     "status": 201,
     "headers": {
-      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
-      "location": "{{SITE}}/wp-json/wp/v2/posts/10",
       "allow": "GET, POST",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/posts/10"
     },
     "set_cookie": false,
     "json": {
       "id": 10,
-      "date": "2026-12-20T22:20:34",
-      "date_gmt": "2026-12-20T11:20:34",
+      "date": "2026-12-20T22:44:16",
+      "date_gmt": "2026-12-20T11:44:16",
       "guid": {
         "rendered": "{{SITE}}/?p=10",
         "raw": "{{SITE}}/?p=10"
       },
-      "modified": "2026-12-20T22:20:34",
-      "modified_gmt": "2026-12-20T11:20:34",
+      "modified": "2026-12-20T22:44:16",
+      "modified_gmt": "2026-12-20T11:44:16",
       "password": "",
       "slug": "status-draft",
       "status": "draft",

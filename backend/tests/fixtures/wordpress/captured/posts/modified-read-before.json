@@ -11,15 +11,15 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/pricing-guide/>; rel=\"alternate\"; type=text/html",
       "allow": "GET, POST, PUT, PATCH, DELETE",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/pricing-guide/>; rel=\"alternate\"; type=text/html"
     },
     "set_cookie": false,
     "json": {
       "id": 26,
-      "modified": "2026-12-20T22:20:35",
-      "modified_gmt": "2026-12-20T11:20:35",
+      "modified": "2026-12-20T22:44:17",
+      "modified_gmt": "2026-12-20T11:44:17",
       "slug": "pricing-guide",
       "status": "publish",
       "link": "{{SITE}}/pricing-guide/"

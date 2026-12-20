@@ -11,25 +11,36 @@ import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
 CAPTURED = Path(__file__).parent / "fixtures" / "wordpress" / "captured"
+# The spike ran on plain http on localhost; tests stand it in for the https
+# address a real site would have.
 SITE = "https://wp.example.test"
+
+# Files that record something other than one HTTP exchange.
+NOT_EXCHANGES = {"wp-cli", "browser", "summary", "hand-written"}
 
 
 def load(group: str, name: str) -> dict[str, Any]:
     """One fixture, with {{SITE}} standing for SITE."""
     text = (CAPTURED / group / f"{name}.json").read_text()
-    return json.loads(text.replace("{{SITE}}", SITE))
+    text = text.replace("{{SITE_URLENCODED}}", quote(SITE, safe="")).replace("{{SITE}}", SITE)
+    return json.loads(text)
 
 
 def exchanges() -> Iterator[tuple[str, str, dict[str, Any]]]:
     """Every recorded HTTP exchange as (group, name, fixture)."""
     for path in sorted(CAPTURED.glob("*/*.json")):
         fixture = load(path.parent.name, path.stem)
-        if "request" in fixture and "response" in fixture:
-            yield path.parent.name, path.stem, fixture
+        if fixture.get("kind") in NOT_EXCHANGES:
+            continue
+        # A file that is neither is broken: fail rather than quietly skip it.
+        if "request" not in fixture or "response" not in fixture:
+            raise ValueError(f"{path} is not an exchange and has no known kind")
+        yield path.parent.name, path.stem, fixture
 
 
 def response_for(fixture: dict[str, Any]) -> httpx.Response:
@@ -51,6 +62,15 @@ def transport(*fixtures: dict[str, Any]) -> httpx.MockTransport:
         expected = fixture["request"]
         assert request.method == expected["method"], (request.method, expected["method"])
         assert str(request.url) == expected["url"], (str(request.url), expected["url"])
+        if "json" in expected:
+            assert json.loads(request.content) == expected["json"]
+        elif "form" in expected:
+            assert dict(httpx.QueryParams(request.content.decode())) == expected["form"]
+        elif "bytes" in expected:
+            assert len(request.content) == expected["bytes"]
+        auth = expected["headers"].get("Authorization")
+        if auth is not None:
+            assert request.headers.get("Authorization", "").split(" ")[0] == auth.split(" ")[0]
         return response_for(fixture)
 
     return httpx.MockTransport(handle)

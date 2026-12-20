@@ -14,22 +14,22 @@
   "response": {
     "status": 201,
     "headers": {
-      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
-      "location": "{{SITE}}/wp-json/wp/v2/media/6",
       "allow": "GET, POST",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/media/6"
     },
     "set_cookie": false,
     "json": {
       "id": 6,
-      "date": "2026-12-20T11:20:13",
-      "date_gmt": "2026-12-20T11:20:13",
+      "date": "2026-12-20T11:43:49",
+      "date_gmt": "2026-12-20T11:43:49",
       "guid": {
         "rendered": "{{SITE}}/wp-content/uploads/2026/12/chart.png",
         "raw": "{{SITE}}/wp-content/uploads/2026/12/chart.png"
       },
-      "modified": "2026-12-20T11:20:13",
-      "modified_gmt": "2026-12-20T11:20:13",
+      "modified": "2026-12-20T11:43:49",
+      "modified_gmt": "2026-12-20T11:43:49",
       "slug": "chart",
       "status": "inherit",
       "type": "attachment",

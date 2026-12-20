@@ -44,6 +44,18 @@
         "description": "What each plan costs, what's included, and how to choose one."
       },
       "written": true
+    },
+    "write-core-meta-on-create": {
+      "status": 201,
+      "stored": {
+        "_seopress_titles_title": "Pricing guide for 2027 | Spike",
+        "_seopress_titles_desc": "What each plan costs, what's included, and how to choose one."
+      },
+      "shown": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one."
+      },
+      "written": true
     }
   }
 }

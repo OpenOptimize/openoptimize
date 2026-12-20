@@ -1,0 +1,31 @@
+{
+  "name": "find-draft-by-slug-any-status",
+  "note": "The same lookup finds a draft too.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/posts?slug=retry-draft&status=any&context=edit&_fields=id,slug,status,author,date_gmt",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "x-wp-total": "1",
+      "x-wp-totalpages": "1"
+    },
+    "set_cookie": false,
+    "json": [
+      {
+        "id": 39,
+        "date_gmt": "2026-12-20T11:44:24",
+        "slug": "retry-draft",
+        "status": "draft",
+        "author": 2
+      }
+    ]
+  }
+}

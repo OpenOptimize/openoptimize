@@ -103,7 +103,11 @@ def stored(post_id: int) -> dict[str, str]:
 def head(post_id: int, label: str) -> dict:
     link = wp("post", "list", f"--p={post_id}", "--post_type=any", "--field=url")
     ex = anon.send("GET", link)
-    page = ex["response"]["text"] or ""
+    if ex["response"]["status"] != 200:
+        raise RuntimeError(f"{link} answered {ex['response']['status']}")
+    # Only the page's <head> counts: the same words in the body prove nothing.
+    whole = ex["response"]["text"] or ""
+    page = whole[: whole.lower().find("</head>")] if "</head>" in whole.lower() else ""
     title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
     desc = re.search(r'<meta name="description" content="([^"]*)"', page)
     ex["response"]["text"] = "\n".join(re.findall(KEPT_HEAD_LINES, page, re.S))
@@ -135,6 +139,20 @@ def attempt(label: str, client: Client, post_id: int, method: str, path: str, bo
         "stored": stored(post_id),
         "shown": shown,
         "written": shown["title"] == TITLE and shown["description"] == DESC,
+    }
+
+
+def create_attempt(label: str, fields: dict, note: str) -> None:
+    """Send the SEO fields in the request that creates the post."""
+    body = {"title": f"Created with fields ({label})", "status": "publish", **fields}
+    ex = save(group, label, editor.send("POST", "/wp-json/wp/v2/posts", json_body=body), note)
+    created = ex["response"]["json"]["id"]
+    shown = head(created, label)
+    results[label] = {
+        "status": ex["response"]["status"],
+        "stored": stored(created),
+        "shown": shown,
+        "written": shown == {"title": TITLE, "description": DESC},
     }
 
 
@@ -209,7 +227,12 @@ elif name == "aioseo":
         "POST",
         f"/wp-json/wp/v2/posts/{post}",
         {"aioseo_meta_data": {"title": TITLE, "description": DESC}},
-        "Sending aioseo_meta_data on the core post route: the field is read-only.",
+        "Sending aioseo_meta_data on the core post route: All in One SEO saves it.",
+    )
+    create_attempt(
+        "write-rest-field-on-create",
+        {"aioseo_meta_data": {"title": TITLE, "description": DESC}},
+        "Sending aioseo_meta_data in the create request itself.",
     )
 elif name == "seopress":
     post = new_post(editor, "editor-route")
@@ -232,6 +255,9 @@ elif name == "seopress":
         core_meta,
         "SEOPress meta through core meta, as an Author on their own post.",
     )
+    create_attempt(
+        "write-core-meta-on-create", core_meta, "Sending the SEOPress fields in the create request itself."
+    )
 elif name == "yoast":
     post = new_post(author, "author-core-meta")
     attempt(
@@ -243,26 +269,20 @@ elif name == "yoast":
         core_meta,
         "Yoast meta through core meta, as an Author on their own post.",
     )
-    ex = save(
-        group,
-        "write-core-meta-on-create",
-        editor.send(
-            "POST",
-            "/wp-json/wp/v2/posts",
-            json_body={"title": "Created with Yoast fields", "status": "publish", **core_meta},
-        ),
-        "Sending the Yoast fields in the create request itself.",
+    create_attempt(
+        "write-core-meta-on-create", core_meta, "Sending the Yoast fields in the create request itself."
     )
-    created = ex["response"]["json"]["id"]
-    results["write-core-meta-on-create"] = {
-        "status": ex["response"]["status"],
-        "stored": stored(created),
-        "shown": head(created, "write-core-meta-on-create"),
-    }
-    results["write-core-meta-on-create"]["written"] = results["write-core-meta-on-create"]["shown"] == {
-        "title": TITLE,
-        "description": DESC,
-    }
+elif name == "tsf":
+    post = new_post(author, "author-core-meta")
+    attempt(
+        "write-core-meta-as-author",
+        author,
+        post,
+        "POST",
+        f"/wp-json/wp/v2/posts/{post}",
+        core_meta,
+        "The SEO Framework's meta keys through core meta, as an Author on their own post.",
+    )
 
 summary = {
     "name": "summary",

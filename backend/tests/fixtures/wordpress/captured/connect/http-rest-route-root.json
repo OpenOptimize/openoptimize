@@ -9,9 +9,9 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/index.php?rest_route=/>; rel=\"https://api.w.org/\"",
       "allow": "GET",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/index.php?rest_route=/>; rel=\"https://api.w.org/\""
     },
     "set_cookie": false,
     "json": {

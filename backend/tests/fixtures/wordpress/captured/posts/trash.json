@@ -11,21 +11,21 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
       "allow": "GET, POST, PUT, PATCH, DELETE",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
     },
     "set_cookie": false,
     "json": {
       "id": 36,
-      "date": "2026-12-20T22:20:41",
-      "date_gmt": "2026-12-20T11:20:41",
+      "date": "2026-12-20T22:44:24",
+      "date_gmt": "2026-12-20T11:44:24",
       "guid": {
         "rendered": "{{SITE}}/to-be-trashed/",
         "raw": "{{SITE}}/to-be-trashed/"
       },
-      "modified": "2026-12-20T22:20:41",
-      "modified_gmt": "2026-12-20T11:20:41",
+      "modified": "2026-12-20T22:44:24",
+      "modified_gmt": "2026-12-20T11:44:24",
       "password": "",
       "slug": "to-be-trashed__trashed",
       "status": "trash",

@@ -137,6 +137,9 @@ class Client:
             status, rh, raw = resp.status, resp.headers, resp.read()
         except urllib.error.HTTPError as err:
             status, rh, raw = err.code, err.headers, err.read()
+        # The cookie jar adds its header to the request itself, not to hdrs.
+        if req.has_header("Cookie"):
+            hdrs["Cookie"] = req.get_header("Cookie")
         text = raw.decode("utf-8", "replace")
         try:
             parsed: Any = json.loads(text)
@@ -153,7 +156,10 @@ class Client:
             },
             "response": {
                 "status": status,
-                "headers": {k.lower(): v for k, v in rh.items() if k.lower() in KEEP_RESPONSE_HEADERS},
+                "headers": {
+                    k: ", ".join(rh.get_all(k) or [])
+                    for k in sorted({k.lower() for k in rh} & KEEP_RESPONSE_HEADERS)
+                },
                 "set_cookie": bool(rh.get_all("Set-Cookie")),
                 "json": parsed,
                 "text": None if parsed is not None else text,
@@ -194,6 +200,11 @@ def save(
             req.pop(key, None)
     text = record["response"].pop("text")
     if text is not None:
+        # WordPress's own stylesheets and scripts are GPL and say nothing about
+        # the behaviour being recorded, so they never reach a fixture. Scrub
+        # before cutting the text short, so a secret is never cut in half.
+        text = re.sub(r"(?is)<(style|script)\b[^>]*>.*?</\1>", r"<\1>[removed]</\1>", text)
+        text = scrub(text)
         if len(text) > text_limit:
             text = text[:text_limit] + f"...[{len(text) - text_limit} more characters not kept]"
         record["response"]["text"] = text

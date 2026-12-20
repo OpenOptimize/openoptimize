@@ -15,10 +15,10 @@
   "response": {
     "status": 201,
     "headers": {
-      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
-      "location": "{{SITE}}/wp-json/wp/v2/tags/14",
       "allow": "GET, POST",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/tags/14"
     },
     "set_cookie": false,
     "json": {

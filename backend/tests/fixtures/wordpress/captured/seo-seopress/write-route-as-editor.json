@@ -3,7 +3,7 @@
   "note": "SEOPress's own title-description-metas route, as an Editor.",
   "request": {
     "method": "PUT",
-    "url": "{{SITE}}/wp-json/seopress/v1/posts/56/title-description-metas",
+    "url": "{{SITE}}/wp-json/seopress/v1/posts/58/title-description-metas",
     "headers": {
       "Content-Type": "application/json",
       "Authorization": "Basic {{BASIC_AUTH}}"
@@ -16,9 +16,9 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
       "allow": "GET, PUT",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
     },
     "set_cookie": false,
     "json": {

@@ -20,6 +20,18 @@
         "description": "Plans and prices."
       },
       "written": false
+    },
+    "write-core-meta-as-author": {
+      "status": 200,
+      "stored": {
+        "_genesis_title": null,
+        "_genesis_description": null
+      },
+      "shown": {
+        "title": "Pricing guide (tsf, author-core-meta) - Spike",
+        "description": "Plans and prices."
+      },
+      "written": false
     }
   }
 }

@@ -1,4 +1,6 @@
 {
+  "name": "markup",
+  "kind": "hand-written",
   "note": "Block markup for each node the draft can hold, as WordPress 7.2's block editor writes it. Every entry in 'cases' was parsed with wp.blocks.parse in the block editor: valid, and wp.blocks.serialize gave back exactly the same text. 'variants' are near misses and what the editor did with them. {{SITE}} stands for the site's address.",
   "cases": {
     "paragraph": {

@@ -1,9 +1,9 @@
 {
   "name": "write-rest-field-as-editor",
-  "note": "Sending aioseo_meta_data on the core post route: the field is read-only.",
+  "note": "Sending aioseo_meta_data on the core post route: All in One SEO saves it.",
   "request": {
     "method": "POST",
-    "url": "{{SITE}}/wp-json/wp/v2/posts/52",
+    "url": "{{SITE}}/wp-json/wp/v2/posts/53",
     "headers": {
       "Content-Type": "application/json",
       "Authorization": "Basic {{BASIC_AUTH}}"
@@ -18,21 +18,21 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
       "allow": "GET, POST, PUT, PATCH, DELETE",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
     },
     "set_cookie": false,
     "json": {
-      "id": 52,
-      "date": "2026-12-20T22:21:14",
-      "date_gmt": "2026-12-20T11:21:14",
+      "id": 53,
+      "date": "2026-12-20T22:45:05",
+      "date_gmt": "2026-12-20T11:45:05",
       "guid": {
         "rendered": "{{SITE}}/pricing-guide-aioseo-editor-field/",
         "raw": "{{SITE}}/pricing-guide-aioseo-editor-field/"
       },
-      "modified": "2026-12-20T22:21:14",
-      "modified_gmt": "2026-12-20T11:21:14",
+      "modified": "2026-12-20T22:45:05",
+      "modified_gmt": "2026-12-20T11:45:05",
       "password": "",
       "slug": "pricing-guide-aioseo-editor-field",
       "status": "publish",
@@ -70,7 +70,7 @@
       "permalink_template": "{{SITE}}/%postname%/",
       "generated_slug": "pricing-guide-aioseo-editor-field",
       "class_list": [
-        "post-52",
+        "post-53",
         "post",
         "type-post",
         "status-publish",
@@ -79,7 +79,7 @@
         "category-uncategorized"
       ],
       "aioseo_notices": [],
-      "aioseo_head": "\n\t\t<!-- All in One SEO 5.0.7 - aioseo.com -->\n\t<meta name=\"description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n\t<meta name=\"robots\" content=\"max-image-preview:large\" />\n\t<meta name=\"author\" content=\"editor\"/>\n\t<link rel=\"canonical\" href=\"{{SITE}}/pricing-guide-aioseo-editor-field/\" />\n\t\t<meta name=\"generator\" content=\"All in One SEO (AIOSEO) 5.0.7\" />\n\t\t<meta property=\"og:locale\" content=\"en_US\" />\n\t\t<meta property=\"og:site_name\" content=\"Spike -\" />\n\t\t<meta property=\"og:type\" content=\"article\" />\n\t\t<meta property=\"og:title\" content=\"Pricing guide for 2027 | Spike\" />\n\t\t<meta property=\"og:description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n\t\t<meta property=\"og:url\" content=\"{{SITE}}/pricing-guide-aioseo-editor-field/\" />\n\t\t<meta property=\"article:published_time\" content=\"2026-12-20T11:21:14+00:00\" />\n\t\t<meta property=\"article:modified_time\" content=\"2026-12-20T11:21:14+00:00\" />\n\t\t<meta name=\"twitter:card\" content=\"summary_large_image\" />\n\t\t<meta name=\"twitter:title\" content=\"Pricing guide for 2027 | Spike\" />\n\t\t<meta name=\"twitter:description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n\t\t<script type=\"application/ld+json\" class=\"aioseo-schema\">\n\t\t\t{\"@context\":\"https:\\/\\/schema.org\",\"@graph\":[{\"@type\":\"BlogPosting\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#blogposting\",\"name\":\"Pricing guide for 2027 | Spike\",\"headline\":\"Pricing guide (aioseo, editor-field)\",\"author\":{\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\"},\"publisher\":{\"@id\":\"{{SITE}}\\/#organization\"},\"datePublished\":\"2026-12-20T22:21:14+11:00\",\"dateModified\":\"2026-12-20T22:21:14+11:00\",\"inLanguage\":\"en-US\",\"mainEntityOfPage\":{\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#webpage\"},\"isPartOf\":{\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#webpage\"},\"articleSection\":\"Uncategorized\"},{\"@type\":\"BreadcrumbList\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#breadcrumblist\",\"itemListElement\":[{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/#listItem\",\"position\":1,\"name\":\"Home\",\"item\":\"{{SITE}}\\/\",\"nextItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/category\\/uncategorized\\/#listItem\",\"name\":\"Uncategorized\"}},{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/category\\/uncategorized\\/#listItem\",\"position\":2,\"name\":\"Uncategorized\",\"item\":\"{{SITE}}\\/category\\/uncategorized\\/\",\"nextItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#listItem\",\"name\":\"Pricing guide (aioseo, editor-field)\"},\"previousItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/#listItem\",\"name\":\"Home\"}},{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#listItem\",\"position\":3,\"name\":\"Pricing guide (aioseo, editor-field)\",\"previousItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/category\\/uncategorized\\/#listItem\",\"name\":\"Uncategorized\"}}]},{\"@type\":\"Organization\",\"@id\":\"{{SITE}}\\/#organization\",\"name\":\"Spike\",\"url\":\"{{SITE}}\\/\"},{\"@type\":\"Person\",\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\",\"url\":\"{{SITE}}\\/author\\/editor\\/\",\"name\":\"editor\",\"image\":{\"@type\":\"ImageObject\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#authorImage\",\"url\":\"https:\\/\\/secure.gravatar.com\\/avatar\\/9c8c943b43ebb35347ba29f97d60d710eb8035978d1ebfbd8e68ed454bbef603?s=96&d=mm&r=g\",\"width\":96,\"height\":96,\"caption\":\"editor\"}},{\"@type\":\"WebPage\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#webpage\",\"url\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/\",\"name\":\"Pricing guide for 2027 | Spike\",\"description\":\"What each plan costs, what's included, and how to choose one.\",\"inLanguage\":\"en-US\",\"isPartOf\":{\"@id\":\"{{SITE}}\\/#website\"},\"breadcrumb\":{\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#breadcrumblist\"},\"author\":{\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\"},\"creator\":{\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\"},\"datePublished\":\"2026-12-20T22:21:14+11:00\",\"dateModified\":\"2026-12-20T22:21:14+11:00\"},{\"@type\":\"WebSite\",\"@id\":\"{{SITE}}\\/#website\",\"url\":\"{{SITE}}\\/\",\"name\":\"Spike\",\"inLanguage\":\"en-US\",\"publisher\":{\"@id\":\"{{SITE}}\\/#organization\"}}]}\n\t\t</script>\n\t\t<!-- All in One SEO -->\n\n",
+      "aioseo_head": "\n\t\t<!-- All in One SEO 5.0.7 - aioseo.com -->\n\t<meta name=\"description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n\t<meta name=\"robots\" content=\"max-image-preview:large\" />\n\t<meta name=\"author\" content=\"editor\"/>\n\t<link rel=\"canonical\" href=\"{{SITE}}/pricing-guide-aioseo-editor-field/\" />\n\t\t<meta name=\"generator\" content=\"All in One SEO (AIOSEO) 5.0.7\" />\n\t\t<meta property=\"og:locale\" content=\"en_US\" />\n\t\t<meta property=\"og:site_name\" content=\"Spike -\" />\n\t\t<meta property=\"og:type\" content=\"article\" />\n\t\t<meta property=\"og:title\" content=\"Pricing guide for 2027 | Spike\" />\n\t\t<meta property=\"og:description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n\t\t<meta property=\"og:url\" content=\"{{SITE}}/pricing-guide-aioseo-editor-field/\" />\n\t\t<meta property=\"article:published_time\" content=\"2026-12-20T11:45:05+00:00\" />\n\t\t<meta property=\"article:modified_time\" content=\"2026-12-20T11:45:05+00:00\" />\n\t\t<meta name=\"twitter:card\" content=\"summary_large_image\" />\n\t\t<meta name=\"twitter:title\" content=\"Pricing guide for 2027 | Spike\" />\n\t\t<meta name=\"twitter:description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n\t\t<script type=\"application/ld+json\" class=\"aioseo-schema\">\n\t\t\t{\"@context\":\"https:\\/\\/schema.org\",\"@graph\":[{\"@type\":\"BlogPosting\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#blogposting\",\"name\":\"Pricing guide for 2027 | Spike\",\"headline\":\"Pricing guide (aioseo, editor-field)\",\"author\":{\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\"},\"publisher\":{\"@id\":\"{{SITE}}\\/#organization\"},\"datePublished\":\"2026-12-20T22:45:05+11:00\",\"dateModified\":\"2026-12-20T22:45:05+11:00\",\"inLanguage\":\"en-US\",\"mainEntityOfPage\":{\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#webpage\"},\"isPartOf\":{\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#webpage\"},\"articleSection\":\"Uncategorized\"},{\"@type\":\"BreadcrumbList\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#breadcrumblist\",\"itemListElement\":[{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/#listItem\",\"position\":1,\"name\":\"Home\",\"item\":\"{{SITE}}\\/\",\"nextItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/category\\/uncategorized\\/#listItem\",\"name\":\"Uncategorized\"}},{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/category\\/uncategorized\\/#listItem\",\"position\":2,\"name\":\"Uncategorized\",\"item\":\"{{SITE}}\\/category\\/uncategorized\\/\",\"nextItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#listItem\",\"name\":\"Pricing guide (aioseo, editor-field)\"},\"previousItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/#listItem\",\"name\":\"Home\"}},{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#listItem\",\"position\":3,\"name\":\"Pricing guide (aioseo, editor-field)\",\"previousItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/category\\/uncategorized\\/#listItem\",\"name\":\"Uncategorized\"}}]},{\"@type\":\"Organization\",\"@id\":\"{{SITE}}\\/#organization\",\"name\":\"Spike\",\"url\":\"{{SITE}}\\/\"},{\"@type\":\"Person\",\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\",\"url\":\"{{SITE}}\\/author\\/editor\\/\",\"name\":\"editor\",\"image\":{\"@type\":\"ImageObject\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#authorImage\",\"url\":\"https:\\/\\/secure.gravatar.com\\/avatar\\/9c8c943b43ebb35347ba29f97d60d710eb8035978d1ebfbd8e68ed454bbef603?s=96&d=mm&r=g\",\"width\":96,\"height\":96,\"caption\":\"editor\"}},{\"@type\":\"WebPage\",\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#webpage\",\"url\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/\",\"name\":\"Pricing guide for 2027 | Spike\",\"description\":\"What each plan costs, what's included, and how to choose one.\",\"inLanguage\":\"en-US\",\"isPartOf\":{\"@id\":\"{{SITE}}\\/#website\"},\"breadcrumb\":{\"@id\":\"{{SITE}}\\/pricing-guide-aioseo-editor-field\\/#breadcrumblist\"},\"author\":{\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\"},\"creator\":{\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\"},\"datePublished\":\"2026-12-20T22:45:05+11:00\",\"dateModified\":\"2026-12-20T22:45:05+11:00\"},{\"@type\":\"WebSite\",\"@id\":\"{{SITE}}\\/#website\",\"url\":\"{{SITE}}\\/\",\"name\":\"Spike\",\"inLanguage\":\"en-US\",\"publisher\":{\"@id\":\"{{SITE}}\\/#organization\"}}]}\n\t\t</script>\n\t\t<!-- All in One SEO -->\n\n",
       "aioseo_head_json": {
         "title": "Pricing guide for 2027 | Spike",
         "description": "What each plan costs, what's included, and how to choose one.",
@@ -103,8 +103,8 @@
               "publisher": {
                 "@id": "{{SITE}}/#organization"
               },
-              "datePublished": "2026-12-20T22:21:14+11:00",
-              "dateModified": "2026-12-20T22:21:14+11:00",
+              "datePublished": "2026-12-20T22:45:05+11:00",
+              "dateModified": "2026-12-20T22:45:05+11:00",
               "inLanguage": "en-US",
               "mainEntityOfPage": {
                 "@id": "{{SITE}}/pricing-guide-aioseo-editor-field/#webpage"
@@ -199,8 +199,8 @@
               "creator": {
                 "@id": "{{SITE}}/author/editor/#author"
               },
-              "datePublished": "2026-12-20T22:21:14+11:00",
-              "dateModified": "2026-12-20T22:21:14+11:00"
+              "datePublished": "2026-12-20T22:45:05+11:00",
+              "dateModified": "2026-12-20T22:45:05+11:00"
             },
             {
               "@type": "WebSite",
@@ -220,14 +220,14 @@
         "og:title": "Pricing guide for 2027 | Spike",
         "og:description": "What each plan costs, what's included, and how to choose one.",
         "og:url": "{{SITE}}/pricing-guide-aioseo-editor-field/",
-        "article:published_time": "2026-12-20T11:21:14+00:00",
-        "article:modified_time": "2026-12-20T11:21:14+00:00",
+        "article:published_time": "2026-12-20T11:45:05+00:00",
+        "article:modified_time": "2026-12-20T11:45:05+00:00",
         "twitter:card": "summary_large_image",
         "twitter:title": "Pricing guide for 2027 | Spike",
         "twitter:description": "What each plan costs, what's included, and how to choose one."
       },
       "aioseo_meta_data": {
-        "post_id": "52",
+        "post_id": "53",
         "title": "Pricing guide for 2027 | Spike",
         "description": "What each plan costs, what's included, and how to choose one.",
         "keywords": null,
@@ -303,8 +303,8 @@
         "ai": null,
         "breadcrumb_settings": null,
         "seo_analyzer_scan_date": null,
-        "created": "2026-12-20 11:21:14",
-        "updated": "2026-12-20 11:21:14"
+        "created": "2026-12-20 11:45:05",
+        "updated": "2026-12-20 11:45:05"
       },
       "aioseo_breadcrumb": "<div class=\"aioseo-breadcrumbs\"><span class=\"aioseo-breadcrumb\">\n\t\t\t<a href=\"{{SITE}}/\" title=\"Home\">Home</a>\n\t\t</span><span class=\"aioseo-breadcrumb-separator\">»</span><span class=\"aioseo-breadcrumb\">\n\t\t\t<a href=\"{{SITE}}/category/uncategorized/\" title=\"Uncategorized\">Uncategorized</a>\n\t\t</span><span class=\"aioseo-breadcrumb-separator\">»</span><span class=\"aioseo-breadcrumb\">\n\t\t\tPricing guide (aioseo, editor-field)\n\t\t</span></div>",
       "aioseo_breadcrumb_json": [
@@ -324,7 +324,7 @@
       "_links": {
         "self": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52",
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53",
             "targetHints": {
               "allow": [
                 "GET",
@@ -355,81 +355,81 @@
         "replies": [
           {
             "embeddable": true,
-            "href": "{{SITE}}/wp-json/wp/v2/comments?post=52"
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=53"
           }
         ],
         "version-history": [
           {
             "count": 1,
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52/revisions"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53/revisions"
           }
         ],
         "predecessor-version": [
           {
-            "id": 53,
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52/revisions/53"
+            "id": 54,
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53/revisions/54"
           }
         ],
         "wp:attachment": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/media?parent=52"
+            "href": "{{SITE}}/wp-json/wp/v2/media?parent=53"
           }
         ],
         "wp:term": [
           {
             "taxonomy": "category",
             "embeddable": true,
-            "href": "{{SITE}}/wp-json/wp/v2/categories?post=52"
+            "href": "{{SITE}}/wp-json/wp/v2/categories?post=53"
           },
           {
             "taxonomy": "post_tag",
             "embeddable": true,
-            "href": "{{SITE}}/wp-json/wp/v2/tags?post=52"
+            "href": "{{SITE}}/wp-json/wp/v2/tags?post=53"
           }
         ],
         "wp:action-publish": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53"
           }
         ],
         "wp:action-unfiltered-html": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53"
           }
         ],
         "wp:action-sticky": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53"
           }
         ],
         "wp:action-assign-author": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53"
           }
         ],
         "wp:action-trash": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53"
           }
         ],
         "wp:action-create-categories": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53"
           }
         ],
         "wp:action-assign-categories": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53"
           }
         ],
         "wp:action-create-tags": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53"
           }
         ],
         "wp:action-assign-tags": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/52"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/53"
           }
         ],
         "curies": [

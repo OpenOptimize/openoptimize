@@ -15,12 +15,19 @@ publishing spike (#260). What they show is written up in
   version and which writes reached the page.
 - `captured/blocks/markup.json`: the block markup for every node the draft can
   hold, written by hand and checked in the block editor (see below).
+  `block-rules.json` records what WordPress's block registry allows inside a
+  list item, a table cell and a quote.
+- Files that aren't a single exchange say what they are in `kind`:
+  `wp-cli` (asked of WordPress directly), `browser`, `summary` or
+  `hand-written`. The replay test fails on any other file without a request
+  and response.
 - `capture/`: the scripts that made the recordings. Not product code.
 - `compose.yaml`: the throwaway WordPress. It is a test service only and is not
   part of the app's `docker compose up` (see the decision record for why).
 
-Long HTML bodies are cut short. Response headers are kept only where they
-matter.
+Long HTML bodies are cut short, and `<style>` and `<script>` blocks are
+removed from them, so none of WordPress's own (GPL) code is committed.
+Response headers are kept only where they matter.
 
 ## Placeholders
 

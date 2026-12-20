@@ -11,14 +11,14 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/?p=36>; rel=\"alternate\"; type=text/html",
       "allow": "GET, POST, PUT, PATCH, DELETE",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/?p=36>; rel=\"alternate\"; type=text/html"
     },
     "set_cookie": false,
     "json": {
       "id": 36,
-      "modified_gmt": "2026-12-20T11:20:41",
+      "modified_gmt": "2026-12-20T11:44:24",
       "status": "trash",
       "link": "{{SITE}}/?p=36"
     }

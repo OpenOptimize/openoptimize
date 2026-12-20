@@ -3,7 +3,7 @@
   "note": "SEOPress meta through core meta, as an Author on their own post.",
   "request": {
     "method": "POST",
-    "url": "{{SITE}}/wp-json/wp/v2/posts/57",
+    "url": "{{SITE}}/wp-json/wp/v2/posts/59",
     "headers": {
       "Content-Type": "application/json",
       "Authorization": "Basic {{BASIC_AUTH}}"
@@ -18,21 +18,21 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
       "allow": "GET, POST, PUT, PATCH, DELETE",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
     },
     "set_cookie": false,
     "json": {
-      "id": 57,
-      "date": "2026-12-20T22:21:25",
-      "date_gmt": "2026-12-20T11:21:25",
+      "id": 59,
+      "date": "2026-12-20T22:45:25",
+      "date_gmt": "2026-12-20T11:45:25",
       "guid": {
         "rendered": "{{SITE}}/pricing-guide-seopress-author-core-meta/",
         "raw": "{{SITE}}/pricing-guide-seopress-author-core-meta/"
       },
-      "modified": "2026-12-20T22:21:25",
-      "modified_gmt": "2026-12-20T11:21:25",
+      "modified": "2026-12-20T22:45:25",
+      "modified_gmt": "2026-12-20T11:45:25",
       "password": "",
       "slug": "pricing-guide-seopress-author-core-meta",
       "status": "publish",
@@ -102,7 +102,7 @@
       "permalink_template": "{{SITE}}/%postname%/",
       "generated_slug": "pricing-guide-seopress-author-core-meta",
       "class_list": [
-        "post-57",
+        "post-59",
         "post",
         "type-post",
         "status-publish",
@@ -113,7 +113,7 @@
       "_links": {
         "self": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/57",
+            "href": "{{SITE}}/wp-json/wp/v2/posts/59",
             "targetHints": {
               "allow": [
                 "GET",
@@ -144,61 +144,61 @@
         "replies": [
           {
             "embeddable": true,
-            "href": "{{SITE}}/wp-json/wp/v2/comments?post=57"
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=59"
           }
         ],
         "version-history": [
           {
             "count": 1,
-            "href": "{{SITE}}/wp-json/wp/v2/posts/57/revisions"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/59/revisions"
           }
         ],
         "predecessor-version": [
           {
-            "id": 58,
-            "href": "{{SITE}}/wp-json/wp/v2/posts/57/revisions/58"
+            "id": 60,
+            "href": "{{SITE}}/wp-json/wp/v2/posts/59/revisions/60"
           }
         ],
         "wp:attachment": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/media?parent=57"
+            "href": "{{SITE}}/wp-json/wp/v2/media?parent=59"
           }
         ],
         "wp:term": [
           {
             "taxonomy": "category",
             "embeddable": true,
-            "href": "{{SITE}}/wp-json/wp/v2/categories?post=57"
+            "href": "{{SITE}}/wp-json/wp/v2/categories?post=59"
           },
           {
             "taxonomy": "post_tag",
             "embeddable": true,
-            "href": "{{SITE}}/wp-json/wp/v2/tags?post=57"
+            "href": "{{SITE}}/wp-json/wp/v2/tags?post=59"
           }
         ],
         "wp:action-publish": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/57"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/59"
           }
         ],
         "wp:action-trash": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/57"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/59"
           }
         ],
         "wp:action-assign-categories": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/57"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/59"
           }
         ],
         "wp:action-create-tags": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/57"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/59"
           }
         ],
         "wp:action-assign-tags": [
           {
-            "href": "{{SITE}}/wp-json/wp/v2/posts/57"
+            "href": "{{SITE}}/wp-json/wp/v2/posts/59"
           }
         ],
         "curies": [

@@ -85,7 +85,7 @@ save(
     Client(basic("editor", "abcd efgh ijkl mnop qrst uvwx")).send(
         "GET", "/wp-json/wp/v2/users/me?context=edit"
     ),
-    "A wrong application password reaches WordPress and is refused with incorrect_password.",
+    "A wrong application password: 401 rest_not_logged_in, the same as no header at all.",
 )
 save(
     "connect",
@@ -93,7 +93,7 @@ save(
     Client(basic("nobody", "abcd efgh ijkl mnop qrst uvwx")).send(
         "GET", "/wp-json/wp/v2/users/me?context=edit"
     ),
-    "An unknown user name is refused with invalid_username.",
+    "An unknown user name: also 401 rest_not_logged_in.",
 )
 save(
     "connect",

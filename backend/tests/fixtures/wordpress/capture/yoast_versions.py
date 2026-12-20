@@ -18,7 +18,9 @@ found = {}
 for release in RELEASES:
     wp("plugin", "install", "wordpress-seo", f"--version={release}", "--force", "--activate")
     meta = editor.send("GET", f"/wp-json/wp/v2/posts/{post_id}?context=edit&_fields=meta")
-    keys = meta["response"]["json"].get("meta", {})
+    if meta["response"]["status"] != 200 or "meta" not in (meta["response"]["json"] or {}):
+        raise RuntimeError(f"Yoast {release}: unexpected answer {meta['response']}")
+    keys = meta["response"]["json"]["meta"]
     found[release] = "_yoast_wpseo_title" in keys and "_yoast_wpseo_metadesc" in keys
     print(release, found[release])
 wp("plugin", "install", "wordpress-seo", "--version=29.1", "--force")

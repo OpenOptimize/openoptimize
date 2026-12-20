@@ -4,6 +4,7 @@ Uses the screen's no-JavaScript form, which sends the same redirect the
 JavaScript version builds in the browser.
 """
 
+import html as html_lib
 import json
 import re
 import urllib.parse
@@ -30,14 +31,23 @@ save(
 )
 
 
+FORM_VALUES: dict[str, str] = {}
+
+
 def screen(name: str, params: dict[str, str], note: str) -> str:
     query = urllib.parse.urlencode(params)
     ex = browser.send("GET", f"/wp-admin/authorize-application.php?{query}", auth=False)
     html = ex["response"]["text"] or ""
     form = re.search(r"<form action=\"[^\"]*authorize-application\.php\".*?</form>", html, re.S)
     errors = re.findall(r'<div[^>]*class="notice notice-error[^"]*"[^>]*>(.*?)</div>', html, re.S)
-    ex["response"]["text"] = form.group(0) if form else "\n".join(errors) or html
+    # Keep any error notice and the form: both say what the screen decided.
+    kept = errors + ([form.group(0)] if form else [])
+    ex["response"]["text"] = "\n".join(kept) or html
     save("authorize", name, ex, note, text_limit=6000)
+    FORM_VALUES.clear()
+    hidden = r'<input type="hidden" name="(\w+)" value="([^"]*)"'
+    for field, value in re.findall(hidden, form.group(0) if form else ""):
+        FORM_VALUES[field] = html_lib.unescape(value)
     nonce = re.search(r'name="_wpnonce" value="([0-9a-f]+)"', html)
     return nonce.group(1) if nonce else ""
 
@@ -102,7 +112,8 @@ save(
             "action": "authorize_application_password",
             "app_id": APP_ID,
             "success_url": RETURN,
-            "reject_url": RETURN + "&success=false",
+            # Sent back as the screen's form filled it in, so the value is WordPress's own.
+            "reject_url": FORM_VALUES["reject_url"],
             "app_name": "OpenOptimize",
             "reject": "No, I do not approve of this connection",
         },

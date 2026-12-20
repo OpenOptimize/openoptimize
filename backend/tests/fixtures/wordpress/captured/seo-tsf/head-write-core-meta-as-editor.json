@@ -17,11 +17,11 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/?p=59>; rel=shortlink",
-      "content-type": "text/html; charset=UTF-8"
+      "content-type": "text/html; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\", <{{SITE}}/wp-json/wp/v2/posts/62>; rel=\"alternate\"; title=\"JSON\"; type=\"application/json\", <{{SITE}}/?p=62>; rel=shortlink"
     },
     "set_cookie": false,
     "json": null,
-    "text": "<!-- The SEO Framework by Sybre Waaijer -->\n<meta name=\"description\" content=\"Plans and prices.\">\n<!-- / The SEO Framework by Sybre Waaijer | 12.76ms meta | 3.69ms boot -->\n<title>Pricing guide (tsf, editor) - Spike</title>"
+    "text": "<!-- The SEO Framework by Sybre Waaijer -->\n<meta name=\"description\" content=\"Plans and prices.\">\n<!-- / The SEO Framework by Sybre Waaijer | 15.46ms meta | 5.15ms boot -->\n<title>Pricing guide (tsf, editor) - Spike</title>"
   }
 }

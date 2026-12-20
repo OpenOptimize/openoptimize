@@ -11,34 +11,34 @@
   "response": {
     "status": 200,
     "headers": {
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8",
       "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
       "x-wp-total": "3",
-      "x-wp-totalpages": "1",
-      "allow": "GET",
-      "content-type": "application/json; charset=UTF-8"
+      "x-wp-totalpages": "1"
     },
     "set_cookie": false,
     "json": [
       {
-        "date_gmt": "2026-12-20T11:20:41",
+        "date_gmt": "2026-12-20T11:44:24",
         "id": 35,
-        "modified_gmt": "2026-12-20T11:20:41",
+        "modified_gmt": "2026-12-20T11:44:24",
         "title": {
           "rendered": "Pricing guide (updated)"
         }
       },
       {
-        "date_gmt": "2026-12-20T11:20:39",
+        "date_gmt": "2026-12-20T11:44:22",
         "id": 34,
-        "modified_gmt": "2026-12-20T11:20:39",
+        "modified_gmt": "2026-12-20T11:44:22",
         "title": {
           "rendered": "Pricing guide"
         }
       },
       {
-        "date_gmt": "2026-12-20T11:20:37",
+        "date_gmt": "2026-12-20T11:44:20",
         "id": 33,
-        "modified_gmt": "2026-12-20T11:20:37",
+        "modified_gmt": "2026-12-20T11:44:20",
         "title": {
           "rendered": "Pricing guide"
         }

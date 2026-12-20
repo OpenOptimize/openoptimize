@@ -11,11 +11,11 @@
   "response": {
     "status": 200,
     "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
       "link": "<{{SITE}}/wp-json/wp/v2/categories?per_page=2&page=2&orderby=name&_fields=id%2Cname%2Cslug%2Cparent%2Ccount>; rel=\"next\"",
       "x-wp-total": "6",
-      "x-wp-totalpages": "3",
-      "allow": "GET, POST",
-      "content-type": "application/json; charset=UTF-8"
+      "x-wp-totalpages": "3"
     },
     "set_cookie": false,
     "json": [

@@ -1,5 +1,6 @@
 """Posts and pages: statuses, slugs, modified_gmt, trash and delete."""
 
+import datetime
 import json
 import time
 
@@ -17,13 +18,19 @@ save(
     "The site's time zone from the REST root, used to show and send scheduled dates.",
 )
 
+# Scheduled dates must stay in the future whenever this is rerun.
+NEXT_YEAR = datetime.date.today().year + 1
+
 markup = json.loads((OUT / "blocks" / "markup.json").read_text())
 guides = wp("term", "list", "category", "--name=Guides", "--field=term_id")
 seo = wp("term", "list", "post_tag", "--name=seo", "--field=term_id")
 image = wp("post", "list", "--post_type=attachment", "--name=pricing-table", "--field=ID")
-# The markup was written against media id 8; point it at this run's upload.
+image_url = wp("eval", f"echo wp_get_attachment_url({image});")
+# The markup was written against media id 8 uploaded in December 2026; point it
+# at this run's upload, whatever month that lands in.
 content = (
     "\n\n".join(c["markup"] for c in markup["cases"].values())
+    .replace("{{SITE}}/wp-content/uploads/2026/12/pricing-table.png", image_url)
     .replace("{{SITE}}", SITE)
     .replace('"id":8,', f'"id":{image},')
     .replace("wp-image-8", f"wp-image-{image}")
@@ -77,7 +84,7 @@ save(
             "title": "A scheduled post",
             "content": "",
             "status": "future",
-            "date": "2027-03-01T09:30:00",
+            "date": f"{NEXT_YEAR}-03-01T09:30:00",
         },
     ),
     "Scheduled: date is the site's local time (Sydney here, +11:00 in March); WordPress works out date_gmt.",
@@ -92,7 +99,7 @@ save(
             "title": "Scheduled by GMT",
             "content": "",
             "status": "future",
-            "date_gmt": "2027-03-01T00:00:00",
+            "date_gmt": f"{NEXT_YEAR}-03-01T00:00:00",
         },
     ),
     "Scheduled with date_gmt instead; date comes back in the site's time.",
@@ -126,7 +133,7 @@ save(
 for status in ("draft", "pending", "future", "publish", "private"):
     body = {"title": f"A {status} page", "content": "", "status": status, "slug": f"page-{status}"}
     if status == "future":
-        body["date"] = "2027-03-01T09:30:00"
+        body["date"] = f"{NEXT_YEAR}-03-01T09:30:00"
     save(
         "posts",
         f"create-page-{status}",
@@ -231,7 +238,7 @@ save(
         "/wp-json/wp/v2/posts",
         json_body={"title": "Odd slug", "status": "draft", "slug": "Café Prices & Fees!"},
     ),
-    "WordPress cleans the slug: lower case, accents kept URL-encoded, punctuation dropped.",
+    "WordPress cleans the slug: lower case, accents removed, punctuation dropped.",
 )
 save(
     "posts",
@@ -349,9 +356,51 @@ save(
     ),
     "Finding a post by slug across statuses, as a retry would to adopt a post it made.",
 )
+editor.send(
+    "POST",
+    "/wp-json/wp/v2/posts",
+    json_body={"title": "Retry draft", "status": "draft", "slug": "retry-draft"},
+)
+save(
+    "posts",
+    "find-draft-by-slug-any-status",
+    editor.send(
+        "GET",
+        "/wp-json/wp/v2/posts?slug=retry-draft&status=any&context=edit&_fields=id,slug,status,author,date_gmt",
+    ),
+    "The same lookup finds a draft too.",
+)
 save(
     "posts",
     "list-past-last-page",
     editor.send("GET", "/wp-json/wp/v2/posts?per_page=100&page=9"),
     "Past the last page of posts is a 400 rest_post_invalid_page_number.",
+)
+
+# What the block types themselves allow inside a list item, a table cell and a
+# quote, from WordPress's block registry.
+RULES = """
+$r = WP_Block_Type_Registry::get_instance();
+$li = $r->get_registered('core/list-item');
+$table = $r->get_registered('core/table');
+$quote = $r->get_registered('core/quote');
+echo json_encode([
+    'list-item' => ['allowed_inner_blocks' => $li->allowed_blocks, 'content' => $li->attributes['content']],
+    'table-cell' => ['content' => $table->attributes['body']['query']['cells']['query']['content']],
+    'quote' => ['allowed_inner_blocks' => $quote->allowed_blocks],
+]);
+"""
+(OUT / "blocks" / "block-rules.json").write_text(
+    json.dumps(
+        {
+            "name": "block-rules",
+            "kind": "wp-cli",
+            "note": "From WordPress's block registry. A list item holds rich text (inline only) and "
+            "nested lists; a table cell holds rich text only; a quote takes any block "
+            "(allowed_inner_blocks null).",
+            "rules": json.loads(wp("eval", RULES)),
+        },
+        indent=2,
+    )
+    + "\n"
 )

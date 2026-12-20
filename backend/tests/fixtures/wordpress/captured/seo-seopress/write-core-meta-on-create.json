@@ -1,0 +1,231 @@
+{
+  "name": "write-core-meta-on-create",
+  "note": "Sending the SEOPress fields in the create request itself.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/posts",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "title": "Created with fields (write-core-meta-on-create)",
+      "status": "publish",
+      "meta": {
+        "_seopress_titles_title": "Pricing guide for 2027 | Spike",
+        "_seopress_titles_desc": "What each plan costs, what's included, and how to choose one."
+      }
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/posts/61"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 61,
+      "date": "2026-12-20T22:45:26",
+      "date_gmt": "2026-12-20T11:45:26",
+      "guid": {
+        "rendered": "{{SITE}}/created-with-fields-write-core-meta-on-create-2/",
+        "raw": "{{SITE}}/created-with-fields-write-core-meta-on-create-2/"
+      },
+      "modified": "2026-12-20T22:45:26",
+      "modified_gmt": "2026-12-20T11:45:26",
+      "password": "",
+      "slug": "created-with-fields-write-core-meta-on-create-2",
+      "status": "publish",
+      "type": "post",
+      "link": "{{SITE}}/created-with-fields-write-core-meta-on-create-2/",
+      "title": {
+        "raw": "Created with fields (write-core-meta-on-create)",
+        "rendered": "Created with fields (write-core-meta-on-create)"
+      },
+      "content": {
+        "raw": "",
+        "rendered": "",
+        "protected": false,
+        "block_version": 0
+      },
+      "excerpt": {
+        "raw": "",
+        "rendered": "",
+        "protected": false
+      },
+      "author": 2,
+      "featured_media": 0,
+      "comment_status": "open",
+      "ping_status": "open",
+      "sticky": false,
+      "template": "",
+      "format": "standard",
+      "meta": {
+        "_seopress_titles_title": "Pricing guide for 2027 | Spike",
+        "_seopress_titles_desc": "What each plan costs, what's included, and how to choose one.",
+        "_seopress_robots_index": "",
+        "_seopress_robots_follow": "",
+        "_seopress_robots_imageindex": "",
+        "_seopress_robots_snippet": "",
+        "_seopress_robots_primary_cat": "",
+        "_seopress_robots_breadcrumbs": "",
+        "_seopress_robots_freeze_modified_date": "",
+        "_seopress_robots_custom_modified_date": "",
+        "_seopress_robots_canonical": "",
+        "_seopress_robots_ai_training": "",
+        "_seopress_robots_ai_grounding": "",
+        "_seopress_social_fb_title": "",
+        "_seopress_social_fb_desc": "",
+        "_seopress_social_fb_img": "",
+        "_seopress_social_fb_img_attachment_id": 0,
+        "_seopress_social_fb_img_width": 0,
+        "_seopress_social_fb_img_height": 0,
+        "_seopress_social_twitter_title": "",
+        "_seopress_social_twitter_desc": "",
+        "_seopress_social_twitter_img": "",
+        "_seopress_social_twitter_img_attachment_id": 0,
+        "_seopress_social_twitter_img_width": 0,
+        "_seopress_social_twitter_img_height": 0,
+        "_seopress_redirections_value": "",
+        "_seopress_redirections_enabled": "",
+        "_seopress_redirections_enabled_regex": "",
+        "_seopress_redirections_logged_status": "",
+        "_seopress_redirections_param": "",
+        "_seopress_redirections_type": 0,
+        "_seopress_analysis_target_kw": "",
+        "footnotes": ""
+      },
+      "categories": [
+        1
+      ],
+      "tags": [],
+      "permalink_template": "{{SITE}}/%postname%/",
+      "generated_slug": "created-with-fields-write-core-meta-on-create-2",
+      "class_list": [
+        "post-61",
+        "post",
+        "type-post",
+        "status-publish",
+        "format-standard",
+        "hentry",
+        "category-uncategorized"
+      ],
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/types/post"
+          }
+        ],
+        "author": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/users/2"
+          }
+        ],
+        "replies": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=61"
+          }
+        ],
+        "version-history": [
+          {
+            "count": 0,
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61/revisions"
+          }
+        ],
+        "wp:attachment": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media?parent=61"
+          }
+        ],
+        "wp:term": [
+          {
+            "taxonomy": "category",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/categories?post=61"
+          },
+          {
+            "taxonomy": "post_tag",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/tags?post=61"
+          }
+        ],
+        "wp:action-publish": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61"
+          }
+        ],
+        "wp:action-unfiltered-html": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61"
+          }
+        ],
+        "wp:action-sticky": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61"
+          }
+        ],
+        "wp:action-assign-author": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61"
+          }
+        ],
+        "wp:action-trash": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61"
+          }
+        ],
+        "wp:action-create-categories": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61"
+          }
+        ],
+        "wp:action-assign-categories": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61"
+          }
+        ],
+        "wp:action-create-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61"
+          }
+        ],
+        "wp:action-assign-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/61"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

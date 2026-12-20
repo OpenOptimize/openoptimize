@@ -16,21 +16,21 @@
   "response": {
     "status": 200,
     "headers": {
-      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
       "allow": "GET, POST, PUT, PATCH, DELETE",
-      "content-type": "application/json; charset=UTF-8"
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
     },
     "set_cookie": false,
     "json": {
       "id": 5,
-      "date": "2026-12-20T11:20:13",
-      "date_gmt": "2026-12-20T11:20:13",
+      "date": "2026-12-20T11:43:49",
+      "date_gmt": "2026-12-20T11:43:49",
       "guid": {
         "rendered": "{{SITE}}/wp-content/uploads/2026/12/pricing-table.png",
         "raw": "{{SITE}}/wp-content/uploads/2026/12/pricing-table.png"
       },
-      "modified": "2026-12-20T11:20:13",
-      "modified_gmt": "2026-12-20T11:20:13",
+      "modified": "2026-12-20T11:43:49",
+      "modified_gmt": "2026-12-20T11:43:49",
       "slug": "pricing-table",
       "status": "inherit",
       "type": "attachment",

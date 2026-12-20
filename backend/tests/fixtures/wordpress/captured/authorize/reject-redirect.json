@@ -5,7 +5,8 @@
     "method": "POST",
     "url": "{{SITE}}/wp-admin/authorize-application.php",
     "headers": {
-      "Content-Type": "application/x-www-form-urlencoded"
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Cookie": "{{COOKIE}}"
     },
     "form": {
       "_wpnonce": "{{NONCE}}",
@@ -20,8 +21,8 @@
   "response": {
     "status": 302,
     "headers": {
-      "location": "http://localhost:9260/publishing/wordpress/callback?state=st-1234&success=false",
-      "content-type": "text/html; charset=UTF-8"
+      "content-type": "text/html; charset=UTF-8",
+      "location": "http://localhost:9260/publishing/wordpress/callback?state=st-1234&success=false"
     },
     "set_cookie": false,
     "json": null,

@@ -158,6 +158,12 @@ save(
 )
 save(
     G,
+    "rest-blocked-logged-out-create-post",
+    editor.send("POST", "/wp-json/wp/v2/posts", json_body={"title": "Sent while blocked", "status": "draft"}),
+    "Creating a post with the password works too.",
+)
+save(
+    G,
     "rest-blocked-logged-out-head",
     anon.send("HEAD", "/"),
     "The Link header is still sent on the home page.",

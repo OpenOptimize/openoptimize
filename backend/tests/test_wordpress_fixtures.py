@@ -2,6 +2,7 @@
 network, they hold no secrets, and they still show what the decision record
 says WordPress does."""
 
+import datetime
 import json
 import re
 from urllib.parse import urlencode
@@ -39,21 +40,33 @@ def test_each_fixture_replays_without_a_network(group, name, fixture):
         body = json.dumps(request["json"]).encode()
     elif "form" in request:
         body = urlencode(request["form"]).encode()
+    elif "bytes" in request:
+        body = b"\0" * request["bytes"]
+    headers = {k: v for k, v in request["headers"].items() if k == "Authorization"}
     with httpx.Client(transport=transport(fixture)) as client:
-        response = client.request(request["method"], request["url"], content=body)
-    assert response.status_code == fixture["response"]["status"]
-    if fixture["response"].get("json") is not None:
-        assert response.json() == fixture["response"]["json"]
+        response = client.request(request["method"], request["url"], content=body, headers=headers)
+    recorded = fixture["response"]
+    assert response.status_code == recorded["status"]
+    for header, value in recorded["headers"].items():
+        assert response.headers[header] == value
+    if recorded.get("json") is not None:
+        assert response.json() == recorded["json"]
+    else:
+        assert response.text == (recorded.get("text") or "")
 
 
 SECRETS = [
     re.compile(r"Basic (?!\{\{BASIC_AUTH\}\})[A-Za-z0-9+/=]{8,}"),
     re.compile(r"\b[A-Za-z0-9]{4}( [A-Za-z0-9]{4}){5}\b"),  # an application password, chunked
+    re.compile(
+        r"\b(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{24}\b"
+    ),  # unchunked
     re.compile(r"password=(?!\{\{APP_PASSWORD\}\})[A-Za-z0-9%]{10,}"),
     re.compile(r"wordpress_(logged_in|sec)_[0-9a-f]{8,}"),
     re.compile(r"_wpnonce\W+(value=)?\W*[0-9a-f]{10}\b"),
+    re.compile(r"nonce[^0-9a-f]{1,12}[0-9a-f]{10}\b"),
     re.compile(r"spike-(admin|editor|author|contributor)-pw"),
-    re.compile(r"localhost:8260"),
+    re.compile(r"localhost(:|%3A|\\u003a)8260", re.IGNORECASE),
 ]
 
 
@@ -110,17 +123,23 @@ def test_a_wrong_password_and_a_stripped_header_look_the_same():
     stripped = load("faults", "header-stripped-users-me")["response"]
     assert wrong["status"] == stripped["status"] == 401
     assert wrong["json"]["code"] == stripped["json"]["code"] == "rest_not_logged_in"
+    create = load("faults", "header-stripped-create-post")["response"]
+    assert (create["status"], create["json"]["code"]) == (401, "rest_cannot_create")
+    assert load("faults", "header-stripped-rest-root")["response"]["status"] == 200
 
 
 def test_authorise_screen_redirect_keeps_state_and_hands_over_the_password():
     location = load("authorize", "approve-redirect")["response"]["headers"]["location"]
+    assert load("authorize", "approve-redirect")["response"]["status"] == 302
     query = httpx.URL(location).params
     assert query["state"] == "st-1234"
     assert query["user_login"] == "editor"
     assert query["password"] == "{{APP_PASSWORD}}"
-    assert "site_url" in query
-    reject = load("authorize", "reject-redirect")["response"]["headers"]["location"]
-    assert "password" not in httpx.URL(reject).params and "success=false" in reject
+    assert query["site_url"] == SITE
+    reject = load("authorize", "reject-redirect")
+    assert reject["response"]["status"] == 302
+    params = httpx.URL(reject["response"]["headers"]["location"]).params
+    assert "password" not in params and params["success"] == "false" and params["state"] == "st-1234"
 
 
 def test_return_address_rule():
@@ -138,24 +157,44 @@ def test_every_draft_node_has_markup_the_editor_accepts():
     needed = {
         "paragraph",
         "marks",
+        "nested-marks",
         "hard-break",
-        "heading-1",
-        "heading-2",
-        "heading-6",
+        "escaping",
+        *(f"heading-{level}" for level in range(1, 7)),
         "bulleted-list",
         "numbered-list",
+        "numbered-list-start",
+        "numbered-in-bulleted",
+        "list-item-break",
         "quote",
+        "quote-with-list",
         "code-block",
         "dividing-line",
         "table-header-row",
+        "table-no-header",
+        "table-header-column",
+        "table-merged-and-marks",
         "image-caption",
+        "image-no-caption",
         "image-width-center",
+        "image-width-left",
+        "image-width-right-caption",
+        "image-escaping",
         "image-outside",
     }
-    assert needed <= set(cases)
+    assert set(cases) == needed
     for case in cases.values():
         assert case["editor"] == {"valid": True, "resaved_identically": True}
+    variants = {name: v["editor"]["valid"] for name, v in markup["variants"].items()}
+    assert variants == {
+        "broken-heading-no-class": True,
+        "broken-list-no-item-blocks": True,
+        "broken-image-width-px-style": False,
+        "broken-table-no-figure": False,
+        "broken-list-item-paragraph": True,
+    }
     check = json.loads((CAPTURED / "blocks" / "editor-check.json").read_text())
+    assert check["result"]["blocks"] == 46
     assert check["result"]["invalid"] == 0 and check["result"]["warnings_shown"] == 0
     sent = load("posts", "create-draft-every-block")
     assert sent["response"]["json"]["content"]["raw"] == sent["request"]["json"]["content"]
@@ -195,12 +234,13 @@ def test_term_paging_and_duplicates():
 def test_statuses_and_scheduling():
     for status in ("draft", "pending", "publish", "private"):
         assert load("posts", f"create-post-{status}")["response"]["json"]["status"] == status
-    future = load("posts", "create-post-future")["response"]["json"]
-    assert (future["status"], future["date"], future["date_gmt"]) == (
-        "future",
-        "2027-03-01T09:30:00",
-        "2027-02-28T22:30:00",
-    )
+    future = load("posts", "create-post-future")
+    sent = future["request"]["json"]["date"]
+    got = future["response"]["json"]
+    assert (got["status"], got["date"]) == ("future", sent)
+    # Sydney is 11 hours ahead in early March (daylight time).
+    local = datetime.datetime.fromisoformat(sent)
+    assert got["date_gmt"] == (local - datetime.timedelta(hours=11)).isoformat()
     assert load("posts", "create-post-future-no-date")["response"]["json"]["status"] == "publish"
     assert load("posts", "create-post-future-past-date")["response"]["json"]["status"] == "publish"
     assert load("posts", "contributor-publish")["response"]["json"]["code"] == "rest_cannot_publish"
@@ -220,6 +260,21 @@ def test_modified_gmt_moves_on_every_edit():
     ours = load("posts", "update-returns-modified")["response"]["json"]["modified_gmt"]
     again = load("posts", "update-same-content-still-bumps-modified")["response"]["json"]["modified_gmt"]
     assert before < after < ours < again
+
+
+def test_find_by_slug_across_statuses():
+    found = load("posts", "find-by-slug-any-status")["response"]["json"]
+    assert [p["slug"] for p in found] == ["pricing-guide"]
+    draft = load("posts", "find-draft-by-slug-any-status")["response"]["json"]
+    assert [(p["slug"], p["status"]) for p in draft] == [("retry-draft", "draft")]
+
+
+def test_list_items_and_table_cells_hold_text_only():
+    rules = json.loads((CAPTURED / "blocks" / "block-rules.json").read_text())["rules"]
+    assert rules["list-item"]["allowed_inner_blocks"] == ["core/list"]
+    assert rules["list-item"]["content"]["type"] == "rich-text"
+    assert rules["table-cell"]["content"]["type"] == "rich-text"
+    assert rules["quote"]["allowed_inner_blocks"] is None
 
 
 def test_trashed_and_deleted_posts():
@@ -244,10 +299,13 @@ TITLE = "Pricing guide for 2027 | Spike"
         ("aioseo", "write-route-as-editor", True),
         ("aioseo", "write-route-as-author", True),
         ("aioseo", "write-rest-field-as-editor", True),
+        ("aioseo", "write-rest-field-on-create", True),
         ("seopress", "write-core-meta-as-editor", True),
         ("seopress", "write-core-meta-as-author", True),
         ("seopress", "write-route-as-editor", True),
+        ("seopress", "write-core-meta-on-create", True),
         ("tsf", "write-core-meta-as-editor", False),
+        ("tsf", "write-core-meta-as-author", False),
     ],
 )
 def test_seo_write_paths(plugin, attempt, written):
@@ -256,8 +314,11 @@ def test_seo_write_paths(plugin, attempt, written):
     assert result["written"] is written
     # Every attempt, written or not, answered 2xx: a success code is no proof.
     assert 200 <= result["status"] < 300
+    sent = load(f"seo-{plugin}", attempt)["response"]
+    assert sent["status"] == result["status"]
     shown = load(f"seo-{plugin}", f"head-{attempt}")["shown"]
-    assert (shown["title"] == TITLE) is written
+    assert summary["asked_for"]["title"] == TITLE
+    assert (shown == summary["asked_for"]) is written
 
 
 @pytest.mark.parametrize(
@@ -286,6 +347,7 @@ def test_faults_have_distinct_signals():
     blocked = load("faults", "rest-blocked-logged-out-root")["response"]
     assert blocked["status"] == 401
     assert load("faults", "rest-blocked-logged-out-root-with-password")["response"]["status"] == 200
+    assert load("faults", "rest-blocked-logged-out-create-post")["response"]["status"] == 201
     assert load("faults", "rest-disabled-users-me")["response"]["status"] == 403
     assert "link" not in load("faults", "link-header-removed-head")["response"]["headers"]
     assert load("faults", "link-header-removed-root")["response"]["status"] == 200
@@ -293,6 +355,12 @@ def test_faults_have_distinct_signals():
 
 def test_yoast_exposes_its_fields_to_rest_from_27_7():
     results = load("seo-yoast", "rest-meta-by-version")["results"]
+    assert {release for release, exposed in results.items() if not exposed} == {
+        "25.0",
+        "27.0",
+        "27.3",
+        "27.6",
+    }
     assert {release for release, exposed in results.items() if exposed} == {
         "27.7",
         "27.8",
