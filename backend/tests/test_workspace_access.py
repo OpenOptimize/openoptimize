@@ -38,6 +38,7 @@ from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from usage.models import Budget
 from workspaces import exports
 from workspaces.models import ExportPart, WorkspaceExport
 from workspaces.removed import purge_suspended
@@ -219,6 +220,7 @@ def _unchanged(place, ids) -> None:
     assert Folder.objects.filter(id=ids["folder_id"], name="A folder").exists()
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
+    assert not Budget.objects.exists()
     assert Brief.objects.filter(workspace=place["a"]).count() == 2
     assert (
         ShareLink.objects.count() == 1
@@ -253,6 +255,8 @@ OWN_BODIES = {
 def _body(place, method: str, path: str):
     if method == "POST" and path in ("/api/workspace/delete", "/api/workspace/exports"):
         return {"workspace": str(place["a"].id), "name": "My workspace"}
+    if (method, path) == ("PUT", "/api/usage/budget"):
+        return {"workspace": str(place["a"].id), "usd": 5}
     return OWN_BODIES.get((method, path))
 
 

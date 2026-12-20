@@ -21,6 +21,12 @@ def role(user_id: uuid.UUID | str | None, workspace: Workspace) -> str | None:
     return access.role_in(user_id, workspace)
 
 
+def held_role(user_id: uuid.UUID | str | None, workspace: Workspace) -> str | None:
+    """The person's role, with the workspace and their membership held until the transaction
+    ends (decision 0040's order), so a change of role that lands meanwhile waits or is seen."""
+    return access.held_role(user_id, workspace)
+
+
 def can_see_usage(role: str | None) -> bool:
     """The Usage screen and each brief's cost."""
     return access.allows(role, Action.MANAGE)
