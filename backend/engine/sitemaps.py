@@ -37,6 +37,17 @@ MAX_DEPTH = 4
 MAX_ADDRESSES = 500_000
 
 _DOCUMENT_TYPE = re.compile(rb"<!(?:DOCTYPE|ENTITY)", re.IGNORECASE)
+_ENCODING = re.compile(rb"(?:\xef\xbb\xbf)?\s*<\?xml[^>]*?encoding\s*=\s*[\"']([A-Za-z0-9._-]+)[\"']")
+_ASCII_LIKE = {
+    b"utf-8",
+    b"utf8",
+    b"us-ascii",
+    b"ascii",
+    b"iso-8859-1",
+    b"latin-1",
+    b"latin1",
+    b"windows-1252",
+}
 _LEADING = re.compile(rb"(?:\xef\xbb\xbf)?\s*")
 
 
@@ -111,10 +122,10 @@ def read_file(url: str) -> tuple[str, bool]:
     return text, False
 
 
-def read_sitemap(url: str, limit: int | None = None) -> tuple[str, list[str], bool]:
-    """A sitemap's kind, the addresses it lists (pages: no more than `limit`), and whether it came
-    from the day's cache. Raises as `read_file` does. A sitemap cut short by `limit` is not
-    cached, so a later run with room for it reads it whole."""
+def read_sitemap(url: str, limit: int | None = None) -> tuple[str, list[str], bool, bool]:
+    """A sitemap's kind, the addresses it lists (no more than `limit`), whether it came from
+    the day's cache, and whether it was cut short by `limit`. Raises as `read_file` does. A
+    sitemap cut short is not cached, so a later run with room for it reads it whole."""
     key = fetch.cache_key(url)
     hit = cache.get(SITEMAP_KIND, key, max_age=MAX_AGE)
     if (
@@ -123,14 +134,13 @@ def read_sitemap(url: str, limit: int | None = None) -> tuple[str, list[str], bo
         and isinstance(hit.get("addresses"), list)
     ):
         listed = [a for a in hit["addresses"] if isinstance(a, str)]
-        if limit is not None and hit["kind"] == "urlset":
-            listed = listed[:limit]
-        return hit["kind"], listed, True
+        cut = limit is not None and len(listed) > limit
+        return hit["kind"], listed[:limit] if cut else listed, True, cut
     kind, listed = parse(_read(url), None if limit is None else limit + 1)
-    if limit is not None and kind == "urlset" and len(listed) > limit:
-        return kind, listed[:limit], False
+    if limit is not None and len(listed) > limit:
+        return kind, listed[:limit], False, True
     cache.put(SITEMAP_KIND, key, {"kind": kind, "addresses": listed}, max_age=MAX_AGE)
-    return kind, listed, False
+    return kind, listed, False, False
 
 
 def _local(tag: str) -> str:
@@ -138,10 +148,17 @@ def _local(tag: str) -> str:
 
 
 def parse(data: bytes | str, limit: int | None = None) -> tuple[str, list[str]]:
-    """Whether the file is a sitemap index or a list of pages, and the addresses in it: for
-    a list of pages, no more than `limit`. Read as it goes, so a large file is never held as one tree."""
+    """Whether the file is a sitemap index or a list of pages, and the addresses in it, no
+    more than `limit`. Read as it goes, so a large file is never held as one tree."""
     if isinstance(data, str):
         data = data.encode("utf-8")
+    # The document-type check below reads bytes, so it only works for an encoding that
+    # spells `<!DOCTYPE` in ASCII. Sitemaps must be UTF-8 (sitemaps.org).
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" in data[:4]:
+        raise Unreadable("the sitemap is not UTF-8")
+    declared = _ENCODING.match(data)
+    if declared and declared.group(1).lower() not in _ASCII_LIKE:
+        raise Unreadable("the sitemap is not UTF-8")
     # A document type can define entities that expand without end; a sitemap never needs one.
     if _DOCUMENT_TYPE.search(data):
         raise Unreadable("the sitemap declares a document type, which is not allowed")
@@ -165,7 +182,7 @@ def parse(data: bytes | str, limit: int | None = None) -> tuple[str, list[str]]:
             # A <loc> in an entry: the root, then <url> or <sitemap>, then <loc>.
             if depth == 2 and _local(element.tag) == "loc" and element.text and element.text.strip():
                 found.append(element.text.strip())
-                if limit is not None and kind == "urlset" and len(found) >= limit:
+                if limit is not None and len(found) >= limit:
                     break
             elif depth == 1:
                 element.clear()
@@ -223,24 +240,28 @@ def discover(
     seen_files: set[str] = set()
     seen_pages: set[str] = set()
     queue = [(url, 0) for url in sitemaps]
+    tried = 0
     while queue:
         url, depth = queue.pop(0)
         key = fetch.cache_key(url)
         if key in seen_files:
             continue
         seen_files.add(key)
-        if found.sitemaps_read >= MAX_FILES:
-            found.problems.append(f"Stopped after reading {MAX_FILES:,} sitemap files.")
-            found.complete = False
-            break
         if not allowed(url):
             found.problems.append(f"{url}: robots.txt asks not to read it")
             found.complete = False
             continue
+        # Every file tried counts, read or not, so sitemaps that all time out still end.
+        if tried >= MAX_FILES:
+            found.problems.append(f"Stopped after trying {MAX_FILES:,} sitemap files.")
+            found.complete = False
+            break
+        tried += 1
         tick()
         room = MAX_ADDRESSES - len(found.addresses)
+        files_left = max(MAX_FILES - tried - len(queue), 0)
         try:
-            kind, addresses, cached = read_sitemap(url, room)
+            kind, addresses, cached, cut = read_sitemap(url, max(room, files_left))
         except fetch.Blocked:
             found.problems.append(f"{url}: not a public address")
             found.complete = False
@@ -256,13 +277,16 @@ def discover(
                 found.problems.append(f"{url}: sitemap indexes nested too deep")
                 found.complete = False
                 continue
-            queue.extend((child, depth + 1) for child in addresses)
+            if cut or len(addresses) > files_left:
+                found.problems.append(f"{url}: lists more sitemaps than one run reads")
+                found.complete = False
+            queue.extend((child, depth + 1) for child in addresses[:files_left])
             continue
-        for address in addresses:
+        for address in addresses[:room]:
             if address not in seen_pages:
                 seen_pages.add(address)
                 found.addresses.append(address)
-        if len(found.addresses) >= MAX_ADDRESSES:
+        if cut or len(addresses) > room:
             found.problems.append(f"Stopped at {MAX_ADDRESSES:,} page addresses.")
             found.complete = False
             break

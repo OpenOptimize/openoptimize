@@ -38,7 +38,7 @@ NOT_ALLOWED = "Not done: the person who asked can no longer change this workspac
 BUSY = (Site.FindStatus.QUEUED, Site.FindStatus.FINDING)
 # How many rows one statement writes or reads, so a large site never builds one huge query.
 BATCH = 1_000
-PARTIAL = "Some sitemaps could not be read, so pages missing from this run were kept."
+PARTIAL = "Not everything was read this time, so pages missing from this run were kept."
 
 
 class NotAllowed(Exception):
@@ -163,6 +163,7 @@ def run(job: Job) -> None:
     problems: list[str] = []
     robots: dict = {}
     found = sitemaps.Found()
+    robots_missed = False
     # Addresses pasted in by hand are taken as they are: nothing is read for them. Sitemaps
     # are read when the site names some, or when it has nothing pasted either: then those
     # robots.txt names, failing that the usual place on the home page's host.
@@ -174,7 +175,9 @@ def run(job: Job) -> None:
                 robots[host] = parser
             named.extend(listed)
             if problem:
+                # Without the rules, or the sitemaps they name, this run may miss pages.
                 problems.append(problem)
+                robots_missed = True
         wanted = given or named
         if not wanted:
             home = urlsplit(site.home)
@@ -206,9 +209,10 @@ def run(job: Job) -> None:
     if not pasted and found.sitemaps_read == 0:
         # Not one sitemap could be read: say why, rather than report a site with no pages.
         raise jobs.JobFailed(_first(problems) or FAILED)
-    if not found.complete:
+    complete = found.complete and not robots_missed
+    if not complete:
         problems.insert(0, PARTIAL)
-    _write(job, site.id, kept, problems, complete=found.complete)
+    _write(job, site.id, kept, problems, complete=complete)
 
 
 def _first(problems: list[str]) -> str | None:

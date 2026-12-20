@@ -129,15 +129,27 @@ def test_a_large_sitemap_is_read_up_to_the_limit_and_marked_incomplete(site_web,
     assert "Stopped at 3 page addresses." in found.problems
 
 
-def test_a_sitemap_cut_short_is_not_cached(site_web, monkeypatch):
-    _, requests, replies = site_web
+def test_a_run_cut_short_leaves_the_whole_sitemap_for_the_next(site_web, monkeypatch):
+    _, _, replies = site_web
     monkeypatch.setattr(sitemaps, "MAX_ADDRESSES", 1)
     replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/b"))
-    sitemaps.discover(["https://example.com/sitemap.xml"])
-    first = len(requests)
+    assert not sitemaps.discover(["https://example.com/sitemap.xml"]).complete
     monkeypatch.setattr(sitemaps, "MAX_ADDRESSES", 10)
     again = sitemaps.discover(["https://example.com/sitemap.xml"])
-    assert len(requests) > first and len(again.addresses) == 2 and again.complete
+    assert len(again.addresses) == 2 and again.complete
+
+
+def test_a_sitemap_cut_short_while_parsing_is_not_cached(site_web, monkeypatch):
+    _, requests, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/b"))
+    assert sitemaps.read_sitemap("https://example.com/sitemap.xml", 1)[3]
+    first = len(requests)
+    assert sitemaps.read_sitemap("https://example.com/sitemap.xml")[1:] == (
+        ["https://example.com/au/a", "https://example.com/au/b"],
+        False,
+        False,
+    )
+    assert len(requests) > first
 
 
 def test_a_failed_file_makes_the_run_incomplete(site_web):
@@ -189,6 +201,47 @@ def test_robots_txt_the_site_refuses_allows_everything(site_web, status):
 )
 def test_a_pattern_matches_whole_segments_only(path, pattern, matched):
     assert finding._matches(path, pattern) is matched
+
+
+def test_repeats_cut_short_by_the_limit_still_mark_the_run_incomplete(site_web, monkeypatch):
+    _, _, replies = site_web
+    monkeypatch.setattr(sitemaps, "MAX_ADDRESSES", 3)
+    replies["/a.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/b"))
+    # Room for one more: the first entry here repeats a page already held.
+    replies["/b.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/c", "/au/d"))
+    found = sitemaps.discover(["https://example.com/a.xml", "https://example.com/b.xml"])
+    assert not found.complete
+
+
+def test_an_index_listing_more_sitemaps_than_a_run_reads_is_cut_and_marked(site_web, monkeypatch):
+    _, requests, replies = site_web
+    monkeypatch.setattr(sitemaps, "MAX_FILES", 3)
+    children = [f"https://example.com/{n}.xml" for n in range(10)]
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=index(*children))
+    for n in range(10):
+        replies[f"/{n}.xml"] = httpx.Response(200, headers=XML, text=urlset(f"/au/{n}"))
+    found = sitemaps.discover(["https://example.com/sitemap.xml"])
+    assert found.sitemaps_read == 3 and not found.complete
+
+
+def test_files_that_fail_count_towards_the_limit(site_web, monkeypatch):
+    _, requests, replies = site_web
+    monkeypatch.setattr(sitemaps, "MAX_FILES", 3)
+    for n in range(10):
+        replies[f"/{n}.xml"] = httpx.Response(503)
+    found = sitemaps.discover([f"https://example.com/{n}.xml" for n in range(10)])
+    assert len(requests) == 3 and not found.complete
+
+
+def test_a_sitemap_that_is_not_utf8_is_refused():
+    bomb = (
+        '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY a "aa">]>'
+        "<urlset><url><loc>&a;</loc></url></urlset>"
+    )
+    with pytest.raises(sitemaps.Unreadable):
+        sitemaps.parse(bomb.encode("utf-16"))
+    with pytest.raises(sitemaps.Unreadable):
+        sitemaps.parse(b'<?xml version="1.0" encoding="UTF-16"?><urlset/>')
 
 
 def test_a_sitemap_with_a_document_type_is_refused():
@@ -316,6 +369,18 @@ def test_a_run_that_could_not_read_every_sitemap_unlists_nothing(place, site_web
     shown = find(place["owner"], site)
     assert shown["find_status"] == "done" and shown["page_count"] == 2
     assert shown["find_problems"][0] == finding.PARTIAL
+
+
+def test_a_run_without_robots_txt_unlists_nothing(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/b"))
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"], respect_robots=False)
+    find(place["owner"], site)
+    replies["/robots.txt"] = httpx.Response(503)
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
+    shown = find(place["owner"], site)
+    assert shown["page_count"] == 2 and shown["find_problems"][0] == finding.PARTIAL
 
 
 def test_a_site_whose_robots_txt_fails_reads_nothing(place, site_web):  # noqa: F811

@@ -108,11 +108,13 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   `discover_site_pages` job (owners and admins only). It reads `robots.txt`
   on each host the site covers, then the site's own sitemaps, or failing those
   the sitemaps `robots.txt` names, or failing those `/sitemap.xml` on the home
-  page's host. Sitemap indexes are followed four deep, up to 1,000 files, and
+  page's host. Sitemap indexes are followed four deep, up to 1,000 files tried
+  (read or not), and
   `.gz` files are opened up to 50 MB. One run holds at most 500,000 page
   addresses; a larger site is read up to there. A sitemap is parsed as it is
   read, never held as one tree, and one with a document type is refused, so an
-  entity can't expand without end. Addresses pasted in are taken
+  entity can't expand without end. A sitemap must be UTF-8, as sitemaps.org
+  says, so that check can't be dodged with another encoding. Addresses pasted in are taken
   as they are, and a site with only pasted addresses reads nothing at all.
 - **Plain reads only, cached for a day.** Every read is a plain request with
   the import's checks (0034): a public address on a standard port, connected to
@@ -136,7 +138,7 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   either.
 - **Nothing is deleted.** A page a later run no longer finds leaves the site's
   list, and the page itself is kept. A run that could not read every sitemap,
-  or stopped at a limit, only adds to the list: one sitemap failing to load
+  or stopped at a limit, or could not read a `robots.txt`, only adds to the list: one sitemap failing to load
   must not unlist the pages it holds. A page left out by hand stays left out.
 - **The worst case is shown.** The site shows how many pages it has and what
   reading all of them would cost at most if every one needed the paid
