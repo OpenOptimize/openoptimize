@@ -36,3 +36,25 @@ any page whose text no longer matches its hash.
 
 - `FLOOR=0.65` is the similarity floor a contradiction must clear.
 - `JSON_OUT=path` also writes every case with its scores; a page's passages are given by sentence number, never as text.
+
+## Spike 2 (#206)
+
+`src/m2/` tries more matchers on the same real-page set, against an accuracy bar
+set before testing. The write-up, results and recommendation are in
+[`docs/methodology/ai-match-spike-2.md`](../../docs/methodology/ai-match-spike-2.md).
+
+```bash
+npm test                 # also runs src/m2/m2.test.ts
+npm run m2               # every method's precision and recall, both keyword halves
+npm run m2:pairs -- <NLI model id>   # runs a local model once and caches its scores
+```
+
+- `src/m2/text.ts`: numbers, units, ranges, spelling and stems. `src/m2/lexical.ts`:
+  the deterministic matchers. `src/m2/rules.ts`: rules over model scores.
+- Keywords alternate between a tuning half and a check half (`halfOf` in
+  `src/m2/cases.ts`). Settings come from the tuning half only.
+- `m2-judge/` holds the advice-only LLM judge's prompt and labels (labels and
+  sentence numbers only). `src/m2/judge-prep.ts` writes its inputs to a folder
+  outside the repository, since they hold page text.
+- Model scores and candidates are cached by hash under `.cache/ai-match-spike/`.
+- `stemmer` (MIT) is the one new dependency.

@@ -2,15 +2,19 @@
   "name": "@openoptimize/ai-match-spike",
   "private": true,
   "version": "0.0.0",
-  "description": "Throwaway spike for #203: cost and accuracy of the AI fact matcher models on the server. Not shipped, and not a workspace of the root package.",
+  "description": "Throwaway spikes for #203 and #206: accuracy and cost of AI fact matchers. Not shipped, and not a workspace of the root package.",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "spike": "node --expose-gc src/run.mjs",
-    "test": "node --test src/spike.test.mjs",
-    "real": "node src/real.mjs"
+    "test": "node --test src/spike.test.mjs && node --experimental-strip-types --no-warnings --test src/m2/m2.test.ts",
+    "real": "node src/real.mjs",
+    "m2:pairs": "node --experimental-strip-types --no-warnings src/m2/pairs.ts",
+    "m2": "node --experimental-strip-types --no-warnings src/m2/compare.ts",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@huggingface/transformers": "4.3.2"
+    "@huggingface/transformers": "4.3.2",
+    "stemmer": "2.0.1"
   }
 }
