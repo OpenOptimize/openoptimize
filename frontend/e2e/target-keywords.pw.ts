@@ -5,15 +5,15 @@ import { expect, expectNoPageOverflow, reachable, test } from './fixtures.ts'
 // The switch above the term list (decision 0057): Keywords, Terms and To do, on a phone and a tablet.
 
 /** The long brief with the keyword as a term, and one "also cover" keyword found by its own search. */
-function withKeywords(b: Brief): Brief {
+function withKeywords(b: Brief, also = 'gutter guards'): Brief {
   const term = (id: string, text: string, added?: boolean) => ({ ...b.terms[0]!, id, term: text, variants: [text], tier: 'essential' as const, ...(added ? { added } : {}) })
   return {
     ...b,
     builder: '0.9.0',
-    also: ['gutter guards'],
-    terms: [term('how-to-clean-gutters', 'how to clean gutters'), term('gutter-guards', 'gutter guards', true), ...b.terms],
+    also: [also],
+    terms: [term('how-to-clean-gutters', 'how to clean gutters'), term('gutter-guards', also, true), ...b.terms],
     checks: [...b.checks, { id: 'intro', kind: 'keyword_in_intro' }],
-    competitors: b.competitors.map((c, i) => ({ ...c, keyword: i === b.competitors.length - 1 ? 'gutter guards' : 'how to clean gutters' })),
+    competitors: b.competitors.map((c, i) => ({ ...c, keyword: i === b.competitors.length - 1 ? also : 'how to clean gutters' })),
   }
 }
 
@@ -47,7 +47,7 @@ for (const width of [390, 768]) {
     await expect(list).toContainText('Keyword in the first 100 words')
     await expect(list).toContainText('Also cover')
     await expect(list).toContainText('2 pages read from its search.')
-    await expect(list).toContainText('1 page read from its search.')
+    await expect(list).toContainText('Its search added 1 page.')
     await expectNoPageOverflow(page)
     // Kept for the pull request's screenshots.
     await page.screenshot({ path: `test-results/target-keywords/keywords-${width}.png` })
@@ -66,6 +66,23 @@ for (const width of [390, 768]) {
   })
 }
 
+test('a keyword as long as the form allows wraps inside the panel on a phone, count and all', async ({ page, api }) => {
+  // 120 characters, the most the New brief screen takes.
+  const long = 'best way to clean gutters on a two storey house without any ladder using a wet dry vacuum and gutter wand attachment kit'
+  expect(long.length).toBe(120)
+  api.shapeBrief = (b) => withKeywords(b, long)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.locator('.card.page').getByRole('button', { name: /^Score \d+ of 100\. Open the brief\.$/ }).click()
+  const brief = page.getByRole('complementary', { name: 'Brief' })
+  await brief.getByRole('button', { name: 'Target keywords' }).click()
+  const chip = brief.getByRole('button', { name: new RegExp(`^${long}\\. `) })
+  await chip.scrollIntoViewIfNeeded()
+  expect(await reachable(chip)).toBe(true)
+  expect(await reachable(chip.locator('b'))).toBe(true)
+  await expectNoPageOverflow(page)
+})
+
 test('a brief built before keywords were kept as terms says why there is no count', async ({ page, api }) => {
   api.shapeBrief = (b) => ({ ...b, builder: '0.5.2' })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -74,5 +91,5 @@ test('a brief built before keywords were kept as terms says why there is no coun
   const brief = page.getByRole('complementary', { name: 'Brief' })
   await brief.getByRole('button', { name: 'Target keywords' }).click()
   await expect(brief.locator('.brief-terms')).toContainText('No count: this brief was built before keywords were kept as terms.')
-  await expect(brief.locator('.brief-terms')).toContainText('The checks below still look for all its words.')
+  await expect(brief.locator('.brief-terms')).toContainText('The checks below still look for clean, gutters.')
 })

@@ -3,13 +3,19 @@ import { termHint } from '@/lib/format'
 import { countryName, type TargetKeyword } from '@/lib/keywords'
 import { rangeText } from './Evidence'
 
-const pagesText = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'} read from its search.`
+// A keyword can run to 120 characters, so its chip wraps inside the panel instead of running past it.
+const WRAP = 'h-auto! min-h-[26px] max-w-full whitespace-normal! py-1 text-left'
+
+const pagesText = (k: TargetKeyword) => {
+  const n = `${k.pages} ${k.pages === 1 ? 'page' : 'pages'}`
+  return k.main ? `${n} read from its search.` : `Its search added ${n}.`
+}
 
 /** Why a keyword shows no count, in plain words, and what gets one. Empty when it has a count. */
-function noCount(k: TargetKeyword): string {
-  const checks = k.main ? ' The checks below still look for all its words.' : ''
-  if (k.off) return `No count: you left it out of the terms, so its uses are not scored. Use it again from Left out under Terms.${checks} `
-  if (k.old) return `No count: this brief was built before keywords were kept as terms. Rebuilding it, by changing its pages or adding a term, adds the count.${checks} `
+function noCount(k: TargetKeyword, words: string[], canEdit: boolean): string {
+  const checks = k.main && words.length > 0 ? ` The checks below still look for ${words.join(', ')}.` : ''
+  if (k.off) return `No count: it was left out of the terms, so its uses are not scored.${canEdit ? ' Use it again from Left out under Terms.' : ''}${checks} `
+  if (k.old) return `No count: this brief was built before keywords were kept as terms.${canEdit ? ' Rebuilding it, by changing its pages or adding a term, adds the count.' : ' A rebuild adds the count.'}${checks} `
   if (!k.term) return `No count: it is not a term in this brief.${checks} `
   return ''
 }
@@ -19,7 +25,7 @@ function noCount(k: TargetKeyword): string {
  * pages. Every number is the scorer's: uses come from its term results, and
  * the main keyword's checks are its own checks.
  */
-export function KeywordsList({ brief, result, keywords, open }: { brief: Brief; result: Result; keywords: TargetKeyword[]; open: (termId: string) => void }) {
+export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief: Brief; result: Result; keywords: TargetKeyword[]; canEdit: boolean; open: (termId: string) => void }) {
   const byId = new Map(result.terms.map((t) => [t.id, t]))
   const kinds = new Map(brief.checks.map((c) => [c.id, c.kind]))
   const checks = result.checks.filter((c) => kinds.get(c.id)?.startsWith('keyword_in_'))
@@ -31,14 +37,14 @@ export function KeywordsList({ brief, result, keywords, open }: { brief: Brief; 
     return (
       <li key={k.keyword} className="mt-2">
         {k.term && scored ? (
-          <button className="tag" data-status={scored.status} aria-label={`${k.keyword}. ${termHint({ ...k.term, count: scored.count })} Why this term`} onClick={() => open(k.term!.id)}>
-            {k.keyword}<b>{scored.count}/{rangeText(k.term)}</b>
+          <button className={`tag ${WRAP}`} data-opens={`keyword:${k.keyword}`} data-status={scored.status} aria-label={`${k.keyword}. ${termHint({ ...k.term, count: scored.count })} Why this term`} onClick={() => open(k.term!.id)}>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{k.keyword}</span><b className="flex-none">{scored.count}/{rangeText(k.term)}</b>
           </button>
         ) : (
-          <span className="tag">{k.keyword}</span>
+          <span className={`tag ${WRAP}`}><span className="min-w-0 [overflow-wrap:anywhere]">{k.keyword}</span></span>
         )}
         <p className="mt-1 text-[12.5px] text-muted-foreground">
-          {noCount(k)}{pagesText(k.pages)}
+          {noCount(k, brief.keywordTokens ?? [], canEdit)}{pagesText(k)}
         </p>
       </li>
     )
@@ -54,7 +60,7 @@ export function KeywordsList({ brief, result, keywords, open }: { brief: Brief; 
         <ul>{main.map(row)}</ul>
         {checks.length > 0 && (
           <ul className="ev-checks mt-2.5">
-            {checks.map((c) => <li key={c.id} data-pass={c.pass}><span className="ev-dot" />{c.label}</li>)}
+            {checks.map((c) => <li key={c.id} data-pass={c.pass}><span className="ev-dot" /><span className="sr-only">{c.pass ? 'Met: ' : 'Not met: '}</span>{c.label}</li>)}
           </ul>
         )}
       </section>

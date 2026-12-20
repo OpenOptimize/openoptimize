@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, Readiness, Result } from '@openoptimize/scorer'
 import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/lib/api'
@@ -30,7 +30,30 @@ export type TermsControl = { added: string[]; set: (off: string[], added: string
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
 
 export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, facts }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; facts?: FactsControl }) {
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setView] = useState<string | null>(null)
+  // Keyboard focus follows the panel: opening a view moves it to Back, and going back returns it to
+  // what opened the view, found again by its `data-opens` key because the list is drawn anew.
+  const panel = useRef<HTMLDivElement>(null)
+  const backButton = useRef<HTMLButtonElement>(null)
+  const opener = useRef<string | null>(null)
+  const setOpen = (view: string | null) => {
+    if (view !== null) {
+      const from = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      opener.current = from && panel.current?.contains(from) ? (from.closest<HTMLElement>('[data-opens]')?.dataset.opens ?? null) : null
+    }
+    setView(view)
+  }
+  useEffect(() => {
+    if (open !== null) {
+      if (opener.current !== null) backButton.current?.focus()
+      return
+    }
+    const key = opener.current
+    opener.current = null
+    const active = document.activeElement
+    if (key === null || (active && active !== document.body && !panel.current?.contains(active))) return
+    panel.current?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(key)}"]`)?.focus()
+  }, [open])
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
   const openTerm = open?.startsWith(TERM) && brief.terms.some((t) => TERM + t.id === open) ? open.slice(TERM.length) : null
@@ -92,11 +115,11 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const met = result.score >= target
 
   return (
-    <div className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div ref={panel} className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden">
       {open ? (
         <>
           <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
-            <button onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
+            <button ref={backButton} onClick={() => setOpen(null)} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
             <span className="font-semibold">{term ? 'Why this term' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : open === 'readability' ? 'Readability' : open === 'facts' ? 'What AI answers say' : 'How the score adds up'}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
@@ -126,7 +149,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
         </>
       ) : (
         <div className="brief-body flex min-h-0 flex-1 flex-col overflow-hidden">
-          <button onClick={() => setOpen('score')} className="m-2 flex-none rounded-[10px] bg-muted p-4 text-left hover:bg-accent">
+          <button data-opens="score" onClick={() => setOpen('score')} className="m-2 flex-none rounded-[10px] bg-muted p-4 text-left hover:bg-accent">
             <div className="flex items-end gap-3">
               <span className="text-[44px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" style={{ fontFamily: 'var(--num-font)' }} aria-label={`Score ${result.score} of 100`}>{shown}</span>
               <span className="pb-0.5 leading-tight text-muted-foreground">of 100<br />{met ? 'Target reached' : `${target - result.score} to reach ${target}`}</span>
@@ -144,7 +167,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           </button>
 
           {readiness && (
-            <button onClick={() => setOpen('readiness')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`AI search advice: ${adviceSummary(readiness)}. Advice only, separate from the content score. Explain`}>
+            <button data-opens="readiness" onClick={() => setOpen('readiness')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`AI search advice: ${adviceSummary(readiness)}. Advice only, separate from the content score. Explain`}>
               <span className="ev-dot" data-pass={readiness.checks.every((c) => c.pass)} />
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className="truncate font-medium">AI search advice</span>
@@ -158,7 +181,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             const inside = withinRange(result.reading, brief)
             const summary = readabilitySummary(result.reading, brief)
             return (
-              <button onClick={() => setOpen('readability')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`Readability: ${summary}. A guide only, never scored. Explain`}>
+              <button data-opens="readability" onClick={() => setOpen('readability')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`Readability: ${summary}. A guide only, never scored. Explain`}>
                 {inside === null ? <span className="w-[7px] flex-none" /> : <span className="ev-dot" data-pass={inside} />}
                 <span className="flex min-w-0 flex-col leading-tight">
                   <span className="truncate font-medium">Readability</span>
@@ -172,7 +195,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           {facts && (() => {
             const summary = tickedSummary(factList, facts.ticked)
             return (
-              <button onClick={() => setOpen('facts')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`What AI answers say: ${summary}. Your own checklist, never scored. Open`}>
+              <button data-opens="facts" onClick={() => setOpen('facts')} className="mx-2 mb-1 flex flex-none items-center gap-2.5 rounded-[10px] px-4 py-1.5 text-left hover:bg-muted" aria-label={`What AI answers say: ${summary}. Your own checklist, never scored. Open`}>
                 <span className="w-[7px] flex-none" />
                 <span className="flex min-w-0 flex-col leading-tight">
                   <span className="truncate font-medium">What AI answers say</span>
@@ -185,14 +208,14 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
 
           {pages && (
-            <button onClick={() => setOpen('pages')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
+            <button data-opens="pages" onClick={() => setOpen('pages')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
               <span className="font-medium">Pages</span>
               <span className={pages.error ? 'text-over' : 'text-muted-foreground'}>{pages.error ? 'Last rebuild did not work' : `${brief.competitors.filter((c) => !c.excluded).length} of ${brief.competitors.length} read`}</span>
               <span className="ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Change</span>
             </button>
           )}
 
-          <button onClick={() => setOpen('outline')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
+          <button data-opens="outline" onClick={() => setOpen('outline')} className="mx-2 flex h-9 flex-none items-center gap-2 rounded-[10px] px-4 text-left hover:bg-muted">
             <span className="font-medium">Outline</span>
             <span className="min-w-0 truncate text-muted-foreground">
               {outlineQuestions} {outlineQuestions === 1 ? 'question' : 'questions'} · {outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}
@@ -206,7 +229,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               <ul className="mt-1.5">
                 {result.actions.slice(0, 3).map((a) => (
                   <li key={a.id}>
-                    <button onClick={() => setOpen(a.termId ? TERM + a.termId : 'score')} title={a.detail} className="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2.5 rounded-lg px-2 text-left hover:bg-muted">
+                    <button data-opens={`do:${a.id}`} onClick={() => setOpen(a.termId ? TERM + a.termId : 'score')} title={a.detail} className="-mx-2 flex h-8 w-[calc(100%+1rem)] items-center gap-2.5 rounded-lg px-2 text-left hover:bg-muted">
                       <span className="min-w-0 flex-1 truncate font-medium">{a.text}</span>
                       <span className="rounded-full bg-(--ok-bg) px-2 py-px text-[12px] font-semibold tabular-nums text-(--ok-fg)">{pts(a.gain)}</span>
                     </button>
@@ -225,7 +248,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground">{filter === 'keywords' ? `${keywords.length} ${keywords.length === 1 ? 'keyword' : 'keywords'}` : `${covered(coverage)} of ${coverage.length} covered`}</span>
           </div>
           <div className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-            {filter === 'keywords' ? <KeywordsList brief={brief} result={result} keywords={keywords} open={(id) => setOpen(TERM + id)} /> : <>
+            {filter === 'keywords' ? <KeywordsList brief={brief} result={result} keywords={keywords} canEdit={Boolean(edit)} open={(id) => setOpen(TERM + id)} /> : <>
             <TooltipProvider delay={300}>
             {tiers.map((tier) => {
               const all = coverage.filter((t) => t.tier === tier)
@@ -237,7 +260,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {list.map((t) => (
                       <Tooltip key={t.id}>
-                        <TooltipTrigger className="tag" data-status={t.status} aria-label={`${t.term}. ${termHint(t)}`} onClick={() => setOpen(TERM + t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></TooltipTrigger>
+                        <TooltipTrigger className="tag" data-opens={`term:${t.id}`} data-status={t.status} aria-label={`${t.term}. ${termHint(t)}`} onClick={() => setOpen(TERM + t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></TooltipTrigger>
                         <TooltipContent>{termHint(t)}</TooltipContent>
                       </Tooltip>
                     ))}

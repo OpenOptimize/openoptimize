@@ -34,7 +34,15 @@ several keywords they were hard to find and easy to mistake for coverage terms.
   kept as a term, so a keyword has no term only on an older brief or when
   someone left it out. The list says which, and what gets a count back: a
   rebuild (changing pages or adding a term), or using it again from Left out.
-  For the main keyword it adds that the checks still look for all its words.
+  The controls are named only to someone who can use them. For the main
+  keyword it adds which words the checks look for (`keywordTokens`). A term
+  still in the brief wins over a left-out one the scorer counts the same.
+- **Pages are counted as the brief lists them.** A page is listed once, under
+  the first keyword that found it (decision 0011), so an "also cover" keyword
+  says how many pages its search added.
+- **Focus follows the panel.** Opening a keyword or term moves focus to Back;
+  going back returns it to what opened the view, unless focus has moved out
+  of the panel meanwhile.
 - **No schema, builder or scorer change.** Older briefs without `also` show the
   main keyword alone.
 

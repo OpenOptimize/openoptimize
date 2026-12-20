@@ -104,20 +104,36 @@ describe('targetKeywords', () => {
 })
 
 describe('a keyword with no count', () => {
-  const list = (b: Brief) => renderToStaticMarkup(<KeywordsList brief={b} result={result} keywords={targetKeywords(b)} open={() => {}} />)
+  const list = (b: Brief, canEdit = true) => renderToStaticMarkup(<KeywordsList brief={b} result={result} keywords={targetKeywords(b)} canEdit={canEdit} open={() => {}} />)
 
-  it('says a brief built before 0.7.0 needs a rebuild to count its keyword, and that the checks still apply', () => {
+  it('says a brief built before 0.7.0 needs a rebuild to count its keyword, and which words the checks look for', () => {
     const old = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1), also: undefined } as Brief
     expect(targetKeywords(old)[0]).toMatchObject({ term: null, old: true })
     const html = list(old)
-    expect(html).toContain('No count: this brief was built before keywords were kept as terms. Rebuilding it, by changing its pages or adding a term, adds the count. The checks below still look for all its words.')
-    expect(html).toContain('how to clean gutters</span>')
+    expect(html).toContain('No count: this brief was built before keywords were kept as terms. Rebuilding it, by changing its pages or adding a term, adds the count. The checks below still look for clean, gutter.')
+    expect(html).toContain('how to clean gutters</span></span>')
   })
 
   it('does not blame the build when the keyword was left out', () => {
     const off = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1), off: [{ ...brief.terms[0]!, at: 0 }] } as Brief
     expect(targetKeywords(off)[0]).toMatchObject({ off: true, old: false })
-    expect(list(off)).toContain('No count: you left it out of the terms, so its uses are not scored. Use it again from Left out under Terms. The checks below still look for all its words.')
+    expect(list(off)).toContain('No count: it was left out of the terms, so its uses are not scored. Use it again from Left out under Terms. The checks below still look for clean, gutter.')
+  })
+
+  it('offers no control a reader without edit rights cannot use', () => {
+    const off = { ...brief, terms: brief.terms.slice(1), off: [{ ...brief.terms[0]!, at: 0 }] } as Brief
+    expect(list(off, false)).toContain('No count: it was left out of the terms, so its uses are not scored. The checks below')
+    const old = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1) } as Brief
+    expect(list(old, false)).toContain('No count: this brief was built before keywords were kept as terms. A rebuild adds the count.')
+    expect(list(old, false)).not.toContain('adding a term')
+  })
+
+  it('counts with the term still in the brief when another the scorer counts the same was left out', () => {
+    // An older brief can keep two spellings as separate terms; one left out leaves the other counting.
+    const twin = term('gutter-guards-2', 'gutter guards', { variants: ['gutter guards'] })
+    const b = { ...brief, terms: [brief.terms[0]!, twin, brief.terms[2]!], off: [{ ...brief.terms[1]!, at: 1 }] } as Brief
+    expect(targetKeywords(b)[1]).toMatchObject({ keyword: 'gutter guard', off: false, old: false })
+    expect(targetKeywords(b)[1]!.term?.id).toBe('gutter-guards-2')
   })
 })
 
@@ -142,27 +158,29 @@ describe('countryName', () => {
 })
 
 describe('KeywordsList', () => {
-  const html = renderToStaticMarkup(<KeywordsList brief={brief} result={result} keywords={targetKeywords(brief)} open={() => {}} />)
+  const html = renderToStaticMarkup(<KeywordsList brief={brief} result={result} keywords={targetKeywords(brief)} canEdit open={() => {}} />)
 
   it('shows each keyword with its uses against its range, from the scorer', () => {
     expect(html).toContain('Main keyword')
-    expect(html).toContain('how to clean gutters<b>2/1–3</b>')
+    expect(html).toContain('how to clean gutters</span><b class="flex-none">2/1–3</b>')
     expect(html).toContain('Also cover')
-    expect(html).toContain('gutter guard<b>0/1–3</b>')
+    expect(html).toContain('gutter guard</span><b class="flex-none">0/1–3</b>')
     expect(html).toContain('data-status="missing"')
   })
 
   it('shows the main keyword checks only, as the scorer judged them', () => {
-    expect(html).toContain('data-pass="true"><span class="ev-dot"></span>Keyword in the title')
-    expect(html).toContain('data-pass="false"><span class="ev-dot"></span>Keyword in the first 100 words')
+    // The dot is colour only, so a screen reader hears the outcome in words.
+    expect(html).toContain('data-pass="true"><span class="ev-dot"></span><span class="sr-only">Met: </span>Keyword in the title')
+    expect(html).toContain('data-pass="false"><span class="ev-dot"></span><span class="sr-only">Not met: </span>Keyword in the first 100 words')
     expect(html).not.toContain('At least 3 subheadings')
   })
 
   it('says where the keywords were searched and how many pages each search gave', () => {
     expect(html).toContain('Searched in Australia.')
-    expect(html).toContain('2 pages read from its search')
-    expect(html).toContain('1 page read from its search')
-    expect(html).toContain('No count: it is not a term in this brief. 0 pages read from its search.')
+    expect(html).toContain('2 pages read from its search.')
+    // A page is listed under the first keyword that found it, so an extra keyword shows what its search added.
+    expect(html).toContain('Its search added 1 page.')
+    expect(html).toContain('No count: it is not a term in this brief. Its search added 0 pages.')
   })
 })
 

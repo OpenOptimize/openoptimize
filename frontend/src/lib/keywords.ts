@@ -11,7 +11,7 @@ export type TargetKeyword = {
   off: boolean
   /** No term because the brief predates builder 0.7.0, which keeps every keyword as a term. A rebuild adds one. */
   old: boolean
-  /** Pages read from this keyword's own search. */
+  /** Pages listed under this keyword: for the main keyword every page its search gave, for an "also cover" keyword the ones its search added. */
   pages: number
 }
 
@@ -26,15 +26,18 @@ export function targetKeywords(brief: Brief): TargetKeyword[] {
   const read = brief.competitors.filter((c) => !c.excluded)
   const old = builtBefore(brief.builder, KEYWORD_TERMS)
   return [brief.keyword, ...also].map((keyword, i) => {
+    // A term still in the brief wins: an older brief can hold two terms the scorer counts the same,
+    // and with one left out the other still counts the keyword's uses.
     const term = brief.terms.find((t) => addedIn(t, [keyword]).length > 0) ?? null
-    const off = (brief.off ?? []).some((t) => addedIn(t, [keyword]).length > 0)
+    const off = !term && (brief.off ?? []).some((t) => addedIn(t, [keyword]).length > 0)
     return {
       keyword,
       main: i === 0,
       term,
       off,
       old: !term && !off && old,
-      // Pages carry the keyword that found them only when there is more than one.
+      // Pages carry the keyword that found them only when there is more than one, and a page is
+      // listed once, under the first keyword that found it (decision 0011).
       pages: also.length > 0 ? read.filter((c) => c.keyword === keyword).length : read.length,
     }
   })

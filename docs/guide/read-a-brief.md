@@ -49,7 +49,7 @@ rather than a goal.
 
 **Keywords**, beside **Terms** above the term list, lists the brief's main
 keyword, then each "also cover" keyword it was built with. Each shows how
-often your draft uses it against its range, and how many pages its own search
+often your draft uses it against its range, and how many pages its search
 gave. The main keyword also shows its checks: in the title, in the first 100
 words, in the SEO title and in the meta description. Click a keyword for
 **Why this term**.
@@ -61,8 +61,13 @@ The keywords count towards the score like any term. They are listed apart so
 
 A keyword with no count says why. A brief built before keywords were kept as
 terms needs a rebuild: change its pages or add a term. A keyword you left out
-can be used again from **Left out**. The main keyword's checks still look for
-all its words either way.
+can be used again from **Left out**. Either way, the main keyword's checks
+still look for its main words, such as "clean" and "gutters" in "how to clean
+gutters".
+
+Each page is listed once, under the first keyword that found it. So an "also
+cover" keyword shows how many pages its search added, not every page it
+returned.
 
 ### Leave a term out
 
