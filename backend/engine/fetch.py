@@ -353,11 +353,11 @@ async def _site_page(
         for _hop in range(MAX_REDIRECTS + 1):
             # Each address is checked before it is asked for, redirects included (decision 0034),
             # and every request keeps to the site's pace.
+            address = await _resolve(url, True)
             if pace is not None:
+                # Timed from after the lookup, so a slow lookup never shortens the gap.
                 pace()
-            response = await _send_pinned(
-                client, url, await _resolve(url, True), headers=conditional if not hops else None
-            )
+            response = await _send_pinned(client, url, address, headers=conditional if not hops else None)
             try:
                 if response.is_redirect and response.headers.get("location"):
                     try:
@@ -431,9 +431,12 @@ def read_paid(url: str, error: str | None, before_paying: Callable[[], None]) ->
     `before_paying` runs holding the address's paying lock, right before any request, and
     raises to stop it."""
     with _holding_now(url):
-        before_paying()
         hit = cache.get(PAID, cache_key(url), max_age=PAID_WINDOW)
         bought = hit is None
+        if bought:
+            # Only a request that may be paid for needs the go-ahead: a page already paid for
+            # in the last day is read from that payment.
+            before_paying()
         if hit is not None:
             html, final_url = _clean(hit["html"] or ""), hit.get("final_url") or url
         else:

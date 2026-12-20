@@ -517,8 +517,8 @@ def read_pages(request: HttpRequest, site_id: UUID, over_budget: bool = False, a
     """Queue a run that reads the site's pages and profiles them, or leave the one already
     queued or running. Plain reads first; a page they can't get is paid for, so it asks first
     when that could take the month over its budget (decision 0050). `over_budget` is the
-    go-ahead from an owner or admin who saw that, and `agreed` the most they were shown: a
-    run that could now cost more is asked about again."""
+    go-ahead from an owner or admin who saw that, with `agreed` the most they were shown: a
+    go-ahead without it, or a run that could now cost more, is asked about again."""
     workspace = _manage(request)
     try:
         started = indexing.start(workspace, request.user, site_id, go_ahead=over_budget, agreed=agreed)

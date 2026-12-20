@@ -453,14 +453,13 @@ export function Sites() {
   const readPages = async (site: Site) => {
     setFindError('')
     const path = `/sites/${site.id}/read-pages`
+    // The go-ahead is for the most it showed: a site grown since is asked about again.
+    const send = (to: string): Promise<unknown> => api.postUnasked(to, {}).catch((e: unknown) => {
+      if (!(e instanceof OverBudget)) throw e
+      return askOverBudget(e, () => send(`${overBudget(path)}&agreed=${e.standing.estimate}`))
+    })
     try {
-      try {
-        await api.postUnasked(path, {})
-      } catch (e) {
-        if (!(e instanceof OverBudget)) throw e
-        // The go-ahead is for the most it showed: a site grown since is asked about again.
-        await askOverBudget(e, () => api.postUnasked(`${overBudget(path)}&agreed=${e.standing.estimate}`, {}))
-      }
+      await send(path)
     } catch (err) {
       setFindError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
     }
