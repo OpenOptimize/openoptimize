@@ -11,11 +11,12 @@ export function useTitle(title: string | undefined) {
 }
 
 /**
- * True while the window is narrower than `px`. The same range as Tailwind's `max-sm:` and the
- * like, so a zoomed window a fraction of a pixel under a width never gets one half of each layout.
+ * True while the window is narrower than `px`. The same range and unit as Tailwind's `max-sm:` and
+ * the like (rem, against the browser's own text size), so a zoomed window or a larger default text
+ * size never gets one half of each layout.
  */
 export function useNarrow(px: number) {
-  const query = `(width < ${px}px)`
+  const query = `(width < ${px / 16}rem)`
   const [narrow, setNarrow] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches)
   useEffect(() => {
     if (typeof matchMedia !== 'function') return

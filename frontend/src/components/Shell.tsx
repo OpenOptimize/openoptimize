@@ -151,30 +151,44 @@ function MenuItems({ groups, labels, onPick }: { groups: Group[]; labels: 'wide'
 /**
  * Under 640 px the menu leaves the screen and opens from the app bar as a drawer, built like the
  * brief's (decision 0025): it takes focus, closes on Escape, a tap outside or a choice, and hands
- * focus back to the Menu button. Not a modal, so focus is not trapped.
+ * focus back to the Menu button. Not a modal, so focus is not trapped: moving it elsewhere closes
+ * the drawer and leaves it there.
  */
 function MenuDrawer({ groups, opener, onClose }: { groups: Group[]; opener: React.RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
+  const self = useRef<HTMLElement>(null)
   const close = () => {
     onClose()
     requestAnimationFrame(() => opener.current?.focus())
   }
   const latest = useRef(close)
   latest.current = close
+  const onLeave = useRef(onClose)
+  onLeave.current = onClose
   useEffect(() => {
     closer.current?.focus()
     // Heard on the window, not the drawer: focus is free to leave it, or to rest on nothing in it.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) latest.current()
     }
+    // Focus moved by keyboard to something outside it, which the drawer would hide: it steps
+    // aside and leaves focus where the person put it.
+    const onFocus = (e: FocusEvent) => {
+      if (e.target instanceof Node && !self.current?.contains(e.target)) onLeave.current()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    document.addEventListener('focusin', onFocus)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('focusin', onFocus)
+    }
   }, [])
   return (
     <>
       {/* Above the brief's drawer, which may be open when the Menu button is pressed by keyboard. */}
       <div className="fixed inset-0 z-[45] bg-black/50" onClick={close} aria-hidden="true" />
       <aside
+        ref={self}
         id="menu-drawer"
         aria-label="Menu"
         className="drawer-left fixed inset-y-0 left-0 z-[46] flex w-[min(264px,calc(100vw-48px))] flex-col overflow-y-auto bg-background px-3 pb-3"

@@ -91,15 +91,14 @@ test('Escape closes the drawer wherever focus is, and focus is not trapped in it
   await expect(drawer).toHaveCount(0)
   await expect(menu).toBeFocused()
 
-  // Not a modal: Shift+Tab leaves it for the app bar, and Escape still puts it away.
+  // Not a modal: Shift+Tab leaves it for the app bar, and it steps aside so focus can be seen there.
   await menu.click()
   await expect(drawer.getByRole('button', { name: 'Close menu' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(drawer.getByRole('button', { name: 'Close menu' })).not.toBeFocused()
-  await expect(drawer).toBeVisible()
-  await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
-  await expect(menu).toBeFocused()
+  const account = page.getByRole('button', { name: 'Account', exact: true })
+  await expect(account).toBeFocused()
+  expect(await reachable(account)).toBe(true)
 })
 
 test('the menu opens above the brief drawer when both are open', async ({ page }) => {
@@ -113,6 +112,10 @@ test('the menu opens above the brief drawer when both are open', async ({ page }
   const drawer = page.getByRole('complementary', { name: 'Menu' })
   expect(await reachable(drawer.getByRole('button', { name: 'Close menu' }))).toBe(true)
   expect(await reachable(drawer.getByRole('link', { name: 'Settings', exact: true }))).toBe(true)
+  // Escape puts away the menu only; the brief stays open beneath it.
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
 })
 
 test(`at ${TABLET} px the rail is as before and there is no Menu button`, async ({ page }) => {
