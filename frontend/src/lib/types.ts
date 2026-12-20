@@ -3,6 +3,28 @@ import type { JSONContent } from '@tiptap/react'
 
 export type ScoreSplit = { coverage: number; usage: number; structure: number }
 export type WorkspaceSettings = { can_manage: boolean; score_split: ScoreSplit; default_score_split: ScoreSplit }
+
+/** A website the workspace writes for (decision 0053): the parts of the web it covers and the
+ * countries and languages it is written for. Never a permission boundary. */
+export type SiteScope = { host: string; path: string; kind: 'include' | 'exclude' }
+export type SiteMarket = { country: string; language: string; is_primary: boolean }
+export type Site = {
+  id: string
+  name: string
+  home: string
+  is_default: boolean
+  scopes: SiteScope[]
+  markets: SiteMarket[]
+  sitemaps: string[]
+  pages: string[]
+  respect_robots: boolean
+  rate: number
+  include: string[]
+  exclude: string[]
+  briefs: number
+  created: string
+}
+export type Sites = { can_manage: boolean; sites: Site[] }
 export type WorkspaceExport = {
   id: string
   status: 'queued' | 'building' | 'ready' | 'failed'
@@ -76,6 +98,8 @@ export type BriefRow = {
   /** The folder the brief is in, if any, and the tags it carries. Grouping only. */
   folder: Group | null
   tags: Group[]
+  /** The site the brief is written for, if one is chosen. */
+  site?: Group | null
   /** Set once the draft is marked done. */
   done?: DoneInfo | null
   created: string

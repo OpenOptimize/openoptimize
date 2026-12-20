@@ -8,7 +8,7 @@ for (const size of SIZES) {
     await page.setViewportSize(size)
     await page.goto(`/briefs/${BRIEF_ID}`)
     const narrow = size.width < 1024
-    if (narrow) await page.getByRole('button', { name: 'Show brief' }).click()
+    if (narrow) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
     const brief = page.getByRole('complementary', { name: 'Brief' })
 
     const row = brief.getByRole('button', { name: /^What AI answers say: 0 of 4 ticked/ })
@@ -28,7 +28,7 @@ for (const size of SIZES) {
     await expect.poll(() => api.ticked).toEqual([FACTS[1]!.text])
 
     await page.reload()
-    if (narrow) await page.getByRole('button', { name: 'Show brief' }).click()
+    if (narrow) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
     const again = brief.getByRole('button', { name: /^What AI answers say: 1 of 4 ticked/ })
     await wheelUntilVisible(page, brief.locator('.brief-panel'), again)
     await again.click()
@@ -41,7 +41,7 @@ test('a view-only link shows the ticks but cannot change them, on a phone', asyn
   api.ticked = [FACTS[0]!.text]
   await page.setViewportSize({ width: PHONES[1], height: 700 })
   await page.goto(`/s/${VIEW_TOKEN}`)
-  await page.getByRole('button', { name: 'Show brief' }).click()
+  await page.getByRole('button', { name: /Open the brief\.$/ }).click()
   const brief = page.getByRole('complementary', { name: 'Brief' })
   const row = brief.getByRole('button', { name: /^What AI answers say: 1 of 4 ticked/ })
   await wheelUntilVisible(page, brief.locator('.brief-panel'), row)

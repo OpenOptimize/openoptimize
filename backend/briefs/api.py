@@ -35,6 +35,7 @@ from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
+from sites import api as sites_api
 from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
@@ -142,6 +143,8 @@ class BriefIn(Schema):
     # Grouping only, and optional: the folder to put the brief in and the tags it carries.
     folder: UUID | None = None
     tags: list[UUID] = []
+    # The site the brief is written for. Never part of its build or score.
+    site: UUID | None = None
 
 
 class PagesIn(Schema):
@@ -172,6 +175,7 @@ class BriefRow(Schema):
     shared_with: str | None
     folder: GroupOut | None
     tags: list[GroupOut]
+    site: GroupOut | None = None
     done: DoneOut | None = None
     created: datetime
     updated: datetime
@@ -226,6 +230,8 @@ class BriefPatch(Schema):
     folder: UUID | None = None
     # The brief's whole set of tags. Left out, they stay as they are.
     tags: list[UUID] | None = None
+    # Sent as null, the brief is written for no site. Left out, it stays as it is.
+    site: UUID | None = None
 
 
 class BriefPage(Schema):
@@ -429,6 +435,13 @@ def _row(brief: Brief) -> dict:
         "created": brief.created,
         "updated": max(brief.updated, draft.updated),
     }
+
+
+def _sites_hidden(out: dict, place) -> dict:
+    """A guest is shown no site (decision 0053): sites are the workspace's, not the brief's."""
+    if not place.allows(Action.SEE_ALL):
+        out["site"] = None
+    return out
 
 
 def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
@@ -860,7 +873,7 @@ def list_briefs(
     average = ready.filter(draft__score__isnull=False).aggregate(a=Avg("draft__score"))["a"]
     stats["average_score"] = None if average is None else round(average)
     return {
-        "items": [_row(b) for b in rows],
+        "items": [_sites_hidden(_row(b), place) for b in rows],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -889,6 +902,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
         _still((request.user.pk, Action.CHANGE), workspace)
         _lock_build_queue(workspace)
         groups.hold_all(workspace.id, payload.folder, payload.tags)
+        sites_api.hold(workspace.id, payload.site)
         _room_to_build(workspace)
         budget.guard(workspace, request.user.pk, budget.estimate_build(kind, also), over_budget)
         brief = Brief.objects.create(
@@ -900,6 +914,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             also=also,
             choose_pages=payload.choose_pages,
             folder_id=payload.folder,
+            site_id=payload.site,
             created_by=request.user,
         )
         if payload.tags:
@@ -913,24 +928,27 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
 @private.get("/briefs/{brief_id}", response=BriefOut)
 def get_brief(request: HttpRequest, brief_id: UUID):
     brief = _brief(request, brief_id)
-    keyed = people_api.place_of(request).can(Action.CHANGE, brief_id)
-    return _full(brief, request.get_host(), keyed=keyed)
+    place = people_api.place_of(request)
+    keyed = place.can(Action.CHANGE, brief_id)
+    return _sites_hidden(_full(brief, request.get_host(), keyed=keyed), place)
 
 
 @private.patch("/briefs/{brief_id}", response=BriefOut)
 def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
     workspace = _allowed_on(request, brief_id, Action.CHANGE)
     move = "folder" in payload.model_fields_set
+    resite = "site" in payload.model_fields_set
     with transaction.atomic():
         _still((request.user.pk, Action.CHANGE), workspace, brief_id)
         # New tag rows point at the workspace, so it is held first (decision 0040), then the
-        # folder and tags, then the brief (decision 0038).
+        # folder, tags and site, then the brief (decision 0038).
         if payload.tags is not None and not hold_workspace(workspace.id):
             raise HttpError(404, "Brief not found")
         try:
             groups.hold_all(workspace.id, payload.folder if move else None, payload.tags)
+            sites_api.hold(workspace.id, payload.site if resite else None)
         except HttpError:
-            # A brief that is not there is a 404, whatever folder or tag was sent with it.
+            # A brief that is not there is a 404, whatever folder, tag or site was sent with it.
             if not Brief.objects.in_workspace(workspace).filter(id=brief_id).exists():
                 raise HttpError(404, "Brief not found") from None
             raise
@@ -942,12 +960,15 @@ def update_brief(request: HttpRequest, brief_id: UUID, payload: BriefPatch):
         if payload.title is not None:
             brief.title = " ".join(payload.title.split())
             fields.append("title")
-        if fields or (not move and payload.tags is None):
+        if fields or (not move and not resite and payload.tags is None):
             fields.append("updated")
         # Filing a brief is not an edit to it, so it leaves "Last edited" alone.
         if move:
             brief.folder_id = payload.folder
             fields.append("folder")
+        if resite:
+            brief.site_id = payload.site
+            fields.append("site")
         brief.save(update_fields=fields)
         if payload.tags is not None:
             groups.set_tags(brief, payload.tags)
@@ -976,6 +997,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         if source_folder and groups.hold(Folder, source.workspace_id, [source_folder]):
             folder = source_folder
         tags = groups.hold(Tag, source.workspace_id, source_tags)
+        site = sites_api.still_there(source.workspace_id, source.site_id)
         copy = Brief.objects.create(
             workspace=source.workspace,
             keyword=source.keyword,
@@ -994,6 +1016,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             terms_off=source.terms_off,
             target=source.target,
             folder_id=folder,
+            site_id=site,
             created_by=request.user,
         )
         if tags:
@@ -1593,3 +1616,4 @@ api.add_router("/access", people_api.links)
 api.add_router("", workspaces_api.router)
 api.add_router("", groups.router)
 api.add_router("", usage_api.router)
+api.add_router("", sites_api.router)
