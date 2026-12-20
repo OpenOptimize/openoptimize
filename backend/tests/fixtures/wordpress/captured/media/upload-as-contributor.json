@@ -1,0 +1,30 @@
+{
+  "name": "upload-as-contributor",
+  "note": "A Contributor has no upload_files capability.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/media",
+    "headers": {
+      "Content-Type": "image/png",
+      "Content-Disposition": "attachment; filename=\"c.png\"",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "bytes": 75
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_cannot_create",
+      "message": "Sorry, you are not allowed to create posts as this user.",
+      "data": {
+        "status": 403
+      }
+    }
+  }
+}

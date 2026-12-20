@@ -1,0 +1,26 @@
+{
+  "name": "rest-blocked-logged-out-users-me",
+  "note": "users/me works with the password.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/users/me?context=edit&_fields=id,roles",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST, PUT, PATCH",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 2,
+      "roles": [
+        "editor"
+      ]
+    }
+  }
+}

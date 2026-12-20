@@ -1,0 +1,20 @@
+{
+  "name": "screen-javascript-return",
+  "note": "Non-http return addresses are refused.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-admin/authorize-application.php?app_name=OpenOptimize&success_url=javascript%3Aalert%281%29",
+    "headers": {
+      "Cookie": "{{COOKIE}}"
+    }
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t<meta name='robots' content='max-image-preview:large, noindex, follow' />\n\t<title>Cannot Authorize Application</title>\n\t<style>[removed]</style>\n</head>\n<body id=\"error-page\">\n\t<div class=\"wp-die-message\">The Authorize Application request is not allowed. Invalid URL format. Invalid URL format.</div></body>\n</html>\n\t"
+  }
+}

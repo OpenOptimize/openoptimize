@@ -1,0 +1,28 @@
+{
+  "name": "block-rules",
+  "kind": "wp-cli",
+  "note": "From WordPress's block registry. A list item holds rich text (inline only) and nested lists; a table cell holds rich text only; a quote takes any block (allowed_inner_blocks null).",
+  "rules": {
+    "list-item": {
+      "allowed_inner_blocks": [
+        "core/list"
+      ],
+      "content": {
+        "type": "rich-text",
+        "source": "rich-text",
+        "selector": "li",
+        "role": "content"
+      }
+    },
+    "table-cell": {
+      "content": {
+        "type": "rich-text",
+        "source": "rich-text",
+        "role": "content"
+      }
+    },
+    "quote": {
+      "allowed_inner_blocks": null
+    }
+  }
+}

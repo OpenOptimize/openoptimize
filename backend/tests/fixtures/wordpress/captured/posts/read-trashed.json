@@ -1,0 +1,26 @@
+{
+  "name": "read-trashed",
+  "note": "A trashed post still reads with context=edit, with status trash.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/posts/36?context=edit&_fields=id,status,modified_gmt,link",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST, PUT, PATCH, DELETE",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/?p=36>; rel=\"alternate\"; type=text/html"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 36,
+      "modified_gmt": "2026-12-20T12:10:10",
+      "status": "trash",
+      "link": "{{SITE}}/?p=36"
+    }
+  }
+}

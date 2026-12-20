@@ -1,0 +1,20 @@
+{
+  "name": "screen-bad-app-id",
+  "note": "app_id must be a UUID or the screen refuses the request.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-admin/authorize-application.php?app_name=OpenOptimize&app_id=not-a-uuid&success_url=http%3A%2F%2Flocalhost%3A9260%2Fpublishing%2Fwordpress%2Fcallback%3Fstate%3Dst-1234",
+    "headers": {
+      "Cookie": "{{COOKIE}}"
+    }
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t<meta name='robots' content='max-image-preview:large, noindex, follow' />\n\t<title>Cannot Authorize Application</title>\n\t<style>[removed]</style>\n</head>\n<body id=\"error-page\">\n\t<div class=\"wp-die-message\">The Authorize Application request is not allowed. The application ID must be a UUID.</div></body>\n</html>\n\t"
+  }
+}

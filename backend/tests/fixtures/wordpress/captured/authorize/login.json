@@ -1,0 +1,28 @@
+{
+  "name": "login",
+  "note": "Logging in to wp-admin with a browser session (spike only; OpenOptimize never does this).",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-login.php",
+    "headers": {
+      "Cookie": "{{COOKIE}}",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "form": {
+      "log": "editor",
+      "pwd": "{{LOGIN_PASSWORD}}",
+      "testcookie": "1",
+      "redirect_to": "{{SITE}}/wp-admin/"
+    }
+  },
+  "response": {
+    "status": 302,
+    "headers": {
+      "content-type": "text/html; charset=UTF-8",
+      "location": "{{SITE}}/wp-admin/"
+    },
+    "set_cookie": true,
+    "json": null,
+    "text": ""
+  }
+}

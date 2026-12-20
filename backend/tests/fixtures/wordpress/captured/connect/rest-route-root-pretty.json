@@ -1,0 +1,40 @@
+{
+  "name": "rest-route-root-pretty",
+  "note": "?rest_route=/ still works with pretty permalinks, so it is a safe fallback.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/?rest_route=/&_fields=name,description,url,home,gmt_offset,timezone_string,namespaces,authentication",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "name": "Spike",
+      "description": "",
+      "url": "{{SITE}}",
+      "home": "{{SITE}}",
+      "gmt_offset": "0",
+      "timezone_string": "",
+      "namespaces": [
+        "oembed/1.0",
+        "wp/v2",
+        "wp-site-health/v1",
+        "wp-block-editor/v1",
+        "wp-abilities/v1"
+      ],
+      "authentication": {
+        "application-passwords": {
+          "endpoints": {
+            "authorization": "{{SITE}}/wp-admin/authorize-application.php"
+          }
+        }
+      }
+    }
+  }
+}
