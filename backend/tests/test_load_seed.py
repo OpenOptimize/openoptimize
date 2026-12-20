@@ -7,9 +7,9 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import connection
+from django.db import connection, transaction
 
-from accounts.models import Workspace
+from accounts.models import Workspace, hold_workspace
 from briefs import seed
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, Tag
 from engine import scorer
@@ -258,6 +258,34 @@ def _uploaded_image(entry: dict) -> None:
     entry["draft"] = {**entry["draft"], "doc": {"type": "doc", "content": [*DOC["content"], image]}}
 
 
+def _heading_without_text(entry: dict) -> None:
+    page = {
+        "rank": 1, "url": "https://a.example/", "domain": "a.example", "title": "A", "words": 300,
+        "subheadings": 1, "excluded": None, "score": 50, "headings": [{"level": 2, "text": None}],
+    }  # fmt: skip
+    entry["data"] = {**DATA, "competitors": [page]}
+
+
+def _no_locale(entry: dict) -> None:
+    entry["data"] = {**DATA, "locale": {}}
+
+
+def _unknown_mark(entry: dict) -> None:
+    text = {"type": "text", "text": "Hi", "marks": [{"type": "superscript"}]}
+    doc = {"type": "doc", "content": [{"type": "paragraph", "content": [text]}]}
+    entry["draft"] = {**entry["draft"], "doc": doc}
+
+
+def _unknown_block_in_writer_brief(entry: dict) -> None:
+    entry["writer_brief"] = {"doc": {"type": "doc", "content": [{"type": "callout"}]}, "revision": 1}
+
+
+def _uploaded_image_by_full_address(entry: dict) -> None:
+    src = "https://demo.example/api/uploads/0b8f3f8e-5a3e-4b8e-9b1e-3c1d2e3f4a5b"
+    image = {"type": "image", "attrs": {"src": src}}
+    entry["draft"] = {**entry["draft"], "doc": {"type": "doc", "content": [*DOC["content"], image]}}
+
+
 def _no_data(entry: dict) -> None:
     entry["data"] = None
 
@@ -275,6 +303,11 @@ def _no_data(entry: dict) -> None:
         _question_not_text,
         _set_aside_out_of_place,
         _uploaded_image,
+        _heading_without_text,
+        _no_locale,
+        _unknown_mark,
+        _unknown_block_in_writer_brief,
+        _uploaded_image_by_full_address,
     ],
 )
 def test_a_bad_seed_writes_nothing_not_even_the_clear(owner, tmp_path, spoil):
@@ -371,6 +404,27 @@ def test_terms_set_aside_stay_aside_on_a_rebuild(owner):
     aside = {**terms.pop(2), "at": 2}
     seed.load(workspace, _seed(_brief(data={**DATA, "terms": terms, "off": [aside]})))
     assert Brief.objects.get().terms_off == ["humidity"]
+
+
+def test_a_tag_made_in_the_app_at_the_same_moment_is_used(owner):
+    workspace = Workspace.objects.get()
+    with transaction.atomic():
+        hold_workspace(workspace.id)
+        Tag.objects.create(workspace=workspace, name="Care")
+    # As if the lookup had missed it: the insert meets the app's row and uses it.
+    with transaction.atomic():
+        hold_workspace(workspace.id)
+        made = seed._make(Tag, workspace, "care")
+    assert made.name == "Care" and Tag.objects.count() == 1
+
+
+def test_an_image_from_another_site_is_kept(owner):
+    workspace = Workspace.objects.get()
+    image = {"type": "image", "attrs": {"src": "https://images.example/fern.jpg"}}
+    entry = _brief()
+    entry["draft"] = {**entry["draft"], "doc": {"type": "doc", "content": [*DOC["content"], image]}}
+    seed.load(workspace, _seed(entry))
+    assert Draft.objects.get().doc["content"][-1] == image
 
 
 def test_tags_that_differ_only_in_case_are_one_tag(owner):

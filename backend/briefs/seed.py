@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID
 
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -63,11 +63,45 @@ def _doc(value, what: str) -> dict:
         return empty_doc()
     if not isinstance(value, dict) or value.get("type") != "doc":
         raise SeedError(f"{what} is not an editor document")
-    # A seed carries no image files. An image uploaded to an install would point at an upload
-    # this workspace does not have, or at one `--clear` is about to delete.
-    if uploads.used_in("", value):
-        raise SeedError(f"{what} shows images uploaded to the app. A seed cannot carry them.")
+    problem = _doc_problem(value)
+    if problem:
+        raise SeedError(f"{what}: {problem}")
     return value
+
+
+# What the draft and writer's brief editors hold (frontend/src/lib/draft-schema.ts: StarterKit,
+# Highlight, the image and TableKit). The editor drops a document with anything else and opens
+# empty, and the next save would replace the loaded text, so anything else is refused.
+_NODES = {
+    "doc", "paragraph", "text", "heading", "blockquote", "bulletList", "orderedList", "listItem",
+    "codeBlock", "hardBreak", "horizontalRule", "image", "table", "tableRow", "tableHeader", "tableCell",
+}  # fmt: skip
+_MARKS = {"bold", "italic", "strike", "code", "link", "underline", "highlight"}
+
+
+def _doc_problem(node) -> str | None:
+    if not isinstance(node, dict) or node.get("type") not in _NODES:
+        kind = node.get("type") if isinstance(node, dict) else node
+        return f"the editor has no {kind!r} block"
+    if node["type"] == "text" and not isinstance(node.get("text"), str):
+        return "a piece of text has no text"
+    marks = node.get("marks", [])
+    if not isinstance(marks, list) or not all(isinstance(m, dict) and m.get("type") in _MARKS for m in marks):
+        return "the editor has no such formatting"
+    if node["type"] == "image":
+        src = (node.get("attrs") or {}).get("src")
+        # A seed carries no image files. An image uploaded to an install would point at an
+        # upload this workspace does not have, or at one `--clear` is about to delete.
+        if isinstance(src, str) and (uploads.used_in("", node) or "/api/uploads/" in src):
+            return "it shows an image uploaded to the app. A seed cannot carry them."
+    content = node.get("content", [])
+    if not isinstance(content, list):
+        return "its content is not a list"
+    for child in content:
+        problem = _doc_problem(child)
+        if problem:
+            return problem
+    return None
 
 
 def _names(value, what: str) -> list[str]:
@@ -141,8 +175,20 @@ _COMPETITOR = {
     "subheadings": _NUMBER,
     "excluded": (str, type(None)),
     "score": (int, type(None)),
+    "description": (str, _OPTIONAL),
+    "paragraphs": (_NUMBER, _OPTIONAL),
+    "images": (_NUMBER, _OPTIONAL),
+    "headings": ([{"level": int, "text": str}], _OPTIONAL),
+    "keyword": (str, _OPTIONAL),
+    "thin": (bool, _OPTIONAL),
+    "reading": ({"sentences": _NUMBER, "average": _NUMBER, "long": _NUMBER}, _OPTIONAL),
 }
+_SPAN = {"min": _NUMBER, "max": _NUMBER}
 _BRIEF = {
+    "schema": int,
+    "builder": str,
+    "fetchedAt": str,
+    "locale": {"country": str, "language": str, "device": str},
     "keyword": str,
     "keywordTokens": [str],
     "weights": {"coverage": _NUMBER, "usage": _NUMBER, "structure": _NUMBER},
@@ -152,6 +198,7 @@ _BRIEF = {
     "competitors": [_COMPETITOR],
     "questions": [str],
     "also": ([str], _OPTIONAL),
+    "reading": ({"average": _SPAN, "long": _SPAN}, _OPTIONAL),
 }
 
 
@@ -287,6 +334,25 @@ def _lowered(names: list[str]) -> list[str]:
         return [row[0] for row in cursor.fetchall()]
 
 
+def _make(model, workspace: Workspace, name: str):
+    """A new folder or tag. One made in the app meanwhile, with the same name, is used instead:
+    a create there does not take the rename lock, so it can get in first."""
+    try:
+        with transaction.atomic():
+            return model.objects.create(workspace=workspace, name=name)
+    except IntegrityError:
+        made = (
+            model.objects.in_workspace(workspace)
+            .annotate(lowered=Lower("name"))
+            .filter(lowered=_lowered([name])[0])
+            .select_for_update(no_key=True)
+            .first()
+        )
+        if made is None:
+            raise
+        return made
+
+
 def _groups(model, workspace: Workspace, names: list[str]) -> dict[str, object]:
     """The folders or tags with these names, by name, made where the workspace has none.
 
@@ -311,7 +377,7 @@ def _groups(model, workspace: Workspace, names: list[str]) -> dict[str, object]:
     by_lowered = {row.lowered: row for row in held}
     for name in names:
         if lowered[name] not in by_lowered:
-            by_lowered[lowered[name]] = model.objects.create(workspace=workspace, name=name)
+            by_lowered[lowered[name]] = _make(model, workspace, name)
     return {name: by_lowered[lowered[name]] for name in names}
 
 

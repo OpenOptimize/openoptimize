@@ -36,8 +36,12 @@ answer text, so they cannot ship in the repository.
   are the same tag to the database link the brief to it once. The load takes
   the lock a rename takes first, then holds the existing rows in id order.
 - **A seed carries no images.** A draft or writer's brief that shows an
-  image uploaded to the app is refused: the upload is not in the file, and
-  `--clear` would delete the one it points at.
+  image uploaded to the app, by any address, is refused: the upload is not in
+  the file, and `--clear` would delete the one it points at. Images from other
+  sites are kept.
+- **Documents hold only what the editor holds.** A draft or writer's brief
+  with a block or formatting the editor does not have is refused. The editor
+  would open it empty, and the next save would replace the loaded text.
 - **Ticks and done come back as they were.** Ticked facts are kept where they
   name a fact the brief has, as a save keeps them. A draft marked done keeps
   its time and who marked it (as text, decision 0052), at revision 0 too; one
@@ -59,8 +63,9 @@ answer text, so they cannot ship in the repository.
   the delete would reach (a draft, link, upload, tag or guest) belongs to
   another workspace, not only a tag link.
 - **Built data is checked for the fields the app reads**, as the builder
-  writes them (`packages/scorer/src/types.ts`): terms with their numbers,
-  variants, uses and signals, checks, word range, competitors and questions.
+  writes them (`packages/scorer/src/types.ts`): locale, terms with their
+  numbers, variants, uses and signals, checks, word range, competitors with
+  their headings and reading, the reading guide, and questions.
   Terms set aside must have distinct places inside the full list. The scorer
   must return a score. A
   missing number makes the scorer return no score rather than fail, so that is
