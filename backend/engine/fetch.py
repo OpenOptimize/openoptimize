@@ -337,6 +337,8 @@ def _site_page(
     if last_modified:
         conditional["If-Modified-Since"] = last_modified
     hops: list[str] = []
+    # Cookies a redirect sets go with the next request, as one client's would.
+    jar = httpx.Cookies()
     for _hop in range(MAX_REDIRECTS + 1):
         # Each address is checked before it is asked for, redirects included (decision 0034),
         # and every request keeps to the site's pace.
@@ -345,7 +347,9 @@ def _site_page(
             # Timed from after the lookup, so a slow lookup never shortens the gap. Outside the
             # event loop, so the pace can take its turn in the database (issue #303).
             pace()
-        read, destination = asyncio.run(_site_request(url, address, conditional if not hops else None, hops))
+        read, destination = asyncio.run(
+            _site_request(url, address, conditional if not hops else None, hops, jar)
+        )
         if destination is None:
             return read
         hops.append(url)
@@ -358,10 +362,11 @@ def _site_page(
 
 
 async def _site_request(
-    url: str, address: list[str], conditional: dict[str, str] | None, hops: list[str]
+    url: str, address: list[str], conditional: dict[str, str] | None, hops: list[str], jar: httpx.Cookies
 ) -> tuple[SiteRead, str | None]:
     """One request for a page of the user's site: what it answered, and where it redirects
-    to when it does (with a `SiteRead` holding only the redirect's status)."""
+    to when it does (with a `SiteRead` holding only the redirect's status). Cookies it sets
+    are added to `jar`."""
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/xhtml+xml",
@@ -374,8 +379,10 @@ async def _site_request(
         timeout=httpx.Timeout(20, connect=10),
         headers=headers,
         limits=httpx.Limits(max_keepalive_connections=0),
+        cookies=jar,
     ) as client:
         response = await _send_pinned(client, url, address, headers=conditional)
+        jar.update(client.cookies)
         try:
             if response.is_redirect and response.headers.get("location"):
                 try:

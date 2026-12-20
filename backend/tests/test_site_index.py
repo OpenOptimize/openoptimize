@@ -387,15 +387,24 @@ def test_robots_txt_and_the_rate_are_respected(fixture_site, monkeypatch):
     replies["/robots.txt"] = httpx.Response(
         200, text="User-agent: OpenOptimizeBot\nDisallow: /au/cars\nCrawl-delay: 3\n"
     )
-    waits = []
-    monkeypatch.setattr(indexing, "_sleep", waits.append)
-    clock = iter(float(n) for n in range(100))
-    monkeypatch.setattr(indexing, "_clock", lambda: next(clock))
+    clock = [0.0]
+    sent: list[float] = []
+    monkeypatch.setattr(indexing, "_clock", lambda: clock[0])
+    monkeypatch.setattr(indexing, "_sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    send_plain = fetch._send_pinned
+
+    async def plain(client, url, *args, **kw):
+        if "/au/" in url:
+            sent.append(clock[0])
+        clock[0] += 1  # each answer takes a second
+        return await send_plain(client, url, *args, **kw)
+
+    monkeypatch.setattr(fetch, "_send_pinned", plain)
     shown = read(client, site)
     assert asked(requests, "/au/cars") == 0 and by_path("/au/cars").mark == "robots"
     assert shown["index_excluded"] == 1
     # Two reads, three seconds apart as robots.txt asks, though the site's rate allows two a second.
-    assert waits and all(w == pytest.approx(3 - 1) for w in waits)
+    assert len(sent) == 2 and sent[1] - sent[0] == pytest.approx(3)
 
 
 def test_a_site_deleted_while_it_is_read_stops_the_run(fixture_site, monkeypatch):
@@ -634,6 +643,19 @@ def test_the_last_redirect_is_checked_like_every_other_address(fixture_site):
     replies[f"/hop{fetch.MAX_REDIRECTS}"] = httpx.Response(302, headers={"location": "http://10.0.0.5/"})
     with pytest.raises(fetch.Blocked):
         fetch.read_site_page("https://example.com/hop0")
+
+
+def test_a_cookie_a_redirect_sets_goes_with_the_next_request(fixture_site):
+    _, _, _, replies = fixture_site
+    replies["/start"] = httpx.Response(302, headers={"location": "/end", "set-cookie": "go=1; Path=/"})
+
+    async def needs_cookie(request):
+        allowed = request.headers.get("cookie") == "go=1"
+        return httpx.Response(200 if allowed else 403, headers=HTML, stream=httpx.ByteStream(b"<p>Hi</p>"))
+
+    replies["/end"] = needs_cookie
+    read = fetch.read_site_page("https://example.com/start")
+    assert (read.status, read.hops) == (200, ["https://example.com/start"])
 
 
 # --- second review ----------------------------------------------------------------------
