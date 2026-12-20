@@ -313,7 +313,12 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const userId = useSignedIn()?.user.id
   const keeper = keepAs && userId ? { userId, briefId: keepAs } : null
   const movedAway = useRef<() => void>(() => {})
+  // Only the first notice keeps anything: by a later one the savers are dropped, and what it
+  // would keep could leave out what the first kept.
+  const stopped = useRef(false)
   movedAway.current = () => {
+    if (stopped.current) return
+    stopped.current = true
     const writerText = writerSave.pending() ? writerLatest.current ?? undefined : undefined
     const kept = {
       draft: autosave.pending() ? body() : undefined,
@@ -335,10 +340,11 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const [kept, setKept] = useState(() => (keeper && canEdit ? keptWriting(keeper.userId, keeper.briefId) : null))
   // Put back only over the copy it was written over: one saved since (by someone else, or this
   // person in another tab) is never overwritten by it. Otherwise it can be copied instead.
+  // Compared with what the savers hold now, so a save in this tab after the reload counts too.
   const fits = Boolean(kept)
-    && (!kept?.draft || kept.draftRevision === draft.revision)
-    && (!kept?.writer || (canEditBrief && kept.writerRevision === writerBrief?.revision))
-  const [copiedKept, setCopiedKept] = useState(false)
+    && (!kept?.draft || kept.draftRevision === autosave.revision())
+    && (!kept?.writer || (canEditBrief && kept.writerRevision === writerSave.revision()))
+  const [copiedKept, setCopiedKept] = useState<boolean | null>(null)
   const putBack = () => {
     if (!kept || !keeper || !fits) return
     if (kept.draft && editor) {
@@ -354,7 +360,9 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   }
   const copyKept = async () => {
     if (!kept) return
-    setCopiedKept(await navigator.clipboard.writeText(keptText(kept)).then(() => true, () => false))
+    const text = keptText(kept)
+    const html = text.split('\n').map((line) => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`).join('')
+    setCopiedKept(await copyRich(html, text))
   }
   const dropKept = () => {
     if (keeper) forgetWriting(keeper.userId, keeper.briefId)
@@ -442,7 +450,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
               <button className="btn bg-(--page-bg)" onClick={dropKept}>Discard it</button>
               {fits
                 ? <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={putBack}>Put it back</button>
-                : <button className="btn bg-(--page-bg)" onClick={() => void copyKept()}>{copiedKept ? 'Copied' : 'Copy it'}</button>}
+                : <button className="btn bg-(--page-bg)" onClick={() => void copyKept()}>{copiedKept ? 'Copied' : copiedKept === false ? 'Couldn’t copy. Try again' : 'Copy it'}</button>}
             </span>
           </div>
         )}

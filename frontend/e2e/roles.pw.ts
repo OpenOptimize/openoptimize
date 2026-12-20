@@ -168,3 +168,68 @@ test('writing kept by a stopped tab is never put back over a draft saved since',
   await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Their newer words.')
   await expect(page.getByRole('status').filter({ hasText: 'This browser kept writing' })).toHaveCount(0)
 })
+
+test('kept writing is no longer offered to put back once the reloaded draft has been saved', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const draft = page.getByRole('textbox', { name: 'Draft' })
+  await draft.click()
+  api.movedTo = 'w2'
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Kept words.')
+  const stopped = page.getByRole('alertdialog')
+  await expect(stopped).toBeVisible({ timeout: 5000 })
+  await stopped.getByRole('button', { name: 'Reload' }).click()
+  const offer = page.getByRole('status').filter({ hasText: 'This browser kept writing' })
+  await expect(offer.getByRole('button', { name: 'Put it back' })).toBeVisible({ timeout: 10000 })
+  // They write and save in the reloaded tab before answering the offer.
+  await draft.click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Newer words.')
+  await expect.poll(() => JSON.stringify(api.savedDraft?.doc ?? null), { timeout: 10000 }).toContain('Newer words.')
+  await expect(offer.getByRole('button', { name: 'Put it back' })).toHaveCount(0)
+  await expect(offer.getByRole('button', { name: 'Copy it' })).toBeVisible()
+})
+
+test('kept writing can be copied where the browser offers no clipboard API', async ({ page, api }) => {
+  // A self-hosted install on plain HTTP has no navigator.clipboard.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => undefined }))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('textbox', { name: 'Draft' }).click()
+  api.movedTo = 'w2'
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Old words.')
+  const stopped = page.getByRole('alertdialog')
+  await expect(stopped).toBeVisible({ timeout: 5000 })
+  api.savedDraft = { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Their newer words.' }] }] }, revision: 7 }
+  await stopped.getByRole('button', { name: 'Reload' }).click()
+  const offer = page.getByRole('status').filter({ hasText: 'saved since' })
+  await expect(offer).toBeVisible({ timeout: 10000 })
+  await offer.getByRole('button', { name: 'Copy it' }).click()
+  await expect(offer.getByRole('button', { name: 'Copied' })).toBeVisible()
+})
+
+test('a second stop notice keeps the writer’s brief writing the first one kept', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('openoptimize.writer-brief', 'open'))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  // The draft's save is still on its way when the notices come.
+  await page.route(`**/api/briefs/${BRIEF_ID}/draft`, (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()))
+  await page.getByRole('textbox', { name: 'Draft' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Draft words.')
+  await page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith(`/briefs/${BRIEF_ID}/draft`))
+  await page.getByRole('region', { name: 'Writer’s brief' }).getByRole('textbox').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Writer kept.')
+  const moved = (upload: boolean) => page.evaluate((detail) => window.dispatchEvent(new CustomEvent('openoptimize:workspace-moved', { detail })), { upload })
+  await moved(false)
+  // An upload answered after the stop says so again.
+  await moved(true)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.reload()
+  const offer = page.getByRole('status').filter({ hasText: 'This browser kept writing' })
+  await offer.getByRole('button', { name: 'Put it back' }).click({ timeout: 10000 })
+  await expect(page.getByRole('region', { name: 'Writer’s brief' })).toContainText('Writer kept.')
+})

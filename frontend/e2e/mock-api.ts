@@ -285,6 +285,10 @@ export class MockApi {
       this.savedDraft = request.postDataJSON() as { doc: unknown; revision: number }
       return json({ revision: this.savedDraft.revision + 1, score: 20, words: 9, scorer: 'test', updated: WHEN })
     }
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/writer-brief`) {
+      const { revision } = request.postDataJSON() as { revision: number }
+      return json({ revision: revision + 1 })
+    }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/links`) return json(this.links)
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/guests`) return json(this.guests)
     const guest = new RegExp(`^/briefs/${BRIEF_ID}/guests/([^/]+)$`).exec(path)
