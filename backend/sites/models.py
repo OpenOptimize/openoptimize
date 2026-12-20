@@ -71,6 +71,9 @@ class Site(WorkspaceOwned):
     # the owner set one. Stripped before a title becomes an anchor phrase.
     title_suffix = models.CharField(max_length=200, blank=True, default="")
     title_suffix_set = models.BooleanField(default=False)
+    # When the site's last request went, or the next is booked to go, in seconds on the
+    # database's clock. Every worker thread reading the site keeps to one pace (issue #303).
+    paced_at = models.FloatField(null=True, blank=True)
 
     class Meta:
         constraints = [

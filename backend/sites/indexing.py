@@ -58,8 +58,9 @@ REFUSALS = (401, 403, 429)
 # Pages profiled, or written, in one transaction.
 BATCH = 200
 Mark = Page.Mark
-# Kept here so a test can stand in for the clock and the wait.
-_clock = time.monotonic
+# Kept here so a test can stand in for the clock and the wait. With no clock, the pace keeps
+# to the database's, which every worker shares.
+_clock: Callable[[], float] | None = None
 _sleep = time.sleep
 
 
@@ -156,26 +157,89 @@ def _key(address: str) -> tuple[str, str, str] | None:
 
 
 class _Pace:
-    """Wait between reads so the site gets no more than its rate, or robots.txt's crawl delay."""
+    """Wait between requests so the site gets no more than its rate, or robots.txt's crawl
+    delay, however many worker threads read it (issue #303, decision 0060).
 
-    def __init__(self, gap: float) -> None:
-        self.gap = gap
-        self.last: float | None = None
+    The site's row holds when its last request went or the next is booked to go. A wait books
+    the next free turn under the row's lock, a gap after the last, then sleeps until it comes
+    without holding anything, so threads take turns rather than each keeping a pace of its
+    own. Each step is one short transaction that locks only the site's row, and none is ever
+    taken inside another, so it can wait on a page's write but never deadlock with one.
+    """
+
+    def __init__(self, workspace_id, site_id, gap: float) -> None:
+        self.workspace_id, self.site_id, self.gap = workspace_id, site_id, gap
+        self.booked: float | None = None  # the turn this run's last wait took
+
+    def _held(self) -> tuple[float | None, float] | None:
+        """The site's booked time and now, holding the site's row. None once it is deleted."""
+        last = (
+            Site.objects.in_workspace(self.workspace_id)
+            .select_for_update(no_key=True)
+            .filter(id=self.site_id)
+            .values_list("paced_at", flat=True)
+        )
+        found = list(last)
+        if not found:
+            return None
+        # Read once the row is held, so time spent waiting for it never makes a turn early.
+        return found[0], _now()
+
+    def _book(self, turn: float) -> None:
+        Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id).update(paced_at=turn)
 
     def __call__(self) -> None:
-        if self.last is not None:
-            left = self.gap - (_clock() - self.last)
-            if left > 0:
-                _sleep(left)
-        self.last = _clock()
+        with transaction.atomic():
+            held = self._held()
+            if held is None:
+                return  # the site has gone: the run finds that out when it next writes
+            last, now = held
+            turn = now if last is None else max(now, last + self.gap)
+            self._book(turn)
+        self.booked = turn
+        if turn > now:
+            _sleep(turn - now)
 
     def stamp(self) -> None:
-        """Count the gap from now: a request is about to go after other work since the wait."""
-        self.last = _clock()
+        """A request goes now, later than the turn its wait took, after other work: the next
+        waits a gap from now. When another thread has booked a turn since, this one waits a
+        turn of its own, so its request never lands closer than a gap to that one."""
+        with transaction.atomic():
+            held = self._held()
+            if held is None:
+                return
+            last, now = held
+            if last is None or last == self.booked:
+                self._book(now)
+                self.booked = now
+                return
+        self()
+
+    def answered(self) -> None:
+        """A paid read's answer came now: the next turn booked is a full gap from it, so no
+        work before the request went can shorten the wait. A turn another thread booked
+        already stands."""
+        with transaction.atomic():
+            held = self._held()
+            if held is None:
+                return
+            last, now = held
+            if last is None or last < now:
+                self._book(now)
+                if last == self.booked:
+                    self.booked = now
 
 
-def _paced(rate: float, crawl_delay: float) -> _Pace:
-    return _Pace(max(1 / max(rate, 0.01), crawl_delay))
+def _now() -> float:
+    if _clock is not None:
+        return _clock()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT EXTRACT(EPOCH FROM clock_timestamp())::float8")
+        return cursor.fetchone()[0]
+
+
+def _paced(workspace_id, site_id, rate: float, crawl_delay: float) -> _Pace:
+    return _Pace(workspace_id, site_id, max(1 / max(rate, 0.01), crawl_delay))
 
 
 def read_one(
@@ -775,7 +839,7 @@ def run(job: Job) -> None:
             if parser is not None:
                 delay = max(delay, float(parser.crawl_delay(fetch.USER_AGENT) or 0))
     rules = finding.Rules(scopes, site.include, site.exclude, robots)
-    wait = _paced(site.rate, delay)
+    wait = _paced(workspace_id, site.id, site.rate, delay)
     # The most it showed when it was started, which the run never pays past.
     most = Decimal(job.payload.get("most") or estimate(total))
 
@@ -813,7 +877,7 @@ def run(job: Job) -> None:
         if reserved[0]:
             # A paid request went: the next request waits a full gap from its answer, so no
             # work before it was sent (the payment record included) can shorten the gap.
-            wait.stamp()
+            wait.answered()
             cost -= budget.PAGE_USD
             if charge not in ("paid", "none"):
                 cost = max(cost, Decimal(0))

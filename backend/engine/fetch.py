@@ -322,19 +322,13 @@ class SiteRead:
     stopped: bool = False
 
 
-async def _site_page(
+def _site_page(
     url: str,
     etag: str,
     last_modified: str,
     allowed: Callable[[str], bool] | None,
     pace: Callable[[], None] | None,
 ) -> SiteRead:
-    headers = {
-        "User-Agent": USER_AGENT,
-        "Accept": "text/html,application/xhtml+xml",
-        "Accept-Language": "en",
-        "Accept-Encoding": "identity",
-    }
     # Only the address last read can answer "not modified": a redirect's destination is
     # another page, whose own validators may match by chance.
     conditional = {}
@@ -343,6 +337,37 @@ async def _site_page(
     if last_modified:
         conditional["If-Modified-Since"] = last_modified
     hops: list[str] = []
+    for _hop in range(MAX_REDIRECTS + 1):
+        # Each address is checked before it is asked for, redirects included (decision 0034),
+        # and every request keeps to the site's pace.
+        address = asyncio.run(_resolve(url, True))
+        if pace is not None:
+            # Timed from after the lookup, so a slow lookup never shortens the gap. Outside the
+            # event loop, so the pace can take its turn in the database (issue #303).
+            pace()
+        read, destination = asyncio.run(_site_request(url, address, conditional if not hops else None, hops))
+        if destination is None:
+            return read
+        hops.append(url)
+        url = destination
+        if allowed is not None and not allowed(url):
+            return SiteRead(read.status, url, hops, error="Redirects where it may not read", stopped=True)
+    # Never asked for, but handed on to the paid fallback: it must pass the same check.
+    asyncio.run(_resolve(url, True))
+    return SiteRead(None, url, hops, error="Too many redirects")
+
+
+async def _site_request(
+    url: str, address: list[str], conditional: dict[str, str] | None, hops: list[str]
+) -> tuple[SiteRead, str | None]:
+    """One request for a page of the user's site: what it answered, and where it redirects
+    to when it does (with a `SiteRead` holding only the redirect's status)."""
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "en",
+        "Accept-Encoding": "identity",
+    }
     async with httpx.AsyncClient(
         follow_redirects=False,
         trust_env=False,
@@ -350,60 +375,41 @@ async def _site_page(
         headers=headers,
         limits=httpx.Limits(max_keepalive_connections=0),
     ) as client:
-        for _hop in range(MAX_REDIRECTS + 1):
-            # Each address is checked before it is asked for, redirects included (decision 0034),
-            # and every request keeps to the site's pace.
-            address = await _resolve(url, True)
-            if pace is not None:
-                # Timed from after the lookup, so a slow lookup never shortens the gap.
-                pace()
-            response = await _send_pinned(client, url, address, headers=conditional if not hops else None)
-            try:
-                if response.is_redirect and response.headers.get("location"):
-                    try:
-                        destination = web_url(url).join(response.headers["location"])
-                    except (httpx.InvalidURL, ValueError) as e:
-                        raise Blocked("Invalid redirect address") from e
-                    hops.append(url)
-                    url = str(destination.copy_with(username=None, password=None, fragment=None))
-                    if allowed is not None and not allowed(url):
-                        return SiteRead(
-                            response.status_code,
-                            url,
-                            hops,
-                            error="Redirects where it may not read",
-                            stopped=True,
-                        )
-                    continue
-                read = SiteRead(
-                    response.status_code,
-                    url,
-                    hops,
-                    etag=response.headers.get("etag", "")[:300],
-                    last_modified=response.headers.get("last-modified", "")[:100],
-                    robots=response.headers.get("x-robots-tag", "")[:300],
-                )
-                if response.status_code == 304:
-                    return read
-                if response.status_code != 200:
-                    read.error = f"HTTP {response.status_code}"
-                    return read
-                if "html" not in response.headers.get("content-type", "html"):
-                    read.error = "Not an HTML page"
-                    return read
+        response = await _send_pinned(client, url, address, headers=conditional)
+        try:
+            if response.is_redirect and response.headers.get("location"):
                 try:
-                    body = await _body(response, MAX_BYTES, identity_only=True)
-                except _PageTooLarge:
-                    # Keep what its headers said, X-Robots-Tag included, for the paid read.
-                    read.error = "Page too large"
-                    return read
-                read.html = body.decode(response.encoding or "utf-8", errors="replace")
-                return read
-            finally:
-                await response.aclose()
-    # Never asked for, but handed on to the paid fallback: it must pass the same check.
-    await _resolve(url, True)
-    return SiteRead(None, url, hops, error="Too many redirects")
+                    destination = web_url(url).join(response.headers["location"])
+                except (httpx.InvalidURL, ValueError) as e:
+                    raise Blocked("Invalid redirect address") from e
+                to = str(destination.copy_with(username=None, password=None, fragment=None))
+                return SiteRead(response.status_code, url, list(hops)), to
+            read = SiteRead(
+                response.status_code,
+                url,
+                list(hops),
+                etag=response.headers.get("etag", "")[:300],
+                last_modified=response.headers.get("last-modified", "")[:100],
+                robots=response.headers.get("x-robots-tag", "")[:300],
+            )
+            if response.status_code == 304:
+                return read, None
+            if response.status_code != 200:
+                read.error = f"HTTP {response.status_code}"
+                return read, None
+            if "html" not in response.headers.get("content-type", "html"):
+                read.error = "Not an HTML page"
+                return read, None
+            try:
+                body = await _body(response, MAX_BYTES, identity_only=True)
+            except _PageTooLarge:
+                # Keep what its headers said, X-Robots-Tag included, for the paid read.
+                read.error = "Page too large"
+                return read, None
+            read.html = body.decode(response.encoding or "utf-8", errors="replace")
+            return read, None
+        finally:
+            await response.aclose()
 
 
 def read_site_page(
@@ -419,7 +425,7 @@ def read_site_page(
     to an address `allowed` refuses is not followed (`stopped`). Raises `Blocked` for an
     address that is not public. `pace` runs before every request, redirects included."""
     try:
-        return asyncio.run(_site_page(url, etag, last_modified, allowed, pace))
+        return _site_page(url, etag, last_modified, allowed, pace)
     except Blocked:
         raise
     except _PageTooLarge:

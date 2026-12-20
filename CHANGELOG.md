@@ -39,6 +39,8 @@ A brief keeps the builder version it was built with until you rebuild it.
 - Every page read now names itself `OpenOptimizeBot/<version>`, so a
   `robots.txt` group for `OpenOptimizeBot` applies. A self-hosted install can
   add its name with `OPENOPTIMIZE_INSTALL_NAME`.
+- A site is read no faster than its rate however many site threads or workers
+  read it: the pace is kept on the site in the database. See decision 0060.
 
 ## 1.4.0
 
