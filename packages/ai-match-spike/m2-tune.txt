@@ -1,0 +1,37 @@
+# Tuning half only: covered precision / recall, top 5 settings per family by F0.5
+
+## words (9 settings)
+- F0.5 0.734 | all 74% / 69% | pages 81% / 79% | {"cover":0.4,"coverWithNumbers":0.35,"numbers":"none","opposites":false}
+- F0.5 0.729 | all 72% / 75% | pages 80% / 86% | {"cover":0.35,"coverWithNumbers":0.35,"numbers":"none","opposites":false}
+- F0.5 0.696 | all 67% / 81% | pages 76% / 93% | {"cover":0.3,"coverWithNumbers":0.35,"numbers":"none","opposites":false}
+- F0.5 0.681 | all 64% / 88% | pages 72% / 96% | {"cover":0.25,"coverWithNumbers":0.35,"numbers":"none","opposites":false}
+- F0.5 0.680 | all 76% / 48% | pages 83% / 58% | {"cover":0.5,"coverWithNumbers":0.35,"numbers":"none","opposites":false}
+
+## words + amounts (144 settings)
+- F0.5 0.828 | all 85% / 76% | pages 93% / 86% | {"cover":0.35,"coverWithNumbers":0.2,"numbers":"all","opposites":true}
+- F0.5 0.828 | all 85% / 76% | pages 93% / 86% | {"cover":0.35,"coverWithNumbers":0.25,"numbers":"all","opposites":true}
+- F0.5 0.825 | all 83% / 79% | pages 91% / 89% | {"cover":0.35,"coverWithNumbers":0.2,"numbers":"units","opposites":true}
+- F0.5 0.825 | all 83% / 79% | pages 91% / 89% | {"cover":0.35,"coverWithNumbers":0.25,"numbers":"units","opposites":true}
+- F0.5 0.825 | all 84% / 77% | pages 92% / 88% | {"cover":0.35,"coverWithNumbers":0.3,"numbers":"units","opposites":true}
+
+## embedding only (7 settings)
+- F0.5 0.751 | all 76% / 73% | pages 81% / 83% | {"sim":0.75}
+- F0.5 0.712 | all 68% / 88% | pages 74% / 95% | {"sim":0.7}
+- F0.5 0.705 | all 66% / 99% | pages 72% / 100% | {"sim":0.6}
+- F0.5 0.704 | all 80% / 48% | pages 88% / 58% | {"sim":0.8}
+- F0.5 0.694 | all 65% / 93% | pages 73% / 97% | {"sim":0.65}
+
+## hybrid, base NLI (1470 settings)
+- F0.5 0.880 | all 94% / 71% | pages 93% / 66% | {"entail":0.9,"cover":0.6,"coverWithNumbers":0.25,"veto":0.1,"numbers":true}
+- F0.5 0.880 | all 94% / 71% | pages 93% / 66% | {"entail":0.9,"cover":0.6,"coverWithNumbers":0.25,"veto":0.3,"numbers":true}
+- F0.5 0.880 | all 94% / 71% | pages 93% / 66% | {"entail":0.9,"cover":0.6,"coverWithNumbers":0.25,"veto":0.5,"numbers":true}
+- F0.5 0.880 | all 94% / 71% | pages 93% / 66% | {"entail":0.9,"cover":0.6,"coverWithNumbers":0.25,"veto":0.7,"numbers":true}
+- F0.5 0.879 | all 93% / 73% | pages 93% / 67% | {"entail":0.5,"cover":0.6,"coverWithNumbers":0.25,"veto":0.1,"numbers":true}
+
+## hybrid, large NLI (1470 settings)
+- F0.5 0.875 | all 92% / 72% | pages 91% / 70% | {"entail":0.5,"cover":0.6,"coverWithNumbers":0.25,"veto":0.1,"numbers":true}
+- F0.5 0.875 | all 92% / 72% | pages 91% / 70% | {"entail":0.5,"cover":0.6,"coverWithNumbers":0.25,"veto":0.3,"numbers":true}
+- F0.5 0.875 | all 92% / 72% | pages 91% / 70% | {"entail":0.5,"cover":0.6,"coverWithNumbers":0.25,"veto":0.5,"numbers":true}
+- F0.5 0.875 | all 92% / 72% | pages 91% / 70% | {"entail":0.5,"cover":0.6,"coverWithNumbers":0.25,"veto":0.7,"numbers":true}
+- F0.5 0.871 | all 91% / 73% | pages 90% / 71% | {"entail":0.5,"cover":0.6,"coverWithNumbers":0.2,"veto":0.1,"numbers":true}
+
