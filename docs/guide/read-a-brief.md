@@ -21,7 +21,7 @@ coverage, usage and structure. See [How the score works](score.md).
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.
 
-![The brief panel showing a score of 55 of 100 against a target of 80, Coverage, Usage and Structure percentages, Pages and Outline links, Do next actions, and term chips grouped by tier.](./images/brief-score-panel.webp)
+![The brief panel showing a score of 55 of 100 against a target of 80, Coverage, Usage and Structure percentages, AI search advice, Readability, What AI answers say, Pages and Outline rows, Do next actions, the Keywords, Terms and To do switch, and term chips grouped by tier.](./images/brief-score-panel.webp)
 
 ## Do next
 
@@ -47,15 +47,22 @@ rather than a goal.
 
 ### Target keywords
 
-**Keywords**, beside **Terms** above the term list, lists the brief's main keyword, then each "also
-cover" keyword it was built with. Each shows how often your draft uses it
-against its range, and how many pages its own search gave. The main keyword
-also shows its checks: in the title, in the first 100 words, in the SEO title
-and in the meta description. Click a keyword for **Why this term**.
+**Keywords**, beside **Terms** above the term list, lists the brief's main
+keyword, then each "also cover" keyword it was built with. Each shows how
+often your draft uses it against its range, and how many pages its own search
+gave. The main keyword also shows its checks: in the title, in the first 100
+words, in the SEO title and in the meta description. Click a keyword for
+**Why this term**.
+
+![The Keywords list: the main keyword "how to clean gutters" used 1 time against a range of 1 to 2, 5 pages read from its search, and its four checks, three met and one not.](./images/brief-keywords.webp)
 
 The keywords count towards the score like any term. They are listed apart so
-**Terms** holds only the terms taken from the ranking pages. A long
-keyword may not be a term on its own; its checks still look for all its words.
+**Terms** holds only the terms taken from the ranking pages.
+
+A keyword with no count says why. A brief built before keywords were kept as
+terms needs a rebuild: change its pages or add a term. A keyword you left out
+can be used again from **Left out**. The main keyword's checks still look for
+all its words either way.
 
 ### Leave a term out
 

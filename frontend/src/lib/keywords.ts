@@ -5,10 +5,12 @@ import { addedIn } from './format'
 export type TargetKeyword = {
   keyword: string
   main: boolean
-  /** The brief term the builder made for it, which the scorer counts. Absent when it was left out, or a long keyword was kept only in parts. */
+  /** The brief term the builder made for it, which the scorer counts. Absent when it was left out, or on a brief built before keywords were kept as terms. */
   term: Term | null
   /** Left out by a person, so not scored. */
   off: boolean
+  /** No term because the brief predates builder 0.7.0, which keeps every keyword as a term. A rebuild adds one. */
+  old: boolean
   /** Pages read from this keyword's own search. */
   pages: number
 }
@@ -22,14 +24,31 @@ export type TargetKeyword = {
 export function targetKeywords(brief: Brief): TargetKeyword[] {
   const also = brief.also ?? []
   const read = brief.competitors.filter((c) => !c.excluded)
-  return [brief.keyword, ...also].map((keyword, i) => ({
-    keyword,
-    main: i === 0,
-    term: brief.terms.find((t) => addedIn(t, [keyword]).length > 0) ?? null,
-    off: (brief.off ?? []).some((t) => addedIn(t, [keyword]).length > 0),
-    // Pages carry the keyword that found them only when there is more than one.
-    pages: also.length > 0 ? read.filter((c) => c.keyword === keyword).length : read.length,
-  }))
+  const old = builtBefore(brief.builder, KEYWORD_TERMS)
+  return [brief.keyword, ...also].map((keyword, i) => {
+    const term = brief.terms.find((t) => addedIn(t, [keyword]).length > 0) ?? null
+    const off = (brief.off ?? []).some((t) => addedIn(t, [keyword]).length > 0)
+    return {
+      keyword,
+      main: i === 0,
+      term,
+      off,
+      old: !term && !off && old,
+      // Pages carry the keyword that found them only when there is more than one.
+      pages: also.length > 0 ? read.filter((c) => c.keyword === keyword).length : read.length,
+    }
+  })
+}
+
+/** The builder version that keeps the main keyword as a term whatever the pages say (methodology, "The keyword as a term"). */
+const KEYWORD_TERMS = [0, 7, 0]
+
+/** Whether a builder version such as "0.5.2" is older than `than`. An unreadable version counts as current. */
+export function builtBefore(version: string | undefined, than: number[]): boolean {
+  const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(version ?? '')?.slice(1).map(Number)
+  if (!parts) return false
+  for (let i = 0; i < than.length; i++) if (parts[i] !== than[i]) return parts[i]! < than[i]!
+  return false
 }
 
 /** The IDs of the terms that stand for a target keyword, so the terms list can leave them to their own tab. */

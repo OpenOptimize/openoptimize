@@ -3,7 +3,16 @@ import { termHint } from '@/lib/format'
 import { countryName, type TargetKeyword } from '@/lib/keywords'
 import { rangeText } from './Evidence'
 
-const pagesText = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'} read from its search`
+const pagesText = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'} read from its search.`
+
+/** Why a keyword shows no count, in plain words, and what gets one. Empty when it has a count. */
+function noCount(k: TargetKeyword): string {
+  const checks = k.main ? ' The checks below still look for all its words.' : ''
+  if (k.off) return `No count: you left it out of the terms, so its uses are not scored. Use it again from Left out under Terms.${checks} `
+  if (k.old) return `No count: this brief was built before keywords were kept as terms. Rebuilding it, by changing its pages or adding a term, adds the count.${checks} `
+  if (!k.term) return `No count: it is not a term in this brief.${checks} `
+  return ''
+}
 
 /**
  * The keywords the page targets, apart from the terms picked from the ranking
@@ -29,8 +38,7 @@ export function KeywordsList({ brief, result, keywords, open }: { brief: Brief; 
           <span className="tag">{k.keyword}</span>
         )}
         <p className="mt-1 text-[12.5px] text-muted-foreground">
-          {k.off ? 'Left out of the terms, so its uses are not scored. ' : !k.term ? (k.main ? 'Not counted as a term. The checks below look for all its words. ' : 'Not counted as a term. ') : ''}
-          {pagesText(k.pages)}
+          {noCount(k)}{pagesText(k.pages)}
         </p>
       </li>
     )

@@ -29,9 +29,12 @@ several keywords they were hard to find and easy to mistake for coverage terms.
   changes where they are listed.
 - **No matching of our own.** The term for a keyword is found by the scorer's
   key, the way an added text is (`addedIn`). Counts, ranges, status and check
-  results all come from the scorer's result. A long keyword the builder kept
-  only in parts has no term; the tab says it is not counted as a term and that
-  the checks look for all its words.
+  results all come from the scorer's result.
+- **A keyword with no count says why.** Since builder 0.7.0 every keyword is
+  kept as a term, so a keyword has no term only on an older brief or when
+  someone left it out. The list says which, and what gets a count back: a
+  rebuild (changing pages or adding a term), or using it again from Left out.
+  For the main keyword it adds that the checks still look for all its words.
 - **No schema, builder or scorer change.** Older briefs without `also` show the
   main keyword alone.
 

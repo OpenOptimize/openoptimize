@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Brief, Result, Term } from '@openoptimize/scorer'
 import { BriefPanel } from '../src/components/BriefPanel'
 import { KeywordsList } from '../src/components/Keywords'
-import { countryName, keywordTermIds, targetKeywords } from '../src/lib/keywords'
+import { builtBefore, countryName, keywordTermIds, targetKeywords } from '../src/lib/keywords'
 
 const term = (id: string, text: string, extra: Partial<Term> = {}): Term => ({
   id,
@@ -103,6 +103,36 @@ describe('targetKeywords', () => {
   })
 })
 
+describe('a keyword with no count', () => {
+  const list = (b: Brief) => renderToStaticMarkup(<KeywordsList brief={b} result={result} keywords={targetKeywords(b)} open={() => {}} />)
+
+  it('says a brief built before 0.7.0 needs a rebuild to count its keyword, and that the checks still apply', () => {
+    const old = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1), also: undefined } as Brief
+    expect(targetKeywords(old)[0]).toMatchObject({ term: null, old: true })
+    const html = list(old)
+    expect(html).toContain('No count: this brief was built before keywords were kept as terms. Rebuilding it, by changing its pages or adding a term, adds the count. The checks below still look for all its words.')
+    expect(html).toContain('how to clean gutters</span>')
+  })
+
+  it('does not blame the build when the keyword was left out', () => {
+    const off = { ...brief, builder: '0.5.2', terms: brief.terms.slice(1), off: [{ ...brief.terms[0]!, at: 0 }] } as Brief
+    expect(targetKeywords(off)[0]).toMatchObject({ off: true, old: false })
+    expect(list(off)).toContain('No count: you left it out of the terms, so its uses are not scored. Use it again from Left out under Terms. The checks below still look for all its words.')
+  })
+})
+
+describe('builtBefore', () => {
+  it('compares builder versions part by part', () => {
+    expect(builtBefore('0.5.2', [0, 7, 0])).toBe(true)
+    expect(builtBefore('0.6.9', [0, 7, 0])).toBe(true)
+    expect(builtBefore('0.7.0', [0, 7, 0])).toBe(false)
+    expect(builtBefore('0.10.0', [0, 7, 0])).toBe(false)
+    expect(builtBefore('1.0.0', [0, 7, 0])).toBe(false)
+    expect(builtBefore('test', [0, 7, 0])).toBe(false)
+    expect(builtBefore(undefined, [0, 7, 0])).toBe(false)
+  })
+})
+
 describe('countryName', () => {
   it('names the country, and shows an unknown code as it is', () => {
     expect(countryName('AU')).toBe('Australia')
@@ -132,7 +162,7 @@ describe('KeywordsList', () => {
     expect(html).toContain('Searched in Australia.')
     expect(html).toContain('2 pages read from its search')
     expect(html).toContain('1 page read from its search')
-    expect(html).toContain('Not counted as a term. 0 pages read from its search')
+    expect(html).toContain('No count: it is not a term in this brief. 0 pages read from its search.')
   })
 })
 
