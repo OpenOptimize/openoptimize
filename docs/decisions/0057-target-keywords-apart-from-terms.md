@@ -51,6 +51,8 @@ several keywords they were hard to find and easy to mistake for coverage terms.
 - A writer can see at a glance what the page targets and how each keyword is
   doing, apart from the coverage terms.
 - The Terms tab's "covered" count no longer matches the number of terms in the
-  brief when a keyword is a term. The score explanation still lists every term.
+  brief when a keyword is a term. Every term still has a chip: a keyword's
+  terms (two, in an older brief that kept a singular and a plural) sit under
+  Keywords, the rest under Terms.
 - A keyword whose term was left out shows as left out, and is put back from the
   Left out list in the Terms tab as before.

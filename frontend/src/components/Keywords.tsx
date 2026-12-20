@@ -33,14 +33,20 @@ export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief
   const also = keywords.filter((k) => !k.main)
 
   const row = (k: TargetKeyword) => {
-    const scored = k.term ? byId.get(k.term.id) : undefined
+    // An older brief can hold the keyword as two terms (a singular and a plural); each one still scores, so each gets a chip.
+    const chips = k.terms.flatMap((t, i) => {
+      const scored = byId.get(t.id)
+      if (!scored) return []
+      const label = i === 0 ? k.keyword : t.term
+      return [(
+        <button key={t.id} className={i > 0 ? `tag ${WRAP} ml-1.5` : `tag ${WRAP}`} data-opens={i === 0 ? `keyword:${k.keyword}` : `keyword:${k.keyword}:${t.id}`} data-status={scored.status} aria-label={`${label}. ${termHint({ ...t, count: scored.count })} Why this term`} onClick={() => open(t.id)}>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span><b className="flex-none">{scored.count}/{rangeText(t)}</b>
+        </button>
+      )]
+    })
     return (
       <li key={k.keyword} className="mt-2">
-        {k.term && scored ? (
-          <button className={`tag ${WRAP}`} data-opens={`keyword:${k.keyword}`} data-status={scored.status} aria-label={`${k.keyword}. ${termHint({ ...k.term, count: scored.count })} Why this term`} onClick={() => open(k.term!.id)}>
-            <span className="min-w-0 [overflow-wrap:anywhere]">{k.keyword}</span><b className="flex-none">{scored.count}/{rangeText(k.term)}</b>
-          </button>
-        ) : (
+        {chips.length > 0 ? chips : (
           <span className={`tag ${WRAP}`}><span className="min-w-0 [overflow-wrap:anywhere]">{k.keyword}</span></span>
         )}
         <p className="mt-1 text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">
@@ -66,7 +72,7 @@ export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief
       </section>
       {also.length > 0 && (
         <section className="mt-4">
-          <h3 className="flex items-baseline justify-between text-[12.5px] font-medium">Also cover<span className="font-normal text-muted-foreground">counted as terms</span></h3>
+          <h3 className="flex items-baseline justify-between text-[12.5px] font-medium">Also cover{also.some((k) => k.term) && <span className="font-normal text-muted-foreground">counted as terms</span>}</h3>
           <ul>{also.map(row)}</ul>
         </section>
       )}

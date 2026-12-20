@@ -97,3 +97,26 @@ it('puts focus on the switch when the keyword that opened the view is left out',
   expect(host.querySelector('[data-opens="keyword:gutter guards"]')).toBeNull()
   expect(document.activeElement).toBe(host.querySelector('button[aria-label="Target keywords"]'))
 })
+
+it('finds the opener from the click when the browser does not focus a clicked button', async () => {
+  const { host } = await mount()
+  await press(host.querySelector('button[aria-label="Target keywords"]'))
+  ;(document.activeElement as HTMLElement).blur()
+  // Safari leaves focus where it was when a button is clicked with the mouse.
+  await act(async () => { host.querySelector<HTMLElement>('[data-opens="keyword:gutter guards"]')!.click() })
+  expect(document.activeElement).toBe(back(host))
+  await press(back(host))
+  expect(document.activeElement).toBe(host.querySelector('[data-opens="keyword:gutter guards"]'))
+})
+
+it('shows a failed edit under Keywords when the view was closed while it ran', async () => {
+  let fail: (e: Error) => void = () => {}
+  const { host } = await mount({ added: [], set: () => new Promise<void>((_, reject) => { fail = reject }) })
+  await press(host.querySelector('button[aria-label="Target keywords"]'))
+  await press(host.querySelector('[data-opens="keyword:gutter guards"]'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave this term out'))
+  await act(async () => { back(host)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  expect(back(host)).toBeNull()
+  await act(async () => { fail(new Error('down')) })
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Something went wrong. Try again.')
+})

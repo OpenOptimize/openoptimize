@@ -36,9 +36,11 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const panel = useRef<HTMLDivElement>(null)
   const backButton = useRef<HTMLButtonElement>(null)
   const opener = useRef<string | null>(null)
+  // Safari does not focus a button on click, so the click itself says what opened a view.
+  const pressed = useRef<HTMLElement | null>(null)
   const setOpen = (view: string | null) => {
     if (view !== null) {
-      const from = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const from = pressed.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
       opener.current = from && panel.current?.contains(from) ? (from.closest<HTMLElement>('[data-opens]')?.dataset.opens ?? null) : null
     }
     setView(view)
@@ -122,6 +124,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden"
       // Escape inside an open view goes back one step; the drawer around the panel closes only on the next.
       onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(null) } }}
+      onClickCapture={(e) => { pressed.current = e.target instanceof HTMLElement ? e.target : null }}
+      onClick={() => { pressed.current = null }}
     >
       {open ? (
         <>
@@ -255,7 +259,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground">{filter === 'keywords' ? `${keywords.length} ${keywords.length === 1 ? 'keyword' : 'keywords'}` : `${covered(coverage)} of ${coverage.length} covered`}</span>
           </div>
           <div className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-            {filter === 'keywords' ? <KeywordsList brief={brief} result={result} keywords={keywords} canEdit={Boolean(edit)} open={(id) => setOpen(TERM + id)} /> : <>
+            {filter === 'keywords' ? <>
+              {failed && !open && <p className="mt-3 text-[12.5px] text-over" role="alert">{failed}</p>}
+              <KeywordsList brief={brief} result={result} keywords={keywords} canEdit={Boolean(edit)} open={(id) => setOpen(TERM + id)} />
+            </> : <>
             <TooltipProvider delay={300}>
             {tiers.map((tier) => {
               const all = coverage.filter((t) => t.tier === tier)

@@ -149,6 +149,10 @@ describe('twin terms', () => {
     expect(html).not.toContain('gutter guards</span><b')
     expect(html).not.toContain('gutter guards<b>')
     expect(html).toContain('1 of 1 covered')
+    // Both still score, so both stay reachable under Keywords.
+    const list = renderToStaticMarkup(<KeywordsList brief={b} result={r} keywords={keywords} canEdit open={() => {}} />)
+    expect(list).toContain('data-opens="keyword:gutter guard"')
+    expect(list).toContain('data-opens="keyword:gutter guard:gutter-guards-2"')
   })
 })
 
