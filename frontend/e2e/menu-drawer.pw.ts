@@ -78,17 +78,41 @@ test('a guest finds My briefs in the drawer and none of the workspace screens', 
   await expect(drawer.getByRole('button', { name: 'New brief' })).toHaveCount(0)
 })
 
-test('moving focus out of the drawer by keyboard puts it away', async ({ page }) => {
+test('Escape closes the drawer wherever focus is, and focus is not trapped in it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 740 })
   await page.goto('/briefs')
   const menu = page.getByRole('button', { name: 'Menu', exact: true })
-  await menu.click()
   const drawer = page.getByRole('complementary', { name: 'Menu' })
-  await expect(drawer.getByRole('button', { name: 'Close menu' })).toBeFocused()
-  // Back from its first stop leaves it for the app bar.
-  await page.keyboard.press('Shift+Tab')
+
+  // A click on a heading in it leaves focus on nothing in particular.
+  await menu.click()
+  await drawer.getByText('Workspace', { exact: true }).click()
+  await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
-  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  await expect(menu).toBeFocused()
+
+  // Not a modal: Shift+Tab leaves it for the app bar, and Escape still puts it away.
+  await menu.click()
+  await expect(drawer.getByRole('button', { name: 'Close menu' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(drawer.getByRole('button', { name: 'Close menu' })).not.toBeFocused()
+  await expect(drawer).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  await expect(menu).toBeFocused()
+})
+
+test('the menu opens above the brief drawer when both are open', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'Show brief', exact: true }).click()
+  await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
+  // The Menu button sits behind the brief's drawer, but a keyboard can still reach it.
+  await page.getByRole('button', { name: 'Menu', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  const drawer = page.getByRole('complementary', { name: 'Menu' })
+  expect(await reachable(drawer.getByRole('button', { name: 'Close menu' }))).toBe(true)
+  expect(await reachable(drawer.getByRole('link', { name: 'Settings', exact: true }))).toBe(true)
 })
 
 test(`at ${TABLET} px the rail is as before and there is no Menu button`, async ({ page }) => {

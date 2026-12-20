@@ -155,23 +155,29 @@ function MenuItems({ groups, labels, onPick }: { groups: Group[]; labels: 'wide'
  */
 function MenuDrawer({ groups, opener, onClose }: { groups: Group[]; opener: React.RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const closer = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    closer.current?.focus()
-  }, [])
   const close = () => {
     onClose()
     requestAnimationFrame(() => opener.current?.focus())
   }
+  const latest = useRef(close)
+  latest.current = close
+  useEffect(() => {
+    closer.current?.focus()
+    // Heard on the window, not the drawer: focus is free to leave it, or to rest on nothing in it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) latest.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   return (
     <>
-      <div className="fixed inset-0 z-30 bg-black/50" onClick={close} aria-hidden="true" />
+      {/* Above the brief's drawer, which may be open when the Menu button is pressed by keyboard. */}
+      <div className="fixed inset-0 z-[45] bg-black/50" onClick={close} aria-hidden="true" />
       <aside
         id="menu-drawer"
         aria-label="Menu"
-        onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) close() }}
-        // Not a modal: moving focus out of it by keyboard puts it away, so Escape is never needed from outside.
-        onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) onClose() }}
-        className="drawer-left fixed inset-y-0 left-0 z-40 flex w-[min(264px,calc(100vw-48px))] flex-col overflow-y-auto bg-background px-3 pb-3"
+        className="drawer-left fixed inset-y-0 left-0 z-[46] flex w-[min(264px,calc(100vw-48px))] flex-col overflow-y-auto bg-background px-3 pb-3"
       >
         <div className="-ml-1 flex h-[52px] flex-none items-center gap-1">
           <button ref={closer} aria-label="Close menu" title="Close menu" aria-expanded={true} aria-controls="menu-drawer" className="tool tool-touch flex-none" onClick={close}><PanelLeft className="size-[18px]" /></button>
