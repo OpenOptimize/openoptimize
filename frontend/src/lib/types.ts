@@ -152,7 +152,7 @@ export type PropertiesBody = { excerpt: string; featured: { mode: 'first' | 'non
 export type DraftBody = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PropertiesBody }
 /** Instructions for the writer, kept beside the draft. Never scored, never exported. */
 export type WriterBrief = { doc: JSONContent; revision: number }
-export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string> }
+export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string>; draft_images: string[] }
 // `images` comes back from a save through a share link: a writer's copy of each image the draft shows.
 export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked' | 'done'> & { weights?: Weights | null; images?: Record<string, string> | null }
 

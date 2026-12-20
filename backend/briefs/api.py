@@ -212,6 +212,9 @@ class BriefOut(BriefRow):
     max_upload_bytes: int
     # Each uploaded image's address for outside the app, by id: what an export or a copy carries.
     images: dict[str, str]
+    # The brief's own images the draft shows or has chosen, by id, for anyone who can read it: what the
+    # featured image can be. No address comes with them.
+    draft_images: list[str]
     writer_brief: WriterBriefOut
     data: dict | None
     also: list[str]
@@ -468,6 +471,7 @@ def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
         "terms_added": brief.terms_added,
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         "images": uploads.outside_addresses(brief) if keyed else {},
+        "draft_images": page_properties.own_shown(brief, brief.draft, host),
         "writer_brief": _writer_brief(brief, host),
     }
 

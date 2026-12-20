@@ -186,6 +186,20 @@ def _described(attrs: dict) -> str:
     return str(attrs.get("alt") or attrs.get("title") or "")[:ALT_MAX]
 
 
+def own_shown(brief: Brief, draft: Draft, host: str) -> list[str]:
+    """The brief's own images that its draft shows or has chosen, by id. Another brief's image pasted
+    into the text is left out, as the featured image can't be one."""
+    shown = uploads.used_in(host, draft.doc) | chosen_ids(draft)
+    if not shown:
+        return []
+    rows = (
+        Upload.objects.in_workspace(brief.workspace)
+        .filter(brief=brief, id__in=shown)
+        .values_list("id", flat=True)
+    )
+    return sorted(str(i) for i in rows)
+
+
 def chosen_ids(draft: Draft) -> set[UUID]:
     """The upload a draft's featured image names, to show beside the images its text uses."""
     if draft.featured_mode == FEATURED_CHOSEN and draft.featured_upload_id:
