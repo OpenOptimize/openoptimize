@@ -104,7 +104,7 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
         </div>
         <div className="relative">
           <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 grid select-none place-items-center text-[14.5px] text-muted-foreground">/</span>
-          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note${bad ? ` ${ids}-slug-bad` : ''}`} aria-invalid={bad || undefined} className={`${field} pl-5`} value={slug} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => onSlug?.(e.target.value)} onBlur={() => { const made = savedSlug(slug); if (made && made !== slug) onSlug?.(made) }} />
+          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note${bad ? ` ${ids}-slug-bad` : ''}`} aria-invalid={bad || undefined} className={`${field} pl-5`} value={slug} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => onSlug?.(e.target.value)} onBlur={() => { const made = savedSlug(slug); if (made && made !== slug.normalize('NFC')) onSlug?.(made) }} />
         </div>
         {bad && <p id={`${ids}-slug-bad`} className="text-[12.5px] text-destructive">Use letters, numbers and hyphens. This slug is not saved yet.</p>}
       </div>
