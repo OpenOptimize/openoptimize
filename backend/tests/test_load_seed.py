@@ -118,7 +118,7 @@ def _write(tmp_path, content) -> str:
 def test_loads_a_ready_scored_brief_and_spends_nothing(owner, tmp_path):
     workspace = Workspace.objects.get()
     done = {"at": "2026-12-20T12:00:00Z", "by": "Demo Owner", "edited_since": False}
-    second = _brief("fern care", tags=["how-to", "Care"])
+    second = _brief("fern care", title="Fern care: a plain guide", tags=["how-to", "Care"])
     second["draft"] = {**second["draft"], "done": done}
     out = StringIO()
 
@@ -142,6 +142,7 @@ def test_loads_a_ready_scored_brief_and_spends_nothing(owner, tmp_path):
     assert {t.name for t in Tag.objects.in_workspace(workspace)} == {"how-to", "Care"}
     assert brief.folder.workspace_id == workspace.id
     assert BriefTag.objects.filter(workspace=workspace).count() == 3
+    assert Brief.objects.get(keyword="fern care").title == "Fern care: a plain guide"
     marked = Draft.objects.get(brief__keyword="fern care")
     assert marked.done_at.isoformat().startswith("2026-12-20T12:00")
     assert marked.done_revision == marked.revision and marked.done_by_name == "Demo Owner"
