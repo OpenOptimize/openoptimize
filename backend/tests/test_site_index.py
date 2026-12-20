@@ -1007,3 +1007,47 @@ def test_a_paid_read_that_found_no_page_counts_what_it_cost(fixture_site, monkey
     )
     shown = read(client, site)
     assert shown["index_cost"] == pytest.approx(0.001)
+
+
+# --- sixth review -----------------------------------------------------------------------
+
+
+def test_a_page_another_site_points_out_of_this_ones_scope_is_not_listed_here(fixture_site):
+    from sites.models import SitePage
+
+    client, site, _, replies = fixture_site
+    replies["/other.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/cars"))
+    other = make_site(client, name="Cars", sitemaps=["https://example.com/other.xml"])
+    find(client, other)
+    edit_site(client, other, exclude=["/au/flights"])
+    replies["/au/cars"] = httpx.Response(301, headers={"location": "/au/flights"})
+    read(client, site)
+    read(client, other)
+    assert not SitePage.objects.filter(site_id=other["id"]).exists()
+
+
+def test_an_answer_the_paid_fallback_cant_change_is_never_paid_for(fixture_site, monkeypatch):
+    client, site, requests, replies = blocked(fixture_site, monkeypatch)
+    replies["/au/cars"] = httpx.Response(400)
+    read(client, site)
+    assert asked(requests, "/v2/scrape") == 0 and by_path("/au/cars").mark == "not_ok"
+
+
+def test_an_unchanged_marked_page_is_still_counted_as_left_out(fixture_site):
+    client, site, _, replies = fixture_site
+    noindex = CARS.replace("<head>", '<head><meta name="robots" content="noindex">')
+    replies["/au/cars"] = httpx.Response(200, headers={**HTML, "etag": '"c"'}, text=noindex)
+    first = read(client, site)
+
+    async def unchanged(request):
+        if request.headers.get("if-none-match") == '"c"':
+            return httpx.Response(304)
+        return httpx.Response(200, headers={**HTML, "etag": '"c"'}, stream=httpx.ByteStream(noindex.encode()))
+
+    replies["/au/cars"] = unchanged
+    again = read(client, site)
+    assert (
+        (first["index_read"], first["index_excluded"])
+        == (again["index_read"], again["index_excluded"])
+        == (2, 1)
+    )

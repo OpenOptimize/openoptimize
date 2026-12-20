@@ -55,8 +55,6 @@ MAX_READS = 4  # a page read again: a canonical nobody read, or an address moved
 BUSY = (Site.FindStatus.QUEUED, Site.FindStatus.FINDING)
 # Answers that mean the site turned the read away, rather than that the page is missing.
 REFUSALS = (401, 403, 429)
-# Answers the paid fallback cannot change: the page is not there, or is not a web page.
-GONE = (404, 410)
 # Pages profiled, or written, in one transaction.
 BATCH = 200
 Mark = Page.Mark
@@ -232,7 +230,8 @@ def _read(
     got = None
     if (
         html is None
-        and read.status not in GONE
+        # Turned away, a server error, no answer, too large, or not decoded: nothing else.
+        and (read.status is None or read.status in REFUSALS or read.status >= 500 or read.status == 200)
         and read.error != "Not an HTML page"
         and _key(read.address) is not None
     ):
@@ -399,14 +398,17 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             # one this site lists in its place.
             listed_here = False
             counts["index_excluded"] = 1
-            new_other = replacement
+            held = pages.get(replacement)
+            # Only a page this site may read takes this one's place on its list.
+            new_other = replacement if held is not None and _allowed(rules, held.address) else None
             if page.profile_version is not None:
                 page.profile, page.profile_version = {}, None
                 page.save(update_fields=["profile", "profile_version"])
         elif out.unchanged:
             page.read_at = now
             page.save(update_fields=["read_at"])
-            counts["index_read"] = 1
+            # Unchanged: counted as it was the last time it was read.
+            counts["index_excluded" if page.mark else "index_read"] = 1
         elif out.text is None:
             page.read_at, page.mark, page.read_error = now, out.mark, out.error
             page.status_code = out.status
@@ -762,7 +764,9 @@ def run(job: Job) -> None:
     def before_paying() -> None:
         """Count the most a paid read costs against the run before the request goes, so the
         run never pays past its most, whatever happens to the request or the worker. The paid
-        request keeps to the site's pace, timed right before it goes."""
+        request keeps to the site's pace: the wait comes first, so a worker stopped while
+        waiting has set nothing aside."""
+        wait()
         with jobs.leased(job):
             found = (
                 Site.objects.in_workspace(workspace_id)
@@ -779,7 +783,6 @@ def run(job: Job) -> None:
                 index_cost=F("index_cost") + budget.PAGE_USD
             )
         reserved[0] = True
-        wait()
 
     def settle(usd: float, charge: str) -> None:
         """Count what a read cost in place of what was set aside for it. A paid request that

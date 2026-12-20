@@ -32,8 +32,8 @@ part way through.
   `Last-Modified`. A `304` keeps everything as it was.
 - **Paid only when turned away or failed.** The paid fallback reads a page only
   when the plain read was refused (`401`, `403`, `429`), failed (`5xx`, no
-  answer, too large) or could not be decoded. Never for a `404` or `410`, or for
-  something that is not HTML. Charges go through the usage recorder as any job's
+  answer, too large) or could not be decoded. Never for any other answer, such
+  as a `400`, `404` or `410`, or for something that is not HTML. Charges go through the usage recorder as any job's
   do (0050), and the run's own total is kept on the site.
 - **The budget is asked once, at the start**, with the most the run could cost:
   every listed page paid for at the budget's price for a paid page (half a US
