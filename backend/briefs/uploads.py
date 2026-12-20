@@ -327,7 +327,15 @@ def used_in(host: str, *docs: object) -> set[UUID]:
     return found
 
 
-def copied_into(copy: Brief, source: Brief, doc: object, host: str, user=None) -> object:
+def copied_into(
+    copy: Brief,
+    source: Brief,
+    doc: object,
+    host: str,
+    user=None,
+    also: set[UUID] = frozenset(),
+    moved: dict[UUID, UUID] | None = None,
+) -> object:
     """A copy of `doc` for a duplicated brief, with each of the source brief's images it shows
     copied into the new brief, under a new id and key, and its address changed to match.
 
@@ -335,8 +343,10 @@ def copied_into(copy: Brief, source: Brief, doc: object, host: str, user=None) -
     copy's share links and would stop when the source was deleted.
     """
     doc = kept_doc(doc, host, source)
-    shown = used_in(host, doc)
-    moved: dict[UUID, UUID] = {}
+    # `also` are images to copy that the text does not show, such as a chosen featured image;
+    # `moved` is filled in with each image's new id for the caller.
+    shown = used_in(host, doc) | set(also)
+    moved = {} if moved is None else moved
     for image in Upload.objects.in_workspace(source.workspace).filter(brief=source, id__in=shown):
         made = Upload.objects.create(
             workspace=copy.workspace,

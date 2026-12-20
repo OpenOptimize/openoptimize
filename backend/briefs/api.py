@@ -41,6 +41,7 @@ from usage import budget
 from workspaces import api as workspaces_api
 
 from . import facts, groups, jobs, limits, linktokens, signals, uploads
+from . import properties as page_properties
 from .done import DoneIn, DoneOut, can_edit_draft, done_out, person_name
 from .groups import GroupOut
 from .models import (
@@ -185,6 +186,9 @@ class DraftOut(Schema):
     doc: dict
     seo_title: str
     description: str
+    # The page's address and its other properties (decision 0054). Never part of the score.
+    slug: str
+    properties: page_properties.PropertiesOut
     revision: int
     score: int | None
     words: int
@@ -261,6 +265,9 @@ class DraftIn(Schema):
     # Left out, they stay as they are: a client that only edits the text keeps them.
     seo_title: str | None = Field(default=None, max_length=SEO_TITLE_MAX)
     description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+    # Likewise, and any key left out of `properties` or of its `featured` is kept (decision 0054).
+    slug: str | None = None
+    properties: page_properties.PropertiesIn | None = None
 
 
 class FactTickIn(Schema):
@@ -295,6 +302,8 @@ class ImportOut(Schema):
 
 class SavedOut(Schema):
     revision: int
+    slug: str
+    properties: page_properties.PropertiesOut
     # Through a share link: what a writer's copy of each image in the saved draft carries.
     images: dict[str, str] | None = None
     score: int | None
@@ -470,10 +479,15 @@ def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
 
 def _draft(brief: Brief, host: str) -> dict:
     draft = brief.draft
+    if draft.workspace_id != brief.workspace_id:
+        # Never a draft of another workspace, whatever the row says.
+        raise HttpError(404, "Brief not found")
     return {
         "doc": uploads.kept_doc(draft.doc, host, brief),
         "seo_title": draft.seo_title,
         "description": draft.description,
+        "slug": draft.slug,
+        "properties": page_properties.out(brief, draft, host),
         "revision": draft.revision,
         "score": draft.score,
         "words": draft.words,
@@ -526,11 +540,19 @@ def _check_doc(doc: dict, what: str) -> None:
 
 
 def _save_draft(
-    brief: Brief, payload: DraftIn, link: ShareLink | None = None, *, host: str = "", by: By = None
+    brief: Brief,
+    payload: DraftIn,
+    link: ShareLink | None = None,
+    *,
+    host: str = "",
+    by: By = None,
+    allowed: Callable[[], bool] | None = None,
 ) -> dict:
     """Store the draft and score it here, with the same scorer the browser runs.
 
-    A save through a share link holds the link for the whole write (see `_lock`).
+    A save through a share link holds the link for the whole write (see `_lock`). `allowed` is
+    asked again inside the write once the brief is held: a token revoked while the request
+    waited changes nothing.
     """
     _check_doc(payload.doc, "draft")
     payload.doc = uploads.kept_doc(payload.doc, host, brief)
@@ -538,6 +560,9 @@ def _save_draft(
         # The brief as it is now, locked before the draft (the order a rebuild takes), so the
         # score is never made against a brief a rebuild has since replaced.
         brief = _lock(brief, link, by)
+        # Asked after the lock: a token revoked while this waited for a rebuild changes nothing.
+        if allowed is not None and not allowed():
+            raise HttpError(403, "This token can't change this draft")
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
         if draft is None:
             raise HttpError(404, "Brief not found")
@@ -548,6 +573,7 @@ def _save_draft(
             draft.seo_title = payload.seo_title
         if payload.description is not None:
             draft.description = payload.description
+        page_properties.apply(brief, draft, payload.slug, payload.properties)
         draft.revision += 1
         # While a rebuild runs, the brief keeps the data it had, and that is what is shown and
         # kept if the rebuild fails. Scoring against it keeps the score with this revision; a
@@ -564,8 +590,18 @@ def _save_draft(
                 draft.words = result["words"]
                 draft.scorer = result["scorer"]
         draft.save()
+        props = page_properties.out(brief, draft, host)
         return {
             "revision": draft.revision,
+            "slug": draft.slug,
+            "properties": props,
+            # Through a share link, read while the brief is still held, with the chosen featured
+            # image among the images a writer's copy can show.
+            "images": None
+            if link is None
+            else uploads.link_outside_addresses(
+                link, uploads.used_in(host, payload.doc) | page_properties.chosen_ids(draft)
+            ),
             "score": draft.score,
             "weights": _weights_of(brief),
             "words": draft.words,
@@ -1023,13 +1059,19 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             groups.set_tags(copy, sorted(tags))
         # The copy's images are its own, so they load through its links and outlive the source.
         host = request.get_host()
-        copy.writer_brief = uploads.copied_into(copy, source, source.writer_brief, host, request.user)
+        moved: dict[UUID, UUID] = {}
+        also = page_properties.chosen_ids(source.draft)
+        copy.writer_brief = uploads.copied_into(
+            copy, source, source.writer_brief, host, request.user, also=also, moved=moved
+        )
         copy.save(update_fields=["writer_brief"])
-        # The ticks travel with the copy: they are the writer's notes on the same facts.
+        # The ticks travel with the copy: they are the writer's notes on the same facts. So do the
+        # page's properties (decision 0054): a chosen featured image is copied as the copy's own.
         Draft.objects.create(
             workspace=source.workspace,
             brief=copy,
             facts_ticked=facts.ticked_of(source.data, source.draft.facts_ticked),
+            **page_properties.copied_into(source, moved),
         )
         return Status(201, _full(copy, request.get_host()))
 
@@ -1065,7 +1107,11 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
             raise HttpError(409, "Another workspace still uses this brief. Nothing was deleted.")
         gone = tagged.filter(id__in=held)
         gone._raw_delete(gone.db)
-        Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=locked).first()
+        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=locked).first()
+        if draft is not None and draft.featured_upload_id is not None:
+            # Deleting the chosen image would otherwise reset the draft's mode in a statement of its
+            # own, after the draft's delete: the draft goes with the brief, so let go of it here.
+            Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(featured_upload=None)
         # The cascade deletes several uploads in one statement, in no set order: lock them by id first.
         list(
             Upload.objects.in_workspace(brief.workspace)
@@ -1535,7 +1581,9 @@ def get_shared(request: HttpRequest, token: str):
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         # What a writer's copy carries: never the link's token, and only while the link is live.
         "images": uploads.link_outside_addresses(
-            link, uploads.used_in(request.get_host(), brief.draft.doc, brief.writer_brief)
+            link,
+            uploads.used_in(request.get_host(), brief.draft.doc, brief.writer_brief)
+            | page_properties.chosen_ids(brief.draft),
         ),
     }
 
@@ -1546,7 +1594,7 @@ def save_shared_draft(request: HttpRequest, token: str, payload: DraftIn):
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
     saved = _save_draft(_linked_brief(link), payload, link, host=request.get_host())
-    return {**saved, "images": _shown_through(link, request, payload.doc)}
+    return saved
 
 
 @shared.put("/{token}/draft/facts", response=FactsTicked)
