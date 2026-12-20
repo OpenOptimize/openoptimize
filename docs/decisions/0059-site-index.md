@@ -1,4 +1,4 @@
-# 0058: Reading and profiling a site's pages
+# 0059: Reading and profiling a site's pages
 
 **Status:** accepted (2026-12-21). Builds on [0053](0053-sites-scopes-and-markets.md); pays as [0050](0050-cost-and-budget.md) says, reads as [0034](0034-import-published-pages.md) does, and adds a row to the lock order of [0038](0038-workspace-score-split.md) and [0040](0040-export-and-delete-a-workspace.md).
 

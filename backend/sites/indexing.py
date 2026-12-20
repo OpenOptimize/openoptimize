@@ -1,4 +1,4 @@
-"""Reading a site's pages and profiling them: the `index_site` job (issue #259, decision 0058).
+"""Reading a site's pages and profiling them: the `index_site` job (issue #259, decision 0059).
 
 The job reads every page the site lists, one at a time and no faster than the site's rate,
 then builds each page's profile. A plain read comes first. It asks only for a page that has

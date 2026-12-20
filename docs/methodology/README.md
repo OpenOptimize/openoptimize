@@ -655,7 +655,7 @@ research or the first real briefs disagreed with it, the method changed:
 ## Site index
 
 A site's pages are read and each is given a **profile** (issue #259, decision
-[0058](../decisions/0058-site-index.md)). Internal link suggestions will match
+[0059](../decisions/0059-site-index.md)). Internal link suggestions will match
 a draft against these profiles. Like a brief, a profile is deterministic: the
 same pages give the same profiles every run. The rules are in
 `backend/engine/profile.py`.

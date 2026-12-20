@@ -1,4 +1,4 @@
-"""Reading a site's pages and profiling them (issue #259, decision 0058).
+"""Reading a site's pages and profiling them (issue #259, decision 0059).
 
 A fixture site served through the `web` fixture: nothing leaves the machine, and the paid
 fallback is a stub that is only "paid" when a test gives it a reply.
