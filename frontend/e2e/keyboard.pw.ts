@@ -22,9 +22,9 @@ async function tabTo(page: Page, name: string) {
   throw new Error(`Tab never reached the "${name}" region`)
 }
 
-// The Scoring table is narrow enough to fit from 375 px up, so there it only needs to be reached.
-// Everything else is wider than a phone or a tablet.
-const fits = (width: number, name: string) => width >= 375 && name === 'Coverage credit by uses'
+// The Scoring table is narrow enough to fit at every width here now that a phone has no menu rail
+// (#269), so there it only needs to be reached. Everything else is wider than a phone or a tablet.
+const fits = (_width: number, name: string) => name === 'Coverage credit by uses'
 
 for (const width of [...PHONES, TABLET]) {
   for (const { screen, name } of REGIONS) {

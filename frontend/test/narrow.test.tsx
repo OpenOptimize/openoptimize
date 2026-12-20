@@ -122,7 +122,7 @@ describe('narrow-window layout', () => {
   it('wraps autosave failure status below the header row at phone widths so actions stay reachable', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.stubGlobal('Worker', class { onmessage = null; postMessage() {} terminate() {} })
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 1023px'), media: query, addEventListener() {}, removeEventListener() {} }))
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(width < 64rem)', media: query, addEventListener() {}, removeEventListener() {} }))
     try {
       const save = vi.fn().mockRejectedValue(new ApiError(503, 'Offline'))
       const draft = { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }] }, seo_title: '', description: '', revision: 1, score: null, words: 1, scorer: 'test', updated: '2026-12-01T00:00:00Z' }
