@@ -1105,10 +1105,9 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
         held = list(
             tagged.select_for_update().filter(brief=locked).order_by("id").values_list("id", flat=True)
         )
-        # Django's cascade follows the foreign key into any workspace. A tag link another
-        # workspace holds on this brief (only a bad import makes one) is not this delete's to take.
-        elsewhere = BriefTag._base_manager.filter(brief_id=locked.id).exclude(workspace_id=brief.workspace_id)
-        if elsewhere.exists():
+        # Django's cascade follows the foreign key into any workspace. A row another workspace
+        # holds on this brief (only a bad import makes one) is not this delete's to take.
+        if held_elsewhere(brief.workspace, [locked.id]):
             raise HttpError(409, "Another workspace still uses this brief. Nothing was deleted.")
         gone = tagged.filter(id__in=held)
         gone._raw_delete(gone.db)
@@ -1125,8 +1124,17 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
             .order_by("id")
             .values_list("id", flat=True)
         )
+        access.hold_assignments(brief.workspace, [locked.id])
         locked.delete()
     return Status(204, None)
+
+
+def held_elsewhere(workspace: Workspace, brief_ids) -> bool:
+    """Whether any row a delete of these briefs would cascade to belongs to another workspace."""
+    return access.assigned_elsewhere(workspace, brief_ids) or any(
+        model._base_manager.filter(brief_id__in=brief_ids).exclude(workspace_id=workspace.id).exists()
+        for model in (BriefTag, Draft, ShareLink, Upload)
+    )
 
 
 @private.put("/briefs/{brief_id}/terms", response=BriefOut)

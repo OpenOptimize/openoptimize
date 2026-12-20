@@ -277,7 +277,7 @@ const BUSY = new Set<Site['find_status']>(['queued', 'finding'])
 function found(site: Site): string {
   if (BUSY.has(site.find_status)) return 'Finding pages…'
   if (site.find_status === 'idle') return 'Pages not found yet'
-  const count = site.page_count === 1 ? '1 page' : `${site.page_count} pages`
+  const count = site.page_count === 1 ? '1 page' : `${site.page_count.toLocaleString('en-AU')} pages`
   const when = site.found_at ? new Date(site.found_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
   return `${count} found${when ? ` on ${when}` : ''}`
 }

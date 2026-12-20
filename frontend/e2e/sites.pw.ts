@@ -120,7 +120,7 @@ test('an owner finds a site\'s pages and sees how many and the most reading them
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
   await expect(section.getByText('Pages not found yet')).toBeVisible()
   await section.getByRole('button', { name: 'Find pages for Example AU' }).click()
-  await expect(section.getByText(/1240 pages found/)).toBeVisible()
+  await expect(section.getByText(/1,240 pages found/)).toBeVisible()
   await expect(section.getByText(/costs at most US\$1\.24/)).toBeVisible()
 })
 
