@@ -27,6 +27,7 @@ import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
 import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
 import { MetaFields } from './MetaFields'
+import { savedSlug } from '@/lib/slug'
 import { ImportPageDialog } from './ImportPageDialog'
 import { ScoreChip } from './ScoreChip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -147,8 +148,10 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const initialDoc = useRef(draft.doc)
   const [meta, setMeta] = useState<PageMeta>({ title: draft.seo_title, description: draft.description })
   // What the next save sends, whichever of the two changed last.
-  const current = useRef({ doc: draft.doc, meta })
-  const body = (): DraftBody => ({ doc: current.current.doc, seo_title: current.current.meta.title, description: current.current.meta.description })
+  const [slug, setSlug] = useState(draft.slug ?? '')
+  const current = useRef({ doc: draft.doc, meta, slug })
+  // The slug is saved without a hyphen at either end, as the next word may still be coming while it is typed.
+  const body = (): DraftBody => ({ doc: current.current.doc, seo_title: current.current.meta.title, description: current.current.meta.description, slug: savedSlug(current.current.slug) })
   const [panel, setPanel] = useState(true)
   // Under 1024px there is no room for the brief beside the page: it slides over it instead, and starts closed.
   const narrow = useNarrow(1024)
@@ -223,6 +226,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     }
   }, [autosave])
   const onMeta = (next: PageMeta) => { current.current.meta = next; setMeta(next); doneNow.current.edited(); autosave.changed(body()) }
+  const onSlug = (next: string) => { current.current.slug = next; setSlug(next); doneNow.current.edited(); autosave.changed(body()) }
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
   const factTicks = useFactTicks(draft.facts_ticked ?? [], canEdit ? tickFact : undefined)
@@ -284,7 +288,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       }
       doneNow.current.edited()
       // Nothing could change while it saved, so the draft is now exactly what the server kept.
-      current.current = { doc: sent.doc, meta: { title: sent.seo_title, description: sent.description } }
+      current.current = { doc: sent.doc, meta: { title: sent.seo_title, description: sent.description }, slug: current.current.slug }
       setDoc(sent.doc)
       setMeta(current.current.meta)
       editor.unregisterPlugin(importing)
@@ -356,6 +360,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     if (!kept || !keeper || !fits) return
     if (kept.draft && editor) {
       onMeta({ title: kept.draft.seo_title, description: kept.draft.description })
+      if (kept.draft.slug !== undefined) onSlug(kept.draft.slug)
       editor.commands.setContent(kept.draft.doc)
     }
     if (kept.writer && writer) writer.commands.setContent(kept.writer)
@@ -472,7 +477,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
-          <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict && !importSaving} onChange={onMeta} />
+          <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict && !importSaving} onChange={onMeta} slug={slug} keyword={keyword} onSlug={onSlug} />
           {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4"><ImportPageDialog onImport={importPage} /></div>}
           <Draft editor={editor} />
         </div>

@@ -16,9 +16,9 @@ From an empty draft, choose **Import from URL** to
 
 ## SEO title and meta description
 
-Above the draft are two fields: the **SEO title**, which search results show
-as the link, and the **meta description**, the summary under it. They save
-with the draft.
+Above the draft are three fields: the **SEO title**, which search results show
+as the link, the **meta description**, the summary under it, and the **slug**,
+the page's address. They save with the draft.
 
 Beside each is its length in characters and the range to aim for. The range
 comes from the titles and descriptions the search results showed for the
@@ -26,9 +26,16 @@ ranking pages. Where there were too few to go by, it is a general guide: 30
 to 60 characters for a title, 120 to 160 for a description. The length turns
 green inside the range, yellow when short and orange when long.
 
-To make room for the draft, press the arrow beside **SEO title** to fold both
-fields into one line that still shows each length. Press the line to open
-them again. Your browser remembers the choice for every brief.
+The slug is shown as `/best-gutter-guards`, with no domain, as a brief may have
+no site. It starts empty, with the keyword's slug as the placeholder. Press
+**Use the keyword** to fill it in. Typing keeps to the rules: lower case,
+hyphens between words, up to 200 characters. It has no range and no score.
+Members, guests and writing share links can change it. Viewers and view-only
+links can read it.
+
+To make room for the draft, press the arrow beside **SEO title** to fold the
+fields into one line that still shows each length and the slug. Press the line
+to open them again. Your browser remembers the choice for every brief.
 
 ![The writing page with SEO title and meta description fields and their character count targets above the draft, a formatting toolbar at the top, and the live score and terms panel on the right.](./images/editor-seo-fields.webp)
 

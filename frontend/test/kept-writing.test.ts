@@ -23,3 +23,7 @@ it('forgets everyone\'s kept writing on sign-out, and nothing else', () => {
 it('gives the kept writing as plain text to copy', () => {
   expect(keptText({ draft: body('Some words.'), writer: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Brief note' }] }] }, at: 0 })).toBe('Title\n\nSome words.\n\nBrief note')
 })
+
+it('copies the slug with the rest when the writing cannot be put back', () => {
+  expect(keptText({ draft: { ...body('Some words.'), slug: 'a-slug' }, at: 0 })).toBe('Title\n\n/a-slug\n\nSome words.')
+})
