@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, showingWorkspace } from './api'
+import { api, showingWorkspace, WORKSPACE_MOVED } from './api'
 import { allows, type Action } from './roles'
 import type { Meta, Session, User, Workspace } from './types'
 
@@ -43,6 +43,13 @@ export function SessionGate({ children, setup, signIn }: {
   const [session, setSession] = useState<Session | null>(null)
   const [meta, setMeta] = useState<Meta | null>(null)
   const [failed, setFailed] = useState(false)
+  // A write was refused because another tab moved the session to another workspace.
+  const [moved, setMoved] = useState(false)
+  useEffect(() => {
+    const show = () => setMoved(true)
+    window.addEventListener(WORKSPACE_MOVED, show)
+    return () => window.removeEventListener(WORKSPACE_MOVED, show)
+  }, [])
 
   useEffect(() => {
     api.get<Session>('/session').then(setSession, () => setFailed(true))
@@ -70,7 +77,20 @@ export function SessionGate({ children, setup, signIn }: {
   if (session.setup_needed) return <>{setup(setSession)}</>
   if (!session.user) return <>{signIn(setSession)}</>
   if (!session.workspace) return <NoWorkspace email={session.user.email} signOut={signOut} />
-  return <Ctx.Provider value={{ user: session.user, workspace: session.workspace, meta, signOut, setUser, can, switchTo }}>{children}</Ctx.Provider>
+  const here = session.workspace
+  return (
+    <Ctx.Provider value={{ user: session.user, workspace: here, meta, signOut, setUser, can, switchTo }}>
+      {moved && (
+        <div role="alert" className="fixed inset-x-0 top-3 z-50 mx-auto flex w-fit max-w-[calc(100%-24px)] items-center gap-3 rounded-[10px] bg-(--over-bg) px-4 py-2.5 text-(--over-fg)">
+          <span>Another tab is working in a different workspace, so changes here are not being saved.</span>
+          <button type="button" className="btn" onClick={() => void switchTo(here.id).then(() => setMoved(false), () => window.location.reload())}>
+            Work in {here.name} again
+          </button>
+        </div>
+      )}
+      {children}
+    </Ctx.Provider>
+  )
 }
 
 /** Signed in, but no workspace is open to this login: everything it had was taken away. */

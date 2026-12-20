@@ -128,7 +128,7 @@ def _delete(request: HttpRequest, payload: DeleteIn, workspace_id: UUID) -> None
         workspace = lock(workspace_id)
         if workspace is None:
             raise HttpError(409, STALE)
-        members = _lock_members(workspace)
+        members = _lock_members(workspace, siblings=False)
         mine = next((m for m in members if m.user_id == request.user.id), None)
         if not access.allows(access.role_of(mine, workspace), Action.OWN):
             raise HttpError(403, refusal(Action.OWN))

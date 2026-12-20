@@ -289,13 +289,32 @@ OWNER_REFUSED = {
 CONTROLLED = [r for r in PRIVATE if r not in OWN_LOGIN and r not in OWNER_REFUSED]
 
 
+# Routes where the owner gets past access but the fixture's rows don't suit the action.
+# Each is the status that reason gives, so anything else (a 422, a 500) still fails.
+CONTROL_STATUS: dict[tuple[str, str], int] = {
+    ("POST", "/api/briefs/{brief_id}/draft/import"): 409,  # the draft is not empty
+    ("POST", "/api/briefs/{brief_id}/duplicate"): 409,  # the brief is not finished
+    ("POST", "/api/briefs/{brief_id}/pages"): 409,  # not waiting for its pages
+    ("POST", "/api/briefs/{brief_id}/retry"): 409,  # it has not failed
+    ("POST", "/api/briefs/{brief_id}/uploads"): 400,  # the body is not an image
+    ("POST", "/api/folders"): 409,  # the fixture already has a folder by that name
+    ("POST", "/api/tags"): 409,  # and a tag
+    ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
+    ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
+}
+
+
 @pytest.mark.parametrize(("method", "path"), CONTROLLED)
 def test_the_ids_in_the_refusal_tests_are_real(place, method, path):
     """The control for the two tests below: an owner, with the same ids and bodies, gets
     past the lookup. A 403 or 404 there comes from access, not from a missing row."""
     ids = _ids(place)
     response = send(place["owner"], method.lower(), fill(path, **ids), _body(place, method, path))
-    assert response.status_code not in (403, 404), (response.status_code, response.content[:200])
+    expected = CONTROL_STATUS.get((method, path))
+    if expected is None:
+        assert response.status_code < 400, (response.status_code, response.content[:200])
+    else:
+        assert response.status_code == expected, (response.status_code, response.content[:200])
 
 
 @pytest.mark.parametrize(("method", "path"), [r for r in PRIVATE if r[0] != "GET" and r not in OWN_LOGIN])
@@ -915,13 +934,17 @@ def test_a_brief_write_refuses_someone_demoted_while_it_waited(place, monkeypatc
     assert not ShareLink.objects.filter(brief=brief).exists()
 
 
-def test_a_new_brief_or_folder_refuses_someone_demoted_while_it_waited(place, monkeypatch):
+@pytest.mark.parametrize("what", ["brief", "folder"])
+def test_a_new_brief_or_folder_refuses_someone_demoted_while_it_waited(place, monkeypatch, what):
+    # One request each: the demotion lands after that request's first check, not before it.
     mel = _login("mel@example.com")
     member = place["people"]["member"]
-    monkeypatch.setattr(groups, "allowed", _then_viewer(groups.allowed, member, place["a"]))
-    monkeypatch.setattr(people_api, "allowed", _then_viewer(people_api.allowed, member, place["a"]))
-    assert send(mel, "post", "/api/briefs", {"keyword": "a new keyword"}).status_code == 403
-    assert send(mel, "post", "/api/folders", {"name": "A folder"}).status_code == 403
+    if what == "brief":
+        monkeypatch.setattr(people_api, "allowed", _then_viewer(people_api.allowed, member, place["a"]))
+        assert send(mel, "post", "/api/briefs", {"keyword": "a new keyword"}).status_code == 403
+    else:
+        monkeypatch.setattr(groups, "allowed", _then_viewer(groups.allowed, member, place["a"]))
+        assert send(mel, "post", "/api/folders", {"name": "A folder"}).status_code == 403
     assert Brief.objects.filter(workspace=place["a"]).count() == 2
     assert not Folder.objects.exists()
 
@@ -953,14 +976,16 @@ def test_a_write_from_a_tab_showing_another_workspace_is_refused(place):
         content_type="application/json",
         headers={"X-CSRFToken": owner.cookies["csrftoken"].value, "X-Workspace": a},
     )
-    assert refused.status_code == 409
+    # 412, not the 409 a sole owner leaving would get: refused for the workspace, before anything else.
+    assert refused.status_code == 412
+    assert refused.json()["detail"] == people_api.MOVED
     made = owner.post(
         "/api/folders",
         data='{"name": "Meant for A"}',
         content_type="application/json",
         headers={"X-CSRFToken": owner.cookies["csrftoken"].value, "X-Workspace": a},
     )
-    assert made.status_code == 409
+    assert made.status_code == 412
     assert not Folder.objects.exists()
     # Reads still work, and a write naming the workspace it is in goes ahead.
     assert owner.get("/api/briefs", headers={"X-Workspace": a}).status_code == 200
@@ -1052,6 +1077,16 @@ def test_an_invite_accepted_by_a_session_from_before_a_password_reset_is_refused
     assert access.role_in(place["people"]["member"].pk, place["elsewhere"]) is None
 
 
+def test_an_admin_can_replace_an_owners_invite_once_it_has_expired(place):
+    owner = place["owner"]
+    send(owner, "post", "/api/invites", {"email": "new@example.com", "role": "owner"})
+    Invite.objects.filter(email="new@example.com").update(expires=timezone.now() - timedelta(minutes=1))
+    ada = _login("ada@example.com")
+    made = send(ada, "post", "/api/invites", {"email": "new@example.com", "role": "member"})
+    assert made.status_code == 201, made.content
+    assert Invite.objects.get(email="new@example.com", revoked__isnull=True).role == "member"
+
+
 def test_an_admin_cannot_replace_an_owners_invite(place):
     owner = place["owner"]
     send(owner, "post", "/api/invites", {"email": "new@example.com", "role": "owner"})
@@ -1064,12 +1099,12 @@ def test_an_admin_cannot_replace_an_owners_invite(place):
 
 def test_only_one_invite_per_email_is_ever_live(place):
     owner = place["owner"]
-    send(owner, "post", "/api/invites", {"email": "new@example.com", "role": "viewer"})
-    send(owner, "post", "/api/invites", {"email": "new@example.com", "role": "member"})
-    assert (
-        Invite.objects.filter(email="new@example.com", revoked__isnull=True, accepted__isnull=True).count()
-        == 1
-    )
+    first = send(owner, "post", "/api/invites", {"email": "new@example.com", "role": "viewer"})
+    second = send(owner, "post", "/api/invites", {"email": "new@example.com", "role": "member"})
+    assert (first.status_code, second.status_code) == (201, 201)
+    live = Invite.objects.filter(email="new@example.com", revoked__isnull=True, accepted__isnull=True)
+    # The newer one replaced the older.
+    assert list(live.values_list("role", flat=True)) == ["member"]
     from django.db import IntegrityError, transaction
 
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -1087,9 +1122,8 @@ def test_a_second_invite_cannot_change_the_role_of_someone_already_in(place):
     owner = place["owner"]
     send(owner, "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
     one = send(owner, "post", "/api/invites", {"email": "vic@example.com", "role": "viewer"}).json()["token"]
-    # A second link for the same person in a sibling workspace, made before the first was
-    # accepted, cannot then be used to change the role the first gave.
-    send(owner, "post", "/api/session/workspace", {"workspace": str(place["a"].id)})
+    # Once they are in, another link to the same workspace (one made by hand here, as one
+    # left over from before would be) cannot be used to change the role the first gave.
     vic = _login("vic@example.com")
     assert send(vic, "post", f"/api/access/invite/{one}", {}).status_code == 200
     two = Invite.objects.create(
@@ -1175,4 +1209,119 @@ def test_an_export_asked_for_by_someone_since_demoted_is_not_made(place):
     call_command("runworker", "--once")
     export = WorkspaceExport.objects.get(id=made.json()["id"])
     assert (export.status, export.error) == ("failed", exports.NO_LONGER)
+    job = Job.objects.get(kind=exports.JOB_KIND, payload__export_id=str(export.id))
+    assert (job.status, job.error) == ("failed", exports.NO_LONGER)
     assert not ExportPart.objects.filter(export_id=export.id).exists()
+
+
+def test_two_owners_deleting_sibling_workspaces_at_once_both_finish(place, monkeypatch):
+    """Each delete holds its own workspace first. Neither may then wait for the other's."""
+    import threading
+
+    from django.db import connection
+
+    from workspaces import api as workspaces_api
+
+    both_hold_their_own = threading.Barrier(2, timeout=10)
+    original = workspaces_api._lock_members
+
+    def after_both_hold(workspace, **kwargs):
+        both_hold_their_own.wait()
+        return original(workspace, **kwargs)
+
+    monkeypatch.setattr(workspaces_api, "_lock_members", after_both_hold)
+    sessions = {}
+    for key, name in (("a", "My workspace"), ("b", "Workspace B")):
+        client = _login(OWNER["email"])
+        send(client, "post", "/api/session/workspace", {"workspace": str(place[key].id)})
+        sessions[key] = (client, {"workspace": str(place[key].id), "name": name})
+    results = {}
+
+    def delete(key):
+        client, body = sessions[key]
+        try:
+            results[key] = send(client, "post", "/api/workspace/delete", body).status_code
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=delete, args=(k,)) for k in sessions]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert results == {"a": 204, "b": 204}
+    assert not Workspace.objects.filter(id__in=[place["a"].id, place["b"].id]).exists()
+
+
+def test_two_invites_for_one_new_email_accepted_at_once_make_one_login(place, monkeypatch):
+    import threading
+
+    from django.db import connection
+
+    owner = place["owner"]
+    tokens = []
+    for key in ("a", "b"):
+        send(owner, "post", "/api/session/workspace", {"workspace": str(place[key].id)})
+        made = send(owner, "post", "/api/invites", {"email": "new@example.com", "role": "member"})
+        tokens.append(made.json()["token"])
+    both_checked = threading.Barrier(2, timeout=10)
+    original = people_api._login_of
+
+    def then_wait(email):
+        found = original(email)
+        both_checked.wait()
+        return found
+
+    monkeypatch.setattr(people_api, "_login_of", then_wait)
+    statuses = []
+
+    def accept(token):
+        try:
+            browser = Client(enforce_csrf_checks=True)
+            body = {"name": "New", "password": "a new passphrase!"}
+            statuses.append(send(browser, "post", f"/api/access/invite/{token}", body).status_code)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=accept, args=(t,)) for t in tokens]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    # The second finds the login the first made, and is asked to sign in as it.
+    assert sorted(statuses) == [200, 409]
+    assert User.objects.filter(email="new@example.com").count() == 1
+
+
+def test_deleting_the_only_workspace_of_someone_removed_makes_the_removal_final(place):
+    owner = place["owner"]
+    nel = _person("nel@example.com", place["a"].organisation, b=(place["b"], "member"))
+    send(owner, "post", "/api/session/workspace", {"workspace": str(place["b"].id)})
+    assert send(owner, "delete", f"/api/people/{nel.id}").status_code == 204
+    named = {"workspace": str(place["b"].id), "name": "Workspace B"}
+    assert send(owner, "post", "/api/workspace/delete", named).status_code == 204
+    assert not Membership.objects.filter(user_id=nel.id).exists()
+    assert not User.objects.filter(id=nel.id).exists()
+    # Nel can be invited again, as anyone new would be.
+    owner = _login(OWNER["email"])
+    made = send(owner, "post", "/api/invites", {"email": "nel@example.com", "role": "member"})
+    assert made.status_code == 201, made.content
+
+
+@pytest.mark.no_lock_order_check
+@pytest.mark.parametrize("quoted", [True, False])
+def test_the_lock_guard_reads_raw_sql_as_well_as_djangos(place, quoted):
+    """A membership locked before its workspace, written by hand, is caught either way."""
+    from django.db import connection, transaction
+
+    from .sqlguard import LockOrder, watching
+
+    table = '"accounts_membership"' if quoted else "accounts_membership"
+    checker = LockOrder()
+    with watching(checker), transaction.atomic():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT id FROM {table} WHERE organisation_id = %s FOR UPDATE", [place["a"].organisation_id]
+            )
+        hold_workspace(place["a"].id)
+    assert checker.problems

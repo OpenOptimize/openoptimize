@@ -130,10 +130,8 @@ def _build(job: Job, rows, export_id):
         # no archive made, not just none they can download.
         workspace = Workspace.objects.select_related("organisation").get(id=job.workspace_id)
         if not access.can(export.requested_by_id, Action.MANAGE, workspace):
-            rows.filter(id=export.id).update(
-                status=WorkspaceExport.Status.FAILED, error=NO_LONGER, finished=timezone.now()
-            )
-            return None
+            # Failed the usual way, so the job and the export settle in one transaction.
+            raise jobs.JobFailed(NO_LONGER)
         # Only now, with the job held: an attempt that lost it changes nothing.
         rows.filter(id=export.id).update(status=WorkspaceExport.Status.BUILDING, error="")
         made = timezone.now()
@@ -161,9 +159,12 @@ def _build(job: Job, rows, export_id):
 
 
 def failed(job: Job) -> None:
+    # A failure written for the person (`JobFailed`) is shown as it is; any other gets the
+    # plain message.
+    error = (job.result or {}).get("error") or FAILED
     WorkspaceExport.objects.in_workspace(job.workspace).filter(
         id=job.payload.get("export_id"), status__in=MAKING
-    ).update(status=WorkspaceExport.Status.FAILED, error=FAILED, finished=timezone.now())
+    ).update(status=WorkspaceExport.Status.FAILED, error=error, finished=timezone.now())
 
 
 def _expired(now) -> Q:

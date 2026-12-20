@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Usage, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
+import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -180,6 +180,10 @@ export class MockApi {
   guests: Guest[] = []
   /** The briefs given to the signed-in guest. */
   myBriefs: MyBrief[] = []
+  /** Exports asked for through the Settings screen. */
+  exports: WorkspaceExport[] = []
+  /** When set, the session is in this workspace, not the one the tab shows: writes get 412. */
+  movedTo: string | null = null
 
   /**
    * Answers for every page in the browser context, popups included. Anything that would leave the
@@ -213,6 +217,11 @@ export class MockApi {
       this.writes.push(`${method} ${path}`)
       this.shown.push(request.headers()['x-workspace'] ?? null)
     }
+    if (method === 'POST' && path === '/session/workspace') {
+      this.movedTo = null
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
+    }
+    if (method !== 'GET' && this.movedTo) return json({ detail: 'This tab shows another workspace than you are working in now. Reload to carry on.' }, 412)
 
     if (method === 'GET' && path === '/session') {
       return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
@@ -267,7 +276,12 @@ export class MockApi {
     }
     if (method === 'GET' && path === '/my-briefs') return json(this.myBriefs)
     if (method === 'GET' && path === '/workspace/exports') {
-      return json({ workspace: 'Test workspace', workspace_id: 'w1', exports: [], hours: 24 } satisfies WorkspaceExports)
+      return json({ workspace: 'Test workspace', workspace_id: 'w1', exports: this.exports, hours: 24 } satisfies WorkspaceExports)
+    }
+    if (method === 'POST' && path === '/workspace/exports') {
+      const made: WorkspaceExport = { id: `x${this.exports.length + 1}`, status: 'queued', error: '', file_name: '', size: 0, created: '2026-12-20T01:00:00Z', finished: null, expires: null }
+      this.exports = [made, ...this.exports]
+      return json(made, 201)
     }
     if (method === 'GET' && path === '/links') return json(this.links)
     const end = /^\/links\/([^/]+)$/.exec(path)

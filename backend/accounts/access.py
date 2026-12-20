@@ -133,9 +133,13 @@ def held_can(user_id: UserId, action: Action, workspace: Workspace, brief_id=Non
         return False
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT m.id, m.role FROM accounts_membership m JOIN accounts_user u ON u.id = m.user_id "
-            "WHERE m.user_id = %s AND m.organisation_id = %s AND m.suspended IS NULL AND u.is_active "
-            "FOR SHARE OF m",
+            # Written as Django writes its own, quoted and unaliased, so the lock-order checks
+            # in the tests read it like any other.
+            'SELECT "accounts_membership"."id", "accounts_membership"."role" FROM "accounts_membership" '
+            'INNER JOIN "accounts_user" ON ("accounts_membership"."user_id" = "accounts_user"."id") '
+            'WHERE ("accounts_membership"."user_id" = %s AND "accounts_membership"."organisation_id" = %s '
+            'AND "accounts_membership"."suspended" IS NULL AND "accounts_user"."is_active") '
+            'FOR SHARE OF "accounts_membership"',
             [user_id, workspace.organisation_id],
         )
         row = cursor.fetchone()

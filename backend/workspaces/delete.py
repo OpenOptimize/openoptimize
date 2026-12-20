@@ -258,6 +258,22 @@ def delete_workspace(workspace: Workspace) -> None:
     gone = Workspace._base_manager.filter(id=workspace.id)
     gone._raw_delete(gone.db)
 
+    # Someone removed whose only workspace this was could be restored from nowhere now:
+    # their removal becomes final, as it would after 90 days (decision 0051). Owners and
+    # admins reach every workspace, so theirs can still be restored from another.
+    # Read as ids alone: whether any access row is left for them, not what one holds.
+    stranded = set(
+        Membership._base_manager.filter(
+            organisation_id=organisation_id, suspended__isnull=False, role=Membership.Role.MEMBER
+        )
+        .exclude(id__in=WorkspaceAccess._base_manager.values("membership_id"))
+        .values_list("user_id", flat=True)
+    )
+    if stranded:
+        people.update(stranded)
+        final = Membership._base_manager.filter(organisation_id=organisation_id, user_id__in=stranded)
+        final._raw_delete(final.db)
+
     # Memberships belong to the organisation. Each holds one workspace in this release,
     # so with its last workspace gone, the organisation and its memberships go too.
     if not Workspace.objects.filter(organisation_id=organisation_id).exists():

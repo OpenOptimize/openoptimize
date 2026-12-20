@@ -119,13 +119,22 @@ are (decisions 0031 and 0042).
 - **A write names the workspace its tab shows.** The app sends `X-Workspace`
   with every write. If the session has moved to another workspace since
   (another tab switched, or access ended and it fell back), the write is
-  refused with 409 instead of landing in a workspace nobody was looking at.
+  refused with 412 instead of landing in a workspace nobody was looking at.
+  Not 409, which the editor reads as "your draft is out of date": on 412 the
+  app keeps what was typed and offers to work in that workspace again, then
+  sends it.
 - **One live invite per email in a workspace**, enforced by the database.
   Asking again replaces the old link, except that an admin can't replace an
-  owner's invite. An invite can't change the role of someone already in the
+  owner's invite that has not expired. An invite can't change the role of someone already in the
   workspace: that is done on People.
 - **Someone removed is restored from a workspace they had.** The removed list
   shows, and Restore accepts, only people with a role in the workspace in view.
+  When the last workspace a removed member had is deleted, there is nowhere
+  left to restore them from, so their removal becomes final then, as it would
+  after 90 days. They can be invited again like anyone new.
+- **Two invites for the same new email, accepted at once, make one login.**
+  The second waits for the first, then finds the login it made and asks to
+  sign in as it.
 - **A reset link made by an admin ends** if the admin loses the right to make
   it (removed or demoted) or the person becomes an owner before it is used.
 - **A switched-off login is never taken over.** An invite to the email of a

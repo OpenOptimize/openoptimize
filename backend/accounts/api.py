@@ -219,13 +219,14 @@ def place_of(request: HttpRequest) -> Place:
 
     A write from the app names the workspace its tab shows (`X-Workspace`). If the session
     has moved to another since (another tab switched, or access ended and it fell back),
-    the write is refused with 409 rather than done in a workspace nobody was looking at."""
+    the write is refused with 412 rather than done in a workspace nobody was looking at.
+    Not 409, which the editor takes to mean its draft is out of date."""
     place = access.current(request)
     if place is None:
         raise HttpError(403, access.NO_WORKSPACE)
     shown = request.headers.get("X-Workspace")
     if shown and request.method not in ("GET", "HEAD", "OPTIONS") and shown != str(place.workspace.id):
-        raise HttpError(409, MOVED)
+        raise HttpError(412, MOVED)
     return place
 
 
@@ -255,14 +256,22 @@ def held(request: HttpRequest, action: Action) -> Workspace:
     return place.workspace
 
 
-def _lock_members(workspace: Workspace) -> list[Membership]:
+def _lock_members(workspace: Workspace, siblings: bool = True) -> list[Membership]:
     """Hold every membership of the workspace's organisation until the transaction ends,
     so two owners demoting each other at once cannot leave nobody in charge. Every
     workspace of the organisation is held first, in id order, as a delete takes a
-    workspace before memberships: removing someone goes on to their webhooks in each."""
-    siblings = Workspace.objects.filter(organisation_id=workspace.organisation_id).order_by("id")
-    for workspace_id in siblings.values_list("id", flat=True):
-        hold_workspace(workspace_id)
+    workspace before memberships: removing someone goes on to their webhooks in each.
+
+    A workspace delete passes `siblings=False`: it already holds its own workspace for
+    update and touches no other, and holding the others after it would deadlock two
+    deletes of sibling workspaces, each holding its own and waiting for the other's."""
+    if siblings:
+        for workspace_id in (
+            Workspace.objects.filter(organisation_id=workspace.organisation_id)
+            .order_by("id")
+            .values_list("id", flat=True)
+        ):
+            hold_workspace(workspace_id)
     # Only the memberships: their logins are read, not locked. A caller that needs a login
     # locks it afterwards, in id order (decision 0040, rule 1).
     return list(
@@ -626,7 +635,8 @@ def create_invite(request: HttpRequest, payload: InviteIn):
         live = Invite.objects.filter(
             workspace=workspace, email=email, accepted__isnull=True, revoked__isnull=True
         )
-        if live.filter(role=OWNER).exists() and not access.allows(
+        # An expired link is replaced like any other: it is no one's to protect.
+        if live.filter(role=OWNER, expires__gt=now).exists() and not access.allows(
             access.held_role(request.user.pk, workspace), Action.OWN
         ):
             # An admin can't replace, and so cancel, what only an owner could have made.
@@ -1119,7 +1129,12 @@ def accept_invite(request: HttpRequest, token: str, payload: JoinIn):
             raise HttpError(400, "Enter your name")
         _check_password(payload.password, User(email=invite.email, name=name))
     with transaction.atomic():
-        # Locks in the order of decision 0040, rule 1: the workspace, the login's
+        # A login that doesn't exist yet can't be locked, so two invites for the same new
+        # email accepted at once take turns by the email instead: the second then finds
+        # the login the first made. Nothing else takes this lock, so it can come first.
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"login {invite.email}"])
+        # Then the order of decision 0040, rule 1: the workspace, the login's
         # membership there, the login, then the invite. A delete takes the workspace
         # first, so an invite accepted while its workspace is being deleted waits, then
         # finds it gone.

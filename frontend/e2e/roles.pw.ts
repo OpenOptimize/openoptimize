@@ -94,6 +94,9 @@ test('an admin can export the workspace but is not offered its deletion', async 
   await page.goto('/settings')
   await expect(page.getByRole('heading', { name: /Export/ }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete workspace…' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Export workspace' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Making the export…' })).toBeVisible()
+  expect(api.writes).toContain('POST /workspace/exports')
   api.role = 'owner'
   await page.reload()
   await expect(page.getByRole('button', { name: 'Delete workspace…' })).toBeVisible()
@@ -104,4 +107,21 @@ test('the People screen offers all five roles to an owner', async ({ page }) => 
   await page.goto('/people')
   const role = page.getByRole('combobox', { name: 'Role for Person 2' })
   await expect(role.locator('option')).toHaveText(['Owner', 'Admin', 'Member', 'Viewer', 'Guest'])
+})
+
+test('a draft refused because another tab moved the session is kept and saved once this tab works here again', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  api.movedTo = 'w2'
+  const draft = page.getByRole('textbox', { name: 'Draft' })
+  await draft.click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Kept words.')
+  const banner = page.getByRole('alert').filter({ hasText: 'Another tab is working in a different workspace' })
+  await expect(banner).toBeVisible({ timeout: 5000 })
+  await expect(page.getByText(/changed this draft|reload/i)).toHaveCount(0)
+  await banner.getByRole('button', { name: 'Work in Test workspace again' }).click()
+  await expect(banner).toHaveCount(0)
+  await expect.poll(() => api.writes.filter((w) => w === `PUT /briefs/${BRIEF_ID}/draft`).length, { timeout: 10000 }).toBeGreaterThan(1)
+  await expect(draft).toContainText('Kept words.')
 })

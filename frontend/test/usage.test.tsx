@@ -68,7 +68,7 @@ async function mount(node: ReactNode) {
   return { host, done: () => { act(() => root.unmount()); host.remove() } }
 }
 
-it('shows the estimate and budget left, and only an owner gets Go ahead', async () => {
+it('shows the estimate and budget left, and only an owner or admin gets Go ahead', async () => {
   const { done } = await mount(<BudgetAsk />)
   try {
     let answer: Promise<boolean> | undefined
@@ -76,7 +76,7 @@ it('shows the estimate and budget left, and only an owner gets Go ahead', async 
     const text = document.body.textContent ?? ''
     expect(text).toContain('This could go over the monthly budget')
     expect(text).toContain('US$0.32')
-    expect(text).toContain('Only an owner can go over the budget')
+    expect(text).toContain('Only an owner or admin can go over the budget')
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Go ahead')).toBe(false)
     await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === 'OK')!.click() })
     expect(await answer).toBe(false)
@@ -137,11 +137,11 @@ it('shows the month so far by brief and person, earlier months, and lets an owne
   }
 })
 
-it('tells someone who is not an owner that usage is for owners', async () => {
+it('tells someone below admin that usage is for owners and admins', async () => {
   vi.spyOn(api, 'get').mockRejectedValue(new ApiError(403, 'Only an owner can see usage'))
   const { host, done } = await mount(<Usage />)
   try {
-    expect(host.textContent).toContain('Only an owner can see usage and set the budget.')
+    expect(host.textContent).toContain('Only an owner or admin can see usage and set the budget.')
     expect(host.querySelector('form')).toBeNull()
   } finally {
     done()

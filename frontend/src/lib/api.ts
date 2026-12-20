@@ -55,6 +55,7 @@ function csrfToken(): string {
 /** The workspace this tab shows. Every write names it, and the server refuses the write if
  * the session has since moved to another workspace (another tab, or access ended). */
 let shownWorkspace: string | null = null
+export const WORKSPACE_MOVED = 'openoptimize:workspace-moved'
 export function showingWorkspace(id: string | null) {
   shownWorkspace = id
 }
@@ -93,6 +94,9 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!response.ok) {
     const detail = (data as { detail?: unknown } | null)?.detail
     const message = typeof detail === 'string' ? detail : 'Something went wrong. Try again.'
+    // The session moved to another workspace in another tab: the session layer offers to
+    // come back, and whatever was refused (an unsaved draft, say) is kept and sent again.
+    if (response.status === 412) window.dispatchEvent(new Event(WORKSPACE_MOVED))
     const standing = (data as { budget?: BudgetStanding } | null)?.budget
     if (response.status === 409 && standing && typeof standing.estimate === 'number') throw new OverBudget(message, standing)
     throw new ApiError(response.status, message)

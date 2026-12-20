@@ -20,7 +20,8 @@ from django.db.backends.signals import connection_created
 from accounts.models import Membership, Organisation, Workspace
 from workspaces.tenancy import tenant_models, user_fields, workspace_field
 
-_TABLE = r'"(\w+)"'
+# Django quotes table names; raw SQL may not.
+_TABLE = r'"?(\w+)"?'
 _READS = re.compile(rf"\b(?:FROM|JOIN)\s+{_TABLE}", re.I)
 _WRITE = re.compile(rf"^\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+{_TABLE}", re.I)
 _LOCKS = re.compile(r"\bFOR\s+(UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)\b", re.I)

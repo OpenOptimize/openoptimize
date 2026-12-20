@@ -63,8 +63,8 @@ their name on them stay.
 
 Removed people are listed under **Removed from the organisation** for 90
 days, in each workspace they had. Choose **Restore** to give them back the
-role they had; their password still works. After 90 days they are deleted for good. Only an owner can
-remove or restore an owner.
+role they had; their password still works. After 90 days they are deleted for good, or sooner if every
+workspace they had is deleted. Only an owner can remove or restore an owner.
 
 To leave an organisation yourself, open **Account** and choose **Leave the
 organisation**. An owner or admin can restore you for 90 days.
