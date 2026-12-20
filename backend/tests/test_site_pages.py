@@ -398,6 +398,20 @@ def test_robots_txt_a_site_ignores_does_not_stop_it_unlisting(place, site_web, m
     assert shown["page_count"] == 1 and finding.PARTIAL not in shown["find_problems"]
 
 
+def test_an_index_counts_one_child_spelt_two_ways_once(site_web, monkeypatch):
+    _, _, replies = site_web
+    monkeypatch.setattr(sitemaps, "MAX_FILES", 3)
+    replies["/sitemap.xml"] = httpx.Response(
+        200,
+        headers=XML,
+        text=index("https://Example.com/0.xml", "https://example.com/0.xml", "https://example.com/1.xml"),
+    )
+    for n in range(2):
+        replies[f"/{n}.xml"] = httpx.Response(200, headers=XML, text=urlset(f"/au/{n}"))
+    found = sitemaps.discover(["https://example.com/sitemap.xml"])
+    assert found.complete and len(found.addresses) == 2
+
+
 def test_an_index_repeated_under_another_name_is_not_cut(site_web, monkeypatch):
     _, _, replies = site_web
     monkeypatch.setattr(sitemaps, "MAX_FILES", 6)

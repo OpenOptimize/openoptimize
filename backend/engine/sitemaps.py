@@ -287,11 +287,16 @@ def discover(
                 found.problems.append(f"{url}: sitemap indexes nested too deep")
                 found.complete = False
                 continue
-            fresh = [c for c in dict.fromkeys(addresses) if fetch.cache_key(c) not in seen_files | queued]
+            # Each child once, by the spelling the cache uses, and only if not read or queued.
+            fresh: dict[str, str] = {}
+            for child in addresses:
+                child_key = fetch.cache_key(child)
+                if child_key not in seen_files and child_key not in queued:
+                    fresh.setdefault(child_key, child)
             if cut or len(fresh) > files_left:
                 found.problems.append(f"{url}: lists more sitemaps than one run reads")
                 found.complete = False
-            for child in fresh[:files_left]:
+            for child in list(fresh.values())[:files_left]:
                 add(child, depth + 1)
             continue
         for address in addresses[:room]:
