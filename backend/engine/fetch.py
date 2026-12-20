@@ -315,19 +315,26 @@ class SiteRead:
     last_modified: str = ""
     robots: str = ""  # the X-Robots-Tag header
     error: str | None = None
+    # True when a redirect led to an address the site's rules say not to read: never asked for.
+    stopped: bool = False
 
 
-async def _site_page(url: str, etag: str, last_modified: str) -> SiteRead:
+async def _site_page(
+    url: str, etag: str, last_modified: str, allowed: Callable[[str], bool] | None
+) -> SiteRead:
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/xhtml+xml",
         "Accept-Language": "en",
         "Accept-Encoding": "identity",
     }
+    # Only the address last read can answer "not modified": a redirect's destination is
+    # another page, whose own validators may match by chance.
+    conditional = {}
     if etag:
-        headers["If-None-Match"] = etag
+        conditional["If-None-Match"] = etag
     if last_modified:
-        headers["If-Modified-Since"] = last_modified
+        conditional["If-Modified-Since"] = last_modified
     hops: list[str] = []
     async with httpx.AsyncClient(
         follow_redirects=False,
@@ -338,7 +345,9 @@ async def _site_page(url: str, etag: str, last_modified: str) -> SiteRead:
     ) as client:
         for _hop in range(MAX_REDIRECTS + 1):
             # Each address is checked before it is asked for, redirects included (decision 0034).
-            response = await _send_pinned(client, url, await _resolve(url, True))
+            response = await _send_pinned(
+                client, url, await _resolve(url, True), headers=conditional if not hops else None
+            )
             try:
                 if response.is_redirect and response.headers.get("location"):
                     try:
@@ -347,6 +356,14 @@ async def _site_page(url: str, etag: str, last_modified: str) -> SiteRead:
                         raise Blocked("Invalid redirect address") from e
                     hops.append(url)
                     url = str(destination.copy_with(username=None, password=None, fragment=None))
+                    if allowed is not None and not allowed(url):
+                        return SiteRead(
+                            response.status_code,
+                            url,
+                            hops,
+                            error="Redirects where it may not read",
+                            stopped=True,
+                        )
                     continue
                 read = SiteRead(
                     response.status_code,
@@ -369,15 +386,20 @@ async def _site_page(url: str, etag: str, last_modified: str) -> SiteRead:
                 return read
             finally:
                 await response.aclose()
+    # Never asked for, but handed on to the paid fallback: it must pass the same check.
+    await _resolve(url, True)
     return SiteRead(None, url, hops, error="Too many redirects")
 
 
-def read_site_page(url: str, *, etag: str = "", last_modified: str = "") -> SiteRead:
+def read_site_page(
+    url: str, *, etag: str = "", last_modified: str = "", allowed: Callable[[str], bool] | None = None
+) -> SiteRead:
     """Read a page of the user's site with a plain request, asking only for a changed page
-    when an `etag` or `last_modified` from the last read is given. Never paid for.
-    Raises `Blocked` for an address that is not public."""
+    when an `etag` or `last_modified` from the last read is given. Never paid for. A redirect
+    to an address `allowed` refuses is not followed (`stopped`). Raises `Blocked` for an
+    address that is not public."""
     try:
-        return asyncio.run(_site_page(url, etag, last_modified))
+        return asyncio.run(_site_page(url, etag, last_modified, allowed))
     except Blocked:
         raise
     except _PageTooLarge:
@@ -389,28 +411,27 @@ def read_site_page(url: str, *, etag: str = "", last_modified: str = "") -> Site
 def read_paid(url: str, error: str | None, before_paying: Callable[[], None]) -> Fetched:
     """The page from the paid fallback, for a page of the user's site the plain read could not
     get. The same payment record as a build's read: a page paid for in the last 24 hours, or
-    whose payment was cut off part way, is not paid for again. `before_paying` runs holding
-    the address's paying lock, right before any request, and raises to stop it."""
-    paid = [False]
-    token = _paid_now.set(paid)
-    try:
-        with _holding_now(url):
-            before_paying()
-            got = asyncio.run(
-                _fetch(
-                    url,
-                    lambda html, _url: bool(html),
-                    for_import=False,
-                    direct=_Unpaid(None, "none", error, url),
-                    lock_held=True,
-                )
-            )
-    finally:
-        _paid_now.reset(token)
-    assert isinstance(got, Fetched)
-    if got.via == "firecrawl" and got.html and not paid[0]:
+    whose payment may have been cut off part way, is not paid for again. Nothing is kept for
+    good, so a page read after that day is paid for again rather than served stale.
+    `before_paying` runs holding the address's paying lock, right before any request, and
+    raises to stop it."""
+    with _holding_now(url):
+        before_paying()
+        hit = cache.get(PAID, cache_key(url), max_age=PAID_WINDOW)
+        bought = hit is None
+        if hit is not None:
+            html, final_url = _clean(hit["html"] or ""), hit.get("final_url") or url
+        else:
+            try:
+                with cache.missed(PAID, cache_key(url)):
+                    html, final_url = asyncio.run(_firecrawl(url, deadline=None, mark_first=True))
+            except (httpx.HTTPError, TimeoutError, ValueError, KeyError, AttributeError, TypeError) as e:
+                return Fetched(url, None, "none", f"{error}; {e}" if error else str(e) or type(e).__name__)
+    if not html:
+        return Fetched(url, None, "none", error or "The page-fetch service could not read the page")
+    if not bought:
         meter.hit(meter.PAGES, providers.choice("page_fallback"), f"scrape: {url}")
-    return got
+    return Fetched(url, html, "firecrawl", None, final_url=final_url)
 
 
 def _scrape_reply(body: bytes | bytearray) -> dict:
@@ -467,6 +488,10 @@ class DirectRead(providers.Provider):
         return providers.Reply(data=(html, final_url), cost=0.0)
 
 
+class _NotCharged(httpx.HTTPError):
+    """The page-fetch service was not asked, or turned the request away: nothing was paid."""
+
+
 class Firecrawl(providers.Provider):
     """The page-fetch service, for a page a plain request could not read."""
 
@@ -487,7 +512,7 @@ class Firecrawl(providers.Provider):
         self.check_cache(providers.PAID_PAGES, cache_key(url))
         key = os.environ.get("FIRECRAWL_API_KEY")
         if not key:
-            raise httpx.HTTPError("No Firecrawl key set")
+            raise _NotCharged("No Firecrawl key set")
         endpoint = FIRECRAWL_ENDPOINT
         headers = {"Authorization": f"Bearer {key}"}
         payload: dict[str, object] = {"url": url, "formats": ["rawHtml"], "onlyMainContent": False}
@@ -512,7 +537,7 @@ class Firecrawl(providers.Provider):
                 response = await client.send(request, stream=True)
             try:
                 if response.status_code != 200:
-                    raise httpx.HTTPError(f"Firecrawl HTTP {response.status_code}")
+                    raise _NotCharged(f"Firecrawl HTTP {response.status_code}")
                 on_charged()
                 # JSON can escape each byte of HTML as six characters.
                 body = await _body(response, 6 * MAX_BYTES + 65_536, identity_only=deadline is not None)
@@ -530,10 +555,15 @@ providers.register("page_fallback", Firecrawl.name, Firecrawl)
 
 
 async def _firecrawl(
-    url: str, *, deadline: float | None, addresses: list[str] | None = None
+    url: str, *, deadline: float | None, addresses: list[str] | None = None, mark_first: bool = False
 ) -> tuple[str, str]:
+    """Pay the fallback for the page. With `mark_first`, the payment is recorded before the
+    request goes, so a worker killed while waiting for the answer never pays twice: the page
+    then waits out the payment window instead. Taken back if the request surely cost nothing."""
     provider = providers.get("page_fallback")
     charged = False
+    if mark_first:
+        _mark_paid(url, None, url, in_flight=True)
 
     def on_charged() -> None:
         # From here the service may have charged, whatever happens to the reply. While
@@ -546,13 +576,16 @@ async def _firecrawl(
 
     try:
         reply = await provider.read(url, deadline=deadline, addresses=addresses, on_charged=on_charged)
-    except BaseException:
+    except BaseException as e:
         if charged:
             # What it cost is in the reply that could not be read.
             cache.record_spend(
                 provider.name, FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)", kind=meter.PAGES
             )
             _mark_paid(url, None, url)
+        elif mark_first and isinstance(e, (_NotCharged, httpx.ConnectError, httpx.ConnectTimeout)):
+            # Refused before it was charged (no key, an error answer): nothing was paid.
+            cache.remove(PAID, cache_key(url))
         raise
     data = reply.data
     page = data["data"]

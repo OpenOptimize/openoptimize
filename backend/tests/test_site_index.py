@@ -350,7 +350,7 @@ def test_reading_asks_first_when_it_could_go_over_the_budget(fixture_site):
     Budget.objects.create(workspace=Site.objects.get(id=site["id"]).workspace, usd=Decimal("0.001"))
     response = send(client, "post", f"/api/sites/{site['id']}/read-pages", {})
     assert response.status_code == 409
-    assert response.json()["budget"]["estimate"] == pytest.approx(0.003)
+    assert response.json()["budget"]["estimate"] == pytest.approx(0.015)
     assert not Job.objects.filter(kind="index_site").exists()
     assert read(client, site, "?over_budget=true")["index_status"] == "done"
 
@@ -405,3 +405,223 @@ def test_a_site_deleted_while_it_is_read_stops_the_run(fixture_site, monkeypatch
     assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
     jobs.run_next(("index_site",))
     assert Job.objects.get(kind="index_site").status == Job.Status.DONE
+
+
+# --- what the run may read, follow and pay for ----------------------------------------
+
+
+def edit_site(client, site: dict, **changes) -> None:
+    body = {**site, **changes}
+    for name in ("id", "page_count", "briefs"):
+        body.pop(name, None)
+    response = send(client, "put", f"/api/sites/{site['id']}", body)
+    assert response.status_code == 200, response.content
+
+
+def test_finding_and_reading_a_sites_pages_never_run_at_once(fixture_site):
+    client, site, _, _ = fixture_site
+    assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    response = send(client, "post", f"/api/sites/{site['id']}/find-pages", {})
+    assert response.status_code == 409 and "being read" in response.json()["detail"]
+    while jobs.run_next(("index_site",)):
+        pass
+    assert send(client, "post", f"/api/sites/{site['id']}/find-pages", {}).status_code == 202
+    response = send(client, "post", f"/api/sites/{site['id']}/read-pages", {})
+    assert response.status_code == 409 and "being found" in response.json()["detail"]
+
+
+def test_a_run_never_pays_past_the_most_it_showed(fixture_site, monkeypatch):
+    client, site, requests, _ = blocked(fixture_site, monkeypatch)
+    assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    # As if the site had grown since: the run was agreed for less than one paid page.
+    job = Job.objects.get(kind="index_site")
+    Job.objects.filter(id=job.id).update(payload={**job.payload, "most": "0.004"})
+    while jobs.run_next(("index_site",)):
+        pass
+    assert asked(requests, "/v2/scrape") == 0
+    cars = by_path("/au/cars")
+    assert cars.mark == "refused" and cars.read_error == indexing.NO_MORE_PAYING
+
+
+def test_a_path_the_owner_skips_is_not_read(fixture_site):
+    client, site, requests, _ = fixture_site
+    edit_site(client, site, exclude=["/au/cars"])
+    shown = read(client, site)
+    assert asked(requests, "/au/cars") == 0
+    assert (shown["index_read"], shown["index_excluded"]) == (2, 1)
+
+
+def test_a_redirect_where_it_may_not_read_is_not_followed(fixture_site):
+    client, site, requests, replies = fixture_site
+    replies["/robots.txt"] = httpx.Response(200, text="User-agent: *\nDisallow: /au/private\n")
+    replies["/au/cars"] = httpx.Response(301, headers={"location": "/au/private"})
+    replies["/au/private"] = httpx.Response(200, headers=HTML, text=CARS)
+    shown = read(client, site)
+    assert asked(requests, "/au/private") == 0
+    cars = by_path("/au/cars")
+    assert (cars.mark, cars.read_error) == ("redirected", indexing.LEFT_OUT)
+    assert shown["index_excluded"] == 1
+
+
+def test_validators_go_only_to_the_address_last_read(fixture_site):
+    client, site, requests, replies = fixture_site
+    read(client, site)
+    seen = []
+
+    async def moved_page(request):
+        seen.append(request.headers.get("if-none-match"))
+        if request.headers.get("if-none-match"):
+            return httpx.Response(304)
+        return httpx.Response(200, headers=HTML, stream=httpx.ByteStream(FLIGHTS.encode()))
+
+    replies["/au/flights"] = httpx.Response(301, headers={"location": "/au/flight-deals"})
+    replies["/au/flight-deals"] = moved_page
+    read(client, site)
+    assert seen == [None]
+    assert Page.objects.filter(address="https://example.com/au/flight-deals").exists()
+
+
+def test_a_page_this_one_leads_to_is_listed_and_read_in_the_same_run(fixture_site):
+    client, site, requests, replies = fixture_site
+    # Another site of the workspace lists /au/deals; this one does not, until /au/cars leads there.
+    replies["/other.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/deals"))
+    replies["/au/deals"] = httpx.Response(200, headers=HTML, text=CARS.replace("Car hire", "Car deals"))
+    other = make_site(client, name="Deals", sitemaps=["https://example.com/other.xml"])
+    find(client, other)
+    replies["/au/cars"] = httpx.Response(301, headers={"location": "/au/deals"})
+    read(client, site)
+    from sites.models import SitePage
+
+    deals = by_path("/au/deals")
+    listed = SitePage.objects.get(site_id=site["id"], page=deals)
+    assert listed.read_at is not None and deals.profile["terms"]
+
+
+def test_a_canonical_comes_before_where_a_redirect_led(fixture_site):
+    client, site, _, replies = fixture_site
+    head = '<link rel="canonical" href="https://example.com/au/hotels">'
+    replies["/au/cars"] = httpx.Response(301, headers={"location": "/au/car-hire"})
+    replies["/au/car-hire"] = httpx.Response(200, headers=HTML, text=CARS.replace("<head>", f"<head>{head}"))
+    read(client, site)
+    hotels = by_path("/au/hotels")
+    keys = set(PageUrl.objects.filter(page=hotels).values_list("key", flat=True))
+    assert keys == {"example.com/au/hotels", "example.com/au/cars"}
+    assert not Page.objects.filter(address="https://example.com/au/car-hire").exists()
+    assert by_path("/au/cars").mark == "redirected"
+
+
+def test_each_site_keeps_its_own_place_when_its_run_carries_on(fixture_site, monkeypatch):
+    client, site, requests, _ = fixture_site
+    both = make_site(client, name="Example all", sitemaps=["https://example.com/sitemap.xml"])
+    find(client, both)
+    real = indexing.write_one
+    calls = []
+
+    def dies_on_the_second(job, site_id, out, rules):
+        calls.append(out.address)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return real(job, site_id, out, rules)
+
+    monkeypatch.setattr(indexing, "write_one", dies_on_the_second)
+    assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    with pytest.raises(KeyboardInterrupt):
+        jobs.run_next(("index_site",))
+    monkeypatch.setattr(indexing, "write_one", real)
+    # The other site reads every page meanwhile, the one this run lost included.
+    read(client, both)
+    Job.objects.filter(kind="index_site", payload__site_id=site["id"]).update(
+        locked=timezone.now() - jobs.STALE_AFTER - timedelta(minutes=1)
+    )
+    assert jobs.requeue_stale(("index_site",)) == 1
+    while jobs.run_next(("index_site",)):
+        pass
+    shown = next(s for s in client.get("/api/sites").json()["sites"] if s["id"] == site["id"])
+    assert shown["index_status"] == "done"
+    assert (shown["index_read"], shown["index_failed"], shown["index_excluded"]) == (3, 0, 0)
+
+
+def test_a_profile_is_never_written_over_a_page_read_again_meanwhile(fixture_site, monkeypatch):
+    client, site, _, _ = fixture_site
+    real = profiling.measure
+
+    def read_again_meanwhile(reads, picked, suffix):
+        Page.objects.filter(address="https://example.com/au/flights").update(text_hash="f" * 64)
+        return real(reads, picked, suffix)
+
+    monkeypatch.setattr(profiling, "measure", read_again_meanwhile)
+    read(client, site)
+    assert by_path("/au/flights").profile == {}
+    assert by_path("/au/hotels").profile["terms"]
+
+
+def test_a_title_ending_an_owner_sets_during_a_run_stands(fixture_site, monkeypatch):
+    client, site, _, _ = fixture_site
+    real = profiling.title_suffix
+
+    def owner_sets_it_meanwhile(titles):
+        Site.objects.filter(id=site["id"]).update(title_suffix=" | Mine", title_suffix_set=True)
+        return real(titles)
+
+    monkeypatch.setattr(profiling, "title_suffix", owner_sets_it_meanwhile)
+    shown = read(client, site)
+    assert (shown["title_suffix"], shown["title_suffix_set"]) == (" | Mine", True)
+    assert by_path("/au/cars").profile["suffix"] == " | Mine"
+
+
+def test_a_title_ending_longer_than_a_site_keeps_is_not_one():
+    tail = " | " + "Example " * 30
+    assert profiling.title_suffix(["One" + tail, "Two" + tail, "Three" + tail]) == ""
+
+
+def test_the_h1_is_counted_once_and_every_way_a_page_writes_a_term_counts():
+    read_ = profiling.Read(
+        "https://example.com/au/komodo",
+        "Komodo dragons",
+        "Komodo dragons",
+        [],
+        [
+            {"type": "p", "text": "Komodo dragons"},
+            {"type": "p", "text": "A Bali villa sleeps four. Two Bali villas share a pool."},
+        ],
+    )
+    [measured] = profiling.measure([read_], [[["Komodo dragons"], ["Bali villa", "Bali villas"]]], "")
+    uses = {c["text"]: c["uses"] for c in measured["candidates"]}
+    assert uses == {"Komodo dragons": 1, "Bali villa": 2}
+
+
+def test_paid_reads_name_the_person_and_are_written_as_they_happen(fixture_site, monkeypatch):
+    client, site, _, _ = blocked(fixture_site, monkeypatch)
+    from usage import record
+
+    flushes = []
+    real = record.flush
+    monkeypatch.setattr(record, "flush", lambda: (flushes.append(1), real())[1])
+    read(client, site)
+    job = Job.objects.get(kind="index_site")
+    [paid] = CostRecord.objects.filter(job_kind="index_site", cached=False)
+    assert str(paid.user_id) == job.payload["user_id"]
+    assert len(flushes) >= 3
+
+
+def test_a_payment_whose_answer_never_came_is_not_made_again(fixture_site, monkeypatch):
+    client, site, requests, replies = blocked(fixture_site, monkeypatch)
+
+    async def no_answer(request):
+        raise httpx.ReadTimeout("no answer", request=request)
+
+    replies["/v2/scrape"] = no_answer
+    read(client, site)
+    read(client, site)
+    # The request may have been charged for, so it is not sent again within the day.
+    assert asked(requests, "/v2/scrape") == 1
+    assert by_path("/au/cars").mark == "refused"
+
+
+def test_the_last_redirect_is_checked_like_every_other_address(fixture_site):
+    _, _, _, replies = fixture_site
+    for n in range(fetch.MAX_REDIRECTS + 1):
+        replies[f"/hop{n}"] = httpx.Response(302, headers={"location": f"/hop{n + 1}"})
+    replies[f"/hop{fetch.MAX_REDIRECTS}"] = httpx.Response(302, headers={"location": "http://10.0.0.5/"})
+    with pytest.raises(fetch.Blocked):
+        fetch.read_site_page("https://example.com/hop0")

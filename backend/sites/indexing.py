@@ -8,8 +8,9 @@ record as a brief build. The job runs under the usage recorder, so every charge 
 record against the workspace (decision 0050).
 
 Each page is written in its own short transaction, so a job stopped part way keeps what it
-read. Run again, it carries on: a page read since the run began is not read again, and a
-page whose payment was cut off is not paid for twice (the payment record says so).
+read. Run again, it carries on: a page this site's run dealt with since it began is not read
+again, and a page whose payment was cut off is not paid for twice (the payment record says
+so). The run pays for no more than the most it showed when it was started.
 
 Locks, in the order of decision 0038: the workspace (`FOR KEY SHARE`), the job's row, the
 site (`FOR NO KEY UPDATE`), the workspace's advisory lock for pages when addresses move, the
@@ -19,6 +20,7 @@ pages in id order, then their addresses and their links.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -26,6 +28,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts import access
@@ -35,7 +38,7 @@ from briefs import jobs
 from briefs.models import Job
 from engine import extract, fetch, meter, pagefacts, sitemaps
 from engine import profile as profiling
-from usage import budget
+from usage import budget, record
 
 from . import addresses, finding
 from .models import Page, PageLink, PageUrl, Site, SitePage, SiteScope
@@ -45,6 +48,8 @@ log = logging.getLogger(__name__)
 JOB_KIND = "index_site"
 FAILED = "Pages could not be read. Try again."
 NOT_ALLOWED = "Not done: the person who asked can no longer change this workspace's sites."
+NO_MORE_PAYING = "Not paid for: the site has more pages than when reading it was agreed."
+LEFT_OUT = "Redirects where it may not read"
 BUSY = (Site.FindStatus.QUEUED, Site.FindStatus.FINDING)
 # Answers that mean the site turned the read away, rather than that the page is missing.
 REFUSALS = (401, 403, 429)
@@ -62,9 +67,22 @@ class NotAllowed(Exception):
     """The person asking can no longer change the workspace's sites."""
 
 
+class Busy(Exception):
+    """The site's pages are still being found, so how many to read is not known yet."""
+
+
+class _NoMorePaying(Exception):
+    """Paying for this page would take the run past the most it showed when it was started."""
+
+
+# A page whose content is worth keeping, so a page that can have a profile.
+ELIGIBLE = Q(excluded=False, mark="", read_at__isnull=False) & ~Q(text_hash="")
+
+
 def estimate(page_count: int) -> Decimal:
-    """The most reading every page can cost: each one paid for. As the site shows it."""
-    return Decimal(str(fetch.FIRECRAWL_USD_PER_CREDIT)) * page_count
+    """The most reading every page can cost: each one paid for, at the most a paid page costs
+    (decision 0050). As the site shows it."""
+    return budget.PAGE_USD * page_count
 
 
 def start(workspace: Workspace, user: User, site_id, *, go_ahead: bool = False) -> bool:
@@ -81,12 +99,16 @@ def start(workspace: Workspace, user: User, site_id, *, go_ahead: bool = False) 
             return False
         if site.index_status in BUSY:
             return True
-        pages = finding.page_counts(workspace.id, [site.id]).get(site.id, 0)
-        budget.guard(workspace, user.pk, estimate(pages), go_ahead)
+        if site.find_status in BUSY:
+            raise Busy
+        most = estimate(finding.page_counts(workspace.id, [site.id]).get(site.id, 0))
+        budget.guard(workspace, user.pk, most, go_ahead)
         Site.objects.in_workspace(workspace).filter(id=site.id).update(
             index_status=Site.FindStatus.QUEUED, index_error=""
         )
-        jobs.enqueue(workspace, JOB_KIND, {"site_id": str(site.id), "requested_by": str(user.pk)})
+        jobs.enqueue(
+            workspace, JOB_KIND, {"site_id": str(site.id), "user_id": str(user.pk), "most": str(most)}
+        )
     return True
 
 
@@ -149,11 +171,10 @@ def read_one(
     plain read was turned away or failed. Outside any transaction."""
     out = Outcome(page.id, page.address)
     key = _key(page.address)
-    if key is None or not rules.in_scope(key[1], key[2]):
+    if key is None or not _wanted(rules, page.address, key):
         out.skipped = True
         return out
-    parser = rules.robots.get(key[1])
-    if parser is not None and not parser.can_fetch(fetch.USER_AGENT, page.address):
+    if not _robots_allow(rules, page.address, key):
         out.mark = Mark.ROBOTS
         return out
     conditional = page.read_at is not None and page.read_via == "direct" and page.mark in ("", Mark.NOINDEX)
@@ -164,29 +185,40 @@ def read_one(
                 page.address,
                 etag=page.etag if conditional else "",
                 last_modified=page.last_modified if conditional else "",
+                allowed=lambda address: _allowed(rules, address),
             )
         except fetch.Blocked as e:
             out.mark, out.error = Mark.FAILED, str(e)
             return out
         out.status, out.final, out.hops = read.status, read.address, read.hops
+        if read.stopped:
+            # It leads where the site's rules say not to read: never asked for, nor paid for.
+            out.mark, out.error = Mark.REDIRECTED, LEFT_OUT
+            return out
         out.refused = read.status in REFUSALS
         if read.status == 304:
             out.unchanged = True
             return out
         html, via, final = read.html, "direct", read.address
+        got = None
         if (
             html is None
             and read.status not in GONE
             and read.error != "Not an HTML page"
             and _key(read.address) is not None
         ):
-            got = fetch.read_paid(read.address, read.error, before_paying)
+            try:
+                got = fetch.read_paid(read.address, read.error, before_paying)
+            except _NoMorePaying:
+                got = fetch.Fetched(read.address, None, "none", NO_MORE_PAYING)
             if got.html:
                 html, via, final = got.html, "firecrawl", got.final_url or read.address
                 out.status = 200
         out.cost = spent[0]
     if html is None:
-        out.error = (read.error or FAILED)[:300]
+        out.error = (got.error if got is not None and got.error == NO_MORE_PAYING else read.error or FAILED)[
+            :300
+        ]
         if read.status is not None and read.status not in REFUSALS:
             out.mark = Mark.NOT_OK
         else:
@@ -205,11 +237,34 @@ def read_one(
     return out
 
 
+def _wanted(rules: finding.Rules, address: str, key: tuple[str, str, str]) -> bool:
+    """Inside the site, and not in a path its owner said to skip."""
+    if not rules.in_scope(key[1], key[2]):
+        return False
+    bare = key[2].split("?", 1)[0]
+    if rules.include and not any(finding.matches(bare, p) for p in rules.include):
+        return False
+    return not any(finding.matches(bare, p) for p in rules.exclude)
+
+
+def _robots_allow(rules: finding.Rules, address: str, key: tuple[str, str, str]) -> bool:
+    parser = rules.robots.get(key[1])
+    return parser is None or parser.can_fetch(fetch.USER_AGENT, address)
+
+
+def _allowed(rules: finding.Rules, address: str) -> bool:
+    """Whether a redirect may be followed to `address`: inside the site, not skipped, and
+    allowed by robots.txt."""
+    key = _key(address)
+    return key is not None and rules.keeps(address, key[1], key[2])
+
+
 def _alias_target(out: Outcome, rules: finding.Rules) -> tuple[str, str, str, str] | None:
     """Where the page's content really lives, when that is another address in the site:
-    (address, key, host, path) after a redirect, or the canonical it names."""
+    (address, key, host, path). The canonical the page names comes first, as the page's own
+    last word on it; then where a redirect led."""
     own = _key(out.address)
-    for address, _kind in ((out.final, "redirect"), (out.canonical, "canonical")):
+    for address in (out.canonical, out.final):
         if not address:
             continue
         key = _key(address)
@@ -221,8 +276,10 @@ def _alias_target(out: Outcome, rules: finding.Rules) -> tuple[str, str, str, st
     return None
 
 
-def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules) -> None:
-    """Keep what one read found, in one transaction, and count it on the site."""
+def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules) -> object | None:
+    """Keep what one read found, in one transaction, and count it on the site. Returns the id
+    of a page this site now lists because this one turned out to be its alias, for the run
+    to read too; otherwise None."""
     target = None if out.unchanged or out.text is None else _alias_target(out, rules)
     moved = out.final and _key(out.final) != _key(out.address)
     named_other = bool(out.canonical) and _key(out.canonical) not in (None, _key(out.final or out.address))
@@ -253,8 +310,9 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules) -> None:
         }
         page = pages.get(out.page_id)
         if page is None:
-            return
+            return None
         now = timezone.now()
+        newly_listed = None
         counts = {"index_read": 0, "index_failed": 0, "index_excluded": 0, "index_refused": 0}
         counts["index_refused"] = int(out.refused)
         if out.skipped:
@@ -267,13 +325,13 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules) -> None:
             page.read_at, page.mark, page.read_error = now, out.mark, out.error
             page.status_code = out.status
             fields = ["read_at", "mark", "read_error", "status_code"]
-            if out.mark in (Mark.NOT_OK, Mark.ROBOTS):
+            if out.mark in (Mark.NOT_OK, Mark.ROBOTS, Mark.REDIRECTED):
                 # Gone, or not to be read: what it said before no longer stands.
                 page.profile, page.profile_version, page.etag, page.last_modified = {}, None, "", ""
                 fields += ["profile", "profile_version", "etag", "last_modified"]
                 PageLink.objects.in_workspace(workspace_id).filter(page_id=page.id).delete()
             page.save(update_fields=fields)
-            key = "index_excluded" if out.mark == Mark.ROBOTS else "index_failed"
+            key = "index_excluded" if out.mark in (Mark.ROBOTS, Mark.REDIRECTED) else "index_failed"
             counts[key] = 1
         else:
             mark = ""
@@ -285,6 +343,12 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules) -> None:
                     page_id=other, kind=kind
                 )
                 mark = Mark.REDIRECTED if moved else Mark.CANONICAL
+                # The site lists the page this one leads to, so the site's run reads it too.
+                listed, created = SitePage.objects.in_workspace(workspace_id).get_or_create(
+                    workspace_id=workspace_id, site_id=site.id, page_id=other
+                )
+                if created or listed.read_at is None or listed.read_at < site.index_started:
+                    newly_listed = other
             elif target is not None:
                 # The address it leads to is this page's own from now on, and the old one an alias.
                 kind = PageUrl.Kind.REDIRECT if moved else PageUrl.Kind.VARIANT
@@ -321,6 +385,10 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules) -> None:
             page.save()
             _links(workspace_id, page, out.links, rules)
             counts["index_read" if not mark else "index_excluded"] = 1
+        # The site's own mark that its run dealt with the page, whatever another site's run did.
+        SitePage.objects.in_workspace(workspace_id).filter(site_id=site.id, page_id=page.id).update(
+            read_at=now
+        )
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(
             index_read=site.index_read + counts["index_read"],
             index_failed=site.index_failed + counts["index_failed"],
@@ -328,6 +396,7 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules) -> None:
             index_refused=site.index_refused + counts["index_refused"],
             index_cost=site.index_cost + Decimal(str(round(out.cost, 6))),
         )
+    return newly_listed
 
 
 def _links(workspace_id, page: Page, links: list[pagefacts.Link], rules: finding.Rules) -> None:
@@ -354,6 +423,12 @@ def _links(workspace_id, page: Page, links: list[pagefacts.Link], rules: finding
 # --- profiles ---------------------------------------------------------------------------
 
 
+def _inputs(row: dict) -> str:
+    """A digest of everything a page's profile is built from, besides the site's title ending."""
+    parts = [row["address"], row["title"], row["h1"], row["headings"], row["text_hash"]]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 def _blocks(text: str) -> list[dict]:
     return [{"type": "p", "text": part} for part in text.split("\n\n") if part]
 
@@ -361,31 +436,41 @@ def _blocks(text: str) -> list[dict]:
 def build_profiles(job: Job | None, site: Site) -> None:
     """Profile every page of the site that can have one, against the site's other pages.
 
-    A page keeps what was picked and counted from its text until the text, the title ending
-    or the profile rules change, so a run over an unchanged site only weighs the terms again.
+    A page keeps what was picked and counted from it until anything it was built from (its
+    address, title, headings or text), the title ending or the profile rules change, so a run
+    over an unchanged site only weighs the terms again. Each write checks the page still
+    holds what was profiled: a page another run has read since keeps that run's profile.
     """
     workspace_id = site.workspace_id
     listed = SitePage.objects.in_workspace(workspace_id).filter(site_id=site.id).values("page_id")
-    eligible = (
-        Page.objects.in_workspace(workspace_id)
-        .filter(id__in=listed, excluded=False, mark="", read_at__isnull=False)
-        .exclude(text_hash="")
-    )
     rows = list(
-        eligible.order_by("id").values(
-            "id", "address", "title", "h1", "headings", "text", "text_hash", "profile"
-        )
+        Page.objects.in_workspace(workspace_id)
+        .filter(ELIGIBLE, id__in=listed)
+        .order_by("id")
+        .values("id", "address", "title", "h1", "headings", "text", "text_hash", "profile")
     )
-    if site.title_suffix_set:
-        suffix = site.title_suffix
-    else:
-        suffix = profiling.title_suffix([r["title"] for r in rows])
-        Site.objects.in_workspace(workspace_id).filter(id=site.id).update(title_suffix=suffix)
+    suffix = profiling.title_suffix([r["title"] for r in rows])
+    detected = (
+        Site.objects.in_workspace(workspace_id)
+        .filter(id=site.id, title_suffix_set=False)
+        .update(title_suffix=suffix)
+    )
+    if not detected:
+        # Set by an owner, perhaps since the run began: theirs stands.
+        suffix = (
+            Site.objects.in_workspace(workspace_id)
+            .filter(id=site.id)
+            .values_list("title_suffix", flat=True)
+            .first()
+            or ""
+        )
+    for r in rows:
+        r["inputs"] = _inputs(r)
     stale = [
         r
         for r in rows
         if (r["profile"] or {}).get("version") != profiling.PROFILE_VERSION
-        or r["profile"].get("hash") != r["text_hash"]
+        or r["profile"].get("inputs") != r["inputs"]
         or r["profile"].get("suffix") != suffix
     ]
     reads = [
@@ -400,7 +485,7 @@ def build_profiles(job: Job | None, site: Site) -> None:
     for r, m in zip(stale, measured, strict=True):
         r["profile"] = {
             "version": profiling.PROFILE_VERSION,
-            "hash": r["text_hash"],
+            "inputs": r["inputs"],
             "suffix": suffix,
             "words": m["words"],
             "anchors": m["anchors"],
@@ -426,7 +511,8 @@ def build_profiles(job: Job | None, site: Site) -> None:
                 .filter(id__in=chunk_ids)
                 .order_by("id")
             )
-            Page.objects.in_workspace(workspace_id).filter(id__in=chunk_ids).update(
+            # Only a page that still can't have one: another run may have read it since.
+            Page.objects.in_workspace(workspace_id).filter(id__in=chunk_ids).exclude(ELIGIBLE).update(
                 profile={}, profile_version=None
             )
     for n in range(0, len(rows), BATCH):
@@ -437,7 +523,9 @@ def build_profiles(job: Job | None, site: Site) -> None:
                 Page.objects.in_workspace(workspace_id).select_for_update().filter(id__in=ids).order_by("id")
             )
             for r in chunk:
-                Page.objects.in_workspace(workspace_id).filter(id=r["id"]).update(
+                Page.objects.in_workspace(workspace_id).filter(
+                    ELIGIBLE, id=r["id"], address=r["address"], text_hash=r["text_hash"]
+                ).update(
                     profile=r["profile"],
                     profile_version=profiling.PROFILE_VERSION,
                     words=r["profile"]["words"],
@@ -450,15 +538,14 @@ def build_profiles(job: Job | None, site: Site) -> None:
 def run(job: Job) -> None:
     workspace_id = job.workspace_id
     site_id = job.payload.get("site_id")
-    with transaction.atomic():
-        if not hold_workspace(workspace_id):
-            return
+    with jobs.leased(job):
         site = (
             Site.objects.in_workspace(workspace_id).select_for_update(no_key=True).filter(id=site_id).first()
         )
         if site is None:
+            jobs.finish(job)
             return
-        user_id = job.payload.get("requested_by")
+        user_id = job.payload.get("user_id")
         workspace = Workspace.objects.select_related("organisation").get(id=workspace_id)
         if not user_id or not access.can(user_id, Action.MANAGE, workspace):
             raise jobs.JobFailed(NOT_ALLOWED)
@@ -479,7 +566,7 @@ def run(job: Job) -> None:
                 index_cost=0,
             )
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(**changes)
-        site.refresh_from_db()
+        site = Site.objects.in_workspace(workspace_id).get(id=site.id)
 
     robots: dict = {}
     delay = 0.0
@@ -492,22 +579,48 @@ def run(job: Job) -> None:
                 delay = max(delay, float(parser.crawl_delay(fetch.USER_AGENT) or 0))
     rules = finding.Rules(scopes, site.include, site.exclude, robots)
     wait = _paced(site.rate, delay)
+    # The most it showed when it was started, which the run never pays past.
+    most = Decimal(job.payload.get("most") or estimate(total))
 
     def before_paying() -> None:
         jobs.heartbeat(job)
-        if not Site.objects.in_workspace(workspace_id).filter(id=site.id).exists():
+        spent = (
+            Site.objects.in_workspace(workspace_id)
+            .filter(id=site.id)
+            .values_list("index_cost", flat=True)
+            .first()
+        )
+        if spent is None:
             raise jobs.Gone
+        if spent + budget.PAGE_USD > most:
+            raise _NoMorePaying
 
-    pending = list(
-        Page.objects.in_workspace(workspace_id)
-        .filter(id__in=listed, excluded=False)
-        .exclude(read_at__gte=site.index_started)
-        .order_by("id")
-    )
-    for page in pending:
+    def to_read() -> list[Page]:
+        """This site's pages its run has not dealt with yet, in a fixed order."""
+        done = SitePage.objects.in_workspace(workspace_id).filter(
+            site_id=site.id, read_at__gte=site.index_started
+        )
+        return list(
+            Page.objects.in_workspace(workspace_id)
+            .filter(id__in=listed, excluded=False)
+            .exclude(id__in=done.values("page_id"))
+            .order_by("id")
+        )
+
+    pending = to_read()
+    seen = {p.id for p in pending}
+    while pending:
+        page = pending.pop(0)
         jobs.heartbeat(job)
         out = read_one(page, rules, wait, before_paying)
-        write_one(job, site.id, out, rules)
+        also = write_one(job, site.id, out, rules)
+        # Spending is written as it happens, so the budget sees it, and a stop never loses it.
+        record.flush()
+        if also is not None and also not in seen:
+            seen.add(also)
+            more = Page.objects.in_workspace(workspace_id).filter(id=also, excluded=False).first()
+            if more is not None:
+                pending.append(more)
 
     jobs.heartbeat(job)
     build_profiles(job, site)

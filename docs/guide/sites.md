@@ -47,9 +47,9 @@ sitemaps you gave, or the ones the site's `robots.txt` names, or
 as they are, without reading anything.
 
 Finding pages never costs anything. The site also shows the most that reading
-every page could cost later, if none of them allowed a plain read: about a
-tenth of a US cent a page. Your own site almost always allows a plain read, so
-it usually costs nothing.
+every page could cost later, if none of them allowed a plain read: at most half
+a US cent a page, and usually a tenth. Your own site almost always allows a
+plain read, so it usually costs nothing.
 
 A page that drops out of the sitemap leaves the site's count. If some sitemaps
 could not be read that time, nothing is taken off: the site says so, and the
@@ -77,8 +77,11 @@ never a second page.
 
 Reading again only fetches pages that changed. A plain read costs nothing; a
 page the site turns away is read through the paid page-reading service instead,
-and paid for at most once a day. Before reading starts, OpenOptimize asks first
-if it could take the month over its budget. If a site turns reads away, see
+and paid for at most once a day. A run never pays more than the most it showed
+when it started; if the site has grown since, the extra pages are left unread
+until the next run. Before reading starts, OpenOptimize asks first if it could
+take the month over its budget. While pages are being read, finding them waits,
+and the other way round. If a site turns reads away, see
 [Let OpenOptimize read your site](read-your-site.md).
 
 Most sites end every page title the same way, such as "| Example". OpenOptimize

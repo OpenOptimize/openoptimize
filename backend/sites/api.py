@@ -503,6 +503,8 @@ def find_pages(request: HttpRequest, site_id: UUID):
         started = finding.start(workspace, request.user, site_id)
     except finding.NotAllowed:
         raise HttpError(403, refusal(Action.MANAGE)) from None
+    except finding.Busy:
+        raise HttpError(409, "The site's pages are being read. Find them again once that's done.") from None
     if not started:
         raise HttpError(404, GONE)
     with _snapshot():
@@ -520,6 +522,8 @@ def read_pages(request: HttpRequest, site_id: UUID, over_budget: bool = False):
         started = indexing.start(workspace, request.user, site_id, go_ahead=over_budget)
     except indexing.NotAllowed:
         raise HttpError(403, refusal(Action.MANAGE)) from None
+    except indexing.Busy:
+        raise HttpError(409, "The site's pages are still being found. Read them once that's done.") from None
     if not started:
         raise HttpError(404, GONE)
     with _snapshot():

@@ -36,6 +36,8 @@ SCORER_BATCH = 25
 SEPARATORS = (" | ", " - ", " – ", " — ", " · ", " :: ", " » ", " / ")
 # A title end is the site's suffix when this share of titled pages, and at least two, share it.
 SUFFIX_SHARE = 0.3
+# An end longer than this is part of the titles, not the site's name (and what a site stores).
+MAX_SUFFIX_CHARS = 200
 # On a site this big or bigger, a term on more than half its pages is the site's, not the page's.
 COMMON_FROM_PAGES = 4
 _EXTENSIONS = (".html", ".htm", ".php", ".aspx", ".asp", ".jsp")
@@ -67,7 +69,7 @@ def title_suffix(titles: list[str]) -> str:
             continue
         titled += 1
         at = max((title.rfind(sep), sep) for sep in SEPARATORS)
-        if at[0] > 0:
+        if at[0] > 0 and len(title) - at[0] <= MAX_SUFFIX_CHARS:
             ends[title[at[0] :]] += 1
     if not ends:
         return ""
@@ -104,22 +106,25 @@ def anchor_sources(read: Read, suffix: str) -> list[tuple[str, str]]:
     return [(source, text) for source, text in found if text and len(text) <= MAX_ANCHOR_CHARS]
 
 
-def _form(c: terms.Candidate) -> str:
-    """The way the page writes the candidate most often; the alphabetically first on a tie."""
-    return min(c.forms.items(), key=lambda kv: (-kv[1], kv[0]))[0]
+def _forms(c: terms.Candidate) -> list[str]:
+    """Every way the page writes the candidate: the most used first (the alphabetically first
+    on a tie), then the rest in order. Inflections merged here are all counted by the scorer."""
+    ranked = sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0]))
+    return [form for form, _ in ranked]
 
 
-def candidates(page: Page) -> list[str]:
-    """The phrases on one page worth weighing, most used first: noun phrases of up to four
-    words that say something more specific than everyday English. Picked from this page
-    alone, so a page's candidates never change while its text does not."""
+def candidates(page: Page) -> list[list[str]]:
+    """The phrases on one page worth weighing, most used first, each as all the ways the page
+    writes it: noun phrases of up to four words that say something more specific than everyday
+    English. Picked from this page alone, so a page's candidates never change while its text
+    does not."""
     if not page.blocks:
         return []
     cands, word_counts = terms.collect([page])
     terms._merge_inflections(cands)
     words = word_counts[0] if word_counts else Counter()
     total = max(sum(words.values()), terms.NOTIONAL_PAGE_WORDS)
-    kept: list[tuple[int, tuple[str, ...], str]] = []
+    kept: list[tuple[int, tuple[str, ...], list[str]]] = []
     for key, c in cands.items():
         if len(key) > MAX_TERM_WORDS or terms._is_fragment(c):
             continue
@@ -131,17 +136,12 @@ def candidates(page: Page) -> list[str]:
         spec = max(terms.specificity(w, min(words[w], terms.PAGE_CAP) * 1e6 / total) for w in content)
         if spec < terms.MIN_SPECIFICITY:
             continue
-        kept.append((c.uses, key, _form(c)))
+        kept.append((c.uses, key, _forms(c)))
     kept.sort(key=lambda row: (-row[0], row[1]))
     return [form for _, _, form in kept[:MAX_CANDIDATES]]
 
 
-def _blocks(read: Read) -> list[dict]:
-    head = [{"type": "h1", "text": read.h1 or read.title}] if (read.h1 or read.title) else []
-    return head + read.blocks
-
-
-def measure(reads: list[Read], picked: list[list[str]], suffix: str) -> list[dict]:
+def measure(reads: list[Read], picked: list[list[list[str]]], suffix: str) -> list[dict]:
     """Each page's anchors and candidates, keyed and counted by the scorer.
 
     One call for every key and one for every count, for a batch of pages at a time. Returns,
@@ -152,18 +152,20 @@ def measure(reads: list[Read], picked: list[list[str]], suffix: str) -> list[dic
         batch = reads[start : start + SCORER_BATCH]
         forms = picked[start : start + SCORER_BATCH]
         anchors = [anchor_sources(r, suffix) for r in batch]
-        texts = sorted({t for row in anchors for _, t in row} | {f for row in forms for f in row})
+        texts = sorted({t for row in anchors for _, t in row} | {c[0] for row in forms for c in row})
         keyed = dict(zip(texts, scorer.keys(texts), strict=True)) if texts else {}
-        # One term per key: a page's forms that the scorer reads the same are counted once.
+        # One term per key, the key of the way the page writes it most: candidates the scorer
+        # reads the same are one term, counted with every way the page writes them.
         grouped: list[dict[str, list[str]]] = []
         for row in forms:
             by_key: dict[str, list[str]] = {}
-            for form in row:
-                by_key.setdefault(keyed[form], []).append(form)
+            for cand in row:
+                by_key.setdefault(keyed[cand[0]], []).extend(cand)
             grouped.append(by_key)
         union = sorted({k for g in grouped for k in g})
         variants = {k: sorted({f for g in grouped for f in g.get(k, [])}) for k in union}
-        docs = [_blocks(r) for r in batch]
+        # The page's text already holds its headings, the H1 included.
+        docs = [r.blocks for r in batch]
         counts, words = scorer.count([{"variants": variants[k]} for k in union], docs)
         at = {k: i for i, k in enumerate(union)}
         for i in range(len(batch)):

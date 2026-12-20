@@ -123,12 +123,12 @@ test('an owner finds a site\'s pages and sees how many and the most reading them
   await expect(section.getByText('Pages not found yet')).toBeVisible()
   await section.getByRole('button', { name: 'Find pages for Example AU' }).click()
   await expect(section.getByText(/1,240 pages found/)).toBeVisible()
-  await expect(section.getByText(/costs at most US\$1\.24/)).toBeVisible()
+  await expect(section.getByText(/costs at most US\$6\.20/)).toBeVisible()
 })
 
 test('a viewer sees how many pages a site has but cannot find them', async ({ page, api }) => {
   api.role = 'viewer'
-  api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 12, read_cost_max: 0.012, found_at: '2026-12-01T00:00:00Z' }]
+  api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 12, read_cost_max: 0.06, found_at: '2026-12-01T00:00:00Z' }]
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/settings')
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
@@ -137,7 +137,7 @@ test('a viewer sees how many pages a site has but cannot find them', async ({ pa
 })
 
 test('an owner reads a site\'s pages and sees them being read, then what was read and what it cost', async ({ page, api }) => {
-  api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 1240, read_cost_max: 1.24, found_at: '2026-12-01T00:00:00Z' }]
+  api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 1240, read_cost_max: 6.2, found_at: '2026-12-01T00:00:00Z' }]
   api.readingAs = { index_read: 598, index_failed: 2 }
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/settings')
@@ -161,7 +161,7 @@ test('an owner reads a site\'s pages and sees them being read, then what was rea
 })
 
 test('reading a site\'s pages asks first when it could go over the monthly budget', async ({ page, api }) => {
-  api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 1240, read_cost_max: 1.24, found_at: '2026-12-01T00:00:00Z' }]
+  api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 1240, read_cost_max: 6.2, found_at: '2026-12-01T00:00:00Z' }]
   api.readOverBudget = true
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/settings')

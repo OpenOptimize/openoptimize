@@ -366,7 +366,7 @@ export class MockApi {
       const site = this.sites.find((s) => path === `/sites/${s.id}/find-pages`)
       if (!site) return json({ detail: 'That site no longer exists.' }, 404)
       // Found at once here; the server queues a run and the screen checks back.
-      Object.assign(site, { find_status: 'done', page_count: this.pagesFound, read_cost_max: this.pagesFound * 0.001, found_at: WHEN })
+      Object.assign(site, { find_status: 'done', page_count: this.pagesFound, read_cost_max: this.pagesFound * 0.005, found_at: WHEN })
       return json(site, 202)
     }
     if (method === 'POST' && /^\/sites\/[^/]+\/read-pages/.test(path)) {

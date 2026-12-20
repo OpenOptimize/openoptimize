@@ -17,10 +17,16 @@ part way through.
   leaves those jobs to it, so a brief build never waits behind a site. With no
   site thread, the main thread runs them.
 - **One page, one transaction.** Each page is read outside any transaction and
-  written in a short one. The run's start time is kept on the site; a run that
-  was stopped and is picked up again skips every page read since then. A page
-  whose payment was cut off is not paid for twice, because it goes through the
-  builder's payment record (24 hours, and in-flight payments wait on the lock).
+  written in a short one. The run's start time is kept on the site, and each
+  page the site's run deals with is marked on the site's own row for it, so a
+  run that was stopped and is picked up again skips exactly what it already
+  counted, whatever other sites read meanwhile.
+- **Never paid for twice.** A paid read goes through the builder's payment
+  record (24 hours, and in-flight payments wait on the address's lock). For a
+  site read, the payment is recorded before the request goes, so a worker killed
+  while waiting for the answer never pays again: the page waits out the day
+  instead. Site reads never use the builder's permanent page cache, so a page
+  paid for is read afresh once the day is up, and a failure is never kept.
 - **Plain first, and only what changed.** Every read is a plain request to a
   checked public address, as imports are (0034), sending the last `ETag` and
   `Last-Modified`. A `304` keeps everything as it was.
@@ -30,13 +36,22 @@ part way through.
   something that is not HTML. Charges go through the usage recorder as any job's
   do (0050), and the run's own total is kept on the site.
 - **The budget is asked once, at the start**, with the most the run could cost:
-  every listed page paid for, the same figure the site shows. Nothing is
-  stopped part way (0050).
-- **Redirects and canonicals never make a second page.** If a page leads to an
-  address inside the site that no page has, that address becomes the page's
-  own and the old one an alias (`redirect` or `variant`). If another page
-  already has it, this page's addresses become that page's aliases and this page
-  is kept, marked. An address outside the site only marks the page.
+  every listed page paid for at the budget's price for a paid page (half a US
+  cent), the same figure the site shows. The run never pays past that figure:
+  a page that would is left unread, so a site that grew meanwhile can't spend
+  more than was agreed. Finding pages and reading them never run at once for a
+  site. Spending is written after each page, so the budget sees it as it
+  happens and a stopped run loses none of it.
+- **Redirects and canonicals never make a second page.** Where a page leads is
+  its canonical if it names one, otherwise where its redirects ended. If that is
+  an address inside the site that no page has, it becomes the page's own and
+  the old one an alias (`redirect` or `variant`). If another page already has
+  it, this page's addresses become that page's aliases, this page is kept,
+  marked, and the site lists the other page and reads it in the same run. An
+  address outside the site only marks the page. A redirect is followed only to
+  an address the site's rules allow (its scopes, skipped paths and
+  `robots.txt`); otherwise the page is marked redirected and nothing more is
+  asked for. Only the first request carries `ETag` and `Last-Modified`.
 - **Marked pages are kept, without a profile**: `noindex` (meta tag or
   `X-Robots-Tag`, for every bot or ours), not `200`, canonical elsewhere,
   redirected elsewhere, kept out by `robots.txt`, refused, or failed.

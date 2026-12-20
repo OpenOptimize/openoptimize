@@ -230,6 +230,9 @@ class SitePage(WorkspaceOwned):
 
     site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
     page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+    # When this site's reading run last dealt with the page, read or left out. The site's own
+    # mark of progress: another site reading the same page does not move it.
+    read_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

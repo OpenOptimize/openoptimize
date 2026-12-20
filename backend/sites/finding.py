@@ -41,6 +41,10 @@ BATCH = 1_000
 PARTIAL = "Not everything was read this time, so pages missing from this run were kept."
 
 
+class Busy(Exception):
+    """The site's pages are being read: its list of pages stays as it is until that is done."""
+
+
 class NotAllowed(Exception):
     """The person asking can no longer change the workspace's sites."""
 
@@ -58,6 +62,8 @@ def start(workspace: Workspace, user: User, site_id) -> bool:
             return False
         if site.find_status in BUSY:
             return True
+        if site.index_status in BUSY:
+            raise Busy
         Site.objects.in_workspace(workspace).filter(id=site.id).update(
             find_status=Site.FindStatus.QUEUED, find_error=""
         )
@@ -76,7 +82,7 @@ def _under(path: str, prefix: str) -> bool:
     )
 
 
-def _matches(path: str, pattern: str) -> bool:
+def matches(path: str, pattern: str) -> bool:
     """A read-only or skip pattern matches wherever it appears in the path, so `/tag/` skips
     `/au/tag/x` as well as `/tag/x`. It matches whole segments only: `/tag` skips `/tag` and
     `/tag/x`, never `/tagline` or `/tags/`."""
@@ -111,9 +117,9 @@ class Rules:
         if not self.in_scope(host, path):
             return False
         bare = path.split("?", 1)[0]
-        if self.include and not any(_matches(bare, p) for p in self.include):
+        if self.include and not any(matches(bare, p) for p in self.include):
             return False
-        if any(_matches(bare, p) for p in self.exclude):
+        if any(matches(bare, p) for p in self.exclude):
             return False
         parser = self.robots.get(host)
         return parser is None or parser.can_fetch(fetch.USER_AGENT, url)

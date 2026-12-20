@@ -200,7 +200,7 @@ def test_robots_txt_the_site_refuses_allows_everything(site_web, status):
     ],
 )
 def test_a_pattern_matches_whole_segments_only(path, pattern, matched):
-    assert finding._matches(path, pattern) is matched
+    assert finding.matches(path, pattern) is matched
 
 
 def test_repeats_cut_short_by_the_limit_still_mark_the_run_incomplete(site_web, monkeypatch):
@@ -288,7 +288,7 @@ def test_finding_pages_keeps_only_those_inside_the_site(place, site_web):  # noq
     assert addresses_found() == {"https://example.com/au/a", "https://example.com/au/b"}
     assert shown["find_status"] == "done" and shown["found_at"]
     assert shown["page_count"] == 2
-    assert shown["read_cost_max"] == pytest.approx(0.002)
+    assert shown["read_cost_max"] == pytest.approx(0.01)
 
 
 def test_robots_txt_is_followed_unless_the_site_says_not_to(place, site_web, monkeypatch):  # noqa: F811
