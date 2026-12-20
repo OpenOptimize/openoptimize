@@ -130,7 +130,7 @@ describe('a keyword with no count', () => {
 
   it('counts with the term still in the brief when another the scorer counts the same was left out', () => {
     // An older brief can keep two spellings as separate terms; one left out leaves the other counting.
-    const twin = term('gutter-guards-2', 'gutter guards', { variants: ['gutter guards'] })
+    const twin = term('gutter-guards-2', 'gutter guard', { variants: ['gutter guard'] })
     const b = { ...brief, terms: [brief.terms[0]!, twin, brief.terms[2]!], off: [{ ...brief.terms[1]!, at: 1 }] } as Brief
     expect(targetKeywords(b)[1]).toMatchObject({ keyword: 'gutter guard', off: false, old: false })
     expect(targetKeywords(b)[1]!.term?.id).toBe('gutter-guards-2')
@@ -139,7 +139,7 @@ describe('a keyword with no count', () => {
 
 describe('twin terms', () => {
   it('moves every term the scorer counts as a keyword out of Terms, and counts with the first', () => {
-    const twin = term('gutter-guards-2', 'gutter guards', { variants: ['gutter guards'] })
+    const twin = term('gutter-guards-2', 'gutter guard', { variants: ['gutter guard'] })
     const b = { ...brief, terms: [...brief.terms, twin] } as Brief
     const keywords = targetKeywords(b)
     expect(keywords[1]!.term?.id).toBe('gutter-guard')
@@ -151,8 +151,11 @@ describe('twin terms', () => {
     expect(html).toContain('1 of 1 covered')
     // Both still score, so both stay reachable under Keywords.
     const list = renderToStaticMarkup(<KeywordsList brief={b} result={r} keywords={keywords} canEdit open={() => {}} />)
-    expect(list).toContain('data-opens="keyword:gutter guard"')
+    expect(list).toContain('data-opens="keyword:gutter guard:gutter-guard"')
     expect(list).toContain('data-opens="keyword:gutter guard:gutter-guards-2"')
+    // Each twin is named by its own words, so two chips never read the same.
+    expect(list).toContain('aria-label="gutter guard. ')
+    expect(list).toContain('aria-label="gutter guards. ')
   })
 })
 

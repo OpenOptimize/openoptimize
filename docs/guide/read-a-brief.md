@@ -8,7 +8,8 @@ right. Hide the brief panel with the button at its top, and bring it back the
 same way.
 
 In a narrow window the brief starts hidden and opens over the draft. Press
-Escape or click the draft to close it. The menu on the left shrinks to icons.
+Escape or click the draft to close it. With a term or score explanation open,
+the first Escape goes back to the list and the next closes the brief. The menu on the left shrinks to icons.
 
 ## The score
 

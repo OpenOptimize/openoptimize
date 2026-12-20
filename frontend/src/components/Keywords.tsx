@@ -37,9 +37,10 @@ export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief
     const chips = k.terms.flatMap((t, i) => {
       const scored = byId.get(t.id)
       if (!scored) return []
-      const label = i === 0 ? k.keyword : t.term
+      // Twins are told apart by their own words; a lone term shows the keyword as it was typed.
+      const label = k.terms.length > 1 ? t.term : k.keyword
       return [(
-        <button key={t.id} className={i > 0 ? `tag ${WRAP} ml-1.5` : `tag ${WRAP}`} data-opens={i === 0 ? `keyword:${k.keyword}` : `keyword:${k.keyword}:${t.id}`} data-status={scored.status} aria-label={`${label}. ${termHint({ ...t, count: scored.count })} Why this term`} onClick={() => open(t.id)}>
+        <button key={t.id} className={i > 0 ? `tag ${WRAP} ml-1.5` : `tag ${WRAP}`} data-opens={`keyword:${k.keyword}:${t.id}`} data-status={scored.status} aria-label={`${label}. ${termHint({ ...t, count: scored.count })} Why this term`} onClick={() => open(t.id)}>
           <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span><b className="flex-none">{scored.count}/{rangeText(t)}</b>
         </button>
       )]
