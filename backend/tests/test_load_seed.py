@@ -1,0 +1,224 @@
+"""Loading a saved set of briefs (decision 0056): ready at once, scored here, nothing spent."""
+
+import json
+from io import StringIO
+
+import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+from accounts.models import Workspace
+from briefs import seed
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, Tag
+from engine import scorer
+from usage.models import CostRecord
+
+from .test_publicapi import make_workspace
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+
+def _term(i: int, term: str, tier: str = "essential") -> dict:
+    return {
+        "id": f"t{i}",
+        "term": term,
+        "variants": [term],
+        "tier": tier,
+        "weight": 2.0,
+        "min": 1,
+        "max": 3,
+        "uses": [2, 1, 1],
+        "usedBy": 3,
+        "inHeadings": 1,
+        "signals": {"prevalence": 1, "headings": 0.3, "specificity": 0.5, "relevance": 0.5},
+    }
+
+
+# An invented brief, as small as the scorer reads: no search or site is behind it.
+DATA = {
+    "schema": 1,
+    "builder": "0.9.0",
+    "keyword": "how to water a fern",
+    "keywordTokens": ["water", "fern"],
+    "locale": {"country": "AU", "language": "en", "device": "desktop"},
+    "fetchedAt": "2026-12-20T00:00:00Z",
+    "weights": {"coverage": 0.5, "usage": 0.3, "structure": 0.2},
+    "terms": [_term(0, "fern"), _term(1, "watering can", "important"), _term(2, "humidity", "nice")],
+    "checks": [{"id": "c0", "kind": "keyword_in_title"}, {"id": "c1", "kind": "min_subheadings", "min": 1}],
+    "words": {"min": 100, "max": 400, "median": 200},
+    "competitors": [],
+    "questions": ["How often should you water a fern?"],
+    "ai": {
+        "facts": [
+            {"id": "f0", "text": "Water when the top of the soil feels dry.", "samples": [], "sources": []},
+            {"id": "f1", "text": "Ferns like humidity.", "samples": [], "sources": []},
+        ]
+    },
+}
+
+
+def _p(text: str) -> dict:
+    return {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+
+
+def _h(level: int, text: str) -> dict:
+    return {"type": "heading", "attrs": {"level": level}, "content": [{"type": "text", "text": text}]}
+
+
+DOC = {
+    "type": "doc",
+    "content": [
+        _h(1, "How to water a fern"),
+        _p("A fern wants steady water. Use a watering can and keep the humidity up."),
+        _h(2, "When to water"),
+        _p("Water the fern when the soil feels dry."),
+    ],
+}
+
+
+def _brief(keyword: str = "how to water a fern", **over) -> dict:
+    entry = {
+        "keyword": keyword,
+        "title": "",
+        "country": "AU",
+        "language": "en",
+        "device": "desktop",
+        "also": [],
+        "target": 75,
+        "data": DATA,
+        "terms_added": [],
+        "writer_brief": {"doc": {"type": "doc", "content": [_p("Keep it short.")]}, "revision": 2},
+        "folder": "Garden examples",
+        "tags": ["how-to"],
+        "draft": {
+            "doc": DOC,
+            "seo_title": "How to water a fern",
+            "description": "When and how to water a fern.",
+            "revision": 3,
+            # The second is no fact this brief has: a save would drop it, and so does the loader.
+            "facts_ticked": ["Ferns like humidity.", "Not a fact here."],
+            "score": 1,  # whatever the seed says, the score is made here
+            "done": None,
+        },
+    }
+    entry.update(over)
+    return entry
+
+
+def _seed(*briefs) -> dict:
+    return {"source": "test", "app": "1.3.0", "briefs": list(briefs)}
+
+
+def _write(tmp_path, content) -> str:
+    path = tmp_path / "seed.json"
+    path.write_text(json.dumps(content))
+    return str(path)
+
+
+def test_loads_a_ready_scored_brief_and_spends_nothing(owner, tmp_path):
+    workspace = Workspace.objects.get()
+    done = {"at": "2026-12-20T12:00:00Z", "by": "Demo Owner", "edited_since": False}
+    second = _brief("fern care", tags=["how-to", "Care"])
+    second["draft"] = {**second["draft"], "done": done}
+    out = StringIO()
+
+    call_command("load_seed", _write(tmp_path, _seed(_brief(), second)), "--workspace", "default", stdout=out)
+
+    assert Brief.objects.in_workspace(workspace).count() == 2
+    brief = Brief.objects.get(keyword="how to water a fern")
+    assert brief.workspace_id == workspace.id
+    assert brief.status == Brief.Status.READY and brief.data == DATA and brief.builder == "0.9.0"
+    assert brief.target == 75 and brief.writer_brief_revision == 2
+    draft = Draft.objects.get(brief=brief)
+    assert draft.workspace_id == workspace.id and draft.revision == 3
+    # Scored by the scorer the API uses, not copied from the file.
+    expected = scorer.score_doc(DATA, DOC, "How to water a fern", "When and how to water a fern.")
+    assert [draft.score, draft.words, draft.scorer] == [expected[k] for k in ("score", "words", "scorer")]
+    assert draft.score != 1
+    assert draft.facts_ticked == ["Ferns like humidity."]
+    assert draft.done_at is None
+    # One folder and the tags, made once and shared, all in this workspace.
+    assert Folder.objects.in_workspace(workspace).get().name == "Garden examples"
+    assert {t.name for t in Tag.objects.in_workspace(workspace)} == {"how-to", "Care"}
+    assert brief.folder.workspace_id == workspace.id
+    assert BriefTag.objects.filter(workspace=workspace).count() == 3
+    marked = Draft.objects.get(brief__keyword="fern care")
+    assert marked.done_at.isoformat().startswith("2026-12-20T12:00")
+    assert marked.done_revision == marked.revision and marked.done_by_name == "Demo Owner"
+    # Nothing queued, nothing recorded as spent.
+    assert not Job.objects.exists() and not CostRecord.objects.exists()
+    assert "Nothing was spent" in out.getvalue()
+
+
+def test_loading_twice_adds_nothing_the_second_time(owner, tmp_path):
+    path = _write(tmp_path, _seed(_brief()))
+    call_command("load_seed", path, "--workspace", "default", stdout=StringIO())
+    out = StringIO()
+    call_command("load_seed", path, "--workspace", "default", stdout=out)
+    assert Brief.objects.count() == 1 and "Skipped" in out.getvalue()
+
+
+def test_an_existing_folder_or_tag_is_reused_whatever_its_case(owner, tmp_path):
+    workspace = Workspace.objects.get()
+    Folder.objects.create(workspace=workspace, name="GARDEN EXAMPLES")
+    call_command("load_seed", _write(tmp_path, _seed(_brief())), "--workspace", "default", stdout=StringIO())
+    assert Folder.objects.in_workspace(workspace).count() == 1
+    assert Brief.objects.get().folder.name == "GARDEN EXAMPLES"
+
+
+def test_clear_deletes_the_workspaces_briefs_and_only_its_own(owner, tmp_path):
+    workspace = Workspace.objects.get()
+    other, _ = make_workspace("other@example.com")
+    path = _write(tmp_path, _seed(_brief()))
+    seed.load(workspace, _seed(_brief("old brief")))
+    seed.load(other, _seed(_brief("theirs")))
+
+    call_command("load_seed", path, "--workspace", str(workspace.id), "--clear", stdout=StringIO())
+
+    assert [b.keyword for b in Brief.objects.in_workspace(workspace)] == ["how to water a fern"]
+    assert [b.keyword for b in Brief.objects.in_workspace(other)] == ["theirs"]
+    assert Draft.objects.in_workspace(other).count() == 1
+
+
+def test_without_clear_existing_briefs_stay(owner, tmp_path):
+    workspace = Workspace.objects.get()
+    seed.load(workspace, _seed(_brief("old brief")))
+    call_command("load_seed", _write(tmp_path, _seed(_brief())), "--workspace", "default", stdout=StringIO())
+    assert Brief.objects.count() == 2
+
+
+def test_an_unwritten_draft_stays_unscored(owner):
+    workspace = Workspace.objects.get()
+    blank = _brief()
+    blank["draft"] = {"revision": 0, "done": {"at": "2026-12-20T12:00:00Z", "by": "x"}}
+    seed.load(workspace, _seed(blank))
+    draft = Draft.objects.get()
+    assert draft.score is None and draft.scorer == "" and draft.done_at is None
+
+
+def test_a_bad_seed_writes_nothing_not_even_the_clear(owner, tmp_path):
+    workspace = Workspace.objects.get()
+    seed.load(workspace, _seed(_brief("keep me")))
+    bad = _brief("second")
+    bad["data"] = None
+    path = _write(tmp_path, _seed(_brief(), bad))
+    with pytest.raises(CommandError, match="Nothing was loaded.*second"):
+        call_command("load_seed", path, "--workspace", "default", "--clear")
+    assert [b.keyword for b in Brief.objects.all()] == ["keep me"]
+
+
+def test_the_workspace_must_be_named_when_there_are_several(owner, tmp_path):
+    make_workspace("other@example.com")
+    path = _write(tmp_path, _seed(_brief()))
+    with pytest.raises(CommandError, match="more than one workspace"):
+        call_command("load_seed", path, "--workspace", "default")
+    with pytest.raises(CommandError, match="No workspace"):
+        call_command("load_seed", path, "--workspace", "not-an-id")
+    assert not Brief.objects.exists()
+
+
+def test_a_file_that_is_not_json_is_refused(owner, tmp_path):
+    path = tmp_path / "seed.json"
+    path.write_text("not json")
+    with pytest.raises(CommandError, match="not JSON"):
+        call_command("load_seed", str(path), "--workspace", "default")
