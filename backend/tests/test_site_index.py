@@ -1141,3 +1141,13 @@ def test_a_page_that_is_no_longer_html_loses_its_links(fixture_site):
     read(client, site)
     flights = by_path("/au/flights")
     assert flights.mark == "not_ok" and not PageLink.objects.filter(page=flights).exists()
+
+
+def test_a_server_error_keeps_what_was_read_before(fixture_site):
+    client, site, _, replies = fixture_site
+    read(client, site)
+    links = PageLink.objects.filter(page=by_path("/au/flights")).count()
+    replies["/au/flights"] = httpx.Response(503)
+    read(client, site)
+    flights = by_path("/au/flights")
+    assert flights.mark == "failed" and PageLink.objects.filter(page=flights).count() == links > 0

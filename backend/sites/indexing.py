@@ -265,6 +265,8 @@ def _read(
         if (
             read.status is not None
             and read.status not in REFUSALS
+            # A server error is a failed read: the page may be back unchanged next time.
+            and read.status < 500
             and (read.status != 200 or read.error == "Not an HTML page")
         ):
             out.mark = Mark.NOT_OK
