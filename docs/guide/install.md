@@ -190,6 +190,10 @@ people and links. One file holds all of it:
 docker compose exec -T db pg_dump -U openoptimize -Fc openoptimize > openoptimize.dump
 ```
 
+This `pg_dump -Fc` file is the recommended backup. A `pg_dumpall` file also
+works, but it restores differently: see
+[Restoring a `pg_dumpall` backup](#restoring-a-pg_dumpall-backup).
+
 To restore, on the same install or a new one that has been started once,
 stop the app:
 
@@ -217,6 +221,75 @@ copy them again; end them and make new ones to send. Webhooks stop sending
 until you make them again. If you kept the old install's key (in `.env`, or
 read from the old volume), set it in `.env` on the new install before you
 start the app, so links and webhooks keep working. See "The link key" below.
+
+Keep your `.env` file with every database backup. It holds `DJANGO_SECRET_KEY`
+and `OPENOPTIMIZE_LINK_KEY`, and without them a restore on a new machine can't
+use the old share links and webhooks. It is also a secret, and it is the key
+that protects share links and webhook secrets in the database file (see "The
+link key" below), so store it where only you can read it.
+
+### Restoring a `pg_dumpall` backup
+
+Many people already back up every Postgres container with `pg_dumpall`, which
+writes plain SQL for the whole database server, roles included:
+
+```bash
+docker compose exec -T db pg_dumpall -U openoptimize > openoptimize-all.sql
+```
+
+You can't load that file into a running install as it is. The database and its
+tables already exist, so the file's `CREATE` statements clash and you are left
+with errors or duplicates. Drop the database first, then load the file into the
+`postgres` database, which the file uses to create `openoptimize` again.
+
+1. Stop the app:
+
+   ```bash
+   docker compose stop web worker
+   ```
+
+2. Drop the `openoptimize` database:
+
+   ```bash
+   docker compose exec -T db psql -U openoptimize -d postgres -c "DROP DATABASE openoptimize WITH (FORCE)"
+   ```
+
+3. Load the file:
+
+   ```bash
+   docker compose exec -T db psql -U openoptimize -d postgres < openoptimize-all.sql
+   ```
+
+   A `role "openoptimize" already exists` error while it loads is expected and
+   harmless: the role was already there. Any other error is not, so read the
+   output before you go on.
+
+4. Start the app again:
+
+   ```bash
+   docker compose up -d --no-build web worker
+   ```
+
+On a new machine, start the stack once first so the `db` container exists, and
+use the same steps.
+
+### A nightly backup
+
+This cron line backs up the database at 2am, writes a file named for the day,
+and keeps the last 7. It works from cron because `exec -T` doesn't need a
+terminal and `-p` names the project. Change `/srv/openoptimize` to the folder
+with `compose.yaml`, `openoptimize` after `-p` to your project name
+(`docker compose ls` shows it), and the backup folder to one that exists:
+
+```cron
+0 2 * * * cd /srv/openoptimize && f=/var/backups/openoptimize/openoptimize-$(date +\%F).dump && docker compose -p openoptimize exec -T db pg_dump -U openoptimize -Fc openoptimize > "$f.tmp" && mv "$f.tmp" "$f" && ls -1t /var/backups/openoptimize/openoptimize-*.dump | tail -n +8 | xargs -r rm --
+```
+
+A failed dump leaves no dated file and removes nothing, so a good backup is
+never replaced by a broken one. Check a file reads with
+`pg_restore --list openoptimize-2026-12-21.dump`. Copy your `.env` next to the
+backups too (see above), and copy the backups off the server: this line keeps
+them on the same machine as the database.
 
 ### The link key
 
