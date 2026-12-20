@@ -175,9 +175,10 @@ def run(job: Job) -> None:
                 robots[host] = parser
             named.extend(listed)
             if problem:
-                # Without the rules, or the sitemaps they name, this run may miss pages.
                 problems.append(problem)
-                robots_missed = True
+                # Without the rules it follows, or the sitemaps it would have read, this run
+                # may miss pages. A site that does neither loses nothing.
+                robots_missed = robots_missed or site.respect_robots or not given
         wanted = given or named
         if not wanted:
             home = urlsplit(site.home)

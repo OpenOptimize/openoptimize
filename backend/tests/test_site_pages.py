@@ -206,6 +206,8 @@ def test_a_pattern_matches_whole_segments_only(path, pattern, matched):
 def test_repeats_cut_short_by_the_limit_still_mark_the_run_incomplete(site_web, monkeypatch):
     _, _, replies = site_web
     monkeypatch.setattr(sitemaps, "MAX_ADDRESSES", 3)
+    # Two files in all, so the read itself is cut at the one address of room left.
+    monkeypatch.setattr(sitemaps, "MAX_FILES", 2)
     replies["/a.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/b"))
     # Room for one more: the first entry here repeats a page already held.
     replies["/b.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/c", "/au/d"))
@@ -371,7 +373,20 @@ def test_a_run_that_could_not_read_every_sitemap_unlists_nothing(place, site_web
     assert shown["find_problems"][0] == finding.PARTIAL
 
 
-def test_a_run_without_robots_txt_unlists_nothing(place, site_web, monkeypatch):  # noqa: F811
+def test_a_run_without_the_sitemaps_robots_txt_names_unlists_nothing(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/robots.txt"] = httpx.Response(200, text="Sitemap: https://example.com/listed.xml\n")
+    replies["/listed.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/b"))
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    site = make_site(place["owner"], respect_robots=False)
+    assert find(place["owner"], site)["page_count"] == 2
+    replies["/robots.txt"] = httpx.Response(503)
+    monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
+    shown = find(place["owner"], site)
+    assert shown["page_count"] == 2 and shown["find_problems"][0] == finding.PARTIAL
+
+
+def test_robots_txt_a_site_ignores_does_not_stop_it_unlisting(place, site_web, monkeypatch):  # noqa: F811
     _, _, replies = site_web
     replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/b"))
     site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"], respect_robots=False)
@@ -380,7 +395,19 @@ def test_a_run_without_robots_txt_unlists_nothing(place, site_web, monkeypatch):
     replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
     monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
     shown = find(place["owner"], site)
-    assert shown["page_count"] == 2 and shown["find_problems"][0] == finding.PARTIAL
+    assert shown["page_count"] == 1 and finding.PARTIAL not in shown["find_problems"]
+
+
+def test_an_index_repeated_under_another_name_is_not_cut(site_web, monkeypatch):
+    _, _, replies = site_web
+    monkeypatch.setattr(sitemaps, "MAX_FILES", 6)
+    children = [f"https://example.com/{n}.xml" for n in range(3)]
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=index(*children))
+    replies["/sitemap_index.xml"] = httpx.Response(200, headers=XML, text=index(*children))
+    for n in range(3):
+        replies[f"/{n}.xml"] = httpx.Response(200, headers=XML, text=urlset(f"/au/{n}"))
+    found = sitemaps.discover(["https://example.com/sitemap.xml", "https://example.com/sitemap_index.xml"])
+    assert found.complete and len(found.addresses) == 3
 
 
 def test_a_site_whose_robots_txt_fails_reads_nothing(place, site_web):  # noqa: F811

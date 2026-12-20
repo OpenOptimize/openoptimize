@@ -216,7 +216,7 @@ def robots(home: str) -> tuple[RobotFileParser | None, list[str], str | None]:
         return (
             _nothing_allowed(url),
             [],
-            f"robots.txt could not be read ({e}), so nothing was read. Try again later.",
+            f"robots.txt could not be read ({e}). Try again later.",
         )
     parser = RobotFileParser(url)
     parser.parse(text.splitlines())
@@ -239,13 +239,23 @@ def discover(
     found = Found()
     seen_files: set[str] = set()
     seen_pages: set[str] = set()
-    queue = [(url, 0) for url in sitemaps]
+    queue: list[tuple[str, int, str]] = []
+    queued: set[str] = set()
+
+    def add(url: str, depth: int) -> None:
+        # Each file once, so `queue` holds only files still to read and the budget left
+        # for an index's children is exact.
+        key = fetch.cache_key(url)
+        if key not in seen_files and key not in queued:
+            queued.add(key)
+            queue.append((url, depth, key))
+
+    for url in sitemaps:
+        add(url, 0)
     tried = 0
     while queue:
-        url, depth = queue.pop(0)
-        key = fetch.cache_key(url)
-        if key in seen_files:
-            continue
+        url, depth, key = queue.pop(0)
+        queued.discard(key)
         seen_files.add(key)
         if not allowed(url):
             found.problems.append(f"{url}: robots.txt asks not to read it")
@@ -277,10 +287,12 @@ def discover(
                 found.problems.append(f"{url}: sitemap indexes nested too deep")
                 found.complete = False
                 continue
-            if cut or len(addresses) > files_left:
+            fresh = [c for c in dict.fromkeys(addresses) if fetch.cache_key(c) not in seen_files | queued]
+            if cut or len(fresh) > files_left:
                 found.problems.append(f"{url}: lists more sitemaps than one run reads")
                 found.complete = False
-            queue.extend((child, depth + 1) for child in addresses[:files_left])
+            for child in fresh[:files_left]:
+                add(child, depth + 1)
             continue
         for address in addresses[:room]:
             if address not in seen_pages:
