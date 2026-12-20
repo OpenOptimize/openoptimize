@@ -173,11 +173,15 @@ class Gone(Exception):
 
 
 def run(job: Job) -> None:
+    from usage import record
+
     handler = HANDLERS.get(job.kind)
     try:
         if handler is None:
             raise ValueError(f"No handler for job kind {job.kind!r}")
-        handler(job)
+        # Every paid call the job makes is recorded against it, whatever way it ends.
+        with record.recording(job):
+            handler(job)
     except Gone:
         pass
     except LeaseLost:
@@ -336,13 +340,18 @@ def rescore(brief: Brief) -> None:
         draft.save(update_fields=["score", "words", "scorer"])
 
 
-def build_payload(brief: Brief, user_id: uuid.UUID, *, previous: dict | None = None) -> dict:
+def build_payload(
+    brief: Brief, user_id: uuid.UUID, *, previous: dict | None = None, token_id: uuid.UUID | None = None
+) -> dict:
     """What a build or page search job carries: its brief, and who asked for it.
 
     The person is the one signed in, or an API token's creator. The job asks again, when it
     runs, whether they still have access, so a job queued before they lost it spends nothing.
+    A token is named too, so what it spends is shown against it (decision 0050).
     """
     payload: dict = {"brief_id": str(brief.id), "user_id": str(user_id)}
+    if token_id is not None:
+        payload["token_id"] = str(token_id)
     if previous is not None:
         payload["previous"] = previous
     return payload
@@ -421,6 +430,8 @@ def find_pages(job: Job) -> None:
 
 
 def build_brief(job: Job) -> None:
+    from usage import record
+
     _check_requester(job)
     brief = (
         Brief.objects.in_workspace(job.workspace)
@@ -445,6 +456,8 @@ def build_brief(job: Job) -> None:
             # A brief with many keywords can take longer than STALE_AFTER. Each step
             # shows this attempt is alive, so it is not handed to a second worker.
             _current(job).update(locked=timezone.now())
+        # What it has spent so far, in a transaction of its own, so Usage keeps up.
+        record.flush()
 
     with leased(job):
         if (

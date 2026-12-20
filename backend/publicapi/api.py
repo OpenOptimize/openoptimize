@@ -40,6 +40,8 @@ from briefs.groups import GroupOut
 from briefs.models import Brief, Draft, Folder, Tag
 from engine import BUILDER_VERSION, scorer
 from engine.serp import LOCATIONS
+from usage import access, budget
+from usage.api import CostOut, brief_cost
 
 from . import webhooks
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
@@ -179,6 +181,27 @@ class BriefOut(BriefSummary):
         description="Facts that at least two AI answers repeat for the keyword, with the writer's ticks."
     )
     data: dict | None = Field(description="The whole brief as it was built, as the scorer reads it.")
+    cost: CostOut | None = Field(
+        description=(
+            "What the brief's builds and imports have cost in paid calls, in US dollars, split into "
+            "search, AI answers and pages. Calls the cache answered cost nothing and are counted in "
+            "`cached`. Null unless the token's maker can see usage (an owner)."
+        )
+    )
+
+
+class BudgetStandingOut(Schema):
+    month: str
+    budget: float | None
+    spent: float
+    left: float | None
+    estimate: float
+    can_go_ahead: bool
+
+
+class OverBudgetOut(Schema):
+    detail: str
+    budget: BudgetStandingOut
 
 
 class BriefList(Schema):
@@ -251,6 +274,12 @@ def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
     return _workspace_brief(_token(request).workspace, brief_id)
 
 
+def _full(brief: Brief, token: ApiToken) -> dict:
+    # Cost is shown to those who may see usage, as in the app; the token acts as its maker.
+    sees = access.can_see_usage(access.role(token.created_by_id, brief.workspace))
+    return {**full(brief), "cost": brief_cost(brief.workspace, brief.id) if sees else None}
+
+
 # --- v1 ---------------------------------------------------------------------
 
 
@@ -311,12 +340,16 @@ def list_briefs(
     return {"items": [summary(b) for b in items], "total": rows.count(), "page": page, "page_size": page_size}
 
 
-@v1.post("/briefs", response={201: BriefOut}, summary="Start a brief")
-def create_brief(request: HttpRequest, payload: BriefIn):
+@v1.post("/briefs", response={201: BriefOut, 409: OverBudgetOut}, summary="Start a brief")
+def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = False):
     """The same as New brief in the app. It searches, so it costs what a brief costs on your keys.
 
     The brief is built in the background: read it again, or have a webhook tell you, until
     its status is `ready`, `choosing` or `failed`.
+
+    When the workspace has a monthly budget and this build could take the month over it, the
+    answer is 409 with the estimate and what is left. Send it again with `over_budget=true` to
+    go ahead; only a token made by someone who is still an owner can (403 otherwise).
     """
     token = _token(request)
     workspace = token.workspace
@@ -330,10 +363,12 @@ def create_brief(request: HttpRequest, payload: BriefIn):
     if payload.device not in DEVICES:
         raise HttpError(400, "Choose desktop or mobile")
     also = _also(payload.also, keyword)
+    kind = "find_pages" if payload.choose_pages else "build_brief"
     with transaction.atomic():
         _lock_build_queue(workspace)
         groups.hold_all(workspace.id, payload.folder, payload.tags)
         _room_to_build(workspace)
+        budget.guard(workspace, token.created_by_id, budget.estimate_build(kind, also), over_budget)
         brief = Brief.objects.create(
             workspace=workspace,
             keyword=keyword,
@@ -349,29 +384,38 @@ def create_brief(request: HttpRequest, payload: BriefIn):
             groups.set_tags(brief, payload.tags)
         Draft.objects.create(workspace=workspace, brief=brief)
         # The token's creator is the person who asked: the job checks their access again when it runs.
-        jobs.enqueue(workspace, jobs.kind_for(brief), jobs.build_payload(brief, token.created_by_id))
+        jobs.enqueue(
+            workspace, jobs.kind_for(brief), jobs.build_payload(brief, token.created_by_id, token_id=token.id)
+        )
         # Answered before the commit: once it lands, a worker or a delete can change the brief.
-        return Status(201, full(_workspace_brief(workspace, brief.id)))
+        return Status(201, _full(_workspace_brief(workspace, brief.id), token))
 
 
 @v1.get("/briefs/{brief_id}", response=BriefOut, summary="Read a brief, its status and its terms")
 def get_brief(request: HttpRequest, brief_id: UUID):
-    return full(_brief(request, brief_id))
+    return _full(_brief(request, brief_id), _token(request))
 
 
-@v1.post("/briefs/{brief_id}/pages", response=BriefOut, summary="Choose the pages a brief reads")
-def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
+@v1.post(
+    "/briefs/{brief_id}/pages",
+    response={200: BriefOut, 409: OverBudgetOut},
+    summary="Choose the pages a brief reads",
+)
+def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_budget: bool = False):
     """While a brief is `choosing`, pick from its `found` pages and start the build.
 
-    On a `ready` brief, pick from its competitors and it is rebuilt. As in the app.
+    On a `ready` brief, pick from its competitors and it is rebuilt. As in the app. The
+    monthly budget asks first as it does when a brief is started.
     """
     token = _token(request)
     workspace = token.workspace
     with transaction.atomic():
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
-        _queue_selected_pages(brief, payload.urls, token.created_by_id)
-        return full(brief)
+        _queue_selected_pages(
+            brief, payload.urls, token.created_by_id, over_budget=over_budget, token_id=token.id
+        )
+        return _full(brief, token)
 
 
 @v1.post("/briefs/{brief_id}/score", response=ScoreOut, summary="Score a draft against a brief")
@@ -605,3 +649,8 @@ def test_webhook(request: HttpRequest, hook_id: UUID):
 def list_deliveries(request: HttpRequest, hook_id: UUID):
     hook = _hook(request, hook_id)
     return list(WebhookDelivery.objects.in_workspace(hook.workspace).filter(webhook=hook)[:50])
+
+
+@v1.exception_handler(budget.OverBudget)
+def over_budget(request: HttpRequest, error: budget.OverBudget):
+    return v1.create_response(request, error.out(), status=403 if error.refused else 409)

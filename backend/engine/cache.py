@@ -369,8 +369,15 @@ def put_saved(kind: str, key: str, value: Any, saved: float) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def record_spend(provider: str, usd: float, what: str, units: float = 1) -> None:
-    """Append one paid call to the tally. Cached calls never reach this."""
+def record_spend(provider: str, usd: float, what: str, units: float = 1, *, kind: str) -> None:
+    """Append one paid call to the tally. Cached calls never reach this.
+
+    `kind` is search, answers or pages. The call is also handed to whoever is
+    metering the work (decision 0050) first, so a tally that cannot be written
+    never loses it from the workspace's records."""
+    from . import meter
+
+    meter.charge(kind, provider, usd, what, units=units)
     line = {
         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "provider": provider,

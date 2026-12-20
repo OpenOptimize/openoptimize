@@ -1,4 +1,4 @@
-import { api } from './api'
+import { api, askOverBudget, OverBudget, overBudget } from './api'
 
 /** A page import running in the background on the server (decision 0037). */
 export type ImportJob = {
@@ -39,9 +39,21 @@ export async function runImport(
   signal?: AbortSignal,
   now: () => number = Date.now,
 ): Promise<string> {
-  // Limits count real time, requests included, not only the pauses between them.
-  const started = now()
-  let job = await within(api.post<ImportJob>(`/briefs/${briefId}/draft/import`, { url }), IMPORT_START_LIMIT_MS, NOT_STARTED)
+  // Limits count real time, requests included, not only the pauses between them. Time spent deciding
+  // whether to go over the monthly budget is not: the import starts only once it is agreed to.
+  const path = `/briefs/${briefId}/draft/import`
+  let started = now()
+  let job: ImportJob
+  try {
+    job = await within(api.postUnasked<ImportJob>(path, { url }), IMPORT_START_LIMIT_MS, NOT_STARTED)
+  } catch (e) {
+    if (!(e instanceof OverBudget)) throw e
+    job = await askOverBudget(e, () => {
+      if (signal?.aborted) throw new ImportCancelled()
+      started = now()
+      return within(api.postUnasked<ImportJob>(overBudget(path), { url }), IMPORT_START_LIMIT_MS, NOT_STARTED)
+    })
+  }
   // An answer can arrive after the limit, before the request's own timer has fired.
   if (now() - started >= IMPORT_START_LIMIT_MS) throw new Error(NOT_STARTED)
   // A job not yet started has had since the request to start it, not since its answer.

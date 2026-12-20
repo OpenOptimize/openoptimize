@@ -136,3 +136,24 @@ export type Webhook = { id: string; url: string; events: string[]; created: stri
 export type Automation = { can_manage: boolean; base_url: string; tokens: ApiToken[]; webhooks: Webhook[] }
 export type MadeToken = { token: ApiToken; secret: string }
 export type MadeWebhook = { webhook: Webhook; secret: string }
+
+/** What paid calls cost, in US dollars, split by kind (decision 0050). */
+export type Cost = {
+  total: number
+  kinds: { search: number; answers: number; pages: number }
+  calls: number
+  cached: number
+}
+export type BriefCost = Cost & { brief_id: string | null; label: string; exists: boolean }
+export type PersonCost = Cost & { user_id: string | null; token_id: string | null; label: string }
+export type Usage = {
+  workspace_id: string
+  month: string
+  current_month: string
+  total: Cost
+  briefs: BriefCost[]
+  people: PersonCost[]
+  months: { month: string; total: number }[]
+  budget: { usd: number | null; spent: number; left: number | null }
+  can_manage_budget: boolean
+}

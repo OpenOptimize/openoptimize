@@ -87,15 +87,16 @@ Every search, page and answer is saved on disk and used again, so building the
 same brief again pays nothing for what was saved. A request that failed and
 can be retried is asked again, and can be charged again.
 
-The app does not show a running total yet. To see what has been spent, run
-this while OpenOptimize is up:
+**Usage** in the sidebar shows what each brief and each person has cost this
+month, and an owner can set a monthly budget there. See
+[Usage and budget](usage.md). To see the install's total per provider from the
+saved tally, run this while OpenOptimize is up:
 
 ```bash
 docker compose exec web python -m engine --spend
 ```
 
-It prints the total per provider from the saved tally. Your provider's own
-dashboard is the authority on what you are billed.
+Your provider's own dashboard is the authority on what you are billed.
 
 ## Running it on a server
 

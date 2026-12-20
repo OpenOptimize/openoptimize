@@ -13,13 +13,14 @@ import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import partial
 from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from . import cache, providers
+from . import cache, meter, providers
 
 USER_AGENT = "Mozilla/5.0 (compatible; OpenOptimize/0.1; +https://openoptimize.io)"
 MAX_BYTES = 4_000_000
@@ -349,13 +350,17 @@ async def _firecrawl(
         nonlocal charged
         _mark_paid(url, None, url, in_flight=True)
         charged = True
+        if (paid_now := _paid_now.get()) is not None:
+            paid_now[0] = True
 
     try:
         reply = await provider.read(url, deadline=deadline, addresses=addresses, on_charged=on_charged)
     except BaseException:
         if charged:
             # What it cost is in the reply that could not be read.
-            cache.record_spend(provider.name, FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)")
+            cache.record_spend(
+                provider.name, FIRECRAWL_USD_PER_CREDIT, f"scrape: {url} (estimated)", kind=meter.PAGES
+            )
             _mark_paid(url, None, url)
         raise
     data = reply.data
@@ -364,7 +369,7 @@ async def _firecrawl(
     metadata = metadata if isinstance(metadata, dict) else {}
     credits = _credits(metadata)
     cost = reply.cost if reply.cost is not None else credits * FIRECRAWL_USD_PER_CREDIT
-    cache.record_spend(provider.name, cost, f"scrape: {url}", units=credits)
+    cache.record_spend(provider.name, cost, f"scrape: {url}", units=credits, kind=meter.PAGES)
     if data.get("success") is not True:
         _mark_paid(url, None, url)
         raise httpx.HTTPError("The page-fetch service could not read the page")
@@ -387,6 +392,10 @@ class _Unpaid:
     final_url: str
 
 
+# Set for the length of one `fetch`, and marked when that read paid for its page.
+_paid_now: ContextVar[list[bool] | None] = ContextVar("fetch_paid_now", default=None)
+
+
 def fetch(
     url: str,
     usable: Callable[[str, str], bool] = lambda html, _url: bool(html),
@@ -401,6 +410,25 @@ def fetch(
     loop so it can use the database. It raises to stop the read: the brief it was for
     may have been deleted since the build began.
     """
+    paid = [False]
+    token = _paid_now.set(paid)
+    try:
+        got = _fetch_sync(url, usable, for_import=for_import, before_paying=before_paying)
+    finally:
+        _paid_now.reset(token)
+    if got.via == "firecrawl" and got.html and not paid[0]:
+        # A page paid for before, read again for nothing (decision 0050).
+        meter.hit(meter.PAGES, providers.choice("page_fallback"), f"scrape: {url}")
+    return got
+
+
+def _fetch_sync(
+    url: str,
+    usable: Callable[[str, str], bool],
+    *,
+    for_import: bool,
+    before_paying: Callable[[], None] | None,
+) -> Fetched:
     if before_paying is None:
         got = asyncio.run(_fetch(url, usable, for_import=for_import))
     else:

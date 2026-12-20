@@ -8,12 +8,60 @@ export class ApiError extends Error {
   }
 }
 
+/** Where the month stands against its budget, sent when paid work could take it over (decision 0050). */
+export type BudgetStanding = {
+  month: string
+  budget: number | null
+  spent: number
+  left: number | null
+  estimate: number
+  can_go_ahead: boolean
+}
+
+/** Paid work the monthly budget asked about. It has not started. */
+export class OverBudget extends ApiError {
+  standing: BudgetStanding
+  constructor(message: string, standing: BudgetStanding) {
+    super(409, message)
+    this.standing = standing
+  }
+}
+
+/** Answers whether to go ahead. Set by the signed-in app, which shows the question. */
+type Asker = (standing: BudgetStanding) => Promise<boolean>
+let asker: Asker | null = null
+export function onOverBudget(ask: Asker | null): void {
+  asker = ask
+}
+
+export const NOT_STARTED_OVER_BUDGET = 'Not started: it could take the workspace over its monthly budget.'
+
+/** The same address with the go-ahead for going over the budget. */
+export function overBudget(path: string): string {
+  return `${path}${path.includes('?') ? '&' : '?'}over_budget=true`
+}
+
+/** Ask whether to go ahead, then send it again with the go-ahead or say it did not start. */
+export async function askOverBudget<T>(error: OverBudget, again: () => Promise<T>): Promise<T> {
+  if (asker && await asker(error.standing) && error.standing.can_go_ahead) return again()
+  throw new ApiError(409, NOT_STARTED_OVER_BUDGET)
+}
+
 function csrfToken(): string {
   const found = document.cookie.split('; ').find((c) => c.startsWith('csrftoken='))
   return found ? decodeURIComponent(found.slice('csrftoken='.length)) : ''
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, ask = true): Promise<T> {
+  try {
+    return await send<T>(method, path, body)
+  } catch (e) {
+    if (!(e instanceof OverBudget) || !ask) throw e
+    return askOverBudget(e, () => send<T>(method, overBudget(path), body))
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (method !== 'GET') headers['X-CSRFToken'] = csrfToken()
   if (body !== undefined) headers['Content-Type'] = 'application/json'
@@ -32,7 +80,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const detail = (data as { detail?: unknown } | null)?.detail
-    throw new ApiError(response.status, typeof detail === 'string' ? detail : 'Something went wrong. Try again.')
+    const message = typeof detail === 'string' ? detail : 'Something went wrong. Try again.'
+    const standing = (data as { budget?: BudgetStanding } | null)?.budget
+    if (response.status === 409 && standing && typeof standing.estimate === 'number') throw new OverBudget(message, standing)
+    throw new ApiError(response.status, message)
   }
   return data as T
 }
@@ -59,6 +110,8 @@ export const api = {
   upload,
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  /** A post that throws OverBudget instead of asking, for a caller that times its requests. */
+  postUnasked: <T>(path: string, body?: unknown) => request<T>('POST', path, body, false),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   delete: <T>(path: string) => request<T>('DELETE', path),

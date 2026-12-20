@@ -51,3 +51,16 @@ export function withoutAdded(term: { term: string; variants: string[] }, added: 
   const mine = new Set(addedIn(term, added))
   return added.filter((a) => !mine.has(a))
 }
+
+/** US dollars, plainly. Under a dollar shows tenths of a cent, so a search is never shown as costing nothing. */
+export function usd(n: number): string {
+  const value = Math.abs(n)
+  const shown = value.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: value >= 1 || value === 0 ? 2 : 3 })
+  return `${n < 0 ? '-' : ''}US$${shown}`
+}
+
+/** "2026-12" as "December 2026". */
+export function monthName(month: string): string {
+  const [year, number] = month.split('-').map(Number)
+  return new Date(Date.UTC(year, number - 1, 1)).toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+}

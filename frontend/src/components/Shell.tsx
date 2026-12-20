@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CircleHelp, FileText, Link2, LogOut, Plus, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
+import { CircleHelp, FileText, Link2, LogOut, Plus, Receipt, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { BudgetAsk } from './BudgetAsk'
 import { initials } from '@/lib/format'
 import { useLook } from '@/lib/look'
 import { useSession } from '@/lib/session'
@@ -20,6 +21,7 @@ const menu = [
   { group: 'Workspace', items: [
     { to: '/people', label: 'People', icon: Users },
     { to: '/automation', label: 'API and webhooks', icon: Webhook },
+    { to: '/usage', label: 'Usage', icon: Receipt },
     { to: '/settings', label: 'Settings', icon: Settings },
   ] },
 ]
@@ -142,6 +144,7 @@ export function Shell() {
           <div className="mt-auto flex items-center gap-2 px-2.5 pt-2 text-[12px] text-muted-foreground"><span className="size-1.5 flex-none rounded-full bg-good" /><span className="max-xl:sr-only">Self-hosted {__APP_VERSION__}</span></div>
         </aside>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-2 pr-2 outline-none"><Outlet /></main>
+        <BudgetAsk />
       </div>
     </div>
   )

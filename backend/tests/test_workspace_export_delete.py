@@ -9,6 +9,7 @@ import json
 import uuid
 import zipfile
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,7 @@ from accounts.models import (
 from briefs import jobs
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from usage.models import Budget, CostRecord
 from workspaces import exports
 from workspaces.archive import IN_ARCHIVE, LEFT_OUT
 from workspaces.delete import delete_workspace, lock
@@ -194,6 +196,18 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         workspace=workspace, requested_by=author, status=WorkspaceExport.Status.FAILED
     )
     ExportPart.objects.create(workspace=workspace, export=old, number=0, data=b"old part")
+    CostRecord.objects.create(
+        workspace=workspace,
+        kind="search",
+        provider="dataforseo",
+        usd=Decimal("0.004"),
+        what=f"serp: {tag} keyword (AU)",
+        brief_id=brief.id,
+        brief_keyword=f"{tag} keyword",
+        user_id=author.id,
+        job_kind="build_brief",
+    )
+    Budget.objects.create(workspace=workspace, usd=Decimal("25.00"))
     return {
         "brief": brief,
         "upload": upload,

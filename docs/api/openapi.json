@@ -135,6 +135,17 @@
             "title": "Also",
             "type": "array"
           },
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the brief's builds and imports have cost in paid calls, in US dollars, split into search, AI answers and pages. Calls the cache answered cost nothing and are counted in `cached`. Null unless the token's maker can see usage (an owner)."
+          },
           "country": {
             "title": "Country",
             "type": "string"
@@ -318,7 +329,8 @@
           "questions",
           "words_guide",
           "facts",
-          "data"
+          "data",
+          "cost"
         ],
         "title": "BriefOut",
         "type": "object"
@@ -443,6 +455,85 @@
         "title": "BriefSummary",
         "type": "object"
       },
+      "BudgetStandingOut": {
+        "properties": {
+          "budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget"
+          },
+          "can_go_ahead": {
+            "title": "Can Go Ahead",
+            "type": "boolean"
+          },
+          "estimate": {
+            "title": "Estimate",
+            "type": "number"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "spent": {
+            "title": "Spent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "budget",
+          "spent",
+          "left",
+          "estimate",
+          "can_go_ahead"
+        ],
+        "title": "BudgetStandingOut",
+        "type": "object"
+      },
+      "CostOut": {
+        "properties": {
+          "cached": {
+            "title": "Cached",
+            "type": "integer"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "kinds": {
+            "$ref": "#/components/schemas/KindsOut"
+          },
+          "total": {
+            "title": "Total",
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "kinds",
+          "calls",
+          "cached"
+        ],
+        "title": "CostOut",
+        "type": "object"
+      },
       "FactOut": {
         "properties": {
           "answers": {
@@ -526,6 +617,29 @@
         "title": "GroupRow",
         "type": "object"
       },
+      "KindsOut": {
+        "properties": {
+          "answers": {
+            "title": "Answers",
+            "type": "number"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "number"
+          },
+          "search": {
+            "title": "Search",
+            "type": "number"
+          }
+        },
+        "required": [
+          "search",
+          "answers",
+          "pages"
+        ],
+        "title": "KindsOut",
+        "type": "object"
+      },
       "MarketOut": {
         "properties": {
           "code": {
@@ -584,6 +698,23 @@
           "markets"
         ],
         "title": "MetaOut",
+        "type": "object"
+      },
+      "OverBudgetOut": {
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/BudgetStandingOut"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail",
+          "budget"
+        ],
+        "title": "OverBudgetOut",
         "type": "object"
       },
       "PagesIn": {
@@ -976,9 +1107,20 @@
         "summary": "List briefs, newest first"
       },
       "post": {
-        "description": "The same as New brief in the app. It searches, so it costs what a brief costs on your keys.\n\nThe brief is built in the background: read it again, or have a webhook tell you, until\nits status is `ready`, `choosing` or `failed`.",
+        "description": "The same as New brief in the app. It searches, so it costs what a brief costs on your keys.\n\nThe brief is built in the background: read it again, or have a webhook tell you, until\nits status is `ready`, `choosing` or `failed`.\n\nWhen the workspace has a monthly budget and this build could take the month over it, the\nanswer is 409 with the estimate and what is left. Send it again with `over_budget=true` to\ngo ahead; only a token made by someone who is still an owner can (403 otherwise).",
         "operationId": "publicapi_api_create_brief",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "over_budget",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Over Budget",
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -999,6 +1141,16 @@
               }
             },
             "description": "Created"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverBudgetOut"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "security": [
@@ -1046,7 +1198,7 @@
     },
     "/api/v1/briefs/{brief_id}/pages": {
       "post": {
-        "description": "While a brief is `choosing`, pick from its `found` pages and start the build.\n\nOn a `ready` brief, pick from its competitors and it is rebuilt. As in the app.",
+        "description": "While a brief is `choosing`, pick from its `found` pages and start the build.\n\nOn a `ready` brief, pick from its competitors and it is rebuilt. As in the app. The\nmonthly budget asks first as it does when a brief is started.",
         "operationId": "publicapi_api_choose_pages",
         "parameters": [
           {
@@ -1057,6 +1209,16 @@
               "format": "uuid",
               "title": "Brief Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "over_budget",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Over Budget",
+              "type": "boolean"
             }
           }
         ],
@@ -1080,6 +1242,16 @@
               }
             },
             "description": "OK"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverBudgetOut"
+                }
+              }
+            },
+            "description": "Conflict"
           }
         },
         "security": [

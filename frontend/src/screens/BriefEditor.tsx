@@ -5,23 +5,46 @@ import { ShareDialog } from '@/components/ShareDialog'
 import { ChoosePages } from '@/screens/ChoosePages'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BuildState, Workbench } from '@/components/Workbench'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
+import { usd } from '@/lib/format'
 import { draftExtensions } from '@/lib/draft-schema'
 import { DELETE_IMAGES, memberAddresses } from '@/lib/image-address'
 import { runImport } from '@/lib/import'
 import { Centered } from '@/lib/session'
 import { generateJSON, type JSONContent } from '@tiptap/react'
-import type { BriefFull, DraftBody, Saved } from '@/lib/types'
+import type { BriefFull, Cost, DraftBody, Saved } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useOutsideImages } from '@/lib/useOutsideImages'
 
+/** What the brief's builds and imports have cost. Shown to those who can see usage; others see nothing. */
+function BriefCost({ cost }: { cost: Cost | null | 'hidden' }) {
+  if (cost === 'hidden') return null
+  return (
+    <div className="grid gap-0.5" aria-label="Cost of this brief">
+      <div className="flex items-center justify-between"><span>Cost so far</span><span className="font-semibold tabular-nums">{cost ? usd(cost.total) : '…'}</span></div>
+      {cost && <span className="text-[12.5px] text-muted-foreground">Search {usd(cost.kinds.search)} · AI answers {usd(cost.kinds.answers)} · Pages {usd(cost.kinds.pages)}</span>}
+    </div>
+  )
+}
+
 function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (target: number) => void; onDelete: () => void }) {
   const [confirm, setConfirm] = useState(false)
+  const [cost, setCost] = useState<Cost | null | 'hidden'>(null)
   const step = (by: number) => onTarget(Math.max(1, Math.min(100, brief.target + by)))
+  const loadCost = async () => {
+    try {
+      const got = await api.get<Cost>(`/briefs/${brief.id}/cost`)
+      // A server older than this page has no cost to give; show nothing rather than a broken line.
+      setCost(typeof got?.total === 'number' && got.kinds ? got : 'hidden')
+    } catch (err) {
+      // Only owners see what things cost for now; anyone else just doesn't see the line.
+      setCost(err instanceof ApiError && err.status === 403 ? 'hidden' : null)
+    }
+  }
   return (
-    <Popover onOpenChange={(open) => { if (!open) setConfirm(false) }}>
+    <Popover onOpenChange={(open) => { if (open) void loadCost(); else setConfirm(false) }}>
       <PopoverTrigger render={<button aria-label="More" title="More" className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground" />}><Ellipsis className="size-[18px]" /></PopoverTrigger>
-      <PopoverContent align="end" className="w-64 gap-3 p-3 text-[13.5px]">
+      <PopoverContent align="end" className="w-72 gap-3 p-3 text-[13.5px]">
         <div className="flex items-center justify-between">
           <span>Target score</span>
           <span className="flex items-center gap-1">
@@ -30,6 +53,7 @@ function More({ brief, onTarget, onDelete }: { brief: BriefFull; onTarget: (targ
             <button aria-label="Raise target" className="grid size-7 place-items-center rounded-lg border hover:bg-accent" onClick={() => step(5)}><Plus className="size-3.5" /></button>
           </span>
         </div>
+        <BriefCost cost={cost} />
         {confirm && <p className="text-[12.5px] text-muted-foreground">{DELETE_IMAGES}</p>}
         {confirm
           ? <button className="btn justify-center bg-(--over-bg) text-(--over-fg)" onClick={onDelete}>Delete brief and draft for good</button>

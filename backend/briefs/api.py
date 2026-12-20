@@ -33,6 +33,8 @@ from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
+from usage import api as usage_api
+from usage import budget
 from workspaces import api as workspaces_api
 
 from . import facts, groups, jobs, limits, linktokens, uploads
@@ -741,7 +743,8 @@ def list_briefs(
 
 
 @private.post("/briefs", response={201: BriefOut})
-def create_brief(request: HttpRequest, payload: BriefIn):
+def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = False):
+    """`over_budget` is an owner's go-ahead for a build the monthly budget asked about."""
     workspace = _workspace(request)
     keyword = " ".join(payload.keyword.split())
     if not keyword:
@@ -753,10 +756,12 @@ def create_brief(request: HttpRequest, payload: BriefIn):
     if payload.device not in DEVICES:
         raise HttpError(400, "Choose desktop or mobile")
     also = _also(payload.also, keyword)
+    kind = "find_pages" if payload.choose_pages else "build_brief"
     with transaction.atomic():
         _lock_build_queue(workspace)
         groups.hold_all(workspace.id, payload.folder, payload.tags)
         _room_to_build(workspace)
+        budget.guard(workspace, request.user.pk, budget.estimate_build(kind, also), over_budget)
         brief = Brief.objects.create(
             workspace=workspace,
             keyword=keyword,
@@ -917,7 +922,7 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
 
 
 @private.put("/briefs/{brief_id}/terms", response=BriefOut)
-def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
+def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn, over_budget: bool = False):
     """Leave terms out of a built brief, or add your own.
 
     Leaving a term out or bringing it back takes effect at once. A change to
@@ -937,6 +942,8 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
         brief.terms_off, brief.error = off, ""
         if added != brief.terms_added:
             _room_to_build(workspace)
+            estimate = budget.estimate_build("build_brief", brief.also)
+            budget.guard(workspace, request.user.pk, estimate, over_budget)
             brief.terms_added, brief.status = added, Brief.Status.QUEUED
             brief.save(update_fields=["terms_added", "terms_off", "status", "error", "updated"])
             jobs.enqueue(
@@ -954,7 +961,7 @@ def set_terms(request: HttpRequest, brief_id: UUID, payload: TermsIn):
 
 
 @private.post("/briefs/{brief_id}/retry", response=BriefOut)
-def retry_brief(request: HttpRequest, brief_id: UUID):
+def retry_brief(request: HttpRequest, brief_id: UUID, over_budget: bool = False):
     workspace = _workspace(request)
     with transaction.atomic():
         _lock_build_queue(workspace)
@@ -962,6 +969,8 @@ def retry_brief(request: HttpRequest, brief_id: UUID):
         if brief.status != Brief.Status.FAILED:
             raise HttpError(409, "Only a brief that failed can be tried again")
         _room_to_build(workspace)
+        estimate = budget.estimate_build(jobs.kind_for(brief), brief.also)
+        budget.guard(workspace, request.user.pk, estimate, over_budget)
         brief.status, brief.error, brief.progress = Brief.Status.QUEUED, "", ""
         brief.save(update_fields=["status", "error", "progress", "updated"])
         jobs.enqueue(workspace, jobs.kind_for(brief), jobs.build_payload(brief, request.user.pk))
@@ -969,7 +978,7 @@ def retry_brief(request: HttpRequest, brief_id: UUID):
 
 
 @private.post("/briefs/{brief_id}/pages", response=BriefOut)
-def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
+def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_budget: bool = False):
     """Pick which of the search results the brief reads, and start the build.
 
     Before the first build the choice is from the search results; on a built
@@ -979,11 +988,18 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn):
     with transaction.atomic():
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
-        _queue_selected_pages(brief, payload.urls, request.user.pk)
+        _queue_selected_pages(brief, payload.urls, request.user.pk, over_budget=over_budget)
         return _full(brief, request.get_host())
 
 
-def _queue_selected_pages(brief: Brief, selected_urls: list[str], user_id: UUID) -> None:
+def _queue_selected_pages(
+    brief: Brief,
+    selected_urls: list[str],
+    user_id: UUID,
+    *,
+    over_budget: bool = False,
+    token_id: UUID | None = None,
+) -> None:
     if brief.status == Brief.Status.CHOOSING:
         offered = {f["url"] for f in brief.found if f["choosable"]}
     elif brief.status == Brief.Status.READY and brief.data:
@@ -996,12 +1012,15 @@ def _queue_selected_pages(brief: Brief, selected_urls: list[str], user_id: UUID)
     if len(urls) < jobs.MIN_PAGES:
         raise HttpError(400, f"Choose at least {jobs.MIN_PAGES} pages")
     _room_to_build(brief.workspace)
+    budget.guard(brief.workspace, user_id, budget.estimate_build("build_brief", brief.also), over_budget)
     # If the rebuild fails, the brief keeps what it had and these go back.
     previous = brief.pages
     brief.pages, brief.status, brief.found, brief.error = urls, Brief.Status.QUEUED, [], ""
     brief.save(update_fields=["pages", "status", "found", "error", "updated"])
     jobs.enqueue(
-        brief.workspace, "build_brief", jobs.build_payload(brief, user_id, previous={"pages": previous})
+        brief.workspace,
+        "build_brief",
+        jobs.build_payload(brief, user_id, previous={"pages": previous}, token_id=token_id),
     )
 
 
@@ -1031,7 +1050,7 @@ def _import_out(job: Job) -> dict:
 
 
 @private.post("/briefs/{brief_id}/draft/import", response={202: ImportOut})
-def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
+def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn, over_budget: bool = False):
     """Start reading a page in the background, so a slow page never holds a web worker."""
     brief = _brief(request, brief_id)
     if not jobs.importable(brief):
@@ -1042,6 +1061,7 @@ def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn):
             raise Blocked("Address contains credentials")
     except Blocked as e:
         raise HttpError(400, "Enter a public web address starting with http:// or https://.") from e
+    budget.guard(brief.workspace, request.user.pk, budget.estimate_import(), over_budget)
     job = jobs.enqueue_import(brief, str(address.copy_with(fragment=None)), request.user)
     return Status(202, _import_out(job))
 
@@ -1301,9 +1321,15 @@ def too_many_requests(request: HttpRequest, error: limits.TooManyRequests):
     return response
 
 
+@api.exception_handler(budget.OverBudget)
+def over_budget(request: HttpRequest, error: budget.OverBudget):
+    return api.create_response(request, error.out(), status=403 if error.refused else 409)
+
+
 api.add_router("", private)
 api.add_router("/shared", shared)
 api.add_router("", people_api.people)
 api.add_router("/access", people_api.links)
 api.add_router("", workspaces_api.router)
 api.add_router("", groups.router)
+api.add_router("", usage_api.router)

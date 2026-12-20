@@ -25,7 +25,7 @@ it('imports a page into a new draft, saves its structure and opens it in the edi
   }
   const get = vi.spyOn(api, 'get').mockResolvedValue(sample)
   const job = { id: 'job', progress: '', error: '' }
-  const post = vi.spyOn(api, 'post')
+  const post = vi.spyOn(api, 'postUnasked')
     .mockRejectedValueOnce(new ApiError(400, 'Enter a public web address starting with http:// or https://.'))
     .mockResolvedValueOnce({ ...job, status: 'failed', html: null, error: 'We couldn’t read that page.' })
     .mockResolvedValueOnce({
@@ -140,7 +140,7 @@ it('stays open, and keeps the draft and its fields still, while the imported pag
     writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 },
   }
   const get = vi.spyOn(api, 'get').mockResolvedValue(sample)
-  const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'job', progress: '', error: '', status: 'done', html: '<h1>Imported</h1>' })
+  const post = vi.spyOn(api, 'postUnasked').mockResolvedValue({ id: 'job', progress: '', error: '', status: 'done', html: '<h1>Imported</h1>' })
   let finish: () => void = () => {}
   const save = vi.spyOn(api, 'put').mockImplementation(() => new Promise((ok) => {
     finish = () => ok({ revision: 1, score: 12, words: 1, scorer: 'test', updated })
@@ -204,7 +204,7 @@ it('will not import while an image is still uploading, so the upload cannot repl
     writer_brief: { doc: { type: 'doc', content: [{ type: 'paragraph' }] }, revision: 0 },
   }
   const get = vi.spyOn(api, 'get').mockResolvedValue(sample)
-  const post = vi.spyOn(api, 'post').mockResolvedValue({ id: 'job', progress: '', error: '', status: 'done', html: '<h1>Imported</h1>' })
+  const post = vi.spyOn(api, 'postUnasked').mockResolvedValue({ id: 'job', progress: '', error: '', status: 'done', html: '<h1>Imported</h1>' })
   let arrive: () => void = () => {}
   const upload = vi.spyOn(api, 'upload').mockImplementation(() => new Promise((ok) => { arrive = () => ok({ url: '/api/uploads/jar' }) }))
   const save = vi.spyOn(api, 'put').mockResolvedValue({ revision: 1, score: 12, words: 1, scorer: 'test', updated })

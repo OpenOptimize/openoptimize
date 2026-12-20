@@ -11,7 +11,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from . import BUILDER_VERSION, answers, scorer, serp, terms
+from . import BUILDER_VERSION, answers, meter, scorer, serp, terms
 from .extract import Page, extract
 from .fetch import fetch
 
@@ -383,7 +383,7 @@ def _search_all(
                 # Said before the running searches are waited for.
                 stop()
                 raise
-            running[pool.submit(search_one, i)] = i
+            running[pool.submit(meter.carry(search_one), i)] = i
 
         for _ in range(at_once):
             start_next()
@@ -577,7 +577,7 @@ def build(
         # The answers take as long as the slowest engine, so they are asked for
         # first and collected once the pages are read. Each is cached as it comes.
         background = ThreadPoolExecutor(max_workers=1)
-        asking = background.submit(answers.ask, main, country, language, device, answers_wanted)
+        asking = background.submit(meter.carry(answers.ask), main, country, language, device, answers_wanted)
         background.shutdown(wait=False)
     try:
         return _build(

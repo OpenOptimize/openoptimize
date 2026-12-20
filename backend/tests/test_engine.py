@@ -90,8 +90,8 @@ def test_cache_round_trip_and_spend_tally():
     assert cache.get("page", "k") is None
     cache.put("page", "k", {"a": 1})
     assert cache.get("page", "k") == {"a": 1}
-    cache.record_spend("dataforseo", 0.002, "serp: x")
-    cache.record_spend("firecrawl", 0.001, "scrape: y")
+    cache.record_spend("dataforseo", 0.002, "serp: x", kind="search")
+    cache.record_spend("firecrawl", 0.001, "scrape: y", kind="pages")
     assert cache.spend_total() == pytest.approx({"dataforseo": 0.002, "firecrawl": 0.001, "total": 0.003})
 
 
