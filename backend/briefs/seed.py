@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from django.db import connection, transaction
-from django.db.models import Q, Value
+from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -20,7 +20,7 @@ from django.utils.dateparse import parse_datetime
 from accounts.models import Workspace, hold_workspace
 from engine import scorer
 
-from . import facts
+from . import facts, uploads
 from .models import (
     DESCRIPTION_MAX,
     GROUP_NAME_MAX,
@@ -63,6 +63,10 @@ def _doc(value, what: str) -> dict:
         return empty_doc()
     if not isinstance(value, dict) or value.get("type") != "doc":
         raise SeedError(f"{what} is not an editor document")
+    # A seed carries no image files. An image uploaded to an install would point at an upload
+    # this workspace does not have, or at one `--clear` is about to delete.
+    if uploads.used_in("", value):
+        raise SeedError(f"{what} shows images uploaded to the app. A seed cannot carry them.")
     return value
 
 
@@ -71,13 +75,12 @@ def _names(value, what: str) -> list[str]:
         return []
     if not isinstance(value, list) or not all(isinstance(n, str) and n.strip() for n in value):
         raise SeedError(f"{what} must be a list of names")
-    names: dict[str, str] = {}
-    for name in (n.strip() for n in value):
+    names = [n.strip() for n in value]
+    for name in names:
         if len(name) > GROUP_NAME_MAX:
             raise SeedError(f"{what}: {name[:40]}… is longer than {GROUP_NAME_MAX} characters")
-        # Once each whatever the case: the app holds "Care" and "care" as one name.
-        names.setdefault(name.lower(), name)
-    return list(names.values())
+    # Names that differ only in case are matched later, by the database's own lower case.
+    return list(dict.fromkeys(names))
 
 
 def _strings(value, what: str) -> list[str]:
@@ -89,42 +92,80 @@ def _strings(value, what: str) -> list[str]:
 
 
 _NUMBER = (int, float)
-# What the app and the scorer read from each term. The scorer turns a missing number into a
-# null score rather than an error, and the evidence panel reads `uses`, so each is checked.
-_TERM_FIELDS = {
+_OPTIONAL = object()
+
+
+def _is(value, kind) -> bool:
+    """Whether the value has the kind the builder writes. True and False are not numbers."""
+    if isinstance(value, bool):
+        return kind is bool
+    return isinstance(value, kind)
+
+
+def _fits(value, shape) -> bool:
+    """Whether a value fits a shape: a type or tuple of types, a dict of fields (a field
+    shaped `(shape, _OPTIONAL)` may be left out), or a one-item list for a list of them."""
+    if isinstance(shape, dict):
+        return isinstance(value, dict) and all(
+            (key not in value and isinstance(want, tuple) and want[-1] is _OPTIONAL)
+            or _fits(value.get(key), want[0] if isinstance(want, tuple) and want[-1] is _OPTIONAL else want)
+            for key, want in shape.items()
+        )
+    if isinstance(shape, list):
+        return isinstance(value, list) and all(_fits(v, shape[0]) for v in value)
+    return _is(value, shape)
+
+
+# The parts of a built brief the scorer and the app read, as the builder writes them
+# (packages/scorer/src/types.ts). The scorer turns some missing numbers into a null score
+# rather than an error, and the app's panels read the evidence fields, so all are checked.
+_TERM = {
     "id": str,
     "term": str,
+    "variants": [str],
     "tier": str,
     "weight": _NUMBER,
     "min": _NUMBER,
     "max": _NUMBER,
+    "uses": [_NUMBER],
     "usedBy": int,
     "inHeadings": int,
+    "signals": {"prevalence": _NUMBER, "headings": _NUMBER, "specificity": _NUMBER, "relevance": _NUMBER},
+}
+_COMPETITOR = {
+    "rank": int,
+    "url": str,
+    "domain": str,
+    "title": str,
+    "words": _NUMBER,
+    "subheadings": _NUMBER,
+    "excluded": (str, type(None)),
+    "score": (int, type(None)),
+}
+_BRIEF = {
+    "keyword": str,
+    "keywordTokens": [str],
+    "weights": {"coverage": _NUMBER, "usage": _NUMBER, "structure": _NUMBER},
+    "terms": [_TERM],
+    "checks": [{"id": str, "kind": str}],
+    "words": {"min": _NUMBER, "max": _NUMBER, "median": _NUMBER},
+    "competitors": [_COMPETITOR],
+    "questions": [str],
+    "also": ([str], _OPTIONAL),
 }
 
 
-def _term_ok(t) -> bool:
-    return (
-        isinstance(t, dict)
-        and all(
-            isinstance(t.get(k), kind) and not isinstance(t.get(k), bool) for k, kind in _TERM_FIELDS.items()
-        )
-        and isinstance(t.get("variants"), list)
-        and all(isinstance(v, str) for v in t["variants"])
-        and isinstance(t.get("uses"), list)
-        and all(isinstance(u, _NUMBER) for u in t["uses"])
-    )
-
-
 def _terms_ok(data: dict) -> bool:
-    terms, off = data.get("terms"), data.get("off", [])
-    return (
-        isinstance(terms, list)
-        and all(_term_ok(t) for t in terms)
-        and isinstance(off, list)
-        and all(_term_ok(t) and isinstance(t.get("at"), int) for t in off)
-        and all(isinstance(data.get(k), list) for k in ("checks", "competitors", "questions"))
-    )
+    if not _fits(data, _BRIEF):
+        return False
+    off = data.get("off", [])
+    if not _fits(off, [{**_TERM, "at": int}]):
+        return False
+    # A term set aside goes back at its place in the full list, so places must be distinct
+    # and inside it, or bringing one back fails.
+    places = [t["at"] for t in off]
+    size = len(data["terms"]) + len(off)
+    return len(set(places)) == len(places) and all(0 <= at < size for at in places)
 
 
 def _when(done: dict, keyword: str) -> datetime:
@@ -173,7 +214,9 @@ def _entry(raw) -> _Entry:
         raise SeedError("a brief has no keyword")
     data = raw.get("data")
     if not isinstance(data, dict) or not _terms_ok(data):
-        raise SeedError(f"{keyword}: the brief has no built data, or its terms are not readable")
+        raise SeedError(
+            f"{keyword}: the brief has no built data, or it is not in the shape the builder writes"
+        )
     country = _text(raw, "country", 2)
     if len(country) != 2:
         raise SeedError(f"{keyword}: country must be a two-letter code")
@@ -233,21 +276,43 @@ def read(seed) -> list[_Entry]:
     return [_entry(raw) for raw in seed["briefs"]]
 
 
-def _group(model, workspace: Workspace, name: str):
-    """The folder or tag with this name, made if the workspace has none, and held so a
-    delete of it waits for the load. Names match as the database's unique rule matches them.
+def _lowered(names: list[str]) -> list[str]:
+    """Each name as the database lower-cases it, which is how its unique rule compares names."""
+    if not names:
+        return []
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT LOWER(name) FROM unnest(%s::text[]) WITH ORDINALITY AS t(name, n) ORDER BY n", [names]
+        )
+        return [row[0] for row in cursor.fetchall()]
 
-    Held before any brief is touched: a folder or tag delete holds the group, then its
-    briefs, so the load takes them in the same order.
+
+def _groups(model, workspace: Workspace, names: list[str]) -> dict[str, object]:
+    """The folders or tags with these names, by name, made where the workspace has none.
+
+    Takes the lock a rename takes first, so a rename and a load never wait on each other in a
+    circle, then holds the existing rows in id order before making any: a folder or tag delete
+    holds the group, then its briefs, and the load takes them in that order too.
     """
-    found = (
+    if not names:
+        return {}
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(%s))", [f"rename {model._meta.db_table} {workspace.id}"]
+        )
+    lowered = dict(zip(names, _lowered(names), strict=True))
+    held = (
         model.objects.in_workspace(workspace)
         .annotate(lowered=Lower("name"))
-        .filter(lowered=Lower(Value(name)))
+        .filter(lowered__in=sorted(set(lowered.values())))
         .select_for_update(no_key=True)
-        .first()
+        .order_by("id")
     )
-    return found or model.objects.create(workspace=workspace, name=name)
+    by_lowered = {row.lowered: row for row in held}
+    for name in names:
+        if lowered[name] not in by_lowered:
+            by_lowered[lowered[name]] = model.objects.create(workspace=workspace, name=name)
+    return {name: by_lowered[lowered[name]] for name in names}
 
 
 def _score(entry: _Entry) -> dict | None:
@@ -280,10 +345,12 @@ def _exists(workspace: Workspace, entry: _Entry) -> bool:
     )
 
 
-def _add(workspace: Workspace, entry: _Entry, scored: dict | None, groups: dict) -> Brief:
-    folder = groups[Folder, entry.folder] if entry.folder else None
+def _add(
+    workspace: Workspace, entry: _Entry, scored: dict | None, folders: dict, tags_by_name: dict
+) -> Brief:
+    folder = folders[entry.folder] if entry.folder else None
     # Two names may be the same tag to the database: link each tag once.
-    tags = list({t.id: t for t in (groups[Tag, name] for name in entry.tags)}.values())
+    tags = list({t.id: t for t in (tags_by_name[name] for name in entry.tags)}.values())
     brief = Brief.objects.create(
         workspace=workspace,
         keyword=entry.keyword,
@@ -380,19 +447,24 @@ def load(workspace: Workspace, seed, *, clear_first: bool = False) -> Loaded:
         # it twice, nor make the same new tags in different orders.
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"load_seed {workspace.id}"])
-        # Every folder and tag the briefs go into, held before any brief is locked below.
-        wanted = sorted(
-            {(Folder, e.folder) for e in entries if e.folder} | {(Tag, n) for e in entries for n in e.tags},
-            key=lambda pair: (pair[0].__name__, pair[1]),
-        )
-        groups = {(model, name): _group(model, workspace, name) for model, name in wanted}
+        # Decided before any lock below is taken: what goes in. A brief the workspace has
+        # (unless it is being cleared) or one the seed has already named is left out.
+        adding: list[tuple[_Entry, dict | None]] = []
+        seen: set[tuple] = set()
+        for entry, scored in reversed(list(zip(entries, scores, strict=True))):
+            key = (entry.keyword, entry.title, entry.country, entry.language, entry.device)
+            if key in seen or (not clear_first and _exists(workspace, entry)):
+                result.skipped.append(entry.keyword)
+                continue
+            seen.add(key)
+            adding.append((entry, scored))
+        # The folders and tags those briefs go into, and only those, before any brief.
+        folders = _groups(Folder, workspace, list(dict.fromkeys(e.folder for e, _ in adding if e.folder)))
+        tags = _groups(Tag, workspace, list(dict.fromkeys(n for e, _ in adding for n in e.tags)))
         if clear_first:
             result.cleared = _clear(workspace)
         # Oldest first, so the briefs list (newest first) shows them in the seed's order.
-        for entry, scored in reversed(list(zip(entries, scores, strict=True))):
-            if _exists(workspace, entry):
-                result.skipped.append(entry.keyword)
-                continue
-            added = _add(workspace, entry, scored, groups)
+        for entry, scored in adding:
+            added = _add(workspace, entry, scored, folders, tags)
             result.added.append((added, scored["score"] if scored else None))
     return result

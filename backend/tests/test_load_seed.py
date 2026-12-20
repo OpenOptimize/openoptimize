@@ -1,13 +1,13 @@
 """Loading a saved set of briefs (decision 0056): ready at once, scored here, nothing spent."""
 
 import json
+import threading
 from io import StringIO
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
-from django.test.utils import CaptureQueriesContext
 
 from accounts.models import Workspace
 from briefs import seed
@@ -238,12 +238,44 @@ def _term_without_weight(entry: dict) -> None:
     entry["data"] = {**DATA, "terms": terms}
 
 
+def _term_without_signals(entry: dict) -> None:
+    terms = [dict(t) for t in DATA["terms"]]
+    del terms[0]["signals"]
+    entry["data"] = {**DATA, "terms": terms}
+
+
+def _question_not_text(entry: dict) -> None:
+    entry["data"] = {**DATA, "questions": [None]}
+
+
+def _set_aside_out_of_place(entry: dict) -> None:
+    terms = [dict(t) for t in DATA["terms"]]
+    entry["data"] = {**DATA, "terms": terms[:2], "off": [{**terms[2], "at": 99}]}
+
+
+def _uploaded_image(entry: dict) -> None:
+    image = {"type": "image", "attrs": {"src": "/api/uploads/0b8f3f8e-5a3e-4b8e-9b1e-3c1d2e3f4a5b"}}
+    entry["draft"] = {**entry["draft"], "doc": {"type": "doc", "content": [*DOC["content"], image]}}
+
+
 def _no_data(entry: dict) -> None:
     entry["data"] = None
 
 
 @pytest.mark.parametrize(
-    "spoil", [_no_data, _bad_done, _bad_terms_added, _bad_terms, _bad_checks, _term_without_weight]
+    "spoil",
+    [
+        _no_data,
+        _bad_done,
+        _bad_terms_added,
+        _bad_terms,
+        _bad_checks,
+        _term_without_weight,
+        _term_without_signals,
+        _question_not_text,
+        _set_aside_out_of_place,
+        _uploaded_image,
+    ],
 )
 def test_a_bad_seed_writes_nothing_not_even_the_clear(owner, tmp_path, spoil):
     workspace = Workspace.objects.get()
@@ -256,29 +288,81 @@ def test_a_bad_seed_writes_nothing_not_even_the_clear(owner, tmp_path, spoil):
     assert [b.keyword for b in Brief.objects.all()] == ["keep me"]
 
 
-def test_a_clear_that_fails_part_way_deletes_nothing(owner, tmp_path):
+def test_a_load_that_fails_after_the_clear_deletes_nothing(owner, tmp_path, monkeypatch):
     workspace = Workspace.objects.get()
-    other, _ = make_workspace("other@example.com")
     seed.load(workspace, _seed(_brief("one"), _brief("two")))
-    # The clear deletes in id order: the second brief it reaches is the one it cannot delete.
-    first, last = Brief.objects.in_workspace(workspace).order_by("id")
-    Draft.objects.filter(brief=last).update(workspace=other)
-    path = _write(tmp_path, _seed(_brief()))
-    with pytest.raises(CommandError, match="Another workspace still uses this brief"):
-        call_command("load_seed", path, "--workspace", str(workspace.id), "--clear")
-    assert set(Brief.objects.values_list("id", flat=True)) == {first.id, last.id}
-    assert Draft.objects.filter(brief=first).exists()
+    kept = set(Brief.objects.values_list("id", flat=True))
+    real = seed._add
+    calls = []
+
+    def second_fails(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("the second insert failed")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(seed, "_add", second_fails)
+    with pytest.raises(RuntimeError):
+        seed.load(workspace, _seed(_brief("three"), _brief("four")), clear_first=True)
+    # The clear had run and the first brief had gone in: all of it was undone.
+    assert len(calls) == 2
+    assert set(Brief.objects.values_list("id", flat=True)) == kept
+    assert Draft.objects.count() == 2
 
 
-def test_loads_into_one_workspace_wait_for_each_other(owner):
+@pytest.mark.no_lock_order_check
+def test_a_second_load_waits_for_the_first_and_adds_nothing_twice(owner):
     workspace = Workspace.objects.get()
-    with CaptureQueriesContext(connection) as queries:
-        seed.load(workspace, _seed(_brief()))
-    sql = [q["sql"] for q in queries.captured_queries]
-    held = [i for i, q in enumerate(sql) if "pg_advisory_xact_lock" in q]
-    first_insert = next(i for i, q in enumerate(sql) if q.startswith("INSERT"))
-    assert held and held[0] < first_insert
-    assert any(f"load_seed {workspace.id}" in str(q) for q in queries.captured_queries)
+    inside, release = threading.Event(), threading.Event()
+    real = seed._add
+    finished: list[seed.Loaded] = []
+
+    def slow(*args, **kwargs):
+        brief = real(*args, **kwargs)
+        inside.set()
+        release.wait(10)
+        return brief
+
+    def first() -> None:
+        try:
+            finished.append(seed.load(workspace, _seed(_brief())))
+        finally:
+            connection.close()
+
+    def second() -> None:
+        try:
+            finished.append(seed.load(workspace, _seed(_brief())))
+        finally:
+            connection.close()
+
+    seed._add = slow
+    try:
+        one = threading.Thread(target=first)
+        one.start()
+        assert inside.wait(10)
+        seed._add = real
+        two = threading.Thread(target=second)
+        two.start()
+        two.join(1)
+        # The second load is held at the workspace's load lock while the first is open.
+        assert two.is_alive() and len(finished) == 0
+        release.set()
+        one.join(10)
+        two.join(10)
+    finally:
+        seed._add = real
+        release.set()
+    assert [len(f.added) for f in finished] == [1, 0]
+    assert Brief.objects.count() == 1
+
+
+def test_a_reload_that_adds_nothing_changes_nothing(owner):
+    workspace = Workspace.objects.get()
+    seed.load(workspace, _seed(_brief()))
+    Folder.objects.in_workspace(workspace).update(name="Renamed")
+    loaded = seed.load(workspace, _seed(_brief()))
+    assert loaded.skipped == ["how to water a fern"] and not loaded.added
+    assert [f.name for f in Folder.objects.in_workspace(workspace)] == ["Renamed"]
 
 
 def test_terms_set_aside_stay_aside_on_a_rebuild(owner):

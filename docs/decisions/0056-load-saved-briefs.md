@@ -31,8 +31,13 @@ answer text, so they cannot ship in the repository.
   workspace, then a per-workspace advisory lock, so two loads never both find a
   brief missing and add it twice.
 - **Folders and tags are matched by name as the database's unique rule
-  matches them** (its own lower case), and made when missing. Two names that
-  are the same tag to the database link the brief to it once.
+  matches them** (its own lower case), and made when missing, only for the
+  briefs being added: a load that adds nothing changes nothing. Two names that
+  are the same tag to the database link the brief to it once. The load takes
+  the lock a rename takes first, then holds the existing rows in id order.
+- **A seed carries no images.** A draft or writer's brief that shows an
+  image uploaded to the app is refused: the upload is not in the file, and
+  `--clear` would delete the one it points at.
 - **Ticks and done come back as they were.** Ticked facts are kept where they
   name a fact the brief has, as a save keeps them. A draft marked done keeps
   its time and who marked it (as text, decision 0052), at revision 0 too; one
@@ -53,8 +58,11 @@ answer text, so they cannot ship in the repository.
   such a row. Both the app's brief delete and `--clear` now refuse when any row
   the delete would reach (a draft, link, upload, tag or guest) belongs to
   another workspace, not only a tag link.
-- **Built data is checked for the fields the app reads.** Each term must carry
-  its numbers, variants and uses, and the scorer must return a score. A
+- **Built data is checked for the fields the app reads**, as the builder
+  writes them (`packages/scorer/src/types.ts`): terms with their numbers,
+  variants, uses and signals, checks, word range, competitors and questions.
+  Terms set aside must have distinct places inside the full list. The scorer
+  must return a score. A
   missing number makes the scorer return no score rather than fail, so that is
   refused too. Terms set aside (`data.off`) are kept on the brief by name as
   well, so a rebuild leaves them out.
