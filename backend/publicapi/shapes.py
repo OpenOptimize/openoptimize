@@ -47,7 +47,8 @@ def summary(brief: Brief) -> dict:
         "score": None if draft is None else draft.score,
         "weights": _weights_of(brief),
         "words": 0 if draft is None else draft.words,
-        **groups.grouping(brief),
+        # Folder and tags; never the site, which stays out of the public API (decision 0053).
+        **{k: v for k, v in groups.grouping(brief).items() if k != "site"},
         "done": done_out(draft),
         "created": brief.created,
         "updated": brief.updated if draft is None else max(brief.updated, draft.updated),

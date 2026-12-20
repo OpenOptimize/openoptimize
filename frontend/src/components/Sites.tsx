@@ -127,7 +127,9 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
       // Sent as true only when this edit makes the site the default: one that already was
       // when the dialog opened sends false, so a move made meanwhile by someone else stands.
       if (site) await api.put(`/sites/${site.id}`, { ...bodyOf(d), is_default: d.isDefault && !site.is_default })
-      else await api.post('/sites', bodyOf(d))
+      // The first site is the default whatever is sent. Sending true for it would, if another
+      // admin's first site landed meanwhile, take the default from theirs unasked.
+      else await api.post('/sites', { ...bodyOf(d), is_default: d.isDefault && !first })
       onSaved()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
@@ -286,7 +288,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete }: {
           <span className="font-medium">{site.name}</span>
           {site.is_default && <span className="tag h-[20px]! px-2! text-[11px]!">Default</span>}
         </div>
-        <p className="truncate font-mono text-[12.5px] text-muted-foreground" title={covers.join(', ')}>
+        <p className="truncate font-mono text-[12.5px] text-muted-foreground" title={[covers.join(', '), out.length > 0 ? `leaves out ${out.join(', ')}` : ''].filter(Boolean).join(' · ')}>
           {covers.join(', ')}{out.length > 0 && <span> · leaves out {out.join(', ')}</span>}
         </p>
         <p className="text-[12.5px] text-muted-foreground">
@@ -297,10 +299,13 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete }: {
           <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
             <dt>Home page</dt>
             <dd className="min-w-0 break-all font-mono">{site.home}</dd>
+            <dt>Covers</dt>
+            <dd className="min-w-0 break-all font-mono">{covers.join(', ')}</dd>
+            {out.length > 0 && (<><dt>Leaves out</dt><dd className="min-w-0 break-all font-mono">{out.join(', ')}</dd></>)}
             <dt>Sitemaps</dt>
             <dd className="min-w-0 break-all font-mono">{site.sitemaps.length > 0 ? site.sitemaps.join(', ') : 'None'}</dd>
             <dt>Pages</dt>
-            <dd>{site.pages.length === 1 ? '1 address added by hand' : `${site.pages.length} addresses added by hand`}</dd>
+            <dd className="min-w-0 break-all font-mono">{site.pages.length > 0 ? site.pages.join(', ') : 'None added by hand'}</dd>
             <dt>Reading</dt>
             <dd>
               {site.rate} {site.rate === 1 ? 'page' : 'pages'} a second · {site.respect_robots ? 'follows' : 'ignores'} robots.txt

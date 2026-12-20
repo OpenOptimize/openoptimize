@@ -63,7 +63,12 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   the site is deleted; that is not an edit, so **Last edited** stays. It is
   never part of the brief's build or score. A brief only points at its own
   workspace's site: another workspace's is refused (400). A duplicate keeps
-  the site if it still exists. The public API doesn't show or take it yet.
+  the site if it still exists, read in one statement with its folder and tags.
+  A new brief that names no site is written for the default site; one sent
+  with `site: null` is written for none. The public API and webhooks don't
+  show or take a site yet, so a brief made through the API gets the default.
+- **Settings is in the menu for viewers too**, so they can reach the sites
+  they are allowed to look at. Nothing in it changes for them.
 - **Export and delete.** The archive holds `sites.json`, `site-scopes.json`,
   `site-markets.json` and `site-sources.json`, flat like every other table so
   a market's country and language are kept from short-key matching (0040),

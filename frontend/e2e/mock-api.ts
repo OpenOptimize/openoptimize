@@ -190,7 +190,8 @@ export class MockApi {
   failSwitches = 0
   /** The workspace's sites, as the server keeps them. */
   sites: Site[] = []
-  /** Bodies sent to change a site, in order. */
+  /** Bodies sent to add or change a site, in order. */
+  siteCreates: Record<string, unknown>[] = []
   siteEdits: Record<string, unknown>[] = []
 
   /**
@@ -341,6 +342,7 @@ export class MockApi {
     }
     if (method === 'POST' && path === '/sites') {
       const sent = request.postDataJSON() as Omit<Site, 'id' | 'briefs' | 'created'>
+      this.siteCreates.push(sent as unknown as Record<string, unknown>)
       const home = new URL(sent.home.includes('://') ? sent.home : `https://${sent.home}`)
       const scopes: SiteScope[] = sent.scopes.length > 0 ? sent.scopes : [{ host: home.hostname, path: home.pathname, kind: 'include' }]
       const site: Site = { ...sent, scopes, id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 || sent.is_default, briefs: 0, created: WHEN }

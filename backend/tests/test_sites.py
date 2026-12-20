@@ -232,6 +232,15 @@ def test_the_home_page_and_sources_must_be_public_web_addresses(place, field, va
     assert not Site.objects.exists()
 
 
+@pytest.mark.parametrize(
+    "address", ["https://example.com/a\x00b", "https://example.com/a b", "https://example.com/a\tb"]
+)
+def test_an_address_with_a_space_or_control_character_is_a_400_not_a_500(place, address):  # noqa: F811
+    response = send(place["owner"], "post", "/api/sites", body(pages=[address]))
+    assert response.status_code == 400, response.content
+    assert not Site.objects.exists()
+
+
 @pytest.mark.parametrize("path", ["/a?b=1", "/a#b", "/a b"])
 def test_a_scope_path_has_no_query_fragment_or_space(place, path):  # noqa: F811
     response = send(
@@ -298,6 +307,50 @@ def test_a_new_brief_can_name_its_site(place, monkeypatch):  # noqa: F811
     response = send(place["owner"], "post", "/api/briefs", {"keyword": "gutter guards", "site": site["id"]})
     assert response.status_code == 201, response.content
     assert response.json()["site"]["id"] == site["id"]
+
+
+def test_a_new_brief_that_names_no_site_is_written_for_the_default(place, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("briefs.api._room_to_build", lambda workspace: None)
+    client = place["owner"]
+    no_site = send(client, "post", "/api/briefs", {"keyword": "before any site"})
+    assert no_site.status_code == 201 and no_site.json()["site"] is None
+    make(client, "First")
+    default = make(client, "Second", is_default=True)
+    left_out = send(client, "post", "/api/briefs", {"keyword": "gutter guards"})
+    assert left_out.status_code == 201, left_out.content
+    assert left_out.json()["site"]["id"] == default["id"]
+    # Null says none: the brief is written for no site.
+    none = send(client, "post", "/api/briefs", {"keyword": "roof racks", "site": None})
+    assert none.status_code == 201 and none.json()["site"] is None
+
+
+def test_a_brief_made_through_the_api_is_written_for_the_default_site(place, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("publicapi.api._room_to_build", lambda workspace: None)
+    from publicapi.models import ApiToken
+
+    default = make(place["owner"])
+    _, secret = ApiToken.issue(place["a"], "token", place["people"]["owner"])
+    made = place["owner"].post(
+        "/api/v1/briefs",
+        {"keyword": "rye"},
+        content_type="application/json",
+        headers={"Authorization": f"Bearer {secret}"},
+    )
+    assert made.status_code == 201, made.content
+    assert str(Brief.objects.get(id=made.json()["id"]).site_id) == default["id"]
+    # The public API never names sites (decision 0053).
+    assert "site" not in made.json()
+
+
+def test_webhooks_and_the_public_api_never_carry_the_site(place):  # noqa: F811
+    from publicapi import shapes
+
+    site = make(place["owner"])
+    brief = place["briefs"]["theirs"]
+    Brief.objects.filter(id=brief.id).update(site_id=site["id"])
+    summary = shapes.summary(Brief.objects.get(id=brief.id))
+    assert "site" not in summary
+    assert "folder" in summary and "tags" in summary
 
 
 def test_a_brief_cannot_be_given_another_workspaces_site(place):  # noqa: F811

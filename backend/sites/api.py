@@ -453,6 +453,20 @@ def hold(workspace_id, site_id: UUID | None) -> None:
         raise HttpError(400, "That site no longer exists. Reload and try again.")
 
 
+def default_held(workspace_id) -> UUID | None:
+    """The workspace's default site, held as `hold` holds it, or None if it has no sites.
+    For a new brief that names no site of its own."""
+    table = Site._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f'SELECT "{table}"."id" FROM "{table}" WHERE "{table}"."workspace_id" = %s '
+            f'AND "{table}"."is_default" FOR KEY SHARE',
+            [workspace_id],
+        )
+        row = cursor.fetchone()
+    return None if row is None else row[0]
+
+
 def still_there(workspace_id, site_id: UUID | None) -> UUID | None:
     """The site, held as `hold` holds it, if it still exists; otherwise None. For a copy,
     which keeps what it can rather than failing."""
