@@ -166,6 +166,21 @@ A draft takes images up to 10 MB each, and one brief's images can add up to
 250 MB. To change either, set `OPENOPTIMIZE_MAX_UPLOAD_MB` or
 `OPENOPTIMIZE_MAX_UPLOADS_MB_PER_BRIEF` in `.env` and restart.
 
+## Load example briefs
+
+A seed file holds briefs and drafts that were built before. Loading one costs
+nothing: the briefs are ready at once and nothing is searched or fetched. Each
+draft is scored again here. Copy the file into the container, then load it:
+
+```bash
+docker compose cp seed.json web:/data/seed.json
+docker compose exec web python manage.py load_seed /data/seed.json --workspace default
+```
+
+`default` means the only workspace. With more than one, give the workspace's
+id. A brief the workspace already has is skipped. Add `--clear` to delete
+every brief in the workspace before loading, for example to reset a demo.
+
 ## Back up and restore
 
 Everything you made is in the database: briefs, drafts, uploaded images,
