@@ -57,3 +57,21 @@ it('goes by the new role everywhere after someone changes their own', async () =
   expect(get.mock.calls.filter(([p]) => p === '/session')).toHaveLength(2)
   expect(host.querySelector('output')!.textContent).toBe('reads')
 })
+
+it('keeps this tab in its workspace when refreshing finds the session moved elsewhere', async () => {
+  let workspace = { id: 'w1', name: 'Mine', role: 'owner' }
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    if (path === '/session') return { setup_needed: false, user: { id: 'u1', email: 'a@example.com', name: 'A' }, workspace } as never
+    return { builder: 'x', scorer: 'x' } as never
+  })
+  let refresh: () => Promise<void> = async () => {}
+  function Here() {
+    const session = useSession()
+    refresh = session.refresh
+    return <output>{session.workspace.name}</output>
+  }
+  const host = await mount(<SessionGate setup={() => null} signIn={() => null}><Here /></SessionGate>)
+  workspace = { id: 'w2', name: 'Other', role: 'viewer' }
+  await act(async () => { await refresh() })
+  expect(host.querySelector('output')!.textContent).toBe('Mine')
+})

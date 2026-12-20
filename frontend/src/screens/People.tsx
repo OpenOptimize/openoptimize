@@ -177,11 +177,11 @@ export function People() {
     setProblem('')
     try {
       await work()
+      // Their own role changed: the whole app goes by the new one, not only this list.
+      if (mine) await signedIn?.refresh().catch(() => undefined)
     } catch (err) {
       setProblem(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
     }
-    // Their own role changed: the whole app goes by the new one, not only this list.
-    if (mine) await signedIn?.refresh().catch(() => undefined)
     await reload()
   }
 

@@ -157,6 +157,29 @@ describe('Autosave', () => {
     expect(saver.pending).toBe(false)
   })
 
+  it('sends writing typed after a save now was asked for, even when a save ahead of it sent that writing first', async () => {
+    const answers: (() => void)[] = []
+    const save = vi.fn((_d: unknown, revision: number) => new Promise<{ revision: number }>((ok) => { answers.push(() => ok({ revision: revision + 1 })) }))
+    const step = async () => { answers.shift()!(); await vi.advanceTimersByTimeAsync(0) }
+    const saver = new Autosave(1, save)
+    saver.changed(doc('A'))
+    void saver.settle()
+    // A flush waits its turn behind A, then the save now behind that.
+    void saver.flush()
+    const now = saver.saveNow(doc('D'))
+    saver.changed(doc('X'))
+    await step()
+    expect(save).toHaveBeenLastCalledWith(doc('X'), 2)
+    await step()
+    expect(save).toHaveBeenLastCalledWith(doc('D'), 3)
+    await step()
+    expect(await now).toEqual({ ok: true })
+    // D went over X: X goes again, over D.
+    expect(save).toHaveBeenLastCalledWith(doc('X'), 4)
+    await step()
+    expect(saver.pending).toBe(false)
+  })
+
   it('retries a failed save', async () => {
     let fail = true
     const save = vi.fn(async (_d: unknown, revision: number) => {

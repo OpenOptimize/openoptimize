@@ -76,7 +76,10 @@ export function SessionGate({ children, setup, signIn }: {
   }, [])
 
   const refresh = useCallback(async () => {
-    setSession(await api.get<Session>('/session'))
+    const now = await api.get<Session>('/session')
+    // Only the role in this tab's workspace: a session another tab moved elsewhere never
+    // moves this tab with it.
+    setSession((was) => (was?.workspace && now.workspace?.id !== was.workspace.id ? was : now))
   }, [])
   const setUser = useCallback((user: User) => setSession((s) => (s ? { ...s, user } : s)), [])
   const switchTo = useCallback(async (workspaceId: string) => {

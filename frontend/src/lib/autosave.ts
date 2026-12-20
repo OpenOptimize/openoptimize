@@ -86,7 +86,9 @@ export class Autosave<T = JSONContent> {
           this.dirty = false
           this.set('saved')
         } else {
-          // Writing typed while this was on its way is newer: it is sent next, over this.
+          // Writing typed while this was on its way is newer: it is sent next, over this,
+          // even if a save that went first already sent it.
+          this.dirty = true
           void this.flush()
         }
       } else if (result.status !== 409) {
