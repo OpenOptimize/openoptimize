@@ -13,7 +13,7 @@ export type TargetKeyword = {
   off: boolean
   /** No term because the brief predates builder 0.7.0, which keeps every keyword as a term. A rebuild adds one. */
   old: boolean
-  /** True when the brief has no "also cover" keywords, so every page read came from the main keyword's search. */
+  /** True when the brief has no "also cover" keywords, so every page read is listed under the main keyword. */
   alone: boolean
   /** Pages listed under this keyword: for the main keyword every page its search gave, for an "also cover" keyword the ones its search added. */
   pages: number

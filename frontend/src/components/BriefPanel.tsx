@@ -68,6 +68,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   }, [showTerm, openTerm])
   // One switch for the list: the target keywords, every coverage term, or the terms still to do.
   const [filter, setFilter] = useState<'keywords' | 'all' | 'todo'>('all')
+  const list = useRef<HTMLDivElement>(null)
+  // The three views share one scroller, so each starts at its top.
+  useEffect(() => { if (list.current) list.current.scrollTop = 0 }, [filter])
   const keywords = useMemo(() => targetKeywords(brief), [brief])
   const shown = useTicker(result?.score ?? 0)
   const [busy, setBusy] = useState(false)
@@ -258,7 +261,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             </div>
             <span className="ml-auto text-[12.5px] tabular-nums text-muted-foreground">{filter === 'keywords' ? `${keywords.length} ${keywords.length === 1 ? 'keyword' : 'keywords'}` : `${covered(coverage)} of ${coverage.length} covered`}</span>
           </div>
-          <div className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+          <div ref={list} className="brief-terms min-h-0 flex-1 overflow-y-auto px-4 pb-6">
             {filter === 'keywords' ? <>
               {failed && !open && <p className="mt-3 text-[12.5px] text-over" role="alert">{failed}</p>}
               <KeywordsList brief={brief} result={result} keywords={keywords} canEdit={Boolean(edit)} open={(id) => setOpen(TERM + id)} />

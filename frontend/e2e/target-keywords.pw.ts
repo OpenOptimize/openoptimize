@@ -42,7 +42,7 @@ for (const width of [390, 768]) {
     await keywords.click()
     await expect(keywords).toHaveAttribute('aria-pressed', 'true')
     const list = brief.locator('.brief-terms')
-    await expect(list).toContainText('Target keywords, set when the brief was made. Searched in Australia.')
+    await expect(list).toContainText('Target keywords, set when the brief was made, for Australia.')
     await expect(list.getByRole('button', { name: /^how to clean gutters\. / })).toBeVisible()
     await expect(list).toContainText('Keyword in the first 100 words')
     await expect(list).toContainText('Also cover')
@@ -65,6 +65,22 @@ for (const width of [390, 768]) {
     await page.screenshot({ path: `test-results/target-keywords/terms-${width}.png` })
   })
 }
+
+test('on desktop the views share one scroller, so Keywords starts at its top after scrolling down Terms', async ({ page, api }) => {
+  api.shapeBrief = withKeywords
+  // With the writer's brief folded, the term list has the panel's height to scroll in.
+  await page.addInitScript(() => localStorage.setItem('openoptimize.writer-brief', 'closed'))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const brief = page.getByRole('complementary', { name: 'Brief' })
+  const list = brief.locator('.brief-terms')
+  await expect(list.locator('.tag').first()).toBeVisible()
+  await list.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await brief.getByRole('button', { name: 'Target keywords' }).click()
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(0)
+  await expect(list.getByText('Main keyword')).toBeInViewport()
+})
 
 test('a keyword as long as the form allows wraps inside the panel on a phone, count and all', async ({ page, api }) => {
   // 120 characters, the most the New brief screen takes.

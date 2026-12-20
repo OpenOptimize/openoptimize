@@ -20,7 +20,7 @@ several keywords they were hard to find and easy to mistake for coverage terms.
   the terms; one switch keeps the bar to one line.
 - **Target keywords lists the main keyword, then each "also cover" keyword.**
   Each shows its uses against its range as the same chip a term has, and how
-  many pages its own search gave. The main keyword also shows the scorer's
+  many pages are listed under it. The main keyword also shows the scorer's
   keyword checks (title, first 100 words, SEO title, meta description), and the
   tab says which country was searched. Opening a chip opens "Why this term".
 - **The Terms tab lists the coverage terms alone.** A term that stands for a

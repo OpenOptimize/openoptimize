@@ -176,9 +176,18 @@ describe('edge cases', () => {
     expect(html).not.toContain('aria-label="gutter guard. ')
   })
 
-  it('says pages came from the main search only when there is no other keyword', () => {
+  it('says how many pages were read, without saying a search found them', () => {
     const alone = { ...brief, also: [], competitors: [page(1), page(2)] } as unknown as Brief
-    expect(renderToStaticMarkup(<KeywordsList brief={alone} result={result} keywords={targetKeywords(alone)} canEdit open={() => {}} />)).toContain('2 pages read from its search.')
+    const html = renderToStaticMarkup(<KeywordsList brief={alone} result={result} keywords={targetKeywords(alone)} canEdit open={() => {}} />)
+    expect(html).toContain('2 pages read.')
+    expect(html).not.toContain('search')
+  })
+
+  it('heads a row with the keyword when its term has other words', () => {
+    const html = renderToStaticMarkup(<KeywordsList brief={brief} result={result} keywords={targetKeywords(brief)} canEdit open={() => {}} />)
+    // "gutter guard" is counted by the term "gutter guards", so the keyword as typed stays on screen.
+    expect(html).toContain('<p class="mb-1 text-[12.5px] font-medium [overflow-wrap:anywhere]">gutter guard</p>')
+    expect(html).not.toContain('[overflow-wrap:anywhere]">how to clean gutters</p>')
   })
 })
 
@@ -221,7 +230,7 @@ describe('KeywordsList', () => {
   })
 
   it('says where the keywords were searched and how many pages each search gave', () => {
-    expect(html).toContain('Searched in Australia.')
+    expect(html).toContain('set when the brief was made, for Australia.')
     expect(html).toContain('2 pages listed under it.')
     // A page is listed under the first keyword that found it, so an extra keyword shows what its search added.
     expect(html).toContain('Its search added 1 page.')

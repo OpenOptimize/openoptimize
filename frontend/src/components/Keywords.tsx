@@ -10,7 +10,7 @@ const pagesText = (k: TargetKeyword) => {
   const n = `${k.pages} ${k.pages === 1 ? 'page' : 'pages'}`
   // A page kept through a rebuild is filed under the main keyword whichever search found it, so with
   // other keywords the main one says only how many pages it lists.
-  if (k.main) return k.alone ? `${n} read from its search.` : `${n} listed under it.`
+  if (k.main) return k.alone ? `${n} read.` : `${n} listed under it.`
   return `Its search added ${n}.`
 }
 
@@ -48,8 +48,11 @@ export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief
         </button>
       )]
     })
+    // A chip says its term's words; when those are not the keyword as typed, the keyword heads the row.
+    const named = k.terms.some((t) => t.term.toLowerCase() === k.keyword.toLowerCase())
     return (
       <li key={k.keyword} className="mt-2">
+        {chips.length > 0 && !named && <p className="mb-1 text-[12.5px] font-medium [overflow-wrap:anywhere]">{k.keyword}</p>}
         {chips.length > 0 ? chips : (
           <span className={`tag ${WRAP}`}><span className="min-w-0 [overflow-wrap:anywhere]">{k.keyword}</span></span>
         )}
@@ -63,7 +66,7 @@ export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief
   return (
     <div className="pb-2">
       <p className="mt-3 text-[12.5px] text-muted-foreground">
-        <span className="font-medium text-foreground">Target keywords</span>, set when the brief was made. Searched in {countryName(brief.locale.country)}.
+        <span className="font-medium text-foreground">Target keywords</span>, set when the brief was made, for {countryName(brief.locale.country)}.
       </p>
       <section className="mt-3">
         <h3 className="text-[12.5px] font-medium">Main keyword</h3>

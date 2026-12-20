@@ -50,12 +50,12 @@ rather than a goal.
 
 **Keywords**, beside **Terms** above the term list, lists the brief's main
 keyword, then each "also cover" keyword it was built with. Each shows how
-often your draft uses it against its range, and how many pages its search
-gave. The main keyword also shows its checks: in the title, in the first 100
+often your draft uses it against its range, and how many pages were read for
+it. The main keyword also shows its checks: in the title, in the first 100
 words, in the SEO title and in the meta description. Click a keyword for
 **Why this term**.
 
-![The Keywords list: the main keyword "how to clean gutters" used 1 time against a range of 1 to 2, 5 pages read from its search, and its four checks, three met and one not.](./images/brief-keywords.webp)
+![The Keywords list: the main keyword "how to clean gutters" used 1 time against a range of 1 to 2, 5 pages read, and its four checks, three met and one not.](./images/brief-keywords.webp)
 
 The keywords count towards the score like any term. They are listed apart so
 **Terms** holds only the terms taken from the ranking pages.
