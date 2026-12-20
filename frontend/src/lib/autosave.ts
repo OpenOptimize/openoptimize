@@ -46,7 +46,7 @@ export class Autosave<T = JSONContent> {
   }
 
   changed = (doc: T) => {
-    if (this.state === 'conflict') return
+    if (this.state === 'conflict' || this.dropped) return
     this.latest = doc
     this.dirty = true
     this.changes += 1
@@ -64,10 +64,11 @@ export class Autosave<T = JSONContent> {
       if (result.ok) {
         if (this.dirty) void this.flush()
         else this.set('saved')
-      } else if (result.status !== 409 && !this.dropped) {
-        // Dropped meanwhile (the tab stopped, or the writer left): nothing is tried again.
-        this.dirty = true
+      } else if (result.status !== 409) {
         this.set('failed')
+        // Dropped meanwhile (the tab stopped, or the writer left): nothing is tried again.
+        if (this.dropped) return
+        this.dirty = true
         this.later(RETRY_AFTER)
       }
     })

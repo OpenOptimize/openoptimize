@@ -127,10 +127,16 @@ are (decisions 0031 and 0042).
 - **A tab whose session moved stops.** On the first 412 the tab sends no
   more writes or uploads, and a notice over the page says "You switched to
   [workspace] in another tab. Reload to keep working in [this workspace]",
-  with a Reload button that moves the session back and reloads. Writing it
-  had not saved is kept in this browser, by brief, and offered back when the
-  brief is opened again; an image that was uploading is dropped, and the
-  notice says so. Nothing is sent again or reloaded on its own: recovering in
+  with a Reload button that moves the session back and reloads (or just
+  reloads, if that workspace is no longer open to them). Writing it had not
+  saved is kept in this browser, for that person and brief, with the
+  revision it was written over, and offered back when the brief is opened
+  again. It is put back only over that same revision; if the brief was saved
+  since, it can be copied but not put back, so it never overwrites newer
+  work. It is forgotten once saved, when discarded, after a week, or when
+  anyone signs out on that browser; two stopped tabs on one brief keep the
+  later. An image that was uploading, or answered after the stop, is
+  dropped, and the notice says so. Nothing is sent again or reloaded on its own: recovering in
   place (holding saves and uploads to send later) was tried and kept finding
   new ways to lose or overwrite writing.
 - **Saves go one at a time.** Each autosave finishes before the next starts,

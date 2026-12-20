@@ -6,7 +6,7 @@ import { ReactNodeViewRenderer } from '@tiptap/react'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { DOMSerializer, type Node as PMNode, type Schema } from '@tiptap/pm/model'
-import { ApiError } from './api'
+import { ApiError, stoppedWriting, WORKSPACE_MOVED, type MovedDetail } from './api'
 import { keptAddress } from './image-address'
 import { ImageView } from '@/components/ImageView'
 
@@ -76,6 +76,12 @@ function send(view: EditorView, uploads: Uploads, files: File[], pos: number): v
     view.dispatch(view.state.tr.setMeta(uploading, { add: { id, pos: below(view, pos) } } satisfies Change).setMeta('addToHistory', false))
     const settle = (src: string | null) => {
       if (view.isDestroyed) return
+      // Answered after this tab stopped writing: nothing would save it, so it isn't put in,
+      // and the notice says an image was dropped.
+      if (src && stoppedWriting()) {
+        src = null
+        window.dispatchEvent(new CustomEvent<MovedDetail>(WORKSPACE_MOVED, { detail: { upload: true } }))
+      }
       const [held] = uploading.getState(view.state)?.find(undefined, undefined, (spec: { id?: object }) => spec.id === id) ?? []
       const tr = view.state.tr.setMeta(uploading, { remove: { id } } satisfies Change)
       if (src && held) tr.insert(held.from, view.state.schema.nodes.image!.create({ src }))

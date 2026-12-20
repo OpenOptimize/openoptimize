@@ -142,3 +142,29 @@ test('a tab stops writing when another tab moves the session, and offers back wh
   await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Kept words.')
   await expect(page.getByRole('status').filter({ hasText: 'This browser kept writing' })).toHaveCount(0)
 })
+
+test('writing kept by a stopped tab is never put back over a draft saved since', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('textbox', { name: 'Draft' }).click()
+  api.movedTo = 'w2'
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Old words.')
+  const stopped = page.getByRole('alertdialog')
+  await expect(stopped).toBeVisible({ timeout: 5000 })
+  // Someone else saves the draft meanwhile.
+  api.savedDraft = { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Their newer words.' }] }] }, revision: 7 }
+  await stopped.getByRole('button', { name: 'Reload' }).click()
+  const offer = page.getByRole('status').filter({ hasText: 'saved since' })
+  await expect(offer).toBeVisible({ timeout: 10000 })
+  await expect(offer.getByRole('button', { name: 'Put it back' })).toHaveCount(0)
+  await expect(offer.getByRole('button', { name: 'Copy it' })).toBeVisible()
+  await page.waitForTimeout(2000)
+  // Nothing was saved over theirs.
+  expect(api.savedDraft?.revision).toBe(7)
+  await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Their newer words.')
+  await offer.getByRole('button', { name: 'Discard it' }).click()
+  await page.reload()
+  await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Their newer words.')
+  await expect(page.getByRole('status').filter({ hasText: 'This browser kept writing' })).toHaveCount(0)
+})

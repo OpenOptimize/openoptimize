@@ -1721,6 +1721,11 @@ def test_the_lock_guard_takes_order_by_1_as_id_order_only_when_the_id_is_selecte
         ' ON ("accounts_membership"."user_id" = "accounts_user"."id")'
         ' WHERE "accounts_user"."id" IN (%s, %s) ORDER BY "accounts_user"."id"'
         ' FOR UPDATE OF "accounts_user", "accounts_membership"',
+        # Two tables locked in two clauses.
+        'SELECT "accounts_user"."id" FROM "accounts_user" INNER JOIN "accounts_membership"'
+        ' ON ("accounts_membership"."user_id" = "accounts_user"."id")'
+        ' WHERE "accounts_user"."id" IN (%s, %s) ORDER BY "accounts_user"."id"'
+        ' FOR UPDATE OF "accounts_user" FOR SHARE OF "accounts_membership"',
         # An id with no table named, in a join, could be either table's.
         'SELECT "accounts_user"."id" FROM "accounts_user" INNER JOIN "accounts_membership"'
         ' ON ("accounts_membership"."user_id" = "accounts_user"."id")'

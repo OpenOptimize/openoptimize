@@ -71,3 +71,21 @@ it('blocks the app, names both workspaces, says an upload was dropped, and reloa
   expect(back).toHaveBeenCalledWith('w1')
   expect(reload).toHaveBeenCalled()
 })
+
+it('reloads anyway when this workspace is no longer open to them', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    if (path === '/session') return { setup_needed: false, user: { id: 'u1', email: 'a@example.com', name: 'A' }, workspace: { id: 'w1', name: 'Mine', role: 'owner' } } as never
+    return { builder: 'x', scorer: 'x' } as never
+  })
+  vi.spyOn(api, 'workBackIn').mockRejectedValue(new ApiError(404, 'Workspace not found'))
+  const reload = vi.fn()
+  vi.stubGlobal('location', { ...window.location, reload })
+  const host = document.createElement('div')
+  document.body.append(host)
+  await act(async () => {
+    createRoot(host).render(<SessionGate setup={() => null} signIn={() => null}><p>inside</p></SessionGate>)
+  })
+  await act(async () => { window.dispatchEvent(new CustomEvent(WORKSPACE_MOVED, { detail: { upload: false } })) })
+  await act(async () => { host.querySelector<HTMLButtonElement>('[role="alertdialog"] button')!.click() })
+  expect(reload).toHaveBeenCalled()
+})

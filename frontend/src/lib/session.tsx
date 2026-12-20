@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, showingWorkspace, WORKSPACE_MOVED, type MovedDetail } from './api'
+import { api, ApiError, showingWorkspace, WORKSPACE_MOVED, type MovedDetail } from './api'
 import { allows, type Action } from './roles'
+import { forgetAllWriting } from './kept-writing'
 import type { Meta, Session, User, Workspace } from './types'
 
 type Signed = {
@@ -72,6 +73,7 @@ export function SessionGate({ children, setup, signIn }: {
 
   const signOut = useCallback(async () => {
     await api.post('/logout')
+    forgetAllWriting()
     setSession(await api.get<Session>('/session'))
   }, [])
 
@@ -105,7 +107,7 @@ export function SessionGate({ children, setup, signIn }: {
               You switched to {moved.to ?? 'another workspace'} in another tab. Reload to keep working in {here.name}.
             </p>
             <p className="text-muted-foreground">
-              Nothing more is saved from this tab until you reload. Writing that was not saved yet is kept in this browser and offered back after the reload.
+              Nothing more is saved from this tab until you reload. Writing in a brief that was not saved yet is kept in this browser and offered back when you open the brief again.
               {moved.upload && ' An image that was uploading was not saved: add it again after the reload.'}
             </p>
             {reloading.error && <p className="text-over">{reloading.error}</p>}
@@ -118,7 +120,12 @@ export function SessionGate({ children, setup, signIn }: {
                 setReloading({ busy: true, error: '' })
                 api.workBackIn(here.id).then(
                   () => window.location.reload(),
-                  (e: unknown) => setReloading({ busy: false, error: e instanceof Error ? e.message : 'Try again.' }),
+                  (e: unknown) => {
+                    // This workspace is no longer open to them (access ended, or it was deleted):
+                    // the reload opens the one they have now.
+                    if (e instanceof ApiError && (e.status === 403 || e.status === 404)) window.location.reload()
+                    else setReloading({ busy: false, error: e instanceof Error ? e.message : 'Try again.' })
+                  },
                 )
               }}
             >

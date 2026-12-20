@@ -16,7 +16,8 @@ import type { DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } fr
 import { Autosave, type Save, type SaveState } from '@/lib/autosave'
 import { uploadsPending } from '@/lib/image'
 import { WORKSPACE_MOVED } from '@/lib/api'
-import { forgetWriting, keepWriting, keptWriting } from '@/lib/kept-writing'
+import { forgetWriting, keepWriting, keptText, keptWriting } from '@/lib/kept-writing'
+import { useSignedIn } from '@/lib/session'
 import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
@@ -307,14 +308,20 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   useSaveBeforeLeaving([autosave, writerSave])
 
   // Another tab moved the session to a different workspace: this tab stops writing until it is
-  // reloaded. What it had not saved is kept in the browser, to offer back after the reload.
+  // reloaded. What it had not saved is kept in the browser, with the revision it was written
+  // over, to offer back after the reload.
+  const userId = useSignedIn()?.user.id
+  const keeper = keepAs && userId ? { userId, briefId: keepAs } : null
   const movedAway = useRef<() => void>(() => {})
   movedAway.current = () => {
+    const writerText = writerSave.pending() ? writerLatest.current ?? undefined : undefined
     const kept = {
-      draft: autosave.pending() && autosave.state !== 'conflict' ? body() : undefined,
-      writer: writerSave.pending() && writerSave.state !== 'conflict' ? writerLatest.current ?? undefined : undefined,
+      draft: autosave.pending() ? body() : undefined,
+      draftRevision: autosave.revision(),
+      writer: writerText,
+      writerRevision: writerSave.revision(),
     }
-    if (keepAs && (kept.draft || kept.writer)) keepWriting(keepAs, kept)
+    if (keeper && (kept.draft || kept.writer)) keepWriting(keeper.userId, keeper.briefId, kept)
     autosave.discard()
     writerSave.discard()
     if (editor && !editor.isDestroyed) editor.setEditable(false, false)
@@ -325,19 +332,32 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     window.addEventListener(WORKSPACE_MOVED, stop)
     return () => window.removeEventListener(WORKSPACE_MOVED, stop)
   }, [])
-  const [kept, setKept] = useState(() => (keepAs && canEdit ? keptWriting(keepAs) : null))
+  const [kept, setKept] = useState(() => (keeper && canEdit ? keptWriting(keeper.userId, keeper.briefId) : null))
+  // Put back only over the copy it was written over: one saved since (by someone else, or this
+  // person in another tab) is never overwritten by it. Otherwise it can be copied instead.
+  const fits = Boolean(kept)
+    && (!kept?.draft || kept.draftRevision === draft.revision)
+    && (!kept?.writer || (canEditBrief && kept.writerRevision === writerBrief?.revision))
+  const [copiedKept, setCopiedKept] = useState(false)
   const putBack = () => {
-    if (!kept || !keepAs) return
+    if (!kept || !keeper || !fits) return
     if (kept.draft && editor) {
       onMeta({ title: kept.draft.seo_title, description: kept.draft.description })
       editor.commands.setContent(kept.draft.doc)
     }
-    if (kept.writer && writer && canEditBrief) writer.commands.setContent(kept.writer)
-    forgetWriting(keepAs)
+    if (kept.writer && writer) writer.commands.setContent(kept.writer)
     setKept(null)
+    // Forgotten once it is saved: until then the browser still has it.
+    void Promise.all([autosave.settle(), writerSave.settle()]).then(() => {
+      if (!autosave.pending() && !writerSave.pending()) forgetWriting(keeper.userId, keeper.briefId)
+    })
+  }
+  const copyKept = async () => {
+    if (!kept) return
+    setCopiedKept(await navigator.clipboard.writeText(keptText(kept)).then(() => true, () => false))
   }
   const dropKept = () => {
-    if (keepAs) forgetWriting(keepAs)
+    if (keeper) forgetWriting(keeper.userId, keeper.briefId)
     setKept(null)
   }
 
@@ -415,10 +435,14 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
         )}
         {kept && editor && (
           <div className="flex flex-none flex-wrap items-center gap-3 bg-(--low-bg) px-4 py-2.5" role="status">
-            This browser kept writing you had not saved here when another tab moved to a different workspace.
+            {fits
+              ? 'This browser kept writing you had not saved here when the session moved to a different workspace.'
+              : 'This browser kept writing you had not saved here, but this brief was saved since, so it can’t be put back over that. Copy it to add what you need.'}
             <span className="ml-auto flex flex-none gap-2">
               <button className="btn bg-(--page-bg)" onClick={dropKept}>Discard it</button>
-              <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={putBack}>Put it back</button>
+              {fits
+                ? <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={putBack}>Put it back</button>
+                : <button className="btn bg-(--page-bg)" onClick={() => void copyKept()}>{copiedKept ? 'Copied' : 'Copy it'}</button>}
             </span>
           </div>
         )}

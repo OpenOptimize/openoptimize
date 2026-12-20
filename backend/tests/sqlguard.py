@@ -33,6 +33,11 @@ _LOCKED_OF = re.compile(
 )
 
 
+def _locked_of(sql: str) -> list[str]:
+    """Every table the statement's locking clauses name with OF, in every clause."""
+    return [t.strip().strip('"').lower() for found in _LOCKED_OF.findall(sql) for t in found.split(",")]
+
+
 def _reads(sql: str) -> list[str]:
     return [t.lower() for t in _READS.findall(sql)]
 
@@ -207,8 +212,7 @@ class LockOrder:
         if not _LOCKS.search(sql):
             return None, False
         # Only the tables OF names are locked, whichever the query starts from.
-        named = _LOCKED_OF.search(sql)
-        tables = [t.strip().strip('"').lower() for t in named.group(1).split(",")] if named else _reads(sql)
+        tables = _locked_of(sql) or _reads(sql)
         return (tables[0] if tables else None), False
 
     def _step(self, table: str | None) -> int:
@@ -229,8 +233,7 @@ class LockOrder:
         return execute(sql, params, many, context)
 
     def _check(self, txn: _Txn, sql: str, params) -> None:
-        named = _LOCKED_OF.search(sql)
-        if named and "," in named.group(1):
+        if len(_locked_of(sql)) > 1:
             # The guard follows one table a statement locks; two in one would go unchecked.
             self.problems.append(["Locks several tables in one statement; lock one at a time:", sql[:300]])
             return
