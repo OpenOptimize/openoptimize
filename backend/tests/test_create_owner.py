@@ -71,7 +71,7 @@ def test_it_refuses_passwords_that_do_not_match(monkeypatch):
     assert not User.objects.exists()
 
 
-@pytest.mark.parametrize("flag", ["--password", "--pass", "--passw"])
+@pytest.mark.parametrize("flag", ["--password", "--pass", "--passw", "--PASSWORD", "-p", "--password-fil"])
 def test_it_has_no_password_argument(flag):
     # argparse would otherwise take an abbreviation as --password-file and print it in the error.
     with pytest.raises(CommandError) as raised:
@@ -79,6 +79,18 @@ def test_it_has_no_password_argument(flag):
     assert "cannot be given as an argument" in str(raised.value)
     assert PASSWORD not in str(raised.value)
     assert not User.objects.exists()
+
+
+def test_a_password_typed_with_no_flag_or_with_equals_is_not_echoed():
+    for args in (["bare " + PASSWORD], [f"--password={PASSWORD}"]):
+        with pytest.raises(CommandError) as raised:
+            run("--email", "a@example.com", *args)
+        assert PASSWORD not in str(raised.value)
+
+
+def test_a_password_file_option_with_no_value_is_reported_as_that():
+    with pytest.raises(CommandError, match="expected one argument"):
+        run("--email", "a@example.com", "--password-file")
 
 
 def test_it_stops_cleanly_when_no_password_can_be_read(monkeypatch):
@@ -102,6 +114,7 @@ def test_it_never_prints_the_password(password_file, monkeypatch):
     for args in (
         ["--email", "b@example.com", "--password-file", password_file],
         ["--email", "not an email", "--password-file", password_file],
+        ["--email", "b@example.com", "--password-file", password_file, "--name"],
     ):
         with pytest.raises(CommandError) as raised:
             run(*args)

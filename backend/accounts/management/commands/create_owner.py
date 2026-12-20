@@ -30,13 +30,16 @@ class Command(BaseCommand):
     help = "Create the first owner, with their organisation and workspace. Works once."
 
     def create_parser(self, prog_name, subcommand, **kwargs):
-        # argparse echoes what it could not read. Whatever follows a mistyped `--pass...` could be
-        # the password, so the message is replaced before it reaches the terminal or a log.
+        # argparse echoes what it could not read. Whatever follows a mistyped option could be the
+        # password, so the message is replaced before it reaches the terminal or a log.
         parser = super().create_parser(prog_name, subcommand, allow_abbrev=False, **kwargs)
         report = parser.error
 
         def error(message: str):
-            if "--pass" in message:
+            if message.startswith("unrecognized arguments:"):
+                # Anything typed that nothing recognises could be the password, flag or no flag.
+                message = "unrecognized arguments. " + PASSWORD_ARGUMENT
+            elif "--pass" in message and not message.startswith("argument --password-file:"):
                 message = PASSWORD_ARGUMENT
             report(message)
 
