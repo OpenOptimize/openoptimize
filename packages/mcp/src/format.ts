@@ -2,7 +2,7 @@
 // The brief's raw `data` is left out on purpose; it is large and the agent
 // needs the targets, not the evidence behind them.
 
-import type { Brief, BriefList, BriefSummary, DoneOut, ScoreOut, Weights } from './api.ts'
+import type { Brief, BriefList, BriefSummary, DoneOut, PageProperties, ScoreOut, Weights } from './api.ts'
 
 const TIERS = ['essential', 'important', 'nice', 'longtail']
 
@@ -161,3 +161,11 @@ export function formatScore(s: ScoreOut): string {
 }
 
 const round = (n: number) => Math.round(n * 10) / 10
+
+/** A draft's page properties as short lines. Never part of the score. */
+export function formatProperties(slug: string, p: PageProperties): string {
+  const featured = p.featured
+  const image = featured.resolved ? `${featured.resolved.url}${featured.resolved.alt ? ` (alt: ${featured.resolved.alt})` : ''}` : 'no image'
+  const how = featured.mode === 'first' ? 'first image in the draft' : featured.mode === 'none' ? 'none' : 'chosen upload'
+  return [`Slug: ${slug || '(none yet)'}`, `Excerpt: ${p.excerpt || '(none)'}`, `Featured image: ${how}, ${image}`].join('\n')
+}

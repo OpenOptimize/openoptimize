@@ -84,6 +84,41 @@ export type CreateBriefInput = {
   choose_pages?: boolean
 }
 
+export type FeaturedImage = {
+  mode: 'first' | 'none' | 'chosen'
+  image: string | null
+  alt: string
+  /** What "first" or "chosen" comes to. Read-only. `id` is null for an image from another site. */
+  resolved: { id: string | null; url: string; alt: string } | null
+}
+
+/** What a page says besides its title and description. Saved with the draft, never scored. */
+export type PageProperties = { excerpt: string; featured: FeaturedImage }
+
+export type Draft = {
+  doc: Record<string, unknown>
+  seo_title: string
+  description: string
+  slug: string
+  properties: PageProperties
+  revision: number
+  score: number | null
+  words: number
+  scorer: string
+  updated: string
+}
+
+export type DraftInput = {
+  doc: Record<string, unknown>
+  revision: number
+  seo_title?: string
+  description?: string
+  slug?: string
+  properties?: { excerpt?: string; featured?: { mode?: FeaturedImage['mode']; image?: string; alt?: string } }
+}
+
+export type DraftSaved = { revision: number; slug: string; properties: PageProperties; score: number | null; words: number; scorer: string }
+
 export type ScoreInput = { doc?: unknown; blocks?: Block[]; seo_title?: string; description?: string }
 
 export type ListBriefsInput = { q?: string; state?: string; page?: number; page_size?: number }
@@ -177,6 +212,14 @@ export class OpenOptimizeApi {
 
   score(id: string, input: ScoreInput): Promise<ScoreOut> {
     return this.#request('POST', `/briefs/${encodeURIComponent(id)}/score`, input)
+  }
+
+  getDraft(id: string): Promise<Draft> {
+    return this.#request('GET', `/briefs/${encodeURIComponent(id)}/draft`)
+  }
+
+  saveDraft(id: string, input: DraftInput): Promise<DraftSaved> {
+    return this.#request('PUT', `/briefs/${encodeURIComponent(id)}/draft`, input)
   }
 
   setDone(id: string, done: boolean): Promise<BriefSummary> {

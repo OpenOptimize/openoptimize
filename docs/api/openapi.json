@@ -606,6 +606,154 @@
         "title": "DoneOut",
         "type": "object"
       },
+      "DraftIn": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "doc": {
+            "additionalProperties": true,
+            "title": "Doc",
+            "type": "object"
+          },
+          "properties": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PropertiesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "seo_title": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seo Title"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          }
+        },
+        "required": [
+          "doc",
+          "revision"
+        ],
+        "title": "DraftIn",
+        "type": "object"
+      },
+      "DraftOut": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "doc": {
+            "additionalProperties": true,
+            "title": "Doc",
+            "type": "object"
+          },
+          "done": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DoneOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "facts_ticked": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Facts Ticked",
+            "type": "array"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/PropertiesOut"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "scorer": {
+            "title": "Scorer",
+            "type": "string"
+          },
+          "seo_title": {
+            "title": "Seo Title",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "title": "Updated",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "doc",
+          "seo_title",
+          "description",
+          "slug",
+          "properties",
+          "revision",
+          "score",
+          "words",
+          "scorer",
+          "facts_ticked",
+          "updated"
+        ],
+        "title": "DraftOut",
+        "type": "object"
+      },
       "FactOut": {
         "properties": {
           "answers": {
@@ -643,6 +791,100 @@
           "ticked"
         ],
         "title": "FactOut",
+        "type": "object"
+      },
+      "FeaturedIn": {
+        "description": "Any key left out is kept. `image` is an upload of this brief, and only goes with `chosen`.",
+        "properties": {
+          "alt": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alt"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "first",
+                  "none",
+                  "chosen"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          }
+        },
+        "title": "FeaturedIn",
+        "type": "object"
+      },
+      "FeaturedOut": {
+        "properties": {
+          "alt": {
+            "title": "Alt",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "mode": {
+            "enum": [
+              "first",
+              "none",
+              "chosen"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "resolved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResolvedImage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "image",
+          "alt",
+          "resolved"
+        ],
+        "title": "FeaturedOut",
         "type": "object"
       },
       "GroupOut": {
@@ -803,6 +1045,157 @@
           "urls"
         ],
         "title": "PagesIn",
+        "type": "object"
+      },
+      "PropertiesIn": {
+        "properties": {
+          "excerpt": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          },
+          "featured": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeaturedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "PropertiesIn",
+        "type": "object"
+      },
+      "PropertiesOut": {
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "featured": {
+            "$ref": "#/components/schemas/FeaturedOut"
+          }
+        },
+        "required": [
+          "excerpt",
+          "featured"
+        ],
+        "title": "PropertiesOut",
+        "type": "object"
+      },
+      "ResolvedImage": {
+        "properties": {
+          "alt": {
+            "title": "Alt",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "alt"
+        ],
+        "title": "ResolvedImage",
+        "type": "object"
+      },
+      "SavedOut": {
+        "properties": {
+          "images": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Images"
+          },
+          "properties": {
+            "$ref": "#/components/schemas/PropertiesOut"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "scorer": {
+            "title": "Scorer",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "updated": {
+            "format": "date-time",
+            "title": "Updated",
+            "type": "string"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeightsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "slug",
+          "properties",
+          "score",
+          "weights",
+          "words",
+          "scorer",
+          "updated"
+        ],
+        "title": "SavedOut",
         "type": "object"
       },
       "ScoreIn": {
@@ -1312,6 +1705,86 @@
           }
         ],
         "summary": "Mark a brief's draft done, or undo it"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/draft": {
+      "get": {
+        "description": "The draft as the editor saves it. `properties` holds the excerpt and the featured image,\nwith `featured.resolved` saying which image \"first\" or \"chosen\" comes to. None of the page\nfields is part of the score except the SEO title and meta description.",
+        "operationId": "publicapi_api_get_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read a brief's draft with its SEO title, meta description, slug and properties"
+      },
+      "put": {
+        "description": "Saves the draft and scores it, as the editor does. Send the `revision` you read: a draft\nchanged since is refused with 409. Any of `seo_title`, `description`, `slug` or `properties`\n(or a key inside it) left out is kept as it is; an empty string clears it. `featured.image`\nis an upload id of this brief and goes only with the mode `chosen`.",
+        "operationId": "publicapi_api_save_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Save a brief's draft, its SEO title, meta description, slug and properties"
       }
     },
     "/api/v1/briefs/{brief_id}/pages": {

@@ -4,7 +4,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OpenOptimizeApi, readConfig } from '../src/api.ts'
 import { createServer } from '../src/server.ts'
-import { BASE, TOKEN, brief, scoreOut, stubFetch, summary, type Call } from './fixtures.ts'
+import { BASE, TOKEN, brief, savedAnswer, savedDraft, scoreOut, stubFetch, summary, type Call } from './fixtures.ts'
 
 let client: Client | null = null
 
@@ -54,10 +54,10 @@ describe('readConfig', () => {
 })
 
 describe('the tools', () => {
-  it('lists the seven tools', async () => {
+  it('lists the nine tools', async () => {
     await connect([])
     const { tools } = await client!.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'get_brief', 'list_briefs', 'score_draft', 'set_done', 'wait_for_brief'])
+    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'get_brief', 'get_draft', 'list_briefs', 'save_draft', 'score_draft', 'set_done', 'wait_for_brief'])
     const score = tools.find((t) => t.name === 'score_draft')
     expect(Object.keys(score?.inputSchema.properties ?? {})).toEqual(['id', 'markdown', 'doc', 'seo_title', 'description'])
   })
@@ -147,6 +147,50 @@ describe('the tools', () => {
     expect(calls[3]?.body).toEqual({ done: false })
     expect(text(undone)).toContain('Not marked done.')
     expect(undone.structuredContent).toMatchObject({ done: null })
+  })
+
+  it('get_draft reads the text, the page fields and the image "first" comes to', async () => {
+    const { calls, call } = await connect([{ body: savedDraft }])
+    const r = await call('get_draft', { id: 'b1' })
+    expect(calls[0]).toMatchObject({ method: 'GET', url: `${BASE}/api/v1/briefs/b1/draft` })
+    expectAuth(calls[0]!)
+    expect(text(r)).toContain('Slug: best-groomers')
+    expect(text(r)).toContain('Excerpt: How to groom a dog.')
+    expect(text(r)).toContain('Featured image: first image in the draft, /api/uploads/u1 (alt: A brush)')
+    expect(r.structuredContent).toMatchObject({ slug: 'best-groomers', revision: 4, properties: { featured: { mode: 'first' } } })
+  })
+
+  it('save_draft sends only what it is given, and keeps the text and revision it was not given', async () => {
+    const { calls, call } = await connect([{ body: savedDraft }, { body: savedAnswer }, { body: savedAnswer }])
+    const r = await call('save_draft', { id: 'b1', slug: 'new-slug', excerpt: 'Short', featured_mode: 'chosen', featured_image: 'u2', featured_alt: 'Jar' })
+    // It reads the draft first, so the words and the revision are the saved ones.
+    expect(calls[0]).toMatchObject({ method: 'GET', url: `${BASE}/api/v1/briefs/b1/draft` })
+    expect(calls[1]).toMatchObject({
+      method: 'PUT',
+      url: `${BASE}/api/v1/briefs/b1/draft`,
+      body: {
+        doc: savedDraft.doc,
+        revision: 4,
+        slug: 'new-slug',
+        properties: { excerpt: 'Short', featured: { mode: 'chosen', image: 'u2', alt: 'Jar' } },
+      },
+    })
+    expect(Object.keys(calls[1]!.body as object)).not.toContain('seo_title')
+    expectAuth(calls[1]!)
+    expect(text(r)).toContain('Saved revision 5.')
+
+    // With the text and the revision given, nothing is read first, and a left-out field stays left out.
+    const doc = { type: 'doc', content: [] }
+    await call('save_draft', { id: 'b1', doc, revision: 5, seo_title: 'A title' })
+    expect(calls).toHaveLength(3)
+    expect(calls[2]?.body).toEqual({ doc, revision: 5, seo_title: 'A title' })
+  })
+
+  it('save_draft reports the server\'s refusal of a bad slug', async () => {
+    const { call } = await connect([{ body: savedDraft }, { status: 400, body: { detail: 'The slug can use lower case letters, digits and hyphens only' } }])
+    const r = await call('save_draft', { id: 'b1', slug: 'Not Valid' })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toContain('The slug can use lower case letters')
   })
 
   it('create_brief posts the keyword and options', async () => {

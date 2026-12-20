@@ -61,6 +61,8 @@ editing. Use the full path to `node` if the client cannot find it.
 | `choose_pages` | Picks the pages (`urls`) a brief is built from, for a brief that is choosing or to rebuild a ready one. |
 | `wait_for_brief` | Checks a brief every 5 seconds until it is ready, has failed or is waiting for pages, or until `timeout_seconds` (default 300) runs out. Sends progress to clients that ask for it. |
 | `set_done` | Marks a brief's draft as done when the writing is finished (`done` true), or undoes it (`done` false). A `draft.done` webhook is sent. It never changes the score. |
+| `get_draft` | Reads a brief's saved draft: the text as Tiptap JSON, the SEO title, meta description, slug, excerpt and featured image (with the image `first` comes to), the revision and the score. |
+| `save_draft` | Saves a draft and its page fields, and scores it. Optional `doc` (Tiptap JSON), `seo_title`, `description`, `slug`, `excerpt`, `featured_mode` (`first`, `none` or `chosen`), `featured_image` (an upload id of the brief, with `chosen`) and `featured_alt`. A field left out is kept, so a call with only `slug` changes only the slug. `revision` refuses the save if someone changed the draft since. The slug, excerpt and image are never part of the score. |
 | `score_draft` | Scores a draft against a ready brief (`id`), out of 100. Send the draft as `markdown` or as Tiptap JSON in `doc`, not both, with optional `seo_title` and `description`. Returns the score, the terms missing, short or over, failed checks and the next steps. Nothing is saved. |
 
 Each tool answers with readable text and the same facts as structured JSON.

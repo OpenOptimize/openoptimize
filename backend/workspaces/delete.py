@@ -38,8 +38,9 @@ ORDER = (
     ExportPart,
     WorkspaceExport,
     ShareLink,
-    Upload,
+    # A draft's featured image points at an upload, so the draft goes first.
     Draft,
+    Upload,
     BriefTag,
     BriefAssignment,
     WorkspaceAccess,

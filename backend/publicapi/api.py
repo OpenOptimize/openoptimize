@@ -36,10 +36,15 @@ from briefs.api import (
     DONE_FILTER,
     LANGUAGES,
     STATES,
+    DraftIn,
+    DraftOut,
+    SavedOut,
     _also,
+    _draft,
     _lock_build_queue,
     _queue_selected_pages,
     _room_to_build,
+    _save_draft,
     _set_done,
     _workspace_brief,
     in_groups,
@@ -479,6 +484,41 @@ def set_done(request: HttpRequest, brief_id: UUID, payload: DoneIn):
             and can_edit_draft(token.created_by_id, token.workspace, brief_id, held=True)
         ),
         then=summary,
+    )
+
+
+@v1.get(
+    "/briefs/{brief_id}/draft",
+    response=DraftOut,
+    summary="Read a brief's draft with its SEO title, meta description, slug and properties",
+)
+def get_draft(request: HttpRequest, brief_id: UUID):
+    """The draft as the editor saves it. `properties` holds the excerpt and the featured image,
+    with `featured.resolved` saying which image "first" or "chosen" comes to. None of the page
+    fields is part of the score except the SEO title and meta description."""
+    brief = _brief(request, brief_id)
+    return _draft(brief, request.get_host())
+
+
+@v1.put(
+    "/briefs/{brief_id}/draft",
+    response=SavedOut,
+    summary="Save a brief's draft, its SEO title, meta description, slug and properties",
+)
+def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
+    """Saves the draft and scores it, as the editor does. Send the `revision` you read: a draft
+    changed since is refused with 409. Any of `seo_title`, `description`, `slug` or `properties`
+    (or a key inside it) left out is kept as it is; an empty string clears it. `featured.image`
+    is an upload id of this brief and goes only with the mode `chosen`."""
+    token = _token(request)
+    brief = _brief(request, brief_id, Action.WRITE)
+    return _save_draft(
+        brief,
+        payload,
+        host=request.get_host(),
+        by=(token.created_by_id, Action.WRITE),
+        # Asked again in the write: a token revoked, or its maker removed or demoted, meanwhile.
+        allowed=lambda: ApiToken.objects.filter(id=token.id, revoked__isnull=True).exists(),
     )
 
 

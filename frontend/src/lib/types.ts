@@ -97,7 +97,12 @@ export type BriefPage = {
   stats: { briefs: number; at_target: number; with_writer: number; average_score: number | null }
 }
 
-export type DraftState = { doc: JSONContent; seo_title: string; description: string; revision: number; score: number | null; words: number; scorer: string; updated: string; facts_ticked?: string[]; done?: DoneInfo | null }
+/** What a draft's featured image comes to: the first image in the text, the chosen upload or none. Read-only. */
+export type ResolvedImage = { id: string | null; url: string; alt: string }
+export type FeaturedImage = { mode: 'first' | 'none' | 'chosen'; image: string | null; alt: string; resolved: ResolvedImage | null }
+/** The page properties saved with the draft (decision 0054). Never part of the score. */
+export type PageProperties = { excerpt: string; featured: FeaturedImage }
+export type DraftState = { doc: JSONContent; seo_title: string; description: string; slug?: string; properties?: PageProperties; revision: number; score: number | null; words: number; scorer: string; updated: string; facts_ticked?: string[]; done?: DoneInfo | null }
 /** What a save sends: the draft and the SEO title and meta description written beside it. */
 export type DraftBody = { doc: JSONContent; seo_title: string; description: string }
 /** Instructions for the writer, kept beside the draft. Never scored, never exported. */

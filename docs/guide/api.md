@@ -57,6 +57,8 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Create a brief | `POST /api/v1/briefs` with `{"keyword": "sourdough starter", "country": "AU"}`, and optionally `"folder"` and `"tags"` ids |
 | Read a brief, its status and terms | `GET /api/v1/briefs/{id}` |
 | Choose the pages a brief reads | `POST /api/v1/briefs/{id}/pages` with `{"urls": [...]}` |
+| Read a draft and its page fields | `GET /api/v1/briefs/{id}/draft` |
+| Save a draft and its page fields | `PUT /api/v1/briefs/{id}/draft` with `{"doc": {...}, "revision": 3}` and any of `seo_title`, `description`, `slug`, `properties` |
 | Score a draft | `POST /api/v1/briefs/{id}/score` |
 | Mark a draft done, or undo it | `PUT /api/v1/briefs/{id}/done` with `{"done": true}` |
 
@@ -101,6 +103,28 @@ send `doc` instead of `blocks`: the draft as the editor saves it. The score
 is the same one the editor shows, with each term's count and target range and
 the list of next steps. Scoring through the API does not change the draft
 saved in OpenOptimize.
+
+A draft's page fields are saved with it. The SEO title and meta description
+are scored. The rest are not: `slug` (lower case letters, digits and hyphens,
+up to 200 characters, empty until someone sets one) and `properties`:
+
+```json
+{
+  "slug": "sourdough-starter",
+  "properties": {
+    "excerpt": "How to make a starter at home.",
+    "featured": {"mode": "first", "image": null, "alt": "A jar of starter"}
+  }
+}
+```
+
+`featured.mode` is `first` (the first image in the draft, the default), `none`
+or `chosen`. `image` is an upload id of the same brief and goes only with
+`chosen`. Reading a draft also gives `featured.resolved`: the image `first` or
+`chosen` comes to, as `{id, url, alt}`. Send the `revision` you read: a draft
+changed since is refused with HTTP 409. Any field you leave out, including any
+key inside `properties` or `featured`, is kept as it is; an empty string
+clears it. The token's owner must be able to edit the draft.
 
 A brief's `done` is null, or `{"at", "by", "edited_since"}` once its draft is
 marked done. Marking a draft done is a label the team sets: it never changes
@@ -224,7 +248,8 @@ webhooks.
 ## Use it from an AI agent (MCP)
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
-create, wait for, read and score briefs, and mark a draft done, with a token. It is in
+create, wait for, read and score briefs, read and save a draft with its slug,
+excerpt and featured image, and mark a draft done, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's
