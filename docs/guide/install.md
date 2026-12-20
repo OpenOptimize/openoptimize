@@ -224,9 +224,9 @@ start the app, so links and webhooks keep working. See "The link key" below.
 
 Back up your `.env` file whenever you back up the database. It holds
 `DJANGO_SECRET_KEY` and `OPENOPTIMIZE_LINK_KEY`, and without them a restore on
-a new machine can't use the old share links and webhooks. It also holds the
-key that protects share links and webhook secrets in the database file (see
-"The link key" below), so keep that copy somewhere else, with its own
+a new machine can't use the old share links and webhooks. The link key is also
+what protects share links and webhook secrets in the database file (see "The
+link key" below), so keep the copy of `.env` somewhere else, with its own
 permissions, and not in the folder or off-site place that holds the database
 backups.
 
@@ -273,8 +273,10 @@ with errors or duplicates. Drop the database first, then load the file into the
    ```
 
 The file also restores the database password. The stack's `compose.yaml` uses
-the same password on every install, so nothing needs changing unless you
-changed it there.
+the same password on every install, so nothing needs changing. If the old
+install had a different password in `compose.yaml`, use that same value on the
+new one, or run `ALTER ROLE openoptimize PASSWORD '<new password>'` in
+`psql` after step 3.
 
 On a new machine, copy your old `.env` into place and start the stack once
 first so the `db` container exists, then use the same steps. If you are unsure
@@ -301,10 +303,10 @@ ones. If cron can't find `docker`, put its full path (`which docker`) in the
 line. Check a backup reads with:
 
 ```bash
-docker compose exec -T db pg_restore --list < /var/backups/openoptimize/openoptimize-2026-12-21.dump
+docker compose -p openoptimize exec -T db pg_restore --list < /var/backups/openoptimize/openoptimize-2026-12-21.dump
 ```
 
-Back up `.env` as well, as above, and copy the backups off the server: this
+Run it from the folder with `compose.yaml`. Back up `.env` as well, as above, and copy the backups off the server: this
 line keeps them on the same machine as the database.
 
 ### The link key
