@@ -195,7 +195,7 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
             <summary className="cursor-pointer font-medium">Reading the site</summary>
             <div className="mt-3 flex flex-col gap-3 pb-1">
               <Field label="Pages a second" hint="How fast pages will be read, at most. Between 0.1 and 10.">
-                <Input type="number" inputMode="decimal" min={0.1} max={10} step={0.1} value={d.rate} onChange={(e) => set('rate', e.target.value)} className="h-9 w-28" />
+                <Input type="number" inputMode="decimal" min={0.1} max={10} step="any" value={d.rate} onChange={(e) => set('rate', e.target.value)} className="h-9 w-28" />
               </Field>
               <label className="flex items-center gap-2.5">
                 <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={d.respectRobots} onChange={(e) => set('respectRobots', e.target.checked)} />

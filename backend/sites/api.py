@@ -455,9 +455,15 @@ def hold(workspace_id, site_id: UUID | None) -> None:
 
 def default_held(workspace_id) -> UUID | None:
     """The workspace's default site, held as `hold` holds it, or None if it has no sites.
-    For a new brief that names no site of its own."""
+    For a new brief that names no site of its own.
+
+    The workspace's lock for changing sites is taken shared first, so a change that moves
+    or deletes the default finishes before the default is read, or waits for this brief:
+    without it the read could wait on the old default, find it no longer the default and
+    miss the new one, which its snapshot can't see."""
     table = Site._meta.db_table
     with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock_shared(hashtext(%s))", [f"sites {workspace_id}"])
         cursor.execute(
             f'SELECT "{table}"."id" FROM "{table}" WHERE "{table}"."workspace_id" = %s '
             f'AND "{table}"."is_default" FOR KEY SHARE',

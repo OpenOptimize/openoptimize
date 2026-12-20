@@ -82,7 +82,9 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   then replaces the site's scopes, markets and sources in that order. Deleting
   a site deletes its scopes, markets and sources, then takes its briefs in id
   order and clears their site. A path that points a brief at a site holds the
-  site `FOR KEY SHARE` before it locks the brief.
+  site `FOR KEY SHARE` before it locks the brief. A new brief that takes the
+  default first takes the workspace's lock for sites shared, so a change that
+  moves or deletes the default never leaves it with no site.
 
 ## Consequences
 

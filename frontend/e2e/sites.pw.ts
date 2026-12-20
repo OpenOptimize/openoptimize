@@ -96,3 +96,16 @@ test('renaming the default site never takes the default back from another site',
   expect(api.siteEdits.map((b) => b.is_default)).toEqual([false])
   expect(api.sites.find((s) => s.is_default)?.id).toBe('us')
 })
+
+test('a site read at a rate between the tenths is still saved when only its name changes', async ({ page, api }) => {
+  api.sites = [{ ...site('au', 'Example AU', true), rate: 0.15 }]
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/settings')
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await section.getByRole('button', { name: 'Edit Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name').fill('Example Australia')
+  await dialog.getByRole('button', { name: 'Save changes' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(api.siteEdits.map((b) => b.rate)).toEqual([0.15])
+})
