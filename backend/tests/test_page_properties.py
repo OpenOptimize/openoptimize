@@ -683,3 +683,22 @@ def test_the_address_the_public_api_gives_an_image_is_one_of_this_installs_image
         "resolved"
     ]
     assert resolved["id"] == image["id"]
+
+
+def test_a_duplicate_copies_the_source_as_it_is_once_locked(ready, monkeypatch):
+    # A writer-brief save that lands after the duplicate read the brief but before it locked it
+    # is part of the copy: the copy is made from the locked row.
+    from briefs import api as briefs_api
+
+    client, brief = ready["client"], ready["brief"]
+    real = briefs_api.groups.snapshot
+
+    def snapshot_then_change(source):
+        out = real(source)
+        Brief.objects.filter(id=source.id).update(target=77)
+        return out
+
+    monkeypatch.setattr(briefs_api.groups, "snapshot", snapshot_then_change)
+    made = send(client, "post", f"/api/briefs/{brief.id}/duplicate", {})
+    assert made.status_code == 201, made.content
+    assert Brief.objects.get(id=made.json()["id"]).target == 77

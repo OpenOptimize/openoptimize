@@ -1036,8 +1036,14 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         site = sites_api.still_there(source.workspace_id, source.site_id)
         # The source held, in the order every write takes (brief, then its tags, then its draft), so
         # a delete of it cannot land between reading it and copying its images.
-        if not Brief.objects.in_workspace(source.workspace).select_for_update().filter(id=source.id).exists():
+        # Everything below is copied from this locked row, never from the one read before the
+        # transaction (decision 0038, lock then read): a rebuild or a save that landed since is seen.
+        locked = Brief.objects.in_workspace(source.workspace).select_for_update().filter(id=source.id).first()
+        if locked is None:
             raise HttpError(404, "Brief not found")
+        if locked.status != Brief.Status.READY or not locked.data:
+            raise HttpError(409, "Only a finished brief can be duplicated")
+        source = locked
         copy = Brief.objects.create(
             workspace=source.workspace,
             keyword=source.keyword,
