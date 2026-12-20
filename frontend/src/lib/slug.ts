@@ -38,7 +38,7 @@ export function slugOf(keyword: string): string {
   return cut.slice(0, Math.max(cut.lastIndexOf('-'), 0)) || cut
 }
 
-/** Something was typed, but none of it can be part of a slug. */
+/** Something is in the box, but none of it can be part of a slug. Only an empty box clears the slug. */
 export function unusable(value: string): boolean {
-  return value.trim() !== '' && savedSlug(value) === ''
+  return value !== '' && savedSlug(value) === ''
 }

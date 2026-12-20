@@ -93,7 +93,7 @@ test('a slug that cannot be made from what was typed is named and not saved', as
   await slug.fill('good-one')
   await expect.poll(() => api.savedDraft?.slug).toBe('good-one')
   await slug.fill('!!!')
-  await expect(fields).toContainText('This slug is not saved yet')
+  await expect(fields).toContainText('at least one letter or number')
   await expect(slug).toHaveAttribute('aria-invalid', 'true')
   // Something else changed in the draft goes up without it, so the saved slug stays.
   await page.getByRole('textbox', { name: 'Draft' }).click()
@@ -102,7 +102,7 @@ test('a slug that cannot be made from what was typed is named and not saved', as
   await expect.poll(() => api.savedDraft?.doc && JSON.stringify(api.savedDraft.doc)).toContain('More.')
   expect(api.savedDraft?.slug).toBeUndefined()
   await slug.fill('fixed')
-  await expect(fields).not.toContainText('not saved yet')
+  await expect(fields).not.toContainText('at least one letter or number')
   await expect.poll(() => api.savedDraft?.slug).toBe('fixed')
 })
 
@@ -113,4 +113,24 @@ test('a long slug is cut at 200 characters when it is made into one', async ({ p
   await slug.blur()
   await expect(slug).toHaveValue('b'.repeat(200))
   await expect.poll(() => api.savedDraft?.slug).toBe('b'.repeat(200))
+})
+
+test('a slug of only spaces or a hyphen keeps the last saved slug, and only an empty field clears it', async ({ page, api }) => {
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const fields = page.getByRole('region', { name: 'SEO title and meta description' })
+  const slug = fields.getByRole('textbox', { name: 'Slug' })
+  await slug.fill('keep-me')
+  await expect.poll(() => api.savedDraft?.slug).toBe('keep-me')
+  for (const bad of ['   ', '-']) {
+    await slug.fill(bad)
+    await expect(fields).toContainText('at least one letter or number')
+  }
+  await page.getByRole('textbox', { name: 'Draft' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' Later.')
+  await expect.poll(() => JSON.stringify(api.savedDraft?.doc)).toContain('Later.')
+  expect(api.savedDraft?.slug).toBeUndefined()
+  await slug.fill('')
+  await expect(fields).not.toContainText('at least one letter or number')
+  await expect.poll(() => api.savedDraft?.slug).toBe('')
 })

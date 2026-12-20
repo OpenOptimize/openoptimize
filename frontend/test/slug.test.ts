@@ -19,7 +19,8 @@ describe('slugs', () => {
   it('knows when nothing typed can be part of a slug', () => {
     expect(unusable('!!!')).toBe(true)
     expect(unusable('')).toBe(false)
-    expect(unusable('   ')).toBe(false)
+    expect(unusable('   ')).toBe(true)
+    expect(unusable('-')).toBe(true)
     expect(unusable('ok')).toBe(false)
   })
   it('drops characters that are not letters or digits, and a part that starts on a bare mark', () => {

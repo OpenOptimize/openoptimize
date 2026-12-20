@@ -146,7 +146,7 @@ describe('MetaFields slug', () => {
   it('names a slug that cannot be saved, and makes a typed one into a slug on blur', async () => {
     const bad = draw({ slug: '!!!' })
     let root = await bad.render()
-    expect(bad.host.textContent).toContain('This slug is not saved yet')
+    expect(bad.host.textContent).toContain('at least one letter or number')
     expect(bad.host.querySelector('input[id$="-slug"]')?.getAttribute('aria-invalid')).toBe('true')
     await act(async () => root.unmount())
     const typed = draw({ slug: 'Best Guards ' })
@@ -157,7 +157,7 @@ describe('MetaFields slug', () => {
       input.blur()
     })
     expect(typed.calls).toEqual(['best-guards'])
-    expect(typed.host.textContent).not.toContain('not saved yet')
+    expect(typed.host.textContent).not.toContain('at least one letter or number')
     await act(async () => root.unmount())
   })
 })
