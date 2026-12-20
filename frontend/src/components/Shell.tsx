@@ -275,7 +275,7 @@ export function Shell() {
       <div className="flex min-h-0 flex-1">
         {/* Below 1280px the menu is a rail of icons, so the writing page keeps its width. Under 640px it is a drawer. */}
         {!phone && (
-          <aside id="menu" className={`flex flex-none flex-col overflow-y-auto pb-3 transition-[width] duration-150 ${collapsed ? 'w-[56px] px-2' : 'w-[232px] px-3 max-xl:w-[56px] max-xl:px-2'}`}>
+          <aside id="menu" className={`flex flex-none flex-col overflow-y-auto pb-3 xl:transition-[width] xl:duration-150 ${collapsed ? 'w-[56px] px-2' : 'w-[232px] px-3 max-xl:w-[56px] max-xl:px-2'}`}>
             <MenuItems groups={groups} labels={collapsed ? 'never' : 'wide'} />
             {wide && (
               <button
