@@ -1039,6 +1039,19 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             folder = source_folder
         tags = groups.hold(Tag, source.workspace_id, source_tags)
         site = sites_api.still_there(source.workspace_id, source_site)
+        # The source held, in the order every write takes (brief, then its tags, then its draft), so
+        # a delete of it cannot land between reading it and copying its images. Everything below
+        # is copied from this locked row (decision 0038, lock then read). The folder, tags and site
+        # were held before the brief (that is their place in the order), so if a filing or site
+        # change landed since, the copy would mix two states of the source: ask to try again.
+        locked = Brief.objects.in_workspace(source.workspace).select_for_update().filter(id=source.id).first()
+        if locked is None:
+            raise HttpError(404, "Brief not found")
+        if locked.status != Brief.Status.READY or not locked.data:
+            raise HttpError(409, "Only a finished brief can be duplicated")
+        if groups.snapshot(locked) != (source_folder, source_tags, source_site):
+            raise HttpError(409, "This brief changed while it was being copied. Try again.")
+        source = locked
         copy = Brief.objects.create(
             workspace=source.workspace,
             keyword=source.keyword,
@@ -1062,10 +1075,15 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         )
         if tags:
             groups.set_tags(copy, sorted(tags))
+        source_draft = (
+            Draft.objects.in_workspace(source.workspace).select_for_update().filter(brief=source).first()
+        )
+        if source_draft is None:
+            raise HttpError(404, "Brief not found")
         # The copy's images are its own, so they load through its links and outlive the source.
         host = request.get_host()
         moved: dict[UUID, UUID] = {}
-        also = page_properties.chosen_ids(source.draft)
+        also = page_properties.chosen_ids(source_draft)
         copy.writer_brief = uploads.copied_into(
             copy, source, source.writer_brief, host, request.user, also=also, moved=moved
         )
@@ -1075,8 +1093,8 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         Draft.objects.create(
             workspace=source.workspace,
             brief=copy,
-            facts_ticked=facts.ticked_of(source.data, source.draft.facts_ticked),
-            **page_properties.copied_into(source, moved),
+            facts_ticked=facts.ticked_of(source.data, source_draft.facts_ticked),
+            **page_properties.copied_into(source_draft, source.workspace_id, moved),
         )
         return Status(201, _full(copy, request.get_host()))
 

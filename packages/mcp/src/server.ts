@@ -259,7 +259,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         featured_image: z.string().optional().describe('An upload id of this brief. Only with featured_mode chosen'),
         featured_alt: z.string().optional().describe('Alt text for the featured image, up to 300 characters. Not scored'),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     guarded(
       async (args: {

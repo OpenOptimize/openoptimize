@@ -218,12 +218,12 @@ def out(brief: Brief, draft: Draft, host: str) -> dict:
     }
 
 
-def copied_into(source: Brief, moved: dict[UUID, UUID]) -> dict:
-    """The properties a duplicated brief's draft starts with. `moved` maps each of the source's
-    images to its copy in the new brief (`uploads.copied_into` makes them, the chosen featured
-    image among them, so no image is copied twice): images belong to one brief."""
-    original = source.draft
-    if original.workspace_id != source.workspace_id:
+def copied_into(original: Draft, workspace_id: UUID, moved: dict[UUID, UUID]) -> dict:
+    """The properties a duplicated brief's draft starts with. `original` is the source's draft,
+    held by the caller; `moved` maps each of the source's images to its copy in the new brief
+    (`uploads.copied_into` makes them, the chosen featured image among them, so no image is
+    copied twice): images belong to one brief."""
+    if original.workspace_id != workspace_id:
         # A draft filed under another workspace is nothing of this brief's to carry over.
         return {}
     props = {

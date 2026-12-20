@@ -598,15 +598,12 @@ def test_the_public_brief_carries_the_slug_and_properties(ready):
 # --- round three -------------------------------------------------------------------
 
 
-def test_a_duplicate_does_not_carry_over_a_draft_filed_under_another_workspace(ready):
+def test_a_duplicate_refuses_a_draft_filed_under_another_workspace(ready):
     client, brief = ready["client"], ready["brief"]
     other, _ = make_workspace("bravo3@example.com")
     assert _save(client, brief, {"slug": "mine", "properties": {"excerpt": "Hi"}}).status_code == 200
     Draft.objects.filter(brief=brief).update(workspace=other)
-    made = send(client, "post", f"/api/briefs/{brief.id}/duplicate", {})
-    assert made.status_code == 201, made.content
-    copy = Draft.objects.get(brief_id=made.json()["id"])
-    assert copy.slug == "" and copy.excerpt == ""
+    assert send(client, "post", f"/api/briefs/{brief.id}/duplicate", {}).status_code == 404
 
 
 def test_a_featured_reset_leaves_a_draft_filed_under_another_workspace(ready):
@@ -658,3 +655,70 @@ def test_the_first_image_skips_one_whose_upload_is_gone(ready):
     Upload.objects.filter(id=gone["id"]).delete()
     resolved = _draft(client, brief)["properties"]["featured"]["resolved"]
     assert resolved["id"] == kept["id"] and resolved["alt"] == "Kept"
+
+
+# --- follow-up -----------------------------------------------------------------------
+
+
+def test_a_queryset_upload_delete_resets_the_featured_image_with_it(ready):
+    client, brief = ready["client"], ready["brief"]
+    image = _image(client, brief)
+    choose = {"properties": {"featured": {"mode": "chosen", "image": image["id"]}}}
+    assert _save(client, brief, choose).status_code == 200
+    Upload.objects.filter(id=image["id"]).delete()
+    draft = Draft.objects.get(brief=brief)
+    assert draft.featured_upload_id is None and draft.featured_mode == "first"
+    assert not Upload.objects.filter(id=image["id"]).exists()
+
+
+def test_the_address_the_public_api_gives_an_image_is_one_of_this_installs_images(ready):
+    client, brief = ready["client"], ready["brief"]
+    image = _image(client, brief)
+    _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
+    sent = {"doc": _doc_with(f"/api/v1/uploads/{image['id']}"), "revision": _draft(client, brief)["revision"]}
+    assert _v1(secret, "put", f"/api/v1/briefs/{brief.id}/draft", sent).status_code == 200
+    stored = Draft.objects.get(brief=brief).doc
+    assert stored["content"][1]["attrs"]["src"] == f"/api/uploads/{image['id']}"
+    resolved = _v1(secret, "get", f"/api/v1/briefs/{brief.id}/draft").json()["properties"]["featured"][
+        "resolved"
+    ]
+    assert resolved["id"] == image["id"]
+
+
+def test_a_duplicate_copies_the_source_as_it_is_once_locked(ready, monkeypatch):
+    # A writer-brief save that lands after the duplicate read the brief but before it locked it
+    # is part of the copy: the copy is made from the locked row.
+    from briefs import api as briefs_api
+
+    client, brief = ready["client"], ready["brief"]
+    real = briefs_api.groups.snapshot
+
+    def snapshot_then_change(source):
+        out = real(source)
+        Brief.objects.filter(id=source.id).update(target=77)
+        return out
+
+    monkeypatch.setattr(briefs_api.groups, "snapshot", snapshot_then_change)
+    made = send(client, "post", f"/api/briefs/{brief.id}/duplicate", {})
+    assert made.status_code == 201, made.content
+    assert Brief.objects.get(id=made.json()["id"]).target == 77
+
+
+def test_a_duplicate_asks_to_try_again_if_the_brief_was_refiled_meanwhile(ready, monkeypatch):
+    from briefs import api as briefs_api
+    from briefs.models import Folder
+
+    client, brief = ready["client"], ready["brief"]
+    folder = Folder.objects.create(workspace=ready["workspace"], name="Late")
+    real = briefs_api.groups.snapshot
+    calls = []
+
+    def snapshot_then_refile(source):
+        out = real(source)
+        if not calls:
+            Brief.objects.filter(id=source.id).update(folder=folder)
+        calls.append(1)
+        return out
+
+    monkeypatch.setattr(briefs_api.groups, "snapshot", snapshot_then_refile)
+    assert send(client, "post", f"/api/briefs/{brief.id}/duplicate", {}).status_code == 409
