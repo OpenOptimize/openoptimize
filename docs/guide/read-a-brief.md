@@ -58,13 +58,14 @@ words, in the SEO title and in the meta description. Click a keyword for
 ![The Keywords list: the main keyword "how to clean gutters" used 1 time against a range of 1 to 2, 5 pages read, and its four checks, three met and one not.](./images/brief-keywords.webp)
 
 The keywords count towards the score like any term. They are listed apart so
-**Terms** holds only the terms taken from the ranking pages.
+**Terms** holds only the coverage terms: those taken from the ranking pages
+and any you added. **To do** works the same way, so check **Keywords** for a
+keyword you have not used enough.
 
 A keyword with no count says why. A brief built before keywords were kept as
 terms needs a rebuild: change its pages or add a term. A keyword you left out
 can be used again from **Left out**. Either way, the main keyword's checks
-still look for its main words, such as "clean" and "gutters" in "how to clean
-gutters".
+still apply.
 
 Each page is listed once, under the first keyword that found it. So an "also
 cover" keyword shows how many pages its search added, not every page it

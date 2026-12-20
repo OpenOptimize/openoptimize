@@ -42,6 +42,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     if (view !== null) {
       const from = pressed.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
       opener.current = from && panel.current?.contains(from) ? (from.closest<HTMLElement>('[data-opens]')?.dataset.opens ?? null) : null
+      pressed.current = null
     }
     setView(view)
   }

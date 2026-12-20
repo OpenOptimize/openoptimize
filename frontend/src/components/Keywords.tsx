@@ -37,16 +37,15 @@ export function KeywordsList({ brief, result, keywords, canEdit, open }: { brief
 
   const row = (k: TargetKeyword) => {
     // An older brief can hold the keyword as two terms (a singular and a plural); each one still scores, so each gets a chip.
-    const chips = k.terms.flatMap((t, i) => {
-      const scored = byId.get(t.id)
-      if (!scored) return []
+    const drawn = k.terms.flatMap((t) => { const scored = byId.get(t.id); return scored ? [{ t, scored }] : [] })
+    const chips = drawn.map(({ t, scored }, i) => {
       // Each chip says the words of the term it opens, so twins are told apart and a survivor keeps its own name.
       const label = t.term
-      return [(
+      return (
         <button key={t.id} className={i > 0 ? `tag ${WRAP} ml-1.5` : `tag ${WRAP}`} data-opens={`keyword:${k.keyword}:${t.id}`} data-status={scored.status} aria-label={`${label}. ${termHint({ ...t, count: scored.count })} Why this term`} onClick={() => open(t.id)}>
           <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span><b className="flex-none">{scored.count}/{rangeText(t)}</b>
         </button>
-      )]
+      )
     })
     // A chip says its term's words; when those are not the keyword as typed, the keyword heads the row.
     const named = k.terms.some((t) => t.term.toLowerCase() === k.keyword.toLowerCase())
