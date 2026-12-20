@@ -101,21 +101,24 @@ test('Escape closes the drawer wherever focus is, and focus is not trapped in it
   expect(await reachable(account)).toBe(true)
 })
 
-test('the menu opens above the brief drawer when both are open', async ({ page }) => {
+test('opening the menu from the keyboard puts the brief drawer away', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto(`/briefs/${BRIEF_ID}`)
   await page.getByRole('button', { name: 'Show brief', exact: true }).click()
   await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
   // The Menu button sits behind the brief's drawer, but a keyboard can still reach it.
-  await page.getByRole('button', { name: 'Menu', exact: true }).focus()
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  await menu.focus()
   await page.keyboard.press('Enter')
+  await expect(page.getByRole('complementary', { name: 'Brief' })).toHaveCount(0)
   const drawer = page.getByRole('complementary', { name: 'Menu' })
   expect(await reachable(drawer.getByRole('button', { name: 'Close menu' }))).toBe(true)
   expect(await reachable(drawer.getByRole('link', { name: 'Settings', exact: true }))).toBe(true)
-  // Escape puts away the menu only; the brief stays open beneath it.
+  // Escape hands focus back to a Menu button that can be seen.
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
-  await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
+  await expect(menu).toBeFocused()
+  expect(await reachable(menu)).toBe(true)
 })
 
 test(`at ${TABLET} px the rail is as before and there is no Menu button`, async ({ page }) => {

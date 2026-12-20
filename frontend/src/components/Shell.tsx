@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { initials } from '@/lib/format'
 import { useLook } from '@/lib/look'
-import { useNarrow } from '@/lib/page'
+import { MENU_OPENED, useNarrow } from '@/lib/page'
 import { roleLabel, type Action } from '@/lib/roles'
 import { useSession } from '@/lib/session'
 import { LOOP_SMALL } from '@/brand/loop'
@@ -185,13 +185,12 @@ function MenuDrawer({ groups, opener, onClose }: { groups: Group[]; opener: Reac
   }, [])
   return (
     <>
-      {/* Above the brief's drawer, which may be open when the Menu button is pressed by keyboard. */}
-      <div className="fixed inset-0 z-[45] bg-black/50" onClick={close} aria-hidden="true" />
+      <div className="fixed inset-0 z-30 bg-black/50" onClick={close} aria-hidden="true" />
       <aside
         ref={self}
         id="menu-drawer"
         aria-label="Menu"
-        className="drawer-left fixed inset-y-0 left-0 z-[46] flex w-[min(264px,calc(100vw-48px))] flex-col overflow-y-auto bg-background px-3 pb-3"
+        className="drawer-left fixed inset-y-0 left-0 z-40 flex w-[min(264px,calc(100vw-48px))] flex-col overflow-y-auto bg-background px-3 pb-3"
       >
         <div className="-ml-1 flex h-[52px] flex-none items-center gap-1">
           <button ref={closer} aria-label="Close menu" title="Close menu" aria-expanded={true} aria-controls="menu-drawer" className="tool tool-touch flex-none" onClick={close}><PanelLeft className="size-[18px]" /></button>
@@ -220,7 +219,7 @@ export function Shell() {
     <div className="flex h-full flex-col text-[13.5px]">
       <a href="#main" className="skip-link">Skip to content</a>
       <header className="flex h-[52px] flex-none items-center gap-2 px-3 max-sm:gap-1.5 max-sm:px-2">
-        {phone && <button ref={opener} aria-label="Menu" title="Menu" aria-expanded={drawer} aria-controls={drawer ? 'menu-drawer' : undefined} className="tool tool-touch flex-none" onClick={() => setDrawer(true)}><Menu className="size-[18px]" /></button>}
+        {phone && <button ref={opener} aria-label="Menu" title="Menu" aria-expanded={drawer} aria-controls={drawer ? 'menu-drawer' : undefined} className="tool tool-touch flex-none" onClick={() => { window.dispatchEvent(new Event(MENU_OPENED)); setDrawer(true) }}><Menu className="size-[18px]" /></button>}
         <NavLink to="/briefs" aria-label="OpenOptimize: briefs" className="flex h-9 w-[220px] flex-none items-center rounded-lg px-2 hover:bg-accent max-xl:w-auto max-sm:px-1"><Logo mark={phone} /></NavLink>
         <BriefSearch />
         <div className="flex w-[220px] flex-none items-center justify-end gap-1 max-xl:w-auto">

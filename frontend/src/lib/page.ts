@@ -10,6 +10,9 @@ export function useTitle(title: string | undefined) {
   }, [title])
 }
 
+/** Sent when the phone's menu drawer opens, so the brief's drawer steps aside rather than stay beneath it. */
+export const MENU_OPENED = 'openoptimize:menu-opened'
+
 /**
  * True while the window is narrower than `px`. The same range and unit as Tailwind's `max-sm:` and
  * the like (rem, against the browser's own text size), so a zoomed window or a larger default text
