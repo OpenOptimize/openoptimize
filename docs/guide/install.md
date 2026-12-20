@@ -164,6 +164,23 @@ your server or managing TLS certificates by hand.
    include the tunnel without passing `--profile tunnel` each time, add
    `COMPOSE_PROFILES=tunnel` to `.env`.
 
+The tunnel runs a fixed cloudflared release, the one named in `compose.yaml`, so
+a `docker compose pull` never brings in a release that has not been tried with
+OpenOptimize. To move to a newer one, find its tag in the
+[cloudflared releases](https://github.com/cloudflare/cloudflared/releases), set
+`CLOUDFLARED_VERSION` in `.env` (for example `CLOUDFLARED_VERSION=2026.12.3`),
+then run:
+
+```bash
+docker compose --profile tunnel pull cloudflared
+docker compose --profile tunnel up -d
+```
+
+Then run `docker compose logs cloudflared` and look for "Registered tunnel
+connection" lines before you rely on it. To go back, set `CLOUDFLARED_VERSION` to
+the earlier tag and run the same two commands. Leave it unset to follow the
+version this release of OpenOptimize pins.
+
 ### Your own reverse proxy
 
 If you already run a reverse proxy such as Caddy or nginx on the same server,
