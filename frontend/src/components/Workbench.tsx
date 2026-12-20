@@ -27,7 +27,7 @@ import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
 import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
 import { MetaFields } from './MetaFields'
-import { savedSlug } from '@/lib/slug'
+import { savedSlug, unusable } from '@/lib/slug'
 import { ImportPageDialog } from './ImportPageDialog'
 import { ScoreChip } from './ScoreChip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -150,8 +150,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   // What the next save sends, whichever of the two changed last.
   const [slug, setSlug] = useState(draft.slug ?? '')
   const current = useRef({ doc: draft.doc, meta, slug })
-  // The slug is saved without a hyphen at either end, as the next word may still be coming while it is typed.
-  const body = (): DraftBody => ({ doc: current.current.doc, seo_title: current.current.meta.title, description: current.current.meta.description, slug: savedSlug(current.current.slug) })
+  // The slug is saved as a slug, whatever is in the box. One that cannot be made into a slug is left out, so the saved one stays.
+  const body = (): DraftBody => ({ doc: current.current.doc, seo_title: current.current.meta.title, description: current.current.meta.description, ...(unusable(current.current.slug) ? {} : { slug: savedSlug(current.current.slug) }) })
   const [panel, setPanel] = useState(true)
   // Under 1024px there is no room for the brief beside the page: it slides over it instead, and starts closed.
   const narrow = useNarrow(1024)

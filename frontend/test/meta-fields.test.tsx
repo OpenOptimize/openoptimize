@@ -115,7 +115,7 @@ describe('MetaFields slug', () => {
     }
   })
 
-  it('types a slug in step with the rules and puts no range or score on it', async () => {
+  it('takes what is typed as it is, and puts no range or score on it', async () => {
     const { host, calls, render } = draw({})
     const root = await render()
     const input = host.querySelector('input[id$="-slug"]') as HTMLInputElement
@@ -124,7 +124,7 @@ describe('MetaFields slug', () => {
       set.call(input, 'Best Guards ')
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    expect(calls).toEqual(['best-guards-'])
+    expect(calls).toEqual(['Best Guards '])
     const field = input.closest('div.grid')!
     expect(field.querySelector('.tag')).toBeNull()
     await act(async () => root.unmount())
@@ -141,5 +141,23 @@ describe('MetaFields slug', () => {
       expect(host.textContent?.includes('/best-gutter-guards')).toBe(shown)
       await act(async () => root.unmount())
     }
+  })
+
+  it('names a slug that cannot be saved, and makes a typed one into a slug on blur', async () => {
+    const bad = draw({ slug: '!!!' })
+    let root = await bad.render()
+    expect(bad.host.textContent).toContain('This slug is not saved yet')
+    expect(bad.host.querySelector('input[id$="-slug"]')?.getAttribute('aria-invalid')).toBe('true')
+    await act(async () => root.unmount())
+    const typed = draw({ slug: 'Best Guards ' })
+    root = await typed.render()
+    const input = typed.host.querySelector('input[id$="-slug"]') as HTMLInputElement
+    await act(async () => {
+      input.focus()
+      input.blur()
+    })
+    expect(typed.calls).toEqual(['best-guards'])
+    expect(typed.host.textContent).not.toContain('not saved yet')
+    await act(async () => root.unmount())
   })
 })

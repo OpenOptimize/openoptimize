@@ -22,11 +22,13 @@ for (const size of SIZES) {
     await expect(fields.getByRole('button', { name: 'Use the keyword' })).toHaveCount(0)
     await expect.poll(() => api.savedDraft?.slug).toBe('how-to-clean-gutters')
 
-    // Typing keeps to the rules: lower case, hyphens for spaces. A hyphen at the end is not saved.
+    // What is typed stays as typed, and is saved as a slug. It is made into one when the field loses focus.
     await slug.fill('')
     await slug.pressSequentially('Best Gutter Guards ')
-    await expect(slug).toHaveValue('best-gutter-guards-')
+    await expect(slug).toHaveValue('Best Gutter Guards ')
     await expect.poll(() => api.savedDraft?.slug).toBe('best-gutter-guards')
+    await slug.blur()
+    await expect(slug).toHaveValue('best-gutter-guards')
 
     await expectNoPageOverflow(page)
     await page.screenshot({ path: `test-results/slug/open-${size.name}.png` })
@@ -70,47 +72,45 @@ test('a view-only link shows the slug and cannot change it', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Use the keyword' })).toHaveCount(0)
 })
 
-test('the keyboard stays on the slug after Use the keyword, and editing mid-slug keeps the cursor', async ({ page }) => {
+test('the keyboard stays on the slug after Use the keyword, and editing mid-slug leaves the cursor alone', async ({ page }) => {
   await page.goto(`/briefs/${BRIEF_ID}`)
   const fields = page.getByRole('region', { name: 'SEO title and meta description' })
   const slug = fields.getByRole('textbox', { name: 'Slug' })
   await fields.getByRole('button', { name: 'Use the keyword' }).click()
   await expect(slug).toBeFocused()
-  await slug.fill('bestguards')
-  await slug.evaluate((el: HTMLInputElement) => el.setSelectionRange(4, 4))
-  await page.keyboard.type(' gutter ')
-  await expect(slug).toHaveValue('best-gutter-guards')
+  await slug.fill('best-guards')
+  await slug.evaluate((el: HTMLInputElement) => el.setSelectionRange(5, 5))
+  await page.keyboard.type('Gutter ')
+  await expect(slug).toHaveValue('best-Gutter guards')
   await page.keyboard.type('X')
-  await expect(slug).toHaveValue('best-gutter-xguards')
+  await expect(slug).toHaveValue('best-Gutter Xguards')
 })
 
-test('a space typed mid-slug that changes nothing keeps the cursor', async ({ page }) => {
+test('a slug that cannot be made from what was typed is named and not saved', async ({ page, api }) => {
   await page.goto(`/briefs/${BRIEF_ID}`)
-  const slug = page.getByRole('region', { name: 'SEO title and meta description' }).getByRole('textbox', { name: 'Slug' })
-  await slug.fill('ab-cd')
-  await slug.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2))
-  await page.keyboard.type(' ')
-  await expect(slug).toHaveValue('ab-cd')
-  await page.keyboard.type('X')
-  await expect(slug).toHaveValue('ab-xcd')
+  const fields = page.getByRole('region', { name: 'SEO title and meta description' })
+  const slug = fields.getByRole('textbox', { name: 'Slug' })
+  await slug.fill('good-one')
+  await expect.poll(() => api.savedDraft?.slug).toBe('good-one')
+  await slug.fill('!!!')
+  await expect(fields).toContainText('This slug is not saved yet')
+  await expect(slug).toHaveAttribute('aria-invalid', 'true')
+  // Something else changed in the draft goes up without it, so the saved slug stays.
+  await page.getByRole('textbox', { name: 'Draft' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' More.')
+  await expect.poll(() => api.savedDraft?.doc && JSON.stringify(api.savedDraft.doc)).toContain('More.')
+  expect(api.savedDraft?.slug).toBeUndefined()
+  await slug.fill('fixed')
+  await expect(fields).not.toContainText('not saved yet')
+  await expect.poll(() => api.savedDraft?.slug).toBe('fixed')
 })
 
-test('at the length limit an insertion is refused, not taken from the end', async ({ page }) => {
-  await page.goto(`/briefs/${BRIEF_ID}`)
-  const slug = page.getByRole('region', { name: 'SEO title and meta description' }).getByRole('textbox', { name: 'Slug' })
-  const full = `${'a'.repeat(199)}z`
-  await slug.fill(full)
-  await slug.evaluate((el: HTMLInputElement) => el.setSelectionRange(100, 100))
-  await page.keyboard.type('x')
-  await expect(slug).toHaveValue(full)
-  // The cursor stays where it was, so Backspace takes the letter before it, not the end.
-  await page.keyboard.press('Backspace')
-  await expect(slug).toHaveValue(`${'a'.repeat(99)}${'a'.repeat(99)}z`)
-})
-
-test('text added at the end of a short slug is cut where it is added', async ({ page }) => {
+test('a long slug is cut at 200 characters when it is made into one', async ({ page, api }) => {
   await page.goto(`/briefs/${BRIEF_ID}`)
   const slug = page.getByRole('region', { name: 'SEO title and meta description' }).getByRole('textbox', { name: 'Slug' })
   await slug.fill('b'.repeat(250))
+  await slug.blur()
   await expect(slug).toHaveValue('b'.repeat(200))
+  await expect.poll(() => api.savedDraft?.slug).toBe('b'.repeat(200))
 })

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { chars, guides, status, type Brief, type Guide, type PageMeta } from '@openoptimize/scorer'
 import { useRememberedOpen } from '@/lib/remember'
-import { savedSlug, slugOf, tooLong, typedSlug } from '@/lib/slug'
+import { savedSlug, slugOf, unusable } from '@/lib/slug'
 
 // Far longer than a search result shows. Matches the server's own limits.
 const TITLE_MAX = 300
@@ -50,34 +50,9 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
     setOpen(next)
   }
   const fromKeyword = slugOf(keyword)
-  // Rewriting what is typed (a space to a hyphen, a capital to lower case) would send the cursor to the end.
   const slugInput = useRef<HTMLInputElement>(null)
-  // The slug as it was before a composition began, to go back to when its commit is refused.
-  const before = useRef(slug)
-  // A full slug is never cut at its end by an edit in the middle; the edit is refused, once it is typed
-  // (not while an input method is still composing, as its working text is longer than what it commits).
-  // Text added at the end is only cut where it is added, as nothing that was there is lost.
-  const refuses = (el: HTMLInputElement) => tooLong(el.value) && (el.selectionStart ?? el.value.length) < el.value.length
-  const refuse = (el: HTMLInputElement, base: string) => {
-    // The box was already changed, so the cursor goes back to where it was before the edit.
-    const back = Math.max((el.selectionStart ?? 0) - Math.max(el.value.length - base.length, 0), 0)
-    el.value = base
-    putCaret(back)
-    if (base !== slug) onSlug?.(base)
-  }
-  // Takes what is in the box as the slug, and keeps the cursor where the writer had it.
-  const settle = (el: HTMLInputElement, base: string) => {
-    if (refuses(el)) return refuse(el, base)
-    putCaret(typedSlug(el.value.slice(0, el.selectionStart ?? el.value.length)).length)
-    onSlug?.(typedSlug(el.value))
-  }
-  const putCaret = (at: number) => {
-    // After React has written the value back, which it does even when the slug did not change.
-    queueMicrotask(() => {
-      const el = slugInput.current
-      if (el && el === document.activeElement) el.setSelectionRange(at, at)
-    })
-  }
+  // The field takes what is typed as it is. It is made into a slug once, when it loses focus, and again on save.
+  const bad = unusable(slug)
   const field = 'w-full rounded-lg bg-transparent px-2.5 py-1.5 text-[14.5px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-muted-foreground focus-visible:shadow-[inset_0_0_0_1.5px_var(--ring)] disabled:opacity-70'
   const label = 'text-[12.5px] font-semibold text-muted-foreground'
   if (!open) {
@@ -121,16 +96,17 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <label htmlFor={`${ids}-slug`} className={label}>Slug</label>
           <span id={`${ids}-slug-note`} className="text-[12.5px] text-muted-foreground">The page address. Not scored.</span>
-          {editable && fromKeyword && slug !== fromKeyword && (
-            <button type="button" className="ml-auto rounded-md px-1.5 py-0.5 text-[12.5px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { onSlug?.(fromKeyword); slugInput.current?.focus(); putCaret(fromKeyword.length) }}>
+          {editable && fromKeyword && savedSlug(slug) !== fromKeyword && (
+            <button type="button" className="ml-auto rounded-md px-1.5 py-0.5 text-[12.5px] font-semibold text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { onSlug?.(fromKeyword); slugInput.current?.focus() }}>
               Use the keyword
             </button>
           )}
         </div>
         <div className="relative">
           <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 grid select-none place-items-center text-[14.5px] text-muted-foreground">/</span>
-          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note`} className={`${field} pl-5`} value={slug} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { if (!(e.nativeEvent as InputEvent).isComposing) return settle(e.target, slug); onSlug?.(e.target.value) }} onCompositionStart={() => { before.current = slug }} onCompositionEnd={(e) => settle(e.currentTarget, before.current)} onBlur={() => savedSlug(slug) !== slug && onSlug?.(savedSlug(slug))} />
+          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note${bad ? ` ${ids}-slug-bad` : ''}`} aria-invalid={bad || undefined} className={`${field} pl-5`} value={slug} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => onSlug?.(e.target.value)} onBlur={() => { const made = savedSlug(slug); if (made && made !== slug) onSlug?.(made) }} />
         </div>
+        {bad && <p id={`${ids}-slug-bad`} className="text-[12.5px] text-destructive">Use letters, numbers and hyphens. This slug is not saved yet.</p>}
       </div>
     </section>
   )

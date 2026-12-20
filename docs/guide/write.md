@@ -28,8 +28,10 @@ green inside the range, yellow when short and orange when long.
 
 The slug is shown as `/best-gutter-guards`, with no domain, as a brief may have
 no site. It starts empty, with the keyword's slug as the placeholder. Press
-**Use the keyword** to fill it in. Typing keeps to the rules: lower case,
-hyphens between words, up to 200 characters. It has no range and no score.
+**Use the keyword** to fill it in. Type it as you like: when you leave the
+field, and when it saves, it is made into a slug (lower case, hyphens between
+words, up to 200 characters). If nothing you typed can be part of a slug, the
+field says so and that slug is not saved. It has no range and no score.
 Members, guests and writing share links can change it. Viewers and view-only
 links can read it.
 
