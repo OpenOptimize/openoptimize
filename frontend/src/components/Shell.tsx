@@ -239,12 +239,22 @@ export function Shell() {
     const onKey = (e: KeyboardEvent) => {
       // ⌘\ on a Mac, Ctrl+\ elsewhere. The editor has nothing on these keys; with Shift they are focus mode's.
       const mod = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      if (!mod || e.shiftKey || e.altKey || e.code !== 'Backslash' || e.defaultPrevented) return
+      // By the character where the layout has one, by the key where it does not (a UK keyboard's \\ is IntlBackslash).
+      const backslash = e.key === '\\' || e.code === 'Backslash' || e.code === 'IntlBackslash'
+      if (!mod || e.shiftKey || e.altKey || !backslash || e.defaultPrevented) return
       e.preventDefault()
-      toggle.current()
+      // Held down, it changes once, not with every repeat.
+      if (!e.repeat) toggle.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [wide])
+  // The window narrowed past 1280 px while the button had focus: it goes, and focus moves to the menu.
+  const toggleFocused = useRef(false)
+  useEffect(() => {
+    if (wide || !toggleFocused.current) return
+    toggleFocused.current = false
+    if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('#menu a, #menu button')?.focus()
   }, [wide])
   // A drawer left open at a phone width has no place once the window is wider, nor on another screen.
   useEffect(() => {
@@ -276,6 +286,8 @@ export function Shell() {
                 aria-controls="menu"
                 className={`tool mt-2 flex-none ${collapsed ? 'self-center' : 'ml-1'}`}
                 onClick={() => setFull(!full)}
+                onFocus={() => { toggleFocused.current = true }}
+                onBlur={() => { toggleFocused.current = false }}
               >
                 {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
               </button>

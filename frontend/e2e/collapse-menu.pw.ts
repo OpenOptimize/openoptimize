@@ -67,6 +67,29 @@ test('the shortcut works on other screens too', async ({ page }) => {
   expect((await box(page.locator('#menu'))).width).toBe(56)
 })
 
+test('held down, the shortcut changes the menu once', async ({ page }) => {
+  await page.setViewportSize(DESKTOPS[0])
+  await page.goto('/briefs')
+  const menu = page.locator('#menu')
+  await expect(menu.getByRole('link', { name: 'Briefs', exact: true })).toBeVisible()
+  await page.keyboard.down('ControlOrMeta')
+  // A first press and one repeat: two changes would leave it as it was.
+  await page.keyboard.down('Backslash')
+  await page.keyboard.down('Backslash')
+  await page.keyboard.up('Backslash')
+  await page.keyboard.up('ControlOrMeta')
+  await expect.poll(async () => (await box(menu)).width).toBe(56)
+})
+
+test('narrowed past 1280 px with the button focused, focus moves to the menu', async ({ page }) => {
+  await page.setViewportSize(DESKTOPS[0])
+  await page.goto('/briefs')
+  await page.getByRole('button', { name: 'Collapse menu' }).focus()
+  await page.setViewportSize({ width: 1100, height: 768 })
+  await expect(page.getByRole('button', { name: /^(Collapse|Expand) menu$/ })).toHaveCount(0)
+  await expect(page.locator('#menu').getByRole('button', { name: 'New brief' })).toBeFocused()
+})
+
 test('below 1280 px nothing changes: no button, and the shortcut does nothing', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 })
   await page.goto(`/briefs/${BRIEF_ID}`)
