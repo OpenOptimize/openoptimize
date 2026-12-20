@@ -149,6 +149,13 @@ describe('the tools', () => {
     expect(undone.structuredContent).toMatchObject({ done: null })
   })
 
+  it('get_brief shows the draft\'s slug, excerpt and featured image', async () => {
+    const { call } = await connect([{ body: { ...brief, slug: 'best-groomers', properties: savedDraft.properties } }])
+    const r = await call('get_brief', { id: 'b1' })
+    expect(text(r)).toContain('Slug: best-groomers')
+    expect(r.structuredContent).toMatchObject({ slug: 'best-groomers', properties: { excerpt: 'How to groom a dog.' } })
+  })
+
   it('get_draft reads the text, the page fields and the image "first" comes to', async () => {
     const { calls, call } = await connect([{ body: savedDraft }])
     const r = await call('get_draft', { id: 'b1' })

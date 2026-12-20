@@ -1368,7 +1368,8 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert saved.status_code == 200, saved.content
     duplicated = send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {})
     assert duplicated.status_code == 201
-    assert Upload.objects.filter(brief_id=duplicated.json()["id"]).count() == 2
+    # The image the text shows and the one chosen as featured is one image: copied once.
+    assert Upload.objects.filter(brief_id=duplicated.json()["id"]).count() == 1
 
     # Folders and tags: made, renamed, a brief filed and tagged, and a duplicate that keeps them.
     folder = send(owner, "post", "/api/folders", {"name": "Acme"}).json()

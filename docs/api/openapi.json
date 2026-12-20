@@ -238,6 +238,17 @@
             "title": "Progress",
             "type": "string"
           },
+          "properties": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PropertiesOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The draft's excerpt and featured image, with the image `first` or `chosen` comes to."
+          },
           "questions": {
             "items": {
               "type": "string"
@@ -255,6 +266,11 @@
               }
             ],
             "title": "Score"
+          },
+          "slug": {
+            "description": "The draft's page address. Empty until someone sets one. Never scored.",
+            "title": "Slug",
+            "type": "string"
           },
           "status": {
             "title": "Status",
@@ -342,6 +358,8 @@
           "words_guide",
           "facts",
           "data",
+          "slug",
+          "properties",
           "cost"
         ],
         "title": "BriefOut",

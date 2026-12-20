@@ -62,10 +62,16 @@ class PropertiesOut(Schema):
     featured: FeaturedOut
 
 
-def _slug_char(ch: str) -> bool:
-    # Letters, numbers and the marks that belong to them (vowel signs in Hindi or Thai), in any
-    # script: WordPress keeps such slugs and only encodes them on the wire.
-    return unicodedata.category(ch)[0] in "LNM"
+def _slug_ok(slug: str) -> bool:
+    # Letters and decimal digits in any script (WordPress keeps such slugs and only encodes them
+    # on the wire), plus the marks that belong to a letter, such as a Hindi vowel sign. Each part
+    # between hyphens starts with a letter or digit, so a lone accent or "½" is not a slug.
+    for part in slug.split("-"):
+        if not part or unicodedata.category(part[0])[0] != "L" and unicodedata.category(part[0]) != "Nd":
+            return False
+        if not all(unicodedata.category(ch)[0] in "LM" or unicodedata.category(ch) == "Nd" for ch in part):
+            return False
+    return True
 
 
 def check_slug(slug: str) -> str:
@@ -75,18 +81,20 @@ def check_slug(slug: str) -> str:
         raise HttpError(400, f"The slug can be at most {SLUG_MAX} characters")
     if slug != slug.lower():
         raise HttpError(400, "The slug can use lower case letters, digits and hyphens only")
-    if slug and (
-        slug.startswith("-")
-        or slug.endswith("-")
-        or "--" in slug
-        or not all(ch == "-" or _slug_char(ch) for ch in slug)
-    ):
+    if slug and not _slug_ok(slug):
         raise HttpError(
             400,
             "The slug can use lower case letters, digits and hyphens only, "
             "with no hyphen at either end or doubled",
         )
     return slug
+
+
+def _text(value: str, what: str) -> str:
+    # Postgres refuses a NUL in text: answer with the field, not a server error.
+    if "\x00" in value:
+        raise HttpError(400, f"The {what} can't contain a null character")
+    return value
 
 
 def _own_upload(brief: Brief, upload_id: UUID) -> Upload:
@@ -106,7 +114,7 @@ def apply(brief: Brief, draft: Draft, slug: str | None, properties: PropertiesIn
     if properties is None:
         return
     if properties.excerpt is not None:
-        draft.excerpt = properties.excerpt
+        draft.excerpt = _text(properties.excerpt, "excerpt")
     featured = properties.featured
     if featured is None:
         return
@@ -124,11 +132,11 @@ def apply(brief: Brief, draft: Draft, slug: str | None, properties: PropertiesIn
         draft.featured_upload_id = None
     draft.featured_mode = mode
     if featured.alt is not None:
-        draft.featured_alt = featured.alt
+        draft.featured_alt = _text(featured.alt, "featured image alt text")
 
 
-def _first_image(doc: object, host: str) -> dict | None:
-    """The first image in document order: its address and its own description."""
+def _images(doc: object):
+    """Each image node's attributes, in document order."""
     stack = [doc]
     while stack:
         node = stack.pop()
@@ -137,9 +145,12 @@ def _first_image(doc: object, host: str) -> dict | None:
         elif isinstance(node, dict):
             attrs = node.get("attrs")
             if node.get("type") == "image" and isinstance(attrs, dict) and isinstance(attrs.get("src"), str):
-                return attrs
+                yield attrs
             stack.append(node.get("content"))
-    return None
+
+
+def _described(attrs: dict) -> str:
+    return str(attrs.get("alt") or attrs.get("title") or "")[:ALT_MAX]
 
 
 def chosen_ids(draft: Draft) -> set[UUID]:
@@ -160,10 +171,18 @@ def _mode(draft: Draft) -> str:
 def _resolved(brief: Brief, draft: Draft, mode: str, host: str) -> dict | None:
     if mode == FEATURED_NONE:
         return None
+    # The text as the app shows it: an image address that carries a key or a link token is cut
+    # back to the plain one first, so none of it is ever repeated here (decision 0041).
+    doc = uploads.kept_doc(draft.doc, host, brief)
     if mode == FEATURED_CHOSEN:
         upload_id = draft.featured_upload_id
-        return {"id": upload_id, "url": uploads.address(upload_id), "alt": draft.featured_alt}
-    attrs = _first_image(draft.doc, host)
+        alt = draft.featured_alt
+        if not alt:
+            alt = next(
+                (_described(a) for a in _images(doc) if uploads.upload_of(a["src"], host) == upload_id), ""
+            )
+        return {"id": upload_id, "url": uploads.address(upload_id), "alt": alt}
+    attrs = next(_images(doc), None)
     if attrs is None:
         return None
     upload_id = uploads.upload_of(attrs["src"], host)
@@ -171,7 +190,7 @@ def _resolved(brief: Brief, draft: Draft, mode: str, host: str) -> dict | None:
         upload_id is not None
         and Upload.objects.in_workspace(brief.workspace).filter(id=upload_id, brief=brief).exists()
     )
-    alt = draft.featured_alt or str(attrs.get("alt") or attrs.get("title") or "")[:ALT_MAX]
+    alt = draft.featured_alt or _described(attrs)
     if own:
         return {"id": upload_id, "url": uploads.address(upload_id), "alt": alt}
     return {"id": None, "url": attrs["src"], "alt": alt}
@@ -191,9 +210,10 @@ def out(brief: Brief, draft: Draft, host: str) -> dict:
     }
 
 
-def copied_into(copy: Brief, source: Brief, user=None) -> dict:
-    """The properties a duplicated brief's draft starts with. A chosen featured image is copied
-    into the new brief, as images in a copied document are: images belong to one brief."""
+def copied_into(source: Brief, moved: dict[UUID, UUID]) -> dict:
+    """The properties a duplicated brief's draft starts with. `moved` maps each of the source's
+    images to its copy in the new brief (`uploads.copied_into` makes them, the chosen featured
+    image among them, so no image is copied twice): images belong to one brief."""
     original = source.draft
     props = {
         "slug": original.slug,
@@ -203,20 +223,7 @@ def copied_into(copy: Brief, source: Brief, user=None) -> dict:
     }
     if props["featured_mode"] != FEATURED_CHOSEN:
         return props
-    image = (
-        Upload.objects.in_workspace(source.workspace)
-        .filter(brief=source, id=original.featured_upload_id)
-        .first()
-    )
-    if image is None:
+    copy_id = moved.get(original.featured_upload_id)
+    if copy_id is None:
         return {**props, "featured_mode": FEATURED_FIRST}
-    made = Upload.objects.create(
-        workspace=copy.workspace,
-        brief=copy,
-        name=image.name,
-        kind=image.kind,
-        size=image.size,
-        data=image.data,
-        created_by=user if getattr(user, "is_authenticated", False) else None,
-    )
-    return {**props, "featured_upload_id": made.id}
+    return {**props, "featured_upload_id": copy_id}

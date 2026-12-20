@@ -466,6 +466,9 @@ def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
 
 def _draft(brief: Brief, host: str) -> dict:
     draft = brief.draft
+    if draft.workspace_id != brief.workspace_id:
+        # Never a draft of another workspace, whatever the row says.
+        raise HttpError(404, "Brief not found")
     return {
         "doc": uploads.kept_doc(draft.doc, host, brief),
         "seo_title": draft.seo_title,
@@ -535,17 +538,18 @@ def _save_draft(
     """Store the draft and score it here, with the same scorer the browser runs.
 
     A save through a share link holds the link for the whole write (see `_lock`). `allowed` is
-    asked again first inside the write, as for marking a draft done: a token revoked while the
-    request waited changes nothing.
+    asked again inside the write once the brief is held: a token revoked while the request
+    waited changes nothing.
     """
     _check_doc(payload.doc, "draft")
     payload.doc = uploads.kept_doc(payload.doc, host, brief)
     with transaction.atomic():
-        if allowed is not None and not allowed():
-            raise HttpError(403, "This token can't change this draft")
         # The brief as it is now, locked before the draft (the order a rebuild takes), so the
         # score is never made against a brief a rebuild has since replaced.
         brief = _lock(brief, link, by)
+        # Asked after the lock: a token revoked while this waited for a rebuild changes nothing.
+        if allowed is not None and not allowed():
+            raise HttpError(403, "This token can't change this draft")
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
         if draft is None:
             raise HttpError(404, "Brief not found")
@@ -1032,7 +1036,11 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             groups.set_tags(copy, sorted(tags))
         # The copy's images are its own, so they load through its links and outlive the source.
         host = request.get_host()
-        copy.writer_brief = uploads.copied_into(copy, source, source.writer_brief, host, request.user)
+        moved: dict[UUID, UUID] = {}
+        also = page_properties.chosen_ids(source.draft)
+        copy.writer_brief = uploads.copied_into(
+            copy, source, source.writer_brief, host, request.user, also=also, moved=moved
+        )
         copy.save(update_fields=["writer_brief"])
         # The ticks travel with the copy: they are the writer's notes on the same facts. So do the
         # page's properties (decision 0054): a chosen featured image is copied as the copy's own.
@@ -1040,7 +1048,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             workspace=source.workspace,
             brief=copy,
             facts_ticked=facts.ticked_of(source.data, source.draft.facts_ticked),
-            **page_properties.copied_into(copy, source, request.user),
+            **page_properties.copied_into(source, moved),
         )
         return Status(201, _full(copy, request.get_host()))
 

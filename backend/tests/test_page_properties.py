@@ -487,3 +487,98 @@ def test_a_revoked_token_saves_nothing_and_another_workspace_sees_nothing(ready)
     token.save(update_fields=["revoked"])
     assert _v1(secret, "put", path, body).status_code in (401, 403)
     assert Draft.objects.get(brief=brief).slug == ""
+
+
+# --- review fixes ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("slug", ["½", "\u0301", "a-\u0301b", "x-½"])
+def test_a_slug_needs_letters_or_digits_not_other_numbers_or_a_lone_mark(ready, slug):
+    assert _save(ready["client"], ready["brief"], {"slug": slug}).status_code == 400
+
+
+def test_an_excerpt_or_alt_with_a_null_character_is_refused_not_a_server_error(ready):
+    client, brief = ready["client"], ready["brief"]
+    assert _save(client, brief, {"properties": {"excerpt": "a\u0000b"}}).status_code == 400
+    assert _save(client, brief, {"properties": {"featured": {"alt": "a\u0000b"}}}).status_code == 400
+
+
+def test_a_chosen_image_takes_its_alt_text_from_the_draft_when_none_was_set(ready):
+    client, brief = ready["client"], ready["brief"]
+    image = _image(client, brief)
+    sent = {
+        "doc": _doc_with(image["url"], "Starter in a jar"),
+        "properties": {"featured": {"mode": "chosen", "image": image["id"]}},
+    }
+    assert _save(client, brief, sent).status_code == 200
+    assert _draft(client, brief)["properties"]["featured"]["resolved"]["alt"] == "Starter in a jar"
+
+
+def test_the_first_image_never_repeats_a_key_or_link_token_an_old_draft_kept(ready):
+    client, brief = ready["client"], ready["brief"]
+    image = _image(client, brief)
+    stored = _doc_with(f"{image['outside']}")
+    Draft.objects.filter(brief=brief).update(doc=stored)
+    featured = _draft(client, brief)["properties"]["featured"]
+    assert featured["resolved"]["url"] == image["url"]
+    assert Upload.objects.get(id=image["id"]).key not in str(featured)
+
+
+def test_a_draft_filed_under_another_workspace_is_never_read_through_the_brief(ready):
+    brief = ready["brief"]
+    other, _ = make_workspace("bravo@example.com")
+    Draft.objects.filter(brief=brief).update(workspace=other)
+    _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
+    assert _v1(secret, "get", f"/api/v1/briefs/{brief.id}/draft").status_code == 404
+
+
+def test_the_chosen_image_reset_leaves_a_draft_that_switched_meanwhile(ready):
+    from briefs.models import reset_featured
+
+    client, brief = ready["client"], ready["brief"]
+    first, second = _image(client, brief), _image(client, brief)
+    choose = lambda image: {"properties": {"featured": {"mode": "chosen", "image": image["id"]}}}  # noqa: E731
+    assert _save(client, brief, choose(first)).status_code == 200
+    stale = [Draft.objects.get(brief=brief)]
+    assert _save(client, brief, choose(second)).status_code == 200
+
+    class Collector:
+        updates = []
+
+        def add_field_update(self, field, value, objs):
+            self.updates.append((field.name, value, list(objs)))
+
+    from django.db import transaction
+
+    with transaction.atomic():
+        reset_featured(Collector(), Draft._meta.get_field("featured_upload"), stale, "default")
+    assert Collector.updates == []
+    assert Draft.objects.get(brief=brief).featured_upload_id is not None
+
+
+def test_a_duplicate_copies_an_image_the_text_and_the_featured_image_share_only_once(ready):
+    client, brief = ready["client"], ready["brief"]
+    image = _image(client, brief)
+    sent = {
+        "doc": _doc_with(image["url"]),
+        "properties": {"featured": {"mode": "chosen", "image": image["id"]}},
+    }
+    assert _save(client, brief, sent).status_code == 200
+    Brief.objects.filter(id=brief.id).update(writer_brief=_doc_with(image["url"]))
+    made = send(client, "post", f"/api/briefs/{brief.id}/duplicate", {})
+    assert made.status_code == 201, made.content
+    assert Upload.objects.filter(brief_id=made.json()["id"]).count() == 1
+    assert made.json()["draft"]["properties"]["featured"]["image"] in {
+        str(u.id) for u in Upload.objects.filter(brief_id=made.json()["id"])
+    }
+
+
+def test_the_public_brief_carries_the_slug_and_properties(ready):
+    brief = ready["brief"]
+    _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
+    assert (
+        _save(ready["client"], brief, {"slug": "in-the-brief", "properties": {"excerpt": "Hi"}}).status_code
+        == 200
+    )
+    got = _v1(secret, "get", f"/api/v1/briefs/{brief.id}").json()
+    assert got["slug"] == "in-the-brief" and got["properties"]["excerpt"] == "Hi"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from briefs import facts, groups
+from briefs import properties as page_properties
 from briefs.done import done_out
 from briefs.models import Brief
 
@@ -54,4 +55,7 @@ def full(brief: Brief) -> dict:
         # The facts AI answers repeat, and which the writer ticked on the draft. A checklist, not a score.
         "facts": facts.facts_out(brief.data, [] if draft is None else draft.facts_ticked),
         "data": brief.data,
+        # The page's address and other fields saved with the draft. Never part of the score.
+        "slug": "" if draft is None else draft.slug,
+        "properties": None if draft is None else page_properties.out(brief, draft, ""),
     }

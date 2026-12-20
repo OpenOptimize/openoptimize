@@ -53,6 +53,8 @@ export type Brief = BriefSummary & {
   words_guide: { min: number; max: number; median: number } | null
   facts?: FactOut[]
   data: Record<string, unknown> | null
+  slug?: string
+  properties?: PageProperties | null
 }
 
 export type BriefList = { items: BriefSummary[]; total: number; page: number; page_size: number }

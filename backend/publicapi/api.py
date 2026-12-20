@@ -52,6 +52,7 @@ from briefs.api import (
 from briefs.done import DoneIn, DoneOut, can_edit_draft
 from briefs.groups import GroupOut
 from briefs.models import Brief, Draft, Folder, Tag
+from briefs.properties import PropertiesOut
 from engine import BUILDER_VERSION, scorer
 from engine.serp import LOCATIONS
 from usage import access as usage_access
@@ -200,6 +201,10 @@ class BriefOut(BriefSummary):
         description="Facts that at least two AI answers repeat for the keyword, with the writer's ticks."
     )
     data: dict | None = Field(description="The whole brief as it was built, as the scorer reads it.")
+    slug: str = Field(description="The draft's page address. Empty until someone sets one. Never scored.")
+    properties: PropertiesOut | None = Field(
+        description="The draft's excerpt and featured image, with the image `first` or `chosen` comes to."
+    )
     cost: CostOut | None = Field(
         description=(
             "What the brief's builds and imports have cost in paid calls, in US dollars, split into "
