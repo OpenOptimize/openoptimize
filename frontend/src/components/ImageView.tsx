@@ -2,8 +2,8 @@ import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { AlignCenter, AlignLeft, AlignRight } from 'lucide-react'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Input } from './ui/input'
+import { ApiError } from '@/lib/api'
 import { IMAGE_TYPES, MIN_WIDTH, limitText, type Align, type ImageAttrs, type Uploads } from '@/lib/image'
-import { Abandoned, sendWhenHere } from '@/lib/held-upload'
 
 const SIZES: [string, number][] = [['Small', 33], ['Medium', 50], ['Large', 75], ['Full', 100]]
 const ALIGNS = [['left', 'Align left', AlignLeft], ['center', 'Centre', AlignCenter], ['right', 'Align right', AlignRight]] as const
@@ -60,28 +60,17 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
     grip.addEventListener('pointercancel', done)
   }
 
-  // Aborted when this image leaves the draft or the editor closes: a replacement waiting for
-  // its workspace is then never sent.
-  const here = useRef<AbortController | null>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    here.current = controller
-    return () => controller.abort()
-  }, [])
-
   const replace = async (file: File | undefined) => {
-    if (!file || !uploads || !here.current) return
+    if (!file || !uploads) return
     if (!IMAGE_TYPES.includes(file.type) || file.size > uploads.maxBytes) return uploads.onError(`"${file.name}" cannot be used. Use ${limitText(uploads.maxBytes)}`)
-    const signal = here.current.signal
     setBusy(true)
     try {
-      // Refused by a stale tab, it is sent again once this tab works in its workspace again.
-      updateAttributes({ src: await sendWhenHere(uploads.send, file, () => editor.isDestroyed, signal) })
+      updateAttributes({ src: await uploads.send(file) })
     } catch (e) {
-      if (e instanceof Abandoned) return
-      uploads.onError(e instanceof Error ? e.message : 'That image could not be uploaded. Try again.')
+      // Refused because another tab moved the session: the notice that stops this tab says so.
+      if (!(e instanceof ApiError && e.status === 412)) uploads.onError(e instanceof Error ? e.message : 'That image could not be uploaded. Try again.')
     } finally {
-      if (!signal.aborted) setBusy(false)
+      setBusy(false)
     }
   }
 

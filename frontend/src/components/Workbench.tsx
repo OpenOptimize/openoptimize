@@ -15,6 +15,8 @@ import { setTerms, showTerm } from '@/lib/terms'
 import type { DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
 import { Autosave, type Save, type SaveState } from '@/lib/autosave'
 import { uploadsPending } from '@/lib/image'
+import { WORKSPACE_MOVED } from '@/lib/api'
+import { forgetWriting, keepWriting, keptWriting } from '@/lib/kept-writing'
 import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
@@ -111,7 +113,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done, keepAs }: {
   brief: Brief
   keyword: string
   target: number
@@ -136,6 +138,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   tickFact?: TickFact
   /** Marks the draft done, or undoes it. Left out where this person may only see the status. */
   done?: DoneControl
+  /** The brief's id, under which writing this tab could not save is kept in the browser. */
+  keepAs?: string
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
   const initialDoc = useRef(draft.doc)
@@ -215,7 +219,12 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
   const factTicks = useFactTicks(draft.facts_ticked ?? [], canEdit ? tickFact : undefined)
   const writerSave = useAutosave(writerBrief?.revision ?? 0, writerBrief?.save ?? noSave)
-  const writerChanged = writerSave.changed
+  // The writer's brief as last typed, to keep in the browser if this tab has to stop.
+  const writerLatest = useRef<JSONContent | null>(null)
+  const writerChanged = useCallback((next: JSONContent) => {
+    writerLatest.current = next
+    writerSave.changed(next)
+  }, [writerSave.changed])
   const canEditBrief = Boolean(writerBrief?.canEdit)
   const writer = useWriterBriefEditor({ doc: writerBrief?.doc ?? { type: 'doc', content: [{ type: 'paragraph' }] }, editable: canEditBrief, onChange: writerChanged, addresses })
   const [, setWriterOpen] = useWriterBriefOpen()
@@ -297,6 +306,41 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   }, [writerConflict, writer])
   useSaveBeforeLeaving([autosave, writerSave])
 
+  // Another tab moved the session to a different workspace: this tab stops writing until it is
+  // reloaded. What it had not saved is kept in the browser, to offer back after the reload.
+  const movedAway = useRef<() => void>(() => {})
+  movedAway.current = () => {
+    const kept = {
+      draft: autosave.pending() && autosave.state !== 'conflict' ? body() : undefined,
+      writer: writerSave.pending() && writerSave.state !== 'conflict' ? writerLatest.current ?? undefined : undefined,
+    }
+    if (keepAs && (kept.draft || kept.writer)) keepWriting(keepAs, kept)
+    autosave.discard()
+    writerSave.discard()
+    if (editor && !editor.isDestroyed) editor.setEditable(false, false)
+    if (writer && !writer.isDestroyed) writer.setEditable(false, false)
+  }
+  useEffect(() => {
+    const stop = () => movedAway.current()
+    window.addEventListener(WORKSPACE_MOVED, stop)
+    return () => window.removeEventListener(WORKSPACE_MOVED, stop)
+  }, [])
+  const [kept, setKept] = useState(() => (keepAs && canEdit ? keptWriting(keepAs) : null))
+  const putBack = () => {
+    if (!kept || !keepAs) return
+    if (kept.draft && editor) {
+      onMeta({ title: kept.draft.seo_title, description: kept.draft.description })
+      editor.commands.setContent(kept.draft.doc)
+    }
+    if (kept.writer && writer && canEditBrief) writer.commands.setContent(kept.writer)
+    forgetWriting(keepAs)
+    setKept(null)
+  }
+  const dropKept = () => {
+    if (keepAs) forgetWriting(keepAs)
+    setKept(null)
+  }
+
   // The draft's marks need the brief, each term's state for its colour, and whether all terms are shown.
   const states = useMemo(() => (result ? result.terms.map((t) => t.status) : []), [result])
   const statesKey = states.join()
@@ -366,6 +410,15 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             <span className="ml-auto flex flex-none gap-2">
               <button className="btn bg-(--page-bg)" disabled={moving} onClick={() => editor && keepBriefTable(editor)}>Keep in draft</button>
               <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60" disabled={moving} onClick={() => void moveTable()}>{moving ? 'Moving…' : 'Move to writer’s brief'}</button>
+            </span>
+          </div>
+        )}
+        {kept && editor && (
+          <div className="flex flex-none flex-wrap items-center gap-3 bg-(--low-bg) px-4 py-2.5" role="status">
+            This browser kept writing you had not saved here when another tab moved to a different workspace.
+            <span className="ml-auto flex flex-none gap-2">
+              <button className="btn bg-(--page-bg)" onClick={dropKept}>Discard it</button>
+              <button className="flex h-8 items-center rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90" onClick={putBack}>Put it back</button>
             </span>
           </div>
         )}

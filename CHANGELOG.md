@@ -42,7 +42,8 @@ under 0.4.0.
 - Reset links work only for a login that is in no other organisation.
 - Access tokens, webhooks and invites act with what their maker can do now.
 - A tab left on one workspace while another tab switches stops saving and
-  offers to work in its workspace again; nothing typed is lost.
+  asks you to reload. What you had not saved is kept in the browser and
+  offered back after the reload.
 - Deleting a workspace signs out only people with no other workspace left.
 
 ### Writing

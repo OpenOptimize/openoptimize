@@ -123,18 +123,22 @@ are (decisions 0031 and 0042).
   workspace nobody was looking at, and a read doesn't put another workspace's
   data in this tab, to be saved back here later. A request naming no
   workspace (an image, an API client) is answered from the session's.
-  Not 409, which the editor reads as "your draft is out of date": on 412 the
-  app keeps what was typed and offers to work in that workspace again, then
-  sends it. If that fails, the page stays as it is, with an error, to try
-  again; it is never reloaded for you. A screen whose load was refused loads
-  again then; one that loaded is left alone. An image refused this way,
-  inserted or replacing another, waits and is sent once the tab works there
-  again, unless its editor closed or the image left the draft meanwhile.
-  Saves go one at a time, each finished before the next starts, so none is
-  sent over a revision another has not taken in. Writing in an editor that
-  was closed is sent once, after any save under way, and never retried;
-  writing the person agreed to lose on leaving is never sent. Someone who
-  changes their own role on People sees the app go by the new one at once.
+  Not 409, which the editor reads as "your draft is out of date".
+- **A tab whose session moved stops.** On the first 412 the tab sends no
+  more writes or uploads, and a notice over the page says "You switched to
+  [workspace] in another tab. Reload to keep working in [this workspace]",
+  with a Reload button that moves the session back and reloads. Writing it
+  had not saved is kept in this browser, by brief, and offered back when the
+  brief is opened again; an image that was uploading is dropped, and the
+  notice says so. Nothing is sent again or reloaded on its own: recovering in
+  place (holding saves and uploads to send later) was tried and kept finding
+  new ways to lose or overwrite writing.
+- **Saves go one at a time.** Each autosave finishes before the next starts,
+  so none is sent over a revision another has not taken in. Writing in an
+  editor that was closed is sent once, after any save under way, and never
+  retried; writing the person agreed to lose on leaving is never sent.
+  Someone who changes their own role on People sees the app go by the new
+  one at once.
 - **One live invite per email in a workspace**, enforced by the database.
   Asking again replaces the old link, except that an admin can't replace an
   owner's invite that has not expired. An invite can't change the role of someone already in the

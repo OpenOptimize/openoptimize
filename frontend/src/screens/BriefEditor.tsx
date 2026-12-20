@@ -129,6 +129,7 @@ export function BriefEditor() {
   return (
     <Workbench
       key={brief.id}
+      keepAs={brief.id}
       brief={brief.data}
       keyword={brief.keyword}
       target={brief.target}

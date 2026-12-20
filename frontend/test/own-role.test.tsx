@@ -2,9 +2,8 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import { api, ApiError, WORKSPACE_BACK } from '../src/lib/api'
+import { api } from '../src/lib/api'
 import { SessionGate, useSession } from '../src/lib/session'
-import { useLoad } from '../src/lib/useLoad'
 import { People } from '../src/screens/People'
 import type { People as PeopleData } from '../src/lib/types'
 
@@ -21,27 +20,6 @@ async function mount(node: React.ReactNode) {
   await act(async () => { createRoot(host).render(node) })
   return host
 }
-
-function Shown({ load }: { load: () => Promise<string> }) {
-  const { data, error } = useLoad(load, [])
-  return <p>{error ? `failed ${error.status}` : data ?? 'loading'}</p>
-}
-
-it('loads again a screen refused by a stale tab once the tab works in its workspace again', async () => {
-  const load = vi.fn().mockRejectedValueOnce(new ApiError(412, 'Moved')).mockResolvedValue('settings')
-  const host = await mount(<Shown load={load} />)
-  expect(host.textContent).toBe('failed 412')
-  await act(async () => { window.dispatchEvent(new Event(WORKSPACE_BACK)) })
-  expect(host.textContent).toBe('settings')
-  expect(load).toHaveBeenCalledTimes(2)
-})
-
-it('leaves a screen that loaded as it is when the tab works in its workspace again', async () => {
-  const load = vi.fn().mockResolvedValue('editor')
-  await mount(<Shown load={load} />)
-  await act(async () => { window.dispatchEvent(new Event(WORKSPACE_BACK)) })
-  expect(load).toHaveBeenCalledTimes(1)
-})
 
 it('goes by the new role everywhere after someone changes their own', async () => {
   let role = 'owner'

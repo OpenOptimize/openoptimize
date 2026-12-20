@@ -186,7 +186,7 @@ export class MockApi {
   exports: WorkspaceExport[] = []
   /** When set, the session is in this workspace, not the one the tab shows: writes get 412. */
   movedTo: string | null = null
-  /** How many attempts to work in this tab's workspace again fail before one goes through. */
+  /** How many attempts to move the session back to this tab's workspace fail before one goes through. */
   failSwitches = 0
 
   /**
@@ -233,6 +233,9 @@ export class MockApi {
     const unbound = method === 'GET' && (path === '/session' || path === '/meta' || !named)
     if (this.movedTo && !unbound) return json({ detail: "This tab shows a different workspace from the one you're working in now." }, 412)
 
+    if (method === 'GET' && path === '/session' && this.movedTo) {
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: this.movedTo, name: 'Other workspace', role: this.role } } satisfies Session)
+    }
     if (method === 'GET' && path === '/session') {
       return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
     }

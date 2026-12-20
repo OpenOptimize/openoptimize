@@ -52,21 +52,32 @@ function csrfToken(): string {
   return found ? decodeURIComponent(found.slice('csrftoken='.length)) : ''
 }
 
-/** The workspace this tab shows. Every write names it, and the server refuses the write if
+/** The workspace this tab shows. Every request names it, and the server refuses it (412) if
  * the session has since moved to another workspace (another tab, or access ended). */
 let shownWorkspace: string | null = null
+
+/**
+ * Sent once, on the first 412: another tab moved the session. From then on this tab sends no
+ * more writes or uploads (they are refused here, without reaching the server) until it is
+ * reloaded. `detail.upload` is true when an image upload was dropped.
+ */
 export const WORKSPACE_MOVED = 'openoptimize:workspace-moved'
+export type MovedDetail = { upload: boolean }
+const MOVED_HERE = 'Another tab moved to a different workspace. Reload to keep working here.'
+let moved = false
 
-/** A 412 means the session moved to another workspace in another tab: the session layer offers
- * to come back, and whatever was refused (an unsaved draft, say) is kept and sent again. */
-/** The session works in this tab's workspace again: what was held back can be sent. */
-export const WORKSPACE_BACK = 'openoptimize:workspace-back'
-
-function movedOn(status: number) {
-  if (status === 412) window.dispatchEvent(new Event(WORKSPACE_MOVED))
+function movedOn(status: number, upload = false) {
+  if (status !== 412) return
+  if (!moved || upload) window.dispatchEvent(new CustomEvent<MovedDetail>(WORKSPACE_MOVED, { detail: { upload } }))
+  moved = true
 }
 export function showingWorkspace(id: string | null) {
   shownWorkspace = id
+}
+/** Whether this tab has stopped writing because the session moved. For tests, `reset` starts it again. */
+export function stoppedWriting(reset = false): boolean {
+  if (reset) moved = false
+  return moved
 }
 
 function shownHeader(): Record<string, string> {
@@ -86,9 +97,11 @@ async function request<T>(method: string, path: string, body?: unknown, ask = tr
   }
 }
 
-async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send<T>(method: string, path: string, body?: unknown, always = false): Promise<T> {
+  if (moved && method !== 'GET' && !always) throw new ApiError(412, MOVED_HERE)
   // Reads name the workspace too, so a tab never shows another workspace's data as its own.
-  const headers: Record<string, string> = { Accept: 'application/json', ...(method !== 'GET' ? writeHeaders() : shownHeader()) }
+  // Moving back names no workspace: the session is in another one, which is the point.
+  const headers: Record<string, string> = { Accept: 'application/json', ...(always ? { 'X-CSRFToken': csrfToken() } : method !== 'GET' ? writeHeaders() : shownHeader()) }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let response: Response
   try {
@@ -116,6 +129,10 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 
 /** Send one file. The browser sets the multipart type and boundary itself. */
 async function upload<T>(path: string, file: File): Promise<T> {
+  if (moved) {
+    movedOn(412, true)
+    throw new ApiError(412, MOVED_HERE)
+  }
   const body = new FormData()
   body.append('file', file)
   let response: Response
@@ -126,7 +143,7 @@ async function upload<T>(path: string, file: File): Promise<T> {
   }
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    movedOn(response.status)
+    movedOn(response.status, true)
     const detail = (data as { detail?: unknown } | null)?.detail
     throw new ApiError(response.status, typeof detail === 'string' ? detail : 'That image could not be uploaded. Try again.')
   }
@@ -142,4 +159,7 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   delete: <T>(path: string) => request<T>('DELETE', path),
+  /** Move the session back to this tab's workspace before reloading it: the one write a
+   * tab that stopped writing still sends. */
+  workBackIn: <T>(workspaceId: string) => send<T>('POST', '/session/workspace', { workspace: workspaceId }, true),
 }

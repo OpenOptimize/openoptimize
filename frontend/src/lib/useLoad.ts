@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, WORKSPACE_BACK } from './api'
+import { ApiError } from './api'
 
 /** `asked` is the request the data answers, and `wanted` the latest one. */
 type State<T> = { data: T | null; error: ApiError | null; loading: boolean; asked: number; wanted: number }
@@ -36,16 +36,6 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
     const timer = window.setInterval(() => void reload(), every)
     return () => window.clearInterval(timer)
   }, [every, reload])
-
-  // Refused because another tab moved the session: loaded again once this tab works in its
-  // workspace again. Only a failed load: one that worked is left as it is.
-  const moved = state.error?.status === 412
-  useEffect(() => {
-    if (!moved) return
-    const again = () => void reload()
-    window.addEventListener(WORKSPACE_BACK, again)
-    return () => window.removeEventListener(WORKSPACE_BACK, again)
-  }, [moved, reload])
 
   const set = useCallback((data: T) => setState((s) => ({ ...s, data, error: null, loading: false, asked: s.wanted })), [])
   // Whether the data was loaded for the deps as they are now. Data kept from earlier deps can match

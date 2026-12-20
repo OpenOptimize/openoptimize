@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, showingWorkspace, WORKSPACE_BACK, WORKSPACE_MOVED } from './api'
+import { api, showingWorkspace, WORKSPACE_MOVED, type MovedDetail } from './api'
 import { allows, type Action } from './roles'
 import type { Meta, Session, User, Workspace } from './types'
 
@@ -45,11 +45,20 @@ export function SessionGate({ children, setup, signIn }: {
   const [session, setSession] = useState<Session | null>(null)
   const [meta, setMeta] = useState<Meta | null>(null)
   const [failed, setFailed] = useState(false)
-  // A write was refused because another tab moved the session to another workspace.
-  const [moved, setMoved] = useState(false)
-  const [comeBack, setComeBack] = useState({ busy: false, error: '' })
+  // Another tab moved the session to another workspace: this tab stops until it is reloaded.
+  // `to` is where the session went, once known; `upload` whether an image upload was dropped.
+  const [moved, setMoved] = useState<{ to: string | null; upload: boolean } | null>(null)
+  const [reloading, setReloading] = useState({ busy: false, error: '' })
   useEffect(() => {
-    const show = () => setMoved(true)
+    const show = (e: Event) => {
+      const upload = (e as CustomEvent<MovedDetail>).detail?.upload ?? false
+      setMoved((m) => ({ to: m?.to ?? null, upload: (m?.upload ?? false) || upload }))
+      // Only to name it: this tab keeps showing its own workspace.
+      api.get<Session>('/session').then(
+        (now) => setMoved((m) => (m ? { ...m, to: now.workspace?.name ?? null } : m)),
+        () => undefined,
+      )
+    }
     window.addEventListener(WORKSPACE_MOVED, show)
     return () => window.removeEventListener(WORKSPACE_MOVED, show)
   }, [])
@@ -87,33 +96,37 @@ export function SessionGate({ children, setup, signIn }: {
   return (
     <Ctx.Provider value={{ user: session.user, workspace: here, meta, signOut, setUser, can, switchTo, refresh }}>
       {moved && (
-        <div role="alert" className="fixed inset-x-0 top-3 z-50 mx-auto flex w-fit max-w-[calc(100%-24px)] items-center gap-3 rounded-[10px] bg-(--over-bg) px-4 py-2.5 text-(--over-fg)">
-          <span>
-            Another tab is working in a different workspace, so changes here are not being saved.
-            {comeBack.error && <> {comeBack.error}</>}
-          </span>
-          <button
-            type="button"
-            className="btn"
-            disabled={comeBack.busy}
-            onClick={() => {
-              setComeBack({ busy: true, error: '' })
-              // A failure leaves the page as it is, with what was typed, to try again.
-              switchTo(here.id).then(
-                () => {
-                  setComeBack({ busy: false, error: '' })
-                  setMoved(false)
-                  window.dispatchEvent(new Event(WORKSPACE_BACK))
-                },
-                (e: unknown) => setComeBack({ busy: false, error: e instanceof Error ? e.message : 'Try again.' }),
-              )
-            }}
-          >
-            Work in {here.name} again
-          </button>
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 px-4">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="moved-title" className="card grid max-w-[420px] gap-3 p-5 text-[13.5px]">
+            <p id="moved-title" className="font-medium text-foreground">
+              You switched to {moved.to ?? 'another workspace'} in another tab. Reload to keep working in {here.name}.
+            </p>
+            <p className="text-muted-foreground">
+              Nothing more is saved from this tab until you reload. Writing that was not saved yet is kept in this browser and offered back after the reload.
+              {moved.upload && ' An image that was uploading was not saved: add it again after the reload.'}
+            </p>
+            {reloading.error && <p className="text-over">{reloading.error}</p>}
+            <button
+              type="button"
+              autoFocus
+              className="btn ml-auto"
+              disabled={reloading.busy}
+              onClick={() => {
+                setReloading({ busy: true, error: '' })
+                api.workBackIn(here.id).then(
+                  () => window.location.reload(),
+                  (e: unknown) => setReloading({ busy: false, error: e instanceof Error ? e.message : 'Try again.' }),
+                )
+              }}
+            >
+              Reload
+            </button>
+          </div>
         </div>
       )}
-      {children}
+      <div className="contents" inert={moved !== null}>
+        {children}
+      </div>
     </Ctx.Provider>
   )
 }

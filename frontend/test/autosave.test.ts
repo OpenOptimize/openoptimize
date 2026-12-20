@@ -143,6 +143,20 @@ describe('Autosave', () => {
     expect(saver.pending).toBe(false)
   })
 
+  it('never tries again a save refused after it was dropped', async () => {
+    let refuse: () => void = () => {}
+    const save = vi.fn(() => new Promise<{ revision: number }>((_ok, no) => { refuse = () => no(new ApiError(412, 'Moved')) }))
+    const saver = new Autosave(1, save)
+    saver.changed(doc('typed'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    // The tab stopped while the save was on its way.
+    saver.discard()
+    refuse()
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(saver.pending).toBe(false)
+  })
+
   it('retries a failed save', async () => {
     let fail = true
     const save = vi.fn(async (_d: unknown, revision: number) => {

@@ -64,7 +64,8 @@ export class Autosave<T = JSONContent> {
       if (result.ok) {
         if (this.dirty) void this.flush()
         else this.set('saved')
-      } else if (result.status !== 409) {
+      } else if (result.status !== 409 && !this.dropped) {
+        // Dropped meanwhile (the tab stopped, or the writer left): nothing is tried again.
         this.dirty = true
         this.set('failed')
         this.later(RETRY_AFTER)
@@ -124,7 +125,8 @@ export class Autosave<T = JSONContent> {
     })
   }
 
-  /** Leaving after the writer agreed to lose what is unsaved: it is never sent. */
+  /** Never send what is unsaved: the writer agreed to lose it on leaving, or the tab stopped
+   * writing and kept it in the browser instead. */
   discard = () => {
     clearTimeout(this.timer)
     this.dropped = true

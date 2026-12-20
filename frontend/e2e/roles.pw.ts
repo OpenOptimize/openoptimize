@@ -109,7 +109,7 @@ test('the People screen offers all five roles to an owner', async ({ page }) => 
   await expect(role.locator('option')).toHaveText(['Owner', 'Admin', 'Member', 'Viewer', 'Guest'])
 })
 
-test('a draft refused because another tab moved the session is kept and saved once this tab works here again', async ({ page, api }) => {
+test('a tab stops writing when another tab moves the session, and offers back what it had not saved after the reload', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/briefs/${BRIEF_ID}`)
   const draft = page.getByRole('textbox', { name: 'Draft' })
@@ -118,20 +118,27 @@ test('a draft refused because another tab moved the session is kept and saved on
   api.movedTo = 'w2'
   await page.keyboard.press('End')
   await page.keyboard.type(' Kept words.')
-  const banner = page.getByRole('alert').filter({ hasText: 'Another tab is working in a different workspace' })
-  await expect(banner).toBeVisible({ timeout: 5000 })
-  await expect(page.getByText(/changed this draft|reload/i)).toHaveCount(0)
-  // The first attempt to come back fails: the page stays, with what was typed and the error.
-  api.failSwitches = 1
-  await banner.getByRole('button', { name: 'Work in Test workspace again' }).click()
-  await expect(banner).toContainText('Something went wrong. Try again.')
-  await expect(draft).toContainText('Kept words.')
+  const stopped = page.getByRole('alertdialog')
+  await expect(stopped).toContainText('You switched to Other workspace in another tab. Reload to keep working in Test workspace.', { timeout: 5000 })
+  const refused = api.writes.length
+  // Nothing more is sent from the stopped tab, however long it waits.
+  await page.waitForTimeout(6000)
+  expect(api.writes.length).toBe(refused)
   expect(api.savedDraft).toBeNull()
-  await banner.getByRole('button', { name: 'Work in Test workspace again' }).click()
-  await expect(banner).toHaveCount(0)
-  // Saved over the revision the page had: what was typed while refused, not a fresh copy.
+  // Moving back fails the first time: the tab stays stopped, and says so.
+  api.failSwitches = 1
+  await stopped.getByRole('button', { name: 'Reload' }).click()
+  await expect(stopped).toContainText('Something went wrong. Try again.')
+  await stopped.getByRole('button', { name: 'Reload' }).click()
+  // After the reload the draft is the saved one, and the writing kept in the browser is offered back.
+  const offer = page.getByRole('status').filter({ hasText: 'This browser kept writing you had not saved' })
+  await expect(offer).toBeVisible({ timeout: 10000 })
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Draft' })).not.toContainText('Kept words.')
+  await offer.getByRole('button', { name: 'Put it back' }).click()
+  await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Kept words.')
   await expect.poll(() => JSON.stringify(api.savedDraft?.doc ?? null), { timeout: 10000 }).toContain('Kept words.')
-  expect(api.savedDraft?.revision).toBe(3)
   await page.reload()
   await expect(page.getByRole('textbox', { name: 'Draft' })).toContainText('Kept words.')
+  await expect(page.getByRole('status').filter({ hasText: 'This browser kept writing' })).toHaveCount(0)
 })
