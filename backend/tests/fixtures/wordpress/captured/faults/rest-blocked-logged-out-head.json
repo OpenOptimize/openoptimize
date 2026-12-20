@@ -1,0 +1,19 @@
+{
+  "name": "rest-blocked-logged-out-head",
+  "note": "The Link header is still sent on the home page.",
+  "request": {
+    "method": "HEAD",
+    "url": "{{SITE}}/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": ""
+  }
+}

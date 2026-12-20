@@ -1,0 +1,197 @@
+{
+  "name": "create-post-future-past-date",
+  "note": "future with a date already gone: WordPress publishes it at once (status publish).",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/posts",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "title": "Scheduled in the past",
+      "content": "",
+      "status": "future",
+      "date": "2020-01-01T09:00:00"
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/posts/16"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 16,
+      "date": "2020-01-01T09:00:00",
+      "date_gmt": "2019-12-31T22:00:00",
+      "guid": {
+        "rendered": "{{SITE}}/scheduled-in-the-past/",
+        "raw": "{{SITE}}/scheduled-in-the-past/"
+      },
+      "modified": "2020-01-01T09:00:00",
+      "modified_gmt": "2019-12-31T22:00:00",
+      "password": "",
+      "slug": "scheduled-in-the-past",
+      "status": "publish",
+      "type": "post",
+      "link": "{{SITE}}/scheduled-in-the-past/",
+      "title": {
+        "raw": "Scheduled in the past",
+        "rendered": "Scheduled in the past"
+      },
+      "content": {
+        "raw": "",
+        "rendered": "",
+        "protected": false,
+        "block_version": 0
+      },
+      "excerpt": {
+        "raw": "",
+        "rendered": "",
+        "protected": false
+      },
+      "author": 2,
+      "featured_media": 0,
+      "comment_status": "open",
+      "ping_status": "open",
+      "sticky": false,
+      "template": "",
+      "format": "standard",
+      "meta": {
+        "footnotes": ""
+      },
+      "categories": [
+        1
+      ],
+      "tags": [],
+      "permalink_template": "{{SITE}}/%postname%/",
+      "generated_slug": "scheduled-in-the-past",
+      "class_list": [
+        "post-16",
+        "post",
+        "type-post",
+        "status-publish",
+        "format-standard",
+        "hentry",
+        "category-uncategorized"
+      ],
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/types/post"
+          }
+        ],
+        "author": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/users/2"
+          }
+        ],
+        "replies": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=16"
+          }
+        ],
+        "version-history": [
+          {
+            "count": 0,
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16/revisions"
+          }
+        ],
+        "wp:attachment": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media?parent=16"
+          }
+        ],
+        "wp:term": [
+          {
+            "taxonomy": "category",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/categories?post=16"
+          },
+          {
+            "taxonomy": "post_tag",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/tags?post=16"
+          }
+        ],
+        "wp:action-publish": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16"
+          }
+        ],
+        "wp:action-unfiltered-html": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16"
+          }
+        ],
+        "wp:action-sticky": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16"
+          }
+        ],
+        "wp:action-assign-author": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16"
+          }
+        ],
+        "wp:action-trash": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16"
+          }
+        ],
+        "wp:action-create-categories": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16"
+          }
+        ],
+        "wp:action-assign-categories": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16"
+          }
+        ],
+        "wp:action-create-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16"
+          }
+        ],
+        "wp:action-assign-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/16"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "summary",
+  "kind": "summary",
+  "plugin": "autodescription",
+  "version": "5.2.3",
+  "wordpress": "7.2",
+  "asked_for": {
+    "title": "Pricing guide for 2027 | Spike",
+    "description": "What each plan costs, what's included, and how to choose one."
+  },
+  "attempts": {
+    "write-core-meta-as-editor": {
+      "status": 200,
+      "stored": {
+        "_genesis_title": null,
+        "_genesis_description": null
+      },
+      "shown": {
+        "title": "Pricing guide (tsf, editor) - Spike",
+        "description": "Plans and prices."
+      },
+      "written": false
+    },
+    "write-core-meta-as-author": {
+      "status": 200,
+      "stored": {
+        "_genesis_title": null,
+        "_genesis_description": null
+      },
+      "shown": {
+        "title": "Pricing guide (tsf, author-core-meta) - Spike",
+        "description": "Plans and prices."
+      },
+      "written": false
+    }
+  }
+}

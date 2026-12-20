@@ -1,0 +1,32 @@
+{
+  "name": "approve-redirect",
+  "note": "Approving sends a 302 to the return address with site_url, user_login and password added to its own query string, so a state value survives.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-admin/authorize-application.php",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Cookie": "{{COOKIE}}"
+    },
+    "form": {
+      "_wpnonce": "{{NONCE}}",
+      "_wp_http_referer": "/wp-admin/authorize-application.php",
+      "action": "authorize_application_password",
+      "app_id": "5f0c8a52-2d4e-4b39-9d55-0b5a3c1f7e21",
+      "success_url": "http://localhost:9260/publishing/wordpress/callback?state=st-1234",
+      "reject_url": "http://localhost:9260/publishing/wordpress/callback?state=st-1234&rejected=1",
+      "app_name": "OpenOptimize",
+      "approve": "Yes, I approve of this connection"
+    }
+  },
+  "response": {
+    "status": 302,
+    "headers": {
+      "content-type": "text/html; charset=UTF-8",
+      "location": "http://localhost:9260/publishing/wordpress/callback?state=st-1234&site_url={{SITE_URLENCODED}}&user_login=editor&password={{APP_PASSWORD}}"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": ""
+  }
+}

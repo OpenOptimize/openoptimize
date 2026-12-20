@@ -1,0 +1,182 @@
+{
+  "name": "write-core-meta-as-author",
+  "note": "The SEO Framework's meta keys through core meta, as an Author on their own post.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/posts/64",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "meta": {
+        "_genesis_title": "Pricing guide for 2027 | Spike",
+        "_genesis_description": "What each plan costs, what's included, and how to choose one."
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST, PUT, PATCH, DELETE",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 64,
+      "date": "2026-12-20T23:11:49",
+      "date_gmt": "2026-12-20T12:11:49",
+      "guid": {
+        "rendered": "{{SITE}}/pricing-guide-tsf-author-core-meta/",
+        "raw": "{{SITE}}/pricing-guide-tsf-author-core-meta/"
+      },
+      "modified": "2026-12-20T23:11:49",
+      "modified_gmt": "2026-12-20T12:11:49",
+      "password": "",
+      "slug": "pricing-guide-tsf-author-core-meta",
+      "status": "publish",
+      "type": "post",
+      "link": "{{SITE}}/pricing-guide-tsf-author-core-meta/",
+      "title": {
+        "raw": "Pricing guide (tsf, author-core-meta)",
+        "rendered": "Pricing guide (tsf, author-core-meta)"
+      },
+      "content": {
+        "raw": "<!-- wp:paragraph -->\n<p>Plans and prices.</p>\n<!-- /wp:paragraph -->",
+        "rendered": "\n<p class=\"wp-block-paragraph\">Plans and prices.</p>\n",
+        "protected": false,
+        "block_version": 1
+      },
+      "excerpt": {
+        "raw": "",
+        "rendered": "<p>Plans and prices.</p>\n",
+        "protected": false
+      },
+      "author": 3,
+      "featured_media": 0,
+      "comment_status": "open",
+      "ping_status": "open",
+      "sticky": false,
+      "template": "",
+      "format": "standard",
+      "meta": {
+        "footnotes": ""
+      },
+      "categories": [
+        1
+      ],
+      "tags": [],
+      "permalink_template": "{{SITE}}/%postname%/",
+      "generated_slug": "pricing-guide-tsf-author-core-meta",
+      "class_list": [
+        "post-64",
+        "post",
+        "type-post",
+        "status-publish",
+        "format-standard",
+        "hentry",
+        "category-uncategorized"
+      ],
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/64",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/types/post"
+          }
+        ],
+        "author": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/users/3"
+          }
+        ],
+        "replies": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=64"
+          }
+        ],
+        "version-history": [
+          {
+            "count": 1,
+            "href": "{{SITE}}/wp-json/wp/v2/posts/64/revisions"
+          }
+        ],
+        "predecessor-version": [
+          {
+            "id": 65,
+            "href": "{{SITE}}/wp-json/wp/v2/posts/64/revisions/65"
+          }
+        ],
+        "wp:attachment": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media?parent=64"
+          }
+        ],
+        "wp:term": [
+          {
+            "taxonomy": "category",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/categories?post=64"
+          },
+          {
+            "taxonomy": "post_tag",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/tags?post=64"
+          }
+        ],
+        "wp:action-publish": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/64"
+          }
+        ],
+        "wp:action-trash": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/64"
+          }
+        ],
+        "wp:action-assign-categories": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/64"
+          }
+        ],
+        "wp:action-create-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/64"
+          }
+        ],
+        "wp:action-assign-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/64"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

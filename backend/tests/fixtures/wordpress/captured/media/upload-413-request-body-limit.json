@@ -1,0 +1,23 @@
+{
+  "name": "upload-413-request-body-limit",
+  "note": "The web server's request body limit (Apache LimitRequestBody 100 KB here) answers 413 with an HTML page before WordPress runs.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/media",
+    "headers": {
+      "Content-Type": "image/png",
+      "Content-Disposition": "attachment; filename=\"big.png\"",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "bytes": 480613
+  },
+  "response": {
+    "status": 413,
+    "headers": {
+      "content-type": "text/html; charset=iso-8859-1"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html><head>\n<title>413 Request Entity Too Large</title>\n</head><body>\n<h1>Request Entity Too Large</h1>\nThe requested resource does not allow request data with POST requests, or the amount of data provided in\nthe request exceeds the capacity limit.\n<hr>\n<address>Apache/2.4.72 (Debian) Server at localhost Po...[33 more characters not kept]"
+  }
+}

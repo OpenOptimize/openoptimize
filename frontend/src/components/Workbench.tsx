@@ -10,7 +10,7 @@ import { download, draftExports, fileName } from '@/lib/export'
 import { keptAddresses, unknownImages, type ImageAddresses } from '@/lib/image-address'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
-import { useNarrow, useTitle } from '@/lib/page'
+import { MENU_OPENED, useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
 import type { DraftBody, DraftState, Saved, WriterBrief as WriterBriefState } from '@/lib/types'
 import { Autosave, type Save, type SaveState } from '@/lib/autosave'
@@ -164,6 +164,12 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   useEffect(() => {
     if (narrow && drawer) closer.current?.focus()
   }, [narrow, drawer])
+  // The phone's menu drawer opened (from a keyboard, past this one): this one steps aside.
+  useEffect(() => {
+    const away = () => setDrawer(false)
+    window.addEventListener(MENU_OPENED, away)
+    return () => window.removeEventListener(MENU_OPENED, away)
+  }, [])
   useTitle(keyword)
   const [finding, setFinding] = useState(false)
   const [look, setLook] = useLook()

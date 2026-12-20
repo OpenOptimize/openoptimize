@@ -1,0 +1,30 @@
+{
+  "name": "upload-wrong-type",
+  "note": "Bytes that are not the type they claim.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/media",
+    "headers": {
+      "Content-Type": "image/png",
+      "Content-Disposition": "attachment; filename=\"fake.png\"",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "bytes": 19
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_upload_sideload_error",
+      "message": "Sorry, you are not allowed to upload this file type.",
+      "data": {
+        "status": 500
+      }
+    }
+  }
+}

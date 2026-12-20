@@ -1,0 +1,27 @@
+{
+  "name": "head-write-core-meta-as-author",
+  "note": "The post's <head> as a visitor sees it (only the title, meta description and plugin marker lines are kept).",
+  "shown": {
+    "title": "Pricing guide (tsf, author-core-meta) - Spike",
+    "description": "Plans and prices."
+  },
+  "stored_meta": {
+    "_genesis_title": null,
+    "_genesis_description": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/pricing-guide-tsf-author-core-meta/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\", <{{SITE}}/wp-json/wp/v2/posts/64>; rel=\"alternate\"; title=\"JSON\"; type=\"application/json\", <{{SITE}}/?p=64>; rel=shortlink"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!-- The SEO Framework by Sybre Waaijer -->\n<meta name=\"description\" content=\"Plans and prices.\">\n<!-- / The SEO Framework by Sybre Waaijer | 2.33ms meta | 0.24ms boot -->\n<title>Pricing guide (tsf, author-core-meta) - Spike</title>"
+  }
+}

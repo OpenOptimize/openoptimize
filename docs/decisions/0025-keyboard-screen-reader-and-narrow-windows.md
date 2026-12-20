@@ -19,7 +19,13 @@ contributor would otherwise have to guess at.
   to begin with, opened by the same "Show brief" button. `useNarrow` in
   `frontend/src/lib/page.ts` is the one place that width is read in code;
   everything else is Tailwind's `max-xl:`, `max-lg:`, `max-md:` and `max-sm:`.
-- **The drawer is not a modal.** It takes focus when it opens, closes on
+- **Under 640 px the menu is a drawer** (#269, 2026-12-20). A rail of icons
+  took about a seventh of a phone's width, and writers rarely need the menu
+  mid-draft. The rail is not drawn; a Menu button at the left of the app bar
+  opens the same items, with their labels, from the left. It behaves like
+  the brief's drawer below and closes when an item is chosen. The logo
+  shrinks to its loop beside the button.
+- **A drawer is not a modal.** It takes focus when it opens, closes on
   Escape or a click outside, and hands focus back to the button that opened
   it. Focus is not trapped inside, because the brief's own dialogs and
   popovers open from within it and manage focus themselves.

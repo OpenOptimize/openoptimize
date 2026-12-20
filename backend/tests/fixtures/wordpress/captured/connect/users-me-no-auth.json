@@ -1,0 +1,25 @@
+{
+  "name": "users-me-no-auth",
+  "note": "No Authorization header at all: rest_not_logged_in. This is also what a host that strips the header looks like.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/users/me?context=edit",
+    "headers": {}
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_not_logged_in",
+      "message": "You are not currently logged in.",
+      "data": {
+        "status": 401
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "rest-root-site-timezone",
+  "note": "The site's time zone from the REST root, used to show and send scheduled dates.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/?_fields=name,timezone_string,gmt_offset",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "name": "Spike",
+      "gmt_offset": 11,
+      "timezone_string": "Australia/Sydney"
+    }
+  }
+}

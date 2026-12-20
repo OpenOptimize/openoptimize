@@ -1,0 +1,106 @@
+{
+  "name": "users-me-editor",
+  "note": "users/me with context=edit for an editor: roles and capabilities.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/users/me?context=edit",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST, PUT, PATCH",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 2,
+      "username": "editor",
+      "name": "editor",
+      "first_name": "",
+      "last_name": "",
+      "email": "editor@example.invalid",
+      "url": "",
+      "description": "",
+      "link": "{{SITE}}/author/editor/",
+      "locale": "en_US",
+      "nickname": "editor",
+      "slug": "editor",
+      "roles": [
+        "editor"
+      ],
+      "registered_date": "2026-12-20T12:08:42+00:00",
+      "capabilities": {
+        "moderate_comments": true,
+        "manage_categories": true,
+        "manage_links": true,
+        "upload_files": true,
+        "unfiltered_html": true,
+        "edit_posts": true,
+        "edit_others_posts": true,
+        "edit_published_posts": true,
+        "publish_posts": true,
+        "edit_pages": true,
+        "read": true,
+        "level_7": true,
+        "level_6": true,
+        "level_5": true,
+        "level_4": true,
+        "level_3": true,
+        "level_2": true,
+        "level_1": true,
+        "level_0": true,
+        "edit_others_pages": true,
+        "edit_published_pages": true,
+        "publish_pages": true,
+        "delete_pages": true,
+        "delete_others_pages": true,
+        "delete_published_pages": true,
+        "delete_posts": true,
+        "delete_others_posts": true,
+        "delete_published_posts": true,
+        "delete_private_posts": true,
+        "edit_private_posts": true,
+        "read_private_posts": true,
+        "delete_private_pages": true,
+        "edit_private_pages": true,
+        "read_private_pages": true,
+        "editor": true
+      },
+      "extra_capabilities": {
+        "editor": true
+      },
+      "avatar_urls": {
+        "24": "https://secure.gravatar.com/avatar/9c8c943b43ebb35347ba29f97d60d710eb8035978d1ebfbd8e68ed454bbef603?s=24&d=mm&r=g",
+        "48": "https://secure.gravatar.com/avatar/9c8c943b43ebb35347ba29f97d60d710eb8035978d1ebfbd8e68ed454bbef603?s=48&d=mm&r=g",
+        "96": "https://secure.gravatar.com/avatar/9c8c943b43ebb35347ba29f97d60d710eb8035978d1ebfbd8e68ed454bbef603?s=96&d=mm&r=g"
+      },
+      "meta": {
+        "persisted_preferences": []
+      },
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/users/2",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/users"
+          }
+        ]
+      }
+    }
+  }
+}

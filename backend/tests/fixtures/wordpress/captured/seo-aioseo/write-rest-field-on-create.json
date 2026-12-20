@@ -1,0 +1,442 @@
+{
+  "name": "write-rest-field-on-create",
+  "note": "Sending aioseo_meta_data in the create request itself.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/posts",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "title": "Created with fields (write-rest-field-on-create)",
+      "status": "publish",
+      "aioseo_meta_data": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one."
+      }
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/posts/55"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 55,
+      "date": "2026-12-20T23:11:06",
+      "date_gmt": "2026-12-20T12:11:06",
+      "guid": {
+        "rendered": "{{SITE}}/created-with-fields-write-rest-field-on-create/",
+        "raw": "{{SITE}}/created-with-fields-write-rest-field-on-create/"
+      },
+      "modified": "2026-12-20T23:11:06",
+      "modified_gmt": "2026-12-20T12:11:06",
+      "password": "",
+      "slug": "created-with-fields-write-rest-field-on-create",
+      "status": "publish",
+      "type": "post",
+      "link": "{{SITE}}/created-with-fields-write-rest-field-on-create/",
+      "title": {
+        "raw": "Created with fields (write-rest-field-on-create)",
+        "rendered": "Created with fields (write-rest-field-on-create)"
+      },
+      "content": {
+        "raw": "",
+        "rendered": "",
+        "protected": false,
+        "block_version": 0
+      },
+      "excerpt": {
+        "raw": "",
+        "rendered": "",
+        "protected": false
+      },
+      "author": 2,
+      "featured_media": 0,
+      "comment_status": "open",
+      "ping_status": "open",
+      "sticky": false,
+      "template": "",
+      "format": "standard",
+      "meta": {
+        "footnotes": ""
+      },
+      "categories": [
+        1
+      ],
+      "tags": [],
+      "permalink_template": "{{SITE}}/%postname%/",
+      "generated_slug": "created-with-fields-write-rest-field-on-create",
+      "class_list": [
+        "post-55",
+        "post",
+        "type-post",
+        "status-publish",
+        "format-standard",
+        "hentry",
+        "category-uncategorized"
+      ],
+      "aioseo_notices": [],
+      "aioseo_head": "\n\t\t<!-- All in One SEO 5.0.7 - aioseo.com -->\n\t<meta name=\"description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n\t<meta name=\"robots\" content=\"max-image-preview:large\" />\n\t<meta name=\"author\" content=\"editor\"/>\n\t<link rel=\"canonical\" href=\"{{SITE}}/created-with-fields-write-rest-field-on-create/\" />\n\t\t<meta name=\"generator\" content=\"All in One SEO (AIOSEO) 5.0.7\" />\n\t\t<meta property=\"og:locale\" content=\"en_US\" />\n\t\t<meta property=\"og:site_name\" content=\"Spike -\" />\n\t\t<meta property=\"og:type\" content=\"article\" />\n\t\t<meta property=\"og:title\" content=\"Pricing guide for 2027 | Spike\" />\n\t\t<meta property=\"og:description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n\t\t<meta property=\"og:url\" content=\"{{SITE}}/created-with-fields-write-rest-field-on-create/\" />\n\t\t<meta property=\"article:published_time\" content=\"2026-12-20T12:11:06+00:00\" />\n\t\t<meta property=\"article:modified_time\" content=\"2026-12-20T12:11:06+00:00\" />\n\t\t<meta name=\"twitter:card\" content=\"summary_large_image\" />\n\t\t<meta name=\"twitter:title\" content=\"Pricing guide for 2027 | Spike\" />\n\t\t<meta name=\"twitter:description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n\t\t<script type=\"application/ld+json\" class=\"aioseo-schema\">\n\t\t\t{\"@context\":\"https:\\/\\/schema.org\",\"@graph\":[{\"@type\":\"BlogPosting\",\"@id\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/#blogposting\",\"name\":\"Pricing guide for 2027 | Spike\",\"headline\":\"Created with fields (write-rest-field-on-create)\",\"author\":{\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\"},\"publisher\":{\"@id\":\"{{SITE}}\\/#organization\"},\"datePublished\":\"2026-12-20T23:11:06+11:00\",\"dateModified\":\"2026-12-20T23:11:06+11:00\",\"inLanguage\":\"en-US\",\"mainEntityOfPage\":{\"@id\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/#webpage\"},\"isPartOf\":{\"@id\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/#webpage\"},\"articleSection\":\"Uncategorized\"},{\"@type\":\"BreadcrumbList\",\"@id\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/#breadcrumblist\",\"itemListElement\":[{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/#listItem\",\"position\":1,\"name\":\"Home\",\"item\":\"{{SITE}}\\/\",\"nextItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/category\\/uncategorized\\/#listItem\",\"name\":\"Uncategorized\"}},{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/category\\/uncategorized\\/#listItem\",\"position\":2,\"name\":\"Uncategorized\",\"item\":\"{{SITE}}\\/category\\/uncategorized\\/\",\"nextItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/#listItem\",\"name\":\"Created with fields (write-rest-field-on-create)\"},\"previousItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/#listItem\",\"name\":\"Home\"}},{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/#listItem\",\"position\":3,\"name\":\"Created with fields (write-rest-field-on-create)\",\"previousItem\":{\"@type\":\"ListItem\",\"@id\":\"{{SITE}}\\/category\\/uncategorized\\/#listItem\",\"name\":\"Uncategorized\"}}]},{\"@type\":\"Organization\",\"@id\":\"{{SITE}}\\/#organization\",\"name\":\"Spike\",\"url\":\"{{SITE}}\\/\"},{\"@type\":\"Person\",\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\",\"url\":\"{{SITE}}\\/author\\/editor\\/\",\"name\":\"editor\",\"image\":{\"@type\":\"ImageObject\",\"@id\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/#authorImage\",\"url\":\"https:\\/\\/secure.gravatar.com\\/avatar\\/9c8c943b43ebb35347ba29f97d60d710eb8035978d1ebfbd8e68ed454bbef603?s=96&d=mm&r=g\",\"width\":96,\"height\":96,\"caption\":\"editor\"}},{\"@type\":\"WebPage\",\"@id\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/#webpage\",\"url\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/\",\"name\":\"Pricing guide for 2027 | Spike\",\"description\":\"What each plan costs, what's included, and how to choose one.\",\"inLanguage\":\"en-US\",\"isPartOf\":{\"@id\":\"{{SITE}}\\/#website\"},\"breadcrumb\":{\"@id\":\"{{SITE}}\\/created-with-fields-write-rest-field-on-create\\/#breadcrumblist\"},\"author\":{\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\"},\"creator\":{\"@id\":\"{{SITE}}\\/author\\/editor\\/#author\"},\"datePublished\":\"2026-12-20T23:11:06+11:00\",\"dateModified\":\"2026-12-20T23:11:06+11:00\"},{\"@type\":\"WebSite\",\"@id\":\"{{SITE}}\\/#website\",\"url\":\"{{SITE}}\\/\",\"name\":\"Spike\",\"inLanguage\":\"en-US\",\"publisher\":{\"@id\":\"{{SITE}}\\/#organization\"}}]}\n\t\t</script>\n\t\t<!-- All in One SEO -->\n\n",
+      "aioseo_head_json": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one.",
+        "canonical_url": "{{SITE}}/created-with-fields-write-rest-field-on-create/",
+        "robots": "max-image-preview:large",
+        "keywords": "",
+        "webmasterTools": {
+          "miscellaneous": ""
+        },
+        "schema": {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "BlogPosting",
+              "@id": "{{SITE}}/created-with-fields-write-rest-field-on-create/#blogposting",
+              "name": "Pricing guide for 2027 | Spike",
+              "headline": "Created with fields (write-rest-field-on-create)",
+              "author": {
+                "@id": "{{SITE}}/author/editor/#author"
+              },
+              "publisher": {
+                "@id": "{{SITE}}/#organization"
+              },
+              "datePublished": "2026-12-20T23:11:06+11:00",
+              "dateModified": "2026-12-20T23:11:06+11:00",
+              "inLanguage": "en-US",
+              "mainEntityOfPage": {
+                "@id": "{{SITE}}/created-with-fields-write-rest-field-on-create/#webpage"
+              },
+              "isPartOf": {
+                "@id": "{{SITE}}/created-with-fields-write-rest-field-on-create/#webpage"
+              },
+              "articleSection": "Uncategorized"
+            },
+            {
+              "@type": "BreadcrumbList",
+              "@id": "{{SITE}}/created-with-fields-write-rest-field-on-create/#breadcrumblist",
+              "itemListElement": [
+                {
+                  "@type": "ListItem",
+                  "@id": "{{SITE}}/#listItem",
+                  "position": 1,
+                  "name": "Home",
+                  "item": "{{SITE}}/",
+                  "nextItem": {
+                    "@type": "ListItem",
+                    "@id": "{{SITE}}/category/uncategorized/#listItem",
+                    "name": "Uncategorized"
+                  }
+                },
+                {
+                  "@type": "ListItem",
+                  "@id": "{{SITE}}/category/uncategorized/#listItem",
+                  "position": 2,
+                  "name": "Uncategorized",
+                  "item": "{{SITE}}/category/uncategorized/",
+                  "nextItem": {
+                    "@type": "ListItem",
+                    "@id": "{{SITE}}/created-with-fields-write-rest-field-on-create/#listItem",
+                    "name": "Created with fields (write-rest-field-on-create)"
+                  },
+                  "previousItem": {
+                    "@type": "ListItem",
+                    "@id": "{{SITE}}/#listItem",
+                    "name": "Home"
+                  }
+                },
+                {
+                  "@type": "ListItem",
+                  "@id": "{{SITE}}/created-with-fields-write-rest-field-on-create/#listItem",
+                  "position": 3,
+                  "name": "Created with fields (write-rest-field-on-create)",
+                  "previousItem": {
+                    "@type": "ListItem",
+                    "@id": "{{SITE}}/category/uncategorized/#listItem",
+                    "name": "Uncategorized"
+                  }
+                }
+              ]
+            },
+            {
+              "@type": "Organization",
+              "@id": "{{SITE}}/#organization",
+              "name": "Spike",
+              "url": "{{SITE}}/"
+            },
+            {
+              "@type": "Person",
+              "@id": "{{SITE}}/author/editor/#author",
+              "url": "{{SITE}}/author/editor/",
+              "name": "editor",
+              "image": {
+                "@type": "ImageObject",
+                "@id": "{{SITE}}/created-with-fields-write-rest-field-on-create/#authorImage",
+                "url": "https://secure.gravatar.com/avatar/9c8c943b43ebb35347ba29f97d60d710eb8035978d1ebfbd8e68ed454bbef603?s=96&d=mm&r=g",
+                "width": 96,
+                "height": 96,
+                "caption": "editor"
+              }
+            },
+            {
+              "@type": "WebPage",
+              "@id": "{{SITE}}/created-with-fields-write-rest-field-on-create/#webpage",
+              "url": "{{SITE}}/created-with-fields-write-rest-field-on-create/",
+              "name": "Pricing guide for 2027 | Spike",
+              "description": "What each plan costs, what's included, and how to choose one.",
+              "inLanguage": "en-US",
+              "isPartOf": {
+                "@id": "{{SITE}}/#website"
+              },
+              "breadcrumb": {
+                "@id": "{{SITE}}/created-with-fields-write-rest-field-on-create/#breadcrumblist"
+              },
+              "author": {
+                "@id": "{{SITE}}/author/editor/#author"
+              },
+              "creator": {
+                "@id": "{{SITE}}/author/editor/#author"
+              },
+              "datePublished": "2026-12-20T23:11:06+11:00",
+              "dateModified": "2026-12-20T23:11:06+11:00"
+            },
+            {
+              "@type": "WebSite",
+              "@id": "{{SITE}}/#website",
+              "url": "{{SITE}}/",
+              "name": "Spike",
+              "inLanguage": "en-US",
+              "publisher": {
+                "@id": "{{SITE}}/#organization"
+              }
+            }
+          ]
+        },
+        "og:locale": "en_US",
+        "og:site_name": "Spike -",
+        "og:type": "article",
+        "og:title": "Pricing guide for 2027 | Spike",
+        "og:description": "What each plan costs, what's included, and how to choose one.",
+        "og:url": "{{SITE}}/created-with-fields-write-rest-field-on-create/",
+        "article:published_time": "2026-12-20T12:11:06+00:00",
+        "article:modified_time": "2026-12-20T12:11:06+00:00",
+        "twitter:card": "summary_large_image",
+        "twitter:title": "Pricing guide for 2027 | Spike",
+        "twitter:description": "What each plan costs, what's included, and how to choose one."
+      },
+      "aioseo_meta_data": {
+        "post_id": "55",
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one.",
+        "keywords": null,
+        "keyphrases": null,
+        "focus_keyword": null,
+        "additional_keywords": null,
+        "truseo_locale": null,
+        "primary_term": null,
+        "canonical_url": null,
+        "og_title": null,
+        "og_description": null,
+        "og_object_type": "default",
+        "og_image_type": "default",
+        "og_image_custom_url": null,
+        "og_image_custom_fields": null,
+        "og_image_url": null,
+        "og_image_width": null,
+        "og_image_height": null,
+        "og_video": "",
+        "og_custom_url": null,
+        "og_article_section": null,
+        "og_article_tags": null,
+        "twitter_use_og": false,
+        "twitter_card": "default",
+        "twitter_image_type": "default",
+        "twitter_image_custom_url": null,
+        "twitter_image_custom_fields": null,
+        "twitter_image_url": null,
+        "twitter_title": null,
+        "twitter_description": null,
+        "schema_type": "default",
+        "schema_type_options": null,
+        "schema": {
+          "blockGraphs": [],
+          "customGraphs": [],
+          "default": {
+            "data": {
+              "Article": [],
+              "Course": [],
+              "Dataset": [],
+              "FAQPage": [],
+              "Movie": [],
+              "Person": [],
+              "Product": [],
+              "ProductReview": [],
+              "Car": [],
+              "Recipe": [],
+              "Service": [],
+              "SoftwareApplication": [],
+              "WebPage": []
+            },
+            "graphName": "",
+            "isEnabled": true
+          },
+          "graphs": []
+        },
+        "pillar_content": false,
+        "robots_default": true,
+        "robots_noindex": false,
+        "robots_noarchive": false,
+        "robots_nosnippet": false,
+        "robots_nofollow": false,
+        "robots_noimageindex": false,
+        "robots_noodp": false,
+        "robots_notranslate": false,
+        "robots_max_snippet": null,
+        "robots_max_videopreview": null,
+        "robots_max_imagepreview": "large",
+        "priority": null,
+        "frequency": "default",
+        "local_seo": null,
+        "limit_modified_date": false,
+        "ai": null,
+        "breadcrumb_settings": null,
+        "seo_analyzer_scan_date": null,
+        "created": "2026-12-20 12:11:06",
+        "updated": "2026-12-20 12:11:06"
+      },
+      "aioseo_breadcrumb": "<div class=\"aioseo-breadcrumbs\"><span class=\"aioseo-breadcrumb\">\n\t\t\t<a href=\"{{SITE}}/\" title=\"Home\">Home</a>\n\t\t</span><span class=\"aioseo-breadcrumb-separator\">»</span><span class=\"aioseo-breadcrumb\">\n\t\t\t<a href=\"{{SITE}}/category/uncategorized/\" title=\"Uncategorized\">Uncategorized</a>\n\t\t</span><span class=\"aioseo-breadcrumb-separator\">»</span><span class=\"aioseo-breadcrumb\">\n\t\t\tCreated with fields (write-rest-field-on-create)\n\t\t</span></div>",
+      "aioseo_breadcrumb_json": [
+        {
+          "label": "Home",
+          "link": "{{SITE}}/"
+        },
+        {
+          "label": "Uncategorized",
+          "link": "{{SITE}}/category/uncategorized/"
+        },
+        {
+          "label": "Created with fields (write-rest-field-on-create)",
+          "link": "{{SITE}}/created-with-fields-write-rest-field-on-create/"
+        }
+      ],
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/types/post"
+          }
+        ],
+        "author": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/users/2"
+          }
+        ],
+        "replies": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=55"
+          }
+        ],
+        "version-history": [
+          {
+            "count": 0,
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55/revisions"
+          }
+        ],
+        "wp:attachment": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media?parent=55"
+          }
+        ],
+        "wp:term": [
+          {
+            "taxonomy": "category",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/categories?post=55"
+          },
+          {
+            "taxonomy": "post_tag",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/tags?post=55"
+          }
+        ],
+        "wp:action-publish": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55"
+          }
+        ],
+        "wp:action-unfiltered-html": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55"
+          }
+        ],
+        "wp:action-sticky": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55"
+          }
+        ],
+        "wp:action-assign-author": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55"
+          }
+        ],
+        "wp:action-trash": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55"
+          }
+        ],
+        "wp:action-create-categories": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55"
+          }
+        ],
+        "wp:action-assign-categories": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55"
+          }
+        ],
+        "wp:action-create-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55"
+          }
+        ],
+        "wp:action-assign-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/55"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,215 @@
+{
+  "name": "create-draft-every-block",
+  "note": "A draft with every block in blocks/markup.json, a category, a tag, an excerpt and a featured image. The response is the edit context: content.raw is exactly what was sent.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/posts",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "title": "Every block the draft can hold",
+      "content": "<!-- wp:paragraph -->\n<p>A plain paragraph.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Plain <strong>bold</strong> <em>italic</em> <s>strike</s> <mark>highlight</mark> <code>code</code> <u>underline</u> <a href=\"https://example.com/a?b=1&amp;c=2\">link</a></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p><strong><em>bold italic</em></strong> and <a href=\"https://example.com/\"><strong>bold link</strong></a></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>line one<br>line two</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Less &lt; more &gt; and &amp; and \"quotes\"</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:heading {\"level\":1} -->\n<h1 class=\"wp-block-heading\">One</h1>\n<!-- /wp:heading -->\n\n<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Two</h2>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":3} -->\n<h3 class=\"wp-block-heading\">See <a href=\"https://example.com/\">this</a></h3>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":4} -->\n<h4 class=\"wp-block-heading\">Four</h4>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":5} -->\n<h5 class=\"wp-block-heading\">Five</h5>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":6} -->\n<h6 class=\"wp-block-heading\">Six</h6>\n<!-- /wp:heading -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>One</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Two<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Nested</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:list {\"ordered\":true} -->\n<ol class=\"wp-block-list\"><!-- wp:list-item -->\n<li>First</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list -->\n\n<!-- wp:list {\"ordered\":true,\"start\":3} -->\n<ol start=\"3\" class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Third</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Steps<!-- wp:list {\"ordered\":true} -->\n<ol class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Do this</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Line one<br>line two</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Quoted words.</p>\n<!-- /wp:paragraph --></blockquote>\n<!-- /wp:quote -->\n\n<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Said</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>point</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></blockquote>\n<!-- /wp:quote -->\n\n<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>if (a &lt; b) {\n  go()\n}</code></pre>\n<!-- /wp:code -->\n\n<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th>Plan</th><th>Price</th></tr></thead><tbody><tr><td>Basic</td><td>$10</td></tr></tbody></table></figure>\n<!-- /wp:table -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><tbody><tr><td>A</td><td>B</td></tr></tbody></table></figure>\n<!-- /wp:table -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th></th><th>Price</th></tr></thead><tbody><tr><th scope=\"row\">Basic</th><td>$10</td></tr></tbody></table></figure>\n<!-- /wp:table -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th colspan=\"2\">Merged</th></tr></thead><tbody><tr><td>A<br>two lines</td><td><strong>B</strong></td></tr></tbody></table></figure>\n<!-- /wp:table -->\n\n<!-- wp:image {\"id\":5,\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing table for three plans\" class=\"wp-image-5\"/><figcaption class=\"wp-element-caption\">Prices as of December 2026</figcaption></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing table\" class=\"wp-image-5\"/></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"width\":\"50%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\",\"align\":\"center\"} -->\n<figure class=\"wp-block-image aligncenter size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-5\" style=\"width:50%;height:auto\"/></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"width\":\"40%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\",\"align\":\"left\"} -->\n<figure class=\"wp-block-image alignleft size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-5\" style=\"width:40%;height:auto\"/></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"width\":\"30%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\",\"align\":\"right\"} -->\n<figure class=\"wp-block-image alignright size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-5\" style=\"width:30%;height:auto\"/><figcaption class=\"wp-element-caption\">Cap</figcaption></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"A &quot;quoted&quot; &amp; &lt;odd&gt; alt\" class=\"wp-image-5\"/><figcaption class=\"wp-element-caption\">Caption with <em>emphasis</em> &amp; a <a href=\"https://example.com/\">link</a></figcaption></figure>\n<!-- /wp:image -->\n\n<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://images.example.org/photo.jpg\" alt=\"Hot-linked\"/></figure>\n<!-- /wp:image -->",
+      "status": "draft",
+      "slug": "every-block",
+      "excerpt": "A short summary for archive pages.",
+      "categories": [
+        2
+      ],
+      "tags": [
+        7
+      ],
+      "featured_media": 5
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/posts/9"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 9,
+      "date": "2026-12-20T23:10:03",
+      "date_gmt": "2026-12-20T12:10:03",
+      "guid": {
+        "rendered": "{{SITE}}/?p=9",
+        "raw": "{{SITE}}/?p=9"
+      },
+      "modified": "2026-12-20T23:10:03",
+      "modified_gmt": "2026-12-20T12:10:03",
+      "password": "",
+      "slug": "every-block",
+      "status": "draft",
+      "type": "post",
+      "link": "{{SITE}}/?p=9",
+      "title": {
+        "raw": "Every block the draft can hold",
+        "rendered": "Every block the draft can hold"
+      },
+      "content": {
+        "raw": "<!-- wp:paragraph -->\n<p>A plain paragraph.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Plain <strong>bold</strong> <em>italic</em> <s>strike</s> <mark>highlight</mark> <code>code</code> <u>underline</u> <a href=\"https://example.com/a?b=1&amp;c=2\">link</a></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p><strong><em>bold italic</em></strong> and <a href=\"https://example.com/\"><strong>bold link</strong></a></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>line one<br>line two</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Less &lt; more &gt; and &amp; and \"quotes\"</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:heading {\"level\":1} -->\n<h1 class=\"wp-block-heading\">One</h1>\n<!-- /wp:heading -->\n\n<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Two</h2>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":3} -->\n<h3 class=\"wp-block-heading\">See <a href=\"https://example.com/\">this</a></h3>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":4} -->\n<h4 class=\"wp-block-heading\">Four</h4>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":5} -->\n<h5 class=\"wp-block-heading\">Five</h5>\n<!-- /wp:heading -->\n\n<!-- wp:heading {\"level\":6} -->\n<h6 class=\"wp-block-heading\">Six</h6>\n<!-- /wp:heading -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>One</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Two<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Nested</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:list {\"ordered\":true} -->\n<ol class=\"wp-block-list\"><!-- wp:list-item -->\n<li>First</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list -->\n\n<!-- wp:list {\"ordered\":true,\"start\":3} -->\n<ol start=\"3\" class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Third</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Steps<!-- wp:list {\"ordered\":true} -->\n<ol class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Do this</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Line one<br>line two</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Quoted words.</p>\n<!-- /wp:paragraph --></blockquote>\n<!-- /wp:quote -->\n\n<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Said</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>point</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></blockquote>\n<!-- /wp:quote -->\n\n<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>if (a &lt; b) {\n  go()\n}</code></pre>\n<!-- /wp:code -->\n\n<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th>Plan</th><th>Price</th></tr></thead><tbody><tr><td>Basic</td><td>$10</td></tr></tbody></table></figure>\n<!-- /wp:table -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><tbody><tr><td>A</td><td>B</td></tr></tbody></table></figure>\n<!-- /wp:table -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th></th><th>Price</th></tr></thead><tbody><tr><th scope=\"row\">Basic</th><td>$10</td></tr></tbody></table></figure>\n<!-- /wp:table -->\n\n<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th colspan=\"2\">Merged</th></tr></thead><tbody><tr><td>A<br>two lines</td><td><strong>B</strong></td></tr></tbody></table></figure>\n<!-- /wp:table -->\n\n<!-- wp:image {\"id\":5,\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing table for three plans\" class=\"wp-image-5\"/><figcaption class=\"wp-element-caption\">Prices as of December 2026</figcaption></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing table\" class=\"wp-image-5\"/></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"width\":\"50%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\",\"align\":\"center\"} -->\n<figure class=\"wp-block-image aligncenter size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-5\" style=\"width:50%;height:auto\"/></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"width\":\"40%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\",\"align\":\"left\"} -->\n<figure class=\"wp-block-image alignleft size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-5\" style=\"width:40%;height:auto\"/></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"width\":\"30%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\",\"align\":\"right\"} -->\n<figure class=\"wp-block-image alignright size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-5\" style=\"width:30%;height:auto\"/><figcaption class=\"wp-element-caption\">Cap</figcaption></figure>\n<!-- /wp:image -->\n\n<!-- wp:image {\"id\":5,\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"A &quot;quoted&quot; &amp; &lt;odd&gt; alt\" class=\"wp-image-5\"/><figcaption class=\"wp-element-caption\">Caption with <em>emphasis</em> &amp; a <a href=\"https://example.com/\">link</a></figcaption></figure>\n<!-- /wp:image -->\n\n<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://images.example.org/photo.jpg\" alt=\"Hot-linked\"/></figure>\n<!-- /wp:image -->",
+        "rendered": "\n<p class=\"wp-block-paragraph\">A plain paragraph.</p>\n\n\n\n<p class=\"wp-block-paragraph\">Plain <strong>bold</strong> <em>italic</em> <s>strike</s> <mark>highlight</mark> <code>code</code> <u>underline</u> <a href=\"https://example.com/a?b=1&amp;c=2\">link</a></p>\n\n\n\n<p class=\"wp-block-paragraph\"><strong><em>bold italic</em></strong> and <a href=\"https://example.com/\"><strong>bold link</strong></a></p>\n\n\n\n<p class=\"wp-block-paragraph\">line one<br>line two</p>\n\n\n\n<p class=\"wp-block-paragraph\">Less &lt; more &gt; and &amp; and &#8220;quotes&#8221;</p>\n\n\n\n<h1 class=\"wp-block-heading\">One</h1>\n\n\n\n<h2 class=\"wp-block-heading\">Two</h2>\n\n\n\n<h3 class=\"wp-block-heading\">See <a href=\"https://example.com/\">this</a></h3>\n\n\n\n<h4 class=\"wp-block-heading\">Four</h4>\n\n\n\n<h5 class=\"wp-block-heading\">Five</h5>\n\n\n\n<h6 class=\"wp-block-heading\">Six</h6>\n\n\n\n<ul class=\"wp-block-list\">\n<li>One</li>\n\n\n\n<li>Two\n<ul class=\"wp-block-list\">\n<li>Nested</li>\n</ul>\n</li>\n</ul>\n\n\n\n<ol class=\"wp-block-list\">\n<li>First</li>\n\n\n\n<li>Second</li>\n</ol>\n\n\n\n<ol start=\"3\" class=\"wp-block-list\">\n<li>Third</li>\n</ol>\n\n\n\n<ul class=\"wp-block-list\">\n<li>Steps\n<ol class=\"wp-block-list\">\n<li>Do this</li>\n</ol>\n</li>\n</ul>\n\n\n\n<ul class=\"wp-block-list\">\n<li>Line one<br>line two</li>\n</ul>\n\n\n\n<blockquote class=\"wp-block-quote is-layout-flow wp-block-quote-is-layout-flow\">\n<p class=\"wp-block-paragraph\">Quoted words.</p>\n</blockquote>\n\n\n\n<blockquote class=\"wp-block-quote is-layout-flow wp-block-quote-is-layout-flow\">\n<p class=\"wp-block-paragraph\">Said</p>\n\n\n\n<ul class=\"wp-block-list\">\n<li>point</li>\n</ul>\n</blockquote>\n\n\n\n<pre class=\"wp-block-code\"><code>if (a &lt; b) {\n  go()\n}</code></pre>\n\n\n\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n\n\n\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th>Plan</th><th>Price</th></tr></thead><tbody><tr><td>Basic</td><td>$10</td></tr></tbody></table></figure>\n\n\n\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><tbody><tr><td>A</td><td>B</td></tr></tbody></table></figure>\n\n\n\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th></th><th>Price</th></tr></thead><tbody><tr><th scope=\"row\">Basic</th><td>$10</td></tr></tbody></table></figure>\n\n\n\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th colspan=\"2\">Merged</th></tr></thead><tbody><tr><td>A<br>two lines</td><td><strong>B</strong></td></tr></tbody></table></figure>\n\n\n\n<figure class=\"wp-block-image size-full\"><img loading=\"lazy\" decoding=\"async\" width=\"1200\" height=\"800\" src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing table for three plans\" class=\"wp-image-5\" srcset=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png 1200w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-300x200.png 300w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-1024x683.png 1024w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-768x512.png 768w\" sizes=\"auto, (max-width: 1200px) 100vw, 1200px\" /><figcaption class=\"wp-element-caption\">Prices as of December 2026</figcaption></figure>\n\n\n\n<figure class=\"wp-block-image size-full\"><img loading=\"lazy\" decoding=\"async\" width=\"1200\" height=\"800\" src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing table\" class=\"wp-image-5\" srcset=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png 1200w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-300x200.png 300w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-1024x683.png 1024w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-768x512.png 768w\" sizes=\"auto, (max-width: 1200px) 100vw, 1200px\" /></figure>\n\n\n\n<figure class=\"wp-block-image aligncenter size-full is-resized\"><img loading=\"lazy\" decoding=\"async\" width=\"1200\" height=\"800\" src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-5\" style=\"width:50%;height:auto\" srcset=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png 1200w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-300x200.png 300w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-1024x683.png 1024w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-768x512.png 768w\" sizes=\"auto, (max-width: 1200px) 100vw, 1200px\" /></figure>\n\n\n\n<figure class=\"wp-block-image alignleft size-full is-resized\"><img loading=\"lazy\" decoding=\"async\" width=\"1200\" height=\"800\" src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-5\" style=\"width:40%;height:auto\" srcset=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png 1200w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-300x200.png 300w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-1024x683.png 1024w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-768x512.png 768w\" sizes=\"auto, (max-width: 1200px) 100vw, 1200px\" /></figure>\n\n\n\n<figure class=\"wp-block-image alignright size-full is-resized\"><img loading=\"lazy\" decoding=\"async\" width=\"1200\" height=\"800\" src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-5\" style=\"width:30%;height:auto\" srcset=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png 1200w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-300x200.png 300w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-1024x683.png 1024w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-768x512.png 768w\" sizes=\"auto, (max-width: 1200px) 100vw, 1200px\" /><figcaption class=\"wp-element-caption\">Cap</figcaption></figure>\n\n\n\n<figure class=\"wp-block-image size-full\"><img loading=\"lazy\" decoding=\"async\" width=\"1200\" height=\"800\" src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"A &quot;quoted&quot; &amp; &lt;odd&gt; alt\" class=\"wp-image-5\" srcset=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png 1200w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-300x200.png 300w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-1024x683.png 1024w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-768x512.png 768w\" sizes=\"auto, (max-width: 1200px) 100vw, 1200px\" /><figcaption class=\"wp-element-caption\">Caption with <em>emphasis</em> &amp; a <a href=\"https://example.com/\">link</a></figcaption></figure>\n\n\n\n<figure class=\"wp-block-image\"><img decoding=\"async\" src=\"https://images.example.org/photo.jpg\" alt=\"Hot-linked\"/></figure>\n",
+        "protected": false,
+        "block_version": 1
+      },
+      "excerpt": {
+        "raw": "A short summary for archive pages.",
+        "rendered": "<p>A short summary for archive pages.</p>\n",
+        "protected": false
+      },
+      "author": 2,
+      "featured_media": 5,
+      "comment_status": "open",
+      "ping_status": "open",
+      "sticky": false,
+      "template": "",
+      "format": "standard",
+      "meta": {
+        "footnotes": ""
+      },
+      "categories": [
+        2
+      ],
+      "tags": [
+        7
+      ],
+      "permalink_template": "{{SITE}}/%postname%/",
+      "generated_slug": "every-block-the-draft-can-hold",
+      "class_list": [
+        "post-9",
+        "post",
+        "type-post",
+        "status-draft",
+        "format-standard",
+        "has-post-thumbnail",
+        "hentry",
+        "category-guides",
+        "tag-seo"
+      ],
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/types/post"
+          }
+        ],
+        "author": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/users/2"
+          }
+        ],
+        "replies": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=9"
+          }
+        ],
+        "version-history": [
+          {
+            "count": 0,
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9/revisions"
+          }
+        ],
+        "wp:featuredmedia": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/media/5"
+          }
+        ],
+        "wp:attachment": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media?parent=9"
+          }
+        ],
+        "wp:term": [
+          {
+            "taxonomy": "category",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/categories?post=9"
+          },
+          {
+            "taxonomy": "post_tag",
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/tags?post=9"
+          }
+        ],
+        "wp:action-publish": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9"
+          }
+        ],
+        "wp:action-unfiltered-html": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9"
+          }
+        ],
+        "wp:action-sticky": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9"
+          }
+        ],
+        "wp:action-assign-author": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9"
+          }
+        ],
+        "wp:action-trash": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9"
+          }
+        ],
+        "wp:action-create-categories": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9"
+          }
+        ],
+        "wp:action-assign-categories": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9"
+          }
+        ],
+        "wp:action-create-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9"
+          }
+        ],
+        "wp:action-assign-tags": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts/9"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}
