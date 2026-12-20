@@ -60,6 +60,29 @@ That account owns the install. You are signed in at once.
 Create it straight away. Whoever reaches a new install first becomes its
 owner. To add colleagues, see [People and accounts](people.md).
 
+### Create the owner from the server instead
+
+If the install will be reachable from the internet, make the owner from the
+server before you open it up, so nobody else can reach the setup page first:
+
+```bash
+docker compose exec web python manage.py create_owner --email you@example.com
+```
+
+It asks for the password twice and never prints it. Add `--name` and
+`--workspace-name` to set them; they default to the start of your email and
+"My workspace". To run it from a script, put the password in a file the
+container can read and pass `--password-file /path/to/file`. The command takes
+no password as an argument, so it never lands in your shell history or the
+process list.
+
+The command refuses, and changes nothing, once the install has an owner.
+
+To turn the setup page off altogether, so only this command can create the
+owner, set `OPENOPTIMIZE_SETUP_IN_BROWSER=false` in `.env` and restart. Until
+the command has run, the page then shows the sign-in form and nobody can sign
+in.
+
 ## What searches cost
 
 Every brief runs searches on DataForSEO, and DataForSEO charges your account
@@ -133,10 +156,30 @@ your server or managing TLS certificates by hand.
    docker compose --profile tunnel up -d
    ```
 
-   Open `https://briefs.example.com` and create the first account straight away.
+   Create the first account before you open the address to anyone: run
+   `docker compose exec web python manage.py create_owner --email you@example.com`
+   (see [Create the owner from the server instead](#create-the-owner-from-the-server-instead)),
+   then open `https://briefs.example.com` and sign in.
    If you want `docker compose up -d` and `docker compose pull` upgrades to
    include the tunnel without passing `--profile tunnel` each time, add
    `COMPOSE_PROFILES=tunnel` to `.env`.
+
+The tunnel runs a fixed cloudflared release, the one named in `compose.yaml`, so
+a `docker compose pull` never brings in a release that has not been tried with
+OpenOptimize. To move to a newer one, find its tag in the
+[cloudflared releases](https://github.com/cloudflare/cloudflared/releases), set
+`CLOUDFLARED_VERSION` in `.env` (for example `CLOUDFLARED_VERSION=2026.12.3`),
+then run:
+
+```bash
+docker compose --profile tunnel pull cloudflared
+docker compose --profile tunnel up -d
+```
+
+Then run `docker compose logs cloudflared` and look for "Registered tunnel
+connection" lines before you rely on it. To go back, set `CLOUDFLARED_VERSION` to
+the earlier tag and run the same two commands. Leave it unset to follow the
+version this release of OpenOptimize pins.
 
 ### Your own reverse proxy
 
@@ -181,6 +224,22 @@ docker compose exec web python manage.py load_seed /data/seed.json --workspace d
 id. A brief the workspace already has is skipped. Add `--clear` to delete
 every brief in the workspace before loading, for example to reset a demo.
 
+### The sample brief, for demos and trials
+
+To show OpenOptimize to someone without spending anything, add the sample
+brief and draft to a workspace that already exists. It is built from invented
+pages kept in the app, so it makes no searches and costs nothing:
+
+```bash
+docker compose exec web python manage.py sample --workspace "My workspace"
+```
+
+Give the workspace's name or its id. It never makes an account, and it needs no
+development settings, so leave `DJANGO_DEBUG` off on a public install. Running
+it again says the sample is already there and adds nothing. Add `--replace` to
+delete the sample brief and add it fresh, for example to reset a demo; other
+briefs are left alone.
+
 ## Back up and restore
 
 Everything you made is in the database: briefs, drafts, uploaded images,
@@ -189,6 +248,10 @@ people and links. One file holds all of it:
 ```bash
 docker compose exec -T db pg_dump -U openoptimize -Fc openoptimize > openoptimize.dump
 ```
+
+This `pg_dump -Fc` file is the recommended backup. A `pg_dumpall` file also
+works, but it restores differently: see
+[Restoring a `pg_dumpall` backup](#restoring-a-pg_dumpall-backup).
 
 To restore, on the same install or a new one that has been started once,
 stop the app:
@@ -217,6 +280,93 @@ copy them again; end them and make new ones to send. Webhooks stop sending
 until you make them again. If you kept the old install's key (in `.env`, or
 read from the old volume), set it in `.env` on the new install before you
 start the app, so links and webhooks keep working. See "The link key" below.
+
+Back up your `.env` file whenever you back up the database. It holds
+`DJANGO_SECRET_KEY` and `OPENOPTIMIZE_LINK_KEY`, and without them a restore on
+a new machine can't use the old share links and webhooks. The link key is also
+what protects share links and webhook secrets in the database file (see "The
+link key" below), so keep the copy of `.env` somewhere else, with its own
+permissions, and not in the folder or off-site place that holds the database
+backups.
+
+### Restoring a `pg_dumpall` backup
+
+Many people already back up every Postgres container with `pg_dumpall`, which
+writes plain SQL for the whole database server, roles included:
+
+```bash
+docker compose exec -T db pg_dumpall -U openoptimize > openoptimize-all.sql
+```
+
+You can't load that file into a running install as it is. The database and its
+tables already exist, so the file's `CREATE` statements clash and you are left
+with errors or duplicates. Drop the database first, then load the file into the
+`postgres` database, which the file uses to create `openoptimize` again.
+
+1. Stop the app:
+
+   ```bash
+   docker compose stop web worker
+   ```
+
+2. Drop the `openoptimize` database:
+
+   ```bash
+   docker compose exec -T db psql -U openoptimize -d postgres -c "DROP DATABASE openoptimize WITH (FORCE)"
+   ```
+
+3. Load the file:
+
+   ```bash
+   docker compose exec -T db psql -U openoptimize -d postgres < openoptimize-all.sql
+   ```
+
+   A `role "openoptimize" already exists` error while it loads is expected and
+   harmless: the role was already there. Any other error is not, so read the
+   output before you go on.
+
+4. Start the app again:
+
+   ```bash
+   docker compose up -d --no-build web worker
+   ```
+
+The file also restores the database password. The stack's `compose.yaml` uses
+the same password on every install, so nothing needs changing. If the old
+install had a different password in `compose.yaml`, use that same value on the
+new one, or run `ALTER ROLE openoptimize PASSWORD '<new password>'` in
+`psql` after step 3.
+
+On a new machine, copy your old `.env` into place and start the stack once
+first so the `db` container exists, then use the same steps. If you are unsure
+the file is good, take a `pg_dump -Fc` backup first (above): step 2 deletes the
+database before step 3 shows whether the file loads.
+
+### A nightly backup
+
+This cron line backs up the database at 2am, writes a file named for the day,
+and keeps the last 7. It works from cron because `exec -T` doesn't need a
+terminal and `-p` names the project. Add it to the crontab of a user who can
+run Docker (`sudo crontab -e` for root), and change `/srv/openoptimize` to the
+folder with `compose.yaml`, `openoptimize` after `-p` to your project name
+(`docker compose ls` shows it), and the backup folder to one that exists and
+has no spaces in its path:
+
+```cron
+0 2 * * * umask 077 && cd /srv/openoptimize && f=/var/backups/openoptimize/openoptimize-$(date +\%F).dump && { docker compose -p openoptimize exec -T db pg_dump -U openoptimize -Fc openoptimize > "$f.tmp" && mv "$f.tmp" "$f" || { rm -f "$f.tmp"; false; }; } && ls -1t /var/backups/openoptimize/openoptimize-*.dump | tail -n +8 | xargs -r rm --
+```
+
+`umask 077` keeps the files readable by you alone: they hold everyone's emails
+and password hashes. A failed dump leaves no file and removes none of the old
+ones. If cron can't find `docker`, put its full path (`which docker`) in the
+line. Check a backup reads with:
+
+```bash
+docker compose -p openoptimize exec -T db pg_restore --list < /var/backups/openoptimize/openoptimize-2026-12-21.dump
+```
+
+Run it from the folder with `compose.yaml`. Back up `.env` as well, as above, and copy the backups off the server: this
+line keeps them on the same machine as the database.
 
 ### The link key
 

@@ -12,7 +12,55 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.4.0
+
+Builder 0.9.0, scorer 0.6.0. Every draft gets the same content score as
+under 0.4.0.
+
+**Before you upgrade:** take a database backup. The update adds its tables by
+itself; there is nothing else to do.
+
+### Writing
+
+- The brief panel's switch reads **Keywords · Terms · To do**. **Keywords**
+  lists the main keyword and each "also cover" keyword, each with its uses
+  against its range and its checks, apart from the terms picked from the
+  ranking pages. **Terms** (was "All terms") and **To do** list those terms
+  only. The score is unchanged. See decision 0057.
+- On a phone or tablet, a score chip in the editor bar shows the live score
+  and opens the brief.
+
+### Screens
+
+- On a phone, the menu opens as a drawer from a **Menu** button instead of
+  sitting as an icon rail, so the page gets the full width.
+- On a wide screen, the full menu can be folded to icons with **Collapse
+  menu**, or ⌘ \ on a Mac and Ctrl \ elsewhere. Your browser remembers it.
+- The theme has a third choice, **System**, which follows your device's light
+  or dark setting and switches with it. New browsers start on System; a
+  choice already made is kept. The writing page's own light or dark is
+  separate, as before.
+
+### Page properties
+
+- A draft can hold its URL slug, a featured image with alt text, and an
+  excerpt, saved with the draft like the SEO title and description. These are
+  set through the API and MCP for now; the screens for them come in the next
+  release. They never change the score. See decision 0054.
+
+### API and agents
+
+- `GET` and `PUT /api/v1/briefs/{id}/draft` read and save a draft, including
+  its page properties. Saving needs a token that can write.
+- `GET /api/v1/uploads/{id}` returns an image uploaded to a brief.
+- The MCP server has `get_draft` and `save_draft`.
+
+### Running it
+
+- `manage.py load_seed <file> --workspace <id|default>` loads saved example
+  briefs and drafts without building them again, so a demo or trial can be
+  filled or reset at no search cost. `--clear` removes the workspace's briefs
+  first. See decision 0056 and **Load example briefs** in the install guide.
 
 ### Sites
 
