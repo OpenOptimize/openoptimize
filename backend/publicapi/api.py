@@ -317,10 +317,10 @@ def _brief(request: HttpRequest, brief_id: UUID, action: Action = Action.READ) -
     return _workspace_brief(_token(request).workspace, brief_id)
 
 
-def _full(brief: Brief, token: ApiToken) -> dict:
+def _full(brief: Brief, token: ApiToken, host: str = "") -> dict:
     # Cost is shown to those who may see usage, as in the app; the token acts as its maker.
     sees = usage_access.can_see_usage(usage_access.role(token.created_by_id, brief.workspace))
-    return {**full(brief), "cost": brief_cost(brief.workspace, brief.id) if sees else None}
+    return {**full(brief, host), "cost": brief_cost(brief.workspace, brief.id) if sees else None}
 
 
 # --- v1 ---------------------------------------------------------------------
@@ -439,12 +439,12 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             workspace, jobs.kind_for(brief), jobs.build_payload(brief, token.created_by_id, token_id=token.id)
         )
         # Answered before the commit: once it lands, a worker or a delete can change the brief.
-        return Status(201, _full(_workspace_brief(workspace, brief.id), token))
+        return Status(201, _full(_workspace_brief(workspace, brief.id), token, request.get_host()))
 
 
 @v1.get("/briefs/{brief_id}", response=BriefOut, summary="Read a brief, its status and its terms")
 def get_brief(request: HttpRequest, brief_id: UUID):
-    return _full(_brief(request, brief_id), _token(request))
+    return _full(_brief(request, brief_id), _token(request), request.get_host())
 
 
 @v1.post(
@@ -468,7 +468,7 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
         _queue_selected_pages(
             brief, payload.urls, token.created_by_id, over_budget=over_budget, token_id=token.id
         )
-        return _full(brief, token)
+        return _full(brief, token, request.get_host())
 
 
 @v1.put("/briefs/{brief_id}/done", response=BriefSummary, summary="Mark a brief's draft done, or undo it")
@@ -522,8 +522,11 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
         payload,
         host=request.get_host(),
         by=(token.created_by_id, Action.WRITE),
-        # Asked again in the write: a token revoked, or its maker removed or demoted, meanwhile.
-        allowed=lambda: ApiToken.objects.filter(id=token.id, revoked__isnull=True).exists(),
+        # Asked again in the write, with the token's row held: a revoke waits for this save to
+        # land, and one that landed first is seen here. (The maker's role is held by `by`.)
+        allowed=lambda: (
+            ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
+        ),
     )
 
 

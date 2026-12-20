@@ -541,19 +541,28 @@ def test_the_chosen_image_reset_leaves_a_draft_that_switched_meanwhile(ready):
     assert _save(client, brief, choose(first)).status_code == 200
     stale = [Draft.objects.get(brief=brief)]
     assert _save(client, brief, choose(second)).status_code == 200
+    reset_featured(None, Draft._meta.get_field("featured_upload"), stale, "default")
+    draft = Draft.objects.get(brief=brief)
+    assert str(draft.featured_upload_id) == second["id"] and draft.featured_mode == "chosen"
 
-    class Collector:
-        updates = []
 
-        def add_field_update(self, field, value, objs):
-            self.updates.append((field.name, value, list(objs)))
+def test_the_public_brief_never_shows_a_draft_filed_under_another_workspace(ready):
+    brief = ready["brief"]
+    other, _ = make_workspace("bravo2@example.com")
+    assert _save(ready["client"], brief, {"slug": "mine", "properties": {"excerpt": "Hi"}}).status_code == 200
+    Draft.objects.filter(brief=brief).update(workspace=other)
+    _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
+    got = _v1(secret, "get", f"/api/v1/briefs/{brief.id}").json()
+    assert got["slug"] == "" and got["properties"] is None and got["words"] == 0
 
-    from django.db import transaction
 
-    with transaction.atomic():
-        reset_featured(Collector(), Draft._meta.get_field("featured_upload"), stale, "default")
-    assert Collector.updates == []
-    assert Draft.objects.get(brief=brief).featured_upload_id is not None
+def test_the_public_brief_resolves_an_old_absolute_image_address_as_the_draft_does(ready):
+    client, brief = ready["client"], ready["brief"]
+    image = _image(client, brief)
+    Draft.objects.filter(brief=brief).update(doc=_doc_with(f"http://testserver{image['url']}"))
+    _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
+    got = _v1(secret, "get", f"/api/v1/briefs/{brief.id}").json()
+    assert got["properties"]["featured"]["resolved"]["id"] == image["id"]
 
 
 def test_a_duplicate_copies_an_image_the_text_and_the_featured_image_share_only_once(ready):

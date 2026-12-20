@@ -13,8 +13,14 @@ def _weights_of(brief: Brief) -> dict | None:
     return raw if isinstance(raw, dict) else None
 
 
-def summary(brief: Brief) -> dict:
+def _draft_of(brief: Brief):
+    """The brief's draft, unless its row says another workspace owns it."""
     draft = getattr(brief, "draft", None)
+    return draft if draft is not None and draft.workspace_id == brief.workspace_id else None
+
+
+def summary(brief: Brief) -> dict:
+    draft = _draft_of(brief)
     return {
         "id": brief.id,
         "keyword": brief.keyword,
@@ -40,9 +46,9 @@ def _term(term: dict) -> dict:
     return {key: term[key] for key in ("id", "term", "variants", "tier", "weight", "min", "max")}
 
 
-def full(brief: Brief) -> dict:
+def full(brief: Brief, host: str = "") -> dict:
     data = brief.data or {}
-    draft = getattr(brief, "draft", None)
+    draft = _draft_of(brief)
     return {
         **summary(brief),
         "also": brief.also,
@@ -57,5 +63,5 @@ def full(brief: Brief) -> dict:
         "data": brief.data,
         # The page's address and other fields saved with the draft. Never part of the score.
         "slug": "" if draft is None else draft.slug,
-        "properties": None if draft is None else page_properties.out(brief, draft, ""),
+        "properties": None if draft is None else page_properties.out(brief, draft, host),
     }

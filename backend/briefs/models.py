@@ -7,7 +7,7 @@ import secrets
 import uuid
 
 from django.conf import settings
-from django.db import connections, models
+from django.db import models
 from django.db.models.functions import Lower
 
 from accounts.models import Workspace
@@ -153,18 +153,13 @@ def reset_featured(collector, field, sub_objs, using):
     """When the upload a draft chose as its featured image is deleted, the draft goes back to
     "first image in the draft", in the same cascade that clears the key (decision 0054).
 
-    The drafts are locked and read again first: one that switched to another image since the
-    collector looked is left alone (decision 0038, lock then read)."""
-    chosen = {d.pk: d.featured_upload_id for d in sub_objs}
-    held = Draft._base_manager.using(using).filter(id__in=list(chosen)).order_by("id")
-    if connections[using].in_atomic_block:
-        # A bare `.delete()` collects before its own transaction opens, so there is nothing to
-        # hold yet; the app's deletes all run inside one and lock here.
-        held = held.select_for_update()
-    still = [d for d in held if d.featured_upload_id == chosen[d.pk]]
-    if still:
-        collector.add_field_update(field, None, still)
-        collector.add_field_update(Draft._meta.get_field("featured_mode"), FEATURED_FIRST, still)
+    One conditional UPDATE per draft, in the database: a draft that switched to another image
+    since the collector read it matches nothing and keeps its new choice, whether or not a
+    transaction is open yet."""
+    for draft in sub_objs:
+        Draft._base_manager.using(using).filter(
+            id=draft.pk, featured_upload_id=draft.featured_upload_id
+        ).update(featured_upload=None, featured_mode=FEATURED_FIRST)
 
 
 class Draft(WorkspaceOwned):
