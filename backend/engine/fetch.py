@@ -391,7 +391,12 @@ async def _site_page(
                 if "html" not in response.headers.get("content-type", "html"):
                     read.error = "Not an HTML page"
                     return read
-                body = await _body(response, MAX_BYTES, identity_only=True)
+                try:
+                    body = await _body(response, MAX_BYTES, identity_only=True)
+                except _PageTooLarge:
+                    # Keep what its headers said, X-Robots-Tag included, for the paid read.
+                    read.error = "Page too large"
+                    return read
                 read.html = body.decode(response.encoding or "utf-8", errors="replace")
                 return read
             finally:

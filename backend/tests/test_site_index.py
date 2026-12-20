@@ -1051,3 +1051,39 @@ def test_an_unchanged_marked_page_is_still_counted_as_left_out(fixture_site):
         == (again["index_read"], again["index_excluded"])
         == (2, 1)
     )
+
+
+# --- seventh review ---------------------------------------------------------------------
+
+
+def test_a_canonical_whose_page_this_site_skips_only_marks_the_page(fixture_site):
+    from sites.models import SitePage
+
+    client, site, _, replies = fixture_site
+    read(client, site)
+    # /au/old is an alias of /au/hotels, which the site then skips.
+    hotels = by_path("/au/hotels")
+    PageUrl.objects.create(
+        workspace_id=hotels.workspace_id,
+        page=hotels,
+        key="example.com/au/old",
+        host="example.com",
+        path="/au/old",
+        kind=PageUrl.Kind.REDIRECT,
+    )
+    edit_site(client, site, exclude=["/au/hotels"])
+    head = '<link rel="canonical" href="https://example.com/au/old">'
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=CARS.replace("<head>", f"<head>{head}"))
+    read(client, site)
+    cars = by_path("/au/cars")
+    assert cars.mark == "canonical" and SitePage.objects.filter(site_id=site["id"], page=cars).exists()
+    assert not PageUrl.objects.filter(page=hotels, key="example.com/au/cars").exists()
+
+
+def test_a_page_too_large_to_read_keeps_its_noindex_header(fixture_site, monkeypatch):
+    client, site, _, replies = blocked(fixture_site, monkeypatch)
+    monkeypatch.setattr(fetch, "MAX_BYTES", 100)
+    replies["/au/cars"] = httpx.Response(200, headers={**HTML, "x-robots-tag": "noindex"}, text=CARS)
+    read(client, site)
+    cars = by_path("/au/cars")
+    assert cars.read_via == "firecrawl" and cars.mark == "noindex" and cars.profile == {}

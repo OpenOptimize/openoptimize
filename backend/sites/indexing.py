@@ -155,19 +155,27 @@ def _key(address: str) -> tuple[str, str, str] | None:
         return None
 
 
-def _paced(rate: float, crawl_delay: float) -> Callable[[], None]:
+class _Pace:
     """Wait between reads so the site gets no more than its rate, or robots.txt's crawl delay."""
-    gap = max(1 / max(rate, 0.01), crawl_delay)
-    last = [None]
 
-    def wait() -> None:
-        if last[0] is not None:
-            left = gap - (_clock() - last[0])
+    def __init__(self, gap: float) -> None:
+        self.gap = gap
+        self.last: float | None = None
+
+    def __call__(self) -> None:
+        if self.last is not None:
+            left = self.gap - (_clock() - self.last)
             if left > 0:
                 _sleep(left)
-        last[0] = _clock()
+        self.last = _clock()
 
-    return wait
+    def stamp(self) -> None:
+        """Count the gap from now: a request is about to go after other work since the wait."""
+        self.last = _clock()
+
+
+def _paced(rate: float, crawl_delay: float) -> _Pace:
+    return _Pace(max(1 / max(rate, 0.01), crawl_delay))
 
 
 def read_one(
@@ -426,7 +434,11 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
         else:
             mark = ""
             etag, last_modified = out.etag, out.last_modified
-            if target is not None and other is not None and other != page.id:
+            held = pages.get(other) if target is not None and other is not None else None
+            if held is not None and other != page.id and not _allowed(rules, held.address):
+                # It leads to a page this site may not read: only marked, never replaced by it.
+                mark = Mark.REDIRECTED if moved else Mark.CANONICAL
+            elif target is not None and other is not None and other != page.id:
                 # Another page already has the address this one leads to: this one's addresses
                 # become that page's aliases, and this page is kept, marked.
                 kind = PageUrl.Kind.REDIRECT if moved else PageUrl.Kind.VARIANT
@@ -783,6 +795,8 @@ def run(job: Job) -> None:
                 index_cost=F("index_cost") + budget.PAGE_USD
             )
         reserved[0] = True
+        # The paid request goes now: the next one waits a full gap from here.
+        wait.stamp()
 
     def settle(usd: float, charge: str) -> None:
         """Count what a read cost in place of what was set aside for it. A paid request that
