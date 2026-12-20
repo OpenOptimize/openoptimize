@@ -3,8 +3,8 @@ title: People and accounts
 description: Invite colleagues, clients and writers, choose what each can do, remove or restore someone, reset a password and change your own name and password.
 ---
 
-**People** in the sidebar lists who can open this workspace and what each of
-them can do.
+**Settings → People** lists who can open this workspace and what each of them
+can do. Only owners and admins have it.
 
 ## Roles
 
@@ -29,7 +29,7 @@ You get a link and send it yourself. If your install has mail settings (see
 [Sending links by email](#sending-links-by-email)), you can also have
 OpenOptimize email it.
 
-1. Open **People** and choose **Invite**.
+1. Open **Settings → People** and choose **Invite**.
 2. Enter their email and choose a role. Only an owner can invite an owner.
 3. Choose **Make invite link**, then copy the link and send it to them, or
    choose **Send by email**.

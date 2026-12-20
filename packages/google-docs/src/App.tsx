@@ -3,10 +3,10 @@ import { blocksFromDoc, score, type PageMeta, type Weights } from '@openoptimize
 import { ArrowLeft, ExternalLink, Moon, RefreshCw, Sun, Unlink } from 'lucide-react'
 import { AddonApiError, fetchSharedBrief, syncSharedDraft } from './api'
 import { draftHasContent, snapshotFingerprint, snapshotToDoc } from './convert'
-import { CustomWeightsTag, OutlinePanel, ScoreEvidence, ServerDraftPanel, TermEvidence } from './Evidence'
+import { OutlinePanel, ScoreEvidence, ServerDraftPanel, TermEvidence } from './Evidence'
 import { MetaPanel, metaSummary } from './MetaFields'
 import { WriterBrief } from './WriterBrief'
-import { isCustomWeights, LOOP_SMALL, pct, pts, rangeText, shortDateTime, termHint, tierLabel, tiers, type ScoredTerm } from './format'
+import { LOOP_SMALL, pct, pts, rangeText, shortDateTime, termHint, tierLabel, tiers, type ScoredTerm } from './format'
 import { createHostBridge, getPreviewText, NO_ARTICLE_TAB, PREVIEW_CHANGE_EVENT, setPreviewText } from './host'
 import { outlineOf } from './outline'
 import { parseShareLink, type ParsedShareLink } from './share-link'
@@ -576,7 +576,7 @@ export function Sidebar({ host }: { host: HostBridge }) {
             ) : openView === 'meta' ? (
               <MetaPanel brief={brief} meta={meta} editable={briefResponse.can_edit} onChange={handleMetaChange} />
             ) : openView === 'server-draft' && conflict?.serverDraft ? (
-              <ServerDraftPanel draft={conflict.serverDraft} weights={brief.weights} openUrl={activeLink.canonicalUrl} />
+              <ServerDraftPanel draft={conflict.serverDraft} openUrl={activeLink.canonicalUrl} />
             ) : (
               result && <ScoreEvidence brief={brief} result={result} target={target} />
             )}
@@ -640,12 +640,6 @@ export function Sidebar({ host }: { host: HostBridge }) {
                   ))}
                 </div>
               </button>
-
-              {isCustomWeights(result.weights) && (
-                <div className="mx-2 mb-1 flex flex-none items-center px-2.5 py-0.5">
-                  <CustomWeightsTag weights={result.weights} />
-                </div>
-              )}
 
               {outline && (
                 <button
@@ -785,9 +779,6 @@ export function Sidebar({ host }: { host: HostBridge }) {
                 {syncState.imagesLeft > 0
                   ? ` · ${syncState.imagesLeft} ${syncState.imagesLeft === 1 ? 'image stays' : 'images stay'} in Google Docs`
                   : ''}
-                {syncState.score !== null && (
-                  <CustomWeightsTag weights={syncState.weights} className="ml-1.5 align-middle" />
-                )}
               </p>
             )}
             {syncState.kind === 'error' && (
@@ -822,9 +813,6 @@ export function Sidebar({ host }: { host: HostBridge }) {
                       {conflict.serverDraft.updated && shortDateTime(conflict.serverDraft.updated)
                         ? ` · ${shortDateTime(conflict.serverDraft.updated)}`
                         : ''}
-                      {conflict.serverDraft.score !== null && (
-                        <CustomWeightsTag weights={brief.weights} className="ml-1.5 align-middle" />
-                      )}
                     </p>
                   ) : conflict.fetchError ? (
                     <p className="text-[11px] text-(--over)">

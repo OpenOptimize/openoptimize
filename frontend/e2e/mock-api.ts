@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
+import type { Automation, BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -202,6 +202,10 @@ export class MockApi {
   /** Bodies sent to add or change a site, in order. */
   siteCreates: Record<string, unknown>[] = []
   siteEdits: Record<string, unknown>[] = []
+  /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
+  automation: Pick<Automation, 'tokens' | 'webhooks'> = { tokens: [], webhooks: [] }
+  /** The workspace's score split, as Settings → Scoring saves it. */
+  split = { ...split }
 
   /**
    * Answers for every page in the browser context, popups included. Anything that would leave the
@@ -396,7 +400,12 @@ export class MockApi {
       this.sites = this.sites.filter((s) => `/sites/${s.id}` !== path)
       return route.fulfill({ status: 204 })
     }
-    if (method === 'GET' && path === '/settings') return json({ can_manage: true, score_split: split, default_score_split: split } satisfies WorkspaceSettings)
+    if (method === 'GET' && path === '/automation/') {
+      return json({ can_manage: this.role === 'owner' || this.role === 'admin', base_url: 'http://localhost:5173', ...this.automation } satisfies Automation)
+    }
+    if (method === 'GET' && path === '/settings') {
+      return json({ can_manage: this.role === 'owner' || this.role === 'admin', score_split: this.split, default_score_split: split } satisfies WorkspaceSettings)
+    }
 
     this.unhandled.push(`${method} ${path}${url.search}`)
     return json({ detail: 'Not answered by the test API.' }, 404)

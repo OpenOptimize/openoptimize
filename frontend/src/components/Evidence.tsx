@@ -1,7 +1,9 @@
 // The transparent part: why a term or the score is what it is.
 import type { Brief, Result, Term, TermResult } from '@openoptimize/scorer'
-import { CustomWeightsTag } from './CustomWeightsTag'
+import { Link } from 'react-router'
 import { pct, shortDate } from '@/lib/format'
+import { useSignedIn } from '@/lib/session'
+import { isCustomWeights, splitFromWeights } from '@/lib/weights'
 
 export type ScoredTerm = Term & TermResult
 export const tierLabel = { essential: 'Essential', important: 'Important', nice: 'Nice to have', longtail: 'Long tail' } as const
@@ -70,13 +72,16 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
   ]
   const read = brief.competitors.filter((c) => !c.excluded)
   const skipped = brief.competitors.filter((c) => c.excluded && !c.excluded.startsWith('Not needed'))
+  // A shared link's writer has no account, so How scores work is not theirs to open.
+  const signedIn = useSignedIn() !== null
+  const split = isCustomWeights(w) ? splitFromWeights(w) : null
   return (
     <div className="ev">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="ev-title">Score {result.score} of 100</div>
-        <CustomWeightsTag weights={result.weights} />
-      </div>
+      <div className="ev-title">Score {result.score} of 100</div>
       <div className="ev-sub">Target {target}. {result.score >= target ? 'You are there.' : `${target - result.score} to go.`}</div>
+      {/* The numbers only, no label: the split is the workspace's choice, not the writer's to worry about.
+          The brief's own split, which can differ from the workspace's today if it changed since the build. */}
+      {split && <p className="ev-part-note mt-1.5">This brief weights coverage {split.coverage}, usage {split.usage}, structure {split.structure}.</p>}
       <div className="ev-parts">
         {parts.map((p) => (
           <div key={p.key}>
@@ -114,6 +119,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
         Built from {read.length} pages ranking for "{brief.keyword}" in {brief.locale.country} on {brief.locale.device}, fetched {shortDate(brief.fetchedAt)}.
         Builder {brief.builder}, scorer {result.scorer}. A typical page runs {brief.words.min.toLocaleString('en-AU')} to {brief.words.max.toLocaleString('en-AU')} words; word count is a guide and carries no weight.
       </p>
+      {signedIn && <p className="ev-note"><Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link></p>}
     </div>
   )
 }

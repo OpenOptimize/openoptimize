@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
+import { createBrowserRouter, Navigate, RouterProvider, useLocation } from 'react-router'
 import { SessionGate } from './lib/session'
 import { Shell } from './components/Shell'
 import { Setup, SignIn } from './screens/Auth'
@@ -8,13 +8,16 @@ import { NewBrief } from './screens/NewBrief'
 import { BriefEditor } from './screens/BriefEditor'
 import { Shared } from './screens/Shared'
 import { SharedLinks } from './screens/SharedLinks'
-import { Scoring } from './screens/Scoring'
-import { People } from './screens/People'
-import { Automation } from './screens/Automation'
+import { HowScoresWork } from './screens/HowScoresWork'
 import { Settings } from './screens/Settings'
-import { Usage } from './screens/Usage'
 import { Account } from './screens/Account'
 import { AcceptInvite, ResetPassword } from './screens/Join'
+
+/** An address from before Settings had sections: sent on to its new place, keeping its query. */
+function Moved({ to }: { to: string }) {
+  const { search, hash } = useLocation()
+  return <Navigate to={`${to}${search}${hash}`} replace />
+}
 
 function Signed() {
   return (
@@ -39,11 +42,12 @@ const router = createBrowserRouter([
       { path: 'briefs/:id', element: <BriefEditor /> },
       { path: 'my-briefs', element: <MyBriefs /> },
       { path: 'links', element: <SharedLinks /> },
-      { path: 'scoring', element: <Scoring /> },
-      { path: 'people', element: <People /> },
-      { path: 'automation', element: <Automation /> },
-      { path: 'usage', element: <Usage /> },
-      { path: 'settings', element: <Settings /> },
+      { path: 'how-scores-work', element: <HowScoresWork /> },
+      { path: 'settings/:section?', element: <Settings /> },
+      { path: 'scoring', element: <Moved to="/how-scores-work" /> },
+      { path: 'people', element: <Moved to="/settings/people" /> },
+      { path: 'automation', element: <Moved to="/settings/api" /> },
+      { path: 'usage', element: <Moved to="/settings/usage" /> },
       { path: 'account', element: <Account /> },
       { path: '*', element: <Navigate to="/briefs" replace /> },
     ],

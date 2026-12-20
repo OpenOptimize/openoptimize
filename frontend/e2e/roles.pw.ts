@@ -21,9 +21,9 @@ test('a viewer reads a brief and changes nothing', async ({ page, api }) => {
 
   const menu = page.locator('aside')
   await expect(menu.getByRole('link', { name: 'Briefs', exact: true })).toBeVisible()
-  // Settings, to look at the workspace's sites and score split; nothing there changes for them.
-  await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
-  for (const name of ['Shared links', 'People', 'API and webhooks']) {
+  // How scores work shows them the workspace's split; Settings has nothing they can change (#274).
+  await expect(menu.getByRole('link', { name: 'How scores work', exact: true })).toBeVisible()
+  for (const name of ['Shared links', 'Settings', 'People', 'API and webhooks']) {
     await expect(menu.getByRole('link', { name, exact: true })).toHaveCount(0)
   }
   expect(api.writes).toEqual([])
@@ -43,7 +43,7 @@ test('a guest writes the draft but not the brief, and has My briefs', async ({ p
 
   const menu = page.locator('aside')
   await expect(menu.getByRole('link', { name: 'My briefs', exact: true })).toBeVisible()
-  for (const name of ['Shared links', 'Scoring', 'People', 'Settings']) {
+  for (const name of ['Shared links', 'How scores work', 'People', 'Settings']) {
     await expect(menu.getByRole('link', { name, exact: true })).toHaveCount(0)
   }
   // Every write names the workspace the tab shows, so the server can refuse one meant for another.
@@ -79,21 +79,10 @@ test('an owner gives a brief to a guest from the share dialog, and takes it back
   expect(api.unhandled).toEqual([])
 })
 
-test('Usage is in the menu for owners and admins only', async ({ page, api }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  const menu = page.locator('aside')
-  for (const [role, shown] of [['owner', 1], ['admin', 1], ['member', 0], ['viewer', 0], ['guest', 0]] as const) {
-    api.role = role
-    await page.goto('/briefs')
-    await expect(menu.getByRole('link', { name: 'Briefs', exact: true })).toBeVisible()
-    await expect(menu.getByRole('link', { name: 'Usage', exact: true })).toHaveCount(shown)
-  }
-})
-
 test('an admin can export the workspace but is not offered its deletion', async ({ page, api }) => {
   api.role = 'admin'
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
+  await page.goto('/settings/workspace')
   await expect(page.getByRole('heading', { name: /Export/ }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete workspace…' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Export workspace' }).click()
@@ -106,7 +95,7 @@ test('an admin can export the workspace but is not offered its deletion', async 
 
 test('the People screen offers all five roles to an owner', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/people')
+  await page.goto('/settings/people')
   const role = page.getByRole('combobox', { name: 'Role for Person 2' })
   await expect(role.locator('option')).toHaveText(['Owner', 'Admin', 'Member', 'Viewer', 'Guest'])
 })

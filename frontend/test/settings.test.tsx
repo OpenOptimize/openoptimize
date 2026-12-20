@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../src/lib/api'
 import type { WorkspaceSettings } from '../src/lib/types'
@@ -9,19 +10,28 @@ import { Settings } from '../src/screens/Settings'
 // The Sites section has its own browser tests (e2e/sites.pw.ts); these cover the score split.
 vi.mock('../src/components/Sites', () => ({ Sites: () => null }))
 
+const sections = ['Workspace', 'Scoring', 'Sites', 'People', 'API and webhooks', 'Usage and budget']
+
 const ownerDefault: WorkspaceSettings = {
   can_manage: true,
   score_split: { coverage: 65, usage: 10, structure: 25 },
   default_score_split: { coverage: 65, usage: 10, structure: 25 },
 }
 
-async function render(data: WorkspaceSettings) {
+async function render(data: WorkspaceSettings, at = '/settings/scoring') {
   vi.spyOn(api, 'get').mockResolvedValue(data)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
-  await act(async () => root.render(<Settings />))
+  await act(async () => root.render(
+    <MemoryRouter initialEntries={[at]}>
+      <Routes>
+        <Route path="/settings/:section?" element={<Settings />} />
+        <Route path="*" element={<p>Moved away</p>} />
+      </Routes>
+    </MemoryRouter>,
+  ))
   return { host, done: () => { act(() => root.unmount()); host.remove() } }
 }
 
@@ -87,7 +97,7 @@ it('blocks saving when the three parts do not add up to 100', async () => {
   }
 })
 
-it('shows a member the current split without controls to change it', async () => {
+it('shows the split without controls if the server says it cannot be changed', async () => {
   const { host, done } = await render({
     can_manage: false,
     score_split: { coverage: 85, usage: 15, structure: 0 },
@@ -103,5 +113,34 @@ it('shows a member the current split without controls to change it', async () =>
     expect([...host.querySelectorAll('button')].find((b) => b.textContent === 'Save changes')).toBeUndefined()
   } finally {
     done()
+  }
+})
+
+it('lists every section beside the open one, each at its own address', async () => {
+  const { host, done } = await render(ownerDefault)
+  try {
+    const nav = host.querySelector('nav[aria-label="Settings"]')!
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(sections)
+    expect([...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/settings/workspace', '/settings/scoring', '/settings/sites', '/settings/people', '/settings/api', '/settings/usage'])
+    expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe('Scoring')
+    expect(host.querySelector('h1')?.textContent).toBe('Scoring')
+  } finally {
+    done()
+  }
+})
+
+it('says the workspace has its own split beside Reset to defaults, and only then', async () => {
+  const own = await render({ ...ownerDefault, score_split: { coverage: 70, usage: 10, structure: 20 } })
+  try {
+    expect(own.host.textContent).toContain('Your workspace uses its own split. The default is 65 / 10 / 25.')
+    expect(own.host.textContent).not.toMatch(/custom weights/i)
+  } finally {
+    own.done()
+  }
+  const plain = await render(ownerDefault)
+  try {
+    expect(plain.host.textContent).not.toContain('Your workspace uses its own split')
+  } finally {
+    plain.done()
   }
 })

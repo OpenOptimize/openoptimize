@@ -471,19 +471,19 @@ export function Sites() {
   }
 
   return (
-    <section className="mt-10" aria-labelledby="sites-heading">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="sites-heading" className="font-semibold">Sites</h2>
+    // Settings → Sites heads it, so the list starts with what it is for and how to add one.
+    <section aria-label="Sites">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <p className="min-w-0 flex-1 basis-[320px] text-muted-foreground">
+          The websites this workspace writes for. Everyone in the workspace sees every site; a site doesn't limit who sees which brief.
+          {!manage && ' Only an owner or admin can change them.'}
+        </p>
         {manage && (
           <button type="button" className={primary} onClick={() => setEditing('new')}>
             <Plus className="size-3.5" /> Add site
           </button>
         )}
       </div>
-      <p className="mt-1 text-muted-foreground">
-        The websites this workspace writes for. Everyone in the workspace sees every site; a site doesn't limit who sees which brief.
-        {!manage && ' Only an owner or admin can change them.'}
-      </p>
       {error && <div className="mt-3"><Notice tone="over">{error.message}</Notice></div>}
       {findError && <div className="mt-3"><Notice tone="over">{findError}</Notice></div>}
       {!data && loading ? (

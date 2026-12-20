@@ -100,7 +100,7 @@ export function Usage() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Usage" sub="What searches, AI answers and page fetches have cost, in US dollars. Saved results cost nothing.">
+      <Head title="Usage and budget" sub="What searches, AI answers and page fetches have cost, in US dollars. Saved results cost nothing.">
         {data && months.length > 1 && (
           <select aria-label="Month" value={data.month} onChange={(e) => setMonth(e.target.value)} className="h-8 rounded-[10px] border bg-background px-2.5">
             {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}

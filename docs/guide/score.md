@@ -41,9 +41,8 @@ Word count is shown but carries no weight. Length targets only reward padding.
 
 ## Changing the score split
 
-A workspace owner can change how the 100 points are split in **Settings** in
-the sidebar. Members can view the workspace's current split there, but only an
-owner can change it.
+An owner or admin can change how the 100 points are split in **Settings**, in
+**Scoring**. Everyone else sees the workspace's split on **How scores work**.
 
 You can pick a preset or enter any three whole numbers that add up to 100, and
 reset back to the defaults (65, 10 and 25) at any time:
@@ -58,14 +57,15 @@ reset back to the defaults (65, 10 and 25) at any time:
 - **New and rebuilt briefs** store the workspace's split at build time.
 - **Existing briefs** keep the split they were built with, so a writer's score
   never jumps mid-draft when the setting changes.
-- **Custom weights label.** Where a score is explained (the score's
-  **Explain** panel, the **Pages** panel and the **Scoring** screen), any brief
-  whose split differs from 65, 10 and 25 is marked **Custom weights**. Hover
-  over or focus the label to see the exact split used. The briefs list and the
-  score panel beside the draft leave it out.
+- **The split is the workspace's choice, so writers aren't reminded of it.**
+  When a brief's split isn't 65, 10 and 25, the score's **Explain** panel gives
+  it as one plain line, such as "This brief weights coverage 70, usage 10,
+  structure 20." Nothing labels it. **Settings → Scoring** says when your
+  workspace uses its own split, beside **Reset to defaults**.
 
-The **Scoring** screen starts its worked example at your workspace's split so
-you can test changes against a real draft before updating **Settings**.
+**How scores work**, in the menu, shows the recipe, the workspace's split and a
+worked example on one of your briefs. It is for reading only; anyone who can
+change the split has a **Change** link to **Settings → Scoring**.
 
 ## Where the terms come from
 
@@ -123,6 +123,5 @@ guide was added shows your figures with no range until you rebuild it from
 
 The full method, with sources and the arithmetic, is written down for anyone
 who wants to check it: [How OpenOptimize builds a brief and scores a draft](https://github.com/OpenOptimize/openoptimize/blob/main/docs/methodology/README.md).
-It is also the page behind the **Scoring** screen in the app, where the worked
-example starts at your workspace's split and lets you try other splits on one
-of your own briefs.
+It is also the page behind **How scores work** in the app, where the worked
+example scores one of your own briefs with the split it was built with.

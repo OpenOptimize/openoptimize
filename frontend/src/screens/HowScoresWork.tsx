@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { blocksFromDoc, credit, K, readiness, readinessFromDoc, score, type PMNode } from '@openoptimize/scorer'
-import { Minus, Plus } from 'lucide-react'
-import { CustomWeightsTag } from '@/components/CustomWeightsTag'
 import { Head } from '@/components/Head'
 import { DOCS } from '@/components/Shell'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/api'
-import { useSession } from '@/lib/session'
-import type { BriefFull, BriefPage, ScoreSplit, WorkspaceSettings } from '@/lib/types'
+import { useCan, useSession } from '@/lib/session'
+import type { BriefFull, BriefPage, WorkspaceSettings } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
-import { DEFAULT_SPLIT, isCustomWeights, isDefaultSplit, sameSplit, SCORE_PARTS, shortSplit, splitFromWeights, weightsFromSplit } from '@/lib/weights'
+import { DEFAULT_SPLIT, isDefaultSplit, sameSplit, SCORE_PARTS, shortSplit, splitFromWeights } from '@/lib/weights'
 
 const parts = SCORE_PARTS
 
@@ -21,41 +19,29 @@ const facts = [
   ['What is never used', 'No language model, no randomness and no clock. The same brief and the same draft always give the same score, in the browser and on the server.'],
 ] as const
 
-function Stepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  return (
-    <span className="flex flex-none items-center gap-1">
-      <button aria-label="Less" className="grid size-7 place-items-center rounded-lg border hover:bg-accent" onClick={() => onChange(Math.max(0, value - 5))}><Minus className="size-3.5" /></button>
-      <span className="w-11 text-center font-semibold tabular-nums">{value}%</span>
-      <button aria-label="More" className="grid size-7 place-items-center rounded-lg border hover:bg-accent" onClick={() => onChange(Math.min(100, value + 5))}><Plus className="size-3.5" /></button>
-    </span>
-  )
-}
-
-export function Scoring() {
+/**
+ * How every score is worked out, for reading only: the split is changed in Settings → Scoring
+ * by those who can (decision 0038). The worked example scores a draft exactly as the editor does,
+ * with the split its brief was built with.
+ */
+export function HowScoresWork() {
   const { meta } = useSession()
+  const canChange = useCan()('manage')
   const { data: settings, error: settingsError } = useLoad(() => api.get<WorkspaceSettings>('/settings'), [])
-  const workspaceSplit = settings?.score_split ?? DEFAULT_SPLIT
-  const [w, setW] = useState<ScoreSplit>(DEFAULT_SPLIT)
-  const edited = useRef(false)
+  const w = settings?.score_split ?? DEFAULT_SPLIT
   const [pick, setPick] = useState<string | null>(null)
   const { data: briefs } = useLoad(() => api.get<BriefPage>('/briefs?state=ready&page_size=200'), [])
   const ready = useMemo(() => briefs?.items ?? [], [briefs])
   const { data: example } = useLoad(() => (pick ? api.get<BriefFull>(`/briefs/${pick}`) : Promise.resolve(null)), [pick])
 
   useEffect(() => {
-    if (settings && !edited.current) setW(settings.score_split)
-  }, [settings])
-
-  useEffect(() => {
     if (!pick && ready[0]) setPick(ready[0].id)
   }, [pick, ready])
 
-  const total = w.coverage + w.usage + w.structure
-  const changed = !sameSplit(w, workspaceSplit)
   const result = useMemo(() => {
-    if (!example?.data || total === 0) return null
-    return score({ ...example.data, weights: weightsFromSplit(w) }, blocksFromDoc(example.draft.doc as PMNode), { title: example.draft.seo_title, description: example.draft.description })
-  }, [example, w, total])
+    if (!example?.data) return null
+    return score(example.data, blocksFromDoc(example.draft.doc as PMNode), { title: example.draft.seo_title, description: example.draft.description })
+  }, [example])
   // Worked out on its own, from the same draft: the split above never touches it.
   const aiReady = useMemo(() => {
     if (!example?.data) return null
@@ -63,25 +49,18 @@ export function Scoring() {
   }, [example])
   // The checks as they read for any draft, so the recipe shows before a brief is built.
   const aiChecks = aiReady?.checks ?? readiness({ checks: [] }, []).checks
-  const lines = parts.map((p) => ({ ...p, share: result?.[p.id] ?? 0, points: ((result?.[p.id] ?? 0) * w[p.id] * 100) / (total || 1) }))
   const sample = 4
-  const briefSplit = example?.data ? splitFromWeights(example.data.weights) : null
-  const update = (next: ScoreSplit) => {
-    edited.current = true
-    setW(next)
-  }
+  const briefSplit = result ? splitFromWeights(result.weights) : null
+  const lines = parts.map((p) => ({ ...p, share: result?.[p.id] ?? 0, of: briefSplit?.[p.id] ?? w[p.id], points: (result?.[p.id] ?? 0) * (result?.weights[p.id] ?? 0) * 100 }))
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="Scoring" sub="Every score in OpenOptimize is worked out the same way. This is the whole recipe.">
+      <Head title="How scores work" sub="Every score in OpenOptimize is worked out the same way. This is the whole recipe.">
         <a className="btn" href={DOCS} target="_blank" rel="noreferrer">Read the full method</a>
       </Head>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] gap-8 overflow-y-auto px-6 pb-10 max-lg:grid-cols-1 max-lg:gap-6 max-sm:px-4 max-sm:pb-8">
         <div className="min-w-0 max-w-[720px]">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-semibold">What makes up a score</h2>
-            <span className="tag h-[22px]! px-2! text-[11.5px]!" data-status={total === 100 ? 'ok' : 'over'}>{total === 100 ? 'Adds up to 100' : `Adds up to ${total}, needs 100`}</span>
-          </div>
+          <h2 className="font-semibold">What makes up a score</h2>
           <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
             {parts.map((p) => <span key={p.id} className="bg-foreground transition-[flex-grow] duration-200" style={{ flexGrow: w[p.id], opacity: p.shade }} />)}
           </div>
@@ -90,22 +69,19 @@ export function Scoring() {
               <div key={p.id} className="flex items-center gap-4 px-4 py-3.5 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-2 max-sm:px-3.5">
                 <i className="size-2.5 flex-none rounded-full bg-foreground" style={{ opacity: p.shade }} />
                 <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-22px)]"><div className="font-medium">{p.name}</div><p className="text-muted-foreground">{p.text}</p></div>
-                <div className="max-sm:ml-[22px]"><Stepper value={w[p.id]} onChange={(v) => update({ ...w, [p.id]: v })} /></div>
+                <div className="font-semibold tabular-nums max-sm:ml-[22px]">{w[p.id]}%</div>
               </div>
             ))}
           </div>
-          <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] text-muted-foreground">
-            <span>
-              Changing a weight here recalculates the worked example only.{' '}
-              {/* Never claim the workspace's split before it has loaded. */}
-              {!settings
-                ? settingsError ? "This workspace's split could not be loaded, so this starts from the default (65, 10 and 25)." : ''
-                : isDefaultSplit(workspaceSplit)
-                  ? 'This workspace uses the default split (65, 10 and 25).'
-                  : `Starting from this workspace's split (${workspaceSplit.coverage}, ${workspaceSplit.usage} and ${workspaceSplit.structure}).`}{' '}
-              <Link to="/settings" className="underline underline-offset-2 hover:text-foreground">Workspace settings</Link>.
-            </span>
-            {changed && <button className="btn ml-auto h-7!" onClick={() => { edited.current = false; setW(workspaceSplit) }}>Reset</button>}
+          <p className="mt-2.5 text-[12.5px] text-muted-foreground">
+            {/* Never claim the workspace's split before it has loaded. */}
+            {!settings
+              ? settingsError ? "This workspace's split could not be loaded, so the default (65, 10 and 25) is shown." : ''
+              : isDefaultSplit(w)
+                ? 'This workspace uses the default split: 65, 10 and 25.'
+                : `This workspace uses its own split: ${w.coverage}, ${w.usage} and ${w.structure}.`}{' '}
+            New and rebuilt briefs use it; a brief keeps the split it was built with.{' '}
+            {canChange && <Link to="/settings/scoring" className="underline underline-offset-2 hover:text-foreground">Change</Link>}
           </p>
 
           <h2 className="mt-8 font-semibold">How one term earns coverage</h2>
@@ -154,19 +130,16 @@ export function Scoring() {
                     <SelectContent>{ready.map((b) => <SelectItem key={b.id} value={b.id}>{b.title || b.keyword}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-muted-foreground">
-                  <span>As the draft stands now.</span>
-                  {result && isCustomWeights(result.weights) && <CustomWeightsTag weights={result.weights} />}
-                </div>
-                {briefSplit && example?.data && isCustomWeights(example.data.weights) && !sameSplit(briefSplit, w) && (
-                  <p className="mt-1 text-[12px] text-muted-foreground">This brief was built with custom weights ({shortSplit(briefSplit)}).</p>
+                <p className="mt-2 text-muted-foreground">As the draft stands now.</p>
+                {briefSplit && settings && !sameSplit(briefSplit, w) && (
+                  <p className="mt-1 text-[12px] text-muted-foreground">This brief was built with a split of {shortSplit(briefSplit)}, so its score uses that.</p>
                 )}
                 <table className="mt-3 w-full tabular-nums">
                   <tbody>
                     {lines.map((l) => (
                       <tr key={l.id} className="h-9">
                         <td>{l.name}</td>
-                        <td className="whitespace-nowrap text-right text-muted-foreground">{Math.round(l.share * 100)}% of {w[l.id]}</td>
+                        <td className="whitespace-nowrap text-right text-muted-foreground">{Math.round(l.share * 100)}% of {l.of}</td>
                         <td className="w-16 whitespace-nowrap text-right font-semibold">{l.points.toFixed(1)}</td>
                       </tr>
                     ))}
