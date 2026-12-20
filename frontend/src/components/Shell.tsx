@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CircleHelp, FileText, Inbox, Link2, LogOut, Plus, Receipt, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
+import { CircleHelp, FileText, Inbox, Link2, LogOut, Menu, PanelLeft, Plus, Receipt, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { initials } from '@/lib/format'
 import { useLook } from '@/lib/look'
+import { useNarrow } from '@/lib/page'
 import { roleLabel, type Action } from '@/lib/roles'
 import { useSession } from '@/lib/session'
 import { LOOP_SMALL } from '@/brand/loop'
@@ -14,7 +15,8 @@ export const GUIDE = 'https://docs.openoptimize.io/'
 
 // Only what exists. Later tools get a place here when they are built, not before.
 // Each item shows only to a role that can use it (decision 0051); a guest sees their briefs.
-const menu: { group: string; items: { to: string; label: string; icon: typeof FileText; need: Action; guest?: boolean }[] }[] = [
+type Group = { group: string; items: { to: string; label: string; icon: typeof FileText; need: Action; guest?: boolean }[] }
+const menu: Group[] = [
   { group: 'Content', items: [
     { to: '/briefs', label: 'Briefs', icon: FileText, need: 'see' },
     { to: '/my-briefs', label: 'My briefs', icon: Inbox, need: 'see', guest: true },
@@ -31,12 +33,13 @@ const menu: { group: string; items: { to: string; label: string; icon: typeof Fi
 
 /** The name alone. Its O is the loop, so the loop is never set beside it. */
 /** The name with its loop. Everything in it is sized from the text, so one number scales the lot. */
-export function Logo({ size = 17 }: { size?: number }) {
+/** `mark` keeps the highlighted loop alone, for a phone's app bar. */
+export function Logo({ size = 17, mark = false }: { size?: number; mark?: boolean }) {
   return (
     <span role="img" aria-label="OpenOptimize" className="whitespace-nowrap font-bold tracking-[-0.025em]" style={{ fontFamily: 'var(--font-display)', fontSize: size }}>
-      <span className="-ml-[0.16em] inline-block -rotate-[1.6deg] rounded-[0.14em_0.3em_0.2em_0.26em] bg-(--hl) pl-[0.16em] pr-[0.14em] leading-[1.1] text-(--hl-ink)">
-        <svg viewBox="0 0 32 32" aria-hidden className="-ml-[0.07em] -mr-[0.1em] inline-block size-[0.94em] overflow-visible align-[-0.15em]"><path d={LOOP_SMALL} fill="currentColor" /></svg>pen
-      </span>Optimize
+      <span className={`inline-block -rotate-[1.6deg] rounded-[0.14em_0.3em_0.2em_0.26em] bg-(--hl) pl-[0.16em] pr-[0.14em] leading-[1.1] text-(--hl-ink) ${mark ? '' : '-ml-[0.16em]'}`}>
+        <svg viewBox="0 0 32 32" aria-hidden className="-ml-[0.07em] -mr-[0.1em] inline-block size-[0.94em] overflow-visible align-[-0.15em]"><path d={LOOP_SMALL} fill="currentColor" /></svg>{!mark && 'pen'}
+      </span>{!mark && 'Optimize'}
     </span>
   )
 }
@@ -116,19 +119,87 @@ function Account() {
   )
 }
 
-export function Shell() {
+/**
+ * The New brief button, the menu's groups and the version line. `labels` says when the labels show:
+ * from 1280 px up (the full menu, a rail of icons below it), or always (the phone's drawer).
+ */
+function MenuItems({ groups, labels, onPick }: { groups: Group[]; labels: 'wide' | 'always'; onPick?: () => void }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { can, workspace } = useSession()
+  const { can } = useSession()
   const inBriefs = location.pathname.startsWith('/briefs')
+  const rail = labels === 'wide'
+  const hide = rail ? 'max-xl:sr-only' : ''
+  return (
+    <>
+      {can('change') && <button onClick={() => { onPick?.(); navigate('/briefs/new') }} title="New brief" className="mb-3 flex h-9 flex-none items-center justify-center gap-2 rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" /><span className={hide}>New brief</span></button>}
+      {groups.map((g) => (
+        <nav key={g.group} className="mb-3" aria-label={g.group}>
+          <div className={`flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground ${hide}`}>{g.group}</div>
+          {g.items.map((it) => (
+            <NavLink key={it.to} to={it.to} title={it.label} onClick={onPick} className={`nav-item ${rail ? 'max-xl:justify-center max-xl:px-0' : 'max-sm:h-10'}`} aria-current={(it.to === '/briefs' ? inBriefs : location.pathname.startsWith(it.to)) ? 'page' : undefined}>
+              <it.icon className="size-4 flex-none" /><span className={hide}>{it.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+      ))}
+      <div className="mt-auto flex items-center gap-2 px-2.5 pt-2 text-[12px] text-muted-foreground"><span className="size-1.5 flex-none rounded-full bg-good" /><span className={hide}>Self-hosted {__APP_VERSION__}</span></div>
+    </>
+  )
+}
+
+/**
+ * Under 640 px the menu leaves the screen and opens from the app bar as a drawer, built like the
+ * brief's (decision 0025): it takes focus, closes on Escape, a tap outside or a choice, and hands
+ * focus back to the Menu button. Not a modal, so focus is not trapped.
+ */
+function MenuDrawer({ groups, opener, onClose }: { groups: Group[]; opener: React.RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+  const closer = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    closer.current?.focus()
+  }, [])
+  const close = () => {
+    onClose()
+    requestAnimationFrame(() => opener.current?.focus())
+  }
+  return (
+    <>
+      <div className="fixed inset-0 z-30 bg-black/50" onClick={close} aria-hidden="true" />
+      <aside
+        id="menu-drawer"
+        aria-label="Menu"
+        onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) close() }}
+        className="drawer-left fixed inset-y-0 left-0 z-40 flex w-[min(264px,calc(100vw-48px))] flex-col overflow-y-auto bg-background px-3 pb-3"
+      >
+        <div className="-ml-1 flex h-[52px] flex-none items-center gap-1">
+          <button ref={closer} aria-label="Close menu" title="Close menu" aria-expanded={true} aria-controls="menu-drawer" className="tool tool-touch flex-none" onClick={close}><PanelLeft className="size-[18px]" /></button>
+          <span className="px-1"><Logo /></span>
+        </div>
+        <MenuItems groups={groups} labels="always" onPick={close} />
+      </aside>
+    </>
+  )
+}
+
+export function Shell() {
+  const location = useLocation()
+  const { can, workspace } = useSession()
   const groups = menu
     .map((g) => ({ ...g, items: g.items.filter((it) => can(it.need) && (!it.guest || workspace.role === 'guest')) }))
     .filter((g) => g.items.length > 0)
+  const phone = useNarrow(640)
+  const [drawer, setDrawer] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  // A drawer left open at a phone width has no place once the window is wider, nor on another screen.
+  useEffect(() => {
+    setDrawer(false)
+  }, [phone, location.pathname])
   return (
     <div className="flex h-full flex-col text-[13.5px]">
       <a href="#main" className="skip-link">Skip to content</a>
       <header className="flex h-[52px] flex-none items-center gap-2 px-3 max-sm:gap-1.5 max-sm:px-2">
-        <NavLink to="/briefs" aria-label="OpenOptimize: briefs" className="flex h-9 w-[220px] flex-none items-center rounded-lg px-2 hover:bg-accent max-xl:w-auto max-sm:px-1"><Logo /></NavLink>
+        {phone && <button ref={opener} aria-label="Menu" title="Menu" aria-expanded={drawer} aria-controls={drawer ? 'menu-drawer' : undefined} className="tool tool-touch flex-none" onClick={() => setDrawer(true)}><Menu className="size-[18px]" /></button>}
+        <NavLink to="/briefs" aria-label="OpenOptimize: briefs" className="flex h-9 w-[220px] flex-none items-center rounded-lg px-2 hover:bg-accent max-xl:w-auto max-sm:px-1"><Logo mark={phone} /></NavLink>
         <BriefSearch />
         <div className="flex w-[220px] flex-none items-center justify-end gap-1 max-xl:w-auto">
           <a href={GUIDE} target="_blank" rel="noreferrer" aria-label="User guide" title="User guide" className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><CircleHelp className="size-[18px]" /></a>
@@ -136,22 +207,14 @@ export function Shell() {
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
-        {/* Below 1280px the menu is a rail of icons, so the writing page keeps its width. */}
-        <aside className="flex w-[232px] flex-none flex-col overflow-y-auto px-3 pb-3 max-xl:w-[56px] max-xl:px-2">
-          {can('change') && <button onClick={() => navigate('/briefs/new')} title="New brief" className="mb-3 flex h-9 flex-none items-center justify-center gap-2 rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" /><span className="max-xl:sr-only">New brief</span></button>}
-          {groups.map((g) => (
-            <nav key={g.group} className="mb-3" aria-label={g.group}>
-              <div className="flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground max-xl:sr-only">{g.group}</div>
-              {g.items.map((it) => (
-                <NavLink key={it.to} to={it.to} title={it.label} className="nav-item max-xl:justify-center max-xl:px-0" aria-current={(it.to === '/briefs' ? inBriefs : location.pathname.startsWith(it.to)) ? 'page' : undefined}>
-                  <it.icon className="size-4 flex-none" /><span className="max-xl:sr-only">{it.label}</span>
-                </NavLink>
-              ))}
-            </nav>
-          ))}
-          <div className="mt-auto flex items-center gap-2 px-2.5 pt-2 text-[12px] text-muted-foreground"><span className="size-1.5 flex-none rounded-full bg-good" /><span className="max-xl:sr-only">Self-hosted {__APP_VERSION__}</span></div>
-        </aside>
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-2 pr-2 outline-none"><Outlet /></main>
+        {/* Below 1280px the menu is a rail of icons, so the writing page keeps its width. Under 640px it is a drawer. */}
+        {!phone && (
+          <aside className="flex w-[232px] flex-none flex-col overflow-y-auto px-3 pb-3 max-xl:w-[56px] max-xl:px-2">
+            <MenuItems groups={groups} labels="wide" />
+          </aside>
+        )}
+        {phone && drawer && <MenuDrawer groups={groups} opener={opener} onClose={() => setDrawer(false)} />}
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-2 pr-2 outline-none max-sm:pl-2"><Outlet /></main>
         <BudgetAsk />
       </div>
     </div>
