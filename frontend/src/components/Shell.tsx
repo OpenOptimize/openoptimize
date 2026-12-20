@@ -31,7 +31,8 @@ const menu: Group[] = [
     { to: '/people', label: 'People', icon: Users, need: 'change' },
     { to: '/automation', label: 'API and webhooks', icon: Webhook, need: 'change' },
     { to: '/usage', label: 'Usage', icon: Receipt, need: 'manage' },
-    { to: '/settings', label: 'Settings', icon: Settings, need: 'change' },
+    // Viewers too: they look at the workspace's sites and score split there, read-only.
+    { to: '/settings', label: 'Settings', icon: Settings, need: 'see_all' },
   ] },
 ]
 

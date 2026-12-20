@@ -55,6 +55,7 @@ from briefs.models import Brief, Draft, Folder, Tag
 from briefs.properties import PropertiesOut
 from engine import BUILDER_VERSION, scorer
 from engine.serp import LOCATIONS
+from sites import api as sites_api
 from usage import access as usage_access
 from usage import budget
 from usage.api import CostOut, brief_cost
@@ -418,6 +419,8 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
         _still(request, Action.CHANGE)
         _lock_build_queue(workspace)
         groups.hold_all(workspace.id, payload.folder, payload.tags)
+        # The API can't choose a site, so a brief made through it is written for the default.
+        site = sites_api.default_held(workspace.id)
         _room_to_build(workspace)
         budget.guard(workspace, token.created_by_id, budget.estimate_build(kind, also), over_budget)
         brief = Brief.objects.create(
@@ -429,6 +432,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             also=also,
             choose_pages=payload.choose_pages,
             folder_id=payload.folder,
+            site_id=site,
             created_by=token.created_by,
         )
         if payload.tags:

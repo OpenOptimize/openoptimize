@@ -47,7 +47,8 @@ exist.
 
 ## The default site
 
-The first site you add is the default. To change it, edit another site and
+The first site you add is the default. New briefs are written for it,
+including briefs made through the API. To change it, edit another site and
 tick **Default site for new briefs**. If you delete the default, the oldest
 site left becomes the default.
 

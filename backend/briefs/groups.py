@@ -118,22 +118,22 @@ def set_tags(brief: Brief, tags: Iterable[UUID]) -> None:
         raise HttpError(409, "Another workspace still uses this brief. Nothing was changed.") from e
 
 
-def snapshot(brief: Brief) -> tuple[UUID | None, list[UUID]]:
-    """The brief's folder and tag ids as they are now, read in one statement so the two
-    agree. Only this workspace's links are read."""
+def snapshot(brief: Brief) -> tuple[UUID | None, list[UUID], UUID | None]:
+    """The brief's folder, tag ids and site as they are now, read in one statement so the
+    three agree. Only this workspace's links are read."""
     with connection.cursor() as cursor:
         cursor.execute(
             'SELECT "b"."folder_id", COALESCE(array_agg("t"."tag_id" ORDER BY "t"."tag_id") '
-            'FILTER (WHERE "t"."tag_id" IS NOT NULL), \'{}\') '
+            'FILTER (WHERE "t"."tag_id" IS NOT NULL), \'{}\'), "b"."site_id" '
             'FROM "briefs_brief" "b" LEFT JOIN "briefs_brieftag" "t" '
             'ON "t"."brief_id" = "b"."id" AND "t"."workspace_id" = "b"."workspace_id" '
-            'WHERE "b"."workspace_id" = %s AND "b"."id" = %s GROUP BY "b"."folder_id"',
+            'WHERE "b"."workspace_id" = %s AND "b"."id" = %s GROUP BY "b"."folder_id", "b"."site_id"',
             [brief.workspace_id, brief.id],
         )
         row = cursor.fetchone()
     if row is None:
-        return None, []
-    return row[0], [UUID(str(t)) for t in row[1]]
+        return None, [], None
+    return row[0], [UUID(str(t)) for t in row[1]], row[2]
 
 
 def attach(briefs: list[Brief], workspace_id) -> None:
