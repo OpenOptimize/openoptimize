@@ -12,7 +12,8 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Q, Value
+from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -28,7 +29,9 @@ from .models import (
     BriefTag,
     Draft,
     Folder,
+    ShareLink,
     Tag,
+    Upload,
     empty_doc,
 )
 
@@ -85,14 +88,42 @@ def _strings(value, what: str) -> list[str]:
     return value
 
 
-def _terms_ok(data: dict) -> bool:
-    terms = data.get("terms")
-    return isinstance(terms, list) and all(
+_NUMBER = (int, float)
+# What the app and the scorer read from each term. The scorer turns a missing number into a
+# null score rather than an error, and the evidence panel reads `uses`, so each is checked.
+_TERM_FIELDS = {
+    "id": str,
+    "term": str,
+    "tier": str,
+    "weight": _NUMBER,
+    "min": _NUMBER,
+    "max": _NUMBER,
+    "usedBy": int,
+    "inHeadings": int,
+}
+
+
+def _term_ok(t) -> bool:
+    return (
         isinstance(t, dict)
-        and isinstance(t.get("term"), str)
+        and all(
+            isinstance(t.get(k), kind) and not isinstance(t.get(k), bool) for k, kind in _TERM_FIELDS.items()
+        )
         and isinstance(t.get("variants"), list)
         and all(isinstance(v, str) for v in t["variants"])
-        for t in terms
+        and isinstance(t.get("uses"), list)
+        and all(isinstance(u, _NUMBER) for u in t["uses"])
+    )
+
+
+def _terms_ok(data: dict) -> bool:
+    terms, off = data.get("terms"), data.get("off", [])
+    return (
+        isinstance(terms, list)
+        and all(_term_ok(t) for t in terms)
+        and isinstance(off, list)
+        and all(_term_ok(t) and isinstance(t.get("at"), int) for t in off)
+        and all(isinstance(data.get(k), list) for k in ("checks", "competitors", "questions"))
     )
 
 
@@ -120,6 +151,7 @@ class _Entry:
     target: int
     data: dict
     terms_added: list
+    terms_off: list[str]
     writer_brief: dict
     writer_brief_revision: int
     folder: str | None
@@ -177,6 +209,8 @@ def _entry(raw) -> _Entry:
         target=target,
         data=data,
         terms_added=_strings(raw.get("terms_added"), f"{keyword}: terms_added"),
+        # The terms set aside are kept by name on the brief too, so a rebuild leaves them out.
+        terms_off=[t["term"] for t in data.get("off", [])],
         writer_brief=_doc(writer.get("doc"), f"{keyword}: the writer's brief"),
         writer_brief_revision=writer_revision,
         folder=_names([folder], f"{keyword}: folder")[0] if folder and folder.strip() else None,
@@ -200,9 +234,19 @@ def read(seed) -> list[_Entry]:
 
 
 def _group(model, workspace: Workspace, name: str):
-    """The folder or tag with this name, made if the workspace has none. Names match
-    whatever their case, as the app's own unique rule does."""
-    found = model.objects.in_workspace(workspace).filter(name__iexact=name).first()
+    """The folder or tag with this name, made if the workspace has none, and held so a
+    delete of it waits for the load. Names match as the database's unique rule matches them.
+
+    Held before any brief is touched: a folder or tag delete holds the group, then its
+    briefs, so the load takes them in the same order.
+    """
+    found = (
+        model.objects.in_workspace(workspace)
+        .annotate(lowered=Lower("name"))
+        .filter(lowered=Lower(Value(name)))
+        .select_for_update(no_key=True)
+        .first()
+    )
     return found or model.objects.create(workspace=workspace, name=name)
 
 
@@ -213,6 +257,8 @@ def _score(entry: _Entry) -> dict | None:
         scored = scorer.score_doc(entry.data, entry.doc, entry.seo_title, entry.description)
     except scorer.ScorerError as error:
         raise SeedError(f"{entry.keyword}: the scorer cannot read this brief ({error})") from error
+    if not isinstance(scored.get("score"), int):
+        raise SeedError(f"{entry.keyword}: the scorer cannot score this brief")
     # Nobody wrote in it: it stays unscored and "Not started", as in the app.
     return scored if entry.revision > 0 else None
 
@@ -234,9 +280,10 @@ def _exists(workspace: Workspace, entry: _Entry) -> bool:
     )
 
 
-def _add(workspace: Workspace, entry: _Entry, scored: dict | None) -> Brief:
-    folder = _group(Folder, workspace, entry.folder) if entry.folder else None
-    tags = [_group(Tag, workspace, name) for name in entry.tags]
+def _add(workspace: Workspace, entry: _Entry, scored: dict | None, groups: dict) -> Brief:
+    folder = groups[Folder, entry.folder] if entry.folder else None
+    # Two names may be the same tag to the database: link each tag once.
+    tags = list({t.id: t for t in (groups[Tag, name] for name in entry.tags)}.values())
     brief = Brief.objects.create(
         workspace=workspace,
         keyword=entry.keyword,
@@ -249,6 +296,7 @@ def _add(workspace: Workspace, entry: _Entry, scored: dict | None) -> Brief:
         builder=str(entry.data.get("builder", ""))[:16],
         also=entry.also,
         terms_added=entry.terms_added,
+        terms_off=entry.terms_off,
         target=entry.target,
         folder=folder,
         writer_brief=entry.writer_brief,
@@ -278,13 +326,47 @@ def _add(workspace: Workspace, entry: _Entry, scored: dict | None) -> Brief:
     return brief
 
 
+def _held(model, workspace: Workspace, **match) -> list[UUID]:
+    rows = model.objects.in_workspace(workspace).select_for_update().filter(**match).order_by("id")
+    return list(rows.values_list("id", flat=True))
+
+
+def _clear(workspace: Workspace) -> int:
+    """Delete every brief in the workspace, inside the load's transaction.
+
+    Decision 0040 never lets a transaction go back to a table it has passed, so each table is
+    locked for every brief at once, in decision 0038's order and in id order, before anything
+    is deleted: briefs, share links, brief tags, drafts, uploads. A draft save or rebuild
+    either finishes first or waits and finds its brief gone.
+    """
+    # Imported here: the API module pulls in the whole app, which a plain seed read does not need.
+    from .api import held_elsewhere
+
+    # Named by id, so every later statement names the same rows. A brief added after this
+    # read is not cleared: it was not there when the load began.
+    found = list(Brief.objects.in_workspace(workspace).values_list("id", flat=True))
+    ids = _held(Brief, workspace, id__in=found)
+    if not ids:
+        return 0
+    for brief_id in ids:
+        # The cascade follows a foreign key into any workspace (only a bad import makes one).
+        if held_elsewhere(workspace, brief_id):
+            raise SeedError(f"Another workspace still uses this brief ({brief_id}). Nothing was deleted.")
+    _held(ShareLink, workspace, brief_id__in=ids)
+    # The tag links go in one statement as soon as they are held, as the app's delete does.
+    tagged = _held(BriefTag, workspace, brief_id__in=ids)
+    gone = BriefTag.objects.in_workspace(workspace).filter(id__in=tagged)
+    gone._raw_delete(gone.db)
+    _held(Draft, workspace, brief_id__in=ids)
+    _held(Upload, workspace, brief_id__in=ids)
+    Brief.objects.in_workspace(workspace).filter(id__in=ids).delete()
+    return len(ids)
+
+
 def load(workspace: Workspace, seed, *, clear_first: bool = False) -> Loaded:
     """Add the seed's briefs to the workspace, all or none. A brief it already has is
     skipped, so loading twice adds nothing the second time. `clear_first` deletes the
     workspace's briefs first, in the same transaction: a load that fails deletes nothing."""
-    # Imported here: the API module pulls in the whole app, which a plain seed read does not need.
-    from .api import remove_brief
-
     entries = read(seed)
     # Scored before the transaction: the scorer is a separate process and holds no lock.
     scores = [_score(entry) for entry in entries]
@@ -298,17 +380,19 @@ def load(workspace: Workspace, seed, *, clear_first: bool = False) -> Loaded:
         # it twice, nor make the same new tags in different orders.
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"load_seed {workspace.id}"])
+        # Every folder and tag the briefs go into, held before any brief is locked below.
+        wanted = sorted(
+            {(Folder, e.folder) for e in entries if e.folder} | {(Tag, n) for e in entries for n in e.tags},
+            key=lambda pair: (pair[0].__name__, pair[1]),
+        )
+        groups = {(model, name): _group(model, workspace, name) for model, name in wanted}
         if clear_first:
-            ids: list[UUID] = list(
-                Brief.objects.in_workspace(workspace).order_by("id").values_list("id", flat=True)
-            )
-            for brief_id in ids:
-                remove_brief(workspace, brief_id)
-            result.cleared = len(ids)
+            result.cleared = _clear(workspace)
         # Oldest first, so the briefs list (newest first) shows them in the seed's order.
         for entry, scored in reversed(list(zip(entries, scores, strict=True))):
             if _exists(workspace, entry):
                 result.skipped.append(entry.keyword)
                 continue
-            result.added.append((_add(workspace, entry, scored), scored["score"] if scored else None))
+            added = _add(workspace, entry, scored, groups)
+            result.added.append((added, scored["score"] if scored else None))
     return result

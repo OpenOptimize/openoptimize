@@ -6,6 +6,8 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from accounts.models import Workspace
 from briefs import seed
@@ -229,11 +231,20 @@ def _bad_checks(entry: dict) -> None:
     entry["data"] = {**DATA, "checks": None}
 
 
+def _term_without_weight(entry: dict) -> None:
+    # The scorer reads this as a null score, not an error: the loader refuses it all the same.
+    terms = [dict(t) for t in DATA["terms"]]
+    del terms[0]["weight"]
+    entry["data"] = {**DATA, "terms": terms}
+
+
 def _no_data(entry: dict) -> None:
     entry["data"] = None
 
 
-@pytest.mark.parametrize("spoil", [_no_data, _bad_done, _bad_terms_added, _bad_terms, _bad_checks])
+@pytest.mark.parametrize(
+    "spoil", [_no_data, _bad_done, _bad_terms_added, _bad_terms, _bad_checks, _term_without_weight]
+)
 def test_a_bad_seed_writes_nothing_not_even_the_clear(owner, tmp_path, spoil):
     workspace = Workspace.objects.get()
     seed.load(workspace, _seed(_brief("keep me")))
@@ -243,6 +254,39 @@ def test_a_bad_seed_writes_nothing_not_even_the_clear(owner, tmp_path, spoil):
     with pytest.raises(CommandError, match="Nothing was loaded.*second"):
         call_command("load_seed", path, "--workspace", "default", "--clear")
     assert [b.keyword for b in Brief.objects.all()] == ["keep me"]
+
+
+def test_a_clear_that_fails_part_way_deletes_nothing(owner, tmp_path):
+    workspace = Workspace.objects.get()
+    other, _ = make_workspace("other@example.com")
+    seed.load(workspace, _seed(_brief("one"), _brief("two")))
+    # The clear deletes in id order: the second brief it reaches is the one it cannot delete.
+    first, last = Brief.objects.in_workspace(workspace).order_by("id")
+    Draft.objects.filter(brief=last).update(workspace=other)
+    path = _write(tmp_path, _seed(_brief()))
+    with pytest.raises(CommandError, match="Another workspace still uses this brief"):
+        call_command("load_seed", path, "--workspace", str(workspace.id), "--clear")
+    assert set(Brief.objects.values_list("id", flat=True)) == {first.id, last.id}
+    assert Draft.objects.filter(brief=first).exists()
+
+
+def test_loads_into_one_workspace_wait_for_each_other(owner):
+    workspace = Workspace.objects.get()
+    with CaptureQueriesContext(connection) as queries:
+        seed.load(workspace, _seed(_brief()))
+    sql = [q["sql"] for q in queries.captured_queries]
+    held = [i for i, q in enumerate(sql) if "pg_advisory_xact_lock" in q]
+    first_insert = next(i for i, q in enumerate(sql) if q.startswith("INSERT"))
+    assert held and held[0] < first_insert
+    assert any(f"load_seed {workspace.id}" in str(q) for q in queries.captured_queries)
+
+
+def test_terms_set_aside_stay_aside_on_a_rebuild(owner):
+    workspace = Workspace.objects.get()
+    terms = [dict(t) for t in DATA["terms"]]
+    aside = {**terms.pop(2), "at": 2}
+    seed.load(workspace, _seed(_brief(data={**DATA, "terms": terms, "off": [aside]})))
+    assert Brief.objects.get().terms_off == ["humidity"]
 
 
 def test_tags_that_differ_only_in_case_are_one_tag(owner):

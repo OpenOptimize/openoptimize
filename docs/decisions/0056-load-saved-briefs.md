@@ -30,8 +30,9 @@ answer text, so they cannot ship in the repository.
 - **One load into a workspace at a time.** The transaction holds the
   workspace, then a per-workspace advisory lock, so two loads never both find a
   brief missing and add it twice.
-- **Folders and tags are matched by name, whatever the case**, as the app's
-  own unique rule matches them, and made when missing.
+- **Folders and tags are matched by name as the database's unique rule
+  matches them** (its own lower case), and made when missing. Two names that
+  are the same tag to the database link the brief to it once.
 - **Ticks and done come back as they were.** Ticked facts are kept where they
   name a fact the brief has, as a save keeps them. A draft marked done keeps
   its time and who marked it (as text, decision 0052), at revision 0 too; one
@@ -40,11 +41,23 @@ answer text, so they cannot ship in the repository.
   and the same title or none, is skipped. "Or none" covers a load made before
   the seed carried titles. A brief with another title, such as the sample
   brief, is a different brief.
-- **`--clear` is off by default.** It deletes the workspace's briefs one at a
-  time with the same delete the app uses, so it takes locks in the same order
-  (decisions 0038, 0040). Folders and tags stay. That delete now refuses a
-  brief that another workspace holds any row on (a draft, link, upload, tag or
-  guest), not only a tag, since the cascade would follow it across.
+- **`--clear` is off by default.** It deletes the workspace's briefs inside the
+  load's transaction, in decision 0040's order. Every folder and tag the seed
+  uses is held first, as a folder or tag delete holds the group before its
+  briefs. Then each table is locked for all the briefs at once, in decision
+  0038's order and in id order: briefs, share links, brief tags, drafts,
+  uploads. A draft save or rebuild either finishes first or waits and finds its
+  brief gone. Folders and tags stay.
+- **A brief another workspace holds a row on is not deleted.** Django's
+  cascade follows a foreign key into any workspace. Only a bad import makes
+  such a row. Both the app's brief delete and `--clear` now refuse when any row
+  the delete would reach (a draft, link, upload, tag or guest) belongs to
+  another workspace, not only a tag link.
+- **Built data is checked for the fields the app reads.** Each term must carry
+  its numbers, variants and uses, and the scorer must return a score. A
+  missing number makes the scorer return no score rather than fail, so that is
+  refused too. Terms set aside (`data.off`) are kept on the brief by name as
+  well, so a rebuild leaves them out.
 
 ## Consequences
 

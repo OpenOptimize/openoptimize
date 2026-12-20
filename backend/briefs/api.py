@@ -1016,54 +1016,50 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
     brief = _brief(request, brief_id, Action.CHANGE)
     with transaction.atomic():
         _still((request.user.pk, Action.CHANGE), brief.workspace, brief.id)
-        remove_brief(brief.workspace, brief.id)
+        # Django's cascade deletes the draft and links before the brief, the reverse of the
+        # order every write takes (brief, link, draft). Taking the locks in that order first means
+        # a delete waits for a save or rebuild instead of deadlocking with it. The brief comes
+        # first: once it is locked no new link can be added, so the links read next are all of them.
+        locked = Brief.objects.in_workspace(brief.workspace).select_for_update().filter(id=brief.id).first()
+        if locked is None:
+            return Status(204, None)
+        list(
+            ShareLink.objects.in_workspace(brief.workspace)
+            .select_for_update()
+            .filter(brief=locked)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        # Its tags go with it, in one statement: lock them by id first, after the links.
+        tagged = BriefTag.objects.in_workspace(brief.workspace)
+        held = list(
+            tagged.select_for_update().filter(brief=locked).order_by("id").values_list("id", flat=True)
+        )
+        # Django's cascade follows the foreign key into any workspace. A row another workspace
+        # holds on this brief (only a bad import makes one) is not this delete's to take.
+        if held_elsewhere(brief.workspace, locked.id):
+            raise HttpError(409, "Another workspace still uses this brief. Nothing was deleted.")
+        gone = tagged.filter(id__in=held)
+        gone._raw_delete(gone.db)
+        Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=locked).first()
+        # The cascade deletes several uploads in one statement, in no set order: lock them by id first.
+        list(
+            Upload.objects.in_workspace(brief.workspace)
+            .select_for_update()
+            .filter(brief=locked)
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        locked.delete()
     return Status(204, None)
 
 
-def _held_elsewhere(workspace: Workspace, brief_id: UUID) -> bool:
-    """Whether any row the brief's delete would cascade to belongs to another workspace."""
+def held_elsewhere(workspace: Workspace, brief_id: UUID) -> bool:
+    """Whether any row a brief's delete would cascade to belongs to another workspace."""
     return any(
         model._base_manager.filter(brief_id=brief_id).exclude(workspace_id=workspace.id).exists()
         for model in (BriefTag, Draft, ShareLink, Upload, BriefAssignment)
     )
-
-
-def remove_brief(workspace: Workspace, brief_id: UUID) -> None:
-    """Delete a brief and what hangs off it, inside a transaction that already holds the
-    workspace. The one delete the app and `load_seed --clear` both use."""
-    # Django's cascade deletes the draft and links before the brief, the reverse of the
-    # order every write takes (brief, link, draft). Taking the locks in that order first means
-    # a delete waits for a save or rebuild instead of deadlocking with it. The brief comes
-    # first: once it is locked no new link can be added, so the links read next are all of them.
-    locked = Brief.objects.in_workspace(workspace).select_for_update().filter(id=brief_id).first()
-    if locked is None:
-        return
-    list(
-        ShareLink.objects.in_workspace(workspace)
-        .select_for_update()
-        .filter(brief=locked)
-        .order_by("id")
-        .values_list("id", flat=True)
-    )
-    # Its tags go with it, in one statement: lock them by id first, after the links.
-    tagged = BriefTag.objects.in_workspace(workspace)
-    held = list(tagged.select_for_update().filter(brief=locked).order_by("id").values_list("id", flat=True))
-    # Django's cascade follows the foreign key into any workspace. A row another workspace
-    # holds on this brief (only a bad import makes one) is not this delete's to take.
-    if _held_elsewhere(workspace, locked.id):
-        raise HttpError(409, "Another workspace still uses this brief. Nothing was deleted.")
-    gone = tagged.filter(id__in=held)
-    gone._raw_delete(gone.db)
-    Draft.objects.in_workspace(workspace).select_for_update().filter(brief=locked).first()
-    # The cascade deletes several uploads in one statement, in no set order: lock them by id first.
-    list(
-        Upload.objects.in_workspace(workspace)
-        .select_for_update()
-        .filter(brief=locked)
-        .order_by("id")
-        .values_list("id", flat=True)
-    )
-    locked.delete()
 
 
 @private.put("/briefs/{brief_id}/terms", response=BriefOut)
