@@ -1,0 +1,155 @@
+{
+  "name": "create-page-future",
+  "note": "Creating a page with status future.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/pages",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "title": "A future page",
+      "content": "",
+      "status": "future",
+      "slug": "page-future",
+      "date": "2027-03-01T09:30:00"
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/pages/20",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 20,
+      "date": "2027-03-01T09:30:00",
+      "date_gmt": "2027-02-28T22:30:00",
+      "guid": {
+        "rendered": "{{SITE}}/?page_id=20",
+        "raw": "{{SITE}}/?page_id=20"
+      },
+      "modified": "2027-03-01T09:30:00",
+      "modified_gmt": "2027-02-28T22:30:00",
+      "password": "",
+      "slug": "page-future",
+      "status": "future",
+      "type": "page",
+      "link": "{{SITE}}/?page_id=20",
+      "title": {
+        "raw": "A future page",
+        "rendered": "A future page"
+      },
+      "content": {
+        "raw": "",
+        "rendered": "",
+        "protected": false,
+        "block_version": 0
+      },
+      "excerpt": {
+        "raw": "",
+        "rendered": "",
+        "protected": false
+      },
+      "author": 2,
+      "featured_media": 0,
+      "parent": 0,
+      "menu_order": 0,
+      "comment_status": "closed",
+      "ping_status": "closed",
+      "template": "",
+      "meta": {
+        "footnotes": ""
+      },
+      "permalink_template": "{{SITE}}/%pagename%/",
+      "generated_slug": "a-future-page",
+      "class_list": [
+        "post-20",
+        "page",
+        "type-page",
+        "status-future",
+        "hentry"
+      ],
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/pages/20",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/pages"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/types/page"
+          }
+        ],
+        "author": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/users/2"
+          }
+        ],
+        "replies": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=20"
+          }
+        ],
+        "version-history": [
+          {
+            "count": 0,
+            "href": "{{SITE}}/wp-json/wp/v2/pages/20/revisions"
+          }
+        ],
+        "wp:attachment": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media?parent=20"
+          }
+        ],
+        "wp:action-publish": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/pages/20"
+          }
+        ],
+        "wp:action-unfiltered-html": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/pages/20"
+          }
+        ],
+        "wp:action-assign-author": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/pages/20"
+          }
+        ],
+        "wp:action-trash": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/pages/20"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

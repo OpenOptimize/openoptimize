@@ -1,0 +1,19 @@
+{
+  "name": "http-head-home-link-header",
+  "note": "Plain permalinks: the Link header points at ?rest_route=/, not /wp-json/.",
+  "request": {
+    "method": "HEAD",
+    "url": "{{SITE}}/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/index.php?rest_route=/>; rel=\"https://api.w.org/\"",
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": ""
+  }
+}

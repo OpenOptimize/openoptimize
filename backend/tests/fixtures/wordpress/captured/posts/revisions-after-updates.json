@@ -1,0 +1,48 @@
+{
+  "name": "revisions-after-updates",
+  "note": "WordPress keeps a revision for each content change, so an overwrite can be undone there.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/posts/26/revisions?_fields=id,date_gmt,modified_gmt,title",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "x-wp-total": "3",
+      "x-wp-totalpages": "1",
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": [
+      {
+        "date_gmt": "2026-12-20T11:20:41",
+        "id": 35,
+        "modified_gmt": "2026-12-20T11:20:41",
+        "title": {
+          "rendered": "Pricing guide (updated)"
+        }
+      },
+      {
+        "date_gmt": "2026-12-20T11:20:39",
+        "id": 34,
+        "modified_gmt": "2026-12-20T11:20:39",
+        "title": {
+          "rendered": "Pricing guide"
+        }
+      },
+      {
+        "date_gmt": "2026-12-20T11:20:37",
+        "id": 33,
+        "modified_gmt": "2026-12-20T11:20:37",
+        "title": {
+          "rendered": "Pricing guide"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "categories-per-page-over-100",
+  "note": "per_page above 100 is refused.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/categories?per_page=101",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_invalid_param",
+      "message": "Invalid parameter(s): per_page",
+      "data": {
+        "status": 400,
+        "params": {
+          "per_page": "per_page must be between 1 (inclusive) and 100 (inclusive)"
+        },
+        "details": {
+          "per_page": {
+            "code": "rest_out_of_bounds",
+            "message": "per_page must be between 1 (inclusive) and 100 (inclusive)",
+            "data": null
+          }
+        }
+      }
+    }
+  }
+}

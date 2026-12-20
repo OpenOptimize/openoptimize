@@ -1,0 +1,29 @@
+{
+  "name": "tags-search",
+  "note": "search matches part of the name, for a type-ahead picker.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/tags?search=key&_fields=id,name,slug",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "x-wp-total": "1",
+      "x-wp-totalpages": "1",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": [
+      {
+        "id": 10,
+        "name": "keywords",
+        "slug": "keywords"
+      }
+    ]
+  }
+}

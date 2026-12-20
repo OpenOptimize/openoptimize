@@ -1,0 +1,30 @@
+{
+  "name": "write-route-as-editor",
+  "note": "All in One SEO's own post route (what its editor sidebar saves to), as an Editor.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/aioseo/v1/post",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "id": 50,
+      "title": "Pricing guide for 2027 | Spike",
+      "description": "What each plan costs, what's included, and how to choose one."
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "success": true,
+      "posts": 50
+    }
+  }
+}

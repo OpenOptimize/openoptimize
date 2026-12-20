@@ -1,0 +1,28 @@
+{
+  "name": "modified-read-after-wordpress-edit",
+  "note": "After an edit in WordPress, modified_gmt is later. This is the conflict signal.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/posts/26?context=edit&_fields=id,modified,modified_gmt,status,link,slug",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/pricing-guide/>; rel=\"alternate\"; type=text/html",
+      "allow": "GET, POST, PUT, PATCH, DELETE",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 26,
+      "modified": "2026-12-20T22:20:37",
+      "modified_gmt": "2026-12-20T11:20:37",
+      "slug": "pricing-guide",
+      "status": "publish",
+      "link": "{{SITE}}/pricing-guide/"
+    }
+  }
+}

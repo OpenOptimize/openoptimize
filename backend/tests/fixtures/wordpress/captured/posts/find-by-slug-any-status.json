@@ -1,0 +1,31 @@
+{
+  "name": "find-by-slug-any-status",
+  "note": "Finding a post by slug across statuses, as a retry would to adopt a post it made.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/posts?slug=pricing-guide&status=any&context=edit&_fields=id,slug,status,author,date_gmt",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "x-wp-total": "1",
+      "x-wp-totalpages": "1",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": [
+      {
+        "id": 26,
+        "date_gmt": "2026-12-20T11:20:35",
+        "slug": "pricing-guide",
+        "status": "publish",
+        "author": 2
+      }
+    ]
+  }
+}

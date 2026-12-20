@@ -1,0 +1,27 @@
+{
+  "name": "head-write-core-meta-as-editor",
+  "note": "The post's <head> as a visitor sees it (only the title, meta description and plugin marker lines are kept).",
+  "shown": {
+    "title": "Pricing guide (tsf, editor) - Spike",
+    "description": "Plans and prices."
+  },
+  "stored_meta": {
+    "_genesis_title": null,
+    "_genesis_description": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/pricing-guide-tsf-editor/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/?p=59>; rel=shortlink",
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!-- The SEO Framework by Sybre Waaijer -->\n<meta name=\"description\" content=\"Plans and prices.\">\n<!-- / The SEO Framework by Sybre Waaijer | 12.76ms meta | 3.69ms boot -->\n<title>Pricing guide (tsf, editor) - Spike</title>"
+  }
+}

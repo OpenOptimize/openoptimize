@@ -1,0 +1,28 @@
+{
+  "name": "detect-plugins-as-admin",
+  "note": "Detection: an Administrator can list active plugins and versions.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/plugins?status=active&_fields=plugin,name,status,version",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": [
+      {
+        "plugin": "all-in-one-seo-pack/all_in_one_seo_pack",
+        "status": "active",
+        "name": "All in One SEO",
+        "version": "5.0.7"
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "head-home-link-header",
+  "note": "Pretty permalinks: the Link header names the REST root.",
+  "request": {
+    "method": "HEAD",
+    "url": "{{SITE}}/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": ""
+  }
+}

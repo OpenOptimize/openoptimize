@@ -1,0 +1,29 @@
+{
+  "name": "return-address-rule",
+  "note": "wp_is_authorize_application_redirect_url_valid() as run by WP-CLI. On a production-type install an http return address is refused unless its host is 127.0.0.1 or [::1]; 'localhost' is not treated as loopback.",
+  "kind": "wp-cli",
+  "results": [
+    {
+      "environment": "production",
+      "urls": {
+        "https://app.example.com/cb": "accepted",
+        "http://app.example.com/cb": "invalid_redirect_scheme",
+        "http://localhost:9260/cb": "invalid_redirect_scheme",
+        "http://127.0.0.1:9260/cb": "accepted",
+        "http://[::1]:9260/cb": "accepted",
+        "javascript:alert(1)": "invalid_redirect_url_format"
+      }
+    },
+    {
+      "environment": "local",
+      "urls": {
+        "https://app.example.com/cb": "accepted",
+        "http://app.example.com/cb": "accepted",
+        "http://localhost:9260/cb": "accepted",
+        "http://127.0.0.1:9260/cb": "accepted",
+        "http://[::1]:9260/cb": "accepted",
+        "javascript:alert(1)": "invalid_redirect_url_format"
+      }
+    }
+  ]
+}

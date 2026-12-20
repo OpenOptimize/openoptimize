@@ -1,0 +1,38 @@
+# Throwaway WordPress for the #260 spike and for anyone refreshing its
+# fixtures. A test service only: not part of the product's compose.yaml, not
+# shipped, and nothing in the product imports it (decision 0055).
+name: oo-wp-spike
+services:
+  db:
+    image: public.ecr.aws/docker/library/mariadb:11.8
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: spike-only
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    tmpfs: /var/lib/mysql
+  wordpress:
+    image: public.ecr.aws/docker/library/wordpress:${WP_TAG:-7.2.0-php8.3-apache}
+    depends_on: [db]
+    ports: ["127.0.0.1:8260:80"]
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: spike-only
+      WORDPRESS_DB_NAME: wordpress
+    volumes: [site:/var/www/html]
+  cli:
+    image: public.ecr.aws/docker/library/wordpress:cli-3.0.1-php8.3
+    depends_on: [wordpress]
+    user: "33:33"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: spike-only
+      WORDPRESS_DB_NAME: wordpress
+      HOME: /tmp
+    volumes: [site:/var/www/html]
+    entrypoint: ["wp"]
+    profiles: [cli]
+volumes:
+  site:

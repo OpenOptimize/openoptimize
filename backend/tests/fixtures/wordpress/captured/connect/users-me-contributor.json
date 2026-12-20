@@ -1,0 +1,77 @@
+{
+  "name": "users-me-contributor",
+  "note": "users/me with context=edit for an contributor: roles and capabilities.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/users/me?context=edit",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "allow": "GET, POST, PUT, PATCH",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 4,
+      "username": "contributor",
+      "name": "contributor",
+      "first_name": "",
+      "last_name": "",
+      "email": "contributor@example.invalid",
+      "url": "",
+      "description": "",
+      "link": "{{SITE}}/author/contributor/",
+      "locale": "en_US",
+      "nickname": "contributor",
+      "slug": "contributor",
+      "roles": [
+        "contributor"
+      ],
+      "registered_date": "2026-12-20T11:19:26+00:00",
+      "capabilities": {
+        "edit_posts": true,
+        "read": true,
+        "level_1": true,
+        "level_0": true,
+        "delete_posts": true,
+        "contributor": true
+      },
+      "extra_capabilities": {
+        "contributor": true
+      },
+      "avatar_urls": {
+        "24": "https://secure.gravatar.com/avatar/33f7557f48d04f34d49e8515d466ebafe8d128e16774668fd581520f184d0516?s=24&d=mm&r=g",
+        "48": "https://secure.gravatar.com/avatar/33f7557f48d04f34d49e8515d466ebafe8d128e16774668fd581520f184d0516?s=48&d=mm&r=g",
+        "96": "https://secure.gravatar.com/avatar/33f7557f48d04f34d49e8515d466ebafe8d128e16774668fd581520f184d0516?s=96&d=mm&r=g"
+      },
+      "meta": {
+        "persisted_preferences": []
+      },
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/users/4",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/users"
+          }
+        ]
+      }
+    }
+  }
+}

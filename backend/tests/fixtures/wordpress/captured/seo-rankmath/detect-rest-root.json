@@ -1,0 +1,34 @@
+{
+  "name": "detect-rest-root",
+  "note": "Detection: the namespaces in the REST root, as a logged-out visitor sees them.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/?_fields=namespaces",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "namespaces": [
+        "oembed/1.0",
+        "rankmath/v1",
+        "rankmath/v1/setupWizard",
+        "rankmath/v1/ai-visibility",
+        "rankmath/v1/ca",
+        "rankmath/v1/an",
+        "rankmath/v1/in",
+        "rankmath/v1/status",
+        "wp/v2",
+        "wp-site-health/v1",
+        "wp-block-editor/v1",
+        "wp-abilities/v1"
+      ]
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "head-write-rest-field-as-editor",
+  "note": "The post's <head> as a visitor sees it (only the title, meta description and plugin marker lines are kept).",
+  "shown": {
+    "title": "Pricing guide for 2027 | Spike",
+    "description": "What each plan costs, what's included, and how to choose one."
+  },
+  "stored_meta": {
+    "_aioseo_title": "Pricing guide for 2027 | Spike",
+    "_aioseo_description": "What each plan costs, what's included, and how to choose one."
+  },
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/pricing-guide-aioseo-editor-field/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/?p=52>; rel=shortlink",
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!-- All in One SEO 5.0.7 - aioseo.com -->\n<meta name=\"description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\" />\n<!-- All in One SEO -->\n<title>Pricing guide for 2027 | Spike</title>"
+  }
+}

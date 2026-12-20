@@ -1,0 +1,295 @@
+{
+  "note": "Block markup for each node the draft can hold, as WordPress 7.2's block editor writes it. Every entry in 'cases' was parsed with wp.blocks.parse in the block editor: valid, and wp.blocks.serialize gave back exactly the same text. 'variants' are near misses and what the editor did with them. {{SITE}} stands for the site's address.",
+  "cases": {
+    "paragraph": {
+      "note": "Paragraph",
+      "markup": "<!-- wp:paragraph -->\n<p>A plain paragraph.</p>\n<!-- /wp:paragraph -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "marks": {
+      "note": "Bold, italic, strike, highlight, inline code, underline and a link in one paragraph. Inline marks are plain HTML inside the block; <s> is the editor's own strikethrough, <mark> and <u> are kept as written.",
+      "markup": "<!-- wp:paragraph -->\n<p>Plain <strong>bold</strong> <em>italic</em> <s>strike</s> <mark>highlight</mark> <code>code</code> <u>underline</u> <a href=\"https://example.com/a?b=1&amp;c=2\">link</a></p>\n<!-- /wp:paragraph -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "nested-marks": {
+      "note": "Marks inside marks.",
+      "markup": "<!-- wp:paragraph -->\n<p><strong><em>bold italic</em></strong> and <a href=\"https://example.com/\"><strong>bold link</strong></a></p>\n<!-- /wp:paragraph -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "hard-break": {
+      "note": "A hard break is <br> inside the block's text.",
+      "markup": "<!-- wp:paragraph -->\n<p>line one<br>line two</p>\n<!-- /wp:paragraph -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "escaping": {
+      "note": "Text escaping: &lt; and &amp; must be escaped; > may be left or written as &gt;.",
+      "markup": "<!-- wp:paragraph -->\n<p>Less &lt; more &gt; and &amp; and \"quotes\"</p>\n<!-- /wp:paragraph -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "heading-1": {
+      "note": "H1 needs level 1 in the comment.",
+      "markup": "<!-- wp:heading {\"level\":1} -->\n<h1 class=\"wp-block-heading\">One</h1>\n<!-- /wp:heading -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "heading-2": {
+      "note": "H2 is the default level, so the comment carries no attributes.",
+      "markup": "<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Two</h2>\n<!-- /wp:heading -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "heading-3": {
+      "note": "H3 with a link inside.",
+      "markup": "<!-- wp:heading {\"level\":3} -->\n<h3 class=\"wp-block-heading\">See <a href=\"https://example.com/\">this</a></h3>\n<!-- /wp:heading -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "heading-4": {
+      "note": "H4.",
+      "markup": "<!-- wp:heading {\"level\":4} -->\n<h4 class=\"wp-block-heading\">Four</h4>\n<!-- /wp:heading -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "heading-5": {
+      "note": "H5.",
+      "markup": "<!-- wp:heading {\"level\":5} -->\n<h5 class=\"wp-block-heading\">Five</h5>\n<!-- /wp:heading -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "heading-6": {
+      "note": "H6.",
+      "markup": "<!-- wp:heading {\"level\":6} -->\n<h6 class=\"wp-block-heading\">Six</h6>\n<!-- /wp:heading -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "bulleted-list": {
+      "note": "Bulleted list with a nested list: the inner list block sits inside the <li>, after its text.",
+      "markup": "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>One</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Two<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Nested</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "numbered-list": {
+      "note": "Numbered list.",
+      "markup": "<!-- wp:list {\"ordered\":true} -->\n<ol class=\"wp-block-list\"><!-- wp:list-item -->\n<li>First</li>\n<!-- /wp:list-item -->\n\n<!-- wp:list-item -->\n<li>Second</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "numbered-list-start": {
+      "note": "Numbered list starting at 3: start goes in the comment and on the <ol>, before class.",
+      "markup": "<!-- wp:list {\"ordered\":true,\"start\":3} -->\n<ol start=\"3\" class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Third</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "numbered-in-bulleted": {
+      "note": "A numbered list nested in a bulleted one.",
+      "markup": "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Steps<!-- wp:list {\"ordered\":true} -->\n<ol class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Do this</li>\n<!-- /wp:list-item --></ol>\n<!-- /wp:list --></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "list-item-break": {
+      "note": "A hard break inside a list item.",
+      "markup": "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Line one<br>line two</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "quote": {
+      "note": "Quote holding a paragraph.",
+      "markup": "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Quoted words.</p>\n<!-- /wp:paragraph --></blockquote>\n<!-- /wp:quote -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "quote-with-list": {
+      "note": "A quote can hold any blocks, here a paragraph and a list.",
+      "markup": "<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Said</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>point</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></blockquote>\n<!-- /wp:quote -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "code-block": {
+      "note": "Code block: text escaped, line breaks kept as newlines.",
+      "markup": "<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>if (a &lt; b) {\n  go()\n}</code></pre>\n<!-- /wp:code -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "dividing-line": {
+      "note": "Dividing line (horizontal rule).",
+      "markup": "<!-- wp:separator -->\n<hr class=\"wp-block-separator has-alpha-channel-opacity\"/>\n<!-- /wp:separator -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "table-header-row": {
+      "note": "Table with a header row. has-fixed-layout is the default the editor writes.",
+      "markup": "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th>Plan</th><th>Price</th></tr></thead><tbody><tr><td>Basic</td><td>$10</td></tr></tbody></table></figure>\n<!-- /wp:table -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "table-no-header": {
+      "note": "Table with no header row.",
+      "markup": "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><tbody><tr><td>A</td><td>B</td></tr></tbody></table></figure>\n<!-- /wp:table -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "table-header-column": {
+      "note": "Header cells in the body (a header column) use <th scope=\"row\">.",
+      "markup": "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th></th><th>Price</th></tr></thead><tbody><tr><th scope=\"row\">Basic</th><td>$10</td></tr></tbody></table></figure>\n<!-- /wp:table -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "table-merged-and-marks": {
+      "note": "Merged cells (colspan) and marks and a break inside cells. A cell holds inline text only.",
+      "markup": "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><thead><tr><th colspan=\"2\">Merged</th></tr></thead><tbody><tr><td>A<br>two lines</td><td><strong>B</strong></td></tr></tbody></table></figure>\n<!-- /wp:table -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "image-caption": {
+      "note": "Uploaded image with alt and caption. id in the comment, wp-image-<id> on the <img>.",
+      "markup": "<!-- wp:image {\"id\":8,\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing table for three plans\" class=\"wp-image-8\"/><figcaption class=\"wp-element-caption\">Prices as of December 2026</figcaption></figure>\n<!-- /wp:image -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "image-no-caption": {
+      "note": "Uploaded image without a caption.",
+      "markup": "<!-- wp:image {\"id\":8,\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing table\" class=\"wp-image-8\"/></figure>\n<!-- /wp:image -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "image-width-center": {
+      "note": "Width as a percentage and centred: width in the comment, is-resized and aligncenter on the figure, style on the img.",
+      "markup": "<!-- wp:image {\"id\":8,\"width\":\"50%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\",\"align\":\"center\"} -->\n<figure class=\"wp-block-image aligncenter size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-8\" style=\"width:50%;height:auto\"/></figure>\n<!-- /wp:image -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "image-width-left": {
+      "note": "Left aligned at 40%.",
+      "markup": "<!-- wp:image {\"id\":8,\"width\":\"40%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\",\"align\":\"left\"} -->\n<figure class=\"wp-block-image alignleft size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-8\" style=\"width:40%;height:auto\"/></figure>\n<!-- /wp:image -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "image-width-right-caption": {
+      "note": "Right aligned at 30% with a caption.",
+      "markup": "<!-- wp:image {\"id\":8,\"width\":\"30%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\",\"align\":\"right\"} -->\n<figure class=\"wp-block-image alignright size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"Pricing\" class=\"wp-image-8\" style=\"width:30%;height:auto\"/><figcaption class=\"wp-element-caption\">Cap</figcaption></figure>\n<!-- /wp:image -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "image-escaping": {
+      "note": "Alt text escaped as an attribute; caption may hold marks and links.",
+      "markup": "<!-- wp:image {\"id\":8,\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"A &quot;quoted&quot; &amp; &lt;odd&gt; alt\" class=\"wp-image-8\"/><figcaption class=\"wp-element-caption\">Caption with <em>emphasis</em> &amp; a <a href=\"https://example.com/\">link</a></figcaption></figure>\n<!-- /wp:image -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    },
+    "image-outside": {
+      "note": "An image left on another site: no id, no wp-image class.",
+      "markup": "<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://images.example.org/photo.jpg\" alt=\"Hot-linked\"/></figure>\n<!-- /wp:image -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    }
+  },
+  "variants": {
+    "broken-heading-no-class": {
+      "note": "No wp-block-heading class: the editor accepts it through an older block version and adds the class when the post is next saved. Valid, but don't rely on it.",
+      "markup": "<!-- wp:heading -->\n<h2>Two</h2>\n<!-- /wp:heading -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": false
+      }
+    },
+    "broken-list-no-item-blocks": {
+      "note": "Old-style list with bare <li>s and no list-item blocks: accepted through an older block version and converted to list-item blocks on the next save.",
+      "markup": "<!-- wp:list -->\n<ul><li>One</li><li>Two</li></ul>\n<!-- /wp:list -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": false
+      }
+    },
+    "broken-image-width-px-style": {
+      "note": "Width in the comment but a pixel width attribute on the <img> instead of the style: the editor shows 'This block contains unexpected or invalid content'.",
+      "markup": "<!-- wp:image {\"id\":8,\"width\":\"50%\",\"sizeSlug\":\"full\",\"linkDestination\":\"none\"} -->\n<figure class=\"wp-block-image size-full is-resized\"><img src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table.png\" alt=\"x\" class=\"wp-image-8\" width=\"600\"/></figure>\n<!-- /wp:image -->",
+      "editor": {
+        "valid": false,
+        "resaved_identically": true
+      }
+    },
+    "broken-table-no-figure": {
+      "note": "A bare <table> without the figure wrapper: the editor shows 'This block contains unexpected or invalid content'.",
+      "markup": "<!-- wp:table -->\n<table><tbody><tr><td>A</td></tr></tbody></table>\n<!-- /wp:table -->",
+      "editor": {
+        "valid": false,
+        "resaved_identically": true
+      }
+    },
+    "broken-list-item-paragraph": {
+      "note": "A <p> inside a list item, as an HTML export writes it: accepted, but the <p> is kept inside the <li> in the saved post.",
+      "markup": "<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li><p>One</p></li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->",
+      "editor": {
+        "valid": true,
+        "resaved_identically": true
+      }
+    }
+  }
+}

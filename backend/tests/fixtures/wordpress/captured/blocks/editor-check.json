@@ -1,0 +1,23 @@
+{
+  "name": "editor-check",
+  "kind": "browser",
+  "note": "The post from posts/create-draft-every-block, opened in the WordPress 7.2 block editor (post.php?action=edit). Read with wp.data.select('core/block-editor').getBlocks(), walking inner blocks, and by counting .block-editor-warning elements in the editor canvas.",
+  "post": "posts/create-draft-every-block",
+  "result": {
+    "blocks": 46,
+    "invalid": 0,
+    "warnings_shown": 0,
+    "classic_or_missing_blocks": 0,
+    "block_types": [
+      "core/paragraph",
+      "core/heading",
+      "core/list",
+      "core/list-item",
+      "core/quote",
+      "core/code",
+      "core/separator",
+      "core/table",
+      "core/image"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "link-header-removed-root",
+  "note": "The REST root itself still answers at /wp-json/.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/?_fields=name",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "name": "Spike"
+    }
+  }
+}

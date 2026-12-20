@@ -1,0 +1,73 @@
+{
+  "name": "create-tag-as-editor",
+  "note": "Creating a tag as editor. Anyone who can assign tags (edit_posts) can create one.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/tags",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "name": "made by editor"
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/tags/14",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 14,
+      "count": 0,
+      "description": "",
+      "link": "{{SITE}}/tag/made-by-editor/",
+      "name": "made by editor",
+      "slug": "made-by-editor",
+      "taxonomy": "post_tag",
+      "meta": [],
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/tags/14",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/tags"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/taxonomies/post_tag"
+          }
+        ],
+        "wp:post_type": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts?tags=14"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "contributor-publish",
+  "note": "A Contributor can't publish.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/posts",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "title": "Contributor publishes",
+      "status": "publish"
+    }
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_cannot_publish",
+      "message": "Sorry, you are not allowed to publish posts in this post type.",
+      "data": {
+        "status": 403
+      }
+    }
+  }
+}

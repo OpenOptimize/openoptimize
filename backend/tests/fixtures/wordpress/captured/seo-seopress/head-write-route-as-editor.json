@@ -1,0 +1,27 @@
+{
+  "name": "head-write-route-as-editor",
+  "note": "The post's <head> as a visitor sees it (only the title, meta description and plugin marker lines are kept).",
+  "shown": {
+    "title": "Pricing guide for 2027 | Spike",
+    "description": "What each plan costs, what's included, and how to choose one."
+  },
+  "stored_meta": {
+    "_seopress_titles_title": "Pricing guide for 2027 | Spike",
+    "_seopress_titles_desc": "What each plan costs, what's included, and how to choose one."
+  },
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/pricing-guide-seopress-editor-route/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/?p=56>; rel=shortlink",
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<title>Pricing guide for 2027 | Spike</title>\n<meta name=\"description\" content=\"What each plan costs, what&#039;s included, and how to choose one.\">"
+  }
+}

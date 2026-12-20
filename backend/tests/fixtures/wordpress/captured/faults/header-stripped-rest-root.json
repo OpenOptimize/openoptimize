@@ -1,0 +1,30 @@
+{
+  "name": "header-stripped-rest-root",
+  "note": "The REST root still advertises application passwords, so the root alone can't reveal it.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/?_fields=name,authentication",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "name": "Spike",
+      "authentication": {
+        "application-passwords": {
+          "endpoints": {
+            "authorization": "{{SITE}}/wp-admin/authorize-application.php"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,183 @@
+{
+  "name": "upload-bytes-with-alt-in-query",
+  "note": "Alt text and caption can ride on the upload itself as query parameters.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/media?alt_text=Chart%20of%20results&caption=Source%3A%20our%20test",
+    "headers": {
+      "Content-Type": "image/png",
+      "Content-Disposition": "attachment; filename=\"chart.png\"",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "bytes": 1949
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/media/6",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 6,
+      "date": "2026-12-20T11:20:13",
+      "date_gmt": "2026-12-20T11:20:13",
+      "guid": {
+        "rendered": "{{SITE}}/wp-content/uploads/2026/12/chart.png",
+        "raw": "{{SITE}}/wp-content/uploads/2026/12/chart.png"
+      },
+      "modified": "2026-12-20T11:20:13",
+      "modified_gmt": "2026-12-20T11:20:13",
+      "slug": "chart",
+      "status": "inherit",
+      "type": "attachment",
+      "link": "{{SITE}}/chart/",
+      "title": {
+        "raw": "chart",
+        "rendered": "chart"
+      },
+      "author": 2,
+      "featured_media": 0,
+      "comment_status": "open",
+      "ping_status": "closed",
+      "template": "",
+      "meta": [],
+      "permalink_template": "{{SITE}}/?attachment_id=6",
+      "generated_slug": "chart",
+      "class_list": [
+        "post-6",
+        "attachment",
+        "type-attachment",
+        "status-inherit",
+        "hentry"
+      ],
+      "description": {
+        "raw": "",
+        "rendered": "<p class=\"attachment\"><a href='{{SITE}}/wp-content/uploads/2026/12/chart.png'><img loading=\"lazy\" decoding=\"async\" width=\"300\" height=\"225\" src=\"{{SITE}}/wp-content/uploads/2026/12/chart-300x225.png\" class=\"attachment-medium size-medium\" alt=\"Chart of results\" srcset=\"{{SITE}}/wp-content/uploads/2026/12/chart-300x225.png 300w, {{SITE}}/wp-content/uploads/2026/12/chart.png 640w\" sizes=\"auto, (max-width: 300px) 100vw, 300px\" /></a></p>\n"
+      },
+      "caption": {
+        "raw": "Source: our test",
+        "rendered": "<p>Source: our test</p>\n"
+      },
+      "alt_text": "Chart of results",
+      "media_type": "image",
+      "mime_type": "image/png",
+      "media_details": {
+        "width": 640,
+        "height": 480,
+        "file": "2026/12/chart.png",
+        "filesize": 1949,
+        "sizes": {
+          "medium": {
+            "file": "chart-300x225.png",
+            "width": 300,
+            "height": 225,
+            "filesize": 101,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/chart-300x225.png"
+          },
+          "thumbnail": {
+            "file": "chart-150x150.png",
+            "width": 150,
+            "height": 150,
+            "filesize": 98,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/chart-150x150.png"
+          },
+          "full": {
+            "file": "chart.png",
+            "width": 640,
+            "height": 480,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/chart.png"
+          }
+        },
+        "image_meta": {
+          "aperture": "0",
+          "credit": "",
+          "camera": "",
+          "caption": "",
+          "created_timestamp": "0",
+          "copyright": "",
+          "focal_length": "0",
+          "iso": "0",
+          "shutter_speed": "0",
+          "title": "",
+          "orientation": "0",
+          "keywords": [],
+          "alt": ""
+        }
+      },
+      "post": null,
+      "edit_root": 0,
+      "source_url": "{{SITE}}/wp-content/uploads/2026/12/chart.png",
+      "missing_image_sizes": [],
+      "filename": "chart.png",
+      "filesize": 1949,
+      "exif_orientation": 1,
+      "image_output_format": null,
+      "image_save_progressive": false,
+      "image_quality": {
+        "default": 82,
+        "sizes": []
+      },
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media/6",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/types/attachment"
+          }
+        ],
+        "author": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/users/2"
+          }
+        ],
+        "replies": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=6"
+          }
+        ],
+        "wp:action-unfiltered-html": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media/6"
+          }
+        ],
+        "wp:action-assign-author": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media/6"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "head-write-core-meta-as-editor",
+  "note": "The post's <head> as a visitor sees it (only the title, meta description and plugin marker lines are kept).",
+  "shown": {
+    "title": "Pricing guide (rankmath, editor) - Spike",
+    "description": "Plans and prices."
+  },
+  "stored_meta": {
+    "rank_math_title": null,
+    "rank_math_description": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/pricing-guide-rankmath-editor/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/?p=44>; rel=shortlink",
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!-- Search Engine Optimization by Rank Math - https://rankmath.com/ -->\n<meta name=\"description\" content=\"Plans and prices.\"/>\n<!-- /Rank Math WordPress SEO plugin -->\n<title>Pricing guide (rankmath, editor) - Spike</title>"
+  }
+}

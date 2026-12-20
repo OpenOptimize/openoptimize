@@ -1,0 +1,19 @@
+{
+  "name": "http-wp-json-plain-permalinks",
+  "note": "With plain permalinks /wp-json/ is not routed; follow the Link header.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/?_fields=name,description,url,home,gmt_offset,timezone_string,namespaces,authentication",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/index.php?rest_route=/>; rel=\"https://api.w.org/\"",
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!DOCTYPE html>\n<html lang=\"en-US\">\n<head>\n\t<meta charset=\"UTF-8\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<meta name='robots' content='max-image-preview:large' />\n<title>Spike</title>\n<link rel=\"alternate\" type=\"application/rss+xml\" title=\"Spike &raquo; Feed\" href=\"{{SITE}}/?feed=rss2\" />\n<link rel=\"alternate\" type=\"application/rss+xml\" title=\"Spike &raquo; Comments Feed\" href=\"{{SITE}}/?feed=comments-rss2\" />\n<style id=\"wp-img-auto-sizes-contain-inline-css\">\nimg:is([sizes=auto i],[sizes^=\"auto,\" i]){contain-intrinsic-size:3000px 150...[82293 more characters not kept]"
+  }
+}

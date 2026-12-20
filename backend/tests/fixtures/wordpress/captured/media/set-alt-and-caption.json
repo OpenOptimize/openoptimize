@@ -1,0 +1,200 @@
+{
+  "name": "set-alt-and-caption",
+  "note": "Alt text and caption are set with a second request on the attachment.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/media/5",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "alt_text": "Pricing table for three plans",
+      "caption": "Prices as of December 2026"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "allow": "GET, POST, PUT, PATCH, DELETE",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 5,
+      "date": "2026-12-20T11:20:13",
+      "date_gmt": "2026-12-20T11:20:13",
+      "guid": {
+        "rendered": "{{SITE}}/wp-content/uploads/2026/12/pricing-table.png",
+        "raw": "{{SITE}}/wp-content/uploads/2026/12/pricing-table.png"
+      },
+      "modified": "2026-12-20T11:20:13",
+      "modified_gmt": "2026-12-20T11:20:13",
+      "slug": "pricing-table",
+      "status": "inherit",
+      "type": "attachment",
+      "link": "{{SITE}}/pricing-table/",
+      "title": {
+        "raw": "pricing-table",
+        "rendered": "pricing-table"
+      },
+      "author": 2,
+      "featured_media": 0,
+      "comment_status": "open",
+      "ping_status": "closed",
+      "template": "",
+      "meta": [],
+      "permalink_template": "{{SITE}}/?attachment_id=5",
+      "generated_slug": "pricing-table",
+      "class_list": [
+        "post-5",
+        "attachment",
+        "type-attachment",
+        "status-inherit",
+        "hentry"
+      ],
+      "description": {
+        "raw": "",
+        "rendered": "<p class=\"attachment\"><a href='{{SITE}}/wp-content/uploads/2026/12/pricing-table.png'><img loading=\"lazy\" decoding=\"async\" width=\"300\" height=\"200\" src=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table-300x200.png\" class=\"attachment-medium size-medium\" alt=\"Pricing table for three plans\" srcset=\"{{SITE}}/wp-content/uploads/2026/12/pricing-table-300x200.png 300w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-1024x683.png 1024w, {{SITE}}/wp-content/uploads/2026/12/pricing-table-768x512.png 768w, {{SITE}}/wp-content/uploads/2026/12/pricing-table.png 1200w\" sizes=\"auto, (max-width: 300px) 100vw, 300px\" /></a></p>\n"
+      },
+      "caption": {
+        "raw": "Prices as of December 2026",
+        "rendered": "<p>Prices as of December 2026</p>\n"
+      },
+      "alt_text": "Pricing table for three plans",
+      "media_type": "image",
+      "mime_type": "image/png",
+      "media_details": {
+        "width": 1200,
+        "height": 800,
+        "file": "2026/12/pricing-table.png",
+        "filesize": 4588,
+        "sizes": {
+          "medium": {
+            "file": "pricing-table-300x200.png",
+            "width": 300,
+            "height": 200,
+            "filesize": 102,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/pricing-table-300x200.png"
+          },
+          "large": {
+            "file": "pricing-table-1024x683.png",
+            "width": 1024,
+            "height": 683,
+            "filesize": 180,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/pricing-table-1024x683.png"
+          },
+          "thumbnail": {
+            "file": "pricing-table-150x150.png",
+            "width": 150,
+            "height": 150,
+            "filesize": 98,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/pricing-table-150x150.png"
+          },
+          "medium_large": {
+            "file": "pricing-table-768x512.png",
+            "width": 768,
+            "height": 512,
+            "filesize": 143,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/pricing-table-768x512.png"
+          },
+          "full": {
+            "file": "pricing-table.png",
+            "width": 1200,
+            "height": 800,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/pricing-table.png"
+          }
+        },
+        "image_meta": {
+          "aperture": "0",
+          "credit": "",
+          "camera": "",
+          "caption": "",
+          "created_timestamp": "0",
+          "copyright": "",
+          "focal_length": "0",
+          "iso": "0",
+          "shutter_speed": "0",
+          "title": "",
+          "orientation": "0",
+          "keywords": [],
+          "alt": ""
+        }
+      },
+      "post": null,
+      "edit_root": 0,
+      "source_url": "{{SITE}}/wp-content/uploads/2026/12/pricing-table.png",
+      "missing_image_sizes": [],
+      "filename": "pricing-table.png",
+      "filesize": 4588,
+      "exif_orientation": 1,
+      "image_output_format": null,
+      "image_save_progressive": false,
+      "image_quality": {
+        "default": 82,
+        "sizes": []
+      },
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media/5",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/types/attachment"
+          }
+        ],
+        "author": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/users/2"
+          }
+        ],
+        "replies": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=5"
+          }
+        ],
+        "wp:action-unfiltered-html": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media/5"
+          }
+        ],
+        "wp:action-assign-author": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media/5"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

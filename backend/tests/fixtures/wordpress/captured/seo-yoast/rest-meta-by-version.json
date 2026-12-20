@@ -1,0 +1,17 @@
+{
+  "name": "rest-meta-by-version",
+  "kind": "wp-cli",
+  "note": "Whether _yoast_wpseo_title and _yoast_wpseo_metadesc appear in a post's core REST meta (and so can be written there), by Yoast SEO release. They first appear in 27.7.",
+  "results": {
+    "25.0": false,
+    "27.0": false,
+    "27.3": false,
+    "27.6": false,
+    "27.7": true,
+    "27.8": true,
+    "27.9": true,
+    "28.0": true,
+    "29.0": true,
+    "29.1": true
+  }
+}

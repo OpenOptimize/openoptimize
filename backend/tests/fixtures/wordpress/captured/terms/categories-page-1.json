@@ -1,0 +1,38 @@
+{
+  "name": "categories-page-1",
+  "note": "X-WP-Total and X-WP-TotalPages give the paging; per_page is at most 100.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/categories?per_page=2&page=1&orderby=name&_fields=id,name,slug,parent,count",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/wp/v2/categories?per_page=2&page=2&orderby=name&_fields=id%2Cname%2Cslug%2Cparent%2Ccount>; rel=\"next\"",
+      "x-wp-total": "6",
+      "x-wp-totalpages": "3",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": [
+      {
+        "id": 6,
+        "count": 0,
+        "name": "Case studies",
+        "slug": "case-studies",
+        "parent": 0
+      },
+      {
+        "id": 2,
+        "count": 0,
+        "name": "Guides",
+        "slug": "guides",
+        "parent": 0
+      }
+    ]
+  }
+}

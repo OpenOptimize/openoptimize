@@ -1,0 +1,69 @@
+{
+  "name": "create-tag-as-contributor",
+  "note": "Creating a tag as contributor. Anyone who can assign tags (edit_posts) can create one.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/tags",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "name": "made by contributor"
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/tags/17",
+      "allow": "POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 17,
+      "count": 0,
+      "description": "",
+      "link": "{{SITE}}/tag/made-by-contributor/",
+      "name": "made by contributor",
+      "slug": "made-by-contributor",
+      "taxonomy": "post_tag",
+      "meta": [],
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/tags/17",
+            "targetHints": {
+              "allow": [
+                "GET"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/tags"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/taxonomies/post_tag"
+          }
+        ],
+        "wp:post_type": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts?tags=17"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

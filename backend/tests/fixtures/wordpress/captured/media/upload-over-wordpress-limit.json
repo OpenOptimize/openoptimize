@@ -1,0 +1,183 @@
+{
+  "name": "upload-over-wordpress-limit",
+  "note": "WordPress upload_size_limit filter set to 100 KB: not enforced on REST uploads on a single site (the controller's check_upload_size only runs on multisite). The 480 KB upload succeeds.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/media",
+    "headers": {
+      "Content-Type": "image/png",
+      "Content-Disposition": "attachment; filename=\"big.png\"",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "bytes": 480613
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/media/8",
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 8,
+      "date": "2026-12-20T11:20:20",
+      "date_gmt": "2026-12-20T11:20:20",
+      "guid": {
+        "rendered": "{{SITE}}/wp-content/uploads/2026/12/big-1.png",
+        "raw": "{{SITE}}/wp-content/uploads/2026/12/big-1.png"
+      },
+      "modified": "2026-12-20T11:20:20",
+      "modified_gmt": "2026-12-20T11:20:20",
+      "slug": "big-1",
+      "status": "inherit",
+      "type": "attachment",
+      "link": "{{SITE}}/big-1/",
+      "title": {
+        "raw": "big-1",
+        "rendered": "big-1"
+      },
+      "author": 2,
+      "featured_media": 0,
+      "comment_status": "open",
+      "ping_status": "closed",
+      "template": "",
+      "meta": [],
+      "permalink_template": "{{SITE}}/?attachment_id=8",
+      "generated_slug": "big-1",
+      "class_list": [
+        "post-8",
+        "attachment",
+        "type-attachment",
+        "status-inherit",
+        "hentry"
+      ],
+      "description": {
+        "raw": "",
+        "rendered": "<p class=\"attachment\"><a href='{{SITE}}/wp-content/uploads/2026/12/big-1.png'><img loading=\"lazy\" decoding=\"async\" width=\"300\" height=\"300\" src=\"{{SITE}}/wp-content/uploads/2026/12/big-1-300x300.png\" class=\"attachment-medium size-medium\" alt=\"\" srcset=\"{{SITE}}/wp-content/uploads/2026/12/big-1-300x300.png 300w, {{SITE}}/wp-content/uploads/2026/12/big-1-150x150.png 150w, {{SITE}}/wp-content/uploads/2026/12/big-1.png 400w\" sizes=\"auto, (max-width: 300px) 100vw, 300px\" /></a></p>\n"
+      },
+      "caption": {
+        "raw": "",
+        "rendered": ""
+      },
+      "alt_text": "",
+      "media_type": "image",
+      "mime_type": "image/png",
+      "media_details": {
+        "width": 400,
+        "height": 400,
+        "file": "2026/12/big-1.png",
+        "filesize": 480613,
+        "sizes": {
+          "medium": {
+            "file": "big-1-300x300.png",
+            "width": 300,
+            "height": 300,
+            "filesize": 246574,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/big-1-300x300.png"
+          },
+          "thumbnail": {
+            "file": "big-1-150x150.png",
+            "width": 150,
+            "height": 150,
+            "filesize": 53913,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/big-1-150x150.png"
+          },
+          "full": {
+            "file": "big-1.png",
+            "width": 400,
+            "height": 400,
+            "mime_type": "image/png",
+            "source_url": "{{SITE}}/wp-content/uploads/2026/12/big-1.png"
+          }
+        },
+        "image_meta": {
+          "aperture": "0",
+          "credit": "",
+          "camera": "",
+          "caption": "",
+          "created_timestamp": "0",
+          "copyright": "",
+          "focal_length": "0",
+          "iso": "0",
+          "shutter_speed": "0",
+          "title": "",
+          "orientation": "0",
+          "keywords": [],
+          "alt": ""
+        }
+      },
+      "post": null,
+      "edit_root": 0,
+      "source_url": "{{SITE}}/wp-content/uploads/2026/12/big-1.png",
+      "missing_image_sizes": [],
+      "filename": "big-1.png",
+      "filesize": 480613,
+      "exif_orientation": 1,
+      "image_output_format": null,
+      "image_save_progressive": false,
+      "image_quality": {
+        "default": 82,
+        "sizes": []
+      },
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media/8",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/types/attachment"
+          }
+        ],
+        "author": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/users/2"
+          }
+        ],
+        "replies": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/comments?post=8"
+          }
+        ],
+        "wp:action-unfiltered-html": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media/8"
+          }
+        ],
+        "wp:action-assign-author": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/media/8"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

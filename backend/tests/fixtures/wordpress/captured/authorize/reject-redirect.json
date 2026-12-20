@@ -1,0 +1,30 @@
+{
+  "name": "reject-redirect",
+  "note": "Rejecting redirects to the reject address with no password.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-admin/authorize-application.php",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "form": {
+      "_wpnonce": "{{NONCE}}",
+      "action": "authorize_application_password",
+      "app_id": "5f0c8a52-2d4e-4b39-9d55-0b5a3c1f7e21",
+      "success_url": "http://localhost:9260/publishing/wordpress/callback?state=st-1234",
+      "reject_url": "http://localhost:9260/publishing/wordpress/callback?state=st-1234&success=false",
+      "app_name": "OpenOptimize",
+      "reject": "No, I do not approve of this connection"
+    }
+  },
+  "response": {
+    "status": 302,
+    "headers": {
+      "location": "http://localhost:9260/publishing/wordpress/callback?state=st-1234&success=false",
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": ""
+  }
+}
