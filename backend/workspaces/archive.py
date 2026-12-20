@@ -32,6 +32,7 @@ from accounts.models import (
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from sites.models import Site, SiteMarket, SiteScope, SiteSource
 from usage.models import Budget, CostRecord
 
 from .markdown import to_markdown
@@ -55,6 +56,10 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     CostRecord: "usage.json",
     Budget: "budget.json",
     BriefAssignment: "guests.json",
+    Site: "sites.json",
+    SiteScope: "site-scopes.json",
+    SiteMarket: "site-markets.json",
+    SiteSource: "site-sources.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -278,6 +283,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         names: dict[str, str] = {}
         # A folder of another workspace (only a bad import ties one on) is not this archive's to name.
         own_folders = set(Folder.objects.in_workspace(workspace).values_list("id", flat=True))
+        own_sites = set(Site.objects.in_workspace(workspace).values_list("id", flat=True))
         briefs = _JsonList(archive, path("briefs.json"), redactor)
         for brief in Brief.objects.in_workspace(workspace).order_by("created").iterator(chunk_size=50):
             # The whole id: two briefs with one title must never share a file name.
@@ -285,6 +291,8 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             row = _row(brief)
             if row["folder"] not in own_folders:
                 row["folder"] = None
+            if row["site"] not in own_sites:
+                row["site"] = None
             briefs.add(row, _named(Brief))
             counts["briefs"] = counts.get("briefs", 0) + 1
         briefs.close()
@@ -334,6 +342,28 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             tagged.add(_row(row), _named(BriefTag))
             counts["brief_tags"] = counts.get("brief_tags", 0) + 1
         tagged.close()
+
+        listed_sites = _JsonList(archive, path("sites.json"), redactor)
+        for site in Site.objects.in_workspace(workspace).order_by("created", "id"):
+            listed_sites.add(_row(site), _named(Site))
+            counts["sites"] = counts.get("sites", 0) + 1
+        listed_sites.close()
+        # A site's scopes, markets and sources, one file each and flat like every other table,
+        # so their fixed values (a country, a language) are kept from short-key matching.
+        # Only rows of this workspace's own sites.
+        for model, file, fixed in (
+            (SiteScope, "site-scopes.json", ()),
+            (SiteMarket, "site-markets.json", ("country", "language")),
+            (SiteSource, "site-sources.json", ()),
+        ):
+            listed = _JsonList(archive, path(file), redactor)
+            for row in (
+                model.objects.in_workspace(workspace)
+                .filter(site__workspace=workspace)
+                .order_by("site_id", "position", "id")
+            ):
+                listed.add(_row(row), _named(model, *fixed))
+            listed.close()
 
         links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
@@ -387,9 +417,14 @@ README = """OpenOptimize workspace export
 workspace.json     The workspace's name and its score split.
 people.json        Everyone in the workspace: name, email and role.
 invites.json       Invites made, without their links.
-briefs.json        Every brief, as built, with its writer's brief and its folder.
+briefs.json        Every brief, as built, with its writer's brief, its folder and
+                   its site.
 folders.json       The folders briefs are grouped in.
 tags.json          The tags briefs carry.
+sites.json         The websites briefs are written for.
+site-scopes.json   The parts of the web each site covers or leaves out.
+site-markets.json  The countries and languages each site is written for.
+site-sources.json  Each site's sitemaps and pasted page addresses.
 brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
 drafts/            Every draft as Markdown, with its SEO title and description.

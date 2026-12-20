@@ -3,8 +3,8 @@
 The order, outermost first. A transaction may skip any step, but never goes back to an
 earlier one once it holds a later one:
 
-    workspace -> job -> folder -> tag -> brief -> share links -> brief tags -> draft
-        -> upload quota -> webhooks -> deliveries
+    workspace -> job -> folder -> tag -> site -> site scopes -> site markets -> site sources
+        -> brief -> share links -> brief tags -> draft -> upload quota -> webhooks -> deliveries
 
 The check watches the SQL each transaction sends and works out which rows it locks. A row is
 locked by SELECT ... FOR UPDATE (with or without NO KEY / OF), by UPDATE and by DELETE, and the
@@ -73,6 +73,10 @@ ORDER = [
     "briefs_job",
     "briefs_folder",
     "briefs_tag",
+    "sites_site",
+    "sites_sitescope",
+    "sites_sitemarket",
+    "sites_sitesource",
     "briefs_brief",
     "briefs_sharelink",
     "briefs_brieftag",
@@ -1368,6 +1372,21 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert filed_copy.status_code == 201 and filed_copy.json()["folder"]["id"] == folder["id"]
     assert send(owner, "patch", f"/api/briefs/{brief_id}", {"tags": [tags[0]["id"]]}).status_code == 200
 
+    # Sites: two made, one edited and made the default, a brief given one, a copy that keeps it.
+    site_body = {
+        "name": "Acme AU",
+        "home": "https://acme.example/au/",
+        "markets": [{"country": "AU"}],
+        "sitemaps": ["https://acme.example/sitemap.xml"],
+    }
+    site = send(owner, "post", "/api/sites", site_body).json()
+    other_site = send(owner, "post", "/api/sites", {**site_body, "name": "Acme NZ"}).json()
+    edited = {**site_body, "name": "Acme NZ", "is_default": True, "markets": [{"country": "NZ"}]}
+    assert send(owner, "put", f"/api/sites/{other_site['id']}", edited).status_code == 200
+    assert send(owner, "patch", f"/api/briefs/{brief_id}", {"site": site["id"]}).status_code == 200
+    sited_copy = send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {})
+    assert sited_copy.status_code == 201 and sited_copy.json()["site"]["id"] == site["id"]
+
     # A page search through the public API, its choice there, and the build.
     found = [
         {
@@ -1505,6 +1524,9 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     # A tag and a folder deleted: their briefs stay, untagged and out of the folder.
     assert send(owner, "delete", f"/api/tags/{tags[1]['id']}").status_code == 204
     assert send(owner, "delete", f"/api/folders/{folder['id']}").status_code == 204
+    # A site deleted: its briefs stay, written for no site; the other is the default.
+    assert send(owner, "delete", f"/api/sites/{site['id']}").status_code == 204
+    assert send(owner, "delete", f"/api/sites/{other_site['id']}").status_code == 204
 
     # Turning the webhook off, then deleting a brief with its links, uploads, tags and draft.
     assert send(owner, "delete", f"/api/automation/webhooks/{hook.id}").status_code == 204
