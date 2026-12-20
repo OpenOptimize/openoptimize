@@ -1087,3 +1087,31 @@ def test_a_page_too_large_to_read_keeps_its_noindex_header(fixture_site, monkeyp
     read(client, site)
     cars = by_path("/au/cars")
     assert cars.read_via == "firecrawl" and cars.mark == "noindex" and cars.profile == {}
+
+
+def test_the_next_request_waits_a_full_gap_after_a_paid_read(fixture_site, monkeypatch):
+    client, site, requests, _ = blocked(fixture_site, monkeypatch)
+    clock = [0.0]
+    sent: list[tuple[str, float]] = []
+    monkeypatch.setattr(indexing, "_clock", lambda: clock[0])
+    monkeypatch.setattr(indexing, "_sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    real = fetch._firecrawl
+
+    async def slow_to_answer(url, **kw):
+        sent.append(("paid", clock[0]))
+        clock[0] += 5  # the answer takes five seconds
+        return await real(url, **kw)
+
+    monkeypatch.setattr(fetch, "_firecrawl", slow_to_answer)
+    send_plain = fetch._send_pinned
+
+    async def plain(*args, **kw):
+        sent.append(("plain", clock[0]))
+        return await send_plain(*args, **kw)
+
+    monkeypatch.setattr(fetch, "_send_pinned", plain)
+    edit_site(client, site, rate=1)
+    read(client, site)
+    [paid_at] = [t for kind, t in sent if kind == "paid"]
+    after = [t for kind, t in sent if kind == "plain" and t > paid_at]
+    assert after and all(t >= paid_at + 5 + 1 for t in after)

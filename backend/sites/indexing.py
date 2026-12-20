@@ -803,6 +803,9 @@ def run(job: Job) -> None:
         may have been charged keeps at least what was set aside."""
         cost = Decimal(str(round(usd, 6)))
         if reserved[0]:
+            # A paid request went: the next request waits a full gap from its answer, so no
+            # work before it was sent (the payment record included) can shorten the gap.
+            wait.stamp()
             cost -= budget.PAGE_USD
             if charge not in ("paid", "none"):
                 cost = max(cost, Decimal(0))
