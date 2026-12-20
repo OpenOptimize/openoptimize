@@ -221,6 +221,7 @@ def _unchanged(place, ids) -> None:
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
     assert not Budget.objects.exists()
+    assert not Draft.objects.filter(done_at__isnull=False).exists()
     assert Brief.objects.filter(workspace=place["a"]).count() == 2
     assert (
         ShareLink.objects.count() == 1
@@ -244,6 +245,7 @@ SPLIT = {"score_split": {"coverage": 60, "usage": 15, "structure": 25}}
 OWN_BODIES = {
     **BODIES,
     ("PATCH", "/api/briefs/{brief_id}"): {"title": "changed"},
+    ("PUT", "/api/briefs/{brief_id}/done"): {"done": True},
     ("POST", "/api/briefs"): {"keyword": "a new keyword"},
     ("POST", "/api/invites"): {"email": "someone@example.com"},
     ("PUT", "/api/settings"): SPLIT,
@@ -301,6 +303,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/tags"): 409,  # and a tag
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
+    ("PUT", "/api/briefs/{brief_id}/done"): 409,  # and only a ready brief is marked done
 }
 
 
@@ -1325,3 +1328,38 @@ def test_the_lock_guard_reads_raw_sql_as_well_as_djangos(place, quoted):
             )
         hold_workspace(place["a"].id)
     assert checker.problems
+
+
+def _ready(brief: Brief) -> Brief:
+    Brief.objects.filter(id=brief.id).update(status=Brief.Status.READY)
+    return brief
+
+
+def test_a_guest_marks_done_only_a_brief_given_to_them_and_a_viewer_none(place):
+    briefs = place["briefs"]
+    mine, theirs = _ready(briefs["mine"]), _ready(briefs["theirs"])
+    gus, vic = _login("gus@example.com"), _login("vic@example.com")
+    assert send(gus, "put", f"/api/briefs/{mine.id}/done", {"done": True}).status_code == 200
+    assert send(gus, "put", f"/api/briefs/{theirs.id}/done", {"done": True}).status_code == 404
+    assert send(vic, "put", f"/api/briefs/{theirs.id}/done", {"done": True}).status_code == 403
+    assert list(Draft.objects.filter(done_at__isnull=False).values_list("brief_id", flat=True)) == [mine.id]
+
+
+def test_marking_done_refuses_someone_demoted_while_it_waited(place, monkeypatch):
+    from briefs import done as done_module
+
+    brief = _ready(place["briefs"]["theirs"])
+    mel = _login("mel@example.com")
+    real = done_module.can_edit_draft
+
+    def then_viewer(user_id, workspace, brief_id, *, held=False):
+        if not held:
+            WorkspaceAccess.objects.filter(
+                membership__user=place["people"]["member"], workspace=place["a"]
+            ).update(role="viewer")
+            return True
+        return real(user_id, workspace, brief_id, held=True)
+
+    monkeypatch.setattr(briefs_api, "can_edit_draft", then_viewer)
+    assert send(mel, "put", f"/api/briefs/{brief.id}/done", {"done": True}).status_code == 403
+    assert Draft.objects.get(brief=brief).done_at is None
