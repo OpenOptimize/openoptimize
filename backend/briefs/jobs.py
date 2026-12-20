@@ -41,6 +41,9 @@ IMPORT_STALE_AFTER = timedelta(minutes=2)
 # Jobs someone is waiting on in the editor. The worker keeps threads for these alone,
 # so they never wait behind a brief build (decision 0037).
 QUICK_KINDS = ("import_page",)
+# Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
+# alone, so a brief build never waits behind one (issue #259).
+LONG_KINDS = ("index_site",)
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
 # A job out of attempts whose failure cannot be written whole is tried again by every recovery
@@ -68,9 +71,9 @@ def enqueue(workspace: Workspace, kind: str, payload: dict) -> Job:
     return Job.objects.create(workspace=workspace, kind=kind, payload=payload)
 
 
-def claim(kinds: tuple[str, ...] | None = None) -> Job | None:
-    """Take the next job, of the given kinds if any. The queue is shared by every
-    workspace, so this is not workspace-scoped."""
+def claim(kinds: tuple[str, ...] | None = None, skip: tuple[str, ...] = ()) -> Job | None:
+    """Take the next job, of the given kinds if any, and of none of the kinds to `skip`. The
+    queue is shared by every workspace, so this is not workspace-scoped."""
     with transaction.atomic():
         queued = (
             # The workspace is read now, so a job whose workspace is deleted while it runs
@@ -81,6 +84,8 @@ def claim(kinds: tuple[str, ...] | None = None) -> Job | None:
         )
         if kinds is not None:
             queued = queued.filter(kind__in=kinds)
+        if skip:
+            queued = queued.exclude(kind__in=skip)
         job = queued.order_by("created").first()
         if job is None:
             return None
@@ -245,8 +250,8 @@ def leased(job: Job) -> Iterator[None]:
         yield
 
 
-def run_next(kinds: tuple[str, ...] | None = None) -> bool:
-    job = claim(kinds)
+def run_next(kinds: tuple[str, ...] | None = None, skip: tuple[str, ...] = ()) -> bool:
+    job = claim(kinds, skip)
     if job is None:
         return False
     run(job)

@@ -32,7 +32,7 @@ from .models import CostRecord
 log = logging.getLogger(__name__)
 
 # The jobs that can pay for something.
-METERED = ("build_brief", "find_pages", "import_page")
+METERED = ("build_brief", "find_pages", "import_page", "index_site")
 
 
 class Recorder:

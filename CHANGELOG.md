@@ -25,6 +25,20 @@ A brief keeps the builder version it was built with until you rebuild it.
   A brief can be given a site through the app's API; deleting a site keeps its
   briefs. Exports include `sites.json` and its scopes, markets and sources. Find pages reads a site's sitemaps, for free, and shows how many pages it has and the most reading them all could cost; pages are exported too. See
   decision 0053.
+- Read pages. Owners and admins read a site's pages: each page's title,
+  headings, text and links, and a profile of the phrases that name it and the
+  terms that set it apart from the site's other pages. Reading again only
+  fetches pages that changed. A redirect or canonical to another page of the
+  site makes the old address an alias, never a second page; pages that ask not
+  to be indexed, are kept out by `robots.txt` or don't answer are marked and
+  left out. Plain reads cost nothing; a page the site turns away is paid for,
+  and the budget is asked first. Page links are exported as `page-links.json`.
+  The worker reads sites on a thread of its own (`WORKER_SITE_THREADS`,
+  default 1). See decision 0058 and the new guide page "Let OpenOptimize read
+  your site".
+- Every page read now names itself `OpenOptimizeBot/<version>`, so a
+  `robots.txt` group for `OpenOptimizeBot` applies. A self-hosted install can
+  add its name with `OPENOPTIMIZE_INSTALL_NAME`.
 
 ## 1.3.0
 

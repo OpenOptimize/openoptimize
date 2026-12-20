@@ -1,0 +1,407 @@
+"""Reading a site's pages and profiling them (issue #259, decision 0058).
+
+A fixture site served through the `web` fixture: nothing leaves the machine, and the paid
+fallback is a stub that is only "paid" when a test gives it a reply.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from decimal import Decimal
+from urllib.parse import urlsplit
+
+import httpx
+import pytest
+from django.utils import timezone
+
+from briefs import jobs
+from briefs.models import Job
+from engine import fetch, pagefacts
+from engine import profile as profiling
+from sites import indexing
+from sites.models import Page, PageLink, PageUrl, Site
+from usage.models import Budget, CostRecord
+
+from .helpers import send
+from .test_site_pages import XML, find, make_site, site_web, urlset  # noqa: F401 - a fixture
+from .test_url_import import PUBLIC, web  # noqa: F401 - a fixture
+from .test_workspace_access import place  # noqa: F401 - a fixture
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+HTML = {"content-type": "text/html; charset=utf-8"}
+
+
+def page(title: str, h1: str, *sections: tuple[str, str], links: str = "", head: str = "") -> str:
+    body = "".join(f"<h2>{h}</h2><p>{p}</p>" for h, p in sections)
+    return (
+        f"<html><head><title>{title}</title>{head}</head><body><nav>{links}</nav>"
+        f"<main><h1>{h1}</h1>{body}</main></body></html>"
+    )
+
+
+FLIGHTS = page(
+    "Cheap flights to Bali | Example",
+    "Cheap flights to Bali",
+    ("Bali flight deals", "Bali flight deals leave Sydney daily. A Bali flight deal books in minutes."),
+    ("When to fly to Bali", "Dry season flights to Bali fill quickly. Dry season fares rise in July."),
+    links=(
+        '<a href="/au/hotels">Bali hotels</a> '
+        '<a href="https://elsewhere.example/x" rel="nofollow">Partner</a>'
+        ' <a href="mailto:hi@example.com">Mail</a> <a href="#top">Top</a>'
+    ),
+)
+HOTELS = page(
+    "Bali hotels | Example",
+    "Bali hotels",
+    ("Beach resorts in Seminyak", "Seminyak beach resorts sit on the sand. A Seminyak resort has a pool."),
+    ("Villas in Ubud", "Ubud villas look over rice terraces. An Ubud villa suits a long stay."),
+    links='<a href="/au/flights">Flights to Bali</a>',
+)
+CARS = page(
+    "Car hire in Bali | Example",
+    "Car hire in Bali",
+    ("Scooter rental", "Scooter rental in Bali needs a licence. A scooter rental costs little."),
+)
+
+
+@pytest.fixture
+def fixture_site(place, site_web, monkeypatch):  # noqa: F811
+    """A three-page site found from its sitemap, ready to be read. Reads never wait."""
+    _, requests, replies = site_web
+    monkeypatch.setattr(indexing, "_sleep", lambda _s: None)
+    replies["/sitemap.xml"] = httpx.Response(
+        200, headers=XML, text=urlset("/au/flights", "/au/hotels", "/au/cars")
+    )
+    replies["/au/flights"] = httpx.Response(200, headers={**HTML, "etag": '"f1"'}, text=FLIGHTS)
+    replies["/au/hotels"] = httpx.Response(200, headers=HTML, text=HOTELS)
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=CARS)
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"])
+    find(place["owner"], site)
+    return place["owner"], site, requests, replies
+
+
+def read(client, site: dict, query: str = "") -> dict:
+    response = send(client, "post", f"/api/sites/{site['id']}/read-pages{query}", {})
+    assert response.status_code == 202, response.content
+    while jobs.run_next(("index_site",)):
+        pass
+    return next(s for s in client.get("/api/sites").json()["sites"] if s["id"] == site["id"])
+
+
+def by_path(path: str) -> Page:
+    return Page.objects.get(address=f"https://example.com{path}")
+
+
+def profiles() -> dict[str, dict]:
+    return {p.address: p.profile for p in Page.objects.order_by("address")}
+
+
+def asked(requests, path: str) -> int:
+    return sum(1 for r in requests if r.url.path == path)
+
+
+# --- reading and profiling ------------------------------------------------------------
+
+
+def test_reading_a_site_keeps_each_pages_text_headings_and_profile(fixture_site):
+    client, site, _, _ = fixture_site
+    shown = read(client, site)
+    assert shown["index_status"] == "done" and shown["indexed_at"]
+    assert (shown["index_total"], shown["index_read"], shown["index_failed"]) == (3, 3, 0)
+    flights = by_path("/au/flights")
+    assert flights.status_code == 200 and flights.read_via == "direct" and flights.mark == ""
+    assert flights.title == "Cheap flights to Bali | Example" and flights.h1 == "Cheap flights to Bali"
+    assert [h["text"] for h in flights.headings] == ["Bali flight deals", "When to fly to Bali"]
+    assert "Dry season fares rise in July." in flights.text and len(flights.text_hash) == 64
+    assert flights.words > 0 and flights.profile_version == profiling.PROFILE_VERSION
+    anchors = {a["text"]: a["sources"] for a in flights.profile["anchors"]}
+    # The title loses the site's ending and is the same phrase as the H1, so they are one.
+    assert anchors["Cheap flights to Bali"] == ["title", "h1"]
+    assert anchors["Bali flight deals"] == ["h2"] and anchors["flights"] == ["slug"]
+    terms = [t["text"] for t in flights.profile["terms"]]
+    assert terms and all(t["uses"] > 0 for t in flights.profile["terms"])
+    assert any("flight deal" in t.lower() for t in terms)
+
+
+def test_the_title_ending_is_found_across_the_site_and_can_be_set(fixture_site):
+    client, site, _, _ = fixture_site
+    assert read(client, site)["title_suffix"] == " | Example"
+    body = {**site, "title_suffix": " in Bali | Example"}
+    for field in ("id", "page_count", "briefs"):
+        body.pop(field, None)
+    response = send(client, "put", f"/api/sites/{site['id']}", body)
+    assert response.status_code == 200, response.content
+    assert response.json()["title_suffix_set"] is True
+    read(client, site)
+    anchors = {a["text"] for a in by_path("/au/cars").profile["anchors"]}
+    assert "Car hire" in anchors
+
+
+def test_the_same_site_gives_the_same_profiles_every_run(fixture_site):
+    client, site, _, _ = fixture_site
+    read(client, site)
+    first = profiles()
+    Page.objects.update(profile={}, profile_version=None, etag="")
+    read(client, site)
+    assert profiles() == first
+
+
+def test_a_title_ending_is_only_one_most_titles_share():
+    assert profiling.title_suffix(["A | Site", "B | Site", "C - Other"]) == " | Site"
+    assert profiling.title_suffix(["Only one | Site", "Plain"]) == ""
+    assert profiling.strip_suffix("Home | Site", " | Site") == "Home"
+    assert profiling.slug_words("https://example.com/au/cheap-flights.html") == "cheap flights"
+    assert profiling.slug_words("https://example.com/p/12345") == ""
+
+
+# --- what is kept about each page -----------------------------------------------------
+
+
+def test_outgoing_links_are_kept_with_their_anchor_text(fixture_site):
+    client, site, _, _ = fixture_site
+    read(client, site)
+    links = list(PageLink.objects.filter(page=by_path("/au/flights")).order_by("position"))
+    assert [(link.address, link.anchor, link.internal, link.nofollow) for link in links] == [
+        ("https://example.com/au/hotels", "Bali hotels", True, False),
+        ("https://elsewhere.example/x", "Partner", False, True),
+    ]
+    assert links[0].key == "example.com/au/hotels"
+
+
+def test_a_page_that_asks_not_to_be_indexed_or_is_missing_is_marked(fixture_site):
+    client, site, _, replies = fixture_site
+    replies["/au/hotels"] = httpx.Response(
+        200, headers=HTML, text=HOTELS.replace("<head>", '<head><meta name="robots" content="noindex">')
+    )
+    replies["/au/cars"] = httpx.Response(404)
+    shown = read(client, site)
+    assert by_path("/au/hotels").mark == "noindex" and by_path("/au/hotels").profile == {}
+    cars = by_path("/au/cars")
+    assert (cars.mark, cars.status_code, cars.profile) == ("not_ok", 404, {})
+    assert (shown["index_read"], shown["index_excluded"], shown["index_failed"]) == (1, 1, 1)
+
+
+def test_a_noindex_header_marks_the_page(fixture_site):
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(200, headers={**HTML, "x-robots-tag": "noindex"}, text=CARS)
+    read(client, site)
+    assert by_path("/au/cars").mark == "noindex"
+
+
+@pytest.mark.parametrize(
+    ("value", "noindex"),
+    [("noindex", True), ("none", True), ("googlebot: noindex", False), ("openoptimizebot: noindex", True)],
+)
+def test_only_rules_for_every_bot_or_ours_count(value, noindex):
+    assert pagefacts.noindex_in(value) is noindex
+
+
+def test_a_redirect_to_a_new_address_makes_it_the_pages_own(fixture_site):
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(301, headers={"location": "/au/car-hire"})
+    replies["/au/car-hire"] = httpx.Response(200, headers=HTML, text=CARS)
+    read(client, site)
+    moved = Page.objects.get(address="https://example.com/au/car-hire")
+    kinds = dict(PageUrl.objects.filter(page=moved).values_list("key", "kind"))
+    assert kinds == {"example.com/au/car-hire": "current", "example.com/au/cars": "redirect"}
+    assert moved.mark == "" and moved.profile["terms"]
+    assert Page.objects.count() == 3
+
+
+def test_a_redirect_to_another_page_makes_an_alias_never_a_second_page(fixture_site):
+    client, site, _, replies = fixture_site
+    replies["/au/cars"] = httpx.Response(301, headers={"location": "https://example.com/au/flights"})
+    read(client, site)
+    flights = by_path("/au/flights")
+    kinds = dict(PageUrl.objects.filter(page=flights).values_list("key", "kind"))
+    assert kinds == {"example.com/au/flights": "current", "example.com/au/cars": "redirect"}
+    assert by_path("/au/cars").mark == "redirected" and by_path("/au/cars").profile == {}
+    assert Page.objects.count() == 3
+
+
+def test_a_canonical_naming_another_page_makes_an_alias(fixture_site):
+    client, site, _, replies = fixture_site
+    head = '<link rel="canonical" href="https://example.com/au/hotels">'
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=CARS.replace("<head>", f"<head>{head}"))
+    read(client, site)
+    hotels = by_path("/au/hotels")
+    kinds = dict(PageUrl.objects.filter(page=hotels).values_list("key", "kind"))
+    assert kinds == {"example.com/au/hotels": "current", "example.com/au/cars": "variant"}
+    cars = by_path("/au/cars")
+    assert (cars.mark, cars.canonical, cars.profile) == ("canonical", "https://example.com/au/hotels", {})
+
+
+def test_a_canonical_outside_the_site_marks_the_page(fixture_site):
+    client, site, _, replies = fixture_site
+    head = '<link rel="canonical" href="https://other.example/cars">'
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=CARS.replace("<head>", f"<head>{head}"))
+    read(client, site)
+    assert by_path("/au/cars").mark == "canonical"
+    assert PageUrl.objects.filter(key="other.example/cars").count() == 0
+
+
+# --- reading again --------------------------------------------------------------------
+
+
+def test_an_unchanged_page_is_not_read_again(fixture_site):
+    client, site, requests, replies = fixture_site
+    read(client, site)
+    before = by_path("/au/flights")
+    seen = []
+
+    async def unchanged(request):
+        seen.append(request.headers.get("if-none-match"))
+        return httpx.Response(304)
+
+    replies["/au/flights"] = unchanged
+    shown = read(client, site)
+    assert seen == ['"f1"']
+    after = by_path("/au/flights")
+    assert (after.text_hash, after.profile) == (before.text_hash, before.profile)
+    assert after.read_at > before.read_at and shown["index_read"] == 3
+
+
+def test_a_page_read_since_the_run_began_is_not_read_again_when_it_carries_on(fixture_site, monkeypatch):
+    client, site, requests, _ = fixture_site
+    real = indexing.write_one
+    calls = []
+
+    def dies_on_the_second(job, site_id, out, rules):
+        calls.append(out.address)
+        if len(calls) == 2:
+            raise KeyboardInterrupt  # the worker is killed: the job is left running
+        real(job, site_id, out, rules)
+
+    monkeypatch.setattr(indexing, "write_one", dies_on_the_second)
+    assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    with pytest.raises(KeyboardInterrupt):
+        jobs.run_next(("index_site",))
+    job = Job.objects.get(kind="index_site")
+    Job.objects.filter(id=job.id).update(locked=timezone.now() - jobs.STALE_AFTER - timedelta(minutes=1))
+    assert jobs.requeue_stale(("index_site",)) == 1
+    monkeypatch.setattr(indexing, "write_one", real)
+    kept, lost = (urlsplit(a).path for a in calls)
+    before = {path: asked(requests, path) for path in (kept, lost)}
+    while jobs.run_next(("index_site",)):
+        pass
+    # The first page was kept before the stop, so it is not asked for again; the second is.
+    assert asked(requests, kept) == before[kept]
+    assert asked(requests, lost) == before[lost] + 1
+    shown = next(s for s in client.get("/api/sites").json()["sites"] if s["id"] == site["id"])
+    assert shown["index_status"] == "done" and shown["index_read"] == 3
+
+
+# --- paying for a page ----------------------------------------------------------------
+
+
+def blocked(fixture_site, monkeypatch):
+    client, site, requests, replies = fixture_site
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-placeholder")
+    replies["/au/cars"] = httpx.Response(403)
+    replies["/v2/scrape"] = httpx.Response(
+        200, json={"success": True, "data": {"rawHtml": CARS, "metadata": {"creditsUsed": 1}}}
+    )
+    return client, site, requests, replies
+
+
+def test_a_page_the_site_turns_away_is_paid_for_once_and_recorded(fixture_site, monkeypatch):
+    client, site, requests, _ = blocked(fixture_site, monkeypatch)
+    shown = read(client, site)
+    cars = by_path("/au/cars")
+    assert (cars.read_via, cars.mark) == ("firecrawl", "")
+    assert shown["index_refused"] == 1 and shown["index_cost"] == pytest.approx(0.001)
+    paid = CostRecord.objects.filter(job_kind="index_site", cached=False)
+    assert [(r.kind, r.usd) for r in paid] == [("pages", Decimal("0.001000"))]
+    assert asked(requests, "/v2/scrape") == 1
+    # Read again within a day: the site still turns it away, and it is not paid for again.
+    shown = read(client, site)
+    assert asked(requests, "/v2/scrape") == 1
+    assert CostRecord.objects.filter(job_kind="index_site", cached=False).count() == 1
+    assert shown["index_cost"] == 0
+
+
+def test_a_payment_cut_off_part_way_is_not_made_again(fixture_site, monkeypatch):
+    client, site, requests, _ = blocked(fixture_site, monkeypatch)
+    real = indexing.write_one
+
+    def dies_after_paying(job, site_id, out, rules):
+        if out.via == "firecrawl":
+            raise KeyboardInterrupt
+        real(job, site_id, out, rules)
+
+    monkeypatch.setattr(indexing, "write_one", dies_after_paying)
+    assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    with pytest.raises(KeyboardInterrupt):
+        jobs.run_next(("index_site",))
+    Job.objects.filter(kind="index_site").update(
+        locked=timezone.now() - jobs.STALE_AFTER - timedelta(minutes=1)
+    )
+    jobs.requeue_stale(("index_site",))
+    monkeypatch.setattr(indexing, "write_one", real)
+    while jobs.run_next(("index_site",)):
+        pass
+    assert asked(requests, "/v2/scrape") == 1
+    assert by_path("/au/cars").read_via == "firecrawl"
+
+
+def test_reading_asks_first_when_it_could_go_over_the_budget(fixture_site):
+    client, site, _, _ = fixture_site
+    Budget.objects.create(workspace=Site.objects.get(id=site["id"]).workspace, usd=Decimal("0.001"))
+    response = send(client, "post", f"/api/sites/{site['id']}/read-pages", {})
+    assert response.status_code == 409
+    assert response.json()["budget"]["estimate"] == pytest.approx(0.003)
+    assert not Job.objects.filter(kind="index_site").exists()
+    assert read(client, site, "?over_budget=true")["index_status"] == "done"
+
+
+def test_only_owners_and_admins_read_a_sites_pages(fixture_site, place):  # noqa: F811
+    from .test_workspace_access import _login
+
+    _, site, _, _ = fixture_site
+    member = _login("mel@example.com")
+    response = send(member, "post", f"/api/sites/{site['id']}/read-pages", {})
+    assert response.status_code == 403
+
+
+# --- how pages are read ---------------------------------------------------------------
+
+
+def test_reads_name_the_bot_and_the_install(fixture_site, monkeypatch):
+    client, site, requests, _ = fixture_site
+    read(client, site)
+    agents = {r.headers["user-agent"] for r in requests if r.url.path.startswith("/au/")}
+    assert agents == {fetch.USER_AGENT}
+    assert fetch.USER_AGENT.startswith("OpenOptimizeBot/") and fetch.BOT_GUIDE in fetch.USER_AGENT
+    named = fetch.user_agent("Acme SEO (staging); x")
+    assert named.endswith("; Acme SEO staging x)")
+
+
+def test_robots_txt_and_the_rate_are_respected(fixture_site, monkeypatch):
+    client, site, requests, replies = fixture_site
+    replies["/robots.txt"] = httpx.Response(
+        200, text="User-agent: OpenOptimizeBot\nDisallow: /au/cars\nCrawl-delay: 3\n"
+    )
+    waits = []
+    monkeypatch.setattr(indexing, "_sleep", waits.append)
+    clock = iter(float(n) for n in range(100))
+    monkeypatch.setattr(indexing, "_clock", lambda: next(clock))
+    shown = read(client, site)
+    assert asked(requests, "/au/cars") == 0 and by_path("/au/cars").mark == "robots"
+    assert shown["index_excluded"] == 1
+    # Two reads, three seconds apart as robots.txt asks, though the site's rate allows two a second.
+    assert waits and all(w == pytest.approx(3 - 1) for w in waits)
+
+
+def test_a_site_deleted_while_it_is_read_stops_the_run(fixture_site, monkeypatch):
+    client, site, _, _ = fixture_site
+    real = indexing.read_one
+
+    def deletes_first(page, rules, wait, before_paying):
+        Site.objects.filter(id=site["id"]).delete()
+        return real(page, rules, wait, before_paying)
+
+    monkeypatch.setattr(indexing, "read_one", deletes_first)
+    assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    jobs.run_next(("index_site",))
+    assert Job.objects.get(kind="index_site").status == Job.Status.DONE

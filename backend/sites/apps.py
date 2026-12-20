@@ -7,7 +7,9 @@ class SitesConfig(AppConfig):
     def ready(self) -> None:
         from briefs import jobs
 
-        from . import finding
+        from . import finding, indexing
 
         jobs.HANDLERS[finding.JOB_KIND] = finding.run
         jobs.FAILURE_HANDLERS[finding.JOB_KIND] = finding.failed
+        jobs.HANDLERS[indexing.JOB_KIND] = indexing.run
+        jobs.FAILURE_HANDLERS[indexing.JOB_KIND] = indexing.failed

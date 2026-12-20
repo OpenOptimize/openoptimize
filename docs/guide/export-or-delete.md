@@ -25,6 +25,8 @@ The download is a zip file. It holds:
 - invites, without their links;
 - the people in the workspace: name, email and role;
 - the workspace's name and score split;
+- its sites, their pages and what was read from each (`sites.json`,
+  `pages.json`), and the links on each page (`page-links.json`);
 - what every paid call cost (`usage.json`) and the monthly budget
   (`budget.json`).
 

@@ -29,6 +29,19 @@ export type Site = {
   find_error: string
   find_problems: string[]
   found_at: string | null
+  /** Reading its pages and profiling them: where the last run stands and what it found. */
+  index_status: 'idle' | 'queued' | 'finding' | 'done' | 'failed'
+  index_error: string
+  index_total: number
+  index_read: number
+  index_failed: number
+  index_excluded: number
+  index_refused: number
+  index_cost: number
+  indexed_at: string | null
+  /** The end page titles share, left off when a title names a page. Found unless set. */
+  title_suffix: string
+  title_suffix_set: boolean
 }
 export type Sites = { can_manage: boolean; sites: Site[] }
 export type WorkspaceExport = {

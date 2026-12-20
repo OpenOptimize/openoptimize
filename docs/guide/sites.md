@@ -8,8 +8,9 @@ up under **Settings**, in **Sites**. Members and viewers see them there and
 can't change them. A site never limits who sees which brief: everyone in the
 workspace sees every site.
 
-Nothing is read from your site yet. Sites are where finding your pages,
-internal link suggestions, publishing and Search Console will attach.
+A site's pages are found from its sitemaps, then read, so OpenOptimize knows
+what each one is about. Sites are also where internal link suggestions,
+publishing and Search Console will attach.
 
 ## Add a site
 
@@ -55,6 +56,35 @@ could not be read that time, nothing is taken off: the site says so, and the
 next run tries again.
 Sitemaps are read at most once a day: pressing **Find pages** again the same
 day uses what was read.
+
+## Read a site's pages
+
+Once its pages are found, press **Read pages**. OpenOptimize reads each page,
+no faster than the site's rate, and keeps:
+
+- its title, main heading and subheadings, and its text;
+- every link on it, with the words it is linked by;
+- a short **profile**: the phrases that name the page (its title without the
+  site's title ending, its main heading, its subheadings and the words of its
+  address), and the terms that set it apart from the site's other pages.
+
+The site shows how far the reading has got, then how many pages were read,
+how many couldn't be read, how many were left out and what it cost. A page is
+left out when it asks not to be indexed, names another address as its
+canonical, redirects elsewhere, or `robots.txt` keeps OpenOptimize out of it.
+A page that redirects to another address inside the site becomes that address,
+never a second page.
+
+Reading again only fetches pages that changed. A plain read costs nothing; a
+page the site turns away is read through the paid page-reading service instead,
+and paid for at most once a day. Before reading starts, OpenOptimize asks first
+if it could take the month over its budget. If a site turns reads away, see
+[Let OpenOptimize read your site](read-your-site.md).
+
+Most sites end every page title the same way, such as "| Example". OpenOptimize
+finds that ending from the titles and leaves it off. If it guesses wrong, edit
+the site and, under **Reading the site**, untick **Find the title ending from
+the page titles** and type it in.
 
 ## One site or several
 
