@@ -5,16 +5,23 @@ export const SLUG_MAX = 200
 
 const OUTSIDE = /[^\p{L}\p{M}\p{Nd}-]+/gu
 
-/** A slug as it is typed: lower case, spaces and other characters turned into hyphens, doubled hyphens joined. A trailing hyphen stays, as the next word is coming. */
-export function typedSlug(value: string): string {
-  const clean = value
+const tidy = (value: string) =>
+  value
     .normalize('NFC')
     .toLowerCase()
     .replace(OUTSIDE, '-')
     .replace(/-{2,}/g, '-')
     .replace(/^-+/, '')
+
+/** True when what was typed would not fit, so the edit is refused rather than losing the end of the slug. */
+export function tooLong(value: string): boolean {
+  return Array.from(tidy(value)).length > SLUG_MAX
+}
+
+/** A slug as it is typed: lower case, spaces and other characters turned into hyphens, doubled hyphens joined. A trailing hyphen stays, as the next word is coming. */
+export function typedSlug(value: string): string {
   // By code point, so a character outside the basic plane is never cut in half.
-  return Array.from(clean).slice(0, SLUG_MAX).join('')
+  return Array.from(tidy(value)).slice(0, SLUG_MAX).join('')
 }
 
 /** A slug as it is saved: no hyphen at either end, and each part starting with a letter or digit. */

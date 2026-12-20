@@ -37,3 +37,9 @@ describe('slugs outside the basic plane', () => {
     }
   })
 })
+
+it('says when an edit would push the end of the slug off', async () => {
+  const { tooLong } = await import('../src/lib/slug')
+  expect(tooLong('a'.repeat(SLUG_MAX))).toBe(false)
+  expect(tooLong('a'.repeat(SLUG_MAX + 1))).toBe(true)
+})

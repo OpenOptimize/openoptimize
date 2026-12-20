@@ -94,3 +94,13 @@ test('a space typed mid-slug that changes nothing keeps the cursor', async ({ pa
   await page.keyboard.type('X')
   await expect(slug).toHaveValue('ab-xcd')
 })
+
+test('at the length limit an insertion is refused, not taken from the end', async ({ page }) => {
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const slug = page.getByRole('region', { name: 'SEO title and meta description' }).getByRole('textbox', { name: 'Slug' })
+  const full = `${'a'.repeat(199)}z`
+  await slug.fill(full)
+  await slug.evaluate((el: HTMLInputElement) => el.setSelectionRange(100, 100))
+  await page.keyboard.type('x')
+  await expect(slug).toHaveValue(full)
+})
