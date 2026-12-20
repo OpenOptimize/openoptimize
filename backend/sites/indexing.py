@@ -260,7 +260,9 @@ def _read(
         out.error = (got.error if got is not None and got.error == NO_MORE_PAYING else read.error or FAILED)[
             :300
         ]
-        if read.status is not None and read.status not in REFUSALS:
+        # A 200 whose body could not be had (too large, not decoded) failed: it is not an
+        # answer that the page is broken, so what was kept from it stays.
+        if read.status is not None and read.status not in REFUSALS and read.status != 200:
             out.mark = Mark.NOT_OK
         else:
             out.mark = Mark.REFUSED if out.refused else Mark.FAILED

@@ -1090,7 +1090,7 @@ def test_a_page_too_large_to_read_keeps_its_noindex_header(fixture_site, monkeyp
 
 
 def test_the_next_request_waits_a_full_gap_after_a_paid_read(fixture_site, monkeypatch):
-    client, site, requests, _ = blocked(fixture_site, monkeypatch)
+    client, site, requests, replies = blocked(fixture_site, monkeypatch)
     clock = [0.0]
     sent: list[tuple[str, float]] = []
     monkeypatch.setattr(indexing, "_clock", lambda: clock[0])
@@ -1111,7 +1111,24 @@ def test_the_next_request_waits_a_full_gap_after_a_paid_read(fixture_site, monke
 
     monkeypatch.setattr(fetch, "_send_pinned", plain)
     edit_site(client, site, rate=1)
+    # Every page is turned away, so a plain read follows the paid one whatever the order.
+    for path in ("/au/flights", "/au/hotels"):
+        replies[path] = httpx.Response(403)
     read(client, site)
-    [paid_at] = [t for kind, t in sent if kind == "paid"]
-    after = [t for kind, t in sent if kind == "plain" and t > paid_at]
-    assert after and all(t >= paid_at + 5 + 1 for t in after)
+    # Each plain read after a paid one waits a gap from that paid read's answer.
+    gaps = [
+        t - (sent[i - 1][1] + 5)
+        for i, (kind, t) in enumerate(sent)
+        if kind == "plain" and i and sent[i - 1][0] == "paid"
+    ]
+    assert gaps and all(gap >= 1 for gap in gaps)
+
+
+def test_a_page_grown_too_large_keeps_what_was_read_before(fixture_site, monkeypatch):
+    client, site, _, _ = fixture_site
+    read(client, site)
+    links = PageLink.objects.filter(page=by_path("/au/flights")).count()
+    monkeypatch.setattr(fetch, "MAX_BYTES", 100)
+    read(client, site)
+    flights = by_path("/au/flights")
+    assert flights.mark == "failed" and PageLink.objects.filter(page=flights).count() == links > 0
