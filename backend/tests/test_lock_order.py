@@ -1357,8 +1357,22 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     # The writer's brief shows the image, so the duplicate copies it into the new brief.
     shows = {"doc": draft_with(uploaded.json()["url"]), "revision": 0}
     assert send(owner, "put", f"/api/briefs/{brief_id}/writer-brief", shows).status_code == 200
+    # Page properties save with the draft: one lock path, and a chosen image the duplicate copies too.
+    revision = owner.get(f"/api/briefs/{brief_id}").json()["draft"]["revision"]
+    properties = {
+        "slug": "sourdough-starter",
+        "properties": {
+            "excerpt": "A short one",
+            "featured": {"mode": "chosen", "image": uploaded.json()["id"]},
+        },
+    }
+    saved = send(
+        owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": revision, **properties}
+    )
+    assert saved.status_code == 200, saved.content
     duplicated = send(owner, "post", f"/api/briefs/{brief_id}/duplicate", {})
     assert duplicated.status_code == 201
+    # The image the text shows and the one chosen as featured is one image: copied once.
     assert Upload.objects.filter(brief_id=duplicated.json()["id"]).count() == 1
 
     # Folders and tags: made, renamed, a brief filed and tagged, and a duplicate that keeps them.
@@ -1438,7 +1452,12 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     shared = _through_link(
         row_locks,
         link["id"],
-        lambda: send(writer, "put", f"/api/shared/{link['token']}/draft", {"doc": DOC, "revision": revision}),
+        lambda: send(
+            writer,
+            "put",
+            f"/api/shared/{link['token']}/draft",
+            {"doc": DOC, "revision": revision, "slug": "from-a-writer", "properties": {"excerpt": "Hi"}},
+        ),
     )
     assert shared.status_code == 200, shared.content
     instructions = _through_link(
@@ -1564,9 +1583,11 @@ def test_a_workspace_delete_locks_in_one_order(owner, offline_builder, row_locks
     ]
     call_command("runworker", "--once")
     ShareLink.objects.create(workspace=workspace, brief_id=brief_id)
-    Upload.objects.create(
+    chosen = Upload.objects.create(
         workspace=workspace, brief_id=brief_id, name="a.png", kind="image/png", size=1, data=b"x"
     )
+    # The draft's chosen featured image points at an upload the delete removes.
+    Draft.objects.filter(brief_id=brief_id).update(featured_mode="chosen", featured_upload=chosen)
     WebhookDelivery.objects.create(workspace=workspace, webhook=hook, event="brief.ready", payload={})
     folder = Folder.objects.create(workspace=workspace, name="Acme")
     tag = Tag.objects.create(workspace=workspace, name="Launch")
