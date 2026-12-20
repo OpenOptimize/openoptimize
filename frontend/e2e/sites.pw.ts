@@ -4,9 +4,12 @@ import { expect, test } from './fixtures.ts'
 function site(id: string, name: string, isDefault: boolean): Site {
   return {
     id, name, home: `https://example.com/${id}/`, is_default: isDefault,
-    scopes: [{ host: 'example.com', path: `/${id}/`, kind: 'include' }],
+    scopes: [
+      { host: 'example.com', path: `/${id}/`, kind: 'include' },
+      { host: 'example.com', path: `/${id}/careers/`, kind: 'exclude' },
+    ],
     markets: [{ country: 'AU', language: 'en', is_primary: true }],
-    sitemaps: [`https://example.com/${id}/sitemap.xml`], pages: [], respect_robots: true, rate: 2,
+    sitemaps: [`https://example.com/${id}/sitemap.xml`], pages: [`https://example.com/${id}/about`], respect_robots: true, rate: 2,
     include: [], exclude: ['/tag/'], briefs: 0, created: '2026-12-01T00:00:00Z',
   }
 }
@@ -30,8 +33,11 @@ test('an owner adds a site, which becomes the default, and deletes it', async ({
   await expect(dialog).toHaveCount(0)
   await expect(section.getByText('Example AU')).toBeVisible()
   await expect(section.getByText('Default', { exact: true })).toBeVisible()
-  await expect(section.getByText('example.com/au/', { exact: true })).toBeVisible()
+  await expect(section.getByTitle('example.com/au/')).toBeVisible()
   expect(api.sites[0].markets).toEqual([{ country: 'AU', language: 'en', is_primary: true }])
+  // The first site is the default whatever is sent, so it never sends true: if another
+  // admin's first site landed meanwhile, true would take the default from theirs unasked.
+  expect(api.siteCreates.map((b) => b.is_default)).toEqual([false])
 
   await section.getByRole('button', { name: 'Delete Example AU' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete site' }).click()
@@ -62,13 +68,16 @@ test('a viewer opens a site\'s details and sees its home page, sitemap and readi
   api.role = 'viewer'
   api.sites = [site('au', 'Example AU', true)]
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
+  await page.goto('/briefs')
+  await page.locator('aside').getByRole('link', { name: 'Settings', exact: true }).click()
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
   await section.getByText('Details').click()
   await expect(section.getByText('https://example.com/au/', { exact: true })).toBeVisible()
   await expect(section.getByText('https://example.com/au/sitemap.xml')).toBeVisible()
   await expect(section.getByText('2 pages a second · follows robots.txt')).toBeVisible()
   await expect(section.getByText('/tag/', { exact: true })).toBeVisible()
+  await expect(section.getByText('example.com/au/careers/', { exact: true })).toBeVisible()
+  await expect(section.getByText('https://example.com/au/about', { exact: true })).toBeVisible()
   expect(api.writes).toEqual([])
 })
 

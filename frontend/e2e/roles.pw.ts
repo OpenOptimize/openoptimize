@@ -21,7 +21,9 @@ test('a viewer reads a brief and changes nothing', async ({ page, api }) => {
 
   const menu = page.locator('aside')
   await expect(menu.getByRole('link', { name: 'Briefs', exact: true })).toBeVisible()
-  for (const name of ['Shared links', 'People', 'API and webhooks', 'Settings']) {
+  // Settings, to look at the workspace's sites and score split; nothing there changes for them.
+  await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+  for (const name of ['Shared links', 'People', 'API and webhooks']) {
     await expect(menu.getByRole('link', { name, exact: true })).toHaveCount(0)
   }
   expect(api.writes).toEqual([])

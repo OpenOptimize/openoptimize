@@ -902,7 +902,12 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
         _still((request.user.pk, Action.CHANGE), workspace)
         _lock_build_queue(workspace)
         groups.hold_all(workspace.id, payload.folder, payload.tags)
-        sites_api.hold(workspace.id, payload.site)
+        # A brief that names no site is written for the default site; null means none.
+        if "site" in payload.model_fields_set:
+            sites_api.hold(workspace.id, payload.site)
+            site = payload.site
+        else:
+            site = sites_api.default_held(workspace.id)
         _room_to_build(workspace)
         budget.guard(workspace, request.user.pk, budget.estimate_build(kind, also), over_budget)
         brief = Brief.objects.create(
@@ -914,7 +919,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
             also=also,
             choose_pages=payload.choose_pages,
             folder_id=payload.folder,
-            site_id=payload.site,
+            site_id=site,
             created_by=request.user,
         )
         if payload.tags:
@@ -989,15 +994,15 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
         if not hold_workspace(source.workspace_id):
             raise HttpError(404, "Brief not found")
         _still((request.user.pk, Action.CHANGE), source.workspace, source.id)
-        # The copy keeps the folder and tags that still exist, held before it is made. Both are
-        # read in one statement, so the copy never mixes the source's folder from before a
-        # filing change with its tags from after it.
-        source_folder, source_tags = groups.snapshot(source)
+        # The copy keeps the folder, tags and site that still exist, held before it is made. All
+        # three are read in one statement, so the copy never mixes the source's filing from
+        # before a change with any of it from after.
+        source_folder, source_tags, source_site = groups.snapshot(source)
         folder = None
         if source_folder and groups.hold(Folder, source.workspace_id, [source_folder]):
             folder = source_folder
         tags = groups.hold(Tag, source.workspace_id, source_tags)
-        site = sites_api.still_there(source.workspace_id, source.site_id)
+        site = sites_api.still_there(source.workspace_id, source_site)
         copy = Brief.objects.create(
             workspace=source.workspace,
             keyword=source.keyword,

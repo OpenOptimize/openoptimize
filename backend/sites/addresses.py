@@ -73,6 +73,10 @@ def path_pattern(raw: str) -> str:
 def page_address(raw: str) -> str:
     """An http(s) address on a public host, without its # part."""
     text = raw.strip()
+    # Spaces and control characters are never part of an address, and Postgres can't store a
+    # NUL: refuse them here rather than fail on the insert.
+    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in text):
+        raise Refused("an address can't contain spaces or control characters")
     if "://" not in text:
         text = "https://" + text
     try:
