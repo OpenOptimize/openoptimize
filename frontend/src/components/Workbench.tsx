@@ -419,9 +419,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           </Popover>
           {/* Where the brief is a drawer, the score stands in for Show brief and opens it. With #248's
               Brief | Properties switch, the chip always opens it on Brief: a tap on a score wants the score. */}
-          {narrow
-            ? <ScoreChip ref={opener} score={result?.score ?? null} target={target} open={shown} onOpen={() => (shown ? closeDrawer() : show(true))} />
-            : !shown && <button ref={opener} aria-label="Show brief" title="Show brief" aria-expanded={false} className="tool flex-none" onClick={() => show(true)}><PanelRight className="size-4" /></button>}
+          {(narrow || !shown) && <ScoreChip ref={opener} plain={!narrow} score={result?.score ?? null} target={target} open={shown} onOpen={() => (shown ? closeDrawer() : show(true))} />}
         </div>
         <DoneNote state={doneState} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}

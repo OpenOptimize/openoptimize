@@ -103,3 +103,16 @@ for (const size of [{ width: 1024, height: 768 }, ...DESKTOPS]) {
     await expect(bar.getByRole('button', { name: CHIP })).toHaveCount(0)
   })
 }
+
+test('focus on Show brief stays when the window narrows and it becomes the chip', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'Hide brief' }).click()
+  const show = page.getByRole('button', { name: 'Show brief' })
+  await show.focus()
+  await page.setViewportSize({ width: 800, height: 768 })
+  const chip = page.locator('.card.page').getByRole('button', { name: CHIP })
+  await expect(chip).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
+})
