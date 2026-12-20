@@ -6,6 +6,9 @@ import { api } from '../src/lib/api'
 import type { WorkspaceSettings } from '../src/lib/types'
 import { Settings } from '../src/screens/Settings'
 
+// The Sites section has its own browser tests (e2e/sites.pw.ts); these cover the score split.
+vi.mock('../src/components/Sites', () => ({ Sites: () => null }))
+
 const ownerDefault: WorkspaceSettings = {
   can_manage: true,
   score_split: { coverage: 65, usage: 10, structure: 25 },

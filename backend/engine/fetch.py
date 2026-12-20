@@ -75,6 +75,16 @@ def web_url(url: str, *, standard_ports: bool = False) -> httpx.URL:
     return parsed
 
 
+PRIVATE_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
+
+
+def private_name(host: str) -> bool:
+    """Whether a host name can only mean a machine on a private network: one with no dot,
+    such as `localhost` or `intranet`, or one under a suffix kept for private use."""
+    host = host.lower().rstrip(".")
+    return "." not in host or host.endswith(PRIVATE_SUFFIXES)
+
+
 def _is_public(address: str) -> bool:
     ip = ipaddress.ip_address(address)
     if isinstance(ip, ipaddress.IPv6Address):
@@ -95,10 +105,7 @@ def check_public(url: str, *, standard_ports: bool = False) -> list[str]:
     if standard_ports:
         address = web_url(url, standard_ports=True)
         hostname = address.raw_host.decode("ascii")
-        host = hostname.lower().rstrip(".")
-        if ("." not in host and ":" not in host) or host.endswith(
-            (".localhost", ".local", ".internal", ".home.arpa")
-        ):
+        if ":" not in hostname and private_name(hostname):
             raise Blocked("Address is not public")
         scheme, port = address.scheme, address.port
     else:

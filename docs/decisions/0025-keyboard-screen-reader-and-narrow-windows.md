@@ -25,6 +25,11 @@ contributor would otherwise have to guess at.
   opens the same items, with their labels, from the left. It behaves like
   the brief's drawer below and closes when an item is chosen. The logo
   shrinks to its loop beside the button.
+- **From 1280 px up the full menu folds to the rail by hand** (#272,
+  2026-12-20), by a button at its foot or ⌘ \ (Ctrl \ off a Mac), and the
+  choice is kept per browser under `openoptimize.menu`. Below 1280 px the
+  rail is the only form, so the button is not shown and the keys do nothing.
+  With Shift, the same keys are left for focus mode (#271).
 - **A drawer is not a modal.** It takes focus when it opens, closes on
   Escape or a click outside, and hands focus back to the button that opened
   it. Focus is not trapped inside, because the brief's own dialogs and

@@ -39,6 +39,7 @@ from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from sites.models import Site
 from usage.models import Budget
 from workspaces import exports
 from workspaces.models import ExportPart, WorkspaceExport
@@ -210,6 +211,9 @@ def _ids(place) -> dict:
         "export_id": export.id,
         "folder_id": Folder.objects.create(workspace=a, name="A folder").id,
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
+        "site_id": Site.objects.create(
+            workspace=a, name="A site", home="https://a.example/", is_default=True
+        ).id,
     }
 
 
@@ -228,6 +232,7 @@ def _unchanged(place, ids) -> None:
     assert Workspace.objects.filter(id=place["a"].id).exists()
     assert Folder.objects.filter(id=ids["folder_id"], name="A folder").exists()
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
+    assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
     assert not Budget.objects.exists()
     assert not Draft.objects.filter(done_at__isnull=False).exists()
@@ -260,6 +265,7 @@ OWN_BODIES = {
     ("PUT", "/api/settings"): SPLIT,
     ("POST", "/api/folders"): {"name": "A folder"},
     ("POST", "/api/tags"): {"name": "A tag"},
+    ("POST", "/api/sites"): {"name": "A site", "home": "https://a.example/", "markets": [{"country": "AU"}]},
 }
 
 
@@ -310,6 +316,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/briefs/{brief_id}/uploads"): 400,  # the body is not an image
     ("POST", "/api/folders"): 409,  # the fixture already has a folder by that name
     ("POST", "/api/tags"): 409,  # and a tag
+    ("POST", "/api/sites"): 409,  # and a site
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/done"): 409,  # and only a ready brief is marked done

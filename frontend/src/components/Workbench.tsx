@@ -28,6 +28,7 @@ import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
 import { MetaFields } from './MetaFields'
 import { ImportPageDialog } from './ImportPageDialog'
+import { ScoreChip } from './ScoreChip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
@@ -393,15 +394,17 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       <div className="card page flex min-w-0 flex-1 flex-col overflow-hidden">
         <div className="flex h-12 flex-none items-center gap-2 border-b px-4 max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1.5 max-sm:gap-y-1 max-sm:px-3 max-sm:py-2">
           <FileText className="size-4 flex-none text-muted-foreground" />
-          {crumb && <span className="hidden sm:contents">{crumb}</span>}
-          <span className="min-w-0 truncate font-medium max-sm:flex-1">{keyword}</span>
+          {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
+          {crumb && <span className="hidden md:contents">{crumb}</span>}
+          <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1">{keyword}</span>
           <span
             className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over max-sm:order-last max-sm:ml-0 max-sm:basis-full max-sm:leading-snug' : 'text-muted-foreground'}`}
             role="status"
           >
             {canEdit ? header.text : 'View only'}
-            {/* On a phone there is room for the save state or the count, and the save state matters more. */}
-            <span className="max-sm:hidden"> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
+            {/* On a phone there is room for the save state or the count, and the save state matters more.
+                Beside the score chip, under 1024 px, a problem saving takes the count's room too. */}
+            <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
           </span>
           <DoneButton state={doneState} />
           <Popover>
@@ -414,7 +417,9 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
               {exported === 'failed' && <p className="px-2.5 py-1 text-[12.5px] text-over" role="alert">That did not work. Try again.</p>}
             </PopoverContent>
           </Popover>
-          {!shown && <button ref={opener} aria-label="Show brief" title="Show brief" aria-expanded={false} className="tool flex-none" onClick={() => show(true)}><PanelRight className="size-4" /></button>}
+          {/* Where the brief is a drawer, the score stands in for Show brief and opens it. With #248's
+              Brief | Properties switch, the chip always opens it on Brief: a tap on a score wants the score. */}
+          {(narrow || !shown) && <ScoreChip ref={opener} plain={!narrow} score={result?.score ?? null} target={target} open={shown} onOpen={() => (shown ? closeDrawer() : show(true))} />}
         </div>
         <DoneNote state={doneState} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}

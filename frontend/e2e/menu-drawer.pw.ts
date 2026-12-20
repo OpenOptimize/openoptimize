@@ -114,7 +114,7 @@ test('widening the window with focus in the drawer moves focus to the content', 
 test('opening the menu from the keyboard puts the brief drawer away', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto(`/briefs/${BRIEF_ID}`)
-  await page.getByRole('button', { name: 'Show brief', exact: true }).click()
+  await page.getByRole('button', { name: /Open the brief\.$/ }).click()
   await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
   // The Menu button sits behind the brief's drawer, but a keyboard can still reach it.
   const menu = page.getByRole('button', { name: 'Menu', exact: true })

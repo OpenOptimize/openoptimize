@@ -1,14 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CircleHelp, FileText, Inbox, Link2, LogOut, Menu, PanelLeft, Plus, Receipt, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
+import { CircleHelp, FileText, Inbox, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { initials } from '@/lib/format'
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow } from '@/lib/page'
+import { useRememberedOpen } from '@/lib/remember'
 import { roleLabel, type Action } from '@/lib/roles'
 import { useSession } from '@/lib/session'
 import { LOOP_SMALL } from '@/brand/loop'
+
+/** ⌘ on a Mac, Ctrl elsewhere: how the menu's shortcut is pressed and named. */
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 export const DOCS = 'https://github.com/OpenOptimize/openoptimize/blob/main/docs/methodology/README.md'
 export const GUIDE = 'https://docs.openoptimize.io/'
@@ -107,6 +111,7 @@ function Account() {
         <div className="flex items-center justify-between">
           <span>Theme</span>
           <div className="seg">
+            <button aria-pressed={look.theme === 'system'} onClick={() => change({ ...look, theme: 'system' })}>System</button>
             <button aria-pressed={look.theme === 'dark'} onClick={() => change({ ...look, theme: 'dark' })}>Dark</button>
             <button aria-pressed={look.theme === 'light'} onClick={() => change({ ...look, theme: 'light' })}>Light</button>
           </div>
@@ -121,15 +126,17 @@ function Account() {
 
 /**
  * The New brief button, the menu's groups and the version line. `labels` says when the labels show:
- * from 1280 px up (the full menu, a rail of icons below it), or always (the phone's drawer).
+ * from 1280 px up (the full menu, a rail of icons below it), always (the phone's drawer), or never
+ * (the rail, collapsed by hand on a wide window).
  */
-function MenuItems({ groups, labels, onPick }: { groups: Group[]; labels: 'wide' | 'always'; onPick?: () => void }) {
+function MenuItems({ groups, labels, onPick }: { groups: Group[]; labels: 'wide' | 'always' | 'never'; onPick?: () => void }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { can } = useSession()
   const inBriefs = location.pathname.startsWith('/briefs')
-  const rail = labels === 'wide'
-  const hide = rail ? 'max-xl:sr-only' : ''
+  const rail = labels !== 'always'
+  const hide = labels === 'never' ? 'sr-only' : rail ? 'max-xl:sr-only' : ''
+  const iconOnly = labels === 'never' ? 'justify-center px-0' : 'max-xl:justify-center max-xl:px-0'
   return (
     <>
       {can('change') && <button onClick={() => { onPick?.(); navigate('/briefs/new') }} title="New brief" className="mb-3 flex h-9 flex-none items-center justify-center gap-2 rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" /><span className={hide}>New brief</span></button>}
@@ -137,7 +144,7 @@ function MenuItems({ groups, labels, onPick }: { groups: Group[]; labels: 'wide'
         <nav key={g.group} className="mb-3" aria-label={g.group}>
           <div className={`flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground ${hide}`}>{g.group}</div>
           {g.items.map((it) => (
-            <NavLink key={it.to} to={it.to} title={it.label} onClick={onPick} className={`nav-item ${rail ? 'max-xl:justify-center max-xl:px-0' : 'max-sm:h-10'}`} aria-current={(it.to === '/briefs' ? inBriefs : location.pathname.startsWith(it.to)) ? 'page' : undefined}>
+            <NavLink key={it.to} to={it.to} title={it.label} onClick={onPick} className={`nav-item ${rail ? iconOnly : 'max-sm:h-10'}`} aria-current={(it.to === '/briefs' ? inBriefs : location.pathname.startsWith(it.to)) ? 'page' : undefined}>
               <it.icon className="size-4 flex-none" /><span className={hide}>{it.label}</span>
             </NavLink>
           ))}
@@ -222,6 +229,35 @@ export function Shell() {
   const phone = useNarrow(640)
   const [drawer, setDrawer] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
+  // From 1280 px up the full menu can be folded to the rail by hand, and stays so in this browser.
+  const wide = !useNarrow(1280)
+  const [full, setFull] = useRememberedOpen('openoptimize.menu', true)
+  const collapsed = wide && !full
+  const toggle = useRef(() => {})
+  toggle.current = () => setFull(!full)
+  useEffect(() => {
+    if (!wide) return
+    const onKey = (e: KeyboardEvent) => {
+      // ⌘\ on a Mac, Ctrl+\ elsewhere. The editor has nothing on these keys; with Shift they are focus mode's.
+      const mod = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+      // By the character the layout gives (a UK keyboard's # sits where a US one has \\); by the key only
+      // when no character comes with it.
+      const backslash = e.key === '\\' || (e.key.length !== 1 && (e.code === 'Backslash' || e.code === 'IntlBackslash'))
+      if (!mod || e.shiftKey || e.altKey || !backslash || e.defaultPrevented) return
+      e.preventDefault()
+      // Held down, it changes once, not with every repeat.
+      if (!e.repeat) toggle.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [wide])
+  // The window narrowed past 1280 px while the button had focus: it goes, and focus moves to the menu.
+  const toggleFocused = useRef(false)
+  useEffect(() => {
+    if (wide || !toggleFocused.current) return
+    toggleFocused.current = false
+    if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>('#menu a, #menu button')?.focus()
+  }, [wide])
   // A drawer left open at a phone width has no place once the window is wider, nor on another screen.
   useEffect(() => {
     setDrawer(false)
@@ -241,8 +277,23 @@ export function Shell() {
       <div className="flex min-h-0 flex-1">
         {/* Below 1280px the menu is a rail of icons, so the writing page keeps its width. Under 640px it is a drawer. */}
         {!phone && (
-          <aside className="flex w-[232px] flex-none flex-col overflow-y-auto px-3 pb-3 max-xl:w-[56px] max-xl:px-2">
-            <MenuItems groups={groups} labels="wide" />
+          <aside id="menu" className={`flex flex-none flex-col overflow-y-auto pb-3 xl:transition-[width] xl:duration-150 ${collapsed ? 'w-[56px] px-2' : 'w-[232px] px-3 max-xl:w-[56px] max-xl:px-2'}`}>
+            <MenuItems groups={groups} labels={collapsed ? 'never' : 'wide'} />
+            {wide && (
+              <button
+                type="button"
+                aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
+                title={`${collapsed ? 'Expand menu' : 'Collapse menu'} (${MAC ? '⌘' : 'Ctrl+'}\\)`}
+                aria-expanded={!collapsed}
+                aria-controls="menu"
+                className={`tool mt-2 flex-none ${collapsed ? 'self-center' : 'ml-1'}`}
+                onClick={() => setFull(!full)}
+                onFocus={() => { toggleFocused.current = true }}
+                onBlur={() => { toggleFocused.current = false }}
+              >
+                {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+              </button>
+            )}
           </aside>
         )}
         {phone && drawer && <MenuDrawer groups={groups} opener={opener} onClose={() => setDrawer(false)} />}

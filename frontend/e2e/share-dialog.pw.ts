@@ -8,7 +8,7 @@ for (const width of PHONES) {
     await page.goto(`/briefs/${BRIEF_ID}`)
 
     // On a phone the Share button sits in the brief drawer.
-    await page.getByRole('button', { name: 'Show brief' }).click()
+    await page.getByRole('button', { name: /Open the brief\.$/ }).click()
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Share with a writer' })
     await expect(dialog).toBeVisible()

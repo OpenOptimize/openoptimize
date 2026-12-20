@@ -34,6 +34,7 @@ from accounts.models import (
 from briefs import jobs
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from sites.models import Site, SiteMarket, SiteScope, SiteSource
 from usage.models import Budget, CostRecord
 from workspaces import exports
 from workspaces.archive import IN_ARCHIVE, LEFT_OUT
@@ -87,6 +88,15 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     label = Tag.objects.create(workspace=workspace, name=f"{tag} campaign")
     Brief.objects.filter(id=brief.id).update(folder=folder)
     BriefTag.objects.create(workspace=workspace, brief=brief, tag=label)
+    site = Site.objects.create(
+        workspace=workspace, name=f"{tag} site", home=f"https://{tag}.example.com/", is_default=True
+    )
+    SiteScope.objects.create(workspace=workspace, site=site, host=f"{tag}.example.com", path="/")
+    SiteMarket.objects.create(workspace=workspace, site=site, country="AU", language="en", is_primary=True)
+    SiteSource.objects.create(
+        workspace=workspace, site=site, kind="sitemap", value=f"https://{tag}.example.com/sitemap.xml"
+    )
+    Brief.objects.filter(id=brief.id).update(site=site)
     # A guest given this brief (decision 0051).
     guest = User.objects.create_user(f"{tag}-guest@example.com", PASSWORD, name=f"{tag} guest")
     seat = Membership.objects.create(
