@@ -103,4 +103,14 @@ test('at the length limit an insertion is refused, not taken from the end', asyn
   await slug.evaluate((el: HTMLInputElement) => el.setSelectionRange(100, 100))
   await page.keyboard.type('x')
   await expect(slug).toHaveValue(full)
+  // The cursor stays where it was, so Backspace takes the letter before it, not the end.
+  await page.keyboard.press('Backspace')
+  await expect(slug).toHaveValue(`${'a'.repeat(99)}${'a'.repeat(99)}z`)
+})
+
+test('text added at the end of a short slug is cut where it is added', async ({ page }) => {
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const slug = page.getByRole('region', { name: 'SEO title and meta description' }).getByRole('textbox', { name: 'Slug' })
+  await slug.fill('b'.repeat(250))
+  await expect(slug).toHaveValue('b'.repeat(200))
 })

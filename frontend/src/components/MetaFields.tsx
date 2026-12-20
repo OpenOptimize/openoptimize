@@ -52,12 +52,21 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
   const fromKeyword = slugOf(keyword)
   // Rewriting what is typed (a space to a hyphen, a capital to lower case) would send the cursor to the end.
   const slugInput = useRef<HTMLInputElement>(null)
+  // The slug as it was before a composition began, to go back to when its commit is refused.
+  const before = useRef(slug)
+  // A full slug is never cut at its end by an edit in the middle; the edit is refused. Text added at
+  // the end is only cut where it is added, as nothing that was there is lost.
+  const refuses = (el: HTMLInputElement) => tooLong(el.value) && (el.selectionStart ?? el.value.length) < el.value.length
+  const refuse = (el: HTMLInputElement, base: string) => {
+    // The box was already changed, so the cursor goes back to where it was before the edit.
+    const back = Math.max((el.selectionStart ?? 0) - Math.max(el.value.length - base.length, 0), 0)
+    el.value = base
+    putCaret(back)
+    onSlug?.(base)
+  }
   // Takes what is in the box as the slug, and keeps the cursor where the writer had it.
-  const settle = (el: HTMLInputElement) => {
-    if (tooLong(el.value)) {
-      el.value = slug
-      return
-    }
+  const settle = (el: HTMLInputElement, base: string) => {
+    if (refuses(el)) return refuse(el, base)
     putCaret(typedSlug(el.value.slice(0, el.selectionStart ?? el.value.length)).length)
     onSlug?.(typedSlug(el.value))
   }
@@ -119,7 +128,7 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
         </div>
         <div className="relative">
           <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 grid select-none place-items-center text-[14.5px] text-muted-foreground">/</span>
-          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note`} className={`${field} pl-5`} value={slug} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { if (tooLong(e.target.value) && e.target.value.length > slug.length) return; if ((e.nativeEvent as InputEvent).isComposing) return onSlug?.(e.target.value); settle(e.target) }} onCompositionEnd={(e) => settle(e.currentTarget)} onBlur={() => savedSlug(slug) !== slug && onSlug?.(savedSlug(slug))} />
+          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note`} className={`${field} pl-5`} value={slug} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => { if (!(e.nativeEvent as InputEvent).isComposing) return settle(e.target, slug); if (refuses(e.target)) return refuse(e.target, before.current); onSlug?.(e.target.value) }} onCompositionStart={() => { before.current = slug }} onCompositionEnd={(e) => settle(e.currentTarget, before.current)} onBlur={() => savedSlug(slug) !== slug && onSlug?.(savedSlug(slug))} />
         </div>
       </div>
     </section>
