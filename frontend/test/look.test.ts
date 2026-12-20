@@ -56,15 +56,19 @@ it('puts the resolved theme on <html>', () => {
 // The first-paint script is a separate file (the page's policy forbids inline scripts), so check it agrees.
 it('is matched by the first-paint script for every saved value and device setting', () => {
   const script = readFileSync(join(process.cwd(), 'public/theme.js'), 'utf8')
-  for (const saved of [undefined, 'system', 'dark', 'light', 'purple']) {
+  for (const saved of [undefined, 'system', 'dark', 'light', 'purple', 'broken', 'blocked']) {
     for (const dark of [true, false]) {
       deviceDark = dark
+      vi.restoreAllMocks()
       if (saved === undefined) localStorage.clear()
+      else if (saved === 'broken') localStorage.setItem('openoptimize.look', '{nope')
+      else if (saved === 'blocked') vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
       else save(saved)
       delete document.documentElement.dataset.theme
       new Function(script)()
       const early = document.documentElement.dataset.theme
       applyLook(readLook())
+      vi.restoreAllMocks()
       expect(early, `${saved} on a ${dark ? 'dark' : 'light'} device`).toBe(document.documentElement.dataset.theme)
     }
   }
