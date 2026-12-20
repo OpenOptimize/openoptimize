@@ -64,9 +64,11 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   never part of the brief's build or score. A brief only points at its own
   workspace's site: another workspace's is refused (400). A duplicate keeps
   the site if it still exists. The public API doesn't show or take it yet.
-- **Export and delete.** The archive holds `sites.json`, each site with its
-  scopes, markets and sources inside it, and each brief's site id in
-  `briefs.json`. Workspace delete removes all four tables.
+- **Export and delete.** The archive holds `sites.json`, `site-scopes.json`,
+  `site-markets.json` and `site-sources.json`, flat like every other table so
+  a market's country and language are kept from short-key matching (0040),
+  and each brief's site id in `briefs.json`. Workspace delete removes all four
+  tables.
 - **Lock order.** Sites and their rows come after tags and before briefs:
   workspace → job → folder → tag → site → site scopes → site markets → site
   sources → brief → … A change to a site holds the workspace, checks the

@@ -11,7 +11,8 @@ brief, so a site being deleted either finishes first (and the brief is refused) 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -79,7 +80,9 @@ class SiteIn(Schema):
     rate: float = 2.0
     include: list[str] = []
     exclude: list[str] | None = None
-    # Sent as true, the site becomes the default. A workspace's first site always is.
+    # Sent as true, the site becomes the default. False changes nothing: the default only
+    # moves by making another site the default, so an edit made from a stale copy never
+    # takes the default back from a site another admin chose meanwhile.
     is_default: bool = False
 
 
@@ -190,7 +193,11 @@ def _clean(payload: SiteIn) -> dict:
         # Nothing said what the site covers, only perhaps what it leaves out: it covers its
         # home page and everything under it.
         parts = urlsplit(home)
-        raw_scopes.insert(0, ScopeIn(host=parts.hostname or "", path=parts.path or "/"))
+        # Built without the schema's checks: they would raise a 500 for a long home path, where
+        # the checks below give the person a 400 that says what is wrong.
+        raw_scopes.insert(
+            0, ScopeIn.model_construct(host=parts.hostname or "", path=parts.path or "/", kind="include")
+        )
     for scope in raw_scopes:
         if scope.kind not in SiteScope.Kind.values:
             raise HttpError(400, "A scope is either include or exclude")
@@ -314,7 +321,21 @@ def _taken(name: str) -> HttpError:
 @router.get("/sites", response=SitesOut)
 def list_sites(request: HttpRequest):
     place = allowed(request, Action.SEE_ALL)
-    return {"can_manage": place.allows(Action.MANAGE), "sites": listing(place.workspace.id)}
+    with _snapshot():
+        sites = listing(place.workspace.id)
+    return {"can_manage": place.allows(Action.MANAGE), "sites": sites}
+
+
+@contextmanager
+def _snapshot() -> Iterator[None]:
+    """One moment's view for the queries that make up the list, so a site deleted between
+    them is never shown half-gone, beside a default that moved because of it."""
+    outer = connection.in_atomic_block
+    with transaction.atomic():
+        if not outer:
+            with connection.cursor() as cursor:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        yield
 
 
 @router.post("/sites", response={201: SiteOut})
@@ -356,8 +377,6 @@ def update_site(request: HttpRequest, site_id: UUID, payload: SiteIn):
         site = next((s for s in sites if s.id == site_id), None)
         if site is None:
             raise HttpError(404, GONE)
-        if site.is_default and not cleaned["is_default"]:
-            raise HttpError(400, "Make another site the default instead")
         if cleaned["is_default"] and not site.is_default:
             Site.objects.filter(id__in=[s.id for s in sites if s.is_default]).update(is_default=False)
             site.is_default = True

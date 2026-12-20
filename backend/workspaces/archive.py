@@ -57,9 +57,9 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     Budget: "budget.json",
     BriefAssignment: "guests.json",
     Site: "sites.json",
-    SiteScope: "sites.json",
-    SiteMarket: "sites.json",
-    SiteSource: "sites.json",
+    SiteScope: "site-scopes.json",
+    SiteMarket: "site-markets.json",
+    SiteSource: "site-sources.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -343,24 +343,27 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             counts["brief_tags"] = counts.get("brief_tags", 0) + 1
         tagged.close()
 
-        # Each site with its scopes, markets and sources inside it. Only this workspace's
-        # rows, joined on the site and the workspace both.
-        children: dict = {site_id: {"scopes": [], "markets": [], "sources": []} for site_id in own_sites}
-        for model, key in ((SiteScope, "scopes"), (SiteMarket, "markets"), (SiteSource, "sources")):
+        listed_sites = _JsonList(archive, path("sites.json"), redactor)
+        for site in Site.objects.in_workspace(workspace).order_by("created", "id"):
+            listed_sites.add(_row(site), _named(Site))
+            counts["sites"] = counts.get("sites", 0) + 1
+        listed_sites.close()
+        # A site's scopes, markets and sources, one file each and flat like every other table,
+        # so their fixed values (a country, a language) are kept from short-key matching.
+        # Only rows of this workspace's own sites.
+        for model, file, fixed in (
+            (SiteScope, "site-scopes.json", ()),
+            (SiteMarket, "site-markets.json", ("country", "language")),
+            (SiteSource, "site-sources.json", ()),
+        ):
+            listed = _JsonList(archive, path(file), redactor)
             for row in (
                 model.objects.in_workspace(workspace)
                 .filter(site__workspace=workspace)
                 .order_by("site_id", "position", "id")
             ):
-                children[row.site_id][key].append(_row(row, skip=("site",)))
-        listed_sites = _JsonList(archive, path("sites.json"), redactor)
-        for site in Site.objects.in_workspace(workspace).order_by("created", "id"):
-            listed_sites.add(
-                {**_row(site), **children[site.id]},
-                _named(Site),
-            )
-            counts["sites"] = counts.get("sites", 0) + 1
-        listed_sites.close()
+                listed.add(_row(row), _named(model, *fixed))
+            listed.close()
 
         links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
@@ -418,9 +421,10 @@ briefs.json        Every brief, as built, with its writer's brief, its folder an
                    its site.
 folders.json       The folders briefs are grouped in.
 tags.json          The tags briefs carry.
-sites.json         The websites briefs are written for, each with the parts of the
-                   web it covers, its countries and languages, and its sitemaps
-                   and page lists.
+sites.json         The websites briefs are written for.
+site-scopes.json   The parts of the web each site covers or leaves out.
+site-markets.json  The countries and languages each site is written for.
+site-sources.json  Each site's sitemaps and pasted page addresses.
 brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
 drafts/            Every draft as Markdown, with its SEO title and description.

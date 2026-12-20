@@ -87,7 +87,9 @@ def page_address(raw: str) -> str:
     if port not in (None, 80, 443):
         raise Refused("only the standard web ports are allowed")
     host = public_host(parts.hostname)
-    address = urlunsplit((parts.scheme, host, parts.path or "/", parts.query, ""))
+    # A port is kept unless it is the scheme's own: http on 443 is not the same address.
+    netloc = host if port in (None, {"http": 80, "https": 443}[parts.scheme]) else f"{host}:{port}"
+    address = urlunsplit((parts.scheme, netloc, parts.path or "/", parts.query, ""))
     if len(address) > ADDRESS_MAX:
         raise Refused(f"keep addresses under {ADDRESS_MAX} characters")
     return address

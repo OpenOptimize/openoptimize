@@ -124,7 +124,9 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
     setBusy(true)
     setError('')
     try {
-      if (site) await api.put(`/sites/${site.id}`, bodyOf(d))
+      // Sent as true only when this edit makes the site the default: one that already was
+      // when the dialog opened sends false, so a move made meanwhile by someone else stands.
+      if (site) await api.put(`/sites/${site.id}`, { ...bodyOf(d), is_default: d.isDefault && !site.is_default })
       else await api.post('/sites', bodyOf(d))
       onSaved()
     } catch (err) {
@@ -290,6 +292,23 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete }: {
         <p className="text-[12.5px] text-muted-foreground">
           {markets.join(', ')} · {site.briefs === 1 ? '1 brief' : `${site.briefs} briefs`}
         </p>
+        <details className="mt-1 text-[12.5px] text-muted-foreground">
+          <summary className="cursor-pointer">Details</summary>
+          <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            <dt>Home page</dt>
+            <dd className="min-w-0 break-all font-mono">{site.home}</dd>
+            <dt>Sitemaps</dt>
+            <dd className="min-w-0 break-all font-mono">{site.sitemaps.length > 0 ? site.sitemaps.join(', ') : 'None'}</dd>
+            <dt>Pages</dt>
+            <dd>{site.pages.length === 1 ? '1 address added by hand' : `${site.pages.length} addresses added by hand`}</dd>
+            <dt>Reading</dt>
+            <dd>
+              {site.rate} {site.rate === 1 ? 'page' : 'pages'} a second · {site.respect_robots ? 'follows' : 'ignores'} robots.txt
+            </dd>
+            {site.include.length > 0 && (<><dt>Reads only</dt><dd className="font-mono">{site.include.join(', ')}</dd></>)}
+            {site.exclude.length > 0 && (<><dt>Skips</dt><dd className="font-mono">{site.exclude.join(', ')}</dd></>)}
+          </dl>
+        </details>
       </div>
       {manage && (
         <div className="flex flex-none gap-1.5">

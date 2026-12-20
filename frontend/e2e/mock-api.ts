@@ -190,6 +190,8 @@ export class MockApi {
   failSwitches = 0
   /** The workspace's sites, as the server keeps them. */
   sites: Site[] = []
+  /** Bodies sent to change a site, in order. */
+  siteEdits: Record<string, unknown>[] = []
 
   /**
    * Answers for every page in the browser context, popups included. Anything that would leave the
@@ -344,6 +346,16 @@ export class MockApi {
       const site: Site = { ...sent, scopes, id: `s${this.sites.length + 1}`, is_default: this.sites.length === 0 || sent.is_default, briefs: 0, created: WHEN }
       this.sites.push(site)
       return json(site, 201)
+    }
+    if (method === 'PUT' && path.startsWith('/sites/')) {
+      const sent = request.postDataJSON() as Site
+      this.siteEdits.push(sent as unknown as Record<string, unknown>)
+      const site = this.sites.find((s) => `/sites/${s.id}` === path)
+      if (!site) return json({ detail: 'That site no longer exists.' }, 404)
+      // As the server does: true moves the default here, false changes nothing.
+      if (sent.is_default) this.sites.forEach((s) => { s.is_default = s === site })
+      Object.assign(site, { name: sent.name, home: sent.home, sitemaps: sent.sitemaps })
+      return json(site)
     }
     if (method === 'DELETE' && path.startsWith('/sites/')) {
       this.sites = this.sites.filter((s) => `/sites/${s.id}` !== path)

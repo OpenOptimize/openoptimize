@@ -22,7 +22,7 @@ A brief keeps the builder version it was built with until you rebuild it.
   for, and its sitemaps and pasted page addresses. Members and viewers see them
   read-only. A site never limits who sees which brief. One site is the default.
   A brief can be given a site through the app's API; deleting a site keeps its
-  briefs. Exports include `sites.json`. Nothing is read from the web yet. See
+  briefs. Exports include `sites.json` and its scopes, markets and sources. Nothing is read from the web yet. See
   decision 0053.
 
 ## 1.3.0

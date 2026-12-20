@@ -437,6 +437,13 @@ def _row(brief: Brief) -> dict:
     }
 
 
+def _sites_hidden(out: dict, place) -> dict:
+    """A guest is shown no site (decision 0053): sites are the workspace's, not the brief's."""
+    if not place.allows(Action.SEE_ALL):
+        out["site"] = None
+    return out
+
+
 def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
     """`keyed` gives each image its address for outside the app, which works without signing
     in and doesn't end. Only for those who can change the brief: a viewer's or guest's copy
@@ -866,7 +873,7 @@ def list_briefs(
     average = ready.filter(draft__score__isnull=False).aggregate(a=Avg("draft__score"))["a"]
     stats["average_score"] = None if average is None else round(average)
     return {
-        "items": [_row(b) for b in rows],
+        "items": [_sites_hidden(_row(b), place) for b in rows],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -921,8 +928,9 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
 @private.get("/briefs/{brief_id}", response=BriefOut)
 def get_brief(request: HttpRequest, brief_id: UUID):
     brief = _brief(request, brief_id)
-    keyed = people_api.place_of(request).can(Action.CHANGE, brief_id)
-    return _full(brief, request.get_host(), keyed=keyed)
+    place = people_api.place_of(request)
+    keyed = place.can(Action.CHANGE, brief_id)
+    return _sites_hidden(_full(brief, request.get_host(), keyed=keyed), place)
 
 
 @private.patch("/briefs/{brief_id}", response=BriefOut)

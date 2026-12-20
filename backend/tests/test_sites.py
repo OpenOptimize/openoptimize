@@ -8,6 +8,7 @@ import pytest
 
 from accounts.models import Workspace
 from briefs.models import Brief
+from sites import addresses
 from sites.addresses import Refused, public_host
 from sites.models import Site, SiteMarket, SiteScope, SiteSource
 
@@ -109,18 +110,21 @@ def test_the_first_site_is_the_default_and_one_always_is(place):  # noqa: F811
     second = make(client, "Second")
     assert (first["is_default"], second["is_default"]) == (True, False)
 
-    # Making another the default moves it; turning the default off on its own is refused.
+    # Making another the default moves it. Sending false changes nothing: an edit from a copy
+    # read before someone else moved the default never takes it back.
     moved = send(client, "put", f"/api/sites/{second['id']}", body("Second", is_default=True))
     assert moved.status_code == 200 and moved.json()["is_default"]
-    refused = send(client, "put", f"/api/sites/{second['id']}", body("Second", is_default=False))
-    assert refused.status_code == 400 and "another site the default" in refused.json()["detail"]
-    assert [s["name"] for s in listed(client)["sites"] if s["is_default"]] == ["Second"]
+    kept = send(client, "put", f"/api/sites/{second['id']}", body("Second renamed", is_default=False))
+    assert kept.status_code == 200 and kept.json()["is_default"]
+    stale = send(client, "put", f"/api/sites/{first['id']}", body("First renamed", is_default=False))
+    assert stale.status_code == 200 and not stale.json()["is_default"]
+    assert [s["name"] for s in listed(client)["sites"] if s["is_default"]] == ["Second renamed"]
 
     # Deleting the default makes the oldest site left the default.
     third = make(client, "Third")
     assert send(client, "delete", f"/api/sites/{second['id']}").status_code == 204
     defaults = Site.objects.filter(is_default=True).values_list("name", flat=True)
-    assert list(defaults) == ["First"]
+    assert list(defaults) == ["First renamed"]
     assert send(client, "delete", f"/api/sites/{first['id']}").status_code == 204
     left = Site.objects.get()
     assert str(left.id) == third["id"] and left.is_default
@@ -351,9 +355,38 @@ def test_a_member_gives_a_brief_a_site(place):  # noqa: F811
 
 
 def test_a_guest_sees_no_sites(place):  # noqa: F811
-    make(place["owner"])
+    site = make(place["owner"])
+    mine = place["briefs"]["mine"]
+    Brief.objects.filter(id=mine.id).update(site_id=site["id"])
     client = _login("gus@example.com")
     assert client.get("/api/sites").status_code == 403
+    # Not through a brief given to them either: the brief and the list show no site.
+    opened = send(client, "get", f"/api/briefs/{mine.id}")
+    assert opened.status_code == 200 and opened.json()["site"] is None
+    rows = send(client, "get", "/api/briefs").json()["items"]
+    assert [r["site"] for r in rows if r["id"] == str(mine.id)] == [None]
+    # A member opening the same brief sees it.
+    member = send(_login("mel@example.com"), "get", f"/api/briefs/{mine.id}")
+    assert member.json()["site"]["id"] == site["id"]
+
+
+def test_a_long_home_path_with_no_scopes_is_a_400_not_a_500(place):  # noqa: F811
+    long = "https://example.com/" + "a" * 600
+    response = send(place["owner"], "post", "/api/sites", body(home=long, scopes=[]))
+    assert response.status_code == 400, response.content
+
+
+@pytest.mark.parametrize(
+    ("typed", "kept"),
+    [
+        ("http://example.com:443/au/", "http://example.com:443/au/"),
+        ("https://example.com:80/au/", "https://example.com:80/au/"),
+        ("https://example.com:443/au/", "https://example.com/au/"),
+        ("http://example.com:80/", "http://example.com/"),
+    ],
+)
+def test_a_port_is_kept_unless_it_is_the_schemes_own(typed, kept):
+    assert addresses.page_address(typed) == kept
 
 
 def test_an_owner_sees_only_this_workspaces_sites(place):  # noqa: F811
@@ -398,13 +431,26 @@ def test_the_export_carries_sites_and_each_briefs_site(place):  # noqa: F811
     assert len(sites) == 1
     exported = sites[0]
     assert exported["name"] == "Example AU" and exported["is_default"] is True
-    assert [s["path"] for s in exported["scopes"]] == ["/au/", "/au/tag/"]
-    assert exported["markets"][0]["country"] == "AU"
-    assert exported["sources"][0]["value"] == "https://example.com/sitemap.xml"
+    scopes = json.loads(files["site-scopes.json"])
+    assert [(s["site"], s["path"]) for s in scopes] == [(site["id"], "/au/"), (site["id"], "/au/tag/")]
+    assert [m["country"] for m in json.loads(files["site-markets.json"])] == ["AU"]
+    assert [s["value"] for s in json.loads(files["site-sources.json"])] == ["https://example.com/sitemap.xml"]
     briefs = {b["id"]: b for b in json.loads(files["briefs.json"])}
     assert briefs[str(brief.id)]["site"] == site["id"]
     assert json.loads(files["manifest.json"])["counts"]["sites"] == 1
-    assert "sites.json" in files["README.txt"].decode()
+    readme = files["README.txt"].decode()
+    assert all(
+        f in readme for f in ("sites.json", "site-scopes.json", "site-markets.json", "site-sources.json")
+    )
+
+
+def test_a_short_install_key_never_redacts_a_sites_country_or_language(place, monkeypatch):  # noqa: F811
+    """Decision 0040: fixed values are kept from short-key matching, as in every other table."""
+    make(place["owner"])
+    monkeypatch.setenv("DATAFORSEO_PASSWORD", "en")
+    files, _ = _export(place["owner"])
+    markets = json.loads(files["site-markets.json"])
+    assert [(m["country"], m["language"]) for m in markets] == [("AU", "en")]
 
 
 def test_deleting_the_workspace_deletes_its_sites_and_no_others(place):  # noqa: F811

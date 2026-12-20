@@ -1,4 +1,15 @@
+import type { Site } from '../src/lib/types.ts'
 import { expect, test } from './fixtures.ts'
+
+function site(id: string, name: string, isDefault: boolean): Site {
+  return {
+    id, name, home: `https://example.com/${id}/`, is_default: isDefault,
+    scopes: [{ host: 'example.com', path: `/${id}/`, kind: 'include' }],
+    markets: [{ country: 'AU', language: 'en', is_primary: true }],
+    sitemaps: [`https://example.com/${id}/sitemap.xml`], pages: [], respect_robots: true, rate: 2,
+    include: [], exclude: ['/tag/'], briefs: 0, created: '2026-12-01T00:00:00Z',
+  }
+}
 
 // Sites in Settings (decision 0053): owners and admins add and remove them; members and
 // viewers see them and change nothing.
@@ -19,7 +30,7 @@ test('an owner adds a site, which becomes the default, and deletes it', async ({
   await expect(dialog).toHaveCount(0)
   await expect(section.getByText('Example AU')).toBeVisible()
   await expect(section.getByText('Default', { exact: true })).toBeVisible()
-  await expect(section.getByText('example.com/au/')).toBeVisible()
+  await expect(section.getByText('example.com/au/', { exact: true })).toBeVisible()
   expect(api.sites[0].markets).toEqual([{ country: 'AU', language: 'en', is_primary: true }])
 
   await section.getByRole('button', { name: 'Delete Example AU' }).click()
@@ -45,4 +56,34 @@ test('a member sees the sites and is offered no change', async ({ page, api }) =
   await expect(section.getByText('Only an owner or admin can change them.', { exact: false })).toBeVisible()
   await expect(section.getByRole('button')).toHaveCount(0)
   expect(api.writes).toEqual([])
+})
+
+test('a viewer opens a site\'s details and sees its home page, sitemap and reading settings', async ({ page, api }) => {
+  api.role = 'viewer'
+  api.sites = [site('au', 'Example AU', true)]
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/settings')
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await section.getByText('Details').click()
+  await expect(section.getByText('https://example.com/au/', { exact: true })).toBeVisible()
+  await expect(section.getByText('https://example.com/au/sitemap.xml')).toBeVisible()
+  await expect(section.getByText('2 pages a second · follows robots.txt')).toBeVisible()
+  await expect(section.getByText('/tag/', { exact: true })).toBeVisible()
+  expect(api.writes).toEqual([])
+})
+
+test('renaming the default site never takes the default back from another site', async ({ page, api }) => {
+  api.sites = [site('au', 'Example AU', true), site('us', 'Example US', false)]
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/settings')
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await section.getByRole('button', { name: 'Edit Example AU' }).click()
+  // Meanwhile another admin makes the US site the default.
+  api.sites.forEach((s) => { s.is_default = s.id === 'us' })
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name').fill('Example Australia')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(api.siteEdits.map((b) => b.is_default)).toEqual([false])
+  expect(api.sites.find((s) => s.is_default)?.id).toBe('us')
 })
