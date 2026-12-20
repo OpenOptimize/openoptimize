@@ -554,3 +554,25 @@ def test_an_http_page_listed_at_https_sends_none_of_its_validators_there(place, 
     find(place["owner"], site)
     page = Page.objects.get()
     assert (page.address, page.etag, page.last_modified) == ("https://example.com/au/a", "", "")
+
+
+def test_a_canonical_alias_is_never_taken_for_the_pages_http_address(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/new"))
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"])
+    find(place["owner"], site)
+    page = Page.objects.get()
+    # As a read would: /au/old named /au/new as its canonical.
+    PageUrl.objects.create(
+        workspace_id=page.workspace_id,
+        page=page,
+        key="example.com/au/old",
+        host="example.com",
+        path="/au/old",
+        kind=PageUrl.Kind.VARIANT,
+    )
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/new", "/au/old"))
+    monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
+    find(place["owner"], site)
+    assert Page.objects.get(id=page.id).address == "https://example.com/au/new"
+    assert PageUrl.objects.get(key="example.com/au/old").kind == PageUrl.Kind.VARIANT

@@ -112,6 +112,8 @@ test('a site read at a rate between the tenths is still saved when only its name
   await dialog.getByRole('button', { name: 'Save changes' }).click()
   await expect(dialog).toHaveCount(0)
   expect(api.siteEdits.map((b) => b.rate)).toEqual([0.15])
+  // The ending found from the page titles is kept: saving sends nothing for it.
+  expect(api.siteEdits.map((b) => 'title_suffix' in b)).toEqual([false])
 })
 
 test('an owner finds a site\'s pages and sees how many and the most reading them could cost', async ({ page, api }) => {

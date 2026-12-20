@@ -984,3 +984,26 @@ def test_spending_that_cant_be_recorded_is_never_counted_on_its_own(fixture_site
     # Only the most set aside before paying stands: what it cost was never counted without
     # its record.
     assert shown["index_status"] == "failed" and shown["index_cost"] == pytest.approx(0.005)
+
+
+# --- fifth review -----------------------------------------------------------------------
+
+
+def test_a_canonical_into_a_skipped_path_only_marks_the_page(fixture_site):
+    client, site, requests, replies = fixture_site
+    edit_site(client, site, exclude=["/tag/"])
+    head = '<link rel="canonical" href="https://example.com/tag/archive">'
+    replies["/au/cars"] = httpx.Response(200, headers=HTML, text=CARS.replace("<head>", f"<head>{head}"))
+    read(client, site)
+    cars = Page.objects.get(id=by_path("/au/cars").id)
+    assert (cars.address, cars.mark, cars.profile) == ("https://example.com/au/cars", "canonical", {})
+    assert asked(requests, "/tag/archive") == 0
+
+
+def test_a_paid_read_that_found_no_page_counts_what_it_cost(fixture_site, monkeypatch):
+    client, site, _, replies = blocked(fixture_site, monkeypatch)
+    replies["/v2/scrape"] = httpx.Response(
+        200, json={"success": False, "data": {"metadata": {"creditsUsed": 1}}}
+    )
+    shown = read(client, site)
+    assert shown["index_cost"] == pytest.approx(0.001)

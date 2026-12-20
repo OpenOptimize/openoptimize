@@ -48,6 +48,8 @@ type Draft = {
   isDefault: boolean
   titleSuffix: string
   suffixFound: boolean
+  /** Whether the ending was set by hand when the form opened. */
+  suffixWasSet: boolean
 }
 
 function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Draft {
@@ -55,7 +57,7 @@ function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Dr
     return {
       name: '', home: '', covers: '', leavesOut: '', markets: [fallbackCountry], primaryMarket: fallbackCountry,
       sitemaps: '', pages: '', rate: '2', respectRobots: true, include: '', exclude: DEFAULT_EXCLUDE.join('\n'), isDefault: first,
-      titleSuffix: '', suffixFound: true,
+      titleSuffix: '', suffixFound: true, suffixWasSet: false,
     }
   }
   return {
@@ -74,6 +76,7 @@ function draftOf(site: Site | null, fallbackCountry: string, first: boolean): Dr
     isDefault: site.is_default,
     titleSuffix: site.title_suffix,
     suffixFound: !site.title_suffix_set,
+    suffixWasSet: site.title_suffix_set,
   }
 }
 
@@ -90,8 +93,9 @@ function bodyOf(d: Draft) {
     include: lines(d.include),
     exclude: lines(d.exclude),
     is_default: d.isDefault,
-    // Null: found again from the page titles each time they are read.
-    title_suffix: d.suffixFound ? null : d.titleSuffix,
+    // Null: found again from the page titles each time they are read. Left out when it was
+    // found already, so saving other changes keeps the ending found last.
+    ...(d.suffixFound ? (d.suffixWasSet ? { title_suffix: null } : {}) : { title_suffix: d.titleSuffix }),
   }
 }
 

@@ -445,12 +445,18 @@ def read_paid(url: str, error: str | None, before_paying: Callable[[], None]) ->
                     html, final_url = asyncio.run(_firecrawl(url, deadline=None, mark_first=True))
             except (httpx.HTTPError, TimeoutError, ValueError, KeyError, AttributeError, TypeError) as e:
                 refused = isinstance(e, (_NotCharged, httpx.ConnectError, httpx.ConnectTimeout))
+                if refused:
+                    charge = "none"
+                elif isinstance(e, _ChargedNoPage):
+                    charge = "paid"  # what it cost is known and recorded
+                else:
+                    charge = "maybe"
                 return Fetched(
                     url,
                     None,
                     "none",
                     f"{error}; {e}" if error else str(e) or type(e).__name__,
-                    charge="none" if refused else "maybe",
+                    charge=charge,
                 )
     charge = "paid" if bought else "none"
     if not html:
@@ -514,6 +520,10 @@ class DirectRead(providers.Provider):
         self.check_cache(providers.PAGES, cache_key(url))
         html, final_url = await _direct(url, for_import=for_import)
         return providers.Reply(data=(html, final_url), cost=0.0)
+
+
+class _ChargedNoPage(httpx.HTTPError):
+    """The service answered, charged what it said, and had no page."""
 
 
 class _NotCharged(httpx.HTTPError):
@@ -624,7 +634,7 @@ async def _firecrawl(
     cache.record_spend(provider.name, cost, f"scrape: {url}", units=credits, kind=meter.PAGES)
     if data.get("success") is not True:
         _mark_paid(url, None, url)
-        raise httpx.HTTPError("The page-fetch service could not read the page")
+        raise _ChargedNoPage("The page-fetch service could not read the page")
     final_url = next(
         (u for u in (metadata.get("url"), metadata.get("sourceURL")) if isinstance(u, str) and u), url
     )

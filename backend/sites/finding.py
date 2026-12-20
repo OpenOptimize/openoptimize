@@ -49,6 +49,13 @@ class NotAllowed(Exception):
     """The person asking can no longer change the workspace's sites."""
 
 
+def _page_key(address: str) -> str | None:
+    try:
+        return addresses.page_key(addresses.page_address(address))[0]
+    except addresses.Refused:
+        return None
+
+
 def start(workspace: Workspace, user: User, site_id) -> bool:
     """Queue a run for the site, unless one is already queued or running. False when the
     site or the workspace has gone."""
@@ -258,14 +265,25 @@ def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool
             )
             Page.objects.in_workspace(workspace_id).filter(id__in=chunk).update(last_seen=now)
         # The https address wins when both are listed, even if the http one was seen first.
+        # Only the page's own http address: a variant that is another address's alias (a
+        # canonical) stays one.
         for key in sorted(k for k, row in known.items() if kept[k][3] == PageUrl.Kind.CURRENT):
             row = known[key]
-            if row.kind == PageUrl.Kind.VARIANT:
-                PageUrl.objects.in_workspace(workspace_id).filter(id=row.id).update(kind=PageUrl.Kind.CURRENT)
-                # Validators from the http address must never be sent to the https one.
-                Page.objects.in_workspace(workspace_id).filter(
-                    id=row.page_id, address__startswith="http://"
-                ).update(address=kept[key][0], etag="", last_modified="")
+            if row.kind != PageUrl.Kind.VARIANT:
+                continue
+            address = (
+                Page.objects.in_workspace(workspace_id)
+                .filter(id=row.page_id)
+                .values_list("address", flat=True)
+                .first()
+            )
+            if address is None or not address.startswith("http://") or _page_key(address) != key:
+                continue
+            PageUrl.objects.in_workspace(workspace_id).filter(id=row.id).update(kind=PageUrl.Kind.CURRENT)
+            # Validators from the http address must never be sent to the https one.
+            Page.objects.in_workspace(workspace_id).filter(id=row.page_id).update(
+                address=kept[key][0], etag="", last_modified=""
+            )
         listed = set(seen_ids)
         fresh = [key for key in keys if key not in known]
         for n in range(0, len(fresh), BATCH):

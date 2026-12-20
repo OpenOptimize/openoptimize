@@ -304,7 +304,8 @@ def _alias_target(out: Outcome, rules: finding.Rules) -> tuple[str, str, str, st
         key = _key(address)
         if key is None or (own is not None and key[0] == own[0]):
             continue
-        if not rules.in_scope(key[1], key[2]):
+        if not _allowed(rules, address):
+            # Outside the site, or where its owner or robots.txt says not to read: only marked.
             return None
         return addresses.page_address(address), *key
     return None
@@ -389,6 +390,10 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
             counts["index_failed"] = 1
         elif out.skipped:
             counts["index_excluded"] = 1
+        elif retired and replacement is None and again:
+            # Made an alias while this write waited for it: read again, to list the page it
+            # leads to in its place.
+            return [page.id]
         elif retired:
             # An alias of another page now, made so by another site's run: that page is the
             # one this site lists in its place.
@@ -757,8 +762,7 @@ def run(job: Job) -> None:
     def before_paying() -> None:
         """Count the most a paid read costs against the run before the request goes, so the
         run never pays past its most, whatever happens to the request or the worker. The paid
-        request keeps to the site's pace from here, right before it goes."""
-        wait()
+        request keeps to the site's pace, timed right before it goes."""
         with jobs.leased(job):
             found = (
                 Site.objects.in_workspace(workspace_id)
@@ -775,6 +779,7 @@ def run(job: Job) -> None:
                 index_cost=F("index_cost") + budget.PAGE_USD
             )
         reserved[0] = True
+        wait()
 
     def settle(usd: float, charge: str) -> None:
         """Count what a read cost in place of what was set aside for it. A paid request that
