@@ -167,11 +167,20 @@ describe('narrow-window layout', () => {
     // Filtering switches between all terms and only those not yet in range.
     const buttons = () => [...host.querySelectorAll('button')]
     const todo = buttons().find((b) => b.textContent === 'To do')!
-    const all = buttons().find((b) => b.textContent === 'All terms')!
+    const all = buttons().find((b) => b.textContent === 'Terms')!
     await act(async () => { todo.click() })
     expect(todo.getAttribute('aria-pressed')).toBe('true')
     const todoCount = host.querySelectorAll('.brief-terms .tag').length
     expect(todoCount).toBeLessThanOrEqual(termsBefore)
+    await act(async () => { all.click() })
+    expect(host.querySelectorAll('.brief-terms .tag').length).toBe(termsBefore)
+
+    // The target keywords have their own tab, and the terms come back on the Terms tab.
+    const keywordsTab = host.querySelector('button[aria-label="Target keywords"]') as HTMLButtonElement
+    await act(async () => { keywordsTab.click() })
+    expect(keywordsTab.getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('.brief-terms')?.textContent).toContain('Main keyword')
+    expect(host.querySelector('.brief-terms')?.textContent).not.toContain('Add a term')
     await act(async () => { all.click() })
     expect(host.querySelectorAll('.brief-terms .tag').length).toBe(termsBefore)
 

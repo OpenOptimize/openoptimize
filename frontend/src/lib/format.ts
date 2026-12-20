@@ -36,7 +36,7 @@ export function termHint(t: { min: number; max: number; count: number }): string
 
 /** The scorer's key for a text: texts with the same key count the same uses,
  *  and the builder merges terms by it (builder 0.7.1). */
-const scorerKey = (text: string) => tokenize(text).filter((x) => x !== BREAK).join(' ')
+export const scorerKey = (text: string) => tokenize(text).filter((x) => x !== BREAK).join(' ')
 
 /** The texts you added that ended up in this term. An added term can merge with
  *  another that the scorer counts as the same, and take its name, so match on
