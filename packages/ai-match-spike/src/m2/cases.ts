@@ -141,7 +141,14 @@ export function passes(m: Metrics): boolean {
 
 /** Output that may hold page text or fact text goes outside the repository, or under its .cache/. */
 export function checkOutputPath(file: string): string {
-  const abs = path.resolve(file)
-  if (!safeCacheDir(abs)) throw new Error(`${abs} is inside the repository but not under .cache/: page text must not be committed`)
+  // Follow links on the nearest folder that exists, so a .cache/ link into the source tree is caught.
+  let base = path.resolve(file)
+  const rest: string[] = []
+  while (!fs.existsSync(base)) {
+    rest.unshift(path.basename(base))
+    base = path.dirname(base)
+  }
+  const abs = path.join(fs.realpathSync(base), ...rest)
+  if (!safeCacheDir(abs, fs.realpathSync(path.join(here, '..', '..', '..', '..')))) throw new Error(`${abs} is inside the repository but not under .cache/: page text must not be committed`)
   return abs
 }

@@ -3,7 +3,8 @@
 // scores. Saved by sentence number only, never page text. Throwaway spike code (#206).
 import fs from 'node:fs'
 import path from 'node:path'
-import { loadDrafts } from './cases.ts'
+import { sha256 } from '../pages.mjs'
+import { loadDrafts, type Draft } from './cases.ts'
 import { judge, LEXICAL, prepare } from './lexical.ts'
 import { dot, embedder, nliScorer, spikeCache } from './models.ts'
 import { agrees, allStems, contentStems, oppositeIn, quantities } from './text.ts'
@@ -23,7 +24,11 @@ export interface Candidate {
 }
 
 export interface Scored {
+  /** The NLI model that scored the candidates. */
+  model: string
   draft: string
+  /** SHA-256 of the draft text the candidates were cut from. */
+  textSha: string
   set: string
   keyword: string
   kind: string
@@ -76,7 +81,7 @@ export async function scorePairs(nliModel: string, out: string, maxWindow = 2) {
         })
       })
       const l = d.labels[f.id]
-      all.push({ draft: d.id, set: d.set, keyword: d.keyword, kind: d.kind, half: d.half, fact: f.text, truth: l.label, at: l.at, sentences: p.sentences.length, candidates })
+      all.push({ model: nliModel, draft: d.id, textSha: sha256(d.text), set: d.set, keyword: d.keyword, kind: d.kind, half: d.half, fact: f.text, truth: l.label, at: l.at, sentences: p.sentences.length, candidates })
     })
     process.stderr.write('.')
   }
@@ -84,6 +89,26 @@ export async function scorePairs(nliModel: string, out: string, maxWindow = 2) {
   process.stderr.write(`\n${nliModel}: ${stats.ran} new pairs in ${(stats.ms / 1000).toFixed(1)} s; total ${((performance.now() - t0) / 1000).toFixed(1)} s\n`)
   fs.mkdirSync(path.dirname(out), { recursive: true })
   fs.writeFileSync(out, JSON.stringify(all))
+}
+
+export type Pairs = (Scored & { hasUnits: boolean })[]
+/**
+ * A model's saved candidates, checked case by case against the current drafts: the model
+ * that scored them, the draft, its text and the fact must all match. Labels, halves and
+ * kinds come from the fixtures, not the file.
+ */
+export function loadPairs(model: string, drafts: Draft[], file = pairsFile(model)): Pairs | null {
+  if (!fs.existsSync(file)) return null
+  const list: Scored[] = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const order = drafts.flatMap((d) => d.facts.map((f) => ({ d, f, sha: sha256(d.text) })))
+  if (list.length !== order.length) throw new Error(`${file} does not match the cases; run npm run m2:pairs -- ${model}`)
+  return list.map((s, i) => {
+    const { d, f, sha } = order[i]
+    if (s.model !== model) throw new Error(`${file} was scored by ${s.model ?? 'an unknown model'}, not ${model}`)
+    if (s.draft !== d.id || s.textSha !== sha || s.fact !== f.text) throw new Error(`${file}: case ${i} is not ${d.id} / ${f.id} as it stands; run npm run m2:pairs -- ${model}`)
+    const l = d.labels[f.id]
+    return { ...s, set: d.set, keyword: d.keyword, kind: d.kind, half: d.half, truth: l.label, at: l.at, hasUnits: quantities(f.text).some((q) => q.dim !== 'count') }
+  })
 }
 
 export const pairsFile = (model: string) => path.join(spikeCache, `m2-pairs-${model.replace(/[^a-z0-9.-]+/gi, '_')}.json`)

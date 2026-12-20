@@ -189,8 +189,9 @@ export function quantities(text: string): Quantity[] {
     .replace(/(\d)\s*-\s*(?=\d)/g, '$1 to ')
     .replace(/(\d)%/g, '$1 %')
     .replace(/\$\s*(\d)/g, '$ $1')
-  const toks = f.match(/°[cf]|\$|%|\d+(?:\.\d+)?|[a-z]+/g) ?? []
-  const num = (k: number) => /^\d/.test(toks[k] ?? '')
+  // A dash before a number that does not follow a number or word is a minus sign: "-5 °C".
+  const toks = f.match(/°[cf]|\$|%|(?:(?<![\w.])-)?\d+(?:\.\d+)?|[a-z]+/g) ?? []
+  const num = (k: number) => /^-?\d/.test(toks[k] ?? '')
   const out: Quantity[] = []
   for (let i = 0; i < toks.length; i++) {
     if (!num(i)) continue
@@ -202,11 +203,12 @@ export function quantities(text: string): Quantity[] {
     // "30 minutes to 1 hour": a unit on each end.
     if (unitOf(toks[j])) unitA = toks[j++]
     const joins = toks[j] === 'to' || toks[j] === 'or' || (toks[j] === 'and' && toks[i - 1] === 'between')
-    if (joins && num(j + 1)) {
+    const ranged = joins && num(j + 1)
+    if (ranged) {
       b = Number(toks[j + 1])
       j += 2
     }
-    const unitB = b !== a || !unitA ? toks[j] : undefined
+    const unitB = ranged || !unitA ? toks[j] : undefined
     const ub = unitOf(unitB)
     const ua = unitA ? unitOf(unitA) : null
     let q: Quantity
@@ -219,7 +221,7 @@ export function quantities(text: string): Quantity[] {
     else q = { lo: a, hi: b, dim: 'count' }
     if (q.lo > q.hi) [q.lo, q.hi] = [q.hi, q.lo]
     // "1 hour 20 minutes", "1 hour and 30 minutes": a smaller unit of the same kind adds on.
-    if (q.lo === q.hi && q.dim === 'time') {
+    if (!ranged && q.dim === 'time') {
       const k = toks[j] === 'and' ? j + 1 : j
       const next = num(k) ? unitOf(toks[k + 1]) : null
       const size = unitOf(unitA ?? unitB)?.[1] ?? 0
@@ -245,8 +247,10 @@ export function agrees(fact: Quantity, draft: Quantity): boolean {
   const lo = Math.max(fact.lo, draft.lo)
   const hi = Math.min(fact.hi, draft.hi)
   const point = fact.lo === fact.hi || draft.lo === draft.hi
-  // A little slack for a single value only: a converted °F lands within half a degree.
-  return point ? lo <= hi + 1e-9 + 0.005 * Math.max(Math.abs(fact.hi), Math.abs(draft.hi)) : hi - lo > 1e-9
+  // A little slack for a single measured value only, so a converted °F or inch still agrees.
+  // Counts, percentages and money must match exactly: a score of 664 is not 661.
+  const slack = ['count', 'percent', 'money', 'times'].includes(fact.dim) ? 0 : 0.005 * Math.max(Math.abs(fact.hi), Math.abs(draft.hi))
+  return point ? lo <= hi + 1e-9 + slack : hi - lo > 1e-9
 }
 
 // --- Opposites -------------------------------------------------------------

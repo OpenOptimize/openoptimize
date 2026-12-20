@@ -1,11 +1,10 @@
 // The settings grids that tune.ts and ceiling.ts search, so both search the same ones.
 // Throwaway spike code (#206).
-import fs from 'node:fs'
 import { loadDrafts, type Case, type Draft } from './cases.ts'
 import { judge, LEXICAL, prepare, type LexicalOptions } from './lexical.ts'
-import { pairsFile, type Scored } from './pairs.ts'
+import { loadPairs, type Pairs } from './pairs.ts'
 import { apply, NO_FLAGS, type RuleOptions } from './rules.ts'
-import { quantities, splitSentences } from './text.ts'
+
 
 export interface Row {
   family: string
@@ -16,7 +15,6 @@ export interface Row {
 const { drafts } = loadDrafts()
 export const real = drafts.filter((d) => d.set === 'real')
 const order = real.flatMap((d) => d.facts.map((f) => ({ d, f })))
-const hasUnits = (fact: string) => quantities(fact).some((q) => q.dim !== 'count')
 const caseOf = (d: Draft, fact: { id: string; text: string }, got: Case['got']): Case => {
   const l = d.labels[fact.id]
   return { draft: d.id, set: 'real', keyword: d.keyword, kind: d.kind, half: d.half, fact: fact.text, truth: l.label, at: l.at, got }
@@ -36,20 +34,8 @@ export function lexicalRows(): Row[] {
   return rows
 }
 
-export type Pairs = (Scored & { hasUnits: boolean })[]
-/** A model's saved candidates for the real set, checked against the current drafts. */
-export function readPairs(model: string): Pairs | null {
-  const file = pairsFile(model)
-  if (!fs.existsSync(file)) return null
-  const list: Scored[] = JSON.parse(fs.readFileSync(file, 'utf8')).filter((s: Scored) => s.set === 'real')
-  if (list.length !== order.length) throw new Error(`${file} does not match the real set`)
-  return list.map((s, i) => {
-    const { d, f } = order[i]
-    if (s.draft !== d.id || s.fact !== f.text || s.sentences !== splitSentences(d.text).length) throw new Error(`${file}: case ${i} is not ${d.id} / ${f.id}`)
-    const l = d.labels[f.id]
-    return { ...s, half: d.half, kind: d.kind, truth: l.label, at: l.at, hasUnits: hasUnits(f.text) }
-  })
-}
+/** A model's saved candidates for the real set (see loadPairs). */
+export const readPairs = (model: string): Pairs | null => loadPairs(model, drafts)?.filter((s) => s.set === 'real') ?? null
 
 export function embedRows(scored: Pairs): Row[] {
   return [0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9].map((sim) => ({

@@ -112,7 +112,7 @@ reaches 90% precision and 80% recall together. Within the settings searched,
 method 3's highest precision is 83% on all drafts, and then it finds 27% of
 covered facts. Method 5 reaches 91% on all drafts but 87% on pages. Method 6
 reaches 90% on pages only by finding 40% of covered facts there; method 4
-reaches it only at 3%. That is `src/m2/ceiling.ts`.
+reaches it only by finding 3% (4% on pages). That is `src/m2/ceiling.ts`.
 
 ## The methods
 
@@ -123,7 +123,9 @@ recall), top one per method frozen. `m2-tune.txt` is the saved run. After the
 first review, fixes to the amount reader (spaced dashes, "1 hour and 30
 minutes", "in" no longer read as inches) meant re-tuning on the tuning half
 and running the check half a second time. The check half has therefore been
-looked at twice, not once.
+looked at twice, not once. A second round of fixes (minus signs, ranges like
+"1 hour to 1 day", exact matching for plain numbers) changed no setting and no
+number in the tables.
 
 1. **Spike 1's models with a wider search** (`bge-small-en-v1.5` and
    `nli-deberta-v3-base`): the five closest passages by words plus the five
@@ -136,22 +138,26 @@ looked at twice, not once.
    words are stemmed. A fact is covered when one to three adjacent sentences
    hold at least 35% of its words, each word weighted by how rare it is in the
    draft (40% in the frozen setting). No model. Pure TypeScript.
-3. **Words + amounts + opposites.** Method 2 at 35%, or 20% when the fact has
-   an amount, plus: every amount in the fact, with or without a unit, must
-   agree with one in the passage ("4 to 6 hours" does not cover "6 to 8
+3. **Words + amounts + opposites.** Method 2 at 35%, lowered to 20% when the
+   fact has an amount with a unit (a bare number such as a score of 661 keeps
+   35%), plus: every amount in the fact, with or without a unit, must agree
+   with one in the passage ("4 to 6 hours" does not cover "6 to 8
    hours"); a passage that has the opposite of a fact word and not
    the word ("faster" for "more slowly") cannot cover it; a fact that says
    "not" needs a "not" in the passage. The opposites are a general list, not
    chosen for any keyword.
 4. **Embedding similarity only.** The fact is covered when a passage's
-   `bge-small` similarity is 0.75 or more and amounts agree. Tests the "small
+   `bge-small` similarity is 0.75 or more and its amounts with units agree
+   (bare numbers are not checked, here or in methods 5 and 6). Tests the "small
    local embedding model" idea on its own.
-5. **Words or base entailment.** Covered when the entailment model is at least
-   0.9 sure about a shortlisted passage, or a shortlisted passage holds 60% of
-   the fact's words (25% with an amount), its amounts agree, it has no opposite,
-   and the entailment model gives it under 0.1 for contradiction. The word check here runs on the shortlist (one or two
-   sentences), not on every window of up to three, and has no "not" check:
-   the contradiction veto stands in for it.
+5. **Words or base entailment.** A shortlisted passage covers the fact when its
+   amounts with units agree and either the entailment model is at least 0.9
+   sure, or the passage holds 60% of the fact's words (25% with an amount), has
+   no opposite, and the entailment model gives it under 0.1 for contradiction.
+   The amount check applies to both routes, so a confident entailment cannot
+   cover "2 hours" with a passage that says 3. The word check runs on the
+   shortlist (one or two sentences), not on every window of up to three, and
+   has no "not" check: the contradiction veto stands in for it.
 6. **Words or large entailment.** Method 5 with a larger and more robust
    entailment model (`MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli`,
    MIT), with its own settings from the tuning half: entailment at 0.5, the
@@ -201,8 +207,9 @@ Error types for method 3, with short examples:
   Seasoning..." is matched by the page's own title and labelled missing.
 
 The entailment models add the opposite failure: they miss plain restatements
-with a different frame (#230 found the same), and the large model is more
-careful but finds less.
+with a different frame (#230 found the same). The large model finds a little
+more than the base model (69% of covered facts against 65%), but is no more
+precise on the keywords it was not tuned on.
 
 The LLM judge makes fewer of these mistakes, but not few enough. Of its 16
 wrong "covered" calls on check-half pages, on my reading 2 are right and the

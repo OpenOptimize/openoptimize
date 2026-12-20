@@ -14,11 +14,10 @@ import { checkOutputPath, loadDrafts, metrics, passes, type Case, type Draft, ty
 import { judge, LEXICAL, prepare, type LexicalOptions } from './lexical.ts'
 import { apply, NO_FLAGS, SPIKE1, type RuleOptions } from './rules.ts'
 import { spikeCache } from './models.ts'
-import { pairsFile } from './pairs.ts'
+import { loadPairs, type Pairs } from './pairs.ts'
 import { fileURLToPath } from 'node:url'
 import { decideWithFloor } from '../match.mjs'
 import { judgeInput, sha, type JudgeEntry } from './judge-prep.ts'
-import type { Scored } from './pairs.ts'
 import { quantities, splitSentences } from './text.ts'
 
 // Each is the top setting of its family in m2-tune.txt (ties go to the first in grid order).
@@ -54,21 +53,6 @@ const caseOf = (d: Draft, f: { id: string; text: string }, got: Label, where?: n
   return { draft: d.id, set: d.set, keyword: d.keyword, kind: d.kind, half: d.half, fact: f.text, truth: l.label, at: l.at, got, where, why }
 }
 
-type Pairs = (Scored & { hasUnits: boolean })[]
-/** Saved candidates, checked case by case against the current drafts; labels and halves come from the fixtures. */
-function readPairs(file: string): Pairs | null {
-  if (!fs.existsSync(file)) return null
-  const list: Scored[] = JSON.parse(fs.readFileSync(file, 'utf8'))
-  if (list.length !== order.length) throw new Error(`${file} does not match the cases`)
-  return list.map((s, i) => {
-    const { d, f } = order[i]
-    if (s.draft !== d.id || s.fact !== f.text || s.sentences !== splitSentences(d.text).length)
-      throw new Error(`${file}: case ${i} is not ${d.id} / ${f.id}; run npm run m2:pairs again`)
-    const l = d.labels[f.id]
-    return { ...s, set: d.set, keyword: d.keyword, kind: d.kind, half: d.half, truth: l.label, at: l.at, hasUnits: hasUnits(f.text) }
-  })
-}
-
 function embedOnly(scored: Pairs, sim: number): Case[] {
   return scored.map((s, i) => {
     const best = s.candidates.filter((c) => c.sim >= sim && (!s.hasUnits || c.numbersOk)).sort((a, b) => b.sim - a.sim)[0]
@@ -94,7 +78,9 @@ function judgeCases(dir: string): Case[] | null {
     if (entry.draft !== d.id || entry.n !== sentences.length || entry.sha256 !== sha(judgeInput(sentences, d.facts)))
       throw new Error(`judge index ${entry.id} is not the input for ${d.id}`)
     const file = path.join(dir, 'out', `${entry.id}.json`)
-    const got: Record<string, { label: Label; at: number[] }> = JSON.parse(fs.readFileSync(file, 'utf8')).labels
+    const answer: { input_sha256?: string; labels: Record<string, { label: Label; at: number[] }> } = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (answer.input_sha256 !== entry.sha256) throw new Error(`${file} answers a different input than ${entry.id}`)
+    const got = answer.labels
     for (const f of d.facts) {
       const g = got[f.id]
       if (!g || !['covered', 'contradicted', 'missing'].includes(g.label)) throw new Error(`${file}: no label for ${f.id}`)
@@ -115,8 +101,8 @@ interface Spike1Case {
 }
 
 const methods: [string, Case[], string][] = []
-const base = readPairs(process.env.BASE ?? pairsFile('Xenova/nli-deberta-v3-base'))
-const large = readPairs(process.env.LARGE ?? pairsFile('MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli'))
+const base = loadPairs('Xenova/nli-deberta-v3-base', drafts, process.env.BASE)
+const large = loadPairs('MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli', drafts, process.env.LARGE)
 const spike1File = process.env.SPIKE1 ?? path.join(spikeCache, 'spike1.json')
 if (fs.existsSync(spike1File)) {
   const s1: Spike1Case[] = JSON.parse(fs.readFileSync(spike1File, 'utf8'))
@@ -127,6 +113,8 @@ if (fs.existsSync(spike1File)) {
   methods.push(['0. Spike 1 as run in #230', real.map((c, i) => {
     const { d, f } = mine[i]
     if (c.fact !== f.text || c.keyword !== d.keyword || c.kind !== d.kind || c.truth !== d.labels[f.id].label) throw new Error(`SPIKE1 case ${i} is not ${d.id} / ${f.id}`)
+    // Spike 1 always keeps its top passages; an empty list means a broken file, not a miss.
+    if (!Array.isArray(c.pairs) || !c.pairs.length) throw new Error(`SPIKE1 case ${i} has no passages`)
     return caseOf(d, f, decideWithFloor(c.pairs))
   }), 'model'])
 }

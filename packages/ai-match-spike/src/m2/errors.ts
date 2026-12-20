@@ -1,4 +1,5 @@
-// Scratch: list the lexical matcher's mistakes on the tuning half for one setting.
+// Scratch: list the lexical matcher's mistakes on one half for one setting. It prints
+// page sentences: read it in the terminal, never save its output inside the repository.
 import { loadDrafts } from './cases.ts'
 import { judge, LEXICAL, prepare } from './lexical.ts'
 const o = { ...LEXICAL, ...JSON.parse(process.argv[2] ?? '{}') }

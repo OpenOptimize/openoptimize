@@ -21,6 +21,11 @@ test('amounts: spaced dashes, compound durations and words that are not units', 
   assert.deepEqual(quantities('2 per day and 5 per cent'), [{ lo: 2, hi: 2, dim: 'count' }, { lo: 5, hi: 5, dim: 'percent' }])
   assert.deepEqual(quantities('ages 18 and 64'), [{ lo: 18, hi: 18, dim: 'count' }, { lo: 64, hi: 64, dim: 'count' }])
   assert.deepEqual(quantities('between 18 and 64'), [{ lo: 18, hi: 64, dim: 'count' }])
+  assert.deepEqual(quantities('store at −5 °C'), [{ lo: -5, hi: -5, dim: 'temp' }])
+  assert.deepEqual(quantities('1 hour to 1 day'), [{ lo: 60, hi: 1440, dim: 'time' }])
+  assert.ok(!agrees(quantities('5 °C')[0], quantities('-5 °C')[0]))
+  assert.ok(!agrees({ lo: 661, hi: 661, dim: 'count' }, { lo: 664, hi: 664, dim: 'count' }))
+  assert.ok(!agrees({ lo: 661, hi: 734, dim: 'count' }, { lo: 735, hi: 735, dim: 'count' }))
 })
 
 test('"7 hours a night" is a rate, not a second amount', () => {
