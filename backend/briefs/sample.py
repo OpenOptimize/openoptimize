@@ -309,6 +309,23 @@ WRITER_BRIEF = {
 }
 
 
+def remove(workspace: Workspace) -> int:
+    """Delete the sample brief from a workspace, and only that one. Returns how many went."""
+    # The same locked delete `load_seed --clear` uses, so a save or rebuild running now either
+    # finishes first or finds the brief gone (decision 0040).
+    from . import seed
+
+    with transaction.atomic():
+        if not hold_workspace(workspace.id):
+            raise Workspace.DoesNotExist
+        ours = list(
+            Brief.objects.in_workspace(workspace)
+            .filter(keyword=KEYWORD, title=TITLE)
+            .values_list("id", flat=True)
+        )
+        return seed._clear(workspace, only=ours) if ours else 0
+
+
 def install(workspace: Workspace, user: User | None = None) -> tuple[Brief, bool]:
     """Add the sample brief to a workspace. Returns it and whether it was made just now."""
     existing = Brief.objects.in_workspace(workspace).filter(keyword=KEYWORD, title=TITLE).first()

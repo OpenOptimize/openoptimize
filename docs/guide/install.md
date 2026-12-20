@@ -181,6 +181,22 @@ docker compose exec web python manage.py load_seed /data/seed.json --workspace d
 id. A brief the workspace already has is skipped. Add `--clear` to delete
 every brief in the workspace before loading, for example to reset a demo.
 
+### The sample brief, for demos and trials
+
+To show OpenOptimize to someone without spending anything, add the sample
+brief and draft to a workspace that already exists. It is built from invented
+pages kept in the app, so it makes no searches and costs nothing:
+
+```bash
+docker compose exec web python manage.py sample --workspace "My workspace"
+```
+
+Give the workspace's name or its id. It never makes an account, and it needs no
+development settings, so leave `DJANGO_DEBUG` off on a public install. Running
+it again says the sample is already there and adds nothing. Add `--replace` to
+delete the sample brief and add it fresh, for example to reset a demo; other
+briefs are left alone.
+
 ## Back up and restore
 
 Everything you made is in the database: briefs, drafts, uploaded images,

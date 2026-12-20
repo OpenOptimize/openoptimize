@@ -1,9 +1,11 @@
 """Add a sample brief and draft, for working on the app without search keys.
 
     uv run python manage.py sample
+    docker compose exec web python manage.py sample --workspace "My workspace"
 
 The brief is built by the real builder from invented pages kept in the
-repository, so it makes no network calls and spends nothing.
+repository, so it makes no network calls and spends nothing. On a published
+install, name an existing workspace: the command never makes an account there.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import NamedTemporaryFile
+from uuid import UUID
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -23,40 +26,88 @@ from briefs import sample
 
 
 class Command(BaseCommand):
-    help = "Add a sample brief and draft that need no keys. Development only."
+    help = (
+        "Add a sample brief and draft that need no keys. "
+        "Name a workspace with --workspace; the rest is for development."
+    )
 
     def add_arguments(self, parser) -> None:
         target = parser.add_mutually_exclusive_group()
-        target.add_argument("--email", help="Whose workspace gets the sample, when there is more than one.")
+        target.add_argument(
+            "--workspace",
+            help="The id or name of an existing workspace. This works on a published install.",
+        )
+        target.add_argument("--email", help="Whose workspace gets the sample. Development only.")
         target.add_argument(
             "--with-account", action="store_true", help="Create a development account on a fresh database."
         )
+        parser.add_argument(
+            "--replace", action="store_true", help="Delete the sample brief first and add it again."
+        )
 
-    def handle(self, *args, email: str | None, with_account: bool, **options) -> None:
-        if not settings.DEBUG:
-            raise CommandError("The sample is for development. Set DJANGO_DEBUG=1 to add it.")
+    def handle(
+        self, *args, workspace: str | None, email: str | None, with_account: bool, replace: bool, **options
+    ) -> None:
         if with_account:
+            if not settings.DEBUG:
+                raise CommandError("--with-account is for development. Set DJANGO_DEBUG=1 to use it.")
+            if replace:
+                raise CommandError("--replace needs an existing workspace. Leave out --with-account.")
             self._install_with_account()
             return
+        if not settings.DEBUG and workspace is None:
+            raise CommandError(
+                "Name the workspace to add the sample to with --workspace <id or name>. "
+                "Without it, the sample is for development: set DJANGO_DEBUG=1."
+            )
+        if email and not settings.DEBUG:
+            raise CommandError("--email is for development. Use --workspace <id or name> instead.")
         user = None
-        if email:
+        if workspace is not None:
+            target = self._named_workspace(workspace)
+        elif email:
             user = User.objects.filter(email=email.strip().lower(), is_active=True).first()
             found = access.workspaces_of(user.pk) if user else []
-            workspace = found[0][0] if found else None
-            if workspace is None:
+            target = found[0][0] if found else None
+            if target is None:
                 raise CommandError(f"No account in a workspace uses {email}")
         else:
             workspaces = list(Workspace.objects.all()[:2])
             if not workspaces:
                 raise CommandError("Open the app and create the first account, then run this again.")
             if len(workspaces) > 1:
-                raise CommandError("There is more than one workspace. Pass --email to choose one.")
-            workspace = workspaces[0]
-        brief, made = sample.install(workspace, user)
+                raise CommandError(
+                    "There is more than one workspace. Pass --workspace or --email to choose one."
+                )
+            target = workspaces[0]
+        try:
+            if replace and (gone := sample.remove(target)):
+                self.stdout.write(
+                    f"Deleted {gone} sample brief{'s' if gone != 1 else ''} from {target.name}."
+                )
+            brief, made = sample.install(target, user)
+        except Workspace.DoesNotExist as error:
+            raise CommandError("The workspace was deleted while adding the sample.") from error
         if made:
-            self.stdout.write(f"Added the sample brief: /briefs/{brief.id}")
+            self.stdout.write(f"Added the sample brief to {target.name}: /briefs/{brief.id}")
         else:
-            self.stdout.write(f"The sample brief is already there: /briefs/{brief.id}")
+            self.stdout.write(
+                f"The sample brief is already in {target.name}: /briefs/{brief.id}. "
+                "Add --replace to refresh it."
+            )
+
+    def _named_workspace(self, given: str) -> Workspace:
+        given = given.strip()
+        try:
+            found = Workspace.objects.filter(id=UUID(given))
+        except ValueError:
+            found = Workspace.objects.filter(name__iexact=given)
+        matches = list(found[:2])
+        if not matches:
+            raise CommandError(f"No workspace has the id or name {given}")
+        if len(matches) > 1:
+            raise CommandError(f"More than one workspace is named {given}. Pass its id to --workspace.")
+        return matches[0]
 
     def _install_with_account(self) -> None:
         email = "sample@openoptimize.test"
