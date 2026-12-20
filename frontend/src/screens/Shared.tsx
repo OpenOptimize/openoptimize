@@ -6,7 +6,7 @@ import { api } from '@/lib/api'
 import { linkAddresses } from '@/lib/image-address'
 import { Centered } from '@/lib/session'
 import type { JSONContent } from '@tiptap/react'
-import type { DraftBody, Saved, SharedBrief } from '@/lib/types'
+import type { DoneInfo, DraftBody, Saved, SharedBrief } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useOutsideImages } from '@/lib/useOutsideImages'
 
@@ -37,6 +37,7 @@ export function Shared() {
     return saved
   }, [token, learn])
   const tickFact = useCallback((fact: string, ticked: boolean) => api.put<{ facts_ticked: string[] }>(`/shared/${token}/draft/facts`, { fact, ticked }), [token])
+  const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/shared/${token}/done`, { done, revision }), [token])
   const maxUpload = data?.max_upload_bytes
   // A link that can write can add images to this brief, and to no other.
   const upload = useMemo(() => (maxUpload ? {
@@ -60,7 +61,7 @@ export function Shared() {
         {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message}</Centered></div>
           : !data ? <div className="card h-full"><Centered>Loading…</Centered></div>
           : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress="" error="This brief is not ready. Ask the person who sent it to check it." />
-          : <Workbench key={token} brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} addresses={addresses} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief }} tickFact={tickFact} />}
+          : <Workbench key={token} brief={data.data} keyword={data.keyword} target={data.target} draft={data.draft} canEdit={data.can_edit} save={save} upload={upload} addresses={addresses} writerBrief={{ ...data.writer_brief, canEdit: data.can_edit && data.can_edit_brief, save: saveWriterBrief }} tickFact={tickFact} done={data.can_edit ? { set: setDone } : undefined} />}
       </main>
     </div>
   )

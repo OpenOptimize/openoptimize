@@ -14,7 +14,7 @@ import { useTitle } from '@/lib/page'
 import { DELETE_IMAGES } from '@/lib/image-address'
 
 const PAGE_SIZE = 50
-const states: [BriefState | '', string][] = [['', 'All'], ['building', 'Building'], ['choosing', 'Choose pages'], ['ready', 'Ready'], ['failed', 'Failed']]
+const states: [BriefState | '', string][] = [['', 'All'], ['building', 'Building'], ['choosing', 'Choose pages'], ['ready', 'Ready'], ['failed', 'Failed'], ['done', 'Done']]
 const sorts: [BriefSort, string][] = [['updated', 'Last edited'], ['created', 'Created'], ['keyword', 'Keyword'], ['score', 'Score']]
 
 type Action = { kind: 'duplicate' | 'delete'; brief: BriefRow }

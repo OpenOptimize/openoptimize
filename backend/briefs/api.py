@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -37,7 +38,8 @@ from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
 
-from . import facts, groups, jobs, limits, linktokens, uploads
+from . import facts, groups, jobs, limits, linktokens, signals, uploads
+from .done import DoneIn, DoneOut, can_edit_draft, done_out, person_name
 from .groups import GroupOut
 from .models import (
     DESCRIPTION_MAX,
@@ -146,6 +148,7 @@ class BriefRow(Schema):
     shared_with: str | None
     folder: GroupOut | None
     tags: list[GroupOut]
+    done: DoneOut | None = None
     created: datetime
     updated: datetime
 
@@ -161,6 +164,11 @@ class DraftOut(Schema):
     # The brief's facts the writer ticked, by their text. A checklist: never part of the score.
     facts_ticked: list[str]
     updated: datetime
+    done: DoneOut | None = None
+
+
+class DoneState(Schema):
+    done: DoneOut | None
 
 
 class WriterBriefOut(Schema):
@@ -382,6 +390,7 @@ def _row(brief: Brief) -> dict:
         "started": draft.revision > 0,
         "shared_with": _shared_with(brief),
         **groups.grouping(brief),
+        "done": done_out(draft),
         "created": brief.created,
         "updated": max(brief.updated, draft.updated),
     }
@@ -420,6 +429,7 @@ def _draft(brief: Brief, host: str) -> dict:
         "scorer": draft.scorer,
         "facts_ticked": facts.ticked_of(brief.data, draft.facts_ticked),
         "updated": draft.updated,
+        "done": done_out(draft),
     }
 
 
@@ -537,6 +547,61 @@ def _tick_fact(brief: Brief, payload: FactTickIn, link: ShareLink | None = None)
         return {"facts_ticked": draft.facts_ticked}
 
 
+def _set_done(
+    brief: Brief,
+    done: bool,
+    *,
+    person=None,
+    link: ShareLink | None = None,
+    allowed: Callable[[], bool] | None = None,
+    revision: int | None = None,
+    then: Callable | None = None,
+):
+    """Mark the draft done, or undo it. Marking a draft already done at this revision changes
+    nothing; marking one edited since starts again from now.
+
+    The workspace is held first, so the draft.done delivery is queued in this transaction
+    (decision 0040, rule 1). The draft is written by an update, so its last-edited time is
+    left alone: marking it done is not an edit. `allowed` is asked again once the brief is held, so
+    someone removed meanwhile, or a token revoked, changes nothing. `then` reads the answer from the
+    locked brief, still inside the transaction.
+    """
+    with transaction.atomic():
+        if not hold_workspace(brief.workspace_id):
+            raise HttpError(404, "This link is no longer active" if link is not None else "Brief not found")
+        brief = _lock(brief, link)
+        if allowed is not None and not allowed():
+            raise HttpError(403, "You can't change this draft")
+        draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
+        if draft is None:
+            raise HttpError(404, "Brief not found")
+        rows = Draft.objects.in_workspace(brief.workspace).filter(id=draft.id)
+        if done and revision is not None and revision != draft.revision:
+            raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
+        if done and brief.status != Brief.Status.READY:
+            raise HttpError(409, "This brief is not ready yet")
+        shared = link is not None
+        brief.draft = draft
+        if not done:
+            rows.update(done_at=None, done_revision=None, done_by_name="", done_by_link_label=None)
+            draft.done_at = draft.done_revision = draft.done_by_link_label = None
+            draft.done_by_name = ""
+        elif draft.done_at is None or draft.done_revision != draft.revision:
+            changes = {
+                "done_at": timezone.now(),
+                "done_revision": draft.revision,
+                "done_by_name": "" if link is not None else person_name(person),
+                "done_by_link_label": None if link is None else link.label,
+            }
+            rows.update(**changes)
+            for name, value in changes.items():
+                setattr(draft, name, value)
+            signals.draft_done.send(sender=Draft, brief=brief)
+        if then is not None:
+            return then(brief)
+        return {"done": done_out(draft, shared)}
+
+
 def _save_writer_brief(
     brief: Brief, payload: DraftIn, link: ShareLink | None = None, *, host: str = ""
 ) -> dict:
@@ -635,6 +700,9 @@ STATES = {
     "ready": [Brief.Status.READY],
     "failed": [Brief.Status.FAILED],
 }
+# Done is not a build state: a ready brief whose draft was marked done. It is under All and Ready too.
+DONE = "done"
+DONE_FILTER = Q(status=Brief.Status.READY, draft__done_at__isnull=False)
 SORTS = {"updated", "created", "keyword", "score"}
 MAX_PAGE_SIZE = 200
 # The folder filter's value for briefs in no folder.
@@ -680,7 +748,7 @@ def list_briefs(
     folder: str = "",
     tag: str = "",
 ):
-    if state and state not in STATES:
+    if state and state not in STATES and state != DONE:
         raise HttpError(400, "Unknown state")
     if sort not in SORTS:
         raise HttpError(400, "Unknown sort")
@@ -695,7 +763,10 @@ def list_briefs(
     term = " ".join(q.split())
     if term:
         searched = searched.filter(Q(keyword__icontains=term) | Q(title__icontains=term))
-    filtered = searched.filter(status__in=STATES[state]) if state else searched
+    if state == DONE:
+        filtered = searched.filter(DONE_FILTER)
+    else:
+        filtered = searched.filter(status__in=STATES[state]) if state else searched
 
     # Names and dates read best A to Z and newest first; the person can flip either.
     descending = (direction or ("asc" if sort == "keyword" else "desc")) == "desc"
@@ -722,6 +793,7 @@ def list_briefs(
     counts = {"all": sum(by_status.values())}
     for name, statuses in STATES.items():
         counts[name] = sum(by_status.get(s, 0) for s in statuses)
+    counts[DONE] = searched.filter(DONE_FILTER).count()
 
     shared = ShareLink.objects.in_workspace(workspace).filter(brief=OuterRef("pk"), revoked__isnull=True)
     ready = everything.filter(status=Brief.Status.READY)
@@ -1049,6 +1121,20 @@ def _import_out(job: Job) -> dict:
     }
 
 
+@private.put("/briefs/{brief_id}/done", response=DoneState)
+def set_done(request: HttpRequest, brief_id: UUID, payload: DoneIn):
+    workspace = _workspace(request)
+    if not can_edit_draft(request.user.id, workspace):
+        raise HttpError(403, "You can't change this draft")
+    return _set_done(
+        _workspace_brief(workspace, brief_id),
+        payload.done,
+        person=request.user,
+        allowed=lambda: can_edit_draft(request.user.id, workspace),
+        revision=payload.revision,
+    )
+
+
 @private.post("/briefs/{brief_id}/draft/import", response={202: ImportOut})
 def import_draft(request: HttpRequest, brief_id: UUID, payload: ImportIn, over_budget: bool = False):
     """Start reading a page in the background, so a slow page never holds a web worker."""
@@ -1255,7 +1341,7 @@ def get_shared(request: HttpRequest, token: str):
         "label": link.label,
         "weights": _weights_of(brief),
         "data": brief.data,
-        "draft": _draft(brief, request.get_host()),
+        "draft": {**_draft(brief, request.get_host()), "done": done_out(brief.draft, shared=True)},
         "writer_brief": _writer_brief(brief, request.get_host()),
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         # What a writer's copy carries: never the link's token, and only while the link is live.
@@ -1281,6 +1367,14 @@ def tick_shared_fact(request: HttpRequest, token: str, payload: FactTickIn):
         raise HttpError(403, "This link is view only")
     # Checked again under the link's lock inside the write: a link made view only meanwhile ticks nothing.
     return _tick_fact(_linked_brief(link), payload, link)
+
+
+@shared.put("/{token}/done", response=DoneState)
+def set_shared_done(request: HttpRequest, token: str, payload: DoneIn):
+    link = _link(request, token, "save")
+    if not link.can_edit:
+        raise HttpError(403, "This link is view only")
+    return _set_done(_linked_brief(link), payload.done, link=link, revision=payload.revision)
 
 
 @shared.put("/{token}/writer-brief", response=WriterBriefSaved)

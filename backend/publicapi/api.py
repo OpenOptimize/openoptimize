@@ -27,15 +27,19 @@ from accounts.models import Membership, has_access
 from briefs import groups, jobs
 from briefs.api import (
     DEVICES,
+    DONE,
+    DONE_FILTER,
     LANGUAGES,
     STATES,
     _also,
     _lock_build_queue,
     _queue_selected_pages,
     _room_to_build,
+    _set_done,
     _workspace_brief,
     in_groups,
 )
+from briefs.done import DoneIn, DoneOut, can_edit_draft
 from briefs.groups import GroupOut
 from briefs.models import Brief, Draft, Folder, Tag
 from engine import BUILDER_VERSION, scorer
@@ -142,6 +146,9 @@ class BriefSummary(Schema):
     words: int
     folder: GroupOut | None = Field(description="The folder the brief is in, if any.")
     tags: list[GroupOut] = Field(description="The tags the brief carries.")
+    done: DoneOut | None = Field(
+        description="Set once the draft is marked done: when, by whom, and whether it was edited since."
+    )
     created: datetime
     updated: datetime
 
@@ -318,7 +325,7 @@ def list_briefs(
     folder: str = Query("", description="A folder's id, or `none` for briefs in no folder."),
     tag: str = Query("", description="A tag's id."),
 ):
-    if state and state not in STATES:
+    if state and state not in STATES and state != DONE:
         raise HttpError(400, "Unknown state")
     page = max(page, 1)
     page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
@@ -327,7 +334,9 @@ def list_briefs(
     term = " ".join(q.split())
     if term:
         rows = rows.filter(Q(keyword__icontains=term) | Q(title__icontains=term))
-    if state:
+    if state == DONE:
+        rows = rows.filter(DONE_FILTER)
+    elif state:
         rows = rows.filter(status__in=STATES[state])
     start = (page - 1) * page_size
     items = list(
@@ -416,6 +425,25 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
             brief, payload.urls, token.created_by_id, over_budget=over_budget, token_id=token.id
         )
         return _full(brief, token)
+
+
+@v1.put("/briefs/{brief_id}/done", response=BriefSummary, summary="Mark a brief's draft done, or undo it")
+def set_done(request: HttpRequest, brief_id: UUID, payload: DoneIn):
+    """Marking it done again after an edit starts it from now. Done never changes the score."""
+    token = _token(request)
+    if not can_edit_draft(token.created_by_id, token.workspace):
+        raise HttpError(403, "This token can't change this draft")
+    return _set_done(
+        _brief(request, brief_id),
+        payload.done,
+        person=token.created_by,
+        # Asked again under the brief's lock: a token revoked, or its owner removed, while this waited.
+        allowed=lambda: (
+            ApiToken.objects.filter(id=token.id, revoked__isnull=True).exists()
+            and can_edit_draft(token.created_by_id, token.workspace)
+        ),
+        then=summary,
+    )
 
 
 @v1.post("/briefs/{brief_id}/score", response=ScoreOut, summary="Score a draft against a brief")

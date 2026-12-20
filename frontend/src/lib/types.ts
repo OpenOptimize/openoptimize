@@ -31,6 +31,9 @@ export type MadeInvite = MadeLink & { invite: PendingInvite }
 export type Market = { code: string; name: string }
 export type Meta = { builder: string; scorer: string; markets: Market[]; search_ready: boolean; fallback_fetch_ready: boolean }
 
+/** A draft marked done: when, by whom, and whether it was edited after. Never part of the score. */
+export type DoneInfo = { at: string; by: string; edited_since: boolean }
+
 export type BriefStatus = 'queued' | 'building' | 'choosing' | 'ready' | 'failed'
 
 /** A search result offered for picking. `note` says why a build would skip it by default. */
@@ -56,6 +59,8 @@ export type BriefRow = {
   /** The folder the brief is in, if any, and the tags it carries. Grouping only. */
   folder: Group | null
   tags: Group[]
+  /** Set once the draft is marked done. */
+  done?: DoneInfo | null
   created: string
   updated: string
 }
@@ -63,7 +68,7 @@ export type BriefRow = {
 /** A folder or a tag. `briefs` is how many briefs are in it, where the list says. */
 export type Group = { id: string; name: string; briefs?: number }
 
-export type BriefState = 'building' | 'choosing' | 'ready' | 'failed'
+export type BriefState = 'building' | 'choosing' | 'ready' | 'failed' | 'done'
 export type BriefSort = 'updated' | 'created' | 'keyword' | 'score'
 
 export type BriefPage = {
@@ -75,14 +80,14 @@ export type BriefPage = {
   stats: { briefs: number; at_target: number; with_writer: number; average_score: number | null }
 }
 
-export type DraftState = { doc: JSONContent; seo_title: string; description: string; revision: number; score: number | null; words: number; scorer: string; updated: string; facts_ticked?: string[] }
+export type DraftState = { doc: JSONContent; seo_title: string; description: string; revision: number; score: number | null; words: number; scorer: string; updated: string; facts_ticked?: string[]; done?: DoneInfo | null }
 /** What a save sends: the draft and the SEO title and meta description written beside it. */
 export type DraftBody = { doc: JSONContent; seo_title: string; description: string }
 /** Instructions for the writer, kept beside the draft. Never scored, never exported. */
 export type WriterBrief = { doc: JSONContent; revision: number }
 export type BriefFull = BriefRow & { data: Brief | null; draft: DraftState; also: string[]; found: FoundPage[]; pages: string[]; terms_added: string[]; max_upload_bytes: number; writer_brief: WriterBrief; images: Record<string, string> }
 // `images` comes back from a save through a share link: a writer's copy of each image the draft shows.
-export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked'> & { weights?: Weights | null; images?: Record<string, string> | null }
+export type Saved = Omit<DraftState, 'doc' | 'seo_title' | 'description' | 'facts_ticked' | 'done'> & { weights?: Weights | null; images?: Record<string, string> | null }
 
 export type ShareLink = {
   id: string
@@ -118,7 +123,7 @@ export type SharedBrief = {
 
 /** API tokens and webhooks, managed by workspace owners. Secrets come back once, when made. */
 export type ApiToken = { id: string; name: string; prefix: string; created: string; created_by: string; last_used: string | null; revoked: string | null }
-export type WebhookEvent = 'brief.ready' | 'brief.failed' | 'brief.choosing'
+export type WebhookEvent = 'brief.ready' | 'brief.failed' | 'brief.choosing' | 'draft.done'
 export type Delivery = {
   id: string
   event: string

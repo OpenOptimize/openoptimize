@@ -49,8 +49,21 @@ under 0.4.0.
   built before builder 0.8.0 have no facts until they are rebuilt. See
   decision 0049.
 
+- **Mark as done.** A button in the editor header marks a draft done when the
+  writing is finished. The header then shows who marked it and when, and
+  pressing the button again undoes it. Editing a done draft keeps it done and
+  shows "Edited since done". The briefs list has a **Done** pill and a **Done**
+  tab. Anyone who can edit the draft can do this, including through a share
+  link that can edit; a view-only link sees the status. It never changes the
+  score. See decision 0052.
+
 ### API
 
+- A brief's draft can be marked done and undone with
+  `PUT /api/v1/briefs/{id}/done`. Briefs carry `done`, and `state=done` lists
+  them. A `draft.done` webhook event is sent when one is marked done. The MCP
+  server has a `set_done` tool and shows `done` in `get_brief` and
+  `list_briefs`. A workspace export includes the state.
 - Reading a brief (`GET /api/v1/briefs/{id}`) returns `facts`, each with its
   engines, how many answers said it, and whether the writer ticked it. The
   MCP server's `get_brief` lists them too.

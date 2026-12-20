@@ -1294,7 +1294,7 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     hook = Webhook.objects.create(
         workspace=workspace,
         url="https://a.example.com/hook",
-        events=["brief.ready", "brief.failed", "brief.choosing"],
+        events=["brief.ready", "brief.failed", "brief.choosing", "draft.done"],
         secret="whsec_x",
         created_by=user,
     )
@@ -1432,6 +1432,27 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
         ),
     )
     assert ticked.status_code == 200, ticked.content
+    # Marked done and undone in the app, through a link, and through the public API.
+    assert send(owner, "put", f"/api/briefs/{brief_id}/done", {"done": True}).status_code == 200
+    assert send(owner, "put", f"/api/briefs/{brief_id}/done", {"done": False}).status_code == 200
+    marked = _through_link(
+        row_locks,
+        link["id"],
+        lambda: send(writer, "put", f"/api/shared/{link['token']}/done", {"done": True}),
+    )
+    assert marked.status_code == 200, marked.content
+    undone = Client().put(
+        f"/api/v1/briefs/{brief_id}/done", {"done": False}, content_type="application/json", headers=bearer
+    )
+    assert undone.status_code == 200, undone.content
+    assert (
+        Client()
+        .put(
+            f"/api/v1/briefs/{brief_id}/done", {"done": True}, content_type="application/json", headers=bearer
+        )
+        .status_code
+        == 200
+    )
     uploaded = _through_link(
         row_locks, link["id"], lambda: _upload(writer, f"/api/shared/{link['token']}/uploads")
     )

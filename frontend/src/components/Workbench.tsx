@@ -18,6 +18,7 @@ import { uploadsPending } from '@/lib/image'
 import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
+import { DoneButton, DoneNote, useDone, type DoneControl } from './Done'
 import { useFactTicks, type TickFact } from './Facts'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
 import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
@@ -60,7 +61,7 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
       saver.dispose()
     }
   }, [saver])
-  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, pending: () => saver.pending }
+  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
 }
 
 const frozen = new PluginKey('frozen')
@@ -105,7 +106,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact }: {
+export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done }: {
   brief: Brief
   keyword: string
   target: number
@@ -128,6 +129,8 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   writerBrief?: WriterBriefControl
   /** Saves a tick on one of the brief's AI answer facts. Left out where the ticks can only be seen. */
   tickFact?: TickFact
+  /** Marks the draft done, or undoes it. Left out where this person may only see the status. */
+  done?: DoneControl
 }) {
   const [doc, setDoc] = useState<JSONContent>(draft.doc)
   const initialDoc = useRef(draft.doc)
@@ -183,6 +186,9 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     }
   }
   const autosave = useAutosave(draft.revision, save)
+  const doneState = useDone(draft.done, draft, canEdit ? done : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
+  const doneNow = useRef(doneState)
+  doneNow.current = doneState
   const addressesNow = useRef(addresses)
   addressesNow.current = addresses
   // Images already sent for an address, so one the save cannot place is not sent again on every keystroke.
@@ -190,6 +196,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const onChange = useCallback((next: JSONContent) => {
     current.current.doc = next
     setDoc(next)
+    doneNow.current.edited()
     autosave.changed(body())
     // A copy made with the keyboard cannot wait, so an image that needs an address is saved at once.
     const fresh = unknownImages(next, addressesNow.current).filter((id) => !asked.current.has(id))
@@ -198,7 +205,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       void autosave.settle()
     }
   }, [autosave])
-  const onMeta = (next: PageMeta) => { current.current.meta = next; setMeta(next); autosave.changed(body()) }
+  const onMeta = (next: PageMeta) => { current.current.meta = next; setMeta(next); doneNow.current.edited(); autosave.changed(body()) }
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
   const factTicks = useFactTicks(draft.facts_ticked ?? [], canEdit ? tickFact : undefined)
@@ -253,6 +260,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
         if (saved.status === 413) throw new Error('The draft is too long to save.')
         throw new Error('We couldn’t save that draft. Try again.')
       }
+      doneNow.current.edited()
       // Nothing could change while it saved, so the draft is now exactly what the server kept.
       current.current = { doc: sent.doc, meta: { title: sent.seo_title, description: sent.description } }
       setDoc(sent.doc)
@@ -312,6 +320,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
             {/* On a phone there is room for the save state or the count, and the save state matters more. */}
             <span className="max-sm:hidden"> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
           </span>
+          <DoneButton state={doneState} />
           <Popover>
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
@@ -324,6 +333,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           </Popover>
           {!shown && <button ref={opener} aria-label="Show brief" title="Show brief" aria-expanded={false} className="tool flex-none" onClick={() => show(true)}><PanelRight className="size-4" /></button>}
         </div>
+        <DoneNote state={doneState} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
           {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" />}

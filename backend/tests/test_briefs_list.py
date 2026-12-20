@@ -93,7 +93,7 @@ def test_filter_by_state_and_counts(owner, several):
     assert names(listed(owner, state="failed")) == ["apple pie"]
     body = listed(owner, state="failed")
     assert body["total"] == 1
-    assert body["counts"] == {"all": 5, "building": 1, "choosing": 1, "ready": 2, "failed": 1}
+    assert body["counts"] == {"all": 5, "building": 1, "choosing": 1, "ready": 2, "failed": 1, "done": 0}
     # Counts follow the search but not the state filter.
     assert listed(owner, q="bread", state="failed")["counts"]["ready"] == 1
     assert owner.get("/api/briefs?state=nope").status_code == 400

@@ -12,7 +12,7 @@ import { DELETE_IMAGES, memberAddresses } from '@/lib/image-address'
 import { runImport } from '@/lib/import'
 import { Centered } from '@/lib/session'
 import { generateJSON, type JSONContent } from '@tiptap/react'
-import type { BriefFull, Cost, DraftBody, Saved } from '@/lib/types'
+import type { BriefFull, Cost, DoneInfo, DraftBody, Saved } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useOutsideImages } from '@/lib/useOutsideImages'
 
@@ -83,6 +83,7 @@ export function BriefEditor() {
 
   const save = useCallback((draft: DraftBody, revision: number) => api.put<Saved>(`/briefs/${id}/draft`, { ...draft, revision }), [id])
   const tickFact = useCallback((fact: string, ticked: boolean) => api.put<{ facts_ticked: string[] }>(`/briefs/${id}/draft/facts`, { fact, ticked }), [id])
+  const setDone = useCallback((done: boolean, revision?: number) => api.put<{ done: DoneInfo | null }>(`/briefs/${id}/done`, { done, revision }), [id])
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   // Each image's address for outside the app, for this brief alone: the brief's own, and any uploaded since it loaded.
   const { known, learn } = useOutsideImages(id.toLowerCase(), brief?.images)
@@ -134,6 +135,7 @@ export function BriefEditor() {
       addresses={addresses}
       writerBrief={{ ...brief.writer_brief, canEdit: true, save: saveWriterBrief }}
       tickFact={tickFact}
+      done={{ set: setDone }}
       pages={{ error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } }}
       edit={{
         added: brief.terms_added,

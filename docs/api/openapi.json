@@ -172,6 +172,17 @@
             "title": "Device",
             "type": "string"
           },
+          "done": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DoneOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once the draft is marked done: when, by whom, and whether it was edited since."
+          },
           "error": {
             "title": "Error",
             "type": "string"
@@ -320,6 +331,7 @@
           "words",
           "folder",
           "tags",
+          "done",
           "created",
           "updated",
           "also",
@@ -349,6 +361,17 @@
           "device": {
             "title": "Device",
             "type": "string"
+          },
+          "done": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DoneOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set once the draft is marked done: when, by whom, and whether it was edited since."
           },
           "error": {
             "title": "Error",
@@ -449,6 +472,7 @@
           "words",
           "folder",
           "tags",
+          "done",
           "created",
           "updated"
         ],
@@ -532,6 +556,54 @@
           "cached"
         ],
         "title": "CostOut",
+        "type": "object"
+      },
+      "DoneIn": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "required": [
+          "done"
+        ],
+        "title": "DoneIn",
+        "type": "object"
+      },
+      "DoneOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "edited_since": {
+            "title": "Edited Since",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "edited_since"
+        ],
+        "title": "DoneOut",
         "type": "object"
       },
       "FactOut": {
@@ -1194,6 +1266,52 @@
           }
         ],
         "summary": "Read a brief, its status and its terms"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/done": {
+      "put": {
+        "description": "Marking it done again after an edit starts it from now. Done never changes the score.",
+        "operationId": "publicapi_api_set_done",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoneIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Mark a brief's draft done, or undo it"
       }
     },
     "/api/v1/briefs/{brief_id}/pages": {
