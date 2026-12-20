@@ -81,9 +81,9 @@ describe('the phone menu drawer', () => {
     expect(items(host.querySelector('aside[aria-label="Menu"]')!)).toEqual(['Briefs', 'My briefs'])
   })
 
-  it('shows a viewer the briefs and scoring, and no New brief', async () => {
+  it('shows a viewer the briefs, scoring and settings, and no New brief', async () => {
     const host = await shell('viewer', 390)
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')!.click())
-    expect(items(host.querySelector('aside[aria-label="Menu"]')!)).toEqual(['Briefs', 'Scoring'])
+    expect(items(host.querySelector('aside[aria-label="Menu"]')!)).toEqual(['Briefs', 'Scoring', 'Settings'])
   })
 })
