@@ -50,7 +50,9 @@ every page could cost later, if none of them allowed a plain read: about a
 tenth of a US cent a page. Your own site almost always allows a plain read, so
 it usually costs nothing.
 
-A page that drops out of the sitemap is kept, marked as no longer listed.
+A page that drops out of the sitemap leaves the site's count. If some sitemaps
+could not be read that time, nothing is taken off: the site says so, and the
+next run tries again.
 Sitemaps are read at most once a day: pressing **Find pages** again the same
 day uses what was read.
 

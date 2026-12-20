@@ -35,7 +35,7 @@ from engine.serp import LOCATIONS
 from workspaces.delete import Mixed, check_constraints
 
 from . import addresses, finding
-from .models import ADDRESS_MAX, SITE_NAME_MAX, Site, SiteMarket, SiteScope, SiteSource
+from .models import ADDRESS_MAX, SITE_NAME_MAX, Site, SiteMarket, SitePage, SiteScope, SiteSource
 
 router = Router(auth=django_auth)
 
@@ -126,9 +126,8 @@ class SiteRef(Schema):
 # --- reading ------------------------------------------------------------------
 
 
-def _out(site: Site, children: dict, briefs: int) -> dict:
+def _out(site: Site, children: dict, briefs: int, pages: int) -> dict:
     scopes, markets, sources = children
-    pages = finding.page_count(site.workspace_id, scopes)
     return {
         "id": site.id,
         "name": site.name,
@@ -169,7 +168,8 @@ def listing(workspace_id) -> list[dict]:
     counts = Counter(
         Brief.objects.in_workspace(workspace_id).filter(site_id__in=ids).values_list("site_id", flat=True)
     )
-    return [_out(s, children[s.id], counts.get(s.id, 0)) for s in sites]
+    pages = finding.page_counts(workspace_id, ids)
+    return [_out(s, children[s.id], counts.get(s.id, 0), pages.get(s.id, 0)) for s in sites]
 
 
 def _one(workspace_id, site_id: UUID) -> dict:
@@ -425,7 +425,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
         site = next((s for s in sites if s.id == site_id), None)
         if site is None:
             raise HttpError(404, GONE)
-        for model in (SiteScope, SiteMarket, SiteSource):
+        for model in (SiteScope, SiteMarket, SiteSource, SitePage):
             rows = model.objects.in_workspace(workspace).filter(site=site)
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)

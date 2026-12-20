@@ -14,8 +14,8 @@ import pytest
 from briefs import jobs
 from briefs.models import Brief
 from engine import sitemaps
-from sites import addresses
-from sites.models import Page, PageUrl, Site
+from sites import addresses, finding
+from sites.models import Page, PageUrl, Site, SitePage
 
 from .helpers import send
 from .test_url_import import PUBLIC, web  # noqa: F401 - a fixture
@@ -69,7 +69,14 @@ def find(client, site: dict) -> dict:
 
 
 def addresses_found() -> set[str]:
-    return set(Page.objects.filter(listed=True).values_list("address", flat=True))
+    """Every page some site lists."""
+    listed = SitePage.objects.values("page_id")
+    return set(Page.objects.filter(id__in=listed).values_list("address", flat=True))
+
+
+def listed_by(site: dict) -> set[str]:
+    listed = SitePage.objects.filter(site_id=site["id"]).values("page_id")
+    return set(Page.objects.filter(id__in=listed).values_list("address", flat=True))
 
 
 # --- one spelling of an address -------------------------------------------------------
@@ -109,6 +116,79 @@ def test_sitemaps_are_read_once_a_day(site_web):
     again = sitemaps.discover(["https://example.com/sitemap.xml"])
     assert len(requests) == first
     assert again.from_cache == 1 and again.addresses == ["https://example.com/au/a"]
+
+
+def test_a_large_sitemap_is_read_up_to_the_limit_and_marked_incomplete(site_web, monkeypatch):
+    _, _, replies = site_web
+    monkeypatch.setattr(sitemaps, "MAX_ADDRESSES", 3)
+    replies["/sitemap.xml"] = httpx.Response(
+        200, headers=XML, text=urlset("/au/a", "/au/b", "/au/c", "/au/d")
+    )
+    found = sitemaps.discover(["https://example.com/sitemap.xml"])
+    assert len(found.addresses) == 3 and not found.complete
+    assert "Stopped at 3 page addresses." in found.problems
+
+
+def test_a_sitemap_cut_short_is_not_cached(site_web, monkeypatch):
+    _, requests, replies = site_web
+    monkeypatch.setattr(sitemaps, "MAX_ADDRESSES", 1)
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/b"))
+    sitemaps.discover(["https://example.com/sitemap.xml"])
+    first = len(requests)
+    monkeypatch.setattr(sitemaps, "MAX_ADDRESSES", 10)
+    again = sitemaps.discover(["https://example.com/sitemap.xml"])
+    assert len(requests) > first and len(again.addresses) == 2 and again.complete
+
+
+def test_a_failed_file_makes_the_run_incomplete(site_web):
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(
+        200, headers=XML, text=index("https://example.com/a.xml", "https://example.com/b.xml")
+    )
+    replies["/a.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    replies["/b.xml"] = httpx.Response(503)
+    found = sitemaps.discover(["https://example.com/sitemap.xml"])
+    assert found.addresses == ["https://example.com/au/a"] and not found.complete
+
+
+def test_each_file_read_shows_the_run_is_alive(site_web):
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=index("https://example.com/a.xml"))
+    replies["/a.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    ticks = []
+    sitemaps.discover(["https://example.com/sitemap.xml"], tick=lambda: ticks.append(1))
+    assert len(ticks) == 2
+
+
+def test_robots_txt_the_site_fails_to_serve_allows_nothing(site_web):
+    _, _, replies = site_web
+    replies["/robots.txt"] = httpx.Response(503)
+    parser, named, problem = sitemaps.robots("https://example.com/")
+    assert parser is not None and not parser.can_fetch("x", "https://example.com/au/a")
+    assert named == [] and "could not be read" in problem
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_robots_txt_the_site_refuses_allows_everything(site_web, status):
+    _, _, replies = site_web
+    replies["/robots.txt"] = httpx.Response(status)
+    assert sitemaps.robots("https://example.com/") == (None, [], None)
+
+
+@pytest.mark.parametrize(
+    ("path", "pattern", "matched"),
+    [
+        ("/tag", "/tag", True),
+        ("/tag/x", "/tag", True),
+        ("/au/tag/x", "/tag", True),
+        ("/tagline-ideas", "/tag", False),
+        ("/tags/x", "/tag", False),
+        ("/au/tag/x", "/tag/", True),
+        ("/au/tagged/x", "/tag/", False),
+    ],
+)
+def test_a_pattern_matches_whole_segments_only(path, pattern, matched):
+    assert finding._matches(path, pattern) is matched
 
 
 def test_a_sitemap_with_a_document_type_is_refused():
@@ -183,9 +263,7 @@ def test_a_page_no_longer_listed_is_kept_and_marked(place, site_web, monkeypatch
     monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
     shown = find(place["owner"], site)
     assert Page.objects.count() == 2
-    assert set(Page.objects.filter(listed=False).values_list("address", flat=True)) == {
-        "https://example.com/au/b"
-    }
+    assert listed_by(site) == {"https://example.com/au/a"}
     assert shown["page_count"] == 1
 
 
@@ -203,6 +281,77 @@ def test_overlapping_sites_share_one_page(place, site_web):  # noqa: F811
     shown = find(place["owner"], section)
     assert Page.objects.count() == 2 and PageUrl.objects.count() == 2
     assert shown["page_count"] == 1
+
+
+def test_one_sites_run_never_unlists_another_sites_pages(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/blog/x"))
+    replies["/au/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", "/au/b"))
+    whole = make_site(
+        place["owner"],
+        name="Whole",
+        home="https://example.com/",
+        sitemaps=["https://example.com/sitemap.xml"],
+    )
+    section = make_site(place["owner"], sitemaps=["https://example.com/au/sitemap.xml"])
+    find(place["owner"], section)
+    shown = find(place["owner"], whole)
+    assert shown["page_count"] == 1
+    again = next(s for s in place["owner"].get("/api/sites").json()["sites"] if s["id"] == section["id"])
+    assert again["page_count"] == 2
+    assert listed_by(section) == {"https://example.com/au/a", "https://example.com/au/b"}
+
+
+def test_a_run_that_could_not_read_every_sitemap_unlists_nothing(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(
+        200, headers=XML, text=index("https://example.com/a.xml", "https://example.com/b.xml")
+    )
+    replies["/a.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    replies["/b.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/b"))
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"])
+    find(place["owner"], site)
+    replies["/b.xml"] = httpx.Response(503)
+    monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
+    shown = find(place["owner"], site)
+    assert shown["find_status"] == "done" and shown["page_count"] == 2
+    assert shown["find_problems"][0] == finding.PARTIAL
+
+
+def test_a_site_whose_robots_txt_fails_reads_nothing(place, site_web):  # noqa: F811
+    _, requests, replies = site_web
+    replies["/robots.txt"] = httpx.Response(503)
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"])
+    shown = find(place["owner"], site)
+    assert shown["find_status"] == "failed" and "robots.txt could not be read" in shown["find_error"]
+    assert not any(r.url.path == "/sitemap.xml" for r in requests)
+
+
+def test_a_run_whose_job_was_taken_back_stops_reading(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"])
+    assert send(place["owner"], "post", f"/api/sites/{site['id']}/find-pages", {}).status_code == 202
+
+    def taken(job):
+        raise jobs.LeaseLost
+
+    monkeypatch.setattr(jobs, "heartbeat", taken)
+    jobs.run_next(("discover_site_pages",))
+    assert not Page.objects.exists()
+
+
+def test_the_https_address_wins_even_when_http_was_seen_first(place, site_web, monkeypatch):  # noqa: F811
+    _, _, replies = site_web
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a", scheme="http"))
+    site = make_site(place["owner"], sitemaps=["https://example.com/sitemap.xml"])
+    find(place["owner"], site)
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/a"))
+    monkeypatch.setattr(sitemaps.cache, "get", lambda *args, **kwargs: None)
+    find(place["owner"], site)
+    assert Page.objects.get().address == "https://example.com/au/a"
+    assert PageUrl.objects.get().kind == PageUrl.Kind.CURRENT
 
 
 def test_an_http_only_address_is_kept_as_a_variant(place, site_web):  # noqa: F811
@@ -284,3 +433,5 @@ def test_the_export_carries_pages_and_their_addresses(place, site_web):  # noqa:
     assert [p["address"] for p in pages] == ["https://example.com/au/a"]
     assert [u["key"] for u in urls] == ["example.com/au/a"]
     assert urls[0]["page"] == pages[0]["id"]
+    listed = json.loads(files["site-pages.json"])
+    assert [(row["site"], row["page"]) for row in listed] == [(site["id"], pages[0]["id"])]

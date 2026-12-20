@@ -135,8 +135,8 @@ class Page(WorkspaceOwned):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.FOUND)
     # Left out by the owner, whatever the sitemaps say.
     excluded = models.BooleanField(default=False)
-    # False once a run no longer finds it. The page is kept: its history may still matter.
-    listed = models.BooleanField(default=True)
+    # Kept when no site lists it any more: its history may still matter. Which sites list it
+    # is in `SitePage`.
     first_seen = models.DateTimeField()
     last_seen = models.DateTimeField()
 
@@ -169,4 +169,18 @@ class PageUrl(WorkspaceOwned):
                 name="sites_pageurl_prefix",
                 opclasses=["uuid_ops", "varchar_pattern_ops", "varchar_pattern_ops"],
             ),
+        ]
+
+
+class SitePage(WorkspaceOwned):
+    """A page a site lists, in its sitemaps or its pasted addresses, as its last run found.
+    Kept apart from the page because two sites that overlap can disagree: one site's run
+    only ever adds or removes its own rows."""
+
+    site = models.ForeignKey(Site, on_delete=models.CASCADE, related_name="+")
+    page = models.ForeignKey(Page, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["site", "page"], name="sites_sitepage_unique"),
         ]

@@ -1,22 +1,23 @@
 """Finding a site's pages: the `discover_site_pages` job. See docs/decisions/0053.
 
 The job reads the site's sitemaps and `robots.txt` with plain requests only, so it never
-spends money, then writes what it found as pages in one transaction.
+spends money, then writes what it found as pages in one transaction. Which pages a site
+lists is the site's own rows of `SitePage`: a run adds and removes only those, so sites
+that overlap never unlist each other's pages.
 
 Locks, in the order of decision 0038: the workspace (`FOR KEY SHARE`), the job's row, the
 site (`FOR UPDATE`), then the workspace's advisory lock for pages, then pages and their
-addresses in id order. The advisory lock means two runs in one workspace, for two sites
-that overlap, never race to make the same page twice.
+addresses in id order, then the site's own `SitePage` rows. The advisory lock means two
+runs in one workspace, for two sites that overlap, never race to make the same page twice.
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from urllib.parse import urlsplit
 
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Count
 from django.utils import timezone
 
 from accounts import access
@@ -27,7 +28,7 @@ from briefs.models import Job
 from engine import fetch, sitemaps
 
 from . import addresses
-from .models import Page, PageUrl, Site, SiteScope, SiteSource
+from .models import Page, PageUrl, Site, SitePage, SiteScope, SiteSource
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ NOT_ALLOWED = "Not done: the person who asked can no longer change this workspac
 BUSY = (Site.FindStatus.QUEUED, Site.FindStatus.FINDING)
 # How many rows one statement writes or reads, so a large site never builds one huge query.
 BATCH = 1_000
+PARTIAL = "Some sitemaps could not be read, so pages missing from this run were kept."
 
 
 class NotAllowed(Exception):
@@ -76,10 +78,18 @@ def _under(path: str, prefix: str) -> bool:
 
 def _matches(path: str, pattern: str) -> bool:
     """A read-only or skip pattern matches wherever it appears in the path, so `/tag/` skips
-    `/au/tag/x` as well as `/tag/x`. A pattern starts at a `/`, so it never matches part of
-    a segment."""
+    `/au/tag/x` as well as `/tag/x`. It matches whole segments only: `/tag` skips `/tag` and
+    `/tag/x`, never `/tagline` or `/tags/`."""
     pattern = pattern if pattern.startswith("/") else "/" + pattern
-    return pattern in path or (not pattern.endswith("/") and path.endswith(pattern))
+    if pattern.endswith("/"):
+        return pattern in path
+    at = path.find(pattern)
+    while at != -1:
+        end = at + len(pattern)
+        if end == len(path) or path[end] == "/":
+            return True
+        at = path.find(pattern, at + 1)
+    return False
 
 
 class Rules:
@@ -109,30 +119,16 @@ class Rules:
         return parser is None or parser.can_fetch(fetch.USER_AGENT, url)
 
 
-def scope_filter(scopes) -> Q | None:
-    """Rows of `PageUrl` whose address lies inside the scopes: a prefix query on host and path."""
-    covers = Q()
-    leaves = Q()
-    any_cover = False
-    for scope in scopes:
-        here = Q(host=scope.host) & (Q(path=scope.path) | Q(path__startswith=scope.path.rstrip("/") + "/"))
-        if scope.kind == SiteScope.Kind.INCLUDE:
-            covers |= here
-            any_cover = True
-        else:
-            leaves |= here
-    if not any_cover:
-        return None
-    return covers & ~leaves if leaves else covers
-
-
-def page_count(workspace_id, scopes) -> int:
-    """Pages found inside these scopes, still listed and not left out by the owner."""
-    within = scope_filter(scopes)
-    if within is None:
-        return 0
-    pages = PageUrl.objects.in_workspace(workspace_id).filter(within).values("page_id")
-    return Page.objects.in_workspace(workspace_id).filter(id__in=pages, listed=True, excluded=False).count()
+def page_counts(workspace_id, site_ids) -> dict:
+    """How many pages each site lists that the owner has not left out: one query for all."""
+    rows = (
+        SitePage.objects.in_workspace(workspace_id)
+        .filter(site_id__in=site_ids, page__workspace_id=workspace_id, page__excluded=False)
+        .values("site_id")
+        .annotate(n=Count("id"))
+        .order_by()
+    )
+    return {row["site_id"]: row["n"] for row in rows}
 
 
 # --- the job ---------------------------------------------------------------------------
@@ -160,7 +156,6 @@ def run(job: Job) -> None:
         Site.objects.in_workspace(workspace_id).filter(id=site.id, find_status__in=BUSY).update(
             find_status=Site.FindStatus.FINDING
         )
-    began = timezone.now()
 
     # Reading, outside any transaction: it can take minutes.
     given = [s.value for s in sources if s.kind == SiteSource.Kind.SITEMAP]
@@ -189,7 +184,7 @@ def run(job: Job) -> None:
             parser = robots.get(urlsplit(url).hostname or "")
             return parser is None or parser.can_fetch(fetch.USER_AGENT, url)
 
-        found = sitemaps.discover(wanted, may_read)
+        found = sitemaps.discover(wanted, may_read, lambda: jobs.heartbeat(job))
         problems.extend(found.problems)
 
     from_sitemaps = Rules(scopes, site.include, site.exclude, robots)
@@ -211,14 +206,19 @@ def run(job: Job) -> None:
     if not pasted and found.sitemaps_read == 0:
         # Not one sitemap could be read: say why, rather than report a site with no pages.
         raise jobs.JobFailed(_first(problems) or FAILED)
-    _write(job, site.id, scopes, kept, problems, began)
+    if not found.complete:
+        problems.insert(0, PARTIAL)
+    _write(job, site.id, kept, problems, complete=found.complete)
 
 
 def _first(problems: list[str]) -> str | None:
     return problems[0][:480] if problems else None
 
 
-def _write(job: Job, site_id, scopes, kept: dict, problems: list[str], began: datetime) -> None:
+def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool) -> None:
+    """Make the pages this run found, and make them the site's list. A page the site listed
+    before and this run did not find leaves the list only when the run read everything:
+    one sitemap that failed to load must not unlist the pages it holds."""
     with jobs.leased(job):
         workspace_id = job.workspace_id
         site = (
@@ -245,7 +245,16 @@ def _write(job: Job, site_id, scopes, kept: dict, problems: list[str], began: da
                 .filter(id__in=chunk)
                 .order_by("id")
             )
-            Page.objects.in_workspace(workspace_id).filter(id__in=chunk).update(last_seen=now, listed=True)
+            Page.objects.in_workspace(workspace_id).filter(id__in=chunk).update(last_seen=now)
+        # The https address wins when both are listed, even if the http one was seen first.
+        for key in sorted(k for k, row in known.items() if kept[k][3] == PageUrl.Kind.CURRENT):
+            row = known[key]
+            if row.kind == PageUrl.Kind.VARIANT:
+                PageUrl.objects.in_workspace(workspace_id).filter(id=row.id).update(kind=PageUrl.Kind.CURRENT)
+                Page.objects.in_workspace(workspace_id).filter(
+                    id=row.page_id, address__startswith="http://"
+                ).update(address=kept[key][0])
+        listed = set(seen_ids)
         fresh = [key for key in keys if key not in known]
         for n in range(0, len(fresh), BATCH):
             chunk = fresh[n : n + BATCH]
@@ -255,6 +264,7 @@ def _write(job: Job, site_id, scopes, kept: dict, problems: list[str], began: da
                     for key in chunk
                 ]
             )
+            listed.update(page.id for page in pages)
             PageUrl.objects.bulk_create(
                 [
                     PageUrl(
@@ -268,23 +278,17 @@ def _write(job: Job, site_id, scopes, kept: dict, problems: list[str], began: da
                     for page, key in zip(pages, chunk, strict=True)
                 ]
             )
-        # Pages inside this site that this run did not find are kept, marked no longer listed.
-        within = scope_filter(scopes)
-        if within is not None:
-            inside = PageUrl.objects.in_workspace(workspace_id).filter(within).values("page_id")
-            gone = Page.objects.in_workspace(workspace_id).filter(
-                id__in=inside, listed=True, last_seen__lt=began
+        own = SitePage.objects.in_workspace(workspace_id).filter(site_id=site.id)
+        before = dict(own.select_for_update().order_by("id").values_list("page_id", "id"))
+        add = sorted(listed - before.keys())
+        for n in range(0, len(add), BATCH):
+            SitePage.objects.bulk_create(
+                [SitePage(workspace_id=workspace_id, site_id=site.id, page_id=p) for p in add[n : n + BATCH]]
             )
-            gone_ids = list(gone.order_by("id").values_list("id", flat=True))
-            for n in range(0, len(gone_ids), BATCH):
-                chunk = gone_ids[n : n + BATCH]
-                list(
-                    Page.objects.in_workspace(workspace_id)
-                    .select_for_update()
-                    .filter(id__in=chunk)
-                    .order_by("id")
-                )
-                Page.objects.in_workspace(workspace_id).filter(id__in=chunk).update(listed=False)
+        if complete:
+            gone = sorted(row for page, row in before.items() if page not in listed)
+            for n in range(0, len(gone), BATCH):
+                own.filter(id__in=gone[n : n + BATCH]).delete()
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(
             find_status=Site.FindStatus.DONE,
             find_error="",

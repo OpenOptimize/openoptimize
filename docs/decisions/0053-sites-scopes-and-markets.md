@@ -90,10 +90,12 @@ some paths, and a help centre or CRM serves others. If any one of them defined
 ## Pages (issue #258)
 
 - **A page belongs to the workspace, not to a site.** `Page` is a page on the
-  web as seen from outside: its address, whether it is still listed, and when
-  it was first and last seen. A site's pages are the pages one of whose
-  addresses its scopes cover, worked out with a prefix query on host and path,
-  never a stored list. Two overlapping sites share one row per page.
+  web as seen from outside: its address and when it was first and last seen.
+  Two overlapping sites share one row per page. Which pages a site lists is
+  stored, as the site's own `SitePage` rows, because two overlapping sites can
+  disagree: one site's sitemap may skip a section another site's lists. A run
+  only ever adds or removes its own site's rows. A site's page count is its
+  rows whose page has not been left out by hand.
 - **A page is known by its addresses.** Each is a `PageUrl` row with a key, the
   host and path kept apart, and a kind: current, former, redirect or variant.
   Search Console, analytics and publishing each find their page through these.
@@ -107,20 +109,35 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   on each host the site covers, then the site's own sitemaps, or failing those
   the sitemaps `robots.txt` names, or failing those `/sitemap.xml` on the home
   page's host. Sitemap indexes are followed four deep, up to 1,000 files, and
-  `.gz` files are opened up to 50 MB. A sitemap with a document type is
-  refused, so an entity can't expand without end. Addresses pasted in are taken
+  `.gz` files are opened up to 50 MB. One run holds at most 500,000 page
+  addresses; a larger site is read up to there. A sitemap is parsed as it is
+  read, never held as one tree, and one with a document type is refused, so an
+  entity can't expand without end. Addresses pasted in are taken
   as they are, and a site with only pasted addresses reads nothing at all.
 - **Plain reads only, cached for a day.** Every read is a plain request with
   the import's checks (0034): a public address on a standard port, connected to
   as checked, every redirect checked again. Nothing here is paid for, so it is
   not recorded in usage or checked against the budget. Each file is cached on
-  disk for 24 hours under the cache's `site-file` kind; a failure is not cached.
+  disk for 24 hours: `robots.txt` as text under the `site-file` kind, a sitemap
+  as the addresses it lists under `site-sitemap`, so the cache grows with the
+  addresses, not the files. A failure, or a sitemap cut short by the limit, is
+  not cached.
+- **`robots.txt` as RFC 9309 says.** A `robots.txt` the site answers 4xx for
+  allows everything. One it fails to serve (5xx, or no answer) allows nothing,
+  so a site that follows `robots.txt` reads nothing that run and says why.
+- **A long run stays its own.** Each file read refreshes the job's lease, so a
+  run longer than the queue's stale limit is not handed to a second worker. A
+  run whose job was taken back stops before its next file.
 - **What is kept.** An address is kept if the site's scopes cover it, its read-only
   and skip patterns allow it and, when the site follows `robots.txt`, robots
-  allows it. A pattern matches wherever it appears in the path, from a `/`, so
-  `/tag/` skips a section's `/au/tag/` lists too. Sitemaps `robots.txt` disallows are not read either.
-- **Nothing is deleted.** A page a later run no longer finds is kept and marked
-  as no longer listed. A page left out by hand stays left out.
+  allows it. A pattern matches wherever it appears in the path, whole segments
+  only: `/tag/` skips a section's `/au/tag/` lists too, and `/tag` skips `/tag`
+  and `/tag/x` but not `/tagline`. Sitemaps `robots.txt` disallows are not read
+  either.
+- **Nothing is deleted.** A page a later run no longer finds leaves the site's
+  list, and the page itself is kept. A run that could not read every sitemap,
+  or stopped at a limit, only adds to the list: one sitemap failing to load
+  must not unlist the pages it holds. A page left out by hand stays left out.
 - **The worst case is shown.** The site shows how many pages it has and what
   reading all of them would cost at most if every one needed the paid
   fallback: the count times `FIRECRAWL_USD_PER_CREDIT`. Reading itself comes

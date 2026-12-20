@@ -59,7 +59,7 @@ from engine.fetch import Fetched
 from publicapi import api as publicapi_api
 from publicapi import webhooks
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
-from sites.models import Page
+from sites.models import Page, SitePage
 from workspaces import api as workspaces_api
 from workspaces import delete as workspace_delete
 
@@ -82,6 +82,7 @@ ORDER = [
     "sites_sitesource",
     "sites_page",
     "sites_pageurl",
+    "sites_sitepage",
     "briefs_brief",
     "briefs_sharelink",
     "briefs_brieftag",
@@ -1407,13 +1408,13 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert sited_copy.status_code == 201 and sited_copy.json()["site"]["id"] == site["id"]
 
     # Finding pages for both overlapping sites, twice: pages made, found again, and one that
-    # dropped out of the sitemap marked no longer listed. The sitemaps are read for nothing here.
+    # dropped out of the sitemap taken off both sites' lists. The sitemaps are read for nothing here.
     listed = [["https://acme.example/au/a", "https://acme.example/au/b"], ["https://acme.example/au/a"]]
     monkeypatch.setattr(sitemaps, "robots", lambda home: (None, [], None))
     monkeypatch.setattr(
         sitemaps,
         "discover",
-        lambda wanted, allowed: sitemaps.Found(addresses=list(listed[0]), sitemaps_read=1),
+        lambda wanted, allowed, tick: sitemaps.Found(addresses=list(listed[0]), sitemaps_read=1),
     )
     for found in listed:
         listed[0] = found
@@ -1421,7 +1422,7 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
             assert send(owner, "post", f"/api/sites/{each['id']}/find-pages", {}).status_code == 202
             while jobs.run_next(("discover_site_pages",)):
                 pass
-    assert Page.objects.filter(listed=False).count() == 1
+    assert Page.objects.exclude(id__in=SitePage.objects.values("page_id")).count() == 1
 
     # A page search through the public API, its choice there, and the build.
     found = [

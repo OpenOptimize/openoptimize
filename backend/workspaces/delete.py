@@ -20,7 +20,7 @@ from django.db.models import F, Q
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
-from sites.models import Page, PageUrl, Site, SiteMarket, SiteScope, SiteSource
+from sites.models import Page, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 
 from .models import ExportPart, WorkspaceExport
 from .tenancy import tenant_models, user_fields, workspace_field
@@ -38,6 +38,7 @@ LOCK_ORDER = (
     SiteSource,
     Page,
     PageUrl,
+    SitePage,
     Brief,
     ShareLink,
     BriefTag,
@@ -63,6 +64,7 @@ ORDER = (
     BriefAssignment,
     WorkspaceAccess,
     Brief,
+    SitePage,
     PageUrl,
     Page,
     SiteSource,

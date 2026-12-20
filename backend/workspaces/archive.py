@@ -32,7 +32,7 @@ from accounts.models import (
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
-from sites.models import Page, PageUrl, Site, SiteMarket, SiteScope, SiteSource
+from sites.models import Page, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 from usage.models import Budget, CostRecord
 
 from .markdown import to_markdown
@@ -62,6 +62,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SiteSource: "site-sources.json",
     Page: "pages.json",
     PageUrl: "page-urls.json",
+    SitePage: "site-pages.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -386,6 +387,15 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             urls_file.add(_row(url), _named(PageUrl))
         urls_file.close()
+        site_pages = _JsonList(archive, path("site-pages.json"), redactor)
+        for row in (
+            SitePage.objects.in_workspace(workspace)
+            .filter(site__workspace=workspace, page__workspace=workspace)
+            .order_by("site_id", "page_id")
+            .iterator(chunk_size=500)
+        ):
+            site_pages.add(_row(row), _named(SitePage))
+        site_pages.close()
 
         links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
@@ -449,6 +459,7 @@ site-markets.json  The countries and languages each site is written for.
 site-sources.json  Each site's sitemaps and pasted page addresses.
 pages.json         The pages found on the sites, as last seen from outside.
 page-urls.json     Every address each page has been known by.
+site-pages.json    Which pages each site lists, as pairs of ids.
 brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
 drafts/            Every draft as Markdown, with its SEO title and description.
