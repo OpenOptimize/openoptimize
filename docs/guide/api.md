@@ -13,7 +13,9 @@ another workspace's briefs.
 
 ## Make an access token
 
-Only an owner can make tokens. See [People and accounts](people.md).
+Only an owner or admin can make tokens. A token can do what the person who
+made it can do now: if they become a viewer it only reads, and if they lose
+the workspace it stops. See [People and accounts](people.md).
 
 1. Open **API and webhooks** in the menu.
 2. Under **Access tokens**, choose **New token** and give it a name, such as
@@ -74,7 +76,7 @@ far, in US dollars, split into search, AI answers and pages. It is `null`
 when the token was made by someone who is not an owner. If the workspace
 has a monthly budget and creating a brief or choosing its pages could take the
 month over it, the request returns HTTP 409 with the estimate and the budget
-left under `budget`, and nothing starts. A token made by an owner can send the
+left under `budget`, and nothing starts. A token made by an owner or admin can send the
 same request again with `?over_budget=true` to go ahead. See
 [Usage and budget](usage.md).
 

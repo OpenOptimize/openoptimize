@@ -73,7 +73,7 @@ describe('narrow-window layout', () => {
 
     act(() => root?.unmount())
     document.body.innerHTML = ''
-    get.mockResolvedValueOnce({ me: 'u1', can_manage: true, members: [], invites: [] })
+    get.mockResolvedValueOnce({ me: 'u1', can_manage: true, can_own: true, my_role: 'owner', members: [], removed: [], invites: [] })
     host = await mount(<MemoryRouter><People /></MemoryRouter>)
     expect(host.querySelector('[role="region"][tabindex="0"][aria-label="Workspace people"]')).not.toBeNull()
   })

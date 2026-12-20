@@ -1,0 +1,107 @@
+import { BRIEF_ID } from './mock-api.ts'
+import { expect, test } from './fixtures.ts'
+
+// What each role is shown (decision 0051). The server refuses the rest; these check the screens
+// don't offer it, and that a viewer's editor sends nothing.
+
+test('a viewer reads a brief and changes nothing', async ({ page, api }) => {
+  api.role = 'viewer'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+
+  await expect(page.locator('.card.page').getByText(/^View only/).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'New brief' })).toHaveCount(0)
+
+  const draft = page.getByRole('textbox', { name: 'Draft' })
+  await draft.click()
+  await page.keyboard.type(' More words.')
+  await expect(draft).not.toContainText('More words.')
+
+  const menu = page.locator('aside')
+  await expect(menu.getByRole('link', { name: 'Briefs', exact: true })).toBeVisible()
+  for (const name of ['Shared links', 'People', 'API and webhooks', 'Settings']) {
+    await expect(menu.getByRole('link', { name, exact: true })).toHaveCount(0)
+  }
+  expect(api.writes).toEqual([])
+})
+
+test('a guest writes the draft but not the brief, and has My briefs', async ({ page, api }) => {
+  api.role = 'guest'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
+  const draft = page.getByRole('textbox', { name: 'Draft' })
+  await draft.click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' More words.')
+  await expect.poll(() => api.writes.some((w) => w === `PUT /briefs/${BRIEF_ID}/draft`), { timeout: 5000 }).toBe(true)
+
+  const menu = page.locator('aside')
+  await expect(menu.getByRole('link', { name: 'My briefs', exact: true })).toBeVisible()
+  for (const name of ['Shared links', 'Scoring', 'People', 'Settings']) {
+    await expect(menu.getByRole('link', { name, exact: true })).toHaveCount(0)
+  }
+  // Every write names the workspace the tab shows, so the server can refuse one meant for another.
+  expect(api.shown.every((w) => w === 'w1')).toBe(true)
+  await menu.getByRole('link', { name: 'My briefs', exact: true }).click()
+  await expect(page.getByText('No briefs have been given to you as a guest.')).toBeVisible()
+})
+
+test("a guest's My briefs lists what they were given, in every organisation", async ({ page, api }) => {
+  api.role = 'guest'
+  api.myBriefs = [
+    { id: BRIEF_ID, keyword: 'sourdough starter', title: '', status: 'ready', workspace_id: 'w1', workspace: 'Test workspace', organisation: 'Bakery', updated: '2026-12-01T00:00:00Z' },
+    { id: 'b-elsewhere', keyword: 'rye bread', title: '', status: 'ready', workspace_id: 'w2', workspace: 'Client site', organisation: 'Agency', updated: '2026-12-01T00:00:00Z' },
+  ]
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/my-briefs')
+  await expect(page.getByText('sourdough starter')).toBeVisible()
+  await expect(page.getByText('rye bread')).toBeVisible()
+  await expect(page.getByText('Agency', { exact: false })).toBeVisible()
+})
+
+test('an owner gives a brief to a guest from the share dialog, and takes it back', async ({ page, api }) => {
+  api.guests = [{ id: 'g1', name: 'Gus Guest', email: 'gus@example.com', assigned: false }]
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Share with a writer' })
+  await dialog.getByRole('checkbox', { name: 'Give this brief to Gus Guest' }).click()
+  await expect(dialog.getByRole('checkbox', { name: 'Take this brief from Gus Guest' })).toBeChecked()
+  await dialog.getByRole('checkbox', { name: 'Take this brief from Gus Guest' }).click()
+  await expect(dialog.getByRole('checkbox', { name: 'Give this brief to Gus Guest' })).not.toBeChecked()
+  expect(api.writes).toEqual([`PUT /briefs/${BRIEF_ID}/guests/g1`, `DELETE /briefs/${BRIEF_ID}/guests/g1`])
+  expect(api.unhandled).toEqual([])
+})
+
+test('Usage is in the menu for owners and admins only', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const menu = page.locator('aside')
+  for (const [role, shown] of [['owner', 1], ['admin', 1], ['member', 0], ['viewer', 0], ['guest', 0]] as const) {
+    api.role = role
+    await page.goto('/briefs')
+    await expect(menu.getByRole('link', { name: 'Briefs', exact: true })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Usage', exact: true })).toHaveCount(shown)
+  }
+})
+
+test('an admin can export the workspace but is not offered its deletion', async ({ page, api }) => {
+  api.role = 'admin'
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/settings')
+  await expect(page.getByRole('heading', { name: /Export/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete workspace…' })).toHaveCount(0)
+  api.role = 'owner'
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Delete workspace…' })).toBeVisible()
+})
+
+test('the People screen offers all five roles to an owner', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/people')
+  const role = page.getByRole('combobox', { name: 'Role for Person 2' })
+  await expect(role.locator('option')).toHaveText(['Owner', 'Admin', 'Member', 'Viewer', 'Guest'])
+})

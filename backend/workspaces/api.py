@@ -14,8 +14,9 @@ from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import Field
 
-from accounts.api import _lock_members, _owner
-from accounts.models import Membership, workspace_for
+from accounts import access
+from accounts.access import Action
+from accounts.api import _lock_members, allowed, refusal
 
 from . import exports
 from .delete import Mixed, delete_workspace, lock
@@ -66,8 +67,8 @@ class DeleteIn(Schema):
 
 @router.get("/workspace/exports", response=ExportsOut)
 def list_exports(request: HttpRequest):
-    """This owner's own exports. Another owner's archive is theirs alone."""
-    workspace = _owner(request)
+    """This person's own exports. Another owner's or admin's archive is theirs alone."""
+    workspace = allowed(request, Action.MANAGE).workspace
     exports.purge_expired(workspace)
     rows = WorkspaceExport.objects.in_workspace(workspace).filter(requested_by=request.user)
     return {
@@ -80,13 +81,13 @@ def list_exports(request: HttpRequest):
 
 @router.post("/workspace/exports", response={202: ExportOut})
 def start_export(request: HttpRequest, payload: ExportIn):
-    workspace = _owner(request)
+    workspace = allowed(request, Action.MANAGE).workspace
     if payload.workspace != workspace.id:
         raise HttpError(409, STALE_EXPORT)
     try:
         export = exports.start(workspace, request.user)
     except exports.NotOwner as e:
-        raise HttpError(403, "Only an owner can do that") from e
+        raise HttpError(403, refusal(Action.MANAGE)) from e
     if export is None:
         raise HttpError(404, "This workspace has been deleted.")
     return Status(202, export)
@@ -94,7 +95,7 @@ def start_export(request: HttpRequest, payload: ExportIn):
 
 @router.get("/workspace/exports/{export_id}/download")
 def download_export(request: HttpRequest, export_id: UUID):
-    workspace = _owner(request)
+    workspace = allowed(request, Action.MANAGE).workspace
     found = exports.download(workspace, request.user, export_id)
     if found is None:
         raise HttpError(404, GONE)
@@ -110,9 +111,7 @@ def download_export(request: HttpRequest, export_id: UUID):
 @router.post("/workspace/delete", response={204: None})
 def delete(request: HttpRequest, payload: DeleteIn):
     """Delete the workspace for good. The owner types its name to confirm."""
-    workspace = workspace_for(request.user)
-    if workspace is None:
-        raise HttpError(403, "This account has no workspace")
+    workspace = allowed(request, Action.OWN).workspace
     if payload.workspace != workspace.id:
         raise HttpError(409, STALE)
     try:
@@ -131,8 +130,8 @@ def _delete(request: HttpRequest, payload: DeleteIn, workspace_id: UUID) -> None
             raise HttpError(409, STALE)
         members = _lock_members(workspace)
         mine = next((m for m in members if m.user_id == request.user.id), None)
-        if mine is None or mine.role != Membership.Role.OWNER:
-            raise HttpError(403, "Only an owner can do that")
+        if not access.allows(access.role_of(mine, workspace), Action.OWN):
+            raise HttpError(403, refusal(Action.OWN))
         if payload.name.strip() != workspace.name.strip():
             raise HttpError(400, "Type the workspace's name exactly as it is shown to delete it.")
         delete_workspace(workspace)

@@ -3,6 +3,7 @@ import { SessionGate } from './lib/session'
 import { Shell } from './components/Shell'
 import { Setup, SignIn } from './screens/Auth'
 import { Briefs } from './screens/Briefs'
+import { MyBriefs } from './screens/MyBriefs'
 import { NewBrief } from './screens/NewBrief'
 import { BriefEditor } from './screens/BriefEditor'
 import { Shared } from './screens/Shared'
@@ -36,6 +37,7 @@ const router = createBrowserRouter([
       { path: 'briefs', element: <Briefs /> },
       { path: 'briefs/new', element: <NewBrief /> },
       { path: 'briefs/:id', element: <BriefEditor /> },
+      { path: 'my-briefs', element: <MyBriefs /> },
       { path: 'links', element: <SharedLinks /> },
       { path: 'scoring', element: <Scoring /> },
       { path: 'people', element: <People /> },

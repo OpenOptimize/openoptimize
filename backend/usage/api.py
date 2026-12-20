@@ -16,7 +16,9 @@ from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import Field
 
-from accounts.models import User, Workspace, hold_workspace, workspace_for
+from accounts.access import Action
+from accounts.api import allowed
+from accounts.models import User, Workspace
 from briefs.models import Brief
 from publicapi.models import ApiToken
 
@@ -90,13 +92,8 @@ class BudgetIn(Schema):
 
 
 def _viewer(request: HttpRequest) -> tuple[Workspace, str | None]:
-    workspace = workspace_for(request.user)
-    if workspace is None:
-        raise HttpError(403, "This account has no workspace")
-    role = access.role(request.user.pk, workspace)
-    if not access.can_see_usage(role):
-        raise HttpError(403, "Only an owner can see usage")
-    return workspace, role
+    place = allowed(request, Action.MANAGE)
+    return place.workspace, place.role
 
 
 def _cost(row: dict) -> dict:
@@ -223,17 +220,14 @@ def usage(request: HttpRequest, month: str = ""):
 
 @router.put("/usage/budget", response=BudgetOut)
 def set_budget(request: HttpRequest, payload: BudgetIn):
-    workspace = workspace_for(request.user)
-    if workspace is None:
-        raise HttpError(403, "This account has no workspace")
+    workspace = allowed(request, Action.MANAGE).workspace
     if payload.workspace != workspace.id:
         raise HttpError(409, STALE)
-    if not access.can_manage_budget(access.role(request.user.pk, workspace)):
-        raise HttpError(403, "Only an owner can set the budget")
     with transaction.atomic():
-        # The workspace first (decision 0040, rule 1), then its budget row.
-        if not hold_workspace(workspace.id):
-            raise HttpError(404, "This workspace no longer exists")
+        # The workspace first (decision 0040, rule 1), then the person's membership, then
+        # the budget row: a demotion that landed while this waited is seen.
+        if not access.can_manage_budget(access.held_role(request.user.pk, workspace)):
+            raise HttpError(403, "Only an owner or admin can set the budget")
         # Make the row if there is none, so two owners saving the first budget at once both find
         # it, rather than both inserting and one failing on the one-budget rule.
         Budget.objects.bulk_create([Budget(workspace=workspace)], ignore_conflicts=True)

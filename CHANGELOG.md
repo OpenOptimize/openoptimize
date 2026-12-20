@@ -30,6 +30,18 @@ under 0.4.0.
   The workspace export includes `usage.json` and `budget.json`. See decision
   0050.
 
+### People
+
+- Access is set per workspace, with five roles: owner, admin, member, viewer
+  and guest. A viewer reads every brief and changes nothing. A guest reads and
+  writes only the briefs given to them, and finds them under **My briefs**.
+  Everyone keeps the access they had: owners stay owners and members become
+  members of their workspace.
+- Removing someone, or leaving, can be undone for 90 days. Invites can go to an
+  email that already has a login: the person signs in, then accepts.
+- Reset links work only for a login that is in no other organisation.
+- Access tokens and webhooks act with what their maker can do now.
+
 ### Writing
 
 - A readability guide beside the score: your draft's average sentence length

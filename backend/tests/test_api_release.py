@@ -24,7 +24,7 @@ from briefs.models import Brief, Draft, Job
 from publicapi import webhooks
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
-from .helpers import send
+from .helpers import member_of, send
 from .test_publicapi import bearer
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -67,7 +67,7 @@ def _overlap(first, second, paused, resume):
 def test_token_issuance_and_membership_removal_share_a_postgres_lock(owner, monkeypatch):
     workspace = Workspace.objects.get()
     alex = User.objects.create_user("alex@example.com", "a long enough passphrase")
-    Membership.objects.create(user=alex, organisation=workspace.organisation, role=Membership.Role.OWNER)
+    member_of(user=alex, organisation=workspace.organisation, role=Membership.Role.OWNER)
     maker = Client(enforce_csrf_checks=True)
     maker.force_login(alex)
     issue = ApiToken.issue
@@ -236,7 +236,7 @@ def test_webhook_has_a_total_http_deadline(delivery, monkeypatch):
 def test_member_removal_disables_webhooks_and_pending_deliveries(owner, delivery, monkeypatch):
     workspace = delivery.workspace
     alex = User.objects.create_user("alex@example.com", "a long enough passphrase")
-    Membership.objects.create(user=alex, organisation=workspace.organisation, role=Membership.Role.OWNER)
+    member_of(user=alex, organisation=workspace.organisation, role=Membership.Role.OWNER)
     Webhook.objects.filter(id=delivery.webhook_id).update(created_by=alex)
     _transport(monkeypatch, lambda request: pytest.fail("Turned-off webhook sent a request"))
     assert send(owner, "delete", f"/api/people/{alex.id}").status_code == 204
@@ -248,15 +248,15 @@ def test_member_removal_disables_webhooks_and_pending_deliveries(owner, delivery
 
 
 def test_a_send_stops_before_its_first_address_when_the_creator_loses_access(delivery, monkeypatch):
-    real = webhooks.has_access
+    real = webhooks._may_hear
     asked = []
 
-    def access_ends_after_the_claim(user_id, workspace):
+    def access_ends_after_the_claim(hook, workspace):
         # The claim's own check passes; access ends before the send-time check, with no removal signal.
         asked.append(1)
-        return real(user_id, workspace) if len(asked) == 1 else False
+        return real(hook, workspace) if len(asked) == 1 else False
 
-    monkeypatch.setattr(webhooks, "has_access", access_ends_after_the_claim)
+    monkeypatch.setattr(webhooks, "_may_hear", access_ends_after_the_claim)
     _transport(monkeypatch, lambda request: pytest.fail("A webhook whose creator lost access sent a request"))
     assert jobs.run_next()
     delivery.refresh_from_db()

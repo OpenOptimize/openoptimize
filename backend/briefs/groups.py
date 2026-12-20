@@ -24,7 +24,10 @@ from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import Field
 
-from accounts.models import Workspace, hold_workspace, workspace_for
+from accounts import access
+from accounts.access import Action
+from accounts.api import allowed, refusal
+from accounts.models import Workspace, hold_workspace
 from workspaces.delete import Mixed, check_constraints
 
 from .models import GROUP_NAME_MAX, Brief, BriefTag, Folder, Tag
@@ -48,11 +51,17 @@ class GroupIn(Schema):
     name: str = Field(min_length=1, max_length=GROUP_NAME_MAX)
 
 
-def _workspace(request: HttpRequest) -> Workspace:
-    workspace = workspace_for(request.user)
-    if workspace is None:
-        raise HttpError(403, "This account has no workspace")
-    return workspace
+def _workspace(request: HttpRequest, action: Action = Action.CHANGE) -> Workspace:
+    """The request's workspace, if the person's role there allows `action` (decision 0051).
+    The lists count every brief, so a guest, who sees only their own, doesn't get them."""
+    return allowed(request, action).workspace
+
+
+def _still(request: HttpRequest, workspace: Workspace) -> None:
+    """Ask again inside the write's transaction, before any tenant row, with the person's
+    membership held (see `access.held_can`)."""
+    if not access.held_can(request.user.pk, Action.CHANGE, workspace):
+        raise HttpError(403, refusal(Action.CHANGE))
 
 
 def _name(raw: str) -> str:
@@ -180,6 +189,7 @@ def _create(request: HttpRequest, model, payload: GroupIn) -> dict:
         # The new row points at the workspace, so the workspace is held first (decision 0040).
         if not hold_workspace(workspace.id):
             raise HttpError(404, "Workspace not found")
+        _still(request, workspace)
         try:
             with transaction.atomic():
                 row = model.objects.create(workspace=workspace, name=name)
@@ -192,6 +202,7 @@ def _rename(request: HttpRequest, model, row_id: UUID, payload: GroupIn) -> dict
     workspace = _workspace(request)
     name = _name(payload.name)
     with transaction.atomic():
+        _still(request, workspace)
         # One rename of a workspace's folders (or tags) at a time. Two renames that swap names
         # would otherwise each wait in the unique index for the name the other still holds.
         with connection.cursor() as cursor:
@@ -216,6 +227,7 @@ def _delete(request: HttpRequest, model, row_id: UUID) -> None:
     lose the tag, in the same transaction."""
     workspace = _workspace(request)
     with transaction.atomic():
+        _still(request, workspace)
         row = model.objects.in_workspace(workspace).select_for_update().filter(id=row_id).first()
         if row is None:
             raise HttpError(404, f"That {NOUN[model]} no longer exists")
@@ -245,7 +257,7 @@ def _delete(request: HttpRequest, model, row_id: UUID) -> None:
 
 @router.get("/folders", response=list[GroupRow])
 def list_folders(request: HttpRequest):
-    return listing(Folder, _workspace(request).id)
+    return listing(Folder, _workspace(request, Action.SEE_ALL).id)
 
 
 @router.post("/folders", response={201: GroupRow})
@@ -266,7 +278,7 @@ def delete_folder(request: HttpRequest, folder_id: UUID):
 
 @router.get("/tags", response=list[GroupRow])
 def list_tags(request: HttpRequest):
-    return listing(Tag, _workspace(request).id)
+    return listing(Tag, _workspace(request, Action.SEE_ALL).id)
 
 
 @router.post("/tags", response={201: GroupRow})

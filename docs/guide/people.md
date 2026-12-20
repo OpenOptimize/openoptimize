@@ -1,22 +1,27 @@
 ---
 title: People and accounts
-description: Invite colleagues, set who is an owner or a member, reset a password and change your own name and password.
+description: Invite colleagues, clients and writers, choose what each can do, remove or restore someone, reset a password and change your own name and password.
 ---
 
-Everyone in a workspace sees the same briefs. **People** in the sidebar lists
-who is in it.
+**People** in the sidebar lists who can open this workspace and what each of
+them can do.
 
-## Owners and members
+## Roles
 
-- An **owner** can do everything, including invite people, change roles,
-  remove people, make password reset links and change workspace settings.
-- A **member** can do everything except manage people, API tokens, webhooks
-  and workspace settings.
+| Role | Can |
+| --- | --- |
+| **Owner** | Everything, in every workspace of the organisation. There can be several. |
+| **Admin** | Everything in every workspace, except changing, removing or resetting an owner, giving the owner role and deleting a workspace. |
+| **Member** | Every brief in this workspace: make, change, share and delete them, and give briefs to guests. Not people, settings, tokens or webhooks. |
+| **Viewer** | Reads every brief in this workspace. Changes nothing. |
+| **Guest** | Reads and writes only the briefs given to them: the draft, the writer's brief and images. |
 
-A workspace always has at least one owner. The last owner cannot be made a
-member or removed.
+Owners and admins manage people, tokens, webhooks, settings and exports.
+Viewers and guests don't see share links or the list of people. A guest's
+menu has **My briefs** instead of the full list.
 
-![The People screen listing the workspace owner with a Member and Owner role toggle, an Invite button, and a pending invite under Invited, not joined yet with a Cancel invite button.](./images/people-list.webp)
+An organisation always has at least one owner. The only owner can't be made
+anything else, be removed or leave while anyone else is in it.
 
 ## Invite someone
 
@@ -25,36 +30,59 @@ You get a link and send it yourself. If your install has mail settings (see
 OpenOptimize email it.
 
 1. Open **People** and choose **Invite**.
-2. Enter their email and choose **Owner** or **Member**.
+2. Enter their email and choose a role. Only an owner can invite an owner.
 3. Choose **Make invite link**, then copy the link and send it to them, or
    choose **Send by email**.
 
-![The Invite someone dialog with an Email field, Member and Owner role selector, and a Make invite link button.](./images/people-invite-dialog.webp)
-
-Opening the link lets them choose a name and a password and join the
-workspace. The link works once and for 7 days. Until they join, they are
-listed as **Invited, not joined yet**, and an owner can choose **Cancel
-invite**. Inviting the same email again replaces the earlier link.
+Someone new chooses a name and a password and joins. Someone whose email
+already has a login is asked to sign in first, then accepts; their password
+is not touched. The link works once and for 7 days. Until they join, they are
+listed as **Invited, not joined yet**, and an owner or admin can choose
+**Cancel invite**. Inviting the same email again replaces the earlier link.
 
 Send the link over a channel you trust. Anyone who has it can join as that
 person.
 
-## Change a role or remove someone
+## Give a brief to a guest
 
-An owner can change a person's role in the list, or choose **Remove**.
-Removing someone signs them out everywhere at once. Their briefs stay.
-Shared links they made keep working until someone ends them.
+Invite the person as a **Guest** first. Then open the brief, choose
+**Share**, and tick them under **Guests with a login**. Untick them to take
+the brief away. They see only the briefs ticked for them, in **My briefs**,
+across every organisation that has given them one.
+
+A guest has a login of their own. To share a brief with a writer who has no
+login, use a share link instead (see [Share a brief](share.md)).
+
+## Change a role, remove or restore someone
+
+An owner or admin changes a person's role in the list, or chooses
+**Remove**. Removing someone takes away every workspace of the organisation
+at once, ends their access tokens and turns off their webhooks. If they are
+in no other organisation, they are signed out everywhere. Their briefs and
+their name on them stay.
+
+Removed people are listed under **Removed from the organisation** for 90
+days, in each workspace they had. Choose **Restore** to give them back the
+role they had; their password still works. After 90 days they are deleted for good. Only an owner can
+remove or restore an owner.
+
+To leave an organisation yourself, open **Account** and choose **Leave the
+organisation**. An owner or admin can restore you for 90 days.
 
 ## Reset someone's password
 
-An owner chooses **Reset password** beside the person, then **Make reset
-link**, and sends them the link, or chooses **Send by email** when mail is set
-up. It works once and for 24 hours. Their current password keeps working
-until they use the link.
+An owner or admin chooses **Reset password** beside the person, then **Make
+reset link**, and sends them the link, or chooses **Send by email** when mail
+is set up. It works once and for 24 hours. Their current password keeps
+working until they use the link.
 
-The owner sees the link even when it is emailed, so an owner who makes a reset
-link for someone could use it themselves. Give the owner role only to people
-you would trust with that.
+This works only for a login that belongs to this organisation alone. Someone
+who is also in another organisation changes their own password, or whoever
+runs the server makes a link with the command below.
+
+Whoever makes the link sees it even when it is emailed, so they could use it
+themselves. Give the owner and admin roles only to people you would trust with
+that.
 
 If the only owner is locked out, make a reset link on the server:
 

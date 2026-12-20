@@ -18,7 +18,7 @@ from django.core.management import call_command
 from django.test import Client
 from django.utils import timezone
 
-from accounts.models import Membership, User, Workspace
+from accounts.models import BriefAssignment, Membership, User, Workspace, WorkspaceAccess
 from briefs import jobs
 from briefs.models import Brief, Draft
 from engine import answers, fetch, meter, serp
@@ -27,7 +27,7 @@ from publicapi.models import ApiToken
 from usage import budget
 from usage.models import Budget, CostRecord
 
-from .helpers import send
+from .helpers import member_of, send
 from .pages import URLS, pages
 from .test_answers import FakeDataForSEO
 
@@ -211,7 +211,7 @@ def test_usage_sums_the_month_by_brief_and_person_and_lists_earlier_months(owner
     first = _start(owner)
     call_command("runworker", "--once")
     alex = User.objects.create_user("alex@example.com", PASSWORD, name="Alex")
-    Membership.objects.create(user=alex, organisation=workspace.organisation)
+    member_of(alex, workspace.organisation)
     token, _secret = ApiToken.issue(workspace, "Nightly script", alex)
     # Spent earlier: last month, by Alex through a token, on a brief deleted since.
     last_month = budget.month_start() - timedelta(days=3)
@@ -259,20 +259,85 @@ def test_usage_sums_the_month_by_brief_and_person_and_lists_earlier_months(owner
     assert owner.get("/api/usage?month=9999-12").status_code == 400
 
 
-def test_only_an_owner_sees_usage_or_a_briefs_cost_and_sets_the_budget(owner, built_through_search):
+def _as(workspace: Workspace, role: str) -> Client:
+    """Someone with this role in the workspace (decision 0051), signed in."""
+    user = User.objects.create_user(f"{role}@example.com", PASSWORD, name=role)
+    if role == "admin":
+        member_of(user, workspace.organisation, role="admin")
+    else:
+        membership = Membership.objects.create(user=user, organisation=workspace.organisation)
+        WorkspaceAccess.objects.create(workspace=workspace, membership=membership, role=role)
+    client = Client(enforce_csrf_checks=True)
+    assert client.login(email=f"{role}@example.com", password=PASSWORD)
+    return client
+
+
+@pytest.mark.parametrize("role", ["member", "viewer", "guest"])
+def test_below_admin_no_one_sees_usage_or_a_briefs_cost_or_sets_the_budget(owner, built_through_search, role):
     workspace = _workspace(owner)
     brief = _start(owner)
-    User.objects.create_user("member@example.com", PASSWORD, name="Mel")
-    Membership.objects.create(
-        user=User.objects.get(email="member@example.com"), organisation=workspace.organisation
-    )
-    member = Client(enforce_csrf_checks=True)
-    assert member.login(email="member@example.com", password=PASSWORD)
-    assert member.get("/api/usage").status_code == 403
-    assert member.get(f"/api/briefs/{brief['id']}/cost").status_code == 403
-    put = send(member, "put", "/api/usage/budget", {"workspace": str(workspace.id), "usd": 5})
+    if role == "guest":
+        guest = _as(workspace, role)
+        BriefAssignment.objects.create(
+            workspace=workspace,
+            brief_id=brief["id"],
+            membership=Membership.objects.get(user__email="guest@example.com"),
+        )
+        them = guest
+    else:
+        them = _as(workspace, role)
+    assert them.get("/api/usage").status_code == 403
+    assert them.get(f"/api/briefs/{brief['id']}/cost").status_code == 403
+    put = send(them, "put", "/api/usage/budget", {"workspace": str(workspace.id), "usd": 5})
     assert put.status_code == 403
+    assert not Budget.objects.exists()
     assert Client().get("/api/usage").status_code == 401
+
+
+def test_an_admin_sees_usage_and_a_briefs_cost_and_sets_the_budget(owner, built_through_search):
+    workspace = _workspace(owner)
+    brief = _start(owner)
+    ada = _as(workspace, "admin")
+    seen = ada.get("/api/usage")
+    assert seen.status_code == 200 and seen.json()["can_manage_budget"] is True
+    assert ada.get(f"/api/briefs/{brief['id']}/cost").status_code == 200
+    put = send(ada, "put", "/api/usage/budget", {"workspace": str(workspace.id), "usd": 5})
+    assert put.status_code == 200, put.content
+    assert Budget.objects.get(workspace=workspace).usd == 5
+
+
+def test_an_admin_can_go_over_the_budget_and_a_member_cannot(owner):
+    workspace = _workspace(owner)
+    send(owner, "put", "/api/usage/budget", {"workspace": str(workspace.id), "usd": 0})
+    mel = _as(workspace, "member")
+    asked = send(mel, "post", "/api/briefs", {"keyword": "mine", "country": "AU"})
+    assert asked.status_code == 409 and asked.json()["budget"]["can_go_ahead"] is False
+    pushed = send(mel, "post", "/api/briefs?over_budget=true", {"keyword": "mine", "country": "AU"})
+    assert pushed.status_code == 403
+    ada = _as(workspace, "admin")
+    asked = send(ada, "post", "/api/briefs", {"keyword": "theirs", "country": "AU"})
+    assert asked.status_code == 409 and asked.json()["budget"]["can_go_ahead"] is True
+    went = send(ada, "post", "/api/briefs?over_budget=true", {"keyword": "theirs", "country": "AU"})
+    assert went.status_code == 201, went.content
+
+
+def test_an_admin_demoted_while_setting_the_budget_sets_nothing(owner, monkeypatch):
+    from accounts import api as people_api
+    from usage import api as usage_api
+
+    workspace = _workspace(owner)
+    ada = _as(workspace, "admin")
+    original = people_api.allowed
+
+    def then_member(*args, **kwargs):
+        place = original(*args, **kwargs)
+        Membership.objects.filter(user__email="admin@example.com").update(role="member")
+        return place
+
+    monkeypatch.setattr(usage_api, "allowed", then_member)
+    put = send(ada, "put", "/api/usage/budget", {"workspace": str(workspace.id), "usd": 5})
+    assert put.status_code == 403
+    assert not Budget.objects.filter(usd__isnull=False).exists()
 
 
 def test_the_budget_is_set_raised_and_turned_off_by_an_owner(owner):
@@ -327,7 +392,7 @@ def test_a_build_that_could_go_over_asks_and_only_an_owner_can_go_ahead(owner):
     assert not Brief.objects.exists() and not jobs.Job.objects.exists()
 
     member = User.objects.create_user("member@example.com", PASSWORD, name="Mel")
-    Membership.objects.create(user=member, organisation=workspace.organisation)
+    member_of(member, workspace.organisation)
     mel = Client(enforce_csrf_checks=True)
     assert mel.login(email="member@example.com", password=PASSWORD)
     theirs = send(mel, "post", "/api/briefs", {"keyword": "mine", "country": "AU"})
@@ -335,7 +400,7 @@ def test_a_build_that_could_go_over_asks_and_only_an_owner_can_go_ahead(owner):
     pushed = send(mel, "post", "/api/briefs?over_budget=true", {"keyword": "mine", "country": "AU"})
     assert (
         pushed.status_code == 403
-        and pushed.json()["detail"] == "Only an owner can go over the monthly budget."
+        and pushed.json()["detail"] == "Only an owner or admin can go over the monthly budget."
     )
     assert not Brief.objects.exists()
 
@@ -454,7 +519,7 @@ def test_the_public_api_returns_a_briefs_cost_and_asks_before_going_over(owner, 
 
     # A member's token builds briefs but, like the member, does not see what they cost.
     mel = User.objects.create_user("member@example.com", PASSWORD, name="Mel")
-    Membership.objects.create(user=mel, organisation=workspace.organisation)
+    member_of(mel, workspace.organisation)
     _member_token, member_secret = ApiToken.issue(workspace, "Mel's script", mel)
     seen = Client().get(
         f"/api/v1/briefs/{made.json()['id']}", headers={"Authorization": f"Bearer {member_secret}"}

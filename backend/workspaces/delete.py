@@ -17,7 +17,7 @@ from django.contrib.sessions.models import Session
 from django.db import IntegrityError, connection, transaction
 from django.db.models import F
 
-from accounts.models import Membership, Organisation, Workspace
+from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
@@ -41,6 +41,8 @@ ORDER = (
     Upload,
     Draft,
     BriefTag,
+    BriefAssignment,
+    WorkspaceAccess,
     Brief,
     Tag,
     Folder,
@@ -134,13 +136,32 @@ def tied_elsewhere(workspace: Workspace) -> list[str]:
                 )
                 here = f'"{table}"."{child[0]}"'
                 there = f'p."{parent[0]}"'
-                for mine, theirs in ((here, there), (there, here)):
-                    mine_id = ids["workspace"] if mine == here else ids[parent[1]]
-                    theirs_id = ids[parent[1]] if mine == here else ids["workspace"]
-                    cursor.execute(
-                        f"SELECT {here} {join} WHERE {mine} = %s AND {theirs} <> %s LIMIT 1",
-                        [mine_id, theirs_id],
+                checks = [
+                    (
+                        f"SELECT {here} {join} WHERE {here} = %s AND {there} <> %s LIMIT 1",
+                        [ids["workspace"], ids[parent[1]]],
                     )
+                ]
+                if parent[1] == "organisation":
+                    # A row of a sibling workspace may point at a membership of the same
+                    # organisation (an access row, a guest's brief): that is not mixed. One
+                    # in another organisation's workspace is.
+                    checks.append(
+                        (
+                            f'SELECT {here} {join} JOIN "{Workspace._meta.db_table}" AS w ON w."id" = {here} '
+                            f'WHERE {there} = %s AND w."organisation_id" <> %s LIMIT 1',
+                            [ids["organisation"], ids["organisation"]],
+                        )
+                    )
+                else:
+                    checks.append(
+                        (
+                            f"SELECT {here} {join} WHERE {there} = %s AND {here} <> %s LIMIT 1",
+                            [ids[parent[1]], ids["workspace"]],
+                        )
+                    )
+                for sql, params in checks:
+                    cursor.execute(sql, params)
                     if cursor.fetchone() is not None:
                         found.append(f"{model.__name__}.{f.name}")
     return found

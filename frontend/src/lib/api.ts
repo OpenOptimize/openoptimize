@@ -52,6 +52,19 @@ function csrfToken(): string {
   return found ? decodeURIComponent(found.slice('csrftoken='.length)) : ''
 }
 
+/** The workspace this tab shows. Every write names it, and the server refuses the write if
+ * the session has since moved to another workspace (another tab, or access ended). */
+let shownWorkspace: string | null = null
+export function showingWorkspace(id: string | null) {
+  shownWorkspace = id
+}
+
+function writeHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { 'X-CSRFToken': csrfToken() }
+  if (shownWorkspace) headers['X-Workspace'] = shownWorkspace
+  return headers
+}
+
 async function request<T>(method: string, path: string, body?: unknown, ask = true): Promise<T> {
   try {
     return await send<T>(method, path, body)
@@ -62,8 +75,7 @@ async function request<T>(method: string, path: string, body?: unknown, ask = tr
 }
 
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (method !== 'GET') headers['X-CSRFToken'] = csrfToken()
+  const headers: Record<string, string> = { Accept: 'application/json', ...(method !== 'GET' ? writeHeaders() : {}) }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let response: Response
   try {
@@ -94,7 +106,7 @@ async function upload<T>(path: string, file: File): Promise<T> {
   body.append('file', file)
   let response: Response
   try {
-    response = await fetch(`/api${path}`, { method: 'POST', headers: { Accept: 'application/json', 'X-CSRFToken': csrfToken() }, credentials: 'same-origin', body })
+    response = await fetch(`/api${path}`, { method: 'POST', headers: { Accept: 'application/json', ...writeHeaders() }, credentials: 'same-origin', body })
   } catch {
     throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
   }

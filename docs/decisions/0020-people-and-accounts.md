@@ -1,6 +1,14 @@
 # 0020: People, roles and links instead of email
 
-**Status:** accepted (2026-12-15); email made optional (2026-12-17, #151)
+**Status:** accepted (2026-12-15); email made optional (2026-12-17, #151);
+roles amended by [0051](0051-access-per-workspace.md) (2026-12-20)
+
+> Amended by 0051: there are now five roles, set per workspace. "Owner" below
+> reads as owner or admin for managing people, except changing, removing or
+> resetting an owner. Removing someone suspends their membership for 90 days
+> instead of deleting it, anyone can leave, and an invite can go to an email
+> that already has a login, who signs in to accept. Reset links work only for
+> a login in no other organisation.
 
 ## Context
 

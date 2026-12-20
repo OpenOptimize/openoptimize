@@ -12,6 +12,8 @@ from django.utils import timezone
 
 from accounts.models import Invite, Membership, Organisation, ResetLink, User, Workspace
 
+from .helpers import member_of
+
 pytestmark = pytest.mark.django_db(transaction=True)
 
 OWNER = {"name": "Sam", "email": "sam@example.com", "password": "a long enough passphrase"}
@@ -66,7 +68,13 @@ def test_an_invite_link_lets_someone_join_once(owner):
     assert token not in Invite.objects.values_list("token_hash", flat=True)
 
     preview = browser().get(f"/api/access/invite/{token}")
-    assert preview.json() == {"email": "alex@example.com", "workspace": "My workspace"}
+    assert preview.json() == {
+        "email": "alex@example.com",
+        "workspace": "My workspace",
+        "role": "member",
+        "has_login": False,
+        "signed_in": False,
+    }
 
     weak = join(token, password="short")[1]
     assert weak.status_code == 400
@@ -113,7 +121,7 @@ def test_an_invite_for_an_owner_makes_an_owner(owner):
 
 def test_invite_input_is_checked(owner):
     assert send(owner, "post", "/api/invites", {"email": "not an email"}).status_code == 400
-    assert send(owner, "post", "/api/invites", {"email": "a@example.com", "role": "admin"}).status_code == 400
+    assert send(owner, "post", "/api/invites", {"email": "a@example.com", "role": "boss"}).status_code == 400
 
 
 def test_members_can_look_but_only_owners_manage(owner):
@@ -168,10 +176,11 @@ def test_removing_someone_ends_their_sessions(owner):
     assert browser().get(f"/api/access/reset/{reset_token}").status_code == 404
     assert [p["email"] for p in owner.get("/api/people").json()["members"]] == ["sam@example.com"]
 
-    # They can be invited back, with a new password.
-    back, joined = join(invite(owner, "alex@example.com"), password="a third long passphrase")
-    assert joined.status_code == 200
-    assert joined.json()["user"]["id"] == alex_id
+    # Someone removed is restored, not invited, and signs in as before.
+    assert send(owner, "post", "/api/invites", {"email": "alex@example.com"}).status_code == 409
+    assert send(owner, "post", f"/api/people/{alex_id}/restore").status_code == 200
+    back = send(browser(), "post", "/api/login", {"email": "alex@example.com", "password": PASSWORD})
+    assert back.json()["user"]["id"] == alex_id
 
 
 def test_an_owner_cannot_remove_themselves(owner):
@@ -185,7 +194,7 @@ def test_another_workspace_cannot_reach_these_people(owner):
     other_org = Organisation.objects.create(name="Other")
     Workspace.objects.create(organisation=other_org, name="Other")
     stranger = User.objects.create_user("lee@example.com", PASSWORD, name="Lee")
-    Membership.objects.create(user=stranger, organisation=other_org, role="owner")
+    member_of(user=stranger, organisation=other_org, role="owner")
     lee = browser()
     assert (
         send(lee, "post", "/api/login", {"email": "lee@example.com", "password": PASSWORD}).status_code == 200
@@ -329,7 +338,7 @@ def test_link_guessing_is_limited_and_says_nothing_about_accounts(owner, setting
     misses = [send(guesser, "post", f"/api/access/reset/guess{n}", {"password": PASSWORD}) for n in range(3)]
     assert {m.status_code for m in misses} == {404}
     assert {m.json()["detail"] for m in misses} == {
-        "This link has expired or has already been used. Ask an owner for a new one."
+        "This link has expired or has already been used. Ask an owner or admin for a new one."
     }
     assert guesser.get("/api/access/invite/another-guess").status_code == 429
     assert (

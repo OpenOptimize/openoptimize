@@ -21,12 +21,14 @@ from django.test import Client
 from django.utils import timezone
 
 from accounts.models import (
+    BriefAssignment,
     Invite,
     Membership,
     Organisation,
     ResetLink,
     User,
     Workspace,
+    WorkspaceAccess,
     new_link_token,
 )
 from briefs import jobs
@@ -39,7 +41,7 @@ from workspaces.delete import delete_workspace, lock
 from workspaces.models import ExportPart, WorkspaceExport
 from workspaces.tenancy import tenant_models, workspace_field
 
-from .helpers import OWNER, send
+from .helpers import OWNER, member_of, send
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -56,7 +58,7 @@ def _sign_in(email: str) -> Client:
 
 def _person(workspace: Workspace, email: str, role: str = "member") -> User:
     user = User.objects.filter(email=email).first() or User.objects.create_user(email, PASSWORD, name=email)
-    Membership.objects.create(user=user, organisation=workspace.organisation, role=role)
+    member_of(user=user, organisation=workspace.organisation, role=role)
     return user
 
 
@@ -85,6 +87,13 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
     label = Tag.objects.create(workspace=workspace, name=f"{tag} campaign")
     Brief.objects.filter(id=brief.id).update(folder=folder)
     BriefTag.objects.create(workspace=workspace, brief=brief, tag=label)
+    # A guest given this brief (decision 0051).
+    guest = User.objects.create_user(f"{tag}-guest@example.com", PASSWORD, name=f"{tag} guest")
+    seat = Membership.objects.create(
+        user=guest, organisation=workspace.organisation, role=Membership.Role.MEMBER
+    )
+    WorkspaceAccess.objects.create(workspace=workspace, membership=seat, role=WorkspaceAccess.Role.GUEST)
+    BriefAssignment.objects.create(workspace=workspace, brief=brief, membership=seat)
     upload = Upload.objects.create(
         workspace=workspace,
         brief=brief,
@@ -326,6 +335,9 @@ def test_export_holds_every_table_for_this_workspace_and_nothing_from_another(ow
             wanted = str(row.user_id) if model is Membership else str(row.pk)
             if model is Organisation:
                 wanted = row.name
+            if model is BriefAssignment:
+                # Written by who the guest is, not by the row's own id.
+                wanted = str(row.membership.user_id)
             assert wanted in text, f"{model.__name__} {wanted} missing from {file}"
 
     # Nothing of B's: no id of any row, account or the names, in any file.
@@ -339,7 +351,12 @@ def test_export_holds_every_table_for_this_workspace_and_nothing_from_another(ow
             assert needle.encode() not in data, f"{needle!r} from another workspace found in {name}"
 
     people = json.loads(files["people.json"])
-    assert {p["email"] for p in people} == {"sam@example.com", "member@example.com", "shared@example.com"}
+    assert {p["email"] for p in people} == {
+        "sam@example.com",
+        "member@example.com",
+        "shared@example.com",
+        "alpha-guest@example.com",
+    }
     assert set(people[0]) == {"id", "name", "email", "role", "joined"}
     assert json.loads(files["workspace.json"])["score_split"] == {
         "coverage": 65,

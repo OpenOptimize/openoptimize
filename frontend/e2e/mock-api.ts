@@ -3,7 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, People, Session, SharedBrief, ShareLink, Usage, WorkspaceSettings } from '../src/lib/types.ts'
+import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Usage, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -156,6 +156,8 @@ export function usage(): Usage {
 }
 
 export class MockApi {
+  /** The signed-in person's role in the workspace. */
+  role: Role = 'owner'
   links = shareLinks(20)
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
@@ -170,6 +172,14 @@ export class MockApi {
   ended: string[] = []
   /** Monthly budgets set through the API, in order. */
   budgets: (number | null)[] = []
+  /** Every request that would change something, as "METHOD /path". */
+  writes: string[] = []
+  /** The workspace each write named in X-Workspace, in order. */
+  shown: (string | null)[] = []
+  /** The workspace's guests, and whether the brief is given to each. */
+  guests: Guest[] = []
+  /** The briefs given to the signed-in guest. */
+  myBriefs: MyBrief[] = []
 
   /**
    * Answers for every page in the browser context, popups included. Anything that would leave the
@@ -199,9 +209,13 @@ export class MockApi {
     const path = url.pathname.replace(/^\/api/, '')
     const method = request.method()
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+    if (method !== 'GET') {
+      this.writes.push(`${method} ${path}`)
+      this.shown.push(request.headers()['x-workspace'] ?? null)
+    }
 
     if (method === 'GET' && path === '/session') {
-      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace' } } satisfies Session)
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
     }
     if (method === 'GET' && path === '/meta') {
       return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false })
@@ -245,6 +259,16 @@ export class MockApi {
       return json({ revision: 4, score: 20, words: 9, scorer: 'test', updated: WHEN })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/links`) return json(this.links)
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}/guests`) return json(this.guests)
+    const guest = new RegExp(`^/briefs/${BRIEF_ID}/guests/([^/]+)$`).exec(path)
+    if ((method === 'PUT' || method === 'DELETE') && guest) {
+      this.guests = this.guests.map((g) => (g.id === guest[1] ? { ...g, assigned: method === 'PUT' } : g))
+      return json(this.guests)
+    }
+    if (method === 'GET' && path === '/my-briefs') return json(this.myBriefs)
+    if (method === 'GET' && path === '/workspace/exports') {
+      return json({ workspace: 'Test workspace', workspace_id: 'w1', exports: [], hours: 24 } satisfies WorkspaceExports)
+    }
     if (method === 'GET' && path === '/links') return json(this.links)
     const end = /^\/links\/([^/]+)$/.exec(path)
     if (method === 'DELETE' && end) {
@@ -255,8 +279,11 @@ export class MockApi {
     if (method === 'GET' && path === '/people') {
       const people: People = {
         can_manage: true,
+        can_own: true,
         can_email: false,
         me: 'u1',
+        my_role: 'owner',
+        removed: [],
         members: Array.from({ length: 12 }, (_, i) => ({ id: i === 0 ? 'u1' : `u${i + 1}`, email: `person${i + 1}@example.com`, name: `Person ${i + 1}`, role: i === 0 ? 'owner' : 'member', joined: WHEN })),
         invites: [{ id: 'i1', email: 'invited@example.com', role: 'member', created: WHEN, expires: '2026-12-31T00:00:00Z' }],
       }

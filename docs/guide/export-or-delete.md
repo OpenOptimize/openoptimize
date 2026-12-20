@@ -3,8 +3,8 @@ title: Export or delete a workspace
 description: Download everything in a workspace as one zip file, or delete the workspace for good.
 ---
 
-Only an owner can export or delete a workspace. Both are at the bottom of
-**Settings**.
+An owner or admin can export a workspace; only an owner can delete one. Both
+are at the bottom of **Settings**.
 
 ## Export a workspace
 
@@ -34,7 +34,7 @@ and webhooks wherever you take the data. If a draft or writer's brief has a
 share link, invite link or key pasted into it, that part of the text is
 replaced with `redacted`.
 
-The download works only for the owner who asked for it, and only for 24
+The download works only for the person who asked for it, and only for 24
 hours. After that it is deleted and you can make a new one. Making a new
 export replaces your earlier one.
 

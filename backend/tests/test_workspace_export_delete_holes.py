@@ -31,6 +31,7 @@ from publicapi.models import ApiToken
 from workspaces.delete import delete_workspace, lock
 from workspaces.redact import Redactor
 
+from .helpers import remove as remove_from
 from .helpers import send
 from .sqlguard import LockOrder, Scope, watching
 from .test_url_import import ORIGINAL, PAGE
@@ -290,9 +291,7 @@ def test_an_import_whose_requester_left_during_the_read_fails(owner, two_workspa
         # Removed from the workspace while the plain read runs, as the app removes someone.
         def remove():
             try:
-                with transaction.atomic():
-                    hold_workspace(a.id)
-                    Membership.objects.filter(organisation_id=a.organisation_id, user=member).delete()
+                remove_from(member.id, a.organisation_id)
             finally:
                 connection.close()
 

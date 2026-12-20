@@ -84,7 +84,7 @@ function BudgetForm({ data, onSaved }: { data: UsageData; onSaved: (b: UsageData
           {data.budget.usd !== null && <button type="button" disabled={busy} className="btn" onClick={() => void save(null)}>Turn off</button>}
         </span>
       </label>
-      <p className="text-[12.5px] text-muted-foreground">Off by default. Before a build or import that could take the month over it, people see the estimate and only an owner can go ahead. Nothing is stopped part way.</p>
+      <p className="text-[12.5px] text-muted-foreground">Off by default. Before a build or import that could take the month over it, people see the estimate and only an owner or admin can go ahead. Nothing is stopped part way.</p>
       {said && <Notice tone={said.tone}>{said.text}</Notice>}
     </form>
   )
@@ -109,7 +109,7 @@ export function Usage() {
       </Head>
       <div tabIndex={0} role="region" aria-label="Usage details" className="min-h-0 flex-1 overflow-y-auto px-6 pb-10 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-sm:px-4 max-sm:pb-8">
         <div className="max-w-[760px]">
-          {error && <Notice tone={error.status === 403 ? 'low' : 'over'}>{error.status === 403 ? 'Only an owner can see usage and set the budget.' : error.message}</Notice>}
+          {error && <Notice tone={error.status === 403 ? 'low' : 'over'}>{error.status === 403 ? 'Only an owner or admin can see usage and set the budget.' : error.message}</Notice>}
           {!data && loading && !error && <p className="text-muted-foreground">Loading…</p>}
           {data && <>
             <section aria-label="Month so far" className="grid gap-3 rounded-[12px] border p-4 sm:grid-cols-[1fr_auto]">

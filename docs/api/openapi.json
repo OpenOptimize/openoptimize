@@ -1084,7 +1084,7 @@
     }
   },
   "info": {
-    "description": "Create briefs, read them and score drafts against them. Every request carries an access token made by a workspace owner, and acts inside that workspace only.",
+    "description": "Create briefs, read them and score drafts against them. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
     "title": "OpenOptimize API",
     "version": "1"
   },

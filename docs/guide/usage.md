@@ -5,7 +5,7 @@ description: See what searches, AI answers and page fetches have cost, by brief 
 
 Building a brief pays for searches and AI answers, and sometimes for a page
 that can only be read through the paid page service. **Usage** in the sidebar
-shows what that has cost, in US dollars. Only an owner can open it.
+shows what that has cost, in US dollars. Only an owner or admin can open it.
 
 ![The Usage screen: this month so far with its split into search, AI answers and pages, the monthly budget and what is left, then the cost of each brief.](./images/usage.webp)
 
@@ -59,8 +59,8 @@ in a way that rebuilds it, and importing a page into a draft. If what has
 been spent this month plus the most that work could cost would go over the
 budget, you see the estimate and what is left before anything starts:
 
-- an **owner** can choose **Go ahead**;
-- anyone else is told to ask an owner to go ahead or raise the budget.
+- an **owner** or **admin** can choose **Go ahead**;
+- anyone else is told to ask one of them to go ahead or raise the budget.
 
 The estimate is the most the work can cost. Saved results cost nothing, so it
 usually costs less.

@@ -37,7 +37,7 @@ from workspaces.delete import delete_workspace, lock
 from workspaces.markdown import UNCONVERTED, to_markdown
 from workspaces.models import ExportPart, WorkspaceExport
 
-from .helpers import send
+from .helpers import remove, send
 from .test_url_import import ORIGINAL, PAGE
 from .test_url_import import web as _web
 from .test_workspace_export_delete import PASSWORD, _export, _person, _sign_in, start_export
@@ -192,17 +192,22 @@ def test_an_invite_never_accepted_touches_nobody(owner, two_workspaces):
     assert User.objects.filter(id=stranger.id).exists()
 
 
-def test_an_invite_accepted_elsewhere_during_a_delete_keeps_its_account(owner, two_workspaces, monkeypatch):
+def test_an_invite_accepted_elsewhere_during_a_delete_can_be_accepted_again(
+    owner, two_workspaces, monkeypatch
+):
     a, b, sam = two_workspaces["a"], two_workspaces["b"], two_workspaces["sam"]
-    # Was in A only. Accepts an invite to B while A is being deleted.
+    # Was in A only. Signed in, accepts an invite to B while A is being deleted (decision
+    # 0051: a login accepts as itself). A's delete takes the login with it, so the accept
+    # can't join a login that is gone; it says so, and the invite still works.
     wanderer = _person(a, "wanderer@example.com")
     token = _invite(b, "wanderer@example.com", sam)
+    signed_in = _sign_in("wanderer@example.com")
     accepted: dict = {}
     real_still_needed = delete_module.still_needed
 
     def accept_meanwhile(user_ids):
         # After A has decided whom to look at, before it decides whom to keep.
-        thread, result = _in_thread(lambda: _accept(token))
+        thread, result = _in_thread(lambda: send(signed_in, "post", f"/api/access/invite/{token}", {}))
         accepted.update(thread=thread, result=result)
         assert _waiting_on_a_lock(result), result  # waits for A's delete to finish
         return real_still_needed(user_ids)
@@ -213,13 +218,17 @@ def test_an_invite_accepted_elsewhere_during_a_delete_keeps_its_account(owner, t
     _finished(accepted["thread"])
 
     assert "error" not in accepted["result"], accepted["result"]
-    assert accepted["result"]["value"].status_code == 200
+    refused = accepted["result"]["value"]
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Your login was deleted. Open the invite again to make a new one."
+    assert not User.objects.filter(id=wanderer.id).exists()
+
+    assert _accept(token).status_code == 200
     joined = User.objects.get(email="wanderer@example.com")
     assert (
         joined.is_active
         and Membership.objects.filter(user=joined, organisation_id=b.organisation_id).exists()
     )
-    assert not Membership.objects.filter(user_id=wanderer.id, organisation_id=a.organisation_id).exists()
 
 
 def test_two_workspaces_deleted_at_once_leave_no_account_behind(owner, two_workspaces):
@@ -453,10 +462,7 @@ def test_an_owner_demoted_while_asking_gets_no_export(owner, two_workspaces, cha
     if change == "demoted":
         mine.update(role=Membership.Role.MEMBER)
     else:
-        # The workspace first, as the app removes someone (decision 0040, rule 1).
-        with transaction.atomic():
-            hold_workspace(a.id)
-            mine.delete()
+        remove(sam.id, a.organisation_id)
     with pytest.raises(exports.NotOwner):
         exports.start(Workspace.objects.get(id=a.id), User.objects.get(id=sam.id))
     assert WorkspaceExport.objects.count() == before

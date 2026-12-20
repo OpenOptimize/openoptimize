@@ -8,17 +8,16 @@ import threading
 import httpx
 import pytest
 from django.core.management import call_command
-from django.db import transaction
 from django.test import Client
 
-from accounts.models import Membership, Organisation, User, Workspace, hold_workspace
+from accounts.models import Membership, Organisation, User, Workspace
 from briefs import jobs, sample
 from briefs.models import Brief, Draft, Job
 from publicapi import webhooks
 from publicapi.management.commands.openapi import SPEC, spec_text
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 
-from .helpers import DOC, send
+from .helpers import DOC, member_of, remove, send
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -27,7 +26,7 @@ def make_workspace(email: str, role: str = Membership.Role.OWNER) -> tuple[Works
     org = Organisation.objects.create(name=email)
     workspace = Workspace.objects.create(organisation=org, name=email)
     user = User.objects.create_user(email, "a long enough passphrase", name=email)
-    Membership.objects.create(user=user, organisation=org, role=role)
+    member_of(user=user, organisation=org, role=role)
     return workspace, user
 
 
@@ -87,7 +86,7 @@ def test_a_revoked_token_is_refused(two):
 def test_removing_someone_revokes_the_tokens_they_made(owner, two):
     workspace = Workspace.objects.get(name="My workspace")
     alex = User.objects.create_user("alex@example.com", "a long enough passphrase")
-    Membership.objects.create(user=alex, organisation=workspace.organisation, role=Membership.Role.OWNER)
+    member_of(user=alex, organisation=workspace.organisation, role=Membership.Role.OWNER)
     _, theirs = ApiToken.issue(workspace, "Alex's script", alex)
     _, mine = ApiToken.issue(workspace, "Sam's script", User.objects.get(email="sam@example.com"))
     c = Client()
@@ -365,7 +364,7 @@ def test_members_and_other_workspaces_cannot_manage(owner, two):
     member = Client(enforce_csrf_checks=True)
     workspace = Workspace.objects.get(name="My workspace")
     user = User.objects.create_user("m@example.com", "a long enough passphrase")
-    Membership.objects.create(user=user, organisation=workspace.organisation, role=Membership.Role.MEMBER)
+    member_of(user=user, organisation=workspace.organisation, role=Membership.Role.MEMBER)
     member.force_login(user)
     assert member.get("/api/automation/").json() == {
         "can_manage": False,
@@ -504,7 +503,7 @@ def test_a_membership_elsewhere_does_not_keep_a_token_working(two):
     user = two["a"]["user"]
     headers = bearer(two["a"]["secret"])
     assert Client().get("/api/v1/me", headers=headers).status_code == 200
-    Membership.objects.create(user=user, organisation=two["b"]["workspace"].organisation)
+    member_of(user=user, organisation=two["b"]["workspace"].organisation)
     Membership.objects.filter(user=user, organisation=two["a"]["workspace"].organisation)._raw_delete(
         "default"
     )
@@ -533,12 +532,7 @@ def test_a_send_stopped_by_a_removal_signal_logs_the_turned_off_reason(two, monk
     def fake(url, body, headers, still_active=None):
         # What removing a person does: the webhook goes off, and the membership goes with it.
         # The workspace first, as the app removes someone (decision 0040, rule 1).
-        def remove() -> None:
-            with transaction.atomic():
-                hold_workspace(workspace.id)
-                Membership.objects.filter(user=two["a"]["user"]).delete()
-
-        _elsewhere(remove)
+        _elsewhere(lambda: remove(two["a"]["user"].id, workspace.organisation_id))
         if not still_active():
             raise webhooks.TurnedOff("The webhook was turned off")
         return httpx.Response(200)
@@ -554,33 +548,24 @@ def test_a_removal_committing_between_the_two_reads_still_logs_turned_off(two, m
             raise webhooks.TurnedOff("The webhook was turned off")
         return httpx.Response(200)
 
-    def access_ends_as_the_hook_goes_off(user_id, workspace):
+    def access_ends_as_the_hook_goes_off(hook, workspace):
         # A real removal lands just after the first read: the membership goes, and its signal
         # turns the webhook off and fails the delivery, all in one transaction.
-        def remove() -> None:
-            with transaction.atomic():
-                hold_workspace(workspace.id)
-                Membership.objects.filter(user_id=user_id).delete()
-
-        _elsewhere(remove)
+        _elsewhere(lambda: remove(hook.created_by_id, workspace.organisation_id))
         return False
 
     monkeypatch.setattr(webhooks, "_post", fake)
     _hook_for(two["a"]["workspace"], two["a"]["user"])
     webhooks.queue_event(two["a"]["workspace"], "brief.ready", two["a"]["brief"])
-    real = webhooks.has_access
+    real = webhooks._may_hear
     calls = []
 
-    def once_after_claim(user_id, workspace):
+    def once_after_claim(hook, workspace):
         # The claim's own check passes; only the send-time check meets the race.
         calls.append(1)
-        return (
-            real(user_id, workspace)
-            if len(calls) == 1
-            else access_ends_as_the_hook_goes_off(user_id, workspace)
-        )
+        return real(hook, workspace) if len(calls) == 1 else access_ends_as_the_hook_goes_off(hook, workspace)
 
-    monkeypatch.setattr(webhooks, "has_access", once_after_claim)
+    monkeypatch.setattr(webhooks, "_may_hear", once_after_claim)
     call_command("runworker", "--once")
     delivery = WebhookDelivery.objects.get()
     assert (delivery.status, delivery.error) == ("failed", "The webhook was turned off")

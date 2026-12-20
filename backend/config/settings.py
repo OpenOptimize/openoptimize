@@ -177,6 +177,8 @@ SIGN_IN_ATTEMPTS_PER_ADDRESS = 20
 # How long an invite link and a password reset link work, unused (docs/decisions/0020).
 INVITE_DAYS = 7
 RESET_LINK_HOURS = 24
+# How long a removed person can be restored before their membership is deleted (decision 0048).
+SUSPENDED_DAYS = 90
 # How long a workspace export can be downloaded before it is deleted (docs/decisions/0040).
 EXPORT_HOURS = 24
 # Optional mail for invite and reset links (docs/decisions/0020). With no host or no

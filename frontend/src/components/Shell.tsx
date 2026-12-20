@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CircleHelp, FileText, Link2, LogOut, Plus, Receipt, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
+import { CircleHelp, FileText, Inbox, Link2, LogOut, Plus, Receipt, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { initials } from '@/lib/format'
 import { useLook } from '@/lib/look'
+import { roleLabel, type Action } from '@/lib/roles'
 import { useSession } from '@/lib/session'
 import { LOOP_SMALL } from '@/brand/loop'
 
@@ -12,17 +13,19 @@ export const DOCS = 'https://github.com/OpenOptimize/openoptimize/blob/main/docs
 export const GUIDE = 'https://docs.openoptimize.io/'
 
 // Only what exists. Later tools get a place here when they are built, not before.
-const menu = [
+// Each item shows only to a role that can use it (decision 0051); a guest sees their briefs.
+const menu: { group: string; items: { to: string; label: string; icon: typeof FileText; need: Action; guest?: boolean }[] }[] = [
   { group: 'Content', items: [
-    { to: '/briefs', label: 'Briefs', icon: FileText },
-    { to: '/links', label: 'Shared links', icon: Link2 },
-    { to: '/scoring', label: 'Scoring', icon: SlidersHorizontal },
+    { to: '/briefs', label: 'Briefs', icon: FileText, need: 'see' },
+    { to: '/my-briefs', label: 'My briefs', icon: Inbox, need: 'see', guest: true },
+    { to: '/links', label: 'Shared links', icon: Link2, need: 'change' },
+    { to: '/scoring', label: 'Scoring', icon: SlidersHorizontal, need: 'see_all' },
   ] },
   { group: 'Workspace', items: [
-    { to: '/people', label: 'People', icon: Users },
-    { to: '/automation', label: 'API and webhooks', icon: Webhook },
-    { to: '/usage', label: 'Usage', icon: Receipt },
-    { to: '/settings', label: 'Settings', icon: Settings },
+    { to: '/people', label: 'People', icon: Users, need: 'change' },
+    { to: '/automation', label: 'API and webhooks', icon: Webhook, need: 'change' },
+    { to: '/usage', label: 'Usage', icon: Receipt, need: 'manage' },
+    { to: '/settings', label: 'Settings', icon: Settings, need: 'change' },
   ] },
 ]
 
@@ -96,7 +99,7 @@ function Account() {
         <div>
           <div className="font-semibold">{user.name || user.email}</div>
           <div className="text-muted-foreground">{user.email}</div>
-          <div className="mt-0.5 text-[12.5px] text-muted-foreground">{workspace.name}</div>
+          <div className="mt-0.5 text-[12.5px] text-muted-foreground">{roleLabel(workspace.role)} in {workspace.name}</div>
         </div>
         <div className="flex items-center justify-between">
           <span>Theme</span>
@@ -106,6 +109,7 @@ function Account() {
           </div>
         </div>
         <NavLink to="/account" className="btn justify-center"><UserRound className="size-4" />Account</NavLink>
+        {workspace.role !== 'guest' && <NavLink to="/my-briefs" className="btn justify-center"><Inbox className="size-4" />Briefs given to me</NavLink>}
         <button className="btn justify-center" onClick={() => void signOut()}><LogOut className="size-4" />Sign out</button>
       </PopoverContent>
     </Popover>
@@ -115,7 +119,11 @@ function Account() {
 export function Shell() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { can, workspace } = useSession()
   const inBriefs = location.pathname.startsWith('/briefs')
+  const groups = menu
+    .map((g) => ({ ...g, items: g.items.filter((it) => can(it.need) && (!it.guest || workspace.role === 'guest')) }))
+    .filter((g) => g.items.length > 0)
   return (
     <div className="flex h-full flex-col text-[13.5px]">
       <a href="#main" className="skip-link">Skip to content</a>
@@ -130,8 +138,8 @@ export function Shell() {
       <div className="flex min-h-0 flex-1">
         {/* Below 1280px the menu is a rail of icons, so the writing page keeps its width. */}
         <aside className="flex w-[232px] flex-none flex-col overflow-y-auto px-3 pb-3 max-xl:w-[56px] max-xl:px-2">
-          <button onClick={() => navigate('/briefs/new')} title="New brief" className="mb-3 flex h-9 flex-none items-center justify-center gap-2 rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" /><span className="max-xl:sr-only">New brief</span></button>
-          {menu.map((g) => (
+          {can('change') && <button onClick={() => navigate('/briefs/new')} title="New brief" className="mb-3 flex h-9 flex-none items-center justify-center gap-2 rounded-[10px] bg-primary font-semibold text-primary-foreground hover:opacity-90"><Plus className="size-4" /><span className="max-xl:sr-only">New brief</span></button>}
+          {groups.map((g) => (
             <nav key={g.group} className="mb-3" aria-label={g.group}>
               <div className="flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground max-xl:sr-only">{g.group}</div>
               {g.items.map((it) => (

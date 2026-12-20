@@ -36,7 +36,7 @@ export function BudgetAsk() {
             <DialogDescription className="text-[13.5px]">
               {s.can_go_ahead
                 ? 'Nothing has started. Go ahead if the work is worth it.'
-                : 'Nothing has started. Only an owner can go over the budget, so ask an owner to go ahead or raise it.'}
+                : 'Nothing has started. Only an owner or admin can go over the budget, so ask one of them to go ahead or raise it.'}
             </DialogDescription>
           </DialogHeader>
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">

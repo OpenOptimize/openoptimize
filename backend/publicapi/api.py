@@ -1,8 +1,12 @@
 """The public API, for scripts and agents, and the owner's page for its tokens and webhooks.
 
 `v1` is reached with an access token and acts inside the token's workspace only.
-`automation` is the app's own, signed-in, owner-only page for making tokens and webhooks.
-See docs/decisions/0033.
+`automation` is the app's own, signed-in page where owners and admins make tokens and
+webhooks. See docs/decisions/0033.
+
+A token acts as the person who made it can act now (decision 0051): it reads only the
+briefs they can read, and changes only what they can change. That is asked of `access`
+on every request, so a token whose maker became a viewer can no longer change anything.
 """
 
 from __future__ import annotations
@@ -22,8 +26,9 @@ from ninja.errors import HttpError
 from ninja.security import HttpBearer, django_auth
 from pydantic import Field
 
-from accounts.api import _membership, _owner
-from accounts.models import Membership, has_access
+from accounts import access
+from accounts.access import Action
+from accounts.api import allowed, held
 from briefs import groups, jobs
 from briefs.api import (
     DEVICES,
@@ -44,7 +49,8 @@ from briefs.groups import GroupOut
 from briefs.models import Brief, Draft, Folder, Tag
 from engine import BUILDER_VERSION, scorer
 from engine.serp import LOCATIONS
-from usage import access, budget
+from usage import access as usage_access
+from usage import budget
 from usage.api import CostOut, brief_cost
 
 from . import webhooks
@@ -65,7 +71,7 @@ class TokenAuth(HttpBearer):
             .first()
         )
         # Access may have ended without the member-removed signal (decision 0033).
-        if row is None or not has_access(row.created_by_id, row.workspace):
+        if row is None or not access.has_access(row.created_by_id, row.workspace):
             return None
         now = timezone.now()
         if row.last_used is None or now - row.last_used > timedelta(minutes=1):
@@ -78,7 +84,8 @@ v1 = NinjaAPI(
     version="1",
     description=(
         "Create briefs, read them and score drafts against them. Every request carries an access "
-        "token made by a workspace owner, and acts inside that workspace only."
+        "token made by a workspace owner or admin. A token acts inside its workspace only, and can do "
+        "only what the person who made it can do there now."
     ),
     auth=TokenAuth(),
     urls_namespace="api_v1",
@@ -277,13 +284,32 @@ def _token(request: HttpRequest) -> ApiToken:
     return request.auth
 
 
-def _brief(request: HttpRequest, brief_id: UUID) -> Brief:
+def _may(request: HttpRequest, action: Action, brief_id: UUID | None = None) -> None:
+    """403 unless the token's maker may take this action now. A brief they can't read
+    is 404, the same as one that doesn't exist."""
+    token = _token(request)
+    if brief_id is not None and not access.can(token.created_by_id, Action.READ, token.workspace, brief_id):
+        raise HttpError(404, "Brief not found")
+    if not access.can(token.created_by_id, action, token.workspace, brief_id):
+        raise HttpError(403, "The person who made this token can't do that in this workspace")
+
+
+def _still(request: HttpRequest, action: Action, brief_id: UUID | None = None) -> None:
+    """`_may` again, inside the write's transaction before any tenant row is locked, with
+    the maker's membership held (see `access.held_can`)."""
+    token = _token(request)
+    if not access.held_can(token.created_by_id, action, token.workspace, brief_id):
+        raise HttpError(403, "The person who made this token can't do that in this workspace")
+
+
+def _brief(request: HttpRequest, brief_id: UUID, action: Action = Action.READ) -> Brief:
+    _may(request, action, brief_id)
     return _workspace_brief(_token(request).workspace, brief_id)
 
 
 def _full(brief: Brief, token: ApiToken) -> dict:
     # Cost is shown to those who may see usage, as in the app; the token acts as its maker.
-    sees = access.can_see_usage(access.role(token.created_by_id, brief.workspace))
+    sees = usage_access.can_see_usage(usage_access.role(token.created_by_id, brief.workspace))
     return {**full(brief), "cost": brief_cost(brief.workspace, brief.id) if sees else None}
 
 
@@ -307,11 +333,13 @@ def meta(request: HttpRequest):
 
 @v1.get("/folders", response=list[GroupRow], summary="List the workspace's folders")
 def list_folders(request: HttpRequest):
+    _may(request, Action.SEE_ALL)
     return groups.listing(Folder, _token(request).workspace_id)
 
 
 @v1.get("/tags", response=list[GroupRow], summary="List the workspace's tags")
 def list_tags(request: HttpRequest):
+    _may(request, Action.SEE_ALL)
     return groups.listing(Tag, _token(request).workspace_id)
 
 
@@ -329,8 +357,10 @@ def list_briefs(
         raise HttpError(400, "Unknown state")
     page = max(page, 1)
     page_size = min(max(page_size, 1), MAX_PAGE_SIZE)
-    workspace = _token(request).workspace
-    rows = in_groups(Brief.objects.in_workspace(workspace), workspace, folder, tag)
+    token = _token(request)
+    workspace = token.workspace
+    rows = access.visible_briefs(token.created_by_id, workspace, Brief.objects.in_workspace(workspace))
+    rows = in_groups(rows, workspace, folder, tag)
     term = " ".join(q.split())
     if term:
         rows = rows.filter(Q(keyword__icontains=term) | Q(title__icontains=term))
@@ -360,6 +390,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
     answer is 409 with the estimate and what is left. Send it again with `over_budget=true` to
     go ahead; only a token made by someone who is still an owner can (403 otherwise).
     """
+    _may(request, Action.CHANGE)
     token = _token(request)
     workspace = token.workspace
     keyword = " ".join(payload.keyword.split())
@@ -374,6 +405,7 @@ def create_brief(request: HttpRequest, payload: BriefIn, over_budget: bool = Fal
     also = _also(payload.also, keyword)
     kind = "find_pages" if payload.choose_pages else "build_brief"
     with transaction.atomic():
+        _still(request, Action.CHANGE)
         _lock_build_queue(workspace)
         groups.hold_all(workspace.id, payload.folder, payload.tags)
         _room_to_build(workspace)
@@ -416,9 +448,11 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
     On a `ready` brief, pick from its competitors and it is rebuilt. As in the app. The
     monthly budget asks first as it does when a brief is started.
     """
+    _may(request, Action.CHANGE, brief_id)
     token = _token(request)
     workspace = token.workspace
     with transaction.atomic():
+        _still(request, Action.CHANGE, brief_id)
         _lock_build_queue(workspace)
         brief = _workspace_brief(workspace, brief_id, lock=True)
         _queue_selected_pages(
@@ -431,16 +465,17 @@ def choose_pages(request: HttpRequest, brief_id: UUID, payload: PagesIn, over_bu
 def set_done(request: HttpRequest, brief_id: UUID, payload: DoneIn):
     """Marking it done again after an edit starts it from now. Done never changes the score."""
     token = _token(request)
-    if not can_edit_draft(token.created_by_id, token.workspace):
+    brief = _brief(request, brief_id)
+    if not can_edit_draft(token.created_by_id, token.workspace, brief_id):
         raise HttpError(403, "This token can't change this draft")
     return _set_done(
-        _brief(request, brief_id),
+        brief,
         payload.done,
         person=token.created_by,
         # Asked again under the brief's lock: a token revoked, or its owner removed, while this waited.
         allowed=lambda: (
             ApiToken.objects.filter(id=token.id, revoked__isnull=True).exists()
-            and can_edit_draft(token.created_by_id, token.workspace)
+            and can_edit_draft(token.created_by_id, token.workspace, brief_id, held=True)
         ),
         then=summary,
     )
@@ -589,9 +624,10 @@ def _webhook_out(hook: Webhook) -> dict:
 
 @automation.get("", response=AutomationOut)
 def overview(request: HttpRequest):
-    workspace, membership = _membership(request)
+    place = allowed(request, Action.SEE)
+    workspace = place.workspace
     base = request.build_absolute_uri("/").rstrip("/")
-    if membership.role != Membership.Role.OWNER:
+    if not place.allows(Action.MANAGE):
         return {"can_manage": False, "base_url": base, "tokens": [], "webhooks": []}
     tokens = ApiToken.objects.in_workspace(workspace).select_related("created_by")
     hooks = Webhook.objects.in_workspace(workspace).select_related("workspace")
@@ -606,7 +642,7 @@ def overview(request: HttpRequest):
 @automation.post("/tokens", response={201: MadeToken})
 def make_token(request: HttpRequest, payload: TokenIn):
     with transaction.atomic():
-        workspace = _owner(request, lock=True)
+        workspace = held(request, Action.MANAGE)
         name = " ".join(payload.name.split())
         if not name:
             raise HttpError(400, "Give the token a name")
@@ -617,7 +653,7 @@ def make_token(request: HttpRequest, payload: TokenIn):
 @automation.delete("/tokens/{token_id}", response={204: None})
 def revoke_token(request: HttpRequest, token_id: UUID):
     changed = (
-        ApiToken.objects.in_workspace(_owner(request))
+        ApiToken.objects.in_workspace(allowed(request, Action.MANAGE).workspace)
         .filter(id=token_id, revoked__isnull=True)
         .update(revoked=timezone.now())
     )
@@ -628,7 +664,10 @@ def revoke_token(request: HttpRequest, token_id: UUID):
 
 def _hook(request: HttpRequest, hook_id: UUID) -> Webhook:
     hook = (
-        Webhook.objects.in_workspace(_owner(request)).select_related("workspace").filter(id=hook_id).first()
+        Webhook.objects.in_workspace(allowed(request, Action.MANAGE).workspace)
+        .select_related("workspace")
+        .filter(id=hook_id)
+        .first()
     )
     if hook is None:
         raise HttpError(404, "Webhook not found")
@@ -638,7 +677,7 @@ def _hook(request: HttpRequest, hook_id: UUID) -> Webhook:
 @automation.post("/webhooks", response={201: MadeWebhook})
 def make_webhook(request: HttpRequest, payload: WebhookIn):
     with transaction.atomic():
-        workspace = _owner(request, lock=True)
+        workspace = held(request, Action.MANAGE)
         url = payload.url.strip()
         try:
             webhooks.check_url(url)

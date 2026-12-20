@@ -1,6 +1,13 @@
 # 0040: Export and delete a workspace
 
-**Status:** accepted (2026-12-18)
+**Status:** accepted (2026-12-18); amended by
+[0051](0051-access-per-workspace.md) (2026-12-20)
+
+> Amended by 0051: exports are for owners and admins; deleting a workspace
+> stays owner only. The new workspace rows (access rows and guest assignments)
+> are deleted with the workspace, guest assignments are exported as
+> `guests.json` and roles go in `people.json`. Rule 1's lock order is
+> unchanged.
 
 ## Context
 

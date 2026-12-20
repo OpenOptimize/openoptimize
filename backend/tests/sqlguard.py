@@ -24,6 +24,7 @@ _TABLE = r'"(\w+)"'
 _READS = re.compile(rf"\b(?:FROM|JOIN)\s+{_TABLE}", re.I)
 _WRITE = re.compile(rf"^\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+{_TABLE}", re.I)
 _LOCKS = re.compile(r"\bFOR\s+(UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)\b", re.I)
+_LOCKS_OF = re.compile(r"\bFOR\s+(?:UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)\s+OF\b", re.I)
 
 
 def _scope_columns() -> dict[str, set[str]]:
@@ -168,6 +169,11 @@ class LockOrder:
         return execute(sql, params, many, context)
 
     def _check(self, txn: _Txn, sql: str, params) -> None:
+        if _LOCKS.search(sql) and not _LOCKS_OF.search(sql) and len(set(_READS.findall(sql))) > 1:
+            # Postgres locks every table a join reads unless the lock names one: the guard
+            # would see only the first, and the others would be taken out of order.
+            self.problems.append(["Locks every table it joins; name one with of=(...):", sql[:300]])
+            return
         table, implicit = self._table(sql)
         # Postgres locks the workspace an insert points at only when the transaction commits,
         # after every other row it holds, so it has to be held first (decision 0040, rule 1).
