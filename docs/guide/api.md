@@ -58,6 +58,7 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Read a brief, its status and terms | `GET /api/v1/briefs/{id}` |
 | Choose the pages a brief reads | `POST /api/v1/briefs/{id}/pages` with `{"urls": [...]}` |
 | Read a draft and its page fields | `GET /api/v1/briefs/{id}/draft` |
+| Fetch an image of a draft | `GET /api/v1/uploads/{id}` |
 | Save a draft and its page fields | `PUT /api/v1/briefs/{id}/draft` with `{"doc": {...}, "revision": 3}` and any of `seo_title`, `description`, `slug`, `properties` |
 | Score a draft | `POST /api/v1/briefs/{id}/score` |
 | Mark a draft done, or undo it | `PUT /api/v1/briefs/{id}/done` with `{"done": true}` |
@@ -121,7 +122,9 @@ up to 200 characters, empty until someone sets one) and `properties`:
 `featured.mode` is `first` (the first image in the draft, the default), `none`
 or `chosen`. `image` is an upload id of the same brief and goes only with
 `chosen`. Reading a draft also gives `featured.resolved`: the image `first` or
-`chosen` comes to, as `{id, url, alt}`. Send the `revision` you read: a draft
+`chosen` comes to, as `{id, url, alt}`; for an uploaded image `url` is
+`/api/v1/uploads/{id}`, which a token can fetch (so can the `/api/uploads/{id}`
+addresses inside `doc`, once you swap the prefix). Send the `revision` you read: a draft
 changed since is refused with HTTP 409. Any field you leave out, including any
 key inside `properties` or `featured`, is kept as it is; an empty string
 clears it. The token's owner must be able to edit the draft.

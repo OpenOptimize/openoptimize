@@ -600,6 +600,7 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/briefs/{brief_id}"),
         ("POST", "/api/v1/briefs/{brief_id}/pages"),
         ("GET", "/api/v1/briefs/{brief_id}/draft"),
+        ("GET", "/api/v1/uploads/{upload_id}"),
         ("PUT", "/api/v1/briefs/{brief_id}/draft"),
         ("POST", "/api/v1/briefs/{brief_id}/score"),
         ("PUT", "/api/v1/briefs/{brief_id}/done"),

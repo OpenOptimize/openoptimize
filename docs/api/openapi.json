@@ -2020,6 +2020,35 @@
         ],
         "summary": "List the workspace's tags"
       }
+    },
+    "/api/v1/uploads/{upload_id}": {
+      "get": {
+        "description": "The image a featured image's `resolved.url` points at, for a token that may read its brief.",
+        "operationId": "publicapi_api_get_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Upload Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "An image of a brief's draft"
+      }
     }
   },
   "servers": []

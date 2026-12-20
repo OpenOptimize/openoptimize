@@ -29,7 +29,7 @@ from pydantic import Field
 from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, held
-from briefs import groups, jobs
+from briefs import groups, jobs, uploads
 from briefs.api import (
     DEVICES,
     DONE,
@@ -61,7 +61,7 @@ from usage.api import CostOut, brief_cost
 
 from . import webhooks
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
-from .shapes import full, summary
+from .shapes import bearer_properties, full, summary
 
 MAX_PAGE_SIZE = 200
 BLOCK_TYPES = Literal["h1", "h2", "h3", "p", "li", "quote", "other", "image"]
@@ -502,7 +502,8 @@ def get_draft(request: HttpRequest, brief_id: UUID):
     with `featured.resolved` saying which image "first" or "chosen" comes to. None of the page
     fields is part of the score except the SEO title and meta description."""
     brief = _brief(request, brief_id)
-    return _draft(brief, request.get_host())
+    shown = _draft(brief, request.get_host())
+    return {**shown, "properties": bearer_properties(shown["properties"])}
 
 
 @v1.put(
@@ -517,7 +518,7 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
     is an upload id of this brief and goes only with the mode `chosen`."""
     token = _token(request)
     brief = _brief(request, brief_id, Action.WRITE)
-    return _save_draft(
+    saved = _save_draft(
         brief,
         payload,
         host=request.get_host(),
@@ -528,6 +529,17 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
             ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
         ),
     )
+    return {**saved, "properties": bearer_properties(saved["properties"])}
+
+
+@v1.get("/uploads/{upload_id}", summary="An image of a brief's draft", response={200: None})
+def get_upload(request: HttpRequest, upload_id: UUID):
+    """The image a featured image's `resolved.url` points at, for a token that may read its brief."""
+    token = _token(request)
+    upload = uploads.for_member(token.workspace, upload_id)
+    if upload is not None:
+        _may(request, Action.READ, upload.brief_id)
+    return uploads.serve(upload)
 
 
 @v1.post("/briefs/{brief_id}/score", response=ScoreOut, summary="Score a draft against a brief")

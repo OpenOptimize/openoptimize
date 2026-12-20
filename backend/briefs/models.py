@@ -7,7 +7,7 @@ import secrets
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models.functions import Lower
 
 from accounts.models import Workspace
@@ -154,11 +154,14 @@ def reset_featured(collector, field, sub_objs, using):
     "first image in the draft", in the same cascade that clears the key (decision 0054).
 
     One conditional UPDATE per draft, in the database: a draft that switched to another image
-    since the collector read it matches nothing and keeps its new choice, whether or not a
-    transaction is open yet."""
+    since the collector read it matches nothing and keeps its new choice. A draft filed under
+    another workspace than its upload is left alone, so the delete is refused by the key
+    instead of one tenant's delete rewriting another's draft."""
     for draft in sub_objs:
         Draft._base_manager.using(using).filter(
-            id=draft.pk, featured_upload_id=draft.featured_upload_id
+            id=draft.pk,
+            featured_upload_id=draft.featured_upload_id,
+            featured_upload__workspace_id=models.F("workspace_id"),
         ).update(featured_upload=None, featured_mode=FEATURED_FIRST)
 
 
@@ -227,6 +230,12 @@ class Upload(WorkspaceOwned):
 
     class Meta:
         indexes = [models.Index(fields=["workspace", "brief"])]
+
+    def delete(self, *args, **kwargs):
+        # One transaction from the collector's first read to the delete, so the reset of a
+        # draft's featured image can never commit without the delete it belongs to.
+        with transaction.atomic():
+            return super().delete(*args, **kwargs)
 
 
 class ShareLink(WorkspaceOwned):

@@ -1,6 +1,8 @@
 """A draft's page properties (docs/decisions/0054): slug, excerpt and featured image are saved
 with the draft, kept when left out, checked, copied by Duplicate and never read by the scorer."""
 
+import uuid
+
 import pytest
 from django.test import Client
 from django.utils import timezone
@@ -591,3 +593,68 @@ def test_the_public_brief_carries_the_slug_and_properties(ready):
     )
     got = _v1(secret, "get", f"/api/v1/briefs/{brief.id}").json()
     assert got["slug"] == "in-the-brief" and got["properties"]["excerpt"] == "Hi"
+
+
+# --- round three -------------------------------------------------------------------
+
+
+def test_a_duplicate_does_not_carry_over_a_draft_filed_under_another_workspace(ready):
+    client, brief = ready["client"], ready["brief"]
+    other, _ = make_workspace("bravo3@example.com")
+    assert _save(client, brief, {"slug": "mine", "properties": {"excerpt": "Hi"}}).status_code == 200
+    Draft.objects.filter(brief=brief).update(workspace=other)
+    made = send(client, "post", f"/api/briefs/{brief.id}/duplicate", {})
+    assert made.status_code == 201, made.content
+    copy = Draft.objects.get(brief_id=made.json()["id"])
+    assert copy.slug == "" and copy.excerpt == ""
+
+
+def test_a_featured_reset_leaves_a_draft_filed_under_another_workspace(ready):
+    from briefs.models import reset_featured
+
+    client, brief = ready["client"], ready["brief"]
+    image = _image(client, brief)
+    choose = {"properties": {"featured": {"mode": "chosen", "image": image["id"]}}}
+    assert _save(client, brief, choose).status_code == 200
+    other, _ = make_workspace("bravo4@example.com")
+    Draft.objects.filter(brief=brief).update(workspace=other)
+    reset_featured(
+        None, Draft._meta.get_field("featured_upload"), [Draft._base_manager.get(brief=brief)], "default"
+    )
+    assert Draft._base_manager.get(brief=brief).featured_mode == "chosen"
+
+
+def test_an_upload_delete_and_the_featured_reset_land_together(ready):
+    client, brief = ready["client"], ready["brief"]
+    image = _image(client, brief)
+    choose = {"properties": {"featured": {"mode": "chosen", "image": image["id"]}}}
+    assert _save(client, brief, choose).status_code == 200
+    Upload.objects.get(id=image["id"]).delete()
+    draft = Draft.objects.get(brief=brief)
+    assert draft.featured_upload_id is None and draft.featured_mode == "first"
+
+
+def test_the_public_api_gives_an_uploaded_image_an_address_a_token_can_open(ready):
+    client, brief = ready["client"], ready["brief"]
+    image = _image(client, brief)
+    choose = {"properties": {"featured": {"mode": "chosen", "image": image["id"]}}}
+    assert _save(client, brief, choose).status_code == 200
+    _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
+    resolved = _v1(secret, "get", f"/api/v1/briefs/{brief.id}/draft").json()["properties"]["featured"][
+        "resolved"
+    ]
+    assert resolved["url"] == f"/api/v1/uploads/{image['id']}"
+    opened = _v1(secret, "get", resolved["url"])
+    assert opened.status_code == 200 and opened["Content-Type"].startswith("image/")
+    assert _v1(secret, "get", f"/api/v1/uploads/{uuid.uuid4()}").status_code == 404
+
+
+def test_the_first_image_skips_one_whose_upload_is_gone(ready):
+    client, brief = ready["client"], ready["brief"]
+    gone, kept = _image(client, brief), _image(client, brief)
+    doc = _doc_with(gone["url"], "Gone")
+    doc["content"].append(_doc_with(kept["url"], "Kept")["content"][1])
+    assert _save(client, brief, {"doc": doc}).status_code == 200
+    Upload.objects.filter(id=gone["id"]).delete()
+    resolved = _draft(client, brief)["properties"]["featured"]["resolved"]
+    assert resolved["id"] == kept["id"] and resolved["alt"] == "Kept"

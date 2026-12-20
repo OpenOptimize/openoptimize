@@ -182,18 +182,26 @@ def _resolved(brief: Brief, draft: Draft, mode: str, host: str) -> dict | None:
                 (_described(a) for a in _images(doc) if uploads.upload_of(a["src"], host) == upload_id), ""
             )
         return {"id": upload_id, "url": uploads.address(upload_id), "alt": alt}
-    attrs = next(_images(doc), None)
-    if attrs is None:
-        return None
-    upload_id = uploads.upload_of(attrs["src"], host)
+    images = [(a, uploads.upload_of(a["src"], host)) for a in _images(doc)]
+    local = {u for _, u in images if u is not None}
     own = (
-        upload_id is not None
-        and Upload.objects.in_workspace(brief.workspace).filter(id=upload_id, brief=brief).exists()
+        set(
+            Upload.objects.in_workspace(brief.workspace)
+            .filter(id__in=local, brief=brief)
+            .values_list("id", flat=True)
+        )
+        if local
+        else set()
     )
-    alt = draft.featured_alt or _described(attrs)
-    if own:
-        return {"id": upload_id, "url": uploads.address(upload_id), "alt": alt}
-    return {"id": None, "url": attrs["src"], "alt": alt}
+    # The first image that can still be shown: an outside one, or an upload of this brief that
+    # is still there. A node left pointing at a deleted upload is passed over.
+    for attrs, upload_id in images:
+        alt = draft.featured_alt or _described(attrs)
+        if upload_id is None:
+            return {"id": None, "url": attrs["src"], "alt": alt}
+        if upload_id in own:
+            return {"id": upload_id, "url": uploads.address(upload_id), "alt": alt}
+    return None
 
 
 def out(brief: Brief, draft: Draft, host: str) -> dict:
@@ -215,6 +223,9 @@ def copied_into(source: Brief, moved: dict[UUID, UUID]) -> dict:
     images to its copy in the new brief (`uploads.copied_into` makes them, the chosen featured
     image among them, so no image is copied twice): images belong to one brief."""
     original = source.draft
+    if original.workspace_id != source.workspace_id:
+        # A draft filed under another workspace is nothing of this brief's to carry over.
+        return {}
     props = {
         "slug": original.slug,
         "excerpt": original.excerpt,
