@@ -1,0 +1,20 @@
+{
+  "name": "screen-http-return-local",
+  "note": "The approval screen with an http return address on a local-type install: accepted.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-admin/authorize-application.php?app_name=OpenOptimize&app_id=5f0c8a52-2d4e-4b39-9d55-0b5a3c1f7e21&success_url=http%3A%2F%2Flocalhost%3A9260%2Fpublishing%2Fwordpress%2Fcallback%3Fstate%3Dst-1234&reject_url=http%3A%2F%2Flocalhost%3A9260%2Fpublishing%2Fwordpress%2Fcallback%3Fstate%3Dst-1234%26rejected%3D1",
+    "headers": {
+      "Cookie": "{{COOKIE}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=UTF-8"
+    },
+    "set_cookie": true,
+    "json": null,
+    "text": "_wpnonce={{NONCE}}\n_wp_http_referer=/wp-admin/authorize-application.php?app_name=OpenOptimize&app_id=5f0c8a52-2d4e-4b39-9d55-0b5a3c1f7e21&success_url=http%3A%2F%2Flocalhost%3A9260%2Fpublishing%2Fwordpress%2Fcallback%3Fstate%3Dst-1234&reject_url=http%3A%2F%2Flocalhost%3A9260%2Fpublishing%2Fwordpress%2Fcallback%3Fstate%3Dst-1234%26rejected%3D1\naction=authorize_application_password\napp_id=5f0c8a52-2d4e-4b39-9d55-0b5a3c1f7e21\nsuccess_url=http://localhost:9260/publishing/wordpress/callback?state=st-1234\nreject_url=http://localhost:9260/publishing/wordpress/callback?state=st-1234&rejected=1\napp_name=OpenOptimize\napprove=Yes, I approve of this connection\nreject=No, I do not approve of this connection"
+  }
+}

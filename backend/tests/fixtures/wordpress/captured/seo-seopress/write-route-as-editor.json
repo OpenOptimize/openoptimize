@@ -1,0 +1,28 @@
+{
+  "name": "write-route-as-editor",
+  "note": "SEOPress's own title-description-metas route, as an Editor.",
+  "request": {
+    "method": "PUT",
+    "url": "{{SITE}}/wp-json/seopress/v1/posts/58/title-description-metas",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "title": "Pricing guide for 2027 | Spike",
+      "description": "What each plan costs, what's included, and how to choose one."
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, PUT",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "success"
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "name": "summary",
+  "kind": "summary",
+  "plugin": "all-in-one-seo-pack",
+  "version": "5.0.7",
+  "wordpress": "7.2",
+  "asked_for": {
+    "title": "Pricing guide for 2027 | Spike",
+    "description": "What each plan costs, what's included, and how to choose one."
+  },
+  "attempts": {
+    "write-core-meta-as-editor": {
+      "status": 200,
+      "stored": {
+        "_aioseo_title": null,
+        "_aioseo_description": null
+      },
+      "shown": {
+        "title": "Pricing guide (aioseo, editor) - Spike",
+        "description": "Plans and prices."
+      },
+      "written": false
+    },
+    "write-route-as-editor": {
+      "status": 200,
+      "stored": {
+        "_aioseo_title": "Pricing guide for 2027 | Spike",
+        "_aioseo_description": "What each plan costs, what's included, and how to choose one."
+      },
+      "shown": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one."
+      },
+      "written": true
+    },
+    "write-route-as-author": {
+      "status": 200,
+      "stored": {
+        "_aioseo_title": "Pricing guide for 2027 | Spike",
+        "_aioseo_description": "What each plan costs, what's included, and how to choose one."
+      },
+      "shown": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one."
+      },
+      "written": true
+    },
+    "write-rest-field-as-editor": {
+      "status": 200,
+      "stored": {
+        "_aioseo_title": "Pricing guide for 2027 | Spike",
+        "_aioseo_description": "What each plan costs, what's included, and how to choose one."
+      },
+      "shown": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one."
+      },
+      "written": true
+    },
+    "write-rest-field-on-create": {
+      "status": 201,
+      "stored": {
+        "_aioseo_title": "Pricing guide for 2027 | Spike",
+        "_aioseo_description": "What each plan costs, what's included, and how to choose one."
+      },
+      "shown": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one."
+      },
+      "written": true
+    }
+  }
+}

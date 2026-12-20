@@ -1,0 +1,27 @@
+{
+  "name": "head-write-core-meta-as-editor",
+  "note": "The post's <head> as a visitor sees it (only the title, meta description and plugin marker lines are kept).",
+  "shown": {
+    "title": "Pricing guide (aioseo, editor) - Spike",
+    "description": "Plans and prices."
+  },
+  "stored_meta": {
+    "_aioseo_title": null,
+    "_aioseo_description": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/pricing-guide-aioseo-editor/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/html; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\", <{{SITE}}/wp-json/wp/v2/posts/49>; rel=\"alternate\"; title=\"JSON\"; type=\"application/json\", <{{SITE}}/?p=49>; rel=shortlink"
+    },
+    "set_cookie": false,
+    "json": null,
+    "text": "<!-- All in One SEO 5.0.7 - aioseo.com -->\n<meta name=\"description\" content=\"Plans and prices.\" />\n<!-- All in One SEO -->\n<title>Pricing guide (aioseo, editor) - Spike</title>"
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "name": "users-me-author",
+  "note": "users/me with context=edit for an author: roles and capabilities.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/users/me?context=edit",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST, PUT, PATCH",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 3,
+      "username": "author",
+      "name": "author",
+      "first_name": "",
+      "last_name": "",
+      "email": "author@example.invalid",
+      "url": "",
+      "description": "",
+      "link": "{{SITE}}/author/author/",
+      "locale": "en_US",
+      "nickname": "author",
+      "slug": "author",
+      "roles": [
+        "author"
+      ],
+      "registered_date": "2026-12-20T12:08:42+00:00",
+      "capabilities": {
+        "upload_files": true,
+        "edit_posts": true,
+        "edit_published_posts": true,
+        "publish_posts": true,
+        "read": true,
+        "level_2": true,
+        "level_1": true,
+        "level_0": true,
+        "delete_posts": true,
+        "delete_published_posts": true,
+        "author": true
+      },
+      "extra_capabilities": {
+        "author": true
+      },
+      "avatar_urls": {
+        "24": "https://secure.gravatar.com/avatar/74b886663129e2be54e46bc347645a9b8c6a42beefa0aeaba79947d5af7ab20c?s=24&d=mm&r=g",
+        "48": "https://secure.gravatar.com/avatar/74b886663129e2be54e46bc347645a9b8c6a42beefa0aeaba79947d5af7ab20c?s=48&d=mm&r=g",
+        "96": "https://secure.gravatar.com/avatar/74b886663129e2be54e46bc347645a9b8c6a42beefa0aeaba79947d5af7ab20c?s=96&d=mm&r=g"
+      },
+      "meta": {
+        "persisted_preferences": []
+      },
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/users/3",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/users"
+          }
+        ]
+      }
+    }
+  }
+}

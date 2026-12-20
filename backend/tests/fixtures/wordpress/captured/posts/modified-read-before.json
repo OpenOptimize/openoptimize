@@ -1,0 +1,28 @@
+{
+  "name": "modified-read-before",
+  "note": "Reading modified_gmt before anyone edits the post.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/posts/26?context=edit&_fields=id,modified,modified_gmt,status,link,slug",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST, PUT, PATCH, DELETE",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/pricing-guide/>; rel=\"alternate\"; type=text/html"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 26,
+      "modified": "2026-12-20T23:10:03",
+      "modified_gmt": "2026-12-20T12:10:03",
+      "slug": "pricing-guide",
+      "status": "publish",
+      "link": "{{SITE}}/pricing-guide/"
+    }
+  }
+}

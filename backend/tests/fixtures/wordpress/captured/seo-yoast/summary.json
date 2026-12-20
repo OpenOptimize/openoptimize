@@ -1,0 +1,49 @@
+{
+  "name": "summary",
+  "kind": "summary",
+  "plugin": "wordpress-seo",
+  "version": "29.1",
+  "wordpress": "7.2",
+  "asked_for": {
+    "title": "Pricing guide for 2027 | Spike",
+    "description": "What each plan costs, what's included, and how to choose one."
+  },
+  "attempts": {
+    "write-core-meta-as-editor": {
+      "status": 200,
+      "stored": {
+        "_yoast_wpseo_title": "Pricing guide for 2027 | Spike",
+        "_yoast_wpseo_metadesc": "What each plan costs, what's included, and how to choose one."
+      },
+      "shown": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one."
+      },
+      "written": true
+    },
+    "write-core-meta-as-author": {
+      "status": 200,
+      "stored": {
+        "_yoast_wpseo_title": "Pricing guide for 2027 | Spike",
+        "_yoast_wpseo_metadesc": "What each plan costs, what's included, and how to choose one."
+      },
+      "shown": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one."
+      },
+      "written": true
+    },
+    "write-core-meta-on-create": {
+      "status": 201,
+      "stored": {
+        "_yoast_wpseo_title": "Pricing guide for 2027 | Spike",
+        "_yoast_wpseo_metadesc": "What each plan costs, what's included, and how to choose one."
+      },
+      "shown": {
+        "title": "Pricing guide for 2027 | Spike",
+        "description": "What each plan costs, what's included, and how to choose one."
+      },
+      "written": true
+    }
+  }
+}

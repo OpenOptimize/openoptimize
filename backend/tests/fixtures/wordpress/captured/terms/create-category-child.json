@@ -1,0 +1,81 @@
+{
+  "name": "create-category-child",
+  "note": "A child category: parent is the parent category's id.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/categories",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "name": "Local SEO",
+      "parent": 2
+    }
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\"",
+      "location": "{{SITE}}/wp-json/wp/v2/categories/18"
+    },
+    "set_cookie": false,
+    "json": {
+      "id": 18,
+      "count": 0,
+      "description": "",
+      "link": "{{SITE}}/category/guides/local-seo/",
+      "name": "Local SEO",
+      "slug": "local-seo",
+      "taxonomy": "category",
+      "parent": 2,
+      "meta": [],
+      "_links": {
+        "self": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/categories/18",
+            "targetHints": {
+              "allow": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ]
+            }
+          }
+        ],
+        "collection": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/categories"
+          }
+        ],
+        "about": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/taxonomies/category"
+          }
+        ],
+        "up": [
+          {
+            "embeddable": true,
+            "href": "{{SITE}}/wp-json/wp/v2/categories/2"
+          }
+        ],
+        "wp:post_type": [
+          {
+            "href": "{{SITE}}/wp-json/wp/v2/posts?categories=18"
+          }
+        ],
+        "curies": [
+          {
+            "name": "wp",
+            "href": "https://api.w.org/{rel}",
+            "templated": true
+          }
+        ]
+      }
+    }
+  }
+}

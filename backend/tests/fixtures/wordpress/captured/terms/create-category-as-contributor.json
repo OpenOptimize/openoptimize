@@ -1,0 +1,31 @@
+{
+  "name": "create-category-as-contributor",
+  "note": "Creating a category as contributor. Needs manage_categories: Editor and Administrator.",
+  "request": {
+    "method": "POST",
+    "url": "{{SITE}}/wp-json/wp/v2/categories",
+    "headers": {
+      "Content-Type": "application/json",
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    },
+    "json": {
+      "name": "Made by contributor"
+    }
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_cannot_create",
+      "message": "Sorry, you are not allowed to create terms in this taxonomy.",
+      "data": {
+        "status": 403
+      }
+    }
+  }
+}

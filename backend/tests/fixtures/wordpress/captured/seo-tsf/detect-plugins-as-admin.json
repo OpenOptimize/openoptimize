@@ -1,0 +1,28 @@
+{
+  "name": "detect-plugins-as-admin",
+  "note": "Detection: an Administrator can list active plugins and versions.",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/plugins?status=active&_fields=plugin,name,status,version",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "allow": "GET, POST",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": [
+      {
+        "plugin": "autodescription/autodescription",
+        "status": "active",
+        "name": "The SEO Framework",
+        "version": "5.2.3"
+      }
+    ]
+  }
+}

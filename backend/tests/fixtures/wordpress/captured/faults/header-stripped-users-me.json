@@ -1,0 +1,27 @@
+{
+  "name": "header-stripped-users-me",
+  "note": "The host drops the Authorization header, so PHP never sees the login (simulated by unsetting PHP_AUTH_USER, PHP_AUTH_PW and HTTP_AUTHORIZATION). WordPress answers rest_not_logged_in, exactly as it does for a wrong password (connect/users-me-wrong-password).",
+  "request": {
+    "method": "GET",
+    "url": "{{SITE}}/wp-json/wp/v2/users/me?context=edit",
+    "headers": {
+      "Authorization": "Basic {{BASIC_AUTH}}"
+    }
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "allow": "GET",
+      "content-type": "application/json; charset=UTF-8",
+      "link": "<{{SITE}}/wp-json/>; rel=\"https://api.w.org/\""
+    },
+    "set_cookie": false,
+    "json": {
+      "code": "rest_not_logged_in",
+      "message": "You are not currently logged in.",
+      "data": {
+        "status": 401
+      }
+    }
+  }
+}
