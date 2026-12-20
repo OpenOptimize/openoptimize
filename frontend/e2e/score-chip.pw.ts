@@ -4,7 +4,7 @@ import { box, DESKTOPS, expect, expectNoPageOverflow, reachable, test } from './
 
 // Wherever the brief is a drawer (under 1024 px), the score sits in the editor bar and opens it (#270).
 
-const CHIP = /^Score \d+ of 100\. Open the brief\.$/
+const CHIP = /^Score \d+ of 100\. (Open|Close) the brief\.$/
 
 async function chipScore(page: Page) {
   const label = await page.locator('.card.page').getByRole('button', { name: CHIP }).getAttribute('aria-label')
@@ -52,6 +52,20 @@ for (const width of [320, 360, 390, 640]) {
     await expect(chip).toHaveAttribute('aria-expanded', 'false')
   })
 }
+
+test('at 640 px a failed save keeps the keyword readable beside the chip', async ({ page, api }) => {
+  api.failSaves = true
+  await page.setViewportSize({ width: 640, height: 740 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('textbox', { name: 'Draft' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' More words.')
+  const bar = page.locator('.card.page > div').first()
+  await expect(bar.getByRole('status').filter({ hasText: 'Not saved. Trying again…' })).toBeVisible({ timeout: 5000 })
+  expect((await box(bar.getByText('how to clean gutters', { exact: true }))).width).toBeGreaterThanOrEqual(100)
+  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await reachable(bar.getByRole('button', { name: CHIP }))).toBe(true)
+})
 
 test('the chip follows the draft as it is written', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 740 })

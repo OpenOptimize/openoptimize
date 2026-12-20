@@ -7,6 +7,7 @@ describe('the score chip', () => {
   it('reads the score in full, and what it does', () => {
     expect(scoreChipLabel(81)).toBe('Score 81 of 100. Open the brief.')
     expect(scoreChipLabel(0)).toBe('Score 0 of 100. Open the brief.')
+    expect(scoreChipLabel(81, true)).toBe('Score 81 of 100. Close the brief.')
   })
 
   it('says so while the score is not known, rather than reading zero', () => {

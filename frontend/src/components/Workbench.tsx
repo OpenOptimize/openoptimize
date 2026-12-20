@@ -396,14 +396,15 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
           <FileText className="size-4 flex-none text-muted-foreground" />
           {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
           {crumb && <span className="hidden md:contents">{crumb}</span>}
-          <span className="min-w-0 truncate font-medium max-sm:min-w-[100px] max-sm:flex-1">{keyword}</span>
+          <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1">{keyword}</span>
           <span
             className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over max-sm:order-last max-sm:ml-0 max-sm:basis-full max-sm:leading-snug' : 'text-muted-foreground'}`}
             role="status"
           >
             {canEdit ? header.text : 'View only'}
-            {/* On a phone there is room for the save state or the count, and the save state matters more. */}
-            <span className="max-sm:hidden"> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
+            {/* On a phone there is room for the save state or the count, and the save state matters more.
+                Beside the score chip, under 1024 px, a problem saving takes the count's room too. */}
+            <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
           </span>
           <DoneButton state={doneState} />
           <Popover>
