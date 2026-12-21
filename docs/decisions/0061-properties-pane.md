@@ -1,4 +1,4 @@
-# 0060: The Properties pane
+# 0061: The Properties pane
 
 **Status:** accepted (2026-12-21). Refs #248. Builds on [0054](0054-page-properties.md), which holds the fields;
 the layout rules are those of [0045](0045-browser-layout-tests.md) and the roles those of [0051](0051-access-per-workspace.md).
