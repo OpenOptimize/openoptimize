@@ -32,3 +32,18 @@ for (const width of PHONES) {
     await expectNoPageOverflow(page)
   })
 }
+
+test('at 390 px the search box ends its hint with an ellipsis, not halfway through a letter', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.goto('/briefs')
+  const search = page.getByRole('searchbox', { name: 'Search briefs and keywords' }).or(page.getByRole('textbox', { name: 'Search briefs and keywords' }))
+  await expect(search).toBeVisible()
+  // The hint is wider than the box at this width; an ellipsis says there is more.
+  const fits = await search.evaluate((el: HTMLInputElement) => {
+    const pen = document.createElement('canvas').getContext('2d')!
+    pen.font = getComputedStyle(el).font
+    return pen.measureText(el.placeholder).width <= el.clientWidth
+  })
+  expect(fits, 'the hint fits at this width, so the test shows nothing').toBe(false)
+  expect(await search.evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis')
+})

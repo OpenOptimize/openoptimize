@@ -86,7 +86,7 @@ function BriefSearch() {
         }}
         placeholder="Search briefs and keywords"
         aria-label="Search briefs and keywords"
-        className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+        className="min-w-0 flex-1 text-ellipsis bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
       />
       <kbd className="ml-auto max-sm:hidden">⌘K</kbd>
     </label>
