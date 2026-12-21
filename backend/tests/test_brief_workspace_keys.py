@@ -12,6 +12,8 @@ from .helpers import member_of
 
 PASSWORD = "a long enough passphrase"
 BEFORE = [("briefs", "0019_brief_page")]
+# The last briefs migration in 1.4.0, the release installs upgrade from.
+RELEASED = [("briefs", "0018_merge_brief_site_and_page_properties")]
 
 
 @pytest.fixture
@@ -96,9 +98,13 @@ def test_a_row_in_its_briefs_workspace_is_kept(place, table):
 @pytest.mark.no_lock_order_check
 @pytest.mark.parametrize("table", CHILDREN)
 def test_postgres_refuses_a_row_added_under_another_workspace(place, table, deferred_again):
+    written = False
     with _refused(table), transaction.atomic():
         CHILDREN[table](place, place["b"])
+        # Deferred to commit like Django's own keys, so the write itself goes through.
+        written = True
         _checked_now()
+    assert written
 
 
 @pytest.mark.django_db
@@ -181,3 +187,25 @@ def test_an_install_with_a_mismatched_row_is_refused_and_named(place):
         Upload.objects.filter(workspace=place["b"]).delete()
         _migrate()
     assert len(_keys()) == len(CHILDREN)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_140_install_with_a_mismatched_row_is_refused_and_upgrades_once_fixed(place):
+    good, bad = _draft(place, place["a"]), _link(place, place["a"])
+    _migrate(RELEASED)
+    try:
+        # Written the way 1.4.0 could let it in: by hand, past the app.
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'UPDATE "briefs_sharelink" SET "workspace_id" = %s WHERE "id" = %s', [place["b"].id, bad.id]
+            )
+        with pytest.raises(RuntimeError, match=f"ShareLink {bad.id} is in workspace {place['b'].id}"):
+            _migrate()
+        assert _keys() == set()
+        # Decision 0060's fix for a link: delete it. Then the upgrade goes through.
+        with connection.cursor() as cursor:
+            cursor.execute('DELETE FROM "briefs_sharelink" WHERE "id" = %s', [bad.id])
+    finally:
+        _migrate()
+    assert len(_keys()) == len(CHILDREN)
+    assert Draft.objects.get().id == good.id and Draft.objects.get().workspace_id == place["a"].id

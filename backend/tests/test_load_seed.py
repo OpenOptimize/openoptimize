@@ -15,7 +15,7 @@ from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, U
 from engine import scorer
 from usage.models import CostRecord
 
-from .helpers import send
+from .helpers import send, without_workspace_keys
 from .test_publicapi import make_workspace
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -515,10 +515,11 @@ def test_the_app_will_not_delete_a_brief_whose_draft_another_workspace_holds(own
     other, _ = make_workspace("other@example.com")
     seed.load(workspace, _seed(_brief()))
     brief = Brief.objects.get()
-    Draft.objects.filter(brief=brief).update(workspace=other)
-    response = send(owner, "delete", f"/api/briefs/{brief.id}")
-    assert response.status_code == 409
-    assert Brief.objects.filter(id=brief.id).exists() and Draft.objects.filter(workspace=other).exists()
+    with without_workspace_keys("briefs_draft"):
+        Draft.objects.filter(brief=brief).update(workspace=other)
+        response = send(owner, "delete", f"/api/briefs/{brief.id}")
+        assert response.status_code == 409
+        assert Brief.objects.filter(id=brief.id).exists() and Draft.objects.filter(workspace=other).exists()
 
 
 def test_tags_that_differ_only_in_case_are_one_tag(owner):
@@ -532,13 +533,14 @@ def test_clear_stops_at_a_brief_another_workspace_holds_rows_on(owner, tmp_path)
     workspace = Workspace.objects.get()
     other, _ = make_workspace("other@example.com")
     seed.load(workspace, _seed(_brief("keep me")))
-    # Only a bad import makes this: a draft in another workspace on this workspace's brief.
-    Draft.objects.filter(brief__keyword="keep me").update(workspace=other)
-    path = _write(tmp_path, _seed(_brief()))
-    with pytest.raises(CommandError, match="Another workspace still uses"):
-        call_command("load_seed", path, "--workspace", str(workspace.id), "--clear")
-    assert [b.keyword for b in Brief.objects.all()] == ["keep me"]
-    assert Draft.objects.filter(workspace=other).count() == 1
+    with without_workspace_keys("briefs_draft"):
+        # Only a bad import makes this: a draft in another workspace on this workspace's brief.
+        Draft.objects.filter(brief__keyword="keep me").update(workspace=other)
+        path = _write(tmp_path, _seed(_brief()))
+        with pytest.raises(CommandError, match="Another workspace still uses"):
+            call_command("load_seed", path, "--workspace", str(workspace.id), "--clear")
+        assert [b.keyword for b in Brief.objects.all()] == ["keep me"]
+        assert Draft.objects.filter(workspace=other).count() == 1
 
 
 def test_the_workspace_must_be_named_when_there_are_several(owner, tmp_path):

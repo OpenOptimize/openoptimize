@@ -28,6 +28,11 @@ def key_name(table: str) -> str:
 def refuse_mismatched_rows(apps, schema_editor):
     found, total = [], 0
     with schema_editor.connection.cursor() as cursor:
+        # The brief table is already held by the unique constraint added before this. Holding
+        # every child against writes too, until the keys are in, means no row can arrive
+        # between this check and the keys' own, so a bad row is always named here.
+        for _, table in CHILDREN:
+            cursor.execute(f'LOCK TABLE "{table}" IN SHARE ROW EXCLUSIVE MODE')
         for label, table in CHILDREN:
             cursor.execute(
                 f'SELECT c."id", c."workspace_id", c."brief_id", b."workspace_id" '
@@ -45,7 +50,7 @@ def refuse_mismatched_rows(apps, schema_editor):
         more = f"\n  ...and {total - SHOWN} more" if total > SHOWN else ""
         raise RuntimeError(
             f"The upgrade stopped: {total} row(s) are filed under a different workspace from "
-            "their brief, and nothing was changed.\n  "
+            "their brief. No row was changed, and the upgrade did not go past this step.\n  "
             + "\n  ".join(found[:SHOWN])
             + more
             + "\nEach row must be in its brief's workspace. Decision 0060 in docs/decisions "
@@ -73,11 +78,13 @@ class Migration(migrations.Migration):
         ("briefs", "0019_brief_page"),
     ]
 
+    # One transaction: the brief table first (the unique constraint locks it), then the
+    # children, the order the keys themselves take them in.
     operations = [
-        migrations.RunPython(refuse_mismatched_rows, migrations.RunPython.noop),
         migrations.AddConstraint(
             model_name="brief",
             constraint=models.UniqueConstraint(fields=("workspace", "id"), name="briefs_brief_workspace_id"),
         ),
+        migrations.RunPython(refuse_mismatched_rows, migrations.RunPython.noop),
         migrations.RunSQL(ADD_KEYS, DROP_KEYS),
     ]

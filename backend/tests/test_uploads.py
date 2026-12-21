@@ -12,7 +12,7 @@ from briefs import limits, uploads
 from briefs.linktokens import hash_token
 from briefs.models import Brief, Draft, ShareLink, Upload
 
-from .helpers import member_of, send
+from .helpers import member_of, send, without_workspace_keys
 
 pytestmark = pytest.mark.django_db
 
@@ -417,12 +417,13 @@ def test_an_image_whose_brief_moved_workspace_opens_nowhere(owner, brief_id):
     in_draft(made["url"])
     copied = Client().get(f"/api/shared/{token}").json()["images"][made["id"]]
     elsewhere = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
-    # Rows that disagree: the brief moved, its image and link did not.
-    Brief.objects.filter(id=brief_id).update(workspace=elsewhere)
-    assert owner.get(made["url"]).status_code == 404
-    assert Client().get(made["outside"]).status_code == 404
-    assert Client().get(copied).status_code == 404
-    assert Client().get(f"/api/shared/{token}/uploads/{made['id']}").status_code == 404
+    with without_workspace_keys("briefs_draft", "briefs_upload", "briefs_sharelink"):
+        # Rows that disagree: the brief moved, its image and link did not.
+        Brief.objects.filter(id=brief_id).update(workspace=elsewhere)
+        assert owner.get(made["url"]).status_code == 404
+        assert Client().get(made["outside"]).status_code == 404
+        assert Client().get(copied).status_code == 404
+        assert Client().get(f"/api/shared/{token}/uploads/{made['id']}").status_code == 404
 
 
 def test_a_wrong_key_never_reads_the_image(owner, brief_id):

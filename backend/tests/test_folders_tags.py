@@ -11,7 +11,7 @@ from briefs import sample
 from briefs.models import Brief, BriefTag, Folder, Tag
 from publicapi.models import ApiToken
 
-from .helpers import OWNER, send
+from .helpers import OWNER, send, without_workspace_keys
 from .test_publicapi import bearer, make_workspace
 from .test_workspace_export_delete import _export, _sign_in
 
@@ -262,55 +262,58 @@ def test_a_row_tied_to_another_workspaces_folder_or_tag_is_never_shown(mine, the
 
     # Shown as in no folder, it is found as in no folder; my tag never counts their brief.
     assert "rye bread" in _keywords(_list(mine["client"], folder="none"))
-    launch = Tag.objects.create(workspace=mine["workspace"], name="Launch")
-    # Kept: the export below must leave this link out too.
-    BriefTag.objects.create(workspace=mine["workspace"], brief=theirs["brief"], tag=launch)
-    assert mine["client"].get("/api/tags").json()[0]["briefs"] == 0
+    with without_workspace_keys("briefs_brieftag"):
+        launch = Tag.objects.create(workspace=mine["workspace"], name="Launch")
+        # Kept: the export below must leave this link out too.
+        BriefTag.objects.create(workspace=mine["workspace"], brief=theirs["brief"], tag=launch)
+        assert mine["client"].get("/api/tags").json()[0]["briefs"] == 0
 
-    # Their folder's and tag's ids match nothing of mine, in the app or the public API.
-    me = User.objects.get(email=OWNER["email"].lower())
-    _, secret = ApiToken.issue(mine["workspace"], "alpha token", me)
-    for params in ({"folder": str(theirs["folder"].id)}, {"tag": str(theirs["tag"].id)}):
-        assert _list(mine["client"], **params)["items"] == []
-        assert Client().get("/api/v1/briefs", params, headers=bearer(secret)).json()["items"] == []
+        # Their folder's and tag's ids match nothing of mine, in the app or the public API.
+        me = User.objects.get(email=OWNER["email"].lower())
+        _, secret = ApiToken.issue(mine["workspace"], "alpha token", me)
+        for params in ({"folder": str(theirs["folder"].id)}, {"tag": str(theirs["tag"].id)}):
+            assert _list(mine["client"], **params)["items"] == []
+            assert Client().get("/api/v1/briefs", params, headers=bearer(secret)).json()["items"] == []
 
-    # My export names neither.
-    files, _ = _export(mine["client"])
-    exported = next(b for b in json.loads(files["briefs.json"]) if b["id"] == str(brief.id))
-    assert exported["folder"] is None and json.loads(files["brief-tags.json"]) == []
-    for needle in (str(theirs["folder"].id), str(theirs["tag"].id)):
-        assert all(needle.encode() not in data for data in files.values())
+        # My export names neither.
+        files, _ = _export(mine["client"])
+        exported = next(b for b in json.loads(files["briefs.json"]) if b["id"] == str(brief.id))
+        assert exported["folder"] is None and json.loads(files["brief-tags.json"]) == []
+        for needle in (str(theirs["folder"].id), str(theirs["tag"].id)):
+            assert all(needle.encode() not in data for data in files.values())
 
-    # They cannot delete a folder or tag my rows still point at: refused, and nothing goes.
-    for kind, row in (("folders", theirs["folder"]), ("tags", theirs["tag"])):
-        res = send(theirs["client"], "delete", f"/api/{kind}/{row.id}")
-        assert res.status_code == 409, res.content
-    assert Folder.objects.filter(id=theirs["folder"].id).exists()
-    assert Tag.objects.filter(id=theirs["tag"].id).exists()
-    assert BriefTag.objects.filter(workspace=theirs["workspace"]).count() == 1
+        # They cannot delete a folder or tag my rows still point at: refused, and nothing goes.
+        for kind, row in (("folders", theirs["folder"]), ("tags", theirs["tag"])):
+            res = send(theirs["client"], "delete", f"/api/{kind}/{row.id}")
+            assert res.status_code == 409, res.content
+        assert Folder.objects.filter(id=theirs["folder"].id).exists()
+        assert Tag.objects.filter(id=theirs["tag"].id).exists()
+        assert BriefTag.objects.filter(workspace=theirs["workspace"]).count() == 1
 
 
 def test_filing_into_a_pair_another_workspace_holds_is_refused(mine, theirs):
     """A link of theirs on my brief and my tag (a bad import) makes filing a 409, not a 500."""
     brief = mine["briefs"]["rye bread"]
     acme, launch = _make(mine["client"], "folders", "Acme"), _make(mine["client"], "tags", "Launch")
-    BriefTag.objects.create(workspace=theirs["workspace"], brief=brief, tag_id=launch["id"])
-    change = {"folder": acme["id"], "tags": [launch["id"]]}
-    res = send(mine["client"], "patch", f"/api/briefs/{brief.id}", change)
-    assert res.status_code == 409, res.content
-    # Nothing of the change stays, and their row is untouched.
-    assert Brief.objects.get(id=brief.id).folder_id is None
-    assert BriefTag.objects.filter(workspace=theirs["workspace"]).count() == 2
+    with without_workspace_keys("briefs_brieftag"):
+        BriefTag.objects.create(workspace=theirs["workspace"], brief=brief, tag_id=launch["id"])
+        change = {"folder": acme["id"], "tags": [launch["id"]]}
+        res = send(mine["client"], "patch", f"/api/briefs/{brief.id}", change)
+        assert res.status_code == 409, res.content
+        # Nothing of the change stays, and their row is untouched.
+        assert Brief.objects.get(id=brief.id).folder_id is None
+        assert BriefTag.objects.filter(workspace=theirs["workspace"]).count() == 2
 
 
 def test_a_brief_another_workspace_tags_is_not_deleted_through_that_tag(mine, theirs):
     """A delete never cascades into another workspace's tag links: it is refused instead."""
     brief = mine["briefs"]["rye bread"]
-    BriefTag.objects.create(workspace=theirs["workspace"], brief=brief, tag=theirs["tag"])
-    res = send(mine["client"], "delete", f"/api/briefs/{brief.id}")
-    assert res.status_code == 409, res.content
-    assert Brief.objects.filter(id=brief.id).exists()
-    assert BriefTag.objects.filter(workspace=theirs["workspace"]).count() == 2
+    with without_workspace_keys("briefs_brieftag"):
+        BriefTag.objects.create(workspace=theirs["workspace"], brief=brief, tag=theirs["tag"])
+        res = send(mine["client"], "delete", f"/api/briefs/{brief.id}")
+        assert res.status_code == 409, res.content
+        assert Brief.objects.filter(id=brief.id).exists()
+        assert BriefTag.objects.filter(workspace=theirs["workspace"]).count() == 2
 
 
 def test_another_workspace_cannot_see_use_or_attach_folders_and_tags_through_the_public_api(mine, theirs):
