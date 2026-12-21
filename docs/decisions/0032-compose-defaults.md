@@ -71,7 +71,8 @@ the network before a tunnel or reverse proxy was put in front.
 - With `pull_policy: missing`, a plain `docker compose pull` skips a version
   tag already on the machine (Compose still re-pulls `latest`), so a local
   build tagged, say, `1.4.0` was never replaced by the release. Every pull in
-  the docs and in the warning is `docker compose pull --policy always`
+  the install and upgrade steps and in the warning is now
+  `docker compose pull --policy always`
   (2026-12-21, #129).
 - Updates the unset `OPENOPTIMIZE_VERSION` default in
   [decision 0015](0015-publishing-the-image.md).
