@@ -24,11 +24,11 @@ import json
 import logging
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from django.db import OperationalError, connection, transaction
+from django.db import DatabaseError, OperationalError, connection, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 from psycopg.errors import LockNotAvailable
@@ -205,9 +205,14 @@ class _Pace:
         with self._turn():
             try:
                 yield go
-            finally:
+            except BaseException:
                 if sent[0]:
-                    self._note(answer=True)
+                    # Noted if it can be, without hiding why the read failed.
+                    with suppress(DatabaseError):
+                        self._note(answer=True)
+                raise
+            if sent[0]:
+                self._note(answer=True)
 
     @contextmanager
     def _turn(self) -> Iterator[None]:
@@ -237,14 +242,20 @@ class _Pace:
 
     def _wait(self) -> None:
         site = Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id)
+        until = None
         while True:
             found = list(site.values_list("sent_at", flat=True))
             if not found:
                 raise jobs.Gone
-            left = 0.0 if found[0] is None else found[0] + self.gap - _now()
-            if left <= 0:
+            now = _now()
+            if until is None:
+                # Only the thread holding the pace lock notes times, so the wait is known once.
+                # Never more than a gap: a time noted ahead of now (the database's clock
+                # stepped back) would otherwise hold the site up for as long as the step.
+                until = now if found[0] is None else min(found[0] + self.gap, now + self.gap)
+            if now >= until:
                 return
-            _sleep(min(left, _ALIVE_EVERY))
+            _sleep(min(until - now, _ALIVE_EVERY))
             self.alive()
 
     def _note(self, answer: bool = False) -> None:

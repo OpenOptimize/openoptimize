@@ -17,7 +17,10 @@ threads should be safe in a professional tool, so the pace has to be shared.
 - **One request to a site at a time.** Before each request a thread takes the
   site's pace lock, a Postgres advisory lock, and keeps it until the request is
   answered. Postgres hands such a lock out in the order it was asked for, so
-  threads queue and none is passed over. The lock has a lock space of its own (a
+  threads queue in turn. A thread that has waited a minute steps out to show its
+  job is alive and joins the back of the queue (see below), so order is kept
+  for waits under a minute; past that nothing is starved, but order is not
+  promised. The lock has a lock space of its own (a
   two-key advisory lock), so it can never be confused with another lock, such as
   a workspace's lock for pages.
 - **A full gap between requests.** The thread holding the lock waits until a
@@ -26,7 +29,8 @@ threads should be safe in a professional tool, so the pace has to be shared.
   that time as its request's. The request goes right after. The time is read
   once the row is held, so a thread held up behind a site edit or a page's write
   notes the time it really goes. The only slack is the moment between noting the
-  time and the request leaving.
+  time and the request reaching the site: building its client and opening the
+  connection.
 - **One clock.** Times are seconds on the database's clock, so every thread and
   every worker shares one, whatever their machines' clocks say.
 - **A paid read takes its turn, then sets its cost aside, then notes when it
@@ -34,7 +38,8 @@ threads should be safe in a professional tool, so the pace has to be shared.
   its job or its site meanwhile never pays, and a hold-up while it sets its cost
   aside (waiting for its job's row) never brings it close to another request.
   When its answer comes, the answer's time is noted: the next request waits a
-  full gap from it. The time only moves on, never back. A page paid for in the
+  full gap from it. The time only moves on, never back, though a time ahead of
+  now (the database's clock stepped back) holds the site up no more than a gap. A page paid for in the
   last day sends nothing and notes nothing.
 - **No transaction stays open while a thread waits.** It sleeps out the gap with
   no transaction and no row held, so a long `Crawl-delay` never trips an

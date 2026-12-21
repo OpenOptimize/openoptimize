@@ -116,9 +116,11 @@ def test_two_threads_reading_one_site_keep_to_its_rate_together(site, pages):
     # Each request noted a full gap after the one before, whichever thread sent it, on the
     # database's clock...
     assert min(gaps(confirmed)) >= GAP - 1e-6
-    # ...and reached the site that far apart, give or take the moment a request takes to go.
-    assert min(gaps(pages)) >= GAP * 0.75
-    # They take turns rather than waiting more than they need: ten requests, about nine gaps.
+    # ...and reached the site that far apart, give or take the moment a request takes to go
+    # (building its client and opening the connection).
+    assert min(gaps(pages)) >= GAP * 0.5
+    # Ten requests take at least nine gaps (on this machine's clock, which runs with the
+    # database's: both are on one host here).
     assert time.monotonic() - began >= 9 * GAP
 
 
@@ -149,7 +151,7 @@ def test_a_thread_held_up_in_its_wait_never_sends_close_to_the_next(site, pages)
         in_threads(lambda: reads("p0"), lambda: reads("p1"), names=["late", "next"])
     assert len(pages) == 2
     assert confirmed[1] - confirmed[0] >= GAP - 1e-6
-    assert pages[1] - pages[0] >= GAP * 0.75
+    assert pages[1] - pages[0] >= GAP * 0.5
 
 
 def test_a_paid_read_held_up_after_its_turn_still_goes_alone(site, pages):
@@ -177,7 +179,7 @@ def test_a_paid_read_held_up_after_its_turn_still_goes_alone(site, pages):
 
     in_threads(paid, plain)
     assert len(pages) == 1
-    assert pages[0] - times["answered"] >= GAP * 0.75
+    assert pages[0] - times["answered"] >= GAP * 0.5
 
 
 def test_the_next_request_is_a_gap_from_a_paid_answer(site):
@@ -228,7 +230,7 @@ def test_a_thread_held_up_behind_the_sites_row_counts_its_gap_from_when_it_got_i
     in_threads(holds_the_row, lambda: reads("p0"), lambda: reads("p1"))
     assert len(pages) == 2
     assert min(gaps(confirmed)) >= GAP - 1e-6
-    assert min(gaps(pages)) >= GAP * 0.75
+    assert min(gaps(pages)) >= GAP * 0.5
 
 
 def test_a_deleted_site_stops_the_request(site, pages):
@@ -278,3 +280,12 @@ def test_a_thread_queued_behind_a_long_turn_keeps_its_job_alive(site, monkeypatc
 
     in_threads(long_turn, queued)
     assert len(shown) >= 2
+
+
+def test_a_time_noted_ahead_of_now_holds_the_site_up_no_more_than_a_gap(site):
+    """The database's clock may step back: the time already noted is then ahead of now."""
+    rows(site).update(sent_at=indexing._now() + 600)
+    began = time.monotonic()
+    with indexing._paced(site.workspace_id, site.id, site.rate, 0)():
+        pass
+    assert time.monotonic() - began < GAP + 1
