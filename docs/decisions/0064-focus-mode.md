@@ -37,9 +37,10 @@ screen.
 - **Remembered per browser** under `openoptimize.focus`, as the menu and the side panel are. Only the editor reads
   it. The editor tells the frame around it while it is on the screen, so leaving the editor puts the frame back
   and every other screen keeps its menu. While a draft loads in remembered focus mode the frame stays away too,
-  and an attribute on the page hides it from the first paint, so it never shows and then goes. A shared link's own header steps back the same way, so a view-only link
-  can use focus mode too.
-- **Said once** through the editor bar's status region: "Focus mode on. Press Escape to leave." and "Focus mode off."
+  and an attribute on the page hides it from the first paint, so it never shows and then goes. A shared link's
+  own header steps back the same way, so a view-only link can use focus mode too.
+- **Said once**, in a status region of its own in the editor bar: "Focus mode on. Press Escape to leave." and
+  "Focus mode off." Not in the save state's region, which is read whole with every save.
 - **The draft does not move.** The caret (or the first line showing) is kept where it was in the window, once the
   frame has changed and before the window is painted, and kept in sight where the page shrinks under it.
   Pressed from the bar, focus goes to the button that takes its place; focus on something that goes moves there too.
