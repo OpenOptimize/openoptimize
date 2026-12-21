@@ -140,7 +140,7 @@ older version made the file. If the file can't be read in full, or anything
 in it fails, nothing changes and the command says what went wrong:
 
 ```bash
-docker compose exec -T db sh -c 'pg_restore --no-owner -f /tmp/restore.sql && { echo "DROP SCHEMA public CASCADE; CREATE SCHEMA public AUTHORIZATION pg_database_owner; GRANT USAGE ON SCHEMA public TO PUBLIC;"; cat /tmp/restore.sql; } | psql -U openoptimize -d openoptimize -1 -v ON_ERROR_STOP=1 -q; s=$?; rm -f /tmp/restore.sql; exit $s' < openoptimize.dump
+docker compose exec -T db sh -c 'f=$(mktemp) && pg_restore --no-owner -f "$f" && psql -U openoptimize -d openoptimize -1 -v ON_ERROR_STOP=1 -q -o /dev/null -c "DROP SCHEMA public CASCADE" -c "CREATE SCHEMA public AUTHORIZATION pg_database_owner" -c "GRANT USAGE ON SCHEMA public TO PUBLIC" -f "$f"; s=$?; rm -f "$f"; exit $s' < openoptimize.dump
 ```
 
 ```bash
