@@ -7,7 +7,7 @@ export function Head({ title, sub, children }: { title: string; sub?: string; ch
     <div className="flex flex-none items-start gap-4 px-6 pb-4 pt-5 max-sm:flex-wrap max-sm:gap-3 max-sm:px-4 max-sm:pt-4">
       <div className="min-w-0 max-sm:basis-full">
         <h1 className="text-[20px] font-bold tracking-[-0.02em]">{title}</h1>
-        {sub && <p className="mt-1 max-w-[640px] text-muted-foreground">{sub}</p>}
+        {sub && <p className="mt-1 max-w-[640px] wrap-break-word text-muted-foreground">{sub}</p>}
       </div>
       {children && <div className="ml-auto flex flex-none items-center gap-2 max-sm:ml-0 max-sm:max-w-full max-sm:flex-wrap">{children}</div>}
     </div>

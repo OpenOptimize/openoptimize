@@ -14,6 +14,25 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+### Settings and scoring
+
+- One **Settings** screen with sections, each at its own address: Workspace,
+  Scoring, Sites, People, API and webhooks, and Usage and budget. On a phone
+  Settings is a list that opens each section. People, API and webhooks, and
+  Usage leave the main menu; their old addresses lead to their sections.
+  Settings shows only the sections a role can change, so it is for owners and
+  admins.
+- The **Scoring** screen is now **How scores work**, for reading only: the
+  recipe, the workspace's split with a **Change** link for those who can, a
+  worked example and the AI search advice. Its +/- steppers, which changed
+  only the example, are gone; the split is changed in **Settings → Scoring**.
+  The score's **Explain** panel links to it.
+- The **Custom weights** label is gone from the Explain panel, the Pages
+  panel, the shared writer view, the Google Docs sidebar and the MCP text. A
+  split other than 65 / 10 / 25 is given as one plain line in the Explain
+  panel, such as "This brief weights coverage 70, usage 10, structure 20."
+  The API and MCP still return `weights`. See decision 0038, amended.
+
 ### Running it
 
 - `web` and `worker` say at start-up which image they are running. A local

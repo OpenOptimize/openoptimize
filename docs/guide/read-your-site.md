@@ -120,4 +120,4 @@ read can't get is read through the paid page-reading service, at about a tenth
 of a US cent a page and at most half a cent, and a page paid for is not paid for again for a day. Before
 a site is read, OpenOptimize shows the most it could cost and, if your workspace
 has a monthly budget, asks first when it could go over. What each read cost
-shows on the site and on the **Usage** screen.
+shows on the site and in **Settings → Usage and budget**.

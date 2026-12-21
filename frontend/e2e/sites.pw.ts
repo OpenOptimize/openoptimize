@@ -16,13 +16,13 @@ function site(id: string, name: string, isDefault: boolean): Site {
   }
 }
 
-// Sites in Settings (decision 0053): owners and admins add and remove them; members and
-// viewers see them and change nothing.
+// Sites in Settings (decision 0053): owners and admins add and remove them. Settings shows a role only
+// the sections it can change (#274), so members and viewers have no Sites section.
 
 test('an owner adds a site, which becomes the default, and deletes it', async ({ page, api }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await page.goto('/settings/sites')
+  const section = page.getByRole('region', { name: 'Sites' })
   await expect(section.getByText('No sites yet.')).toBeVisible()
 
   await section.getByRole('button', { name: 'Add site' }).click()
@@ -47,34 +47,25 @@ test('an owner adds a site, which becomes the default, and deletes it', async ({
   expect(api.writes).toEqual(['POST /sites', 'DELETE /sites/s1'])
 })
 
-test('a member sees the sites and is offered no change', async ({ page, api }) => {
-  api.role = 'member'
-  api.sites = [{
-    id: 's1', name: 'Example AU', home: 'https://example.com/au/', is_default: true,
-    scopes: [{ host: 'example.com', path: '/au/', kind: 'include' }, { host: 'example.com', path: '/au/careers/', kind: 'exclude' }],
-    markets: [{ country: 'AU', language: 'en', is_primary: true }],
-    sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [], briefs: 3, created: '2026-12-01T00:00:00Z',
-    page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
-    index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
-  }]
+test('members and viewers have no Sites section, and its address sends them to their briefs', async ({ page, api }) => {
+  api.sites = [site('au', 'Example AU', true)]
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
-  await expect(section.getByText('Example AU')).toBeVisible()
-  await expect(section.getByText(/leaves out example\.com\/au\/careers\//)).toBeVisible()
-  await expect(section.getByText('Australia · 3 briefs')).toBeVisible()
-  await expect(section.getByText('Only an owner or admin can change them.', { exact: false })).toBeVisible()
-  await expect(section.getByRole('button')).toHaveCount(0)
+  for (const role of ['member', 'viewer'] as const) {
+    api.role = role
+    await page.goto('/settings/sites')
+    await expect(page).toHaveURL(/\/briefs$/)
+    await expect(page.locator('aside').getByRole('link', { name: 'Settings', exact: true })).toHaveCount(0)
+  }
   expect(api.writes).toEqual([])
 })
 
-test('a viewer opens a site\'s details and sees its home page, sitemap and reading settings', async ({ page, api }) => {
-  api.role = 'viewer'
+test('an owner opens a site\'s details from Settings and sees its home page, sitemap and reading settings', async ({ page, api }) => {
   api.sites = [site('au', 'Example AU', true)]
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/briefs')
   await page.locator('aside').getByRole('link', { name: 'Settings', exact: true }).click()
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Sites', exact: true }).click()
+  const section = page.getByRole('region', { name: 'Sites' })
   await section.getByText('Details').click()
   await expect(section.getByText('https://example.com/au/', { exact: true })).toBeVisible()
   await expect(section.getByText('https://example.com/au/sitemap.xml')).toBeVisible()
@@ -88,8 +79,8 @@ test('a viewer opens a site\'s details and sees its home page, sitemap and readi
 test('renaming the default site never takes the default back from another site', async ({ page, api }) => {
   api.sites = [site('au', 'Example AU', true), site('us', 'Example US', false)]
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await page.goto('/settings/sites')
+  const section = page.getByRole('region', { name: 'Sites' })
   await section.getByRole('button', { name: 'Edit Example AU' }).click()
   // Meanwhile another admin makes the US site the default.
   api.sites.forEach((s) => { s.is_default = s.id === 'us' })
@@ -104,8 +95,8 @@ test('renaming the default site never takes the default back from another site',
 test('a site read at a rate between the tenths is still saved when only its name changes', async ({ page, api }) => {
   api.sites = [{ ...site('au', 'Example AU', true), rate: 0.15 }]
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await page.goto('/settings/sites')
+  const section = page.getByRole('region', { name: 'Sites' })
   await section.getByRole('button', { name: 'Edit Example AU' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Name').fill('Example Australia')
@@ -120,30 +111,20 @@ test('an owner finds a site\'s pages and sees how many and the most reading them
   api.sites = [site('au', 'Example AU', true)]
   api.pagesFound = 1240
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await page.goto('/settings/sites')
+  const section = page.getByRole('region', { name: 'Sites' })
   await expect(section.getByText('Pages not found yet')).toBeVisible()
   await section.getByRole('button', { name: 'Find pages for Example AU' }).click()
   await expect(section.getByText(/1,240 pages found/)).toBeVisible()
   await expect(section.getByText(/costs at most US\$6\.20/)).toBeVisible()
 })
 
-test('a viewer sees how many pages a site has but cannot find them', async ({ page, api }) => {
-  api.role = 'viewer'
-  api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 12, read_cost_max: 0.06, found_at: '2026-12-01T00:00:00Z' }]
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
-  await expect(section.getByText(/12 pages found/)).toBeVisible()
-  await expect(section.getByRole('button', { name: /Find pages/ })).toHaveCount(0)
-})
-
 test('an owner reads a site\'s pages and sees them being read, then what was read and what it cost', async ({ page, api }) => {
   api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 1240, read_cost_max: 6.2, found_at: '2026-12-01T00:00:00Z' }]
   api.readingAs = { index_read: 598, index_failed: 2 }
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await page.goto('/settings/sites')
+  const section = page.getByRole('region', { name: 'Sites' })
   await section.getByRole('button', { name: 'Read pages of Example AU' }).click()
   await expect(section.getByText('Reading pages… 600 of 1,240')).toBeVisible()
   await expect(section.getByRole('button', { name: 'Read pages of Example AU' })).toBeDisabled()
@@ -166,8 +147,8 @@ test('reading a site\'s pages asks first when it could go over the monthly budge
   api.sites = [{ ...site('au', 'Example AU', true), find_status: 'done', page_count: 1240, read_cost_max: 6.2, found_at: '2026-12-01T00:00:00Z' }]
   api.readOverBudget = true
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await page.goto('/settings/sites')
+  const section = page.getByRole('region', { name: 'Sites' })
   await section.getByRole('button', { name: 'Read pages of Example AU' }).click()
   const ask = page.getByRole('dialog')
   await expect(ask.getByText('This could go over the monthly budget')).toBeVisible()
@@ -177,23 +158,19 @@ test('reading a site\'s pages asks first when it could go over the monthly budge
   expect(api.siteReads).toEqual(['/sites/au/read-pages', '/sites/au/read-pages?over_budget=true&agreed=6.2'])
 })
 
-test('a site with no pages found yet cannot be read, and a viewer cannot read one', async ({ page, api }) => {
+test('a site with no pages found yet cannot be read', async ({ page, api }) => {
   api.sites = [site('au', 'Example AU', true)]
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await page.goto('/settings/sites')
+  const section = page.getByRole('region', { name: 'Sites' })
   await expect(section.getByRole('button', { name: 'Read pages of Example AU' })).toBeDisabled()
-  api.role = 'viewer'
-  await page.reload()
-  await expect(section.getByRole('heading', { name: 'Sites' })).toBeVisible()
-  await expect(section.getByRole('button', { name: /Read pages/ })).toHaveCount(0)
 })
 
 test('the title ending is found from the page titles unless an owner sets one', async ({ page, api }) => {
   api.sites = [{ ...site('au', 'Example AU', true), title_suffix: ' | Example' }]
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  await page.goto('/settings/sites')
+  const section = page.getByRole('region', { name: 'Sites' })
   await section.getByRole('button', { name: 'Edit Example AU' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByText('Reading the site').click()
@@ -205,4 +182,32 @@ test('the title ending is found from the page titles unless an owner sets one', 
   await dialog.getByRole('button', { name: 'Save changes' }).click()
   await expect(dialog).toHaveCount(0)
   expect(api.siteEdits.map((b) => b.title_suffix)).toEqual([' – Example Travel'])
+})
+
+test('a site row keeps its details readable beside the Settings list, wrapping its actions', async ({ page, api }) => {
+  const long = 'northernriversplumbingandguttercleaningservicesaustralia.example.com.au'
+  api.sites = [{ ...site('au', 'Example AU', true), page_count: 12 }, site('long', long, false)]
+  for (const width of [640, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/settings/sites')
+    const section = page.getByRole('region', { name: 'Sites' })
+    const name = section.getByText('Example AU', { exact: true })
+    await expect(name).toBeVisible()
+    expect((await name.boundingBox())!.width, `${width} px`).toBeGreaterThan(40)
+    const details = section.getByTitle(/example\.com\/au\//)
+    expect((await details.boundingBox())!.width, `${width} px`).toBeGreaterThan(150)
+    // Every name and action stays inside the section, none cut off past its edge.
+    const edge = (await section.boundingBox())!
+    // The text itself, not its box: a shrunk box can still let the text spill past it.
+    const textRight = await section.getByText(long, { exact: true }).evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getBoundingClientRect().right
+    })
+    expect(textRight, `${width} px`).toBeLessThanOrEqual(edge.x + edge.width + 1)
+    for (const button of await section.getByRole('button', { name: /Example AU/ }).all()) {
+      const box = (await button.boundingBox())!
+      expect(box.x + box.width, `${width} px`).toBeLessThanOrEqual(edge.x + edge.width + 1)
+    }
+  }
 })

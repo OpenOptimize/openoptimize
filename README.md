@@ -54,7 +54,7 @@ Open <http://localhost:8000>. The first visit asks you to create the account
 that owns the install. Then choose **New brief**, enter a keyword and wait a
 couple of minutes while the ranking pages are read.
 
-To add colleagues, open **People** and choose **Invite**: you get a link to
+To add colleagues, open **Settings → People** and choose **Invite**: you get a link to
 send them, or email it if you have added mail settings (see
 [People and accounts](docs/guide/people.md)). If the only owner forgets their
 password, make a reset link from the server:

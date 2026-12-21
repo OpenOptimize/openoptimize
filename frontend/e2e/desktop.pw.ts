@@ -4,8 +4,8 @@ import { box, DESKTOPS, expect, expectControlsUnclipped, expectNoPageOverflow, r
 const LISTS = [
   { screen: '/briefs', region: 'Briefs list' },
   { screen: '/links', region: 'Shared links' },
-  { screen: '/people', region: 'Workspace people' },
-  { screen: '/scoring', region: 'Coverage credit by uses' },
+  { screen: '/settings/people', region: 'Workspace people' },
+  { screen: '/how-scores-work', region: 'Coverage credit by uses' },
 ]
 
 for (const size of DESKTOPS) {

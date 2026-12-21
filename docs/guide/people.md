@@ -3,8 +3,8 @@ title: People and accounts
 description: Invite colleagues, clients and writers, choose what each can do, remove or restore someone, reset a password and change your own name and password.
 ---
 
-**People** in the sidebar lists who can open this workspace and what each of
-them can do.
+**Settings → People** lists who can open this workspace and what each of them
+can do. Only owners and admins have it.
 
 ## Roles
 
@@ -17,8 +17,9 @@ them can do.
 | **Guest** | Reads and writes only the briefs given to them: the draft, the writer's brief and images. |
 
 Owners and admins manage people, tokens, webhooks, settings and exports.
-Viewers and guests don't see share links or the list of people. A guest's
-menu has **My briefs** instead of the full list.
+Viewers and guests don't see share links. Only owners and admins see the list
+of people, in **Settings**, **People**. A guest's menu has **My briefs**
+instead of the full list.
 
 An organisation always has at least one owner. The only owner can't be made
 anything else, be removed or leave while anyone else is in it.
@@ -29,7 +30,7 @@ You get a link and send it yourself. If your install has mail settings (see
 [Sending links by email](#sending-links-by-email)), you can also have
 OpenOptimize email it.
 
-1. Open **People** and choose **Invite**.
+1. Open **Settings → People** and choose **Invite**.
 2. Enter their email and choose a role. Only an owner can invite an owner.
 3. Choose **Make invite link**, then copy the link and send it to them, or
    choose **Send by email**.

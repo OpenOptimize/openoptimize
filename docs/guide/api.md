@@ -17,7 +17,7 @@ Only an owner or admin can make tokens. A token can do what the person who
 made it can do now: if they become a viewer it only reads, and if they lose
 the workspace it stops. See [People and accounts](people.md).
 
-1. Open **API and webhooks** in the menu.
+1. Open **Settings → API and webhooks**.
 2. Under **Access tokens**, choose **New token** and give it a name, such as
    the script or agent that will use it.
 3. Copy the token. It starts with `oo_` and is shown only this once. If you
@@ -26,7 +26,7 @@ the workspace it stops. See [People and accounts](people.md).
 The list shows each token's name, the first few characters, who made it and
 when it was last used. **Revoke** stops a token at once.
 
-![The API and webhooks screen showing the API address, an Access tokens list with a New token button and an active token, and a Webhooks list with an Add webhook button.](./images/api-settings.webp)
+![Settings → API and webhooks showing the API address, an Access tokens list with a New token button and an active token, and a Webhooks list with an Add webhook button.](./images/api-settings.webp)
 
 When someone is removed from the workspace, every token they made is revoked
 too, so a script using one of them stops. Make a new token for it, made by
@@ -39,7 +39,7 @@ your workspace, and creating a brief runs searches that
 
 ## Call the API
 
-The API's address is shown at the top of **API and webhooks**. It is your
+The API's address is shown at the top of **Settings → API and webhooks**. It is your
 install's address followed by `/api/v1`. Send the token in the
 `Authorization` header:
 

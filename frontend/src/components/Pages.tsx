@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import { ApiError } from '@/lib/api'
-import { CustomWeightsTag } from './CustomWeightsTag'
 import { Notice } from './Head'
 
 const MIN = 3
@@ -41,11 +40,7 @@ export function PagesPanel({ brief, error, rebuild }: { brief: Brief; error: str
 
   return (
     <div className="ev">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="ev-title">Pages this brief reads</div>
-        {/* The page scores below use the brief's split, so say when it is not the default. */}
-        <CustomWeightsTag weights={brief.weights} />
-      </div>
+      <div className="ev-title">Pages this brief reads</div>
       <div className="ev-sub">Tick or untick pages, then rebuild. Terms, ranges and targets are worked out again from the ticked pages. Your draft is kept.</div>
       {(failed || error) && <div className="mt-3"><Notice tone="over">{failed || `The last rebuild did not work, so the brief is unchanged. ${error}`}</Notice></div>}
       <div className="mt-4 flex items-center gap-1.5">
