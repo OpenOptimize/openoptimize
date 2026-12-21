@@ -196,6 +196,8 @@ export class MockApi {
   slugRefusal: string | null = null
   /** When set, every draft save is answered with this 400, for a test of a save refused outright. */
   refuseDrafts: string | null = null
+  /** Held back this long before a draft save is answered, so a test can change the page while one is on its way. */
+  draftDelay = 0
   /** How many times the draft was sent. */
   draftSaves = 0
   /** The draft shows two images, and a test may upload a third. */
@@ -339,6 +341,7 @@ export class MockApi {
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
       this.draftSaves += 1
+      if (this.draftDelay) await new Promise((r) => setTimeout(r, this.draftDelay))
       if (this.refuseDrafts) return json({ detail: this.refuseDrafts }, 400)
       const sent = request.postDataJSON() as { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody }
       const refused = this.slugRefusal !== null && sent.slug !== undefined

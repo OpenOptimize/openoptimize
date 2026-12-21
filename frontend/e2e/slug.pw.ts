@@ -170,3 +170,17 @@ test('a save the server refuses outright is sent once, and the page says why', a
   await fields.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning guide')
   await expect(page.getByRole('status').filter({ hasText: /^Saved · \d/ })).toBeVisible()
 })
+
+test('a refusal that arrives after the slug was changed is not shown under the new slug', async ({ page, api }) => {
+  api.slugRefusal = 'The slug can use lower case letters, digits and hyphens only'
+  api.draftDelay = 1500
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const fields = page.getByRole('region', { name: 'SEO title and meta description' })
+  const slug = fields.getByRole('textbox', { name: 'Slug' })
+  await slug.fill('a\u0378b')
+  await expect.poll(() => api.draftSaves).toBe(1)
+  // The save is on its way: the slug is corrected before its answer comes back.
+  await slug.fill('gutter')
+  await page.waitForTimeout(2000)
+  await expect(fields.getByRole('alert')).toHaveCount(0)
+})

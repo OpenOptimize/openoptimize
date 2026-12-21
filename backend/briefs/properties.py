@@ -143,7 +143,7 @@ def apply(brief: Brief, draft: Draft, slug: str | None, properties: PropertiesIn
     """Change the draft's properties in memory; the caller saves them with the doc. A key left
     out keeps what the draft holds.
 
-    A slug that is refused does not stop the rest saving (decision 0062): the draft keeps the slug
+    A slug that is refused does not stop the rest saving (decision 0064): the draft keeps the slug
     it had, and the answer is the reason, for the save to hand back as `slug_note`."""
     note = None
     if slug is not None:

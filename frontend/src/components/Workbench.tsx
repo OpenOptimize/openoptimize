@@ -245,7 +245,9 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [slugNote, setSlugNote] = useState<string | null>(null)
   const autosave = useAutosave(draft.revision, async (sent: DraftBody, revision: number) => {
     const saved = await save(sent, revision)
-    setSlugNote(sent.slug !== undefined ? saved.slug_note ?? null : null)
+    // A reply for a slug the writer has since changed says nothing about the one now in the box.
+    if (sent.slug === undefined) setSlugNote(null)
+    else if (sent.slug === (unusable(current.current.slug) ? sent.slug : savedSlug(current.current.slug))) setSlugNote(saved.slug_note ?? null)
     return saved
   })
   const doneState = useDone(draft.done, draft, canEdit ? done : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
