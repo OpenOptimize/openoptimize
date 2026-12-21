@@ -30,6 +30,7 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, held
 from briefs import groups, jobs, uploads
+from briefs import properties as page_properties
 from briefs.api import (
     DEVICES,
     DONE,
@@ -521,18 +522,19 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
     (or a key inside it) left out is kept as it is; an empty string clears it. `featured.image`
     is an upload id of this brief and goes only with the mode `chosen`."""
     token = _token(request)
-    brief = _brief(request, brief_id, Action.WRITE)
-    saved = _save_draft(
-        brief,
-        payload,
-        host=request.get_host(),
-        by=(token.created_by_id, Action.WRITE),
-        # Asked again in the write, with the token's row held: a revoke waits for this save to
-        # land, and one that landed first is seen here. (The maker's role is held by `by`.)
-        allowed=lambda: (
-            ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
-        ),
-    )
+    with page_properties.naming_refusals(payload.slug, payload.properties):
+        brief = _brief(request, brief_id, Action.WRITE)
+        saved = _save_draft(
+            brief,
+            payload,
+            host=request.get_host(),
+            by=(token.created_by_id, Action.WRITE),
+            # Asked again in the write, with the token's row held: a revoke waits for this save to
+            # land, and one that landed first is seen here. (The maker's role is held by `by`.)
+            allowed=lambda: (
+                ApiToken.objects.select_for_update().filter(id=token.id, revoked__isnull=True).exists()
+            ),
+        )
     return {**saved, "properties": bearer_properties(saved["properties"])}
 
 

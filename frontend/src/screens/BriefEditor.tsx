@@ -91,7 +91,7 @@ export function BriefEditor() {
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   // Each image's address for outside the app, for this brief alone: the brief's own, and any uploaded since it loaded.
   const { known, learn } = useOutsideImages(id.toLowerCase(), brief?.images)
-  const addresses = useMemo(() => memberAddresses(window.location.origin, known), [known])
+  const addresses = useMemo(() => memberAddresses(window.location.origin, known, changes, brief?.draft_images), [known, changes, brief?.draft_images])
   const sendImage = useCallback(async (file: File) => {
     const made = await api.upload<{ id: string; url: string; outside: string }>(`/briefs/${id}/uploads`, file)
     learn({ [made.id]: made.outside })
@@ -132,6 +132,7 @@ export function BriefEditor() {
       keepAs={brief.id}
       brief={brief.data}
       keyword={brief.keyword}
+      host={brief.site?.host}
       target={brief.target}
       draft={brief.draft}
       canEdit={writes}

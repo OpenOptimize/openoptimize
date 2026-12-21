@@ -3,6 +3,7 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
+import type { PropertiesBody } from '../src/lib/types.ts'
 import type { Automation, BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
@@ -57,6 +58,14 @@ export const FACTS = [
 /** The token of a view-only share link of the brief. */
 export const VIEW_TOKEN = 'view-only-token'
 
+/** Two uploads the draft can show, and the one a test uploads. */
+export const IMAGE_ONE = '11111111-1111-4111-8111-111111111111'
+export const IMAGE_TWO = '22222222-2222-4222-8222-222222222222'
+export const IMAGE_NEW = '33333333-3333-4333-8333-333333333333'
+// A one-pixel PNG, so an image on the page loads from the test API.
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+const picture = (id: string, alt: string) => ({ type: 'image', attrs: { src: `/api/uploads/${id}`, alt } })
+
 const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
 
 function row(i: number): BriefRow {
@@ -106,6 +115,7 @@ function fullBrief(ticked: string[], shape: (b: Brief) => Brief = (b) => b): Bri
     // A long writer's brief, so the drawer has the most to fit above the terms.
     writer_brief: { doc: { type: 'doc', content: Array.from({ length: 30 }, (_, i) => paragraph(`Writer note ${i + 1}: keep it practical and plain.`)) }, revision: 1 },
     images: {},
+    draft_images: [],
   }
 }
 
@@ -181,7 +191,15 @@ export class MockApi {
   /** The briefs given to the signed-in guest. */
   myBriefs: MyBrief[] = []
   /** The draft as last saved, with the revision it was saved over; served again on reload. */
-  savedDraft: { doc: unknown; revision: number; slug?: string } | null = null
+  savedDraft: { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody } | null = null
+  /** The draft shows two images, and a test may upload a third. */
+  withImages = false
+  /** The host of the site the brief is written for, if it has one. */
+  siteHost: string | null = null
+  /** What a view-only link shows of the page properties, as saved. */
+  viewProperties: { excerpt: string; featured: { mode: 'first' | 'none' | 'chosen'; image: string | null; alt: string; resolved: null } } | null = null
+  /** The slug a view-only link shows. */
+  viewSlug = ''
   /** Exports asked for through the Settings screen. */
   exports: WorkspaceExport[] = []
   /** When set, the session is in this workspace, not the one the tab shows: writes get 412. */
@@ -277,9 +295,21 @@ export class MockApi {
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
-      const draft = { ...fullBrief(this.ticked, this.shapeBrief).draft, done: this.done }
-      const saved = this.savedDraft ? { doc: this.savedDraft.doc, revision: this.savedDraft.revision + 1, slug: this.savedDraft.slug ?? '' } : {}
-      return json({ ...fullBrief(this.ticked, this.shapeBrief), done: this.done, draft: { ...draft, ...saved } })
+      const full = fullBrief(this.ticked, this.shapeBrief)
+      const draft = { ...full.draft, done: this.done }
+      if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
+      const sent = this.savedDraft?.properties
+      const saved = this.savedDraft
+        ? {
+            doc: this.savedDraft.doc,
+            revision: this.savedDraft.revision + 1,
+            slug: this.savedDraft.slug ?? '',
+            ...(sent ? { properties: { excerpt: sent.excerpt, featured: { mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt, resolved: null } } } : {}),
+          }
+        : {}
+      const site = this.siteHost ? { id: 's1', name: 'Example', host: this.siteHost } : null
+      const images = this.withImages ? { [IMAGE_ONE]: `/api/uploads/${IMAGE_ONE}/key`, [IMAGE_TWO]: `/api/uploads/${IMAGE_TWO}/key` } : {}
+      return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved } })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
@@ -296,14 +326,18 @@ export class MockApi {
     }
     if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
       const full = { ...fullBrief(this.ticked, this.shapeBrief) }
-      full.draft = { ...full.draft, done: this.done }
+      full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
       const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
       return json(shared)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
-      this.savedDraft = request.postDataJSON() as { doc: unknown; revision: number; slug?: string }
+      this.savedDraft = request.postDataJSON() as { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody }
       return json({ revision: this.savedDraft.revision + 1, score: 20, words: 9, scorer: 'test', updated: WHEN })
+    }
+    if (method === 'GET' && /^\/uploads\/[0-9a-f-]{36}$/.test(path)) return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL })
+    if (method === 'POST' && path === `/briefs/${BRIEF_ID}/uploads`) {
+      return json({ id: IMAGE_NEW, url: `/api/uploads/${IMAGE_NEW}`, outside: `/api/uploads/${IMAGE_NEW}/key`, name: 'header.png', kind: 'image/png', size: PIXEL.length }, 201)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/writer-brief`) {
       const { revision } = request.postDataJSON() as { revision: number }

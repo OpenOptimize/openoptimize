@@ -1,0 +1,150 @@
+import type { Page } from '@playwright/test'
+import { BRIEF_ID, IMAGE_NEW, IMAGE_ONE, IMAGE_TWO, VIEW_TOKEN } from './mock-api.ts'
+import { box, expect, expectNoPageOverflow, reachable, test, within } from './fixtures.ts'
+
+// Phone, tablet and desktop (decision 0045). Under 1024 px the side panel is a drawer.
+const SIZES = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'desktop', width: 1366, height: 768 },
+] as const
+
+/** The side panel, opened where it is a drawer. */
+async function openPanel(page: Page, width: number) {
+  if (width < 1024) await page.getByRole('button', { name: /Open the brief\.$/ }).click()
+}
+
+for (const size of SIZES) {
+  test(`at ${size.name} width the Properties pane shows the preview, the featured image and the excerpt, and saves them`, async ({ page, api }) => {
+    api.withImages = true
+    api.siteHost = 'example.com.au'
+    await page.setViewportSize({ width: size.width, height: size.height })
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await openPanel(page, size.width)
+
+    // The switch starts on Brief.
+    const switcher = page.getByRole('group', { name: 'Show in the side panel' })
+    await expect(switcher.getByRole('button', { name: 'Brief' })).toHaveAttribute('aria-pressed', 'true')
+    await switcher.getByRole('button', { name: 'Properties' }).click()
+    const pane = page.getByRole('complementary', { name: 'Properties' })
+    await expect(pane.getByTestId('properties-pane')).toBeVisible()
+
+    // In search results: the site's host, the slug, the title and the description as they stand.
+    const fields = page.getByRole('region', { name: 'SEO title and meta description' })
+    await expect(pane.getByRole('button', { name: /In search results/ })).toContainText('example.com.au')
+    const preview = pane.getByRole('button', { name: /In search results/ })
+    // Until a title is written, the keyword stands in for it.
+    await expect(preview).toContainText('how to clean gutters')
+    await fields.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning, step by step')
+    await fields.getByRole('textbox', { name: 'Meta description' }).fill('Clear a gutter safely.')
+    await fields.getByRole('textbox', { name: 'Slug' }).fill('gutter-cleaning')
+    await expect(preview).toContainText('example.com.au › gutter-cleaning')
+    await expect(preview).toContainText('Gutter cleaning, step by step')
+    await expect(preview).toContainText('Clear a gutter safely.')
+
+    // The featured image is the draft's first, and its alt text comes from the draft.
+    await expect(pane.getByRole('radio', { name: 'First image in the draft (automatic)' })).toBeChecked()
+    await expect(pane.getByTestId('featured-image')).toHaveAttribute('src', `/api/uploads/${IMAGE_ONE}`)
+    const alt = pane.getByRole('textbox', { name: 'Alt text' })
+    await expect(alt).toHaveValue('A gutter full of leaves')
+
+    // Editing the alt text and the excerpt saves with the draft, in one save.
+    await alt.fill('Leaves in a gutter')
+    const excerpt = pane.getByRole('textbox', { name: 'Excerpt' })
+    await excerpt.fill('Clear a gutter safely, from the downpipe back.')
+    await expect(pane.getByText('46 characters')).toBeVisible()
+    await expect.poll(() => api.savedDraft?.properties).toEqual({ excerpt: 'Clear a gutter safely, from the downpipe back.', featured: { mode: 'first', alt: 'Leaves in a gutter' } })
+
+    // Choosing another image of the draft, and then one uploaded just now.
+    await pane.getByRole('radio', { name: 'Choose an image' }).check()
+    await pane.getByRole('button', { name: 'Use A clean downpipe' }).click()
+    await expect(pane.getByTestId('featured-image')).toHaveAttribute('src', `/api/uploads/${IMAGE_TWO}`)
+    await expect.poll(() => api.savedDraft?.properties?.featured).toEqual({ mode: 'chosen', image: IMAGE_TWO, alt: 'Leaves in a gutter' })
+    await pane.locator('input[type=file]').setInputFiles({ name: 'header.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') })
+    await expect(pane.getByTestId('featured-image')).toHaveAttribute('src', `/api/uploads/${IMAGE_NEW}`)
+    await expect.poll(() => api.savedDraft?.properties?.featured.image).toBe(IMAGE_NEW)
+
+    // None keeps the choice out of the save, and the image goes.
+    await pane.getByRole('radio', { name: 'None' }).check()
+    await expect(pane.getByTestId('featured-image')).toHaveCount(0)
+    await expect.poll(() => api.savedDraft?.properties?.featured).toEqual({ mode: 'none', alt: 'Leaves in a gutter' })
+    await pane.getByRole('radio', { name: 'First image in the draft (automatic)' }).check()
+
+    await expectNoPageOverflow(page)
+    await page.screenshot({ path: `test-results/properties/pane-${size.name}.png` })
+
+    // The preview takes the person to the SEO fields above the draft, which are open and have the cursor.
+    await pane.getByRole('button', { name: /In search results/ }).click()
+    await expect(fields.getByRole('textbox', { name: 'SEO title' })).toBeFocused()
+  })
+}
+
+test('the choice of Brief or Properties is remembered, and the score chip always opens the brief', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: /Open the brief\.$/ }).click()
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
+  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+  await page.getByRole('button', { name: 'Hide brief' }).click()
+
+  // A tap on the score wants the score.
+  await page.getByRole('button', { name: /Open the brief\.$/ }).click()
+  await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
+  await page.getByRole('button', { name: 'Hide brief' }).click()
+
+  // The choice itself stands: wide, the panel is open on Properties after a reload.
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.reload()
+  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+})
+
+test('the preview opens the SEO fields from folded and leaves the cursor in them', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.addInitScript(() => localStorage.setItem('openoptimize.seo-fields', 'closed'))
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
+  await page.getByRole('button', { name: /In search results/ }).click()
+  const title = page.getByRole('textbox', { name: 'SEO title' })
+  await expect(title).toBeVisible()
+  await expect(title).toBeFocused()
+})
+
+test('on a short screen the pane scrolls as one, so the excerpt can be reached', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 420 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
+  const pane = page.getByTestId('properties-pane')
+  const excerpt = pane.getByRole('textbox', { name: 'Excerpt' })
+  await excerpt.scrollIntoViewIfNeeded()
+  expect(await reachable(excerpt)).toBe(true)
+  expect(within(await box(pane), { x: 0, y: 0, width: 1366, height: 420 })).toBe(true)
+  await page.screenshot({ path: 'test-results/properties/short-desktop.png' })
+})
+
+test('a viewer sees no switch while nothing is set, and sends nothing', async ({ page, api }) => {
+  api.role = 'viewer'
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  // Nothing set: no switch at all, as with an empty writer's brief.
+  await expect(page.getByRole('group', { name: 'Show in the side panel' })).toHaveCount(0)
+  expect(api.writes).toEqual([])
+})
+
+test('a view-only link sees the pane, read only, when a property is set, and nothing when none is', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(`/s/${VIEW_TOKEN}`)
+  await expect(page.getByRole('textbox', { name: 'Draft' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Show in the side panel' })).toHaveCount(0)
+
+  api.viewProperties = { excerpt: 'Set by the writer.', featured: { mode: 'none', image: null, alt: '', resolved: null } }
+  await page.reload()
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
+  const pane = page.getByTestId('properties-pane')
+  const excerpt = pane.getByRole('textbox', { name: 'Excerpt' })
+  await expect(excerpt).toHaveValue('Set by the writer.')
+  await expect(excerpt).toBeDisabled()
+  await expect(pane.getByRole('radio', { name: 'None' })).toBeChecked()
+  await expect(pane.getByRole('radio', { name: 'None' })).toBeDisabled()
+  await expect(pane.getByRole('button', { name: 'Upload a new image' })).toHaveCount(0)
+  expect(api.writes).toEqual([])
+})

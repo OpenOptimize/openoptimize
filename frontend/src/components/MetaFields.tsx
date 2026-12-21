@@ -9,7 +9,7 @@ const TITLE_MAX = 300
 const DESCRIPTION_MAX = 1000
 const NO_WEIGHT = "A guide only: structure carries no weight in this brief's split"
 // Shown or folded to one line, remembered per browser.
-const KEY = 'openoptimize.seo-fields'
+export const SEO_FIELDS_KEY = 'openoptimize.seo-fields'
 
 /** How long it is against the length to aim for. Coloured like a term when the brief scores it. */
 function Length({ text, guide, scored, unweighted, id, className = 'ml-auto' }: { text: string; guide: Guide; scored: boolean; unweighted: boolean; id?: string; className?: string }) {
@@ -30,7 +30,7 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
   const unweighted = checked && brief.weights?.structure === 0
   const scored = checked && !unweighted
   const area = useRef<HTMLTextAreaElement>(null)
-  const [open, setOpen] = useRememberedOpen(KEY)
+  const [open, setOpen] = useRememberedOpen(SEO_FIELDS_KEY)
   // The description grows with what is typed, so all of it stays in view.
   useLayoutEffect(() => {
     const el = area.current
@@ -58,7 +58,7 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
   if (!open) {
     // Folded: one line, so it is still plain that the fields are there and how long they are.
     return (
-      <section aria-label="SEO title and meta description" className="mx-auto mb-8 max-w-(--prose-width)">
+      <section data-seo-fields aria-label="SEO title and meta description" className="mx-auto mb-8 max-w-(--prose-width)">
         {/* Named for what it does; the lengths it shows are read as its description. */}
         <button ref={toggle} type="button" aria-expanded={false} aria-label="Show SEO title and meta description" aria-describedby={`${ids}-summary`} onClick={() => fold(true)} className="-ml-7 flex max-w-[calc(100%+1.75rem)] items-center gap-2 rounded-lg py-0.5 pl-1 pr-1.5 text-left hover:bg-accent max-md:-ml-1 max-md:max-w-full">
           <ChevronRight aria-hidden className="size-4 flex-none text-muted-foreground" />
@@ -74,7 +74,7 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
     )
   }
   return (
-    <section id={`${ids}-fields`} aria-label="SEO title and meta description" className="mx-auto mb-10 grid max-w-(--prose-width) gap-3">
+    <section data-seo-fields id={`${ids}-fields`} aria-label="SEO title and meta description" className="mx-auto mb-10 grid max-w-(--prose-width) gap-3">
       <div className="grid gap-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <button ref={toggle} type="button" aria-expanded aria-controls={`${ids}-fields`} aria-label="Hide SEO title and meta description" title="Hide" onClick={() => fold(false)} className="-ml-8 max-md:-ml-1 grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
