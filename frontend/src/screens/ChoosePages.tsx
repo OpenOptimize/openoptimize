@@ -53,11 +53,12 @@ export function ChoosePages({ brief, onChosen, onDelete }: { brief: BriefFull; o
                     <input type="checkbox" className="size-4 flex-none accent-(--brand)" checked={picked.has(f.url)} disabled={!f.choosable} onChange={() => flip(f.url)} />
                     <span className="w-5 flex-none text-right text-[12px] tabular-nums text-muted-foreground">{f.rank}</span>
                     <span className="min-w-0 flex-1">
-                      {/* On a phone a title gets up to three lines, so pages can be told apart; the note never gives way to a long domain. */}
+                      {/* On a phone a title gets up to three lines, so pages can be told apart. A note too long to sit
+                          beside the domain wraps onto a line of its own, rather than being cut off or cutting off the domain. */}
                       <span className="block truncate font-medium max-sm:line-clamp-3 max-sm:whitespace-normal max-sm:break-words">{f.title || f.domain}</span>
-                      <span className="flex min-w-0 text-[12.5px] text-muted-foreground">
-                        <span className="truncate">{f.domain}</span>
-                        {f.note && <span className="flex-none whitespace-pre">{` · ${f.note}`}</span>}
+                      <span className="flex flex-wrap gap-x-1 text-[12.5px] text-muted-foreground">
+                        <span className="min-w-0 max-w-full truncate">{f.domain}</span>
+                        {f.note && <span className="min-w-0 break-words">· {f.note}</span>}
                       </span>
                     </span>
                     {f.choosable && <a href={f.url} target="_blank" rel="noreferrer noopener" className="-mr-2 flex-none rounded-md px-2 py-1.5 text-[12.5px] text-muted-foreground hover:text-foreground hover:underline" onClick={(e) => e.stopPropagation()}>Open</a>}

@@ -319,7 +319,8 @@ export class MockApi {
         : {}
       const site = this.siteHost ? { id: 's1', name: 'Example', host: this.siteHost } : null
       const images = this.withImages ? { [IMAGE_ONE]: `/api/uploads/${IMAGE_ONE}/key`, [IMAGE_TWO]: `/api/uploads/${IMAGE_TWO}/key` } : {}
-      const choosing = this.choosing ? { status: 'choosing', found: this.choosing } : {}
+      // A brief waiting for its pages has not been built yet: it has no data.
+      const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null } : {}
       return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
