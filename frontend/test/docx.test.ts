@@ -50,6 +50,25 @@ describe('toDocx', () => {
     expect(links).toContain('https://example.com/blocked.png')
   })
 
+  it('puts the page properties in custom document properties and none in the text', async () => {
+    const custom: [string, string][] = [['slug', 'gutter-guide'], ['excerpt', 'A short excerpt.'], ['image', 'https://oo.example/a.png'], ['image_alt', 'A gutter']]
+    const files = unzipSync(new Uint8Array(await (await toDocx(doc, { title: 'Gutter guide', description: 'What it costs.', custom })).arrayBuffer()))
+    const props = strFromU8(files['docProps/custom.xml']!)
+    for (const [name, value] of custom) {
+      expect(props).toContain(`name="${name}"`)
+      expect(props).toContain(value)
+    }
+    const core = strFromU8(files['docProps/core.xml']!)
+    expect(core).toContain('Gutter guide')
+    expect(core).toContain('What it costs.')
+    const text = strFromU8(files['word/document.xml']!)
+    expect(text).not.toContain('gutter-guide')
+    expect(text).not.toContain('A short excerpt.')
+    // With none, the custom part holds no property.
+    const bare = unzipSync(new Uint8Array(await (await toDocx(doc, { title: 'x' })).arrayBuffer()))
+    expect(strFromU8(bare['docProps/custom.xml']!)).not.toContain('name=')
+  })
+
   it('fetches an upload from where this person may see it, and links one it cannot hold to its address outside', async () => {
     const asked: string[] = []
     const picture = async (src: string) => { asked.push(src); return null }
