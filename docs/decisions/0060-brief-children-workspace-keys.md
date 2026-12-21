@@ -46,8 +46,10 @@ Postgres can enforce this with a composite foreign key or with a trigger.
   against writes from the check until the keys are in, so a row written
   meanwhile cannot slip past the list. If a write still running when the
   upgrade starts (an old worker finishing a job) holds a table the upgrade
-  needs, Postgres may stop one of the two. Nothing is lost: the web container
-  stops, restarts, and runs the upgrade again. It never moves or deletes data itself: only the
+  needs, Postgres may stop one of the two, and nothing is lost either way. If
+  it stops the upgrade, the web container exits, restarts and runs the upgrade
+  again. If it stops the write, that write is undone and fails, as on any
+  database error. The upgrade never moves or deletes data itself: only the
   person running the install knows which workspace is right.
 
 ## Fixing rows the upgrade names
@@ -78,7 +80,13 @@ again. Change only the rows the upgrade named, by their ids.
   ```
 
   The same with `briefs_draft`, `briefs_upload`, `briefs_brieftag` or
-  `accounts_briefassignment`.
+  `accounts_briefassignment`. Before deleting an upload, take it off any draft
+  that chose it as the featured image, as the app would:
+
+  ```sql
+  UPDATE briefs_draft SET featured_upload_id = NULL, featured_mode = 'first'
+  WHERE featured_upload_id IN ('<id from the upgrade>');
+  ```
 
 ## Consequences
 
