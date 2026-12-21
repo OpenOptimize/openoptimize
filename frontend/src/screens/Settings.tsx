@@ -300,6 +300,8 @@ export function Settings() {
   const body = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLElement>(null)
   const navRef = useRef<HTMLElement>(null)
+  // The phone list's link that has focus, kept when a wider window takes the list away.
+  const listFocus = useRef<string | null>(null)
   const was = useRef<string | null | undefined>(null)
   const wasPhone = useRef(phone)
 
@@ -312,6 +314,12 @@ export function Settings() {
     const resized = wasPhone.current !== phone
     was.current = section
     wasPhone.current = phone
+    // Widened from the phone list with a link focused: that section opens, and its link keeps focus.
+    if (!phone && from === undefined && !first && section && listFocus.current === section) {
+      listFocus.current = null
+      focusLink(navRef.current, section)
+      return
+    }
     // Crossing 640 px swaps the list for the back link: if that took the focused control with it,
     // focus the heading on a phone, or the open section's link beside it.
     if (resized && from === section) {
@@ -332,7 +340,8 @@ export function Settings() {
   // Nothing here this role can change: those who read every brief find the split on How scores work.
   if (sections.length === 0) return <Navigate to={section === 'scoring' && seesAll ? '/how-scores-work' : '/briefs'} replace />
   const open = sections.find((s) => s.slug === section)
-  if (!section && !phone) return <Navigate to={`/settings/${sections[0].slug}`} replace />
+  const widened = listFocus.current && sections.some((s) => s.slug === listFocus.current) ? listFocus.current : null
+  if (!section && !phone) return <Navigate to={`/settings/${widened ?? sections[0].slug}`} replace />
   if (section && !open) return <Navigate to={section === 'scoring' ? '/how-scores-work' : '/settings'} replace />
 
   if (!open) {
@@ -341,7 +350,7 @@ export function Settings() {
         <Head title="Settings" sub="How this workspace is set up." />
         <nav ref={list} aria-label="Settings" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
           {sections.map((s) => (
-            <Link key={s.slug} to={`/settings/${s.slug}`} className="nav-item h-11! text-foreground">
+            <Link key={s.slug} to={`/settings/${s.slug}`} className="nav-item h-11! text-foreground" onFocus={() => { listFocus.current = s.slug }} onBlur={() => { listFocus.current = null }}>
               <s.icon className="size-4 flex-none text-muted-foreground" />
               <span className="flex-1">{s.label}</span>
               <ChevronRight className="size-4 flex-none text-muted-foreground" />

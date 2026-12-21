@@ -230,3 +230,24 @@ it('keeps keyboard focus when the window crosses the phone width under a focused
     done()
   }
 })
+
+it('widening from the phone list opens the focused section and keeps focus on its link', async () => {
+  let matches = true
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() { return matches },
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+  const { host, done } = await render(ownerDefault, '/settings')
+  try {
+    await act(async () => host.querySelector<HTMLAnchorElement>('a[href="/settings/sites"]')!.focus())
+    matches = false
+    await act(async () => listeners.forEach((f) => f()))
+    const link = host.querySelector('a[href="/settings/sites"]')
+    expect(link?.getAttribute('aria-current')).toBe('page')
+    expect(document.activeElement).toBe(link)
+  } finally {
+    done()
+  }
+})
