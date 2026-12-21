@@ -6,7 +6,7 @@ import { useBlocker } from 'react-router'
 import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
-import { download, draftExports, fileName } from '@/lib/export'
+import { download, draftExports, fileName, pageOf, propertyFields } from '@/lib/export'
 import { keptAddresses, unknownImages, type ImageAddresses } from '@/lib/image-address'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
@@ -212,7 +212,9 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [look, setLook] = useLook()
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   // Every export reads the draft's own editor. The writer's brief is a separate editor, so it is never in one.
-  const exports = () => (editor ? draftExports(editor, addresses.outside, meta) : null)
+  // The draft's page properties go with it, as the draft stands; Copy takes the text alone.
+  const pageNow = (json: JSONContent) => pageOf(meta, slug, props, json, addresses.outside, addresses, host)
+  const exports = () => (editor ? draftExports(editor, addresses.outside, pageNow(editor.getJSON())) : null)
   // An image put back after the page loaded, through a link, has no address for a copy until a
   // save answers with one. An export waits for that save rather than carry an address that needs a session.
   const readyToExport = async () => {
@@ -230,7 +232,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     setExported('word')
     try {
       await readyToExport()
-      const file = await toDocx(exports()?.json ?? doc, { title: meta.title.trim() || keyword, description: meta.description.trim(), picture: loadPicture, addresses })
+      const json = exports()?.json ?? doc
+      const file = await toDocx(json, { title: meta.title.trim() || keyword, description: meta.description.trim(), custom: propertyFields(pageNow(json)), picture: loadPicture, addresses })
       download(fileName(keyword, 'docx'), file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       setExported(null)
     } catch {

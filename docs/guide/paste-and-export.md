@@ -81,6 +81,25 @@ them: Markdown as `title` and `description` in front matter, HTML as the
 page's `<title>` and description meta tag, and Word as the file's title and
 description. **Copy draft** copies the draft alone.
 
+They also carry the draft's page properties from the Properties pane, as the
+draft stands. A property you have not set is left out, and none of them is
+ever written into the text, so pasting a file into a CMS never pastes a slug or
+an excerpt into the page.
+
+| Property | Markdown front matter | HTML head | Word |
+| --- | --- | --- | --- |
+| Title and description | `title`, `description` | `<title>`, `description` meta tag, and `og:title`, `og:description` | The file's title and description |
+| Slug | `slug` | `<meta name="openoptimize:slug">`, and `og:url` when the brief has a site | Custom property `slug` |
+| Excerpt | `excerpt` | `<meta name="openoptimize:excerpt">` | Custom property `excerpt` |
+| Featured image | `image`, with its address outside the app | `og:image` | Custom property `image` |
+| Featured image alt text | `image_alt` | | Custom property `image_alt` |
+
+HTML has no standard tags for a slug or an excerpt, so those two use names
+OpenOptimize makes up. `og:url` is the site's address and the slug together, so
+it is left out when the brief has no site or no slug. The other fields a later
+version adds (canonical address and social text) will use the names `canonical`,
+`social_title`, `social_description` and `social_image`.
+
 Word files are made in your browser, so nothing is sent to the server. Tables
 keep a repeating header row. A picture is placed in the file at its size and
 alignment, with its caption under it, when the browser can read it and Word

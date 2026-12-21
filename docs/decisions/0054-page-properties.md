@@ -85,6 +85,19 @@ and who may change it, what the score reads, and how it reaches the API.
 - **The workspace export and delete lists** carry the new columns (0040): the
   export writes every draft column, and the delete removes drafts before the
   uploads they point at.
+- **Exports carry them, outside the text.** Never a publishing choice, and Copy still copies the draft alone.
+  An empty field is left out. The names are fixed here so nobody guesses:
+  - *Markdown front matter*, after `title` and `description`: `slug`, `excerpt`, `image` (the featured image's
+    address outside the app, 0041) and `image_alt`. Later: `canonical`, `social_title`, `social_description` and
+    `social_image`.
+  - *HTML head*: `og:title`, `og:description` and `og:image` (falling back to the SEO title, meta description and
+    featured image until social fields exist), `og:url` when the brief has a site and a slug, and
+    `<meta name="openoptimize:slug">` and `<meta name="openoptimize:excerpt">`, since HTML has no standard tag for
+    them.
+  - *Word*: the title and description stay in the core properties; `slug`, `excerpt`, `image` and `image_alt` are
+    custom document properties, under the same names as the front matter.
+  - The featured image and its alt are worked out in the browser from the draft as it stands, as the Properties
+    pane shows them (0061), so an export matches the screen. An address that would run as code is left out.
 - **The score does not read them.** Neither the scorer nor AI search advice is
   given the slug, excerpt or image, and the slug is not scored: it would nearly
   always pass, since it comes from the keyword, and would only add a scorer

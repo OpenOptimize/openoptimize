@@ -148,3 +148,39 @@ test('a view-only link sees the pane, read only, when a property is set, and not
   await expect(pane.getByRole('button', { name: 'Upload a new image' })).toHaveCount(0)
   expect(api.writes).toEqual([])
 })
+
+test('the Markdown and HTML downloads carry the page properties outside the text', async ({ page, api }) => {
+  api.withImages = true
+  api.siteHost = 'example.com.au'
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const fields = page.getByRole('region', { name: 'SEO title and meta description' })
+  await fields.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning, step by step')
+  await fields.getByRole('textbox', { name: 'Meta description' }).fill('Clear a gutter safely.')
+  await fields.getByRole('textbox', { name: 'Slug' }).fill('gutter-cleaning')
+  await page.getByRole('group', { name: 'Show in the side panel' }).getByRole('button', { name: 'Properties' }).click()
+  await page.getByRole('complementary', { name: 'Properties' }).getByRole('textbox', { name: 'Excerpt' }).fill('Clear a gutter safely.')
+  await expect.poll(() => api.savedDraft?.properties?.excerpt).toBe('Clear a gutter safely.')
+
+  const saved = async (name: string) => {
+    // The menu stays open after a download.
+    if (!(await page.getByRole('button', { name }).isVisible())) await page.getByRole('button', { name: 'Export' }).click()
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).click()])
+    return (await import('node:fs/promises')).readFile((await download.path())!, 'utf8')
+  }
+  const markdown = await saved('Download Markdown')
+  const front = markdown.split('---\n')[1]!
+  expect(front).toContain('title: "Gutter cleaning, step by step"')
+  expect(front).toContain('slug: "gutter-cleaning"')
+  expect(front).toContain('excerpt: "Clear a gutter safely."')
+  expect(front).toContain(`image: "`)
+  expect(front).toContain('image_alt: "A gutter full of leaves"')
+  expect(markdown.split('---\n').slice(2).join('---\n')).not.toMatch(/gutter-cleaning|image_alt|excerpt:/)
+
+  const html = await saved('Download HTML')
+  expect(html).toContain('<meta property="og:title" content="Gutter cleaning, step by step">')
+  expect(html).toContain('<meta property="og:url" content="https://example.com.au/gutter-cleaning">')
+  expect(html).toContain('<meta name="openoptimize:slug" content="gutter-cleaning">')
+  expect(html).toContain('<meta name="openoptimize:excerpt" content="Clear a gutter safely.">')
+  expect(html.slice(html.indexOf('<body>'))).not.toContain('openoptimize:')
+})
