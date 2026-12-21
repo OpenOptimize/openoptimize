@@ -1,18 +1,25 @@
 // Saves a document, or the draft with its SEO title and description, a little after typing
 // stops. A stale copy is told to reload instead of overwriting newer work, and once stale it
-// sends nothing more.
+// sends nothing more. A save the server refuses outright (400) is not sent again until something
+// changes: the same body would be refused the same way, and the reason is shown instead.
 import type { JSONContent } from '@tiptap/react'
 import { ApiError } from './api'
 
-export type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict'
+export type SaveState = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict' | 'refused'
 export type SaveResult = { ok: true } | { ok: false; status: number }
 export type Save<T = JSONContent> = (doc: T, revision: number) => Promise<{ revision: number }>
 
 export const SAVE_AFTER = 1200
 export const RETRY_AFTER = 5000
 
+/** The server read the save and said no, so sending it again changes nothing. */
+const refusedOutright = (status: number) => status === 400 || status === 413 || status === 422
+
 export class Autosave<T = JSONContent> {
   state: SaveState = 'saved'
+  /** Why the server refused the last save, while the state is `refused`. */
+  reason = ''
+  private lastError = ''
   save: Save<T>
   private revision: number
   private latest: T | null = null
@@ -65,11 +72,20 @@ export class Autosave<T = JSONContent> {
         if (this.dirty) void this.flush()
         else this.set('saved')
       } else if (result.status !== 409) {
-        this.set('failed')
         // Dropped meanwhile (the tab stopped, or the writer left): nothing is tried again.
-        if (this.dropped) return
+        if (this.dropped) {
+          this.set('failed')
+          return
+        }
+        // What was typed is kept and still counts as unsaved, so leaving warns; the next change sends it afresh.
         this.dirty = true
-        this.later(RETRY_AFTER)
+        if (refusedOutright(result.status)) {
+          this.reason = this.lastError
+          this.set('refused')
+        } else {
+          this.set('failed')
+          this.later(RETRY_AFTER)
+        }
       }
     })
 
@@ -144,6 +160,7 @@ export class Autosave<T = JSONContent> {
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0
       if (status === 409) this.set('conflict')
+      this.lastError = e instanceof ApiError ? e.message : ''
       return { ok: false, status }
     }
   }

@@ -134,3 +134,39 @@ test('a slug of only spaces or a hyphen keeps the last saved slug, and only an e
   await expect(fields).not.toContainText('at least one letter or number')
   await expect.poll(() => api.savedDraft?.slug).toBe('')
 })
+
+test('a slug the server will not take does not stop the rest saving, and the field says why', async ({ page, api }) => {
+  api.slugRefusal = 'The slug can use lower case letters, digits and hyphens only, with no hyphen at either end or doubled'
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const fields = page.getByRole('region', { name: 'SEO title and meta description' })
+  const slug = fields.getByRole('textbox', { name: 'Slug' })
+  await slug.fill('a\u0378b')
+  await fields.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning')
+  // The title was saved, the slug was not, and the writer is told in the slug's own note.
+  await expect.poll(() => api.savedDraft?.slug).toBe('')
+  const note = fields.getByRole('alert')
+  await expect(note).toContainText('The slug can use lower case letters')
+  await expect(note).toContainText('This slug was not saved, so the last saved slug stays.')
+  await expect(slug).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByRole('status').filter({ hasText: /^Saved · \d/ })).toBeVisible()
+  // Typing again takes the note away until the next save answers.
+  api.slugRefusal = null
+  await slug.fill('gutter-cleaning')
+  await expect.poll(() => api.savedDraft?.slug).toBe('gutter-cleaning')
+  await expect(fields.getByRole('alert')).toHaveCount(0)
+})
+
+test('a save the server refuses outright is sent once, and the page says why', async ({ page, api }) => {
+  api.refuseDrafts = 'The draft is too long'
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const fields = page.getByRole('region', { name: 'SEO title and meta description' })
+  await fields.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning')
+  await expect(page.getByRole('status').filter({ hasText: 'Not saved: The draft is too long' })).toBeVisible()
+  const sent = api.draftSaves
+  await page.waitForTimeout(7000)
+  expect(api.draftSaves).toBe(sent)
+  // The next change tries again, and a draft that is accepted shows as saved.
+  api.refuseDrafts = null
+  await fields.getByRole('textbox', { name: 'SEO title' }).fill('Gutter cleaning guide')
+  await expect(page.getByRole('status').filter({ hasText: /^Saved · \d/ })).toBeVisible()
+})

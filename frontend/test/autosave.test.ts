@@ -31,6 +31,47 @@ describe('Autosave', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 
+  it('does not send a body the server refused again, says why, and keeps it as unsaved', async () => {
+    const save = vi.fn(async () => { throw new ApiError(400, 'The slug can use lower case letters, digits and hyphens only') })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(saver.state).toBe('refused')
+    expect(saver.reason).toBe('The slug can use lower case letters, digits and hyphens only')
+    // What was typed is kept for leaving to warn about, and nothing is resent however long it waits.
+    expect(saver.pending).toBe(true)
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER * 10)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends again when something changes after a refusal, and recovers once it is accepted', async () => {
+    let refuse = true
+    const save = vi.fn(async (_d: unknown, revision: number) => {
+      if (refuse) throw new ApiError(400, 'Refused')
+      return { revision: revision + 1 }
+    })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(saver.state).toBe('refused')
+    refuse = false
+    saver.changed(doc('ab'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(saver.state).toBe('saved')
+    expect(saver.pending).toBe(false)
+  })
+
+  it('still retries a failure that is not a refusal, such as the server being down', async () => {
+    const save = vi.fn(async () => { throw new ApiError(503, 'Offline') })
+    const saver = new Autosave(1, save)
+    saver.changed(doc('a'))
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER)
+    expect(saver.state).toBe('failed')
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER)
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
   it('counts a refused stale copy as not saved, so leaving the page warns', async () => {
     const saver = new Autosave(1, async () => { throw new ApiError(409, 'Changed somewhere else') })
     saver.changed(doc('a'))

@@ -23,7 +23,7 @@ function Length({ text, guide, scored, unweighted, id, className = 'ml-auto' }: 
 }
 
 /** The page's SEO title, meta description and slug, written above the draft. The slug is not scored. */
-export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword = '', onSlug }: { brief: Brief; meta: PageMeta; editable: boolean; onChange: (meta: PageMeta) => void; slug?: string; keyword?: string; onSlug?: (slug: string) => void }) {
+export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword = '', onSlug, note }: { brief: Brief; meta: PageMeta; editable: boolean; onChange: (meta: PageMeta) => void; slug?: string; keyword?: string; onSlug?: (slug: string) => void; note?: string | null }) {
   const ids = useId()
   const { title, description, scored: checked } = guides(brief)
   // With structure at 0%, the length checks still run but cannot move the score.
@@ -53,6 +53,8 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
   const slugInput = useRef<HTMLInputElement>(null)
   // The field takes what is typed as it is. It is made into a slug once, when it loses focus, and again on save.
   const bad = unusable(slug)
+  // The server refused a slug this page took, such as a letter it does not know yet: its reason, where our own note goes.
+  const refused = !bad && Boolean(note)
   const field = 'w-full rounded-lg bg-transparent px-2.5 py-1.5 text-[14.5px] shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-muted-foreground focus-visible:shadow-[inset_0_0_0_1.5px_var(--ring)] disabled:opacity-70'
   const label = 'text-[12.5px] font-semibold text-muted-foreground'
   if (!open) {
@@ -104,8 +106,9 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
         </div>
         <div className="relative">
           <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 grid select-none place-items-center text-[14.5px] text-muted-foreground">/</span>
-          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note${bad ? ` ${ids}-slug-bad` : ''}`} aria-invalid={bad || undefined} className={`${field} pl-5`} value={slug} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => onSlug?.(e.target.value)} onBlur={() => { const made = savedSlug(slug); if (made && made !== slug.normalize('NFC')) onSlug?.(made) }} />
+          <input ref={slugInput} id={`${ids}-slug`} aria-describedby={`${ids}-slug-note${bad ? ` ${ids}-slug-bad` : refused ? ` ${ids}-slug-refused` : ''}`} aria-invalid={bad || refused || undefined} className={`${field} pl-5`} value={slug} disabled={!editable} placeholder={fromKeyword || 'page-address'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => onSlug?.(e.target.value)} onBlur={() => { const made = savedSlug(slug); if (made && made !== slug.normalize('NFC')) onSlug?.(made) }} />
         </div>
+        {refused && <p id={`${ids}-slug-refused`} role="alert" className="text-[12.5px] text-destructive">{`${note!.replace(/\.$/, '')}. This slug was not saved, so the last saved slug stays.`}</p>}
         {bad && <p id={`${ids}-slug-bad`} className="text-[12.5px] text-destructive">A slug needs at least one letter or number. This one is not saved, so the last saved slug stays.</p>}
       </div>
     </section>

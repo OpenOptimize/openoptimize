@@ -192,6 +192,12 @@ export class MockApi {
   myBriefs: MyBrief[] = []
   /** The draft as last saved, with the revision it was saved over; served again on reload. */
   savedDraft: { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody } | null = null
+  /** When set, a draft save carrying a slug keeps the draft's old one and says why, as the server does for a slug it won't take. */
+  slugRefusal: string | null = null
+  /** When set, every draft save is answered with this 400, for a test of a save refused outright. */
+  refuseDrafts: string | null = null
+  /** How many times the draft was sent. */
+  draftSaves = 0
   /** The draft shows two images, and a test may upload a third. */
   withImages = false
   /** The host of the site the brief is written for, if it has one. */
@@ -332,8 +338,13 @@ export class MockApi {
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
       if (this.failSaves) return json({ detail: 'Offline' }, 503)
-      this.savedDraft = request.postDataJSON() as { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody }
-      return json({ revision: this.savedDraft.revision + 1, score: 20, words: 9, scorer: 'test', updated: WHEN })
+      this.draftSaves += 1
+      if (this.refuseDrafts) return json({ detail: this.refuseDrafts }, 400)
+      const sent = request.postDataJSON() as { doc: unknown; revision: number; slug?: string; properties?: PropertiesBody }
+      const refused = this.slugRefusal !== null && sent.slug !== undefined
+      const kept = refused ? this.savedDraft?.slug ?? '' : sent.slug
+      this.savedDraft = { ...sent, ...(kept === undefined ? {} : { slug: kept }) }
+      return json({ revision: sent.revision + 1, slug: kept ?? '', ...(refused ? { slug_note: this.slugRefusal } : {}), score: 20, words: 9, scorer: 'test', updated: WHEN })
     }
     if (method === 'GET' && /^\/uploads\/[0-9a-f-]{36}$/.test(path)) return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL })
     if (method === 'POST' && path === `/briefs/${BRIEF_ID}/uploads`) {

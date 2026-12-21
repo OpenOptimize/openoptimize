@@ -119,6 +119,8 @@ up to 200 characters, empty until someone sets one) and `properties`:
 }
 ```
 
+A slug the server will not take does not stop the rest of the save: the title, description, text and other properties are saved, the draft keeps the slug it had, and the answer's `slug_note` says why (it is `null` otherwise). Check it after a save that sends a slug.
+
 A save by a token whose maker cannot write is refused with 403, and the message names each of these fields the save carried, such as "so the slug and excerpt were not saved" (or "was" for one field).
 
 `featured.mode` is `first` (the first image in the draft, the default), `none`
