@@ -6,12 +6,14 @@ fallback is a stub that is only "paid" when a test gives it a reply.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlsplit
 
 import httpx
 import pytest
+from django.db.models import F
 from django.utils import timezone
 
 from briefs import jobs
@@ -67,9 +69,12 @@ CARS = page(
 
 @pytest.fixture
 def fixture_site(place, site_web, monkeypatch):  # noqa: F811
-    """A three-page site found from its sitemap, ready to be read. Reads never wait."""
+    """A three-page site found from its sitemap, ready to be read. Reads never wait: the pace
+    keeps to a clock that a wait moves on."""
     _, requests, replies = site_web
-    monkeypatch.setattr(indexing, "_sleep", lambda _s: None)
+    clock = [0.0]
+    monkeypatch.setattr(indexing, "_clock", lambda: clock[0])
+    monkeypatch.setattr(indexing, "_sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     replies["/sitemap.xml"] = httpx.Response(
         200, headers=XML, text=urlset("/au/flights", "/au/hotels", "/au/cars")
     )
@@ -387,15 +392,24 @@ def test_robots_txt_and_the_rate_are_respected(fixture_site, monkeypatch):
     replies["/robots.txt"] = httpx.Response(
         200, text="User-agent: OpenOptimizeBot\nDisallow: /au/cars\nCrawl-delay: 3\n"
     )
-    waits = []
-    monkeypatch.setattr(indexing, "_sleep", waits.append)
-    clock = iter(float(n) for n in range(100))
-    monkeypatch.setattr(indexing, "_clock", lambda: next(clock))
+    clock = [0.0]
+    sent: list[float] = []
+    monkeypatch.setattr(indexing, "_clock", lambda: clock[0])
+    monkeypatch.setattr(indexing, "_sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    send_plain = fetch._send_pinned
+
+    async def plain(client, url, *args, **kw):
+        if "/au/" in url:
+            sent.append(clock[0])
+        clock[0] += 1  # each answer takes a second
+        return await send_plain(client, url, *args, **kw)
+
+    monkeypatch.setattr(fetch, "_send_pinned", plain)
     shown = read(client, site)
     assert asked(requests, "/au/cars") == 0 and by_path("/au/cars").mark == "robots"
     assert shown["index_excluded"] == 1
     # Two reads, three seconds apart as robots.txt asks, though the site's rate allows two a second.
-    assert waits and all(w == pytest.approx(3 - 1) for w in waits)
+    assert len(sent) == 2 and sent[1] - sent[0] == pytest.approx(3)
 
 
 def test_a_site_deleted_while_it_is_read_stops_the_run(fixture_site, monkeypatch):
@@ -636,6 +650,25 @@ def test_the_last_redirect_is_checked_like_every_other_address(fixture_site):
         fetch.read_site_page("https://example.com/hop0")
 
 
+def test_a_cookie_a_redirect_sets_goes_with_the_next_request(fixture_site):
+    _, _, _, replies = fixture_site
+    replies["/start"] = httpx.Response(302, headers={"location": "/end", "set-cookie": "go=1; Path=/"})
+    replies["/clears"] = httpx.Response(
+        302, headers={"location": "/end", "set-cookie": "go=; Path=/; Max-Age=0"}
+    )
+
+    async def needs_cookie(request):
+        allowed = request.headers.get("cookie") == "go=1"
+        return httpx.Response(200 if allowed else 403, headers=HTML, stream=httpx.ByteStream(b"<p>Hi</p>"))
+
+    replies["/end"] = needs_cookie
+    read = fetch.read_site_page("https://example.com/start")
+    assert (read.status, read.hops) == (200, ["https://example.com/start"])
+    # A cookie a later redirect deletes is not sent on.
+    replies["/start"] = httpx.Response(302, headers={"location": "/clears", "set-cookie": "go=1; Path=/"})
+    assert fetch.read_site_page("https://example.com/start").status == 403
+
+
 # --- second review ----------------------------------------------------------------------
 
 
@@ -754,8 +787,16 @@ def test_every_request_keeps_to_the_sites_pace(fixture_site):
     _, _, _, replies = fixture_site
     replies["/au/old"] = httpx.Response(301, headers={"location": "/au/flights"})
     paced = []
-    fetch.read_site_page("https://example.com/au/old", pace=lambda: paced.append(1))
-    assert len(paced) == 2
+
+    @contextmanager
+    def turn():
+        paced.append("turn")
+        yield
+        paced.append("done")
+
+    fetch.read_site_page("https://example.com/au/old", pace=turn)
+    # Each request, the redirect's included, goes inside a turn of its own.
+    assert paced == ["turn", "done", "turn", "done"]
 
 
 # --- third review -----------------------------------------------------------------------
@@ -905,7 +946,13 @@ def test_the_pace_is_kept_from_after_the_address_lookup(fixture_site, monkeypatc
         return await real(url, public)
 
     monkeypatch.setattr(fetch, "_resolve", looked_up)
-    fetch.read_site_page("https://example.com/au/flights", pace=lambda: order.append("pace"))
+
+    @contextmanager
+    def turn():
+        order.append("pace")
+        yield
+
+    fetch.read_site_page("https://example.com/au/flights", pace=turn)
     assert order == ["lookup", "pace"]
 
 
@@ -1122,6 +1169,31 @@ def test_the_next_request_waits_a_full_gap_after_a_paid_read(fixture_site, monke
         if kind == "plain" and i and sent[i - 1][0] == "paid"
     ]
     assert gaps and all(gap >= 1 for gap in gaps)
+
+
+def test_a_paid_read_whose_turn_comes_after_the_job_is_lost_sets_nothing_aside(fixture_site, monkeypatch):
+    client, site, requests, _ = blocked(fixture_site, monkeypatch)
+    real = indexing._Pace.paid
+    lost = []
+
+    def lost_while_waiting(pace):
+        if requests[-1].url.path == "/au/cars" and not lost:
+            # The plain read was turned away, and this is the paid read's turn: meanwhile the
+            # job was taken by another attempt.
+            lost.append(
+                Job.objects.in_workspace(job.workspace_id)
+                .filter(id=job.id)
+                .update(attempts=F("attempts") + 1)
+            )
+        return real(pace)
+
+    monkeypatch.setattr(indexing._Pace, "paid", lost_while_waiting)
+    assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    job = Job.objects.get(kind="index_site", status=Job.Status.QUEUED)
+    jobs.run_next(("index_site",))
+    assert lost == [1]
+    assert asked(requests, "/v2/scrape") == 0
+    assert Site.objects.get(id=site["id"]).index_cost == 0
 
 
 def test_a_page_grown_too_large_keeps_what_was_read_before(fixture_site, monkeypatch):
