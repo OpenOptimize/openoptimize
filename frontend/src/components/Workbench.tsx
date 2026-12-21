@@ -163,7 +163,12 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [props, setProps] = useState<Properties>(() => propertiesOf(draft.properties))
   const current = useRef({ doc: draft.doc, meta, slug, props })
   // The slug is saved as a slug, whatever is in the box. One that cannot be made into a slug is left out, so the saved one stays.
-  const body = (): DraftBody => ({ doc: current.current.doc, seo_title: current.current.meta.title, description: current.current.meta.description, ...(unusable(current.current.slug) ? {} : { slug: savedSlug(current.current.slug) }), properties: propertiesBody(current.current.props) })
+  // The slug the server holds once the latest save lands: the last one a save sent, as text that can't be a slug is never sent.
+  const keptSlug = useRef(savedSlug(draft.slug ?? ''))
+  const body = (): DraftBody => {
+    const { doc, meta, slug, props } = current.current
+    return { doc, seo_title: meta.title, description: meta.description, ...(unusable(slug) ? {} : { slug: savedSlug(slug) }), properties: propertiesBody(props) }
+  }
   const [panel, setPanel] = useState(true)
   // Brief or Properties in the side panel, remembered per browser. A reader sees the switch only when a property is set,
   // as with an empty writer's brief; the score chip, under 1024 px, always opens the brief: a tap on a score wants the score.
@@ -213,10 +218,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   // Every export reads the draft's own editor. The writer's brief is a separate editor, so it is never in one.
   // The draft's page properties go with it, as the draft stands; Copy takes the text alone.
-  // The slug is the one a save keeps: text that can't be made into a slug leaves the last good one in place.
-  const goodSlug = useRef(savedSlug(draft.slug ?? ''))
-  if (!unusable(slug)) goodSlug.current = savedSlug(slug)
-  const pageNow = (json: JSONContent) => pageOf(meta, goodSlug.current, props, json, addresses.outside, addresses, host)
+  // The slug a save would keep, as a save would work it out: what is in the box, or the last one sent when it can't be a slug.
+  const pageNow = (json: JSONContent) => pageOf(meta, unusable(slug) ? keptSlug.current : savedSlug(slug), props, json, addresses.outside, addresses, host)
   const exports = () => (editor ? draftExports(editor, addresses.outside, pageNow(editor.getJSON())) : null)
   // An image put back after the page loaded, through a link, has no address for a copy until a
   // save answers with one. An export waits for that save rather than carry an address that needs a session.
@@ -244,7 +247,11 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       window.setTimeout(() => setExported(null), 2500)
     }
   }
-  const autosave = useAutosave(draft.revision, save)
+  // A body is built at every edit and only the last is sent, so the slug is noted when a save is made, not when a body is.
+  const autosave = useAutosave(draft.revision, (sent: DraftBody, revision: number) => {
+    if (sent.slug !== undefined) keptSlug.current = sent.slug
+    return save(sent, revision)
+  })
   const doneState = useDone(draft.done, draft, canEdit ? done : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
   const doneNow = useRef(doneState)
   doneNow.current = doneState

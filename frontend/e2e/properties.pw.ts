@@ -181,6 +181,17 @@ test('the Markdown and HTML downloads carry the page properties outside the text
   expect(front).toContain('image_alt: "A gutter full of leaves"')
   expect(markdown.split('---\n').slice(2).join('---\n')).not.toMatch(/gutter-cleaning|image_alt|excerpt:/)
 
+  // Emptied and then given text that can't be a slug before a save is sent: the save keeps the old slug, so does the export.
+  // Both in one tick, so no save is sent between them.
+  await fields.getByRole('textbox', { name: 'Slug' }).evaluate((input: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    for (const value of ['', '!']) {
+      set.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  })
+  expect(await saved('Download Markdown')).toContain('slug: "gutter-cleaning"')
+
   const html = await saved('Download HTML')
   expect(html).toContain('<meta property="og:title" content="Gutter cleaning, step by step">')
   expect(html).toContain('<meta property="og:url" content="https://example.com.au/gutter-cleaning">')
