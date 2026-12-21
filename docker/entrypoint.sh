@@ -10,7 +10,7 @@ say_which_image() {
   elif [ "$tag" = "dev" ]; then
     echo "OpenOptimize: a local build from source (OPENOPTIMIZE_VERSION=dev)."
   else
-    echo "WARNING: this is a local build from source${tag:+ tagged ${tag}}, not the published OpenOptimize image. To run the published image: docker compose pull, then docker compose up -d --no-build. To build from source on purpose, set OPENOPTIMIZE_VERSION=dev in .env." >&2
+    echo "WARNING: this is a local build${tag:+ tagged ${tag}}, not the published OpenOptimize image. For the published image, run: docker compose pull --policy always, then docker compose up -d --no-build. To build on purpose, set OPENOPTIMIZE_VERSION=dev in .env." >&2
   fi
 }
 

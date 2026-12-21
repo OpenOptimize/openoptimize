@@ -84,7 +84,7 @@ one from the
 `1.0.0`), then:
 
 ```bash
-docker compose pull
+docker compose pull --policy always
 docker compose up -d --no-build
 ```
 
@@ -94,10 +94,14 @@ repository. To build from a local checkout instead of pulling, set
 `OPENOPTIMIZE_VERSION=dev` in `.env` and run `docker compose up --build`, so
 your build is never tagged `latest`.
 
-Each time it starts, the app writes a line saying which image it is (see
-`docker compose logs web`): the release number for a published image, or a
-warning for a local build that isn't tagged `dev`. If you see that warning and meant to run a release, run
-`docker compose pull` and then `docker compose up -d --no-build`.
+`--policy always` replaces an image already on this machine under the same
+tag, such as a local build tagged `1.0.0`. A plain `docker compose pull` skips
+it.
+
+From 1.5.0, each time it starts, the app writes a line saying which image it
+is (see `docker compose logs web`): the release number for a published image,
+or a warning for a local build that isn't tagged `dev`. If you see that warning
+and meant to run a release, run the two commands above.
 
 ### Upgrading
 
@@ -105,10 +109,11 @@ warning for a local build that isn't tagged `dev`. If you see that warning and m
 2. Back up the database (see below).
 3. If you pinned `OPENOPTIMIZE_VERSION` in `.env`, change it to the new version
    (leaving it unset follows `latest`).
-4. Pull and restart:
+4. Pull and restart (`--policy always` so an image you already have under
+   the same tag is replaced):
 
 ```bash
-docker compose pull
+docker compose pull --policy always
 docker compose up -d
 ```
 
