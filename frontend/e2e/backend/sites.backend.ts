@@ -8,12 +8,12 @@ const credentials = fileURLToPath(new URL('../../../.cache/e2e-backend/owner.jso
 test('editing a site keeps the title ending found from its pages', async ({ page }) => {
   const { email, password } = JSON.parse(readFileSync(credentials, 'utf-8')) as { email: string; password: string }
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/settings')
+  await page.goto('/settings/sites')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
 
-  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Sites' }) })
+  const section = page.getByRole('region', { name: 'Sites' })
   await section.getByRole('button', { name: 'Edit Example AU' }).click()
   let dialog = page.getByRole('dialog')
   await expect(dialog.getByLabel('Title ending', { exact: true })).toHaveValue(' | Example')
