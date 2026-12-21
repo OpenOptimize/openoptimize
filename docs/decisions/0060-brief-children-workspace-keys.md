@@ -69,7 +69,20 @@ again. Change only the rows the upgrade named, by their ids.
 
   The same with `briefs_upload` for an image. Moving an image makes its
   address work again in the brief's workspace.
-- **Anything else** goes: a draft or upload that is not the brief's, and every
+- **A draft that is not the brief's** is emptied and moved, not deleted: every
+  brief has exactly one draft, and the app expects to find it. This keeps the
+  brief and clears what the other workspace wrote:
+
+  ```sql
+  UPDATE briefs_draft d SET workspace_id = b.workspace_id,
+    doc = '{"type": "doc", "content": [{"type": "paragraph"}]}', seo_title = '',
+    description = '', slug = '', excerpt = '', featured_mode = 'first',
+    featured_upload_id = NULL, featured_alt = '', revision = d.revision + 1,
+    score = NULL, words = 0, scorer = '', facts_ticked = '[]', updated = now(),
+    done_at = NULL, done_revision = NULL, done_by_name = '', done_by_link_label = NULL
+  FROM briefs_brief b WHERE b.id = d.brief_id AND d.id IN ('<id from the upgrade>');
+  ```
+- **Anything else** goes: an upload that is not the brief's, and every
   share link, brief tag and guest assignment named. Those give access or point
   at a tag of their own workspace, so moving one could reopen a link that had
   stopped working or tie the brief to another workspace's tag. Make new ones
@@ -79,7 +92,7 @@ again. Change only the rows the upgrade named, by their ids.
   DELETE FROM briefs_sharelink WHERE id IN ('<id from the upgrade>');
   ```
 
-  The same with `briefs_draft`, `briefs_upload`, `briefs_brieftag` or
+  The same with `briefs_upload`, `briefs_brieftag` or
   `accounts_briefassignment`. Before deleting an upload, take it off any draft
   that chose it as the featured image, as the app would:
 
