@@ -95,7 +95,7 @@ part way through.
   `robots.txt` is read over `https`, and over `http` when `https` can't serve
   it; only a file `http` serves stands in, so no file there still allows
   nothing. Every thread and worker reading the site shares one pace, kept on
-  the site's row ([0060](0060-one-pace-per-site.md)).
+  the site's row ([0061](0061-one-pace-per-site.md)).
 - **Locks**: workspace, job, site, the workspace's advisory lock for pages (only
   when addresses move), pages in id order, their addresses, the site's own
   `SitePage` rows, then page links.
