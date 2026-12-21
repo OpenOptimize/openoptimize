@@ -112,6 +112,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -120,6 +121,23 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run python manage.py makemigrations --check --dry-run
       - run: uv run pytest -q
+      # Browser tests against the real backend need this job's database (issue #304).
+      - run: npm ci
+        working-directory: .
+      - name: Install the browser
+        working-directory: .
+        run: npm exec --workspace @openoptimize/frontend -- playwright install --with-deps --only-shell chromium
+      - run: npm run test:browser:backend --workspace @openoptimize/frontend
+        working-directory: .
+      - name: Keep the report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-browser-test-report
+          path: |
+            frontend/playwright-report-backend/
+            frontend/test-results-backend/
+          retention-days: 7
 
   compose:
     name: Docker Compose starts
