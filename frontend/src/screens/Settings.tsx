@@ -314,6 +314,8 @@ export function Settings() {
     const resized = wasPhone.current !== phone
     was.current = section
     wasPhone.current = phone
+    // Left the phone list by opening a section: the link that had focus is gone, and so is its claim.
+    if (phone && section) listFocus.current = null
     // Widened from the phone list with a link focused: that section opens, and its link keeps focus.
     if (!phone && from === undefined && !first && section && listFocus.current === section) {
       listFocus.current = null

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../src/lib/api'
 import type { WorkspaceSettings } from '../src/lib/types'
@@ -249,5 +249,35 @@ it('widening from the phone list opens the focused section and keeps focus on it
     expect(document.activeElement).toBe(link)
   } finally {
     done()
+  }
+})
+
+it('opening a section from the phone list, then widening and going back to the list address, opens the first section', async () => {
+  let matches = true
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() { return matches },
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+  vi.spyOn(api, 'get').mockResolvedValue(ownerDefault)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const router = createMemoryRouter([{ path: '/settings/:section?', element: <Settings /> }], { initialEntries: ['/settings'] })
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  await act(async () => root.render(<RouterProvider router={router} />))
+  try {
+    const sites = host.querySelector<HTMLAnchorElement>('a[href="/settings/sites"]')!
+    await act(async () => sites.focus())
+    await act(async () => sites.click())
+    expect(router.state.location.pathname).toBe('/settings/sites')
+    matches = false
+    await act(async () => listeners.forEach((f) => f()))
+    await act(async () => { await router.navigate('/settings') })
+    expect(router.state.location.pathname).toBe('/settings/workspace')
+  } finally {
+    act(() => root.unmount())
+    host.remove()
   }
 })
