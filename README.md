@@ -77,14 +77,16 @@ IPv6 as well) in `.env`, and add the address people use to
 
 Each release publishes the image to `ghcr.io/openoptimize/openoptimize`, for
 amd64 and arm64. With `OPENOPTIMIZE_VERSION` unset, `docker compose up` pulls
-and runs `latest` (the latest full release). To pin a specific version, pick
+and runs `latest` (the latest full release), unless this machine already has
+an image tagged `latest`, such as an earlier build from source: then it runs
+that one (from 1.5.0 with a warning, as below). To pin a specific version, pick
 one from the
 [releases page](https://github.com/OpenOptimize/openoptimize/releases) and set
 `OPENOPTIMIZE_VERSION` in `.env` to its number without the `v` (for example
 `1.0.0`), then:
 
 ```bash
-docker compose pull
+docker compose pull --policy always
 docker compose up -d --no-build
 ```
 
@@ -94,16 +96,28 @@ repository. To build from a local checkout instead of pulling, set
 `OPENOPTIMIZE_VERSION=dev` in `.env` and run `docker compose up --build`, so
 your build is never tagged `latest`.
 
+`--policy always` replaces an image already on this machine under the same
+tag, such as a local build tagged `1.0.0`. A plain `docker compose pull` skips
+it.
+
+From 1.5.0, each time it starts, the app writes a line saying which image it
+is (see `docker compose logs web`): the release number for a published image,
+or a warning for a local build that isn't tagged `dev`. If you see that warning
+and meant to run a release, set `OPENOPTIMIZE_VERSION` to a release in `.env`,
+and in your shell if you exported it there (or remove it for `latest`), then
+run the two commands above.
+
 ### Upgrading
 
 1. Read the [changelog](CHANGELOG.md) for the version you are moving to.
 2. Back up the database (see below).
 3. If you pinned `OPENOPTIMIZE_VERSION` in `.env`, change it to the new version
    (leaving it unset follows `latest`).
-4. Pull and restart:
+4. Pull and restart (`--policy always` so an image you already have under
+   the same tag is replaced):
 
 ```bash
-docker compose pull
+docker compose pull --policy always
 docker compose up -d
 ```
 
