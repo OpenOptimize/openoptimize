@@ -185,7 +185,8 @@ test('the title ending is found from the page titles unless an owner sets one', 
 })
 
 test('a site row keeps its details readable beside the Settings list, wrapping its actions', async ({ page, api }) => {
-  api.sites = [{ ...site('au', 'Example AU', true), page_count: 12 }]
+  const long = 'northern-rivers-plumbing-and-gutter-cleaning.example.com.au'
+  api.sites = [{ ...site('au', 'Example AU', true), page_count: 12 }, site('long', long, false)]
   for (const width of [640, 768, 1024]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/settings/sites')
@@ -195,8 +196,10 @@ test('a site row keeps its details readable beside the Settings list, wrapping i
     expect((await name.boundingBox())!.width, `${width} px`).toBeGreaterThan(40)
     const details = section.getByTitle(/example\.com\/au\//)
     expect((await details.boundingBox())!.width, `${width} px`).toBeGreaterThan(150)
-    // Every action stays inside the section, none cut off past its edge.
+    // Every name and action stays inside the section, none cut off past its edge.
     const edge = (await section.boundingBox())!
+    const longName = (await section.getByText(long, { exact: true }).boundingBox())!
+    expect(longName.x + longName.width, `${width} px`).toBeLessThanOrEqual(edge.x + edge.width + 1)
     for (const button of await section.getByRole('button', { name: /Example AU/ }).all()) {
       const box = (await button.boundingBox())!
       expect(box.x + box.width, `${width} px`).toBeLessThanOrEqual(edge.x + edge.width + 1)

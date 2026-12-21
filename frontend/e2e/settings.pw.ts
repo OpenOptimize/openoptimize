@@ -48,14 +48,17 @@ for (const size of WIDTHS) {
 
     test('API and webhooks keeps each token\'s name and webhook\'s URL readable beside the section list', async ({ page, api }) => {
       api.automation = {
-        tokens: [{ id: 't1', name: 'Publishing script', prefix: 'oo_ab12', created: '2026-12-01T00:00:00Z', created_by: 'Sam', last_used: null, revoked: null }],
+        tokens: [{ id: 't1', name: 'Publishing pipeline for the staging and production sites', prefix: 'oo_ab12', created: '2026-12-01T00:00:00Z', created_by: 'Sam', last_used: null, revoked: null }],
         webhooks: [{ id: 'h1', url: 'https://hooks.example.com/briefs', events: ['brief.ready'], created: '2026-12-01T00:00:00Z', revoked: null, last_delivery: null }],
       }
       await page.goto('/settings/api')
-      for (const name of ['Publishing script', 'https://hooks.example.com/briefs']) {
+      for (const name of ['Publishing pipeline for the staging and production sites', 'https://hooks.example.com/briefs']) {
         const label = page.getByText(name, { exact: true })
         await label.scrollIntoViewIfNeeded()
         expect((await label.boundingBox())!.width, name).toBeGreaterThan(80)
+        // Whole, never cut short.
+        const [scroll, client] = await label.evaluate((el) => [el.scrollWidth, el.clientWidth])
+        expect(scroll, name).toBeLessThanOrEqual(client + 1)
       }
       await expectNoPageOverflow(page)
     })

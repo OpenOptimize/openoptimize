@@ -227,7 +227,7 @@ function WebhookRow({ hook, act }: { hook: Webhook; act: (work: () => Promise<un
         <button type="button" aria-expanded={open} aria-label={`Recent deliveries for ${hook.url}`} onClick={() => setOpen((o) => !o)} className="grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:text-foreground">
           <Chevron className="size-4" />
         </button>
-        <span className={`min-w-0 flex-1 truncate font-medium ${off ? 'text-muted-foreground' : ''}`} title={hook.url}>{hook.url}</span>
+        <span className={`min-w-0 flex-1 wrap-anywhere font-medium ${off ? 'text-muted-foreground' : ''}`}>{hook.url}</span>
         <span className="w-[200px] truncate font-mono text-[12px] text-muted-foreground" title={hook.events.join(', ')}>{hook.events.join(', ')}</span>
         <span className="w-[150px]">
           {off ? <span className="tag" data-status="missing">Off</span>
@@ -299,8 +299,9 @@ export function Automation() {
               {data.tokens.map((t) => {
                 const revoked = Boolean(t.revoked)
                 return (
-                  <div key={t.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
-                    <span className={`min-w-0 flex-1 truncate font-medium ${revoked ? 'text-muted-foreground' : ''}`}>{t.name}</span>
+                  <div key={t.id} className="flex min-h-12 items-center gap-4 rounded-[10px] px-3 py-1.5 hover:bg-muted">
+                    {/* Whole, never cut short: two tokens can differ only at the end of their names. */}
+                    <span className={`min-w-0 flex-1 wrap-anywhere font-medium ${revoked ? 'text-muted-foreground' : ''}`}>{t.name}</span>
                     <span className="w-[110px] font-mono text-[12.5px] text-muted-foreground">{t.prefix}…</span>
                     <span className="w-[150px] truncate text-muted-foreground">{t.created_by}</span>
                     <span className="w-[120px] text-muted-foreground">{t.last_used ? ago(t.last_used) : 'Not yet'}</span>

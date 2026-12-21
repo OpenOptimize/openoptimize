@@ -337,7 +337,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead }
     <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 max-sm:px-3.5">
       <div className="min-w-0 flex-[1_1_16rem]">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{site.name}</span>
+          <span className="min-w-0 font-medium wrap-anywhere">{site.name}</span>
           {site.is_default && <span className="tag h-[20px]! px-2! text-[11px]!">Default</span>}
         </div>
         <p className="truncate font-mono text-[12.5px] text-muted-foreground" title={[covers.join(', '), out.length > 0 ? `leaves out ${out.join(', ')}` : ''].filter(Boolean).join(' · ')}>

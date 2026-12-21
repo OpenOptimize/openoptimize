@@ -213,10 +213,12 @@ function ScoringSection() {
             {SCORE_PARTS.map((p) => (
               // Wraps by its own room, so the stepper drops below the text beside the Settings list.
               <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 max-sm:gap-x-3 max-sm:px-3.5">
-                <i className="size-2.5 flex-none rounded-full bg-foreground" style={{ opacity: p.shade }} />
-                <div className="min-w-0 flex-[1_1_16rem]">
-                  <div className="font-medium">{p.name}</div>
-                  <p className="text-muted-foreground">{p.text}</p>
+                <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-4 max-sm:gap-3">
+                  <i className="size-2.5 flex-none rounded-full bg-foreground" style={{ opacity: p.shade }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">{p.name}</div>
+                    <p className="text-muted-foreground">{p.text}</p>
+                  </div>
                 </div>
                 <div className="max-sm:ml-[22px]">
                   {manage ? (
