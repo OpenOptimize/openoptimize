@@ -77,7 +77,10 @@ describe('the shortcut', () => {
 
   it('reads the key by what it types or where it sits', () => {
     expect(isFocusShortcut(press({ ctrlKey: true, key: '\\', code: 'KeyX' }), false)).toBe(true)
-    expect(isFocusShortcut(press({ ctrlKey: true, key: '~', code: 'IntlBackslash' }), false)).toBe(true)
+    expect(isFocusShortcut(press({ ctrlKey: true, key: 'Dead', code: 'IntlBackslash' }), false)).toBe(true)
+    // A UK keyboard's # and a German one's < sit there too, and are not this shortcut.
+    expect(isFocusShortcut(press({ ctrlKey: true, key: '~', code: 'Backslash' }), false)).toBe(false)
+    expect(isFocusShortcut(press({ ctrlKey: true, key: '>', code: 'IntlBackslash' }), false)).toBe(false)
     expect(isFocusShortcut(press({ ctrlKey: true, key: 'k', code: 'KeyK' }), false)).toBe(false)
   })
 })
@@ -88,7 +91,7 @@ describe('the status message', () => {
     expect(focusMessage(false)).toBe('Focus mode off.')
   })
 
-  it('is said once through the editor bar’s status region, and the frame steps back while it is on', async () => {
+  it('is said once, in a status region of its own, and the frame steps back while it is on', async () => {
     let focusing = false
     function Frame() {
       focusing = useFocusing()
@@ -100,21 +103,23 @@ describe('the status message', () => {
     await act(async () => frameRoot.render(<Frame />))
     const router = createMemoryRouter([{ path: '/', element: <><Workbench brief={built} keyword="how to clean gutters" target={70} draft={draft} canEdit save={vi.fn()} /></> }], { initialEntries: ['/'] })
     const host = await mount(<RouterProvider router={router} />)
-    const status = () => host.querySelector('[role="status"]')
+    const status = () => host.querySelector('[data-testid="focus-said"]')
+    const save = () => host.querySelector('[role="status"]:not([data-testid])')
     // Nothing is said on opening the screen.
     expect(status()?.textContent).not.toContain('Focus mode')
     expect(focusing).toBe(false)
 
     await act(async () => (host.querySelector('button[aria-label="Focus mode"]') as HTMLButtonElement).click())
-    expect(status()?.textContent).toContain(focusMessage(true))
-    expect(status()?.textContent?.match(/Focus mode/g)).toHaveLength(1)
+    expect(status()?.getAttribute('role')).toBe('status')
+    expect(status()?.textContent).toBe(focusMessage(true))
+    // The save state's region is read whole on every save, so the message is never in it.
+    expect(save()?.textContent).not.toContain('Focus mode')
     expect(focusing).toBe(true)
     expect(localStorage.getItem(FOCUS_KEY)).toBe('open')
 
     const leave = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Leave focus'))
     await act(async () => leave?.click())
-    expect(status()?.textContent).toContain(focusMessage(false))
-    expect(status()?.textContent).not.toContain(focusMessage(true))
+    expect(status()?.textContent).toBe(focusMessage(false))
     expect(focusing).toBe(false)
 
     // The editor going away puts the frame back, whatever was remembered.

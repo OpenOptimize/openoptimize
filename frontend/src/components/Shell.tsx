@@ -4,16 +4,13 @@ import { BookOpen, CircleHelp, FileText, Inbox, Link2, LogOut, Menu, PanelLeft, 
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { initials } from '@/lib/format'
-import { useFocusing } from '@/lib/focus'
+import { MAC, useFocusing } from '@/lib/focus'
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow } from '@/lib/page'
 import { useRememberedOpen } from '@/lib/remember'
 import { roleLabel, type Action } from '@/lib/roles'
 import { useSession } from '@/lib/session'
 import { LOOP_SMALL } from '@/brand/loop'
-
-/** ⌘ on a Mac, Ctrl elsewhere: how the menu's shortcut is pressed and named. */
-const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 export const DOCS = 'https://github.com/OpenOptimize/openoptimize/blob/main/docs/methodology/README.md'
 export const GUIDE = 'https://docs.openoptimize.io/'
@@ -238,7 +235,8 @@ export function Shell() {
   const toggle = useRef(() => {})
   toggle.current = () => setFull(!full)
   useEffect(() => {
-    if (!wide) return
+    // In focus mode the menu is not on the screen, so there is nothing to fold.
+    if (!wide || focusing) return
     const onKey = (e: KeyboardEvent) => {
       // ⌘\ on a Mac, Ctrl+\ elsewhere. The editor has nothing on these keys; with Shift they are focus mode's.
       const mod = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
@@ -252,7 +250,7 @@ export function Shell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [wide])
+  }, [wide, focusing])
   // The window narrowed past 1280 px while the button had focus: it goes, and focus moves to the menu.
   const toggleFocused = useRef(false)
   useEffect(() => {

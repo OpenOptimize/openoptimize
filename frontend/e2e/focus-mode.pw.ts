@@ -53,7 +53,7 @@ async function expectFocusMode(page: Page, width: number) {
   // The slim bar: Leave focus first, the keyword, the save state, the chip, and from 640 px the count.
   expect(await reachable(leave(page))).toBe(true)
   await expect(bar(page).getByText('how to clean gutters', { exact: true })).toBeVisible()
-  await expect(bar(page).getByRole('status')).toContainText('Saved')
+  await expect(bar(page).getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
   expect(await reachable(bar(page).getByRole('button', { name: CHIP }))).toBe(true)
   const count = bar(page).getByText(/of [\d,]+\+ words/)
   if (width >= 640) await expect(count).toBeVisible()
@@ -85,7 +85,7 @@ for (const width of WIDTHS) {
     await expectFocusMode(page, width)
     // Pressed from the bar, focus goes to the button in its place, and the change is said once.
     await expect(leave(page)).toBeFocused()
-    await expect(bar(page).getByRole('status')).toContainText('Focus mode on. Press Escape to leave.')
+    await expect(page.getByTestId('focus-said')).toHaveText('Focus mode on. Press Escape to leave.')
 
     // Tab never reaches a hidden part: it stays in the card (or the skip link) all the way round.
     for (let i = 0; i < 40; i++) {
@@ -99,7 +99,7 @@ for (const width of WIDTHS) {
 
     await leave(page).click()
     await expect(focusButton(page)).toBeFocused()
-    await expect(bar(page).getByRole('status')).toContainText('Focus mode off.')
+    await expect(page.getByTestId('focus-said')).toHaveText('Focus mode off.')
     await expect(page.getByRole('link', { name: 'OpenOptimize: briefs' })).toBeVisible()
     await expect(page.getByRole('complementary', { name: 'Brief' })).toHaveCount(briefPanelOpen ? 1 : 0)
     expect(await box(card(page))).toEqual(before)
@@ -167,11 +167,13 @@ for (const width of WIDTHS) {
     await expect(leave(page)).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'OpenOptimize: briefs' })).toBeVisible()
 
-    // With the drawer open over the page, the drawer goes first, then find, then focus mode.
+    // With the drawer open over the page, the drawer goes first, then find, then focus mode: also
+    // when focus rests on nothing in particular.
     await focusButton(page).click()
     await page.getByRole('button', { name: 'Find and replace' }).click()
     await bar(page).getByRole('button', { name: CHIP }).click()
     await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Escape')
     await expect(page.getByRole('complementary')).toHaveCount(0)
     await expect(find).toBeVisible()
@@ -231,7 +233,7 @@ for (const width of WIDTHS) {
     const out = await caret()
     expect(out.head).toBe(inside.head)
     expect(out.shown, 'the caret is still in sight').toBe(true)
-    await expect(bar(page).getByRole('status')).toContainText('Focus mode off.')
+    await expect(page.getByTestId('focus-said')).toHaveText('Focus mode off.')
   })
 }
 
@@ -257,7 +259,7 @@ for (const width of [390, 1366]) {
     await expect(page.getByText('Shared brief', { exact: true })).toBeVisible()
     await focusButton(page).click()
     await expect(page.getByText('Shared brief', { exact: true })).toHaveCount(0)
-    await expect(bar(page).getByRole('status')).toContainText('View only')
+    await expect(bar(page).getByRole('status').filter({ hasText: 'View only' })).toBeVisible()
     const c = await box(card(page))
     expect([c.x, c.y]).toEqual([8, 8])
     await bar(page).getByRole('button', { name: CHIP }).click()
@@ -279,4 +281,41 @@ test('with reduced motion nothing slides', async ({ page }) => {
     return (s.animationName !== 'none' && parseFloat(s.animationDuration) > 0) || parseFloat(s.transitionDuration) > 0
   }))
   expect(moving).toBe(false)
+})
+
+test('at 1366 px the side panel shows Properties again after the chip opened the brief in focus mode', async ({ page }) => {
+  await openEditor(page, 1366)
+  const switcher = page.getByRole('group', { name: 'Show in the side panel' })
+  await switcher.getByRole('button', { name: 'Properties' }).click()
+  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+  await focusButton(page).click()
+  await bar(page).getByRole('button', { name: CHIP }).click()
+  await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await leave(page).click()
+  await expect(page.getByRole('complementary', { name: 'Properties' })).toBeVisible()
+})
+
+test('at 1366 px the shortcut from the app bar moves focus to Leave focus, not to nothing', async ({ page }) => {
+  await openEditor(page, 1366)
+  await page.getByLabel('Search briefs and keywords').focus()
+  await page.keyboard.press(SHORTCUT)
+  await expect(leave(page)).toBeFocused()
+  await page.keyboard.press(SHORTCUT)
+  await expect(focusButton(page)).toBeFocused()
+})
+
+test('the shortcut does nothing on other screens, and ⌘\\ does not fold the hidden menu', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: HEIGHT })
+  await page.goto('/briefs')
+  await expect(page.getByRole('link', { name: 'OpenOptimize: briefs' })).toBeVisible()
+  await page.keyboard.press(SHORTCUT)
+  await expect(page.getByRole('link', { name: 'OpenOptimize: briefs' })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('openoptimize.focus'))).toBeNull()
+
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await focusButton(page).click()
+  await page.keyboard.press('ControlOrMeta+Backslash')
+  await leave(page).click()
+  await expect(page.getByRole('button', { name: 'Collapse menu' })).toBeVisible()
 })

@@ -180,6 +180,10 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   // The panel's own open or closed is kept for when focus mode ends.
   const [focus, rememberFocus] = useFocusMode()
   const narrow = phoneWidth || focus
+  // The chip opened the drawer on Brief; once the brief is beside the page again, it shows the side last chosen.
+  useEffect(() => {
+    if (!narrow) setScoreFirst(false)
+  }, [narrow])
   const [drawer, setDrawer] = useState(false)
   const shown = narrow ? drawer : panel
   const show = (on: boolean) => (narrow ? setDrawer(on) : setPanel(on))
@@ -327,12 +331,14 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     const was = toggled.current
     if (!was) return
     toggled.current = null
-    // Pressed from the bar, or focus was on something that has now gone: the button in its place takes it.
-    const lost = !document.activeElement || document.activeElement === document.body
-    if (was.onButton || lost) (focus ? focusOff : focusOn).current?.focus({ preventScroll: true })
-    // The frame around the page changes in the next render, so the draft is put back once that is
-    // done, before the window is painted: the anchor where it was in the window, and in sight.
+    // The frame around the page changes in the next render, so this waits until that is done, before
+    // the window is painted.
     const frame = requestAnimationFrame(() => {
+      // Pressed from the bar, or focus was on something that has now gone (the app bar, the menu, the
+      // panel): the button in its place takes it.
+      const lost = !document.activeElement || document.activeElement === document.body
+      if (was.onButton || lost) (focus ? focusOff : focusOn).current?.focus({ preventScroll: true })
+      // The draft where it was in the window, and in sight.
       const page = scroller.current
       if (!was.anchor || !page || !editor || editor.isDestroyed) return
       try {
@@ -499,6 +505,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
     if (e.isComposing) return
+    // A dialog over the screen keeps the keys to itself.
+    if (document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"]')) return
     if (isFocusShortcut(e)) {
       e.preventDefault()
       // Held down, it changes once, not with every repeat.
@@ -506,14 +514,16 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       return
     }
     if (e.key !== 'Escape' || !focus) return
-    if (document.querySelector('[data-popup-open], [role="dialog"][aria-modal="true"]')) return
+    if (document.querySelector('[data-popup-open]')) return
     const target = e.target instanceof Element ? e.target : null
     if (target?.closest('[role="search"], aside, [role="dialog"], [role="listbox"]')) return
     e.preventDefault()
-    if (finding) {
+    // The drawer, when open, lies over the find bar.
+    if (drawer) closeDrawer()
+    else if (finding) {
       setFinding(false)
       editor?.commands.focus()
-    } else if (drawer) closeDrawer()
+    }
     // Escape held down closes what is open, one at a time, but does not go on to leave focus mode.
     else if (!e.repeat) toggleFocus()
   }
@@ -541,13 +551,15 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             : <FileText className="size-4 flex-none text-muted-foreground" />}
           {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
           {crumb && !focus && <span className="hidden md:contents">{crumb}</span>}
+          {/* A status region of its own: the save state's is read whole whenever it changes, so the
+              message there would be said again with every save. */}
+          <span className="sr-only" role="status" data-testid="focus-said">{focusSaid}</span>
           <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1">{keyword}</span>
           <span
             className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over max-sm:order-last max-sm:ml-0 max-sm:basis-full max-sm:leading-snug' : 'text-muted-foreground'}`}
             role="status"
           >
             {canEdit ? header.text : 'View only'}
-            {focusSaid && <span className="sr-only">{focusSaid}</span>}
             {/* On a phone there is room for the save state or the count, and the save state matters more.
                 Beside the score chip, under 1024 px, a problem saving takes the count's room too. */}
             <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>

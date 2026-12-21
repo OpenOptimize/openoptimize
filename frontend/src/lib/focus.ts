@@ -23,8 +23,10 @@ export const FOCUS_KEYS = MAC ? '⌘⇧\\' : 'Ctrl+Shift+\\'
 export function isFocusShortcut(e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>, mac = MAC): boolean {
   const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
   if (!mod || !e.shiftKey || e.altKey) return false
-  // Shift turns \ into | on most layouts, so the key is read by where it sits as well as by what it types.
-  return e.key === '\\' || e.key === '|' || e.code === 'Backslash' || e.code === 'IntlBackslash'
+  // By the character the layout gives, which Shift turns into | on most; by where the key sits only when
+  // no character comes with it, as the menu's shortcut does (a UK keyboard's # sits where a US one has \).
+  if (e.key === '\\' || e.key === '|') return true
+  return e.key.length !== 1 && (e.code === 'Backslash' || e.code === 'IntlBackslash')
 }
 
 // Whether the screen showing now is in focus mode, for the frame around it (the app bar and menu,
