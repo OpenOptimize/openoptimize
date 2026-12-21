@@ -149,8 +149,12 @@ To restore, on the same install or a new one that has been started once:
 docker compose stop web worker
 ```
 
+Load the file. This replaces the whole database in one step, even when an
+older version made the file. If the file can't be read in full, or anything
+in it fails, nothing changes and the command says what went wrong:
+
 ```bash
-docker compose exec -T db pg_restore -U openoptimize -d openoptimize --clean --if-exists --no-owner < openoptimize.dump
+docker compose exec -T db sh -c 'f=$(mktemp) && pg_restore --no-owner -f "$f" && psql -U openoptimize -d openoptimize -1 -v ON_ERROR_STOP=1 -q -o /dev/null -c "DROP SCHEMA public CASCADE" -c "CREATE SCHEMA public AUTHORIZATION pg_database_owner" -c "GRANT USAGE ON SCHEMA public TO PUBLIC" -f "$f"; s=$?; rm -f "$f"; exit $s' < openoptimize.dump
 ```
 
 ```bash

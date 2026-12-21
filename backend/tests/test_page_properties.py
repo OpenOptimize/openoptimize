@@ -13,7 +13,7 @@ from briefs.models import Brief, Draft, Upload
 from engine import scorer
 from publicapi.models import ApiToken
 
-from .helpers import DOC, OWNER, member_of, send
+from .helpers import DOC, OWNER, member_of, send, without_workspace_keys
 from .test_publicapi import make_workspace
 from .test_uploads import PNG, put
 from .test_workspace_export_delete import _export
@@ -529,9 +529,10 @@ def test_the_first_image_never_repeats_a_key_or_link_token_an_old_draft_kept(rea
 def test_a_draft_filed_under_another_workspace_is_never_read_through_the_brief(ready):
     brief = ready["brief"]
     other, _ = make_workspace("bravo@example.com")
-    Draft.objects.filter(brief=brief).update(workspace=other)
-    _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
-    assert _v1(secret, "get", f"/api/v1/briefs/{brief.id}/draft").status_code == 404
+    with without_workspace_keys("briefs_draft"):
+        Draft.objects.filter(brief=brief).update(workspace=other)
+        _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
+        assert _v1(secret, "get", f"/api/v1/briefs/{brief.id}/draft").status_code == 404
 
 
 def test_the_chosen_image_reset_leaves_a_draft_that_switched_meanwhile(ready):
@@ -552,10 +553,11 @@ def test_the_public_brief_never_shows_a_draft_filed_under_another_workspace(read
     brief = ready["brief"]
     other, _ = make_workspace("bravo2@example.com")
     assert _save(ready["client"], brief, {"slug": "mine", "properties": {"excerpt": "Hi"}}).status_code == 200
-    Draft.objects.filter(brief=brief).update(workspace=other)
-    _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
-    got = _v1(secret, "get", f"/api/v1/briefs/{brief.id}").json()
-    assert got["slug"] == "" and got["properties"] is None and got["words"] == 0
+    with without_workspace_keys("briefs_draft"):
+        Draft.objects.filter(brief=brief).update(workspace=other)
+        _, secret = ApiToken.issue(ready["workspace"], "token", ready["user"])
+        got = _v1(secret, "get", f"/api/v1/briefs/{brief.id}").json()
+        assert got["slug"] == "" and got["properties"] is None and got["words"] == 0
 
 
 def test_the_public_brief_resolves_an_old_absolute_image_address_as_the_draft_does(ready):
@@ -602,8 +604,9 @@ def test_a_duplicate_refuses_a_draft_filed_under_another_workspace(ready):
     client, brief = ready["client"], ready["brief"]
     other, _ = make_workspace("bravo3@example.com")
     assert _save(client, brief, {"slug": "mine", "properties": {"excerpt": "Hi"}}).status_code == 200
-    Draft.objects.filter(brief=brief).update(workspace=other)
-    assert send(client, "post", f"/api/briefs/{brief.id}/duplicate", {}).status_code == 404
+    with without_workspace_keys("briefs_draft"):
+        Draft.objects.filter(brief=brief).update(workspace=other)
+        assert send(client, "post", f"/api/briefs/{brief.id}/duplicate", {}).status_code == 404
 
 
 def test_a_featured_reset_leaves_a_draft_filed_under_another_workspace(ready):
@@ -614,11 +617,12 @@ def test_a_featured_reset_leaves_a_draft_filed_under_another_workspace(ready):
     choose = {"properties": {"featured": {"mode": "chosen", "image": image["id"]}}}
     assert _save(client, brief, choose).status_code == 200
     other, _ = make_workspace("bravo4@example.com")
-    Draft.objects.filter(brief=brief).update(workspace=other)
-    reset_featured(
-        None, Draft._meta.get_field("featured_upload"), [Draft._base_manager.get(brief=brief)], "default"
-    )
-    assert Draft._base_manager.get(brief=brief).featured_mode == "chosen"
+    with without_workspace_keys("briefs_draft"):
+        Draft.objects.filter(brief=brief).update(workspace=other)
+        reset_featured(
+            None, Draft._meta.get_field("featured_upload"), [Draft._base_manager.get(brief=brief)], "default"
+        )
+        assert Draft._base_manager.get(brief=brief).featured_mode == "chosen"
 
 
 def test_an_upload_delete_and_the_featured_reset_land_together(ready):
