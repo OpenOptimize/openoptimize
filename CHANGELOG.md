@@ -12,7 +12,15 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.5.0
+
+**Before you upgrade:** take a database backup. This release adds database
+checks that a brief's draft, uploads, share links, tags and guest assignments
+sit in the brief's own workspace. If an existing install has rows that break
+that rule, the upgrade stops, changes nothing and lists them; decision 0060
+says how to fix them. Restoring a backup taken before this release now uses
+the new steps in "Back up and restore": a plain `pg_restore --clean` fails
+over the new schema.
 
 ### Writing
 
@@ -21,6 +29,35 @@ A brief keeps the builder version it was built with until you rebuild it.
   stay, and the score opens the brief as a drawer. Turn it on with the expand
   button beside Export or ⌘⇧\ (Ctrl+Shift+\), and leave with Leave focus,
   the shortcut or Esc. This browser remembers it. Shared links have it too.
+
+- A **Slug** field under the SEO title and meta description, shown as
+  `/best-gutter-guards`. **Use the keyword** fills it in. It is tidied into a
+  slug when you leave the field and on save, never while you type; text with
+  no letter or number is named under the field and the last saved slug stays.
+- A **Brief | Properties** switch in the sidebar, remembered per browser. The
+  Properties pane shows a search-result preview from the SEO title,
+  description and slug, a **featured image** (the draft's first image, none,
+  or one you choose or upload) with its alt text, and an **excerpt**. They
+  save with the draft. Viewers and view-only links can read them. See
+  decision 0061.
+- **A refused slug no longer stops the draft saving.** The rest of the save
+  stands, the draft keeps its last slug, and the slug field and the folded SEO
+  line say why. On the API and share-link routes a bad slug now gives a 200
+  with a `slug_note` instead of a 400, so a caller that relied on the 400
+  should read `slug_note`. Autosave no longer resends a save the server
+  refused as invalid; it shows "Not saved" with the reason and sends again on
+  your next change. See decision 0065.
+- **Exports carry the page properties.** Markdown front matter gains `slug`,
+  `excerpt`, `image` and `image_alt`; the HTML download gains Open Graph tags
+  and `openoptimize:slug` and `openoptimize:excerpt`; Word gets them as
+  custom document properties. Empty fields are left out, nothing goes into
+  the text, and Copy is unchanged. The "Paste and export" guide has a table of
+  what each format carries.
+
+- **Phone widths.** Every screen and dialog was checked at 390 px in both
+  themes. Choose pages now wraps long titles and notes instead of cutting
+  them, the Pages panel's Rebuild bar sits on the panel's edge, and the search
+  hint ends with an ellipsis instead of being cut mid-word.
 
 ### Settings and scoring
 
@@ -43,6 +80,21 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ### Running it
 
+- The database itself now refuses a brief's draft, upload, share link, tag
+  or guest assignment filed under another workspace, whatever writes it. See
+  "Before you upgrade" above and decision 0060.
+- `manage.py create_owner --email <email>` creates the first owner from the
+  server, asking for the password twice or reading `--password-file`; it
+  never takes the password as an argument or prints it.
+  `OPENOPTIMIZE_SETUP_IN_BROWSER=false` turns the browser setup page off. See
+  decision 0058.
+- `manage.py sample --workspace <id or name>` adds the sample brief to a
+  published install's workspace for demos and trials, without making an
+  account or spending anything. `--replace` refreshes it.
+- The tunnel's `cloudflared` image is pinned to 2026.12.2;
+  `CLOUDFLARED_VERSION` moves it to a newer release.
+- The install guide covers restoring a `pg_dumpall` backup and gives a
+  nightly backup example that keeps the last seven.
 - `web` and `worker` say at start-up which image they are running. A local
   build that isn't tagged `dev` warns, with how to get the published image, so
   a build from source never runs as a release without saying so.
