@@ -29,7 +29,8 @@ async function mount(edit?: TermsControl, onDrawerEscape?: () => void) {
   const host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  // Stands in for the phone drawer, which closes on an Escape nothing inside has handled.
+  // Stands in for the phone drawer, which closes on an Escape nothing inside the panel has handled.
+  // (Workbench's drawer also goes back a step for a key pressed outside the panel; that is a browser test.)
   const drawer = (b: Brief) => (
     <aside onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) onDrawerEscape?.() }}>
       <BriefPanel brief={b} result={score(b, blocks)} target={80} edit={edit} />

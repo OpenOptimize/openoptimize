@@ -89,6 +89,9 @@
 .score-chip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 8px; font-family: var(--num-font); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--foreground); cursor: pointer; }
 .score-chip:hover { background: var(--accent); }
 @media (any-pointer: coarse), (width < 40rem) { .score-chip { height: 40px; min-width: 40px; } }
+/* Focus mode (decision 0064): the frame is not drawn from the first paint, before the app has re-rendered without it. */
+html[data-focus] [data-frame] { display: none; }
+html[data-focus] [data-frame-main] { padding: 8px; }
 /* The phone's menu drawer comes in from the left. With reduced motion (below) it is simply there. */
 @keyframes drawer-left { from { translate: -100% 0; } to { translate: 0 0; } }
 .drawer-left { animation: drawer-left 0.18s ease-out; }

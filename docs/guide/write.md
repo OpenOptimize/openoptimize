@@ -177,4 +177,19 @@ The button at the far right of the toolbar switches the writing page between
 light and dark, apart from the rest of the app. To change the whole app's
 theme, use the account menu at the top right.
 
+## Focus mode
+
+**Focus mode** gives the writing page the whole window. Choose the expand
+button beside Export in the editor bar, or press ⌘⇧\ on a Mac or Ctrl+Shift+\
+elsewhere. The app bar, the menu and the brief panel step back. The toolbar,
+find and replace, the save state and the score stay.
+
+Choose the score to open the brief as a drawer from the right, at any width.
+To leave, choose **Leave focus**, press the shortcut again, or press Esc when
+nothing else is open. Esc closes one thing at a time: an open menu, then find
+and replace, then the brief, then focus mode.
+
+This browser remembers focus mode for the next draft you open. Other screens
+keep their menu. It works on a shared link too.
+
 Next: [Paste and export](paste-and-export.md).
