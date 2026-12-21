@@ -6,7 +6,7 @@ import { DOCS } from '@/components/Shell'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/api'
 import { useCan, useSession } from '@/lib/session'
-import type { BriefFull, BriefPage, WorkspaceSettings } from '@/lib/types'
+import type { BriefFull, BriefPage, ScoreSplit, WorkspaceSettings } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { DEFAULT_SPLIT, isDefaultSplit, sameSplit, SCORE_PARTS, shortSplit, splitFromWeights } from '@/lib/weights'
 
@@ -35,29 +35,13 @@ export function HowScoresWork() {
   const [pick, setPick] = useState<string | null>(null)
   const { data: briefs } = useLoad(() => api.get<BriefPage>('/briefs?state=ready&page_size=200'), [])
   const ready = useMemo(() => briefs?.items ?? [], [briefs])
-  const picked = useLoad(() => (pick ? api.get<BriefFull>(`/briefs/${pick}`) : Promise.resolve(null)), [pick])
-  // Only the answer for the brief now picked: never the last brief's numbers under this one's name.
-  const example = picked.data && picked.data.id === pick ? picked.data : null
-  const exampleFailed = !example && !picked.loading && picked.error !== null
-
   useEffect(() => {
     if (!pick && ready[0]) setPick(ready[0].id)
   }, [pick, ready])
 
-  const result = useMemo(() => {
-    if (!example?.data) return null
-    return score(example.data, blocksFromDoc(example.draft.doc as PMNode), { title: example.draft.seo_title, description: example.draft.description })
-  }, [example])
-  // Worked out on its own, from the same draft: the split above never touches it.
-  const aiReady = useMemo(() => {
-    if (!example?.data) return null
-    return readinessFromDoc(example.data, example.draft.doc as PMNode, { title: example.draft.seo_title, description: example.draft.description })
-  }, [example])
   // The checks as they read for any draft, so the recipe shows before a brief is built.
-  const aiChecks = aiReady?.checks ?? readiness({ checks: [] }, []).checks
+  const aiChecks = readiness({ checks: [] }, []).checks
   const sample = 4
-  const briefSplit = result ? splitFromWeights(result.weights) : null
-  const lines = parts.map((p) => ({ ...p, share: result?.[p.id] ?? 0, of: briefSplit?.[p.id] ?? w[p.id], points: (result?.[p.id] ?? 0) * (result?.weights[p.id] ?? 0) * 100 }))
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
@@ -138,44 +122,70 @@ export function HowScoresWork() {
                     <SelectContent>{ready.map((b) => <SelectItem key={b.id} value={b.id}>{b.title || b.keyword}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
-                <p className="mt-2 text-muted-foreground">{exampleFailed ? <>This brief could not be loaded. <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => void picked.reload()}>Try again</button></> : 'As the draft stands now.'}</p>
-                {briefSplit && settings && !sameSplit(briefSplit, w) && (
-                  <p className="mt-1 text-[12px] text-muted-foreground">This brief was built with a split of {shortSplit(briefSplit)}, so its score uses that.</p>
-                )}
-                <table className="mt-3 w-full tabular-nums">
-                  <tbody>
-                    {lines.map((l) => (
-                      <tr key={l.id} className="h-9">
-                        <td>{l.name}</td>
-                        <td className="whitespace-nowrap text-right text-muted-foreground">{result ? `${Number((l.share * 100).toFixed(1))}%` : '–'} of {l.of}</td>
-                        <td className="w-16 whitespace-nowrap text-right font-semibold">{result ? l.points.toFixed(1) : '–'}</td>
-                      </tr>
-                    ))}
-                    <tr className="h-12 border-t">
-                      <td className="font-semibold">Score</td>
-                      <td className="whitespace-nowrap text-right text-muted-foreground">target {example?.target ?? '–'}</td>
-                      <td className="whitespace-nowrap text-right text-[22px] font-bold tracking-[-0.03em]">{result ? result.score : '–'}</td>
-                    </tr>
-                  </tbody>
-                </table>
-                <div className="relative mt-2 h-2 rounded-full bg-track">
-                  <div className="h-full rounded-full bg-foreground transition-[width] duration-200" style={{ width: `${result?.score ?? 0}%` }} />
-                  <div className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${example?.target ?? 80}% - 1.5px)`, visibility: example ? undefined : 'hidden' }} />
-                </div>
-                {aiReady && (
-                  <div className="mt-5 border-t pt-4">
-                    <div className="font-semibold">AI search advice</div>
-                    <ul className="ev-checks">
-                      {aiReady.checks.map((c) => <li key={c.id} data-pass={c.pass}><span className="ev-dot" /><span className="min-w-0 flex-1">{c.name}</span><span>{c.pass ? 'Done' : 'To do'}</span></li>)}
-                    </ul>
-                  </div>
-                )}
-                <p className="mt-4 text-[12.5px] text-muted-foreground">Shares are rounded here; points use the exact figures. Writers see the same working when they click a score in the editor.</p>
+                {pick && <WorkedExample key={pick} id={pick} workspace={settings ? w : null} />}
               </>
             )}
           </div>
         </aside>
       </div>
     </div>
+  )
+}
+
+/**
+ * One brief worked through. Keyed by the brief, so picking another starts from nothing:
+ * never a number from the last brief, or the workspace's split, under this one's name.
+ */
+function WorkedExample({ id, workspace }: { id: string; workspace: ScoreSplit | null }) {
+  const picked = useLoad(() => api.get<BriefFull>(`/briefs/${id}`), [id])
+  const example = picked.data
+  const exampleFailed = !example && !picked.loading && picked.error !== null
+  const result = useMemo(() => {
+    if (!example?.data) return null
+    return score(example.data, blocksFromDoc(example.draft.doc as PMNode), { title: example.draft.seo_title, description: example.draft.description })
+  }, [example])
+  // Worked out on its own, from the same draft: the split never touches it.
+  const aiReady = useMemo(() => {
+    if (!example?.data) return null
+    return readinessFromDoc(example.data, example.draft.doc as PMNode, { title: example.draft.seo_title, description: example.draft.description })
+  }, [example])
+  const briefSplit = result ? splitFromWeights(result.weights) : null
+  const lines = parts.map((p) => ({ ...p, share: result?.[p.id] ?? 0, of: briefSplit?.[p.id] ?? 0, points: (result?.[p.id] ?? 0) * (result?.weights[p.id] ?? 0) * 100 }))
+  return (
+    <>
+      <p className="mt-2 text-muted-foreground">{exampleFailed ? <>This brief could not be loaded. <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => void picked.reload()}>Try again</button></> : 'As the draft stands now.'}</p>
+      {briefSplit && workspace && !sameSplit(briefSplit, workspace) && (
+        <p className="mt-1 text-[12px] text-muted-foreground">This brief was built with a split of {shortSplit(briefSplit)}, so its score uses that.</p>
+      )}
+      <table className="mt-3 w-full tabular-nums">
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.id} className="h-9">
+              <td>{l.name}</td>
+              <td className="whitespace-nowrap text-right text-muted-foreground">{result ? `${Number((l.share * 100).toFixed(1))}% of ${l.of}` : '–'}</td>
+              <td className="w-16 whitespace-nowrap text-right font-semibold">{result ? l.points.toFixed(1) : '–'}</td>
+            </tr>
+          ))}
+          <tr className="h-12 border-t">
+            <td className="font-semibold">Score</td>
+            <td className="whitespace-nowrap text-right text-muted-foreground">target {example?.target ?? '–'}</td>
+            <td className="whitespace-nowrap text-right text-[22px] font-bold tracking-[-0.03em]">{result ? result.score : '–'}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="relative mt-2 h-2 rounded-full bg-track">
+        <div className="h-full rounded-full bg-foreground transition-[width] duration-200" style={{ width: `${result?.score ?? 0}%` }} />
+        <div className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${example?.target ?? 80}% - 1.5px)`, visibility: example ? undefined : 'hidden' }} />
+      </div>
+      {aiReady && (
+        <div className="mt-5 border-t pt-4">
+          <div className="font-semibold">AI search advice</div>
+          <ul className="ev-checks">
+            {aiReady.checks.map((c) => <li key={c.id} data-pass={c.pass}><span className="ev-dot" /><span className="min-w-0 flex-1">{c.name}</span><span>{c.pass ? 'Done' : 'To do'}</span></li>)}
+          </ul>
+        </div>
+      )}
+      <p className="mt-4 text-[12.5px] text-muted-foreground">Shares are rounded here; points use the exact figures. Writers see the same working when they click a score in the editor.</p>
+    </>
   )
 }

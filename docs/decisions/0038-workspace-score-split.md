@@ -11,7 +11,7 @@ Four things had to be settled: where the setting lives, which presets to offer, 
 ## Decision
 
 - **Three integer fields on `Workspace`, defaulting to 65, 10 and 25.** `score_coverage`, `score_usage` and `score_structure` live directly on `accounts.Workspace` with a database check constraint requiring each to sit between 0 and 100 and the three to sum to 100. Every new and existing workspace gets the default split without missing-row edge cases, and every read or write scopes directly to the caller's workspace ID.
-- **Owners and admins change it; everyone who reads briefs can see it.** `GET /api/settings` returns the workspace's split, the default split and `can_manage` for anyone in the workspace who reads every brief (`see_all`: owners, admins, members and viewers; a guest receives HTTP 403). `PUT /api/settings` requires an owner or admin (decision 0051; others receive HTTP 403), rejects non-integers, values outside 0–100 and totals other than 100 (HTTP 400), and updates only the caller's workspace.
+- **Owners and admins change it; everyone who can read every brief can see it.** `GET /api/settings` returns the workspace's split, the default split and `can_manage` for anyone in the workspace who reads every brief (`see_all`: owners, admins, members and viewers; a guest receives HTTP 403). `PUT /api/settings` requires an owner or admin (decision 0051; others receive HTTP 403), rejects non-integers, values outside 0–100 and totals other than 100 (HTTP 400), and updates only the caller's workspace.
 - **Four presets, plus custom whole-number splits and a reset to defaults.**
 
   | Preset | Coverage | Usage | Structure | Use when |

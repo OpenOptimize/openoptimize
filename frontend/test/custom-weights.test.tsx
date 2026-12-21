@@ -389,6 +389,7 @@ it('never shows the last brief\'s numbers under a newly picked brief while it lo
     score: 72, weights, words: 4, started: true, shared_with: null, folder: null, tags: [], created: '2026-12-17T00:00:00Z', updated: '2026-12-17T00:00:00Z',
   }) as BriefPage['items'][number]
   const page = { items: [item('b1', 'first keyword'), item('b2', 'second keyword')], total: 2, page: 1, page_size: 200, counts: { all: 2, building: 0, choosing: 0, ready: 2, failed: 0, done: 0 }, stats: { briefs: 2, at_target: 0, with_writer: 0, average_score: 72 } } as BriefPage
+  let failFirst = false
   const full = { ...item('b1', 'first keyword'), data: makeBrief(weights), draft: { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Clean gutters safely.' }] }] }, seo_title: '', description: '' } } as unknown as BriefFull
   vi.spyOn(session, 'useSession').mockReturnValue({
     user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
@@ -400,7 +401,10 @@ it('never shows the last brief\'s numbers under a newly picked brief while it lo
   vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
     if (path === '/settings') return defaults as never
     if (path.startsWith('/briefs?')) return page as never
-    if (path === '/briefs/b1') return full as never
+    if (path === '/briefs/b1') {
+      if (failFirst) throw new Error('offline')
+      return full as never
+    }
     if (path === '/briefs/b2') return new Promise(() => {}) as never
     throw new Error(`Unexpected GET ${path}`)
   })
@@ -417,8 +421,20 @@ it('never shows the last brief\'s numbers under a newly picked brief while it lo
     await act(async () => { await Promise.resolve() })
     expect(trigger.textContent).toContain('second keyword')
     expect(scoreCell()).toBe('–')
-    const coverage = [...host.querySelectorAll('tr')].find((r) => r.textContent?.startsWith('Coverage'))
-    expect(coverage?.lastElementChild?.textContent).toBe('–')
+    const coverage = () => [...host.querySelectorAll('tr')].find((r) => r.textContent?.startsWith('Coverage'))
+    // No share, and no split borrowed from the workspace, until this brief's own result is in.
+    expect([...coverage()!.children].slice(1).map((c) => c.textContent)).toEqual(['–', '–'])
+
+    // Back to the first brief, whose second load fails: its old numbers are not shown, and a retry is.
+    failFirst = true
+    await act(async () => { trigger.click() })
+    const first = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'first keyword')!
+    await act(async () => { first.click() })
+    await act(async () => { await Promise.resolve() })
+    await act(async () => { await Promise.resolve() })
+    expect(scoreCell()).toBe('–')
+    expect(host.textContent).toContain('This brief could not be loaded.')
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Try again')).toBe(true)
   } finally {
     done()
   }
