@@ -5,7 +5,7 @@ import { expect, expectNoPageOverflow, PHONES, sidewaysShown, test } from './fix
 // Issue #111: every screen at phone widths. Most screens already fit; these check the ones that did not.
 
 // A results page as search returns it: a title of about sixty characters and a long domain.
-const found = (rank: number, note: string | null = null): FoundPage => ({
+const found = (rank: number, note: string | null = null, choosable = true): FoundPage => ({
   keyword: 'how to clean gutters',
   rank,
   url: `https://www.a-rather-long-domain-name-example.com.au/guides/gutters-${rank}`,
@@ -13,7 +13,7 @@ const found = (rank: number, note: string | null = null): FoundPage => ({
   title: `How to clean gutters safely: a step by step guide, part ${rank}`,
   note,
   suggested: rank <= 3,
-  choosable: true,
+  choosable,
 })
 
 // The longest notes the build writes: one fixed, one that names another keyword.
@@ -22,22 +22,28 @@ const LISTED = 'Already listed under "how to clean gutters without a ladder from
 
 for (const width of [...PHONES, 640, 1024, 1440]) {
   test(`at ${width} px choosing pages shows each title whole and each note in full beside Open`, async ({ page, api }) => {
-    api.choosing = [found(1, NOT_AN_ARTICLE), found(2, LISTED), found(3), found(4)]
+    // A result already listed under another keyword cannot be chosen, so it has no Open link.
+    api.choosing = [found(1, NOT_AN_ARTICLE), found(2, LISTED, false), found(3), found(4)]
     await page.setViewportSize({ width, height: 740 })
     await page.goto(`/briefs/${BRIEF_ID}`)
     const rows = page.getByRole('listitem')
-    const title = rows.first().getByText(/^How to clean gutters safely/)
-    await expect(title).toBeVisible()
-    // Below 640 px it wraps rather than ending in an ellipsis, so two results can be told apart.
-    if (width < 640) expect(await title.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1), 'the title is cut short').toBe(true)
+    await expect(rows.first().getByText(/^How to clean gutters safely/)).toBeVisible()
+    // Below 640 px every title wraps rather than ending in an ellipsis, so results can be told apart.
+    if (width < 640) {
+      for (const title of await rows.getByText(/^How to clean gutters safely/).all()) {
+        expect(await title.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1), 'a title is cut short').toBe(true)
+      }
+    }
     for (const [i, text] of [[0, NOT_AN_ARTICLE], [1, LISTED]] as const) {
       const note = rows.nth(i).getByText(`· ${text}`)
       await expect(note).toBeVisible()
       expect(await sidewaysShown(note), `"${text}" is cut off`).toBe(true)
       expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `"${text}" runs past its box`).toBe(true)
       const noteBox = (await note.boundingBox())!
-      const open = (await rows.nth(i).getByRole('link', { name: 'Open' }).boundingBox())!
-      expect(noteBox.x + noteBox.width, `"${text}" runs into Open`).toBeLessThanOrEqual(open.x + 1)
+      const open = rows.nth(i).getByRole('link', { name: 'Open' })
+      // Up to Open where there is one, or the row's own edge where there is not.
+      const limit = (await open.count()) ? (await open.boundingBox())!.x : await rows.nth(i).evaluate((el) => el.getBoundingClientRect().right)
+      expect(noteBox.x + noteBox.width, `"${text}" runs into Open or past the row`).toBeLessThanOrEqual(limit + 1)
     }
     await expectNoPageOverflow(page)
   })
@@ -57,9 +63,10 @@ test('at 390 px the search box ends its hint with an ellipsis, not halfway throu
   })
   expect(fits, 'the hint fits at this width, so the test shows nothing').toBe(false)
   expect(await search.evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis')
+  expect(await search.evaluate((el) => getComputedStyle(el, '::placeholder').textOverflow), 'the hint itself').toBe('ellipsis')
 })
 
-for (const width of [390, 640, 1024, 1440]) {
+for (const width of [360, 390, 640, 1024, 1440]) {
   test(`at ${width} px the Rebuild brief bar sits on the bottom edge of Pages, with no rows showing below it`, async ({ page, api }) => {
     api.shapeBrief = (b) => ({
       ...b,
@@ -82,12 +89,18 @@ for (const width of [390, 640, 1024, 1440]) {
       const room = scroller.scrollHeight - scroller.clientHeight
       const top = gap()
       scroller.scrollTop = Math.round(room / 2)
-      return { room, at: scroller.scrollTop, top, middle: gap() }
+      const at = scroller.scrollTop
+      const middle = gap()
+      scroller.scrollTop = room
+      // At the very end the bar is the last thing in the panel, with no padding left showing under it.
+      const end = gap()
+      return { room, at, top, middle, end }
     })
     expect(gaps.room, 'the list is long enough to scroll').toBeGreaterThan(100)
     expect(gaps.at, 'scrolled part way, not to either end').toBeGreaterThan(0)
     expect(gaps.at).toBeLessThan(gaps.room)
     expect(Math.abs(gaps.top), 'space under the bar before scrolling').toBeLessThanOrEqual(1)
     expect(Math.abs(gaps.middle), 'space under the bar part way down').toBeLessThanOrEqual(1)
+    expect(Math.abs(gaps.end), 'space under the bar at the end').toBeLessThanOrEqual(1)
   })
 }
