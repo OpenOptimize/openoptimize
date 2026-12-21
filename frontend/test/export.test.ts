@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fileName, toHtml, toMarkdown, safeLink } from '../src/lib/export'
+import { fileName, pageOf, toHtml, toMarkdown, safeLink } from '../src/lib/export'
+import { NO_PROPERTIES } from '../src/lib/properties'
 import { linkAddresses } from '../src/lib/image-address'
 
 const text = (t: string, ...marks: string[]) => ({ type: 'text', text: t, marks: marks.map((type) => ({ type })) })
@@ -109,8 +110,82 @@ describe('SEO title and meta description in exports', () => {
   it('make a whole HTML page with the title and description tags, escaped', () => {
     const html = toHtml('<p>Body <img src="/api/uploads/a.png"></p>', { title: 'Tom & Jerry <3', description: 'Say "hi"' }, linkAddresses('https://oo.example', 'tok', () => ({ 'a.png': '/api/uploads/a.png/l1nk/k3y' })).outside)
     expect(html).toBe(
-      '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>Tom &amp; Jerry &lt;3</title>\n<meta name="description" content="Say &quot;hi&quot;">\n</head>\n<body>\n<p>Body <img src="https://oo.example/api/uploads/a.png/l1nk/k3y"></p>\n</body>\n</html>\n',
+      '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>Tom &amp; Jerry &lt;3</title>\n<meta name="description" content="Say &quot;hi&quot;">\n<meta property="og:title" content="Tom &amp; Jerry &lt;3">\n<meta property="og:description" content="Say &quot;hi&quot;">\n</head>\n<body>\n<p>Body <img src="https://oo.example/api/uploads/a.png/l1nk/k3y"></p>\n</body>\n</html>\n',
     )
     expect(toHtml('<p>x</p>', { title: '', description: '' })).not.toContain('<title>')
+  })
+})
+
+describe('page properties in exports', () => {
+  const ID = '1f0e0000-0000-4000-8000-000000000000'
+  const addresses = linkAddresses('https://oo.example', 'tok', () => ({ [ID]: `/api/uploads/${ID}/l1nk/k3y` }))
+  const doc = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [text('Body')] },
+      { type: 'image', attrs: { src: `/api/uploads/${ID}`, alt: 'A clean gutter' } },
+    ],
+  }
+  const meta = { title: 'Gutter guide', description: 'What it costs.' }
+  const set = { ...NO_PROPERTIES, excerpt: 'A short, plain "excerpt".\nOn two lines.' }
+  const page = pageOf(meta, 'gutter-guide', set, doc, addresses.outside, addresses, 'example.com.au')
+
+  it('are worked out from the draft as it stands, with the featured image at its address outside the app', () => {
+    expect(page).toEqual({
+      title: 'Gutter guide',
+      description: 'What it costs.',
+      slug: 'gutter-guide',
+      excerpt: 'A short, plain "excerpt".\nOn two lines.',
+      image: `https://oo.example/api/uploads/${ID}/l1nk/k3y`,
+      imageAlt: 'A clean gutter',
+      url: 'https://example.com.au/gutter-guide',
+    })
+  })
+
+  it('go in Markdown front matter after the title and description, and never in the body', () => {
+    const md = toMarkdown(doc, addresses.outside, page)
+    expect(md.split('---\n')[1]).toBe(
+      'title: "Gutter guide"\ndescription: "What it costs."\nslug: "gutter-guide"\nexcerpt: "A short, plain \\"excerpt\\".\\nOn two lines."\nimage: "https://oo.example/api/uploads/' + ID + '/l1nk/k3y"\nimage_alt: "A clean gutter"\n',
+    )
+    const body = md.split('---\n')[2]!
+    expect(body).not.toContain('slug')
+    expect(body).not.toContain('excerpt')
+    expect(body).not.toContain('image_alt')
+  })
+
+  it('go in the HTML head, with Open Graph falling back to the SEO fields, and never in the body', () => {
+    const html = toHtml('<p>Body</p>', page, addresses.outside)
+    const head = html.slice(0, html.indexOf('</head>'))
+    expect(head).toContain('<meta property="og:title" content="Gutter guide">')
+    expect(head).toContain('<meta property="og:description" content="What it costs.">')
+    expect(head).toContain(`<meta property="og:image" content="https://oo.example/api/uploads/${ID}/l1nk/k3y">`)
+    expect(head).toContain('<meta property="og:url" content="https://example.com.au/gutter-guide">')
+    expect(head).toContain('<meta name="openoptimize:slug" content="gutter-guide">')
+    expect(head).toContain('<meta name="openoptimize:excerpt" content="A short, plain &quot;excerpt&quot;.\nOn two lines.">')
+    const body = html.slice(html.indexOf('<body>'))
+    expect(body).toBe('<body>\n<p>Body</p>\n</body>\n</html>\n')
+  })
+
+  it('leave out every field that is empty, so a draft with none is exported as before', () => {
+    const empty = pageOf({ title: '', description: '' }, '  ', NO_PROPERTIES, { type: 'doc', content: [{ type: 'paragraph', content: [text('Body')] }] }, addresses.outside, addresses, 'example.com.au')
+    expect(empty).toEqual({ title: '', description: '' })
+    expect(toMarkdown({ type: 'doc', content: [{ type: 'paragraph', content: [text('Body')] }] }, addresses.outside, empty)).toBe('Body\n')
+    expect(toHtml('<p>Body</p>', empty)).toBe('<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n</head>\n<body>\n<p>Body</p>\n</body>\n</html>\n')
+  })
+
+  it('carry the slug and excerpt alone when there is no image, and give no address without a site or a slug', () => {
+    const bare = { type: 'doc', content: [{ type: 'paragraph', content: [text('Body')] }] }
+    expect(pageOf(meta, 'a-slug', { ...NO_PROPERTIES, excerpt: 'Short.' }, bare, addresses.outside, addresses)).toEqual({ ...meta, slug: 'a-slug', excerpt: 'Short.' })
+    expect(pageOf(meta, '', NO_PROPERTIES, doc, addresses.outside, addresses, 'example.com.au').url).toBeUndefined()
+  })
+
+  it('leave out no featured image when the writer chose none, and the writer’s own alt wins', () => {
+    expect(pageOf(meta, '', { ...NO_PROPERTIES, mode: 'none' }, doc, addresses.outside, addresses).image).toBeUndefined()
+    expect(pageOf(meta, '', { ...NO_PROPERTIES, alt: 'Mine' }, doc, addresses.outside, addresses).imageAlt).toBe('Mine')
+  })
+
+  it('never write an image address that would run as code', () => {
+    const bad = { type: 'doc', content: [{ type: 'image', attrs: { src: 'javascript:alert(1)', alt: 'x' } }] }
+    expect(pageOf(meta, '', NO_PROPERTIES, bad, addresses.outside, addresses).image).toBeUndefined()
   })
 })
