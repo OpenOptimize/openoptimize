@@ -14,6 +14,15 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+### Running it
+
+- `web` and `worker` say at start-up which image they are running. A local
+  build that isn't tagged `dev` warns, with how to get the published image, so
+  a build from source never runs as a release without saying so.
+- The docs now pull with `docker compose pull --policy always`. A plain
+  `docker compose pull` skips a version tag already on the machine, so a local
+  build under a release's tag was never replaced.
+
 ### Sites
 
 - Read pages. Owners and admins read a site's pages: each page's title,
