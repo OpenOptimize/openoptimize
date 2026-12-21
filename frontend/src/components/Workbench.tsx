@@ -213,7 +213,10 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   // Every export reads the draft's own editor. The writer's brief is a separate editor, so it is never in one.
   // The draft's page properties go with it, as the draft stands; Copy takes the text alone.
-  const pageNow = (json: JSONContent) => pageOf(meta, slug, props, json, addresses.outside, addresses, host)
+  // The slug is the one a save keeps: text that can't be made into a slug leaves the last good one in place.
+  const goodSlug = useRef(savedSlug(draft.slug ?? ''))
+  if (!unusable(slug)) goodSlug.current = savedSlug(slug)
+  const pageNow = (json: JSONContent) => pageOf(meta, goodSlug.current, props, json, addresses.outside, addresses, host)
   const exports = () => (editor ? draftExports(editor, addresses.outside, pageNow(editor.getJSON())) : null)
   // An image put back after the page loaded, through a link, has no address for a copy until a
   // save answers with one. An export waits for that save rather than carry an address that needs a session.

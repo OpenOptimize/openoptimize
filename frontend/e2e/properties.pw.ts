@@ -168,12 +168,16 @@ test('the Markdown and HTML downloads carry the page properties outside the text
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).click()])
     return (await import('node:fs/promises')).readFile((await download.path())!, 'utf8')
   }
+  // Text that can't be a slug is not exported either: the last good slug is.
+  await fields.getByRole('textbox', { name: 'Slug' }).fill('???')
+  await fields.getByRole('textbox', { name: 'Slug' }).blur()
   const markdown = await saved('Download Markdown')
   const front = markdown.split('---\n')[1]!
   expect(front).toContain('title: "Gutter cleaning, step by step"')
   expect(front).toContain('slug: "gutter-cleaning"')
   expect(front).toContain('excerpt: "Clear a gutter safely."')
-  expect(front).toContain(`image: "`)
+  // The address outside the app, never the one that needs a session.
+  expect(front).toMatch(/image: "https?:\/\/[^"]+\/api\/uploads\/[^"]+"/)
   expect(front).toContain('image_alt: "A gutter full of leaves"')
   expect(markdown.split('---\n').slice(2).join('---\n')).not.toMatch(/gutter-cleaning|image_alt|excerpt:/)
 
