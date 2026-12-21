@@ -18,7 +18,7 @@ import { SAVE_AFTER } from '../src/lib/autosave'
 import { SessionGate } from '../src/lib/session'
 import { Briefs } from '../src/screens/Briefs'
 import { People } from '../src/screens/People'
-import { Scoring } from '../src/screens/Scoring'
+import { HowScoresWork } from '../src/screens/HowScoresWork'
 import { SharedLinks } from '../src/screens/SharedLinks'
 
 declare global {
@@ -78,7 +78,7 @@ describe('narrow-window layout', () => {
     expect(host.querySelector('[role="region"][tabindex="0"][aria-label="Workspace people"]')).not.toBeNull()
   })
 
-  it('gives the Scoring coverage credit table a named, keyboard-focusable scroll region', async () => {
+  it('gives the How scores work coverage credit table a named, keyboard-focusable scroll region', async () => {
     vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
       if (path === '/session') {
         return { setup_needed: false, user: { id: 'u1', email: 'a@example.com', name: 'A', role: 'owner' }, workspace: { id: 'w1', name: 'W' } } as never
@@ -93,7 +93,7 @@ describe('narrow-window layout', () => {
     const host = await mount(
       <MemoryRouter>
         <SessionGate setup={() => null} signIn={() => null}>
-          <Scoring />
+          <HowScoresWork />
         </SessionGate>
       </MemoryRouter>,
     )

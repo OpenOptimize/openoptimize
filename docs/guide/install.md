@@ -110,7 +110,7 @@ Every search, page and answer is saved on disk and used again, so building the
 same brief again pays nothing for what was saved. A request that failed and
 can be retried is asked again, and can be charged again.
 
-**Usage** in the sidebar shows what each brief and each person has cost this
+**Settings → Usage and budget** shows what each brief and each person has cost this
 month, and an owner or admin can set a monthly budget there. See
 [Usage and budget](usage.md). To see the install's total per provider from the
 saved tally, run this while OpenOptimize is up:
@@ -431,9 +431,9 @@ them again.
 A session from the backup may have been used before you ended it. If it was an
 owner's, it could have left a way back in that outlasts the session. Check:
 
-- **API and webhooks**: revoke any access token you don't recognise, and any
+- **Settings → API and webhooks**: revoke any access token you don't recognise, and any
   webhook you didn't add.
-- **People**: remove anyone you don't recognise, and cancel any invite you
+- **Settings → People**: remove anyone you don't recognise, and cancel any invite you
   didn't send.
 - Anyone who says their password changed without them doing it: make them a
   new reset link. An owner can make a reset link for anyone, so a stolen owner

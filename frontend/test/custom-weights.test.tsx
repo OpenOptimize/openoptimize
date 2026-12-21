@@ -10,7 +10,7 @@ import { api } from '../src/lib/api'
 import * as session from '../src/lib/session'
 import type { BriefFull, BriefPage, WorkspaceSettings } from '../src/lib/types'
 import { Briefs } from '../src/screens/Briefs'
-import { Scoring } from '../src/screens/Scoring'
+import { HowScoresWork } from '../src/screens/HowScoresWork'
 
 function makeBrief(weights: Weights): Brief {
   return {
@@ -62,7 +62,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('explains a custom split in the score panel, not as a badge in the sidebar', async () => {
+// A workspace's split is its own choice (decision 0038, amended for #274): the Explain panel gives a
+// non-default split as plain numbers, and nothing anywhere labels it "Custom weights".
+it('gives a non-default split in the Explain panel as a plain line of numbers, with no label', async () => {
   const custom = makeBrief({ coverage: 0.85, usage: 0.15, structure: 0 })
   const customResult = score(custom, [{ type: 'p', text: 'Clean gutters carefully.' }])
   const { host, done } = await mount(<BriefPanel brief={custom} result={customResult} target={80} />)
@@ -72,10 +74,12 @@ it('explains a custom split in the score panel, not as a badge in the sidebar', 
     done()
   }
 
-  const evidence = await mount(<ScoreEvidence brief={custom} result={customResult} target={80} />)
+  const evidence = await mount(<MemoryRouter><ScoreEvidence brief={custom} result={customResult} target={80} /></MemoryRouter>)
   try {
-    const tag = [...evidence.host.querySelectorAll('button')].find((b) => b.textContent === 'Custom weights')
-    expect(tag?.getAttribute('title')).toBe('Coverage 85%, usage 15%, structure 0%')
+    expect(evidence.host.textContent).toContain('This brief weights coverage 85, usage 15, structure 0.')
+    expect(evidence.host.textContent).not.toMatch(/custom/i)
+    // A shared link's writer has no account, so How scores work is not offered.
+    expect(evidence.host.querySelector('a[href="/how-scores-work"]')).toBeNull()
   } finally {
     evidence.done()
   }
@@ -88,9 +92,29 @@ it('explains a custom split in the score panel, not as a badge in the sidebar', 
   } finally {
     plain.done()
   }
+  const plainEvidence = await mount(<MemoryRouter><ScoreEvidence brief={normal} result={normalResult} target={80} /></MemoryRouter>)
+  try {
+    expect(plainEvidence.host.textContent).not.toContain('This brief weights')
+  } finally {
+    plainEvidence.done()
+  }
 })
 
-it('starts the Scoring screen at the workspace split and notes where it came from', async () => {
+it('links the Explain panel to How scores work for someone signed in', async () => {
+  vi.spyOn(session, 'useSignedIn').mockReturnValue({
+    user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
+    workspace: { id: 'w1', name: 'My workspace', role: 'member' },
+  } as never)
+  const brief = makeBrief({ coverage: 0.65, usage: 0.1, structure: 0.25 })
+  const { host, done } = await mount(<MemoryRouter><ScoreEvidence brief={brief} result={score(brief, [{ type: 'p', text: 'Gutters.' }])} target={80} /></MemoryRouter>)
+  try {
+    expect(host.querySelector('a[href="/how-scores-work"]')?.textContent).toBe('How scores work')
+  } finally {
+    done()
+  }
+})
+
+it('says which split the workspace uses on How scores work, read-only, with a Change link', async () => {
   const customWeights = { coverage: 0.85, usage: 0.15, structure: 0 }
   const settings: WorkspaceSettings = {
     can_manage: true,
@@ -160,16 +184,19 @@ it('starts the Scoring screen at the workspace split and notes where it came fro
     throw new Error(`Unexpected GET ${path}`)
   })
 
-  const { host, done } = await mount(<MemoryRouter><Scoring /></MemoryRouter>)
+  const { host, done } = await mount(<MemoryRouter><HowScoresWork /></MemoryRouter>)
   try {
     // Allow follow-up fetch for the selected example brief to settle.
     await act(async () => { await Promise.resolve() })
     const text = host.textContent ?? ''
-    expect(text).toContain("Starting from this workspace's split (85, 15 and 0).")
-    expect(text).toContain('Custom weights')
+    expect(text).toContain('This workspace uses its own split: 85, 15 and 0.')
+    expect(text).not.toMatch(/custom/i)
     expect(text).toContain('85%')
     expect(text).toContain('15%')
     expect(text).toContain('0%')
+    expect(host.querySelector('a[href="/settings/scoring"]')?.textContent).toBe('Change')
+    // For reading only: nothing here changes a weight.
+    expect(host.querySelector('input[type="number"], button[aria-label="More"], button[aria-label="Less"], button[aria-label^="Increase"], button[aria-label^="Decrease"]')).toBeNull()
   } finally {
     done()
   }
@@ -230,7 +257,7 @@ it('keeps the briefs list free of the Custom weights badge', async () => {
   vi.spyOn(api, 'get').mockImplementation(async (path: string) => (path.startsWith('/briefs') ? page : []) as never)
   const { host, done } = await mount(<MemoryRouter><Briefs /></MemoryRouter>)
   try {
-    // The split is shown once, on the Scoring screen and in the score's Explain panel.
+    // The split is shown on How scores work and in the score's Explain panel, as numbers.
     expect(host.textContent).not.toContain('Custom weights')
     expect(host.querySelector('a[href="/briefs/custom"]')?.getAttribute('aria-label')).not.toContain('custom weights')
     expect(host.querySelector('a[href="/briefs/custom"]')?.getAttribute('aria-label')).toContain('score 74')
@@ -239,7 +266,7 @@ it('keeps the briefs list free of the Custom weights badge', async () => {
   }
 })
 
-function mountScoring(settings: () => Promise<WorkspaceSettings>) {
+function mountScoring(settings: () => Promise<WorkspaceSettings>, example?: () => Promise<BriefFull>) {
   const weights = { coverage: 0.65, usage: 0.1, structure: 0.25 }
   const item = {
     id: 'b1', keyword: 'how to clean gutters', title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready',
@@ -262,10 +289,10 @@ function mountScoring(settings: () => Promise<WorkspaceSettings>) {
   vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
     if (path === '/settings') return (await settings()) as never
     if (path.startsWith('/briefs?')) return page as never
-    if (path === '/briefs/b1') return full as never
+    if (path === '/briefs/b1') return (example ? await example() : full) as never
     throw new Error(`Unexpected GET ${path}`)
   })
-  return mount(<MemoryRouter><Scoring /></MemoryRouter>)
+  return mount(<MemoryRouter><HowScoresWork /></MemoryRouter>)
 }
 
 const defaults: WorkspaceSettings = {
@@ -274,14 +301,13 @@ const defaults: WorkspaceSettings = {
   default_score_split: { coverage: 65, usage: 10, structure: 25 },
 }
 
-it('shows whole percentages in the custom weights tooltip while the split adds up to more than 100', async () => {
+it('offers no Change link to someone who cannot change the split', async () => {
+  vi.spyOn(session, 'useCan').mockReturnValue((action) => action !== 'manage' && action !== 'own')
   const { host, done } = await mountScoring(async () => defaults)
   try {
     await act(async () => { await Promise.resolve() })
-    expect(host.querySelector('[aria-label^="Custom weights"]')).toBeNull()
-    await act(async () => (host.querySelector('button[aria-label="More"]') as HTMLButtonElement).click())
-    const tag = host.querySelector('[aria-label^="Custom weights"]')
-    expect(tag?.getAttribute('title')).toBe('Coverage 70%, usage 10%, structure 25%')
+    expect(host.textContent).toContain('This workspace uses the default split: 65, 10 and 25.')
+    expect(host.querySelector('a[href="/settings/scoring"]')).toBeNull()
   } finally {
     done()
   }
@@ -292,8 +318,125 @@ it('says the workspace split could not be loaded instead of claiming the default
   try {
     await act(async () => { await Promise.resolve() })
     const text = host.textContent ?? ''
-    expect(text).toContain("This workspace's split could not be loaded, so this starts from the default (65, 10 and 25).")
+    expect(text).toContain("This workspace's split could not be loaded, so the default (65, 10 and 25) is shown.")
     expect(text).not.toContain('This workspace uses the default split')
+    // A fallback is not the split new briefs use, so the page does not say it is.
+    expect(text).not.toContain('New and rebuilt briefs use it')
+  } finally {
+    done()
+  }
+})
+
+it('links a guest to How scores work too, from the Explain panel', async () => {
+  vi.spyOn(session, 'useSignedIn').mockReturnValue({
+    user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
+    workspace: { id: 'w1', name: 'My workspace', role: 'guest' },
+  } as never)
+  vi.spyOn(session, 'useCan').mockReturnValue((action) => action === 'see' || action === 'read' || action === 'write')
+  const brief = makeBrief({ coverage: 0.7, usage: 0.1, structure: 0.2 })
+  const { host, done } = await mount(<MemoryRouter><ScoreEvidence brief={brief} result={score(brief, [{ type: 'p', text: 'Gutters.' }])} target={80} /></MemoryRouter>)
+  try {
+    expect(host.textContent).toContain('This brief weights coverage 70, usage 10, structure 20.')
+    expect(host.querySelector('a[href="/how-scores-work"]')?.textContent).toBe('How scores work')
+  } finally {
+    done()
+  }
+})
+
+it('never asks for the workspace split for a guest who opens How scores work, and claims none', async () => {
+  vi.spyOn(session, 'useCan').mockReturnValue((action) => action === 'see' || action === 'read' || action === 'write')
+  const settings = vi.fn(async () => defaults)
+  const { host, done } = await mountScoring(settings)
+  try {
+    await act(async () => { await Promise.resolve() })
+    expect(settings).not.toHaveBeenCalled()
+    const text = host.textContent ?? ''
+    expect(text).toContain("These are the default shares. Each brief's Explain panel gives the split its score uses.")
+    expect(text).not.toContain('This workspace uses')
+    expect(host.querySelector('a[href="/settings/scoring"]')).toBeNull()
+  } finally {
+    done()
+  }
+})
+
+it('shows no worked numbers until the picked brief has loaded, and offers a retry when it fails', async () => {
+  let fail = true
+  const weights = { coverage: 0.65, usage: 0.1, structure: 0.25 }
+  const ok = { id: 'b1', target: 80, data: makeBrief(weights), draft: { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Clean gutters safely.' }] }] }, seo_title: '', description: '' } } as unknown as BriefFull
+  const { host, done } = await mountScoring(async () => defaults, async () => {
+    if (fail) throw new Error('offline')
+    return ok
+  })
+  try {
+    await act(async () => { await Promise.resolve() })
+    await act(async () => { await Promise.resolve() })
+    const scoreCell = () => [...host.querySelectorAll('tr')].find((r) => r.textContent?.startsWith('Score'))?.lastElementChild?.textContent
+    expect(host.textContent).toContain('This brief could not be loaded.')
+    expect(scoreCell()).toBe('–')
+    fail = false
+    const retry = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!
+    await act(async () => { retry.click() })
+    await act(async () => { await Promise.resolve() })
+    expect(host.textContent).not.toContain('This brief could not be loaded.')
+    expect(scoreCell()).toMatch(/^\d+$/)
+  } finally {
+    done()
+  }
+})
+
+it('never shows the last brief\'s numbers under a newly picked brief while it loads', async () => {
+  const weights = { coverage: 0.65, usage: 0.1, structure: 0.25 }
+  const item = (id: string, keyword: string) => ({
+    id, keyword, title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready', progress: '', error: '', target: 80,
+    score: 72, weights, words: 4, started: true, shared_with: null, folder: null, tags: [], created: '2026-12-17T00:00:00Z', updated: '2026-12-17T00:00:00Z',
+  }) as BriefPage['items'][number]
+  const page = { items: [item('b1', 'first keyword'), item('b2', 'second keyword')], total: 2, page: 1, page_size: 200, counts: { all: 2, building: 0, choosing: 0, ready: 2, failed: 0, done: 0 }, stats: { briefs: 2, at_target: 0, with_writer: 0, average_score: 72 } } as BriefPage
+  let failFirst = false
+  const full = { ...item('b1', 'first keyword'), data: makeBrief(weights), draft: { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Clean gutters safely.' }] }] }, seo_title: '', description: '' } } as unknown as BriefFull
+  vi.spyOn(session, 'useSession').mockReturnValue({
+    user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
+    workspace: { id: 'w1', name: 'My workspace' },
+    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false },
+    signOut: async () => {},
+    setUser: () => {},
+  })
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    if (path === '/settings') return defaults as never
+    if (path.startsWith('/briefs?')) return page as never
+    if (path === '/briefs/b1') {
+      if (failFirst) throw new Error('offline')
+      return full as never
+    }
+    if (path === '/briefs/b2') return new Promise(() => {}) as never
+    throw new Error(`Unexpected GET ${path}`)
+  })
+  const { host, done } = await mount(<MemoryRouter><HowScoresWork /></MemoryRouter>)
+  try {
+    await act(async () => { await Promise.resolve() })
+    await act(async () => { await Promise.resolve() })
+    const scoreCell = () => [...host.querySelectorAll('tr')].find((r) => r.textContent?.startsWith('Score'))?.lastElementChild?.textContent
+    expect(scoreCell()).toMatch(/^\d+$/)
+    const trigger = host.querySelector<HTMLElement>('[aria-label="Brief"]')!
+    await act(async () => { trigger.click() })
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'second keyword')!
+    await act(async () => { option.click() })
+    await act(async () => { await Promise.resolve() })
+    expect(trigger.textContent).toContain('second keyword')
+    expect(scoreCell()).toBe('–')
+    const coverage = () => [...host.querySelectorAll('tr')].find((r) => r.textContent?.startsWith('Coverage'))
+    // No share, and no split borrowed from the workspace, until this brief's own result is in.
+    expect([...coverage()!.children].slice(1).map((c) => c.textContent)).toEqual(['–', '–'])
+
+    // Back to the first brief, whose second load fails: its old numbers are not shown, and a retry is.
+    failFirst = true
+    await act(async () => { trigger.click() })
+    const first = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'first keyword')!
+    await act(async () => { first.click() })
+    await act(async () => { await Promise.resolve() })
+    await act(async () => { await Promise.resolve() })
+    expect(scoreCell()).toBe('–')
+    expect(host.textContent).toContain('This brief could not be loaded.')
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Try again')).toBe(true)
   } finally {
     done()
   }

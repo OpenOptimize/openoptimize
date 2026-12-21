@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
+import type { Automation, BriefFull, BriefPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -208,6 +208,8 @@ export class MockApi {
   failSwitches = 0
   /** Changes the first brief's built data before it is served, for a test that needs another shape. */
   shapeBrief: (b: Brief) => Brief = (b) => b
+  /** The signed-in workspace's name. */
+  workspaceName = 'Test workspace'
   /** The workspace's sites, as the server keeps them. */
   sites: Site[] = []
   /** How many pages finding a site's pages turns up. */
@@ -220,6 +222,10 @@ export class MockApi {
   /** Bodies sent to add or change a site, in order. */
   siteCreates: Record<string, unknown>[] = []
   siteEdits: Record<string, unknown>[] = []
+  /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
+  automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
+  /** The workspace's score split, as Settings → Scoring saves it. */
+  split = { ...split }
 
   /**
    * Answers for every page in the browser context, popups included. Anything that would leave the
@@ -259,7 +265,7 @@ export class MockApi {
         return json({ detail: 'Something went wrong. Try again.' }, 500)
       }
       this.movedTo = null
-      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: this.workspaceName, role: this.role } } satisfies Session)
     }
     const named = request.headers()['x-workspace']
     const unbound = method === 'GET' && (path === '/session' || path === '/meta' || !named)
@@ -269,7 +275,7 @@ export class MockApi {
       return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: this.movedTo, name: 'Other workspace', role: this.role } } satisfies Session)
     }
     if (method === 'GET' && path === '/session') {
-      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: this.workspaceName, role: this.role } } satisfies Session)
     }
     if (method === 'GET' && path === '/meta') {
       return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false })
@@ -346,7 +352,7 @@ export class MockApi {
     }
     if (method === 'GET' && path === '/my-briefs') return json(this.myBriefs)
     if (method === 'GET' && path === '/workspace/exports') {
-      return json({ workspace: 'Test workspace', workspace_id: 'w1', exports: this.exports, hours: 24 } satisfies WorkspaceExports)
+      return json({ workspace: this.workspaceName, workspace_id: 'w1', exports: this.exports, hours: 24 } satisfies WorkspaceExports)
     }
     if (method === 'POST' && path === '/workspace/exports') {
       const made: WorkspaceExport = { id: `x${this.exports.length + 1}`, status: 'queued', error: '', file_name: '', size: 0, created: '2026-12-20T01:00:00Z', finished: null, expires: null }
@@ -430,7 +436,14 @@ export class MockApi {
       this.sites = this.sites.filter((s) => `/sites/${s.id}` !== path)
       return route.fulfill({ status: 204 })
     }
-    if (method === 'GET' && path === '/settings') return json({ can_manage: true, score_split: split, default_score_split: split } satisfies WorkspaceSettings)
+    if (method === 'GET' && path === '/automation/') {
+      return json({ can_manage: this.role === 'owner' || this.role === 'admin', base_url: 'http://localhost:5173', ...this.automation } satisfies Automation)
+    }
+    if (method === 'GET' && path === '/settings') {
+      // As the server: settings need see_all, which a guest lacks.
+      if (this.role === 'guest') return json({ detail: 'You do not have access to this.' }, 403)
+      return json({ can_manage: this.role === 'owner' || this.role === 'admin', score_split: this.split, default_score_split: split } satisfies WorkspaceSettings)
+    }
 
     this.unhandled.push(`${method} ${path}${url.search}`)
     return json({ detail: 'Not answered by the test API.' }, 404)
