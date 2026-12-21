@@ -6,8 +6,8 @@ import { expect, PHONES, sidewaysShown, TABLET, test } from './fixtures.ts'
 const REGIONS = [
   { screen: '/briefs', name: 'Briefs list' },
   { screen: '/links', name: 'Shared links' },
-  { screen: '/people', name: 'Workspace people' },
-  { screen: '/scoring', name: 'Coverage credit by uses' },
+  { screen: '/settings/people', name: 'Workspace people' },
+  { screen: '/how-scores-work', name: 'Coverage credit by uses' },
 ]
 
 async function tabTo(page: Page, name: string) {
@@ -22,7 +22,7 @@ async function tabTo(page: Page, name: string) {
   throw new Error(`Tab never reached the "${name}" region`)
 }
 
-// The Scoring table is narrow enough to fit at every width here now that a phone has no menu rail
+// The How scores work table is narrow enough to fit at every width here now that a phone has no menu rail
 // (#269), so there it only needs to be reached. Everything else is wider than a phone or a tablet.
 const fits = (_width: number, name: string) => name === 'Coverage credit by uses'
 

@@ -4,10 +4,10 @@ description: See what searches, AI answers and page fetches have cost, by brief 
 ---
 
 Building a brief pays for searches and AI answers, and sometimes for a page
-that can only be read through the paid page service. **Usage** in the sidebar
-shows what that has cost, in US dollars. Only an owner or admin can open it.
+that can only be read through the paid page service. **Settings → Usage and
+budget** shows what that has cost, in US dollars. Only an owner or admin can open it.
 
-![The Usage screen: this month so far with its split into search, AI answers and pages, the monthly budget and what is left, then the cost of each brief.](./images/usage.webp)
+![Settings → Usage and budget: this month so far with its split into search, AI answers and pages, the monthly budget and what is left, then the cost of each brief.](./images/usage.webp)
 
 ## What is counted
 
@@ -48,7 +48,7 @@ brief's **More** menu (the three dots at the top of the brief).
 
 A budget is off until an owner sets one.
 
-1. Open **Usage**.
+1. Open **Settings → Usage and budget**.
 2. Under **Monthly budget**, enter an amount in US dollars and choose **Save**.
 
 To remove it, choose **Turn off**.

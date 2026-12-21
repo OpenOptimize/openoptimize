@@ -27,7 +27,7 @@ for (const width of PHONES) {
     await expect(drawer).toBeVisible()
     await expect(menu).toHaveAttribute('aria-expanded', 'true')
     await expect(drawer.getByRole('button', { name: 'Close menu' })).toBeFocused()
-    for (const name of ['New brief', 'Briefs', 'People', 'Settings']) {
+    for (const name of ['New brief', 'Briefs', 'How scores work', 'Settings']) {
       expect(await reachable(drawer.getByRole(name === 'New brief' ? 'button' : 'link', { name, exact: true })), `${name} can be pressed`).toBe(true)
     }
     await expect(drawer.getByText('Workspace', { exact: true })).toBeVisible()
@@ -49,8 +49,8 @@ for (const width of PHONES) {
 
     // And choosing an item, which goes there.
     await menu.click()
-    await drawer.getByRole('link', { name: 'People', exact: true }).click()
-    await expect(page).toHaveURL(/\/people$/)
+    await drawer.getByRole('link', { name: 'Settings', exact: true }).click()
+    await expect(page).toHaveURL(/\/settings$/)
     await expect(drawer).toHaveCount(0)
     await expect(menu).toBeFocused()
   })

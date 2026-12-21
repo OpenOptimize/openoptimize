@@ -3,7 +3,7 @@ import { box, DESKTOPS, expect, reachable, test } from './fixtures.ts'
 
 // From 1280 px up the full menu folds to the rail by hand, and stays so in this browser (#272).
 
-const ITEMS = ['Briefs', 'Shared links', 'Scoring', 'People', 'API and webhooks', 'Usage', 'Settings']
+const ITEMS = ['Briefs', 'Shared links', 'How scores work', 'Settings']
 
 for (const size of DESKTOPS) {
   test(`at ${size.width} px the menu collapses and expands by button and shortcut, and is remembered`, async ({ page }) => {
@@ -63,7 +63,7 @@ test('the shortcut works on other screens too', async ({ page }) => {
   await expect(menu.getByRole('link', { name: 'Briefs', exact: true })).toBeVisible()
   await page.keyboard.press('ControlOrMeta+Backslash')
   await expect.poll(async () => (await box(menu)).width).toBe(56)
-  await page.goto('/people')
+  await page.goto('/settings/people')
   expect((await box(page.locator('#menu'))).width).toBe(56)
 })
 

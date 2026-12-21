@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { CircleHelp, FileText, Inbox, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Receipt, Search, Settings, SlidersHorizontal, UserRound, Users, Webhook } from 'lucide-react'
+import { BookOpen, CircleHelp, FileText, Inbox, Link2, LogOut, Menu, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, UserRound } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { initials } from '@/lib/format'
@@ -25,14 +25,12 @@ const menu: Group[] = [
     { to: '/briefs', label: 'Briefs', icon: FileText, need: 'see' },
     { to: '/my-briefs', label: 'My briefs', icon: Inbox, need: 'see', guest: true },
     { to: '/links', label: 'Shared links', icon: Link2, need: 'change' },
-    { to: '/scoring', label: 'Scoring', icon: SlidersHorizontal, need: 'see_all' },
+    // Read by anyone who reads briefs, so it sits with them rather than under the help icon.
+    { to: '/how-scores-work', label: 'How scores work', icon: BookOpen, need: 'see_all' },
   ] },
   { group: 'Workspace', items: [
-    { to: '/people', label: 'People', icon: Users, need: 'change' },
-    { to: '/automation', label: 'API and webhooks', icon: Webhook, need: 'change' },
-    { to: '/usage', label: 'Usage', icon: Receipt, need: 'manage' },
-    // Viewers too: they look at the workspace's sites and score split there, read-only.
-    { to: '/settings', label: 'Settings', icon: Settings, need: 'see_all' },
+    // Only for those who can change something there (Settings.tsx); people, the API and usage are its sections.
+    { to: '/settings', label: 'Settings', icon: Settings, need: 'manage' },
   ] },
 ]
 

@@ -1215,9 +1215,9 @@ describe('Google Docs sidebar writer’s brief and tabs', () => {
   })
 
   it.each([
-    ['custom', { coverage: 1, usage: 0, structure: 0 }, true],
-    ['default', { coverage: 0.65, usage: 0.1, structure: 0.25 }, false],
-  ])('marks saved and newer draft scores with %s weights accordingly', async (_name, weights, custom) => {
+    ['custom', { coverage: 1, usage: 0, structure: 0 }],
+    ['default', { coverage: 0.65, usage: 0.1, structure: 0.25 }],
+  ])('shows saved and newer draft scores with %s weights and no Custom weights label', async (_name, weights) => {
     let serverRevision = 1
     const response = (revision: number) => ({ ...makeResponse(true, revision), data: { ...richBrief, weights } })
     vi.stubGlobal(
@@ -1235,24 +1235,25 @@ describe('Google Docs sidebar writer’s brief and tabs', () => {
     )
     const { container } = await mountSidebar()
     await flush()
-    const tagIn = (el: Element | null | undefined) => el?.querySelector('[aria-label^="Custom weights"]') ?? null
+    // The workspace chose the split; a writer is not reminded of it beside every score (#274).
+    const labelled = (el: Element | null | undefined) => /custom weights/i.test(el?.textContent ?? '') || el?.querySelector('[aria-label^="Custom weights"]') != null
 
     serverRevision = 2
     await click(container, 'Sync to OpenOptimize')
     await flush()
     const conflict = container.querySelector('[role="alert"]')
     expect(conflict?.textContent).toContain('Score 10')
-    expect(tagIn(conflict) !== null).toBe(custom)
+    expect(labelled(conflict)).toBe(false)
 
     await act(async () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('View newer draft'))!.click())
     const panel = Array.from(container.querySelectorAll('.ev')).find((el) => el.textContent?.includes('Newer draft in OpenOptimize'))
     expect(panel?.textContent).toContain('Score 10')
-    expect(tagIn(panel) !== null).toBe(custom)
+    expect(labelled(panel)).toBe(false)
 
     await click(container, 'Overwrite with this Doc')
     await flush()
     const synced = container.querySelector('[role="status"]')
     expect(synced?.textContent).toContain('Synced · Score 70')
-    expect(tagIn(synced) !== null).toBe(custom)
+    expect(labelled(synced)).toBe(false)
   })
 })

@@ -227,7 +227,7 @@ function WebhookRow({ hook, act }: { hook: Webhook; act: (work: () => Promise<un
         <button type="button" aria-expanded={open} aria-label={`Recent deliveries for ${hook.url}`} onClick={() => setOpen((o) => !o)} className="grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:text-foreground">
           <Chevron className="size-4" />
         </button>
-        <span className={`min-w-0 flex-1 truncate font-medium ${off ? 'text-muted-foreground' : ''}`} title={hook.url}>{hook.url}</span>
+        <span className={`min-w-0 flex-1 wrap-anywhere font-medium ${off ? 'text-muted-foreground' : ''}`}>{hook.url}</span>
         <span className="w-[200px] truncate font-mono text-[12px] text-muted-foreground" title={hook.events.join(', ')}>{hook.events.join(', ')}</span>
         <span className="w-[150px]">
           {off ? <span className="tag" data-status="missing">Off</span>
@@ -278,7 +278,7 @@ export function Automation() {
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {data && (
           <p className="px-3 pb-4 text-muted-foreground">
-            API address <code className="font-mono text-[12.5px] text-foreground">{data.base_url}/api/v1</code>. How to use it: <a href={`${GUIDE}api`} target="_blank" rel="noreferrer" className="text-foreground underline">the API guide</a>.
+            API address <code className="font-mono text-[12.5px] wrap-anywhere text-foreground">{data.base_url}/api/v1</code>. How to use it: <a href={`${GUIDE}api`} target="_blank" rel="noreferrer" className="text-foreground underline">the API guide</a>.
           </p>
         )}
         {data && !manage && <div className="mx-3"><Notice>Only an owner or admin can make tokens and webhooks. Ask one of them if you need one.</Notice></div>}
@@ -290,29 +290,35 @@ export function Automation() {
                 <h2 id="tokens-title" className="text-[15px] font-semibold">Access tokens</h2>
                 <button className={`ml-auto ${primary}`} onClick={() => setMaking(true)}><KeyRound className="size-4" />New token</button>
               </div>
-              <div className={columns}>
-                <span className="flex-1">Name</span><span className="w-[110px]">Token</span><span className="w-[150px]">Made by</span><span className="w-[120px]">Last used</span><span className="w-[90px]">State</span><span className="w-[200px]" />
-              </div>
-              {data.tokens.map((t) => {
-                const revoked = Boolean(t.revoked)
-                return (
-                  <div key={t.id} className="flex h-12 items-center gap-4 rounded-[10px] px-3 hover:bg-muted">
-                    <span className={`min-w-0 flex-1 truncate font-medium ${revoked ? 'text-muted-foreground' : ''}`}>{t.name}</span>
-                    <span className="w-[110px] font-mono text-[12.5px] text-muted-foreground">{t.prefix}…</span>
-                    <span className="w-[150px] truncate text-muted-foreground">{t.created_by}</span>
-                    <span className="w-[120px] text-muted-foreground">{t.last_used ? ago(t.last_used) : 'Not yet'}</span>
-                    <span className="w-[90px]"><span className="tag" data-status={revoked ? 'missing' : 'ok'}>{revoked ? 'Revoked' : 'Active'}</span></span>
-                    <span className="flex w-[200px] items-center justify-end gap-1.5">
-                      {!revoked && (revoking === t.id ? (
-                        <>
-                          <button className="btn" onClick={() => setRevoking(null)}>Keep</button>
-                          <button className="btn text-(--over-fg)" onClick={() => { setRevoking(null); void act(() => api.delete(`/automation/tokens/${t.id}`)) }}>Revoke it</button>
-                        </>
-                      ) : <button className="btn" onClick={() => setRevoking(t.id)}>Revoke</button>)}
-                    </span>
+              {/* Columns keep readable widths and scroll sideways in a narrow window, as People does. */}
+              <div tabIndex={0} role="region" aria-label="Access tokens list" className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                <div className="min-w-[900px]">
+                  <div className={columns}>
+                    <span className="flex-1">Name</span><span className="w-[110px]">Token</span><span className="w-[150px]">Made by</span><span className="w-[120px]">Last used</span><span className="w-[90px]">State</span><span className="w-[200px]" />
                   </div>
-                )
-              })}
+                  {data.tokens.map((t) => {
+                    const revoked = Boolean(t.revoked)
+                    return (
+                      <div key={t.id} className="flex min-h-12 items-center gap-4 rounded-[10px] px-3 py-1.5 hover:bg-muted">
+                        {/* Whole, never cut short: two tokens can differ only at the end of their names. */}
+                        <span className={`min-w-0 flex-1 wrap-anywhere font-medium ${revoked ? 'text-muted-foreground' : ''}`}>{t.name}</span>
+                        <span className="w-[110px] font-mono text-[12.5px] text-muted-foreground">{t.prefix}…</span>
+                        <span className="w-[150px] truncate text-muted-foreground">{t.created_by}</span>
+                        <span className="w-[120px] text-muted-foreground">{t.last_used ? ago(t.last_used) : 'Not yet'}</span>
+                        <span className="w-[90px]"><span className="tag" data-status={revoked ? 'missing' : 'ok'}>{revoked ? 'Revoked' : 'Active'}</span></span>
+                        <span className="flex w-[200px] items-center justify-end gap-1.5">
+                          {!revoked && (revoking === t.id ? (
+                            <>
+                              <button className="btn" onClick={() => setRevoking(null)}>Keep</button>
+                              <button className="btn text-(--over-fg)" onClick={() => { setRevoking(null); void act(() => api.delete(`/automation/tokens/${t.id}`)) }}>Revoke it</button>
+                            </>
+                          ) : <button className="btn" onClick={() => setRevoking(t.id)}>Revoke</button>)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
               {data.tokens.length === 0 && <p className="px-3 py-4 text-muted-foreground">No tokens yet.</p>}
             </section>
 
@@ -321,10 +327,14 @@ export function Automation() {
                 <h2 id="webhooks-title" className="text-[15px] font-semibold">Webhooks</h2>
                 <button className={`ml-auto ${primary}`} onClick={() => setAdding(true)}><Plus className="size-4" />Add webhook</button>
               </div>
-              <div className={columns}>
-                <span className="w-6" /><span className="flex-1">URL</span><span className="w-[200px]">Events</span><span className="w-[150px]">Last delivery</span><span className="w-[210px]" />
+              <div tabIndex={0} role="region" aria-label="Webhooks list" className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                <div className="min-w-[880px]">
+                  <div className={columns}>
+                    <span className="w-6" /><span className="flex-1">URL</span><span className="w-[200px]">Events</span><span className="w-[150px]">Last delivery</span><span className="w-[210px]" />
+                  </div>
+                  {data.webhooks.map((h) => <WebhookRow key={h.id} hook={h} act={act} />)}
+                </div>
               </div>
-              {data.webhooks.map((h) => <WebhookRow key={h.id} hook={h} act={act} />)}
               {data.webhooks.length === 0 && <p className="px-3 py-4 text-muted-foreground">No webhooks yet.</p>}
             </section>
           </>

@@ -535,12 +535,12 @@ lists its own checks and weights, and the scorer scores whatever the brief
 lists.
 
 The 65/10/25 split is the default and is stored in each brief. A workspace
-owner can choose a different split (from presets or custom whole numbers that
-add up to 100) in **Settings**; new and rebuilt briefs store the workspace's
+owner or admin can choose a different split (from presets or any whole numbers
+that add up to 100) in **Settings → Scoring**; new and rebuilt briefs store the workspace's
 split at build time, while existing briefs keep the split they were built with
-so scores never shift mid-draft. Briefs built before 0.6.0 keep 70/20/10. Any
-brief whose split differs from 65/10/25 is marked **Custom weights** wherever
-its score is explained, with the exact split shown on hover or focus
+so scores never shift mid-draft. Briefs built before 0.6.0 keep 70/20/10. When a
+brief's split differs from 65/10/25, the score's Explain panel gives it as one
+plain line of numbers, with no label
 ([decision 0038](../decisions/0038-workspace-score-split.md)). Going over a
 range costs half of that term's usage share and nothing else: a warning, not
 a punishment.

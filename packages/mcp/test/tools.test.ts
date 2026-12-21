@@ -96,7 +96,7 @@ describe('the tools', () => {
     expect(text(none)).toContain('What AI answers say: no facts.')
   })
 
-  it('marks custom weights on scores and returns the weights used', async () => {
+  it('gives a non-default split as plain numbers, with no Custom weights label, and returns the weights used', async () => {
     const custom = { coverage: 1, usage: 0, structure: 0 }
     const standard = { coverage: 0.65, usage: 0.1, structure: 0.25 }
     const { call } = await connect([
@@ -106,19 +106,22 @@ describe('the tools', () => {
       { body: { ...brief, weights: standard } },
     ])
     const listed = text(await call('list_briefs', {}))
-    expect(listed).toContain('[b1]: ready, AU/en/desktop, score 42 (custom weights: coverage 100%, usage 0%, structure 0%)')
+    expect(listed).toMatch(/\[b1\]: ready, AU\/en\/desktop, score 42$/m)
     expect(listed).toMatch(/\[b2\]: ready, AU\/en\/desktop, score 42$/m)
 
     const got = await call('get_brief', { id: 'b1' })
-    expect(text(got)).toContain('Draft score: 42/100. Custom weights (coverage 100%, usage 0%, structure 0%).')
+    expect(text(got)).toContain('Draft score: 42/100. Weights: coverage 100, usage 0, structure 0.')
+    expect(text(got)).not.toMatch(/custom/i)
+    expect(listed).not.toMatch(/custom/i)
     expect(got.structuredContent).toMatchObject({ score: 42, weights: custom })
 
     const waited = await call('wait_for_brief', { id: 'b1' })
     expect(waited.structuredContent).toMatchObject({ score: 42, weights: custom })
+    expect(text(waited)).not.toMatch(/custom/i)
 
     const plain = await call('get_brief', { id: 'b1' })
     expect(text(plain)).toContain('Draft score: 42/100')
-    expect(text(plain)).not.toContain('Custom weights')
+    expect(text(plain)).not.toContain('Weights:')
     expect(plain.structuredContent).toMatchObject({ weights: standard })
   })
 
