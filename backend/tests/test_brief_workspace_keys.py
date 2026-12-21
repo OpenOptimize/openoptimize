@@ -13,7 +13,7 @@ from .helpers import member_of
 PASSWORD = "a long enough passphrase"
 BEFORE = [("briefs", "0019_brief_page")]
 # The last briefs migration in 1.4.0, the release installs upgrade from.
-RELEASED = [("briefs", "0018_merge_brief_site_and_page_properties")]
+RELEASED = [("briefs", "0018_merge_brief_site_and_page_properties"), ("sites", "0001_sites")]
 
 
 @pytest.fixture

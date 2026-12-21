@@ -25,8 +25,8 @@ Postgres can enforce this with a composite foreign key or with a trigger.
   is refused too), checked against existing rows when it is added, and cannot
   be missed by a code path. A trigger is code that can have a gap and checks
   nothing that is already there. Neither is checked in a session that turns
-  triggers off (`session_replication_role = replica`, which only a superuser can
-  set), so the app's own checks for such rows stay.
+  triggers off (`session_replication_role = replica`, which takes a superuser or
+  a role granted that setting), so the app's own checks for such rows stay.
 - **Raw SQL.** Django has no composite foreign key, so migration
   `briefs/0020` adds the keys with `RunSQL`. Only the unique constraint is in the
   model, so Django knows about it.
@@ -44,40 +44,41 @@ Postgres can enforce this with a composite foreign key or with a trigger.
   finds any, it stops and lists them (the first 20, and how many more), and the
   upgrade does not go past that step. It holds the brief table and every child
   against writes from the check until the keys are in, so a row written
-  meanwhile cannot slip past the list. It never moves or deletes data itself: only the
+  meanwhile cannot slip past the list. If a write still running when the
+  upgrade starts (an old worker finishing a job) holds a table the upgrade
+  needs, Postgres may stop one of the two. Nothing is lost: the web container
+  stops, restarts, and runs the upgrade again. It never moves or deletes data itself: only the
   person running the install knows which workspace is right.
 
 ## Fixing rows the upgrade names
 
-Each named row says which workspace it is in and which its brief is in. Fix
-them in `docker compose exec db psql -U openoptimize openoptimize`, then run the
-upgrade again. Moving a row is right only when it is part of the brief's own
-content. A row that gives access or points at another workspace's things has to
-go:
+Each named row says which workspace it is in and which its brief is in. Look
+at each one before changing anything, in
+`docker compose exec db psql -U openoptimize openoptimize`, then run the upgrade
+again. Change only the rows the upgrade named, by their ids.
 
-- **Drafts and uploads** are the brief's own content. Move them to the brief's
-  workspace:
+- **A draft or upload that really is that brief's** (its text or image is the
+  brief's own) moves to the brief's workspace:
 
   ```sql
   UPDATE briefs_draft d SET workspace_id = b.workspace_id
-  FROM briefs_brief b WHERE b.id = d.brief_id AND d.workspace_id <> b.workspace_id;
-  UPDATE briefs_upload u SET workspace_id = b.workspace_id
-  FROM briefs_brief b WHERE b.id = u.brief_id AND u.workspace_id <> b.workspace_id;
+  FROM briefs_brief b WHERE b.id = d.brief_id AND d.id IN ('<id from the upgrade>');
   ```
 
-- **Share links, a brief's tags and guest assignments** give access or point
-  at a tag in their own workspace. Moving one could reopen a link that stopped
-  working, or tie the brief to another workspace's tag. Delete them, and make
-  new ones from the app if they are still wanted:
+  The same with `briefs_upload` for an image. Moving an image makes its
+  address work again in the brief's workspace.
+- **Anything else** goes: a draft or upload that is not the brief's, and every
+  share link, brief tag and guest assignment named. Those give access or point
+  at a tag of their own workspace, so moving one could reopen a link that had
+  stopped working or tie the brief to another workspace's tag. Make new ones
+  in the app if they are still wanted:
 
   ```sql
-  DELETE FROM briefs_sharelink l USING briefs_brief b
-  WHERE b.id = l.brief_id AND l.workspace_id <> b.workspace_id;
-  DELETE FROM briefs_brieftag t USING briefs_brief b
-  WHERE b.id = t.brief_id AND t.workspace_id <> b.workspace_id;
-  DELETE FROM accounts_briefassignment a USING briefs_brief b
-  WHERE b.id = a.brief_id AND a.workspace_id <> b.workspace_id;
+  DELETE FROM briefs_sharelink WHERE id IN ('<id from the upgrade>');
   ```
+
+  The same with `briefs_draft`, `briefs_upload`, `briefs_brieftag` or
+  `accounts_briefassignment`.
 
 ## Consequences
 

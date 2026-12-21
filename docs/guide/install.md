@@ -260,23 +260,22 @@ stop the app:
 docker compose stop web worker
 ```
 
+Empty the database, so the file replaces it whole even when an older version
+made it (a newer version may have linked tables that an older file can't
+replace over the top):
+
+```bash
+docker compose exec -T db psql -U openoptimize -d openoptimize -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+```
+
 Load the file:
 
 ```bash
 docker compose exec -T db pg_restore -U openoptimize -d openoptimize --clean --if-exists --no-owner < openoptimize.dump
 ```
 
-If the backup was made by an older version than the one now running (for
-example, going back after an update), empty the database before you load the
-file. Otherwise tables the newer version linked together can't be replaced, and
-the restore stops part way:
-
-```bash
-docker compose exec -T db psql -U openoptimize -d openoptimize -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
-```
-
-Then run the `pg_restore` command above. When the app starts, it updates the
-restored database to the version you are running.
+When the app starts, it updates the restored database to the version you are
+running.
 
 Start the app again. `up -d` rebuilds the containers, so a key you changed in
 `.env` takes effect:

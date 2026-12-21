@@ -79,7 +79,7 @@ class Migration(migrations.Migration):
     ]
 
     # One transaction: the brief table first (the unique constraint locks it), then the
-    # children, the order the keys themselves take them in.
+    # children, the order the app's own writes lock a brief and its rows in (decision 0040).
     operations = [
         migrations.AddConstraint(
             model_name="brief",
