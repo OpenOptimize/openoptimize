@@ -2,7 +2,7 @@
 import type { Brief, Result, Term, TermResult } from '@openoptimize/scorer'
 import { Link } from 'react-router'
 import { pct, shortDate } from '@/lib/format'
-import { useCan, useSignedIn } from '@/lib/session'
+import { useSignedIn } from '@/lib/session'
 import { isCustomWeights, splitFromWeights } from '@/lib/weights'
 
 export type ScoredTerm = Term & TermResult
@@ -72,10 +72,8 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
   ]
   const read = brief.competitors.filter((c) => !c.excluded)
   const skipped = brief.competitors.filter((c) => c.excluded && !c.excluded.startsWith('Not needed'))
-  // How scores work is for those who read every brief. A shared link's writer has no account,
-  // and a guest cannot read the workspace's split it shows.
-  const seesAll = useCan()('see_all')
-  const showRecipe = useSignedIn() !== null && seesAll
+  // A shared link's writer has no account, so How scores work is not theirs to open.
+  const showRecipe = useSignedIn() !== null
   const split = isCustomWeights(w) ? splitFromWeights(w) : null
   return (
     <div className="ev">

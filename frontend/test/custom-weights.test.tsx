@@ -325,7 +325,7 @@ it('says the workspace split could not be loaded instead of claiming the default
   }
 })
 
-it('offers a guest no How scores work link, since a guest cannot read the workspace split', async () => {
+it('links a guest to How scores work too, from the Explain panel', async () => {
   vi.spyOn(session, 'useSignedIn').mockReturnValue({
     user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
     workspace: { id: 'w1', name: 'My workspace', role: 'guest' },
@@ -335,7 +335,7 @@ it('offers a guest no How scores work link, since a guest cannot read the worksp
   const { host, done } = await mount(<MemoryRouter><ScoreEvidence brief={brief} result={score(brief, [{ type: 'p', text: 'Gutters.' }])} target={80} /></MemoryRouter>)
   try {
     expect(host.textContent).toContain('This brief weights coverage 70, usage 10, structure 20.')
-    expect(host.querySelector('a[href="/how-scores-work"]')).toBeNull()
+    expect(host.querySelector('a[href="/how-scores-work"]')?.textContent).toBe('How scores work')
   } finally {
     done()
   }
@@ -377,6 +377,48 @@ it('shows no worked numbers until the picked brief has loaded, and offers a retr
     await act(async () => { await Promise.resolve() })
     expect(host.textContent).not.toContain('This brief could not be loaded.')
     expect(scoreCell()).toMatch(/^\d+$/)
+  } finally {
+    done()
+  }
+})
+
+it('never shows the last brief\'s numbers under a newly picked brief while it loads', async () => {
+  const weights = { coverage: 0.65, usage: 0.1, structure: 0.25 }
+  const item = (id: string, keyword: string) => ({
+    id, keyword, title: '', country: 'AU', language: 'en', device: 'desktop', status: 'ready', progress: '', error: '', target: 80,
+    score: 72, weights, words: 4, started: true, shared_with: null, folder: null, tags: [], created: '2026-12-17T00:00:00Z', updated: '2026-12-17T00:00:00Z',
+  }) as BriefPage['items'][number]
+  const page = { items: [item('b1', 'first keyword'), item('b2', 'second keyword')], total: 2, page: 1, page_size: 200, counts: { all: 2, building: 0, choosing: 0, ready: 2, failed: 0, done: 0 }, stats: { briefs: 2, at_target: 0, with_writer: 0, average_score: 72 } } as BriefPage
+  const full = { ...item('b1', 'first keyword'), data: makeBrief(weights), draft: { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Clean gutters safely.' }] }] }, seo_title: '', description: '' } } as unknown as BriefFull
+  vi.spyOn(session, 'useSession').mockReturnValue({
+    user: { id: 'u1', email: 'sam@example.com', name: 'Sam' },
+    workspace: { id: 'w1', name: 'My workspace' },
+    meta: { builder: '0.7.1', scorer: '0.4.0', markets: [], search_ready: false, fallback_fetch_ready: false },
+    signOut: async () => {},
+    setUser: () => {},
+  })
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    if (path === '/settings') return defaults as never
+    if (path.startsWith('/briefs?')) return page as never
+    if (path === '/briefs/b1') return full as never
+    if (path === '/briefs/b2') return new Promise(() => {}) as never
+    throw new Error(`Unexpected GET ${path}`)
+  })
+  const { host, done } = await mount(<MemoryRouter><HowScoresWork /></MemoryRouter>)
+  try {
+    await act(async () => { await Promise.resolve() })
+    await act(async () => { await Promise.resolve() })
+    const scoreCell = () => [...host.querySelectorAll('tr')].find((r) => r.textContent?.startsWith('Score'))?.lastElementChild?.textContent
+    expect(scoreCell()).toMatch(/^\d+$/)
+    const trigger = host.querySelector<HTMLElement>('[aria-label="Brief"]')!
+    await act(async () => { trigger.click() })
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === 'second keyword')!
+    await act(async () => { option.click() })
+    await act(async () => { await Promise.resolve() })
+    expect(trigger.textContent).toContain('second keyword')
+    expect(scoreCell()).toBe('–')
+    const coverage = [...host.querySelectorAll('tr')].find((r) => r.textContent?.startsWith('Coverage'))
+    expect(coverage?.lastElementChild?.textContent).toBe('–')
   } finally {
     done()
   }

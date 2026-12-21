@@ -37,8 +37,8 @@ export function HowScoresWork() {
   const ready = useMemo(() => briefs?.items ?? [], [briefs])
   const picked = useLoad(() => (pick ? api.get<BriefFull>(`/briefs/${pick}`) : Promise.resolve(null)), [pick])
   // Only the answer for the brief now picked: never the last brief's numbers under this one's name.
-  const example = picked.fresh ? picked.data : null
-  const exampleFailed = !picked.fresh && !picked.loading && picked.error !== null
+  const example = picked.data && picked.data.id === pick ? picked.data : null
+  const exampleFailed = !example && !picked.loading && picked.error !== null
 
   useEffect(() => {
     if (!pick && ready[0]) setPick(ready[0].id)
@@ -147,8 +147,8 @@ export function HowScoresWork() {
                     {lines.map((l) => (
                       <tr key={l.id} className="h-9">
                         <td>{l.name}</td>
-                        <td className="whitespace-nowrap text-right text-muted-foreground">{Number((l.share * 100).toFixed(1))}% of {l.of}</td>
-                        <td className="w-16 whitespace-nowrap text-right font-semibold">{l.points.toFixed(1)}</td>
+                        <td className="whitespace-nowrap text-right text-muted-foreground">{result ? `${Number((l.share * 100).toFixed(1))}%` : '–'} of {l.of}</td>
+                        <td className="w-16 whitespace-nowrap text-right font-semibold">{result ? l.points.toFixed(1) : '–'}</td>
                       </tr>
                     ))}
                     <tr className="h-12 border-t">
@@ -170,7 +170,7 @@ export function HowScoresWork() {
                     </ul>
                   </div>
                 )}
-                <p className="mt-4 text-[12.5px] text-muted-foreground">Writers see the same working when they click a score in the editor.</p>
+                <p className="mt-4 text-[12.5px] text-muted-foreground">Shares are rounded here; points use the exact figures. Writers see the same working when they click a score in the editor.</p>
               </>
             )}
           </div>
