@@ -183,3 +183,23 @@ test('the title ending is found from the page titles unless an owner sets one', 
   await expect(dialog).toHaveCount(0)
   expect(api.siteEdits.map((b) => b.title_suffix)).toEqual([' – Example Travel'])
 })
+
+test('a site row keeps its details readable beside the Settings list, wrapping its actions', async ({ page, api }) => {
+  api.sites = [{ ...site('au', 'Example AU', true), page_count: 12 }]
+  for (const width of [640, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/settings/sites')
+    const section = page.getByRole('region', { name: 'Sites' })
+    const name = section.getByText('Example AU', { exact: true })
+    await expect(name).toBeVisible()
+    expect((await name.boundingBox())!.width, `${width} px`).toBeGreaterThan(40)
+    const details = section.getByTitle(/example\.com\/au\//)
+    expect((await details.boundingBox())!.width, `${width} px`).toBeGreaterThan(150)
+    // Every action stays inside the section, none cut off past its edge.
+    const edge = (await section.boundingBox())!
+    for (const button of await section.getByRole('button', { name: /Example AU/ }).all()) {
+      const box = (await button.boundingBox())!
+      expect(box.x + box.width, `${width} px`).toBeLessThanOrEqual(edge.x + edge.width + 1)
+    }
+  }
+})

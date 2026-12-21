@@ -332,8 +332,10 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead }
   const out = site.scopes.filter((s) => s.kind === 'exclude').map(scopeText)
   const markets = site.markets.map((m) => countryName(m.country) + (m.is_primary && site.markets.length > 1 ? ' (main)' : ''))
   return (
-    <div className="flex items-start gap-3 px-4 py-3.5 max-sm:flex-wrap max-sm:px-3.5">
-      <div className="min-w-0 flex-1">
+    // Wraps by the room the row has, not the window: beside the Settings list a tablet leaves too
+    // little for the details and the actions on one line.
+    <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 max-sm:px-3.5">
+      <div className="min-w-0 flex-[1_1_16rem]">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{site.name}</span>
           {site.is_default && <span className="tag h-[20px]! px-2! text-[11px]!">Default</span>}
@@ -393,7 +395,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead }
         </details>
       </div>
       {manage && (
-        <div className="flex flex-none gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             className="btn flex items-center gap-1.5"
