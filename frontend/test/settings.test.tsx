@@ -207,3 +207,26 @@ it('on a phone, an unknown section with odd characters goes back to the list wit
     done()
   }
 })
+
+it('keeps keyboard focus when the window crosses the phone width under a focused link', async () => {
+  let matches = false
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() { return matches },
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+  const { host, done } = await render(ownerDefault)
+  try {
+    host.querySelector<HTMLAnchorElement>('a[href="/settings/scoring"]')!.focus()
+    matches = true
+    await act(async () => listeners.forEach((f) => f()))
+    expect(document.activeElement?.tagName).toBe('H1')
+    host.querySelector<HTMLAnchorElement>('a[href="/settings"]')!.focus()
+    matches = false
+    await act(async () => listeners.forEach((f) => f()))
+    expect(document.activeElement).toBe(host.querySelector('a[href="/settings/scoring"]'))
+  } finally {
+    done()
+  }
+})

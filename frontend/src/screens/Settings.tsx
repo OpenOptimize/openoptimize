@@ -279,6 +279,19 @@ const BODIES: Record<string, () => ReactNode> = {
  * One Settings screen. From 640 px up the sections are listed beside the open one; on a phone
  * /settings is the list and each section opens on its own, with a way back to the list.
  */
+function focusHeading(within: HTMLElement | null) {
+  const heading = within?.querySelector<HTMLElement>('h1')
+  if (!heading) return
+  if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
+  heading.focus()
+}
+
+/** Compared, not put in a selector: an address can carry any characters. */
+function focusLink(within: HTMLElement | null, slug: string | undefined) {
+  const links = within?.querySelectorAll<HTMLAnchorElement>('a') ?? []
+  ;[...links].find((a) => a.getAttribute('href') === `/settings/${slug}`)?.focus()
+}
+
 export function Settings() {
   const { section } = useParams()
   const sections = useSettingsSections()
@@ -286,7 +299,9 @@ export function Settings() {
   const seesAll = useCan()('see_all')
   const body = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLElement>(null)
+  const navRef = useRef<HTMLElement>(null)
   const was = useRef<string | null | undefined>(null)
+  const wasPhone = useRef(phone)
 
   // On a phone the link pressed goes away with the page it was on, so focus would fall back to the
   // top of the app. Put it on the section's heading going in (from the list, or from a link elsewhere
@@ -294,18 +309,23 @@ export function Settings() {
   useEffect(() => {
     const first = was.current === null
     const from = was.current ?? undefined
+    const resized = wasPhone.current !== phone
     was.current = section
+    wasPhone.current = phone
+    // Crossing 640 px swaps the list for the back link: if that took the focused control with it,
+    // focus the heading on a phone, or the open section's link beside it.
+    if (resized && from === section) {
+      if (document.activeElement && document.activeElement !== document.body) return
+      if (phone) focusHeading(body.current)
+      else focusLink(navRef.current, section)
+      return
+    }
     if (!phone || (!first && from === section)) return
     if (section) {
       if (first && document.activeElement && document.activeElement !== document.body) return
-      const heading = body.current?.querySelector<HTMLElement>('h1')
-      if (!heading) return
-      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
-      heading.focus()
+      focusHeading(body.current)
     } else if (from) {
-      // Compared, not put in a selector: an address can carry any characters.
-      const links = list.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []
-      ;[...links].find((a) => a.getAttribute('href') === `/settings/${from}`)?.focus()
+      focusLink(list.current, from)
     }
   }, [section, phone])
 
@@ -341,7 +361,7 @@ export function Settings() {
           <ChevronLeft className="size-4 flex-none" />Settings
         </Link>
       ) : (
-        <nav aria-label="Settings" className="card w-[208px] flex-none overflow-y-auto p-3">
+        <nav ref={navRef} aria-label="Settings" className="card w-[208px] flex-none overflow-y-auto p-3">
           <div className="flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground">Settings</div>
           {sections.map((s) => (
             <NavLink key={s.slug} to={`/settings/${s.slug}`} className="nav-item">
