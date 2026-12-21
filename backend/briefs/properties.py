@@ -139,11 +139,23 @@ def _own_upload(brief: Brief, upload_id: UUID) -> Upload:
     return upload
 
 
-def apply(brief: Brief, draft: Draft, slug: str | None, properties: PropertiesIn | None) -> None:
+def apply(brief: Brief, draft: Draft, slug: str | None, properties: PropertiesIn | None) -> str | None:
     """Change the draft's properties in memory; the caller saves them with the doc. A key left
-    out keeps what the draft holds."""
+    out keeps what the draft holds.
+
+    A slug that is refused does not stop the rest saving (decision 0065): the draft keeps the slug
+    it had, and the answer is the reason, for the save to hand back as `slug_note`."""
+    note = None
     if slug is not None:
-        draft.slug = check_slug(slug)
+        try:
+            draft.slug = check_slug(slug)
+        except HttpError as refused:
+            note = str(refused)
+    _apply_properties(brief, draft, properties)
+    return note
+
+
+def _apply_properties(brief: Brief, draft: Draft, properties: PropertiesIn | None) -> None:
     if properties is None:
         return
     if properties.excerpt is not None:

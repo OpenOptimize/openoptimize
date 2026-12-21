@@ -175,14 +175,32 @@ def test_a_slug_in_lower_case_letters_digits_and_hyphens_is_kept_as_typed(ready,
         "x" * 201,
     ],
 )
-def test_a_bad_slug_is_refused_with_a_message_naming_the_slug(ready, slug):
+def test_a_bad_slug_is_not_saved_and_says_why_but_the_rest_of_the_draft_is(ready, slug):
     client, brief = ready["client"], ready["brief"]
+    assert _save(client, brief, {"slug": "kept-slug"}).status_code == 200
     before = _draft(client, brief)
-    refused = _save(client, brief, {"slug": slug})
-    assert refused.status_code == 400
-    assert "slug" in refused.json()["detail"].lower()
-    # Nothing of the save went through, the text included.
-    assert _draft(client, brief)["revision"] == before["revision"]
+    doc = _doc_with("https://example.com/pic.png", "A picture")
+    sent = _save(
+        client,
+        brief,
+        {"slug": slug, "doc": doc, "seo_title": "Kept title", "description": "Kept description"},
+    )
+    assert sent.status_code == 200
+    body = sent.json()
+    # The slug it had stays, and the answer names the slug and says why.
+    assert body["slug"] == "kept-slug"
+    assert "slug" in body["slug_note"].lower()
+    # The text, title and description went through, in a new revision.
+    assert body["revision"] == before["revision"] + 1
+    after = _draft(client, brief)
+    assert (after["doc"], after["seo_title"], after["description"], after["slug"]) == (
+        doc,
+        "Kept title",
+        "Kept description",
+        "kept-slug",
+    )
+    # A slug that is fine carries no note.
+    assert _save(client, brief, {"slug": "new-slug"}).json()["slug_note"] is None
 
 
 def test_a_slug_of_exactly_200_characters_is_allowed(ready):
@@ -463,8 +481,12 @@ def test_the_public_api_refuses_a_stale_revision_a_bad_slug_and_another_briefs_i
     current = _v1(secret, "get", path).json()
     base = {"doc": current["doc"], "revision": current["revision"]}
     assert _v1(secret, "put", path, {**base, "revision": current["revision"] + 5}).status_code == 409
+    # A slug that is refused is not saved, and the answer says so; the rest of the save stands.
     bad = _v1(secret, "put", path, {**base, "slug": "Not Valid"})
-    assert bad.status_code == 400 and "slug" in bad.json()["detail"].lower()
+    assert bad.status_code == 200 and bad.json()["slug"] == "" and "slug" in bad.json()["slug_note"].lower()
+    current = _v1(secret, "get", path).json()
+    assert current["revision"] == base["revision"] + 1
+    base = {"doc": current["doc"], "revision": current["revision"]}
     other = Brief.objects.get(
         id=send(ready["client"], "post", f"/api/briefs/{brief.id}/duplicate", {}).json()["id"]
     )
@@ -510,9 +532,12 @@ def test_a_revoked_token_saves_nothing_and_another_workspace_sees_nothing(ready)
 # --- review fixes ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("slug", ["½", "\u0301", "a-\u0301b", "x-½"])
+@pytest.mark.parametrize("slug", ["½", "\u0301", "a-\u0301b", "x-½", "a\u0378b"])
 def test_a_slug_needs_letters_or_digits_not_other_numbers_or_a_lone_mark(ready, slug):
-    assert _save(ready["client"], ready["brief"], {"slug": slug}).status_code == 400
+    # "\u0378" is a code point no Unicode version has assigned: the stand-in for a letter added in a
+    # version newer than the backend's Python, which a current browser accepts and this refuses.
+    saved = _save(ready["client"], ready["brief"], {"slug": slug})
+    assert saved.status_code == 200 and saved.json()["slug"] == "" and saved.json()["slug_note"]
 
 
 def test_an_excerpt_or_alt_with_a_null_character_is_refused_not_a_server_error(ready):

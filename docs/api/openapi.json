@@ -1183,6 +1183,17 @@
             "title": "Slug",
             "type": "string"
           },
+          "slug_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug Note"
+          },
           "updated": {
             "format": "date-time",
             "title": "Updated",

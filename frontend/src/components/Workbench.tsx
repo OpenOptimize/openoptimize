@@ -42,21 +42,24 @@ const SIDE_KEY = 'openoptimize.side-panel'
 /** What a save sent, as the screen holds it. */
 const restored = (sent: PropertiesBody): Properties => ({ excerpt: sent.excerpt, mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt })
 
-const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
-const trouble = (state: SaveState) => state === 'failed' || state === 'conflict'
+const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else', refused: 'Not saved' }
+const trouble = (state: SaveState) => state === 'failed' || state === 'conflict' || state === 'refused'
 
 /**
  * The header's save state, for the draft and the writer's brief together: the writer's brief is out
  * of sight when the side panel is hidden, and a problem with it must not read as Saved.
  */
-function headerSave(draft: SaveState, writer: SaveState): { text: string; alarm: boolean } {
+function headerSave(draft: SaveState, writer: SaveState, why = ''): { text: string; alarm: boolean } {
   const what = (state: SaveState) => (state === 'conflict' ? 'changed somewhere else' : 'not saved')
   if (trouble(draft) && trouble(writer)) {
     return { text: what(draft) === what(writer) ? `Draft and writer’s brief ${what(draft)}` : `Draft ${what(draft)}. Writer’s brief ${what(writer)}`, alarm: true }
   }
+  // A refusal says why, in the server's words: the same save would be refused again, so it isn't retried.
+  if (draft === 'refused') return { text: why ? `Not saved: ${why}` : 'Not saved', alarm: true }
   if (trouble(draft)) return { text: saveText[draft], alarm: true }
   if (writer === 'conflict') return { text: 'Writer’s brief changed somewhere else', alarm: true }
   if (writer === 'failed') return { text: 'Writer’s brief not saved. Trying again…', alarm: true }
+  if (writer === 'refused') return { text: 'Writer’s brief not saved', alarm: true }
   return { text: saveText[draft === 'saved' ? writer : draft], alarm: false }
 }
 
@@ -77,7 +80,7 @@ function useAutosave<T>(initialRevision: number, save: Save<T>) {
       saver.dispose()
     }
   }, [saver])
-  return { state, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, discard: saver.discard, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
+  return { state, reason: saver.reason, changed: saver.changed, saveNow: saver.saveNow, settle: saver.settle, discard: saver.discard, pending: () => saver.pending, saved: () => saver.state === 'saved', revision: () => saver.saved }
 }
 
 const frozen = new PluginKey('frozen')
@@ -272,10 +275,16 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       window.setTimeout(() => setExported(null), 2500)
     }
   }
+  // Why the server did not keep the slug it was sent, while the rest was saved: shown under the slug field.
+  const [slugNote, setSlugNote] = useState<string | null>(null)
   // A body is built at every edit and only the last is sent, so the slug is noted when a save is made, not when a body is.
-  const autosave = useAutosave(draft.revision, (sent: DraftBody, revision: number) => {
+  const autosave = useAutosave(draft.revision, async (sent: DraftBody, revision: number) => {
     if (sent.slug !== undefined) keptSlug.current = sent.slug
-    return save(sent, revision)
+    const saved = await save(sent, revision)
+    // A reply for a slug the writer has since changed says nothing about the one now in the box.
+    if (sent.slug === undefined) setSlugNote(null)
+    else if (sent.slug === (unusable(current.current.slug) ? sent.slug : savedSlug(current.current.slug))) setSlugNote(saved.slug_note ?? null)
+    return saved
   })
   const doneState = useDone(draft.done, draft, canEdit ? done : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
   const doneNow = useRef(doneState)
@@ -297,7 +306,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     }
   }, [autosave])
   const onMeta = (next: PageMeta) => { current.current.meta = next; setMeta(next); doneNow.current.edited(); autosave.changed(body()) }
-  const onSlug = (next: string) => { current.current.slug = next; setSlug(next); doneNow.current.edited(); autosave.changed(body()) }
+  const onSlug = (next: string) => { current.current.slug = next; setSlug(next); setSlugNote(null); doneNow.current.edited(); autosave.changed(body()) }
   const onProps = (next: Properties) => { current.current.props = next; setProps(next); doneNow.current.edited(); autosave.changed(body()) }
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
@@ -421,7 +430,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const scored = useScore(brief, doc, meta)
   const result = scored?.result ?? null
   const conflict = autosave.state === 'conflict'
-  const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved')
+  const header = headerSave(autosave.state, writerBrief && canEditBrief ? writerSave.state : 'saved', autosave.reason)
   // Goes to the end so nothing already written moves. The draft keeps its place and its focus.
   const addHeading = useCallback((level: 2 | 3, text: string) => {
     editor?.chain().insertContentAt(editor.state.doc.content.size, { type: 'heading', attrs: { level }, content: [{ type: 'text', text }] }).run()
@@ -650,7 +659,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
           </div>
         )}
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
-          <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict && !importSaving} onChange={onMeta} slug={slug} keyword={keyword} onSlug={onSlug} />
+          <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict && !importSaving} onChange={onMeta} slug={slug} keyword={keyword} onSlug={onSlug} note={slugNote} />
           {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4"><ImportPageDialog onImport={importPage} /></div>}
           <Draft editor={editor} />
         </div>
