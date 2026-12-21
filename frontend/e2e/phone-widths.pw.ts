@@ -47,3 +47,27 @@ test('at 390 px the search box ends its hint with an ellipsis, not halfway throu
   expect(fits, 'the hint fits at this width, so the test shows nothing').toBe(false)
   expect(await search.evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis')
 })
+
+for (const width of [390, 1440]) {
+  test(`at ${width} px the Rebuild brief bar sits on the bottom edge of Pages, with no rows showing below it`, async ({ page, api }) => {
+    api.shapeBrief = (b) => ({
+      ...b,
+      competitors: Array.from({ length: 20 }, (_, i) => ({ rank: i + 1, url: `https://site${i + 1}.example/`, domain: `site${i + 1}.example`, title: `Page ${i + 1}`, words: 1500, subheadings: 5, excluded: null, score: 60 })),
+    })
+    await page.setViewportSize({ width, height: width < 640 ? 740 : 900 })
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    const brief = page.getByRole('complementary', { name: 'Brief' })
+    if (width < 640) await page.locator('.card.page').getByRole('button', { name: /^Score/ }).click()
+    await brief.getByRole('button', { name: /^Pages/ }).click()
+    const rebuild = brief.getByRole('button', { name: 'Rebuild brief' })
+    await expect(rebuild).toBeVisible()
+    const gap = await rebuild.evaluate((button) => {
+      const bar = button.parentElement!
+      let scroller = bar.parentElement!
+      while (getComputedStyle(scroller).overflowY !== 'auto') scroller = scroller.parentElement!
+      scroller.scrollTop = scroller.scrollHeight / 3
+      return scroller.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom
+    })
+    expect(Math.abs(gap), 'space under the bar where the list shows through').toBeLessThanOrEqual(1)
+  })
+}
