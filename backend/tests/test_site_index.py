@@ -1159,17 +1159,20 @@ def test_the_next_request_waits_a_full_gap_after_a_paid_read(fixture_site, monke
 def test_a_paid_read_whose_turn_comes_after_the_job_is_lost_sets_nothing_aside(fixture_site, monkeypatch):
     client, site, requests, _ = blocked(fixture_site, monkeypatch)
     real = indexing._Pace.__call__
+    lost = []
 
     def lost_while_waiting(pace):
-        if requests[-1].url.path == "/au/cars":
+        if requests[-1].url.path == "/au/cars" and not lost:
             # The plain read was turned away, and this is the paid read's turn: meanwhile the
             # job was taken by another attempt.
-            Job.objects.filter(kind="index_site").update(attempts=F("attempts") + 1)
+            lost.append(Job.objects.filter(id=job.id).update(attempts=F("attempts") + 1))
         return real(pace)
 
     monkeypatch.setattr(indexing._Pace, "__call__", lost_while_waiting)
     assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    job = Job.objects.get(kind="index_site", status=Job.Status.QUEUED)
     jobs.run_next(("index_site",))
+    assert lost == [1]
     assert asked(requests, "/v2/scrape") == 0
     assert Site.objects.get(id=site["id"]).index_cost == 0
 

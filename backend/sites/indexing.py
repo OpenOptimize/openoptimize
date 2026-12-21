@@ -156,51 +156,64 @@ def _key(address: str) -> tuple[str, str, str] | None:
         return None
 
 
+# First half of the advisory lock threads queue on for a site's pace (decision 0060). Two-key
+# advisory locks never share keys with one-key ones, such as a workspace's lock for pages.
+_PACE_LOCK = 7_061_004
+
+
 class _Pace:
     """Wait between requests so the site gets no more than its rate, or robots.txt's crawl
     delay, however many worker threads read it (issue #303, decision 0060).
 
-    Threads take turns at the site's pace lock, a Postgres advisory lock that queues them in
-    the order they asked. The one holding it waits until a full gap has passed since the last
-    request any of them sent, notes the time on the site's row as this request's, and lets
-    go; the request leaves right after. Times are on the database's clock, so every worker
-    shares one. While it waits it holds only that lock, never the site's row, so a page's
-    write is never held up behind it, and nothing it waits for ever waits on it.
+    Threads take turns at the site's pace lock, a session-level Postgres advisory lock that
+    queues them in the order they asked. The one holding it waits until a full gap has passed
+    since the last request any of them sent, then, holding the site's row for one short
+    transaction, reads the clock and notes that time as its request's; it lets go and the
+    request leaves right after. Times are on the database's clock, so every worker shares
+    one. While it waits it holds no transaction and no row, so a page's write is never held
+    up behind it, and nothing it waits on ever waits for the pace lock.
     """
 
     def __init__(self, workspace_id, site_id, gap: float) -> None:
         self.workspace_id, self.site_id, self.gap = workspace_id, site_id, gap
         self.sent: float | None = None  # when this run's last request was noted to go
 
-    def __call__(self) -> bool:
-        """Wait for the site's turn: right before a request to it. False once the site has
-        gone: the run finds that out when it next writes."""
-        site = Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id)
-        with transaction.atomic():
+    def __call__(self) -> None:
+        """Wait for the site's turn: right before a request to it. Raises `jobs.Gone` once the
+        site has gone, so no request goes."""
+        key = [_PACE_LOCK, str(self.site_id)]
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_lock(%s, hashtext(%s))", key)
+        try:
+            self.sent = self._turn()
+        finally:
             with connection.cursor() as cursor:
-                cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"pace {self.site_id}"])
-            while True:
-                found = list(site.values_list("sent_at", flat=True))
+                cursor.execute("SELECT pg_advisory_unlock(%s, hashtext(%s))", key)
+
+    def _turn(self) -> float:
+        site = Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id)
+        while True:
+            with transaction.atomic():
+                found = list(site.select_for_update(no_key=True).values_list("sent_at", flat=True))
                 if not found:
-                    return False
+                    raise jobs.Gone
+                # Read once the row is held, so time spent waiting for it never shortens a gap.
                 now = _now()
                 left = 0.0 if found[0] is None else found[0] + self.gap - now
                 if left <= 0:
-                    # Only while no answer moved the time on since it was read.
-                    unchanged = Q(sent_at__isnull=True) | Q(sent_at__lte=now - self.gap)
-                    if site.filter(unchanged).update(sent_at=now):
-                        break
-                    continue
-                _sleep(left)
-        self.sent = now
-        return True
+                    site.update(sent_at=now)
+                    return now
+            _sleep(left)
 
     def answered(self) -> None:
         """A paid read's answer came now: the next request waits a full gap from it, so no work
         before the request went can shorten the wait."""
-        now = _now()
         site = Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id)
-        site.filter(Q(sent_at__isnull=True) | Q(sent_at__lt=now)).update(sent_at=now)
+        with transaction.atomic():
+            found = list(site.select_for_update(no_key=True).values_list("sent_at", flat=True))
+            now = _now()
+            if found and (found[0] is None or found[0] < now):
+                site.update(sent_at=now)
 
 
 def _now() -> float:
@@ -823,8 +836,7 @@ def run(job: Job) -> None:
         run never pays past its most, whatever happens to the request or the worker. The paid
         request keeps to the site's pace: its turn comes first, so a worker stopped while
         waiting has set nothing aside, and the run must still hold its job afterwards."""
-        if not wait():
-            raise jobs.Gone
+        wait()
         with jobs.leased(job):
             found = (
                 Site.objects.in_workspace(workspace_id)
@@ -846,10 +858,8 @@ def run(job: Job) -> None:
         """Count what a read cost in place of what was set aside for it. A paid request that
         may have been charged keeps at least what was set aside."""
         cost = Decimal(str(round(usd, 6)))
-        if reserved[0]:
-            # A paid request went: the next request waits a full gap from its answer, so no
-            # work before it was sent (the payment record included) can shorten the gap.
-            wait.answered()
+        paid = reserved[0]
+        if paid:
             cost -= budget.PAGE_USD
             if charge not in ("paid", "none"):
                 cost = max(cost, Decimal(0))
@@ -862,6 +872,11 @@ def run(job: Job) -> None:
                     index_cost=F("index_cost") + cost
                 )
             record.flush(strict=True)
+        if paid:
+            # A paid request went: the next request waits a full gap from its answer, so no
+            # work before it was sent (the payment record included) can shorten the gap. Once
+            # what it cost is written, so the pace can never keep that from being counted.
+            wait.answered()
 
     def to_read() -> list[Page]:
         """This site's pages its run has not dealt with yet, in a fixed order."""

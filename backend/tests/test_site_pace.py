@@ -11,9 +11,10 @@ import time
 
 import httpx
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 
 from accounts.models import Organisation, Workspace
+from briefs import jobs
 from engine import fetch
 from sites import indexing
 from sites.models import Site
@@ -121,8 +122,8 @@ def test_a_thread_held_up_in_its_wait_never_sends_close_to_the_next(site, pages)
         fetch.read_site_page(f"https://example.com/{path}", pace=pace)
         confirmed.append(pace.sent)
 
-    # A request a moment ago, so the late thread has a gap to wait out.
-    indexing._paced(site.workspace_id, site.id, site.rate, 0)()
+    # A request just booked to go a little ahead, so the late thread has a wait to be held up in.
+    Site.objects.filter(id=site.id).update(sent_at=indexing._now() + 0.5)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(indexing, "_sleep", held_up)
         in_threads(lambda: reads("p0"), lambda: reads("p1"), names=["late", "next"])
@@ -164,8 +165,44 @@ def test_an_answer_never_moves_the_pace_back(site):
     assert Site.objects.get(id=site.id).sent_at == pace.sent + 60
 
 
-def test_a_deleted_site_stops_nothing(site):
+def test_a_thread_held_up_behind_the_sites_row_counts_its_gap_from_when_it_got_it(site, pages):
+    """A page's write or a site edit can hold the site's row while a thread notes its request.
+    The time noted is when it got the row, so the wait never eats into the next gap."""
+    confirmed: dict[str, float] = {}
+    held = threading.Event()
+    asked = threading.Event()
+
+    def holds_the_row() -> None:
+        with transaction.atomic():
+            list(Site.objects.select_for_update().filter(id=site.id))
+            held.set()
+            assert asked.wait(5)
+            time.sleep(GAP * 2)
+
+    def reads(path: str) -> None:
+        assert held.wait(5)
+        if threading.current_thread().name == "second":
+            time.sleep(GAP / 4)  # asks for its turn after the first
+        pace = indexing._paced(site.workspace_id, site.id, site.rate, 0)
+        if threading.current_thread().name == "first":
+            asked.set()
+        fetch.read_site_page(f"https://example.com/{path}", pace=pace)
+        confirmed[threading.current_thread().name] = pace.sent
+
+    in_threads(holds_the_row, lambda: reads("p0"), lambda: reads("p1"), names=["row", "first", "second"])
+    assert len(pages) == 2
+    assert confirmed["second"] - confirmed["first"] >= GAP - 1e-6
+    assert pages[1] - pages[0] >= GAP * 0.75
+
+
+def test_a_deleted_site_stops_the_request(site):
     pace = indexing._paced(site.workspace_id, site.id, site.rate, 0)
     Site.objects.filter(id=site.id).delete()
-    assert pace() is False
+    with pytest.raises(jobs.Gone):
+        pace()
     pace.answered()
+    # The pace lock is let go, so a later wait is not stuck behind it.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s, hashtext(%s))", [indexing._PACE_LOCK, str(site.id)])
+        assert cursor.fetchone()[0]
+        cursor.execute("SELECT pg_advisory_unlock(%s, hashtext(%s))", [indexing._PACE_LOCK, str(site.id)])
