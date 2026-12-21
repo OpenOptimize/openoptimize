@@ -211,6 +211,20 @@ def test_the_first_image_in_the_draft_is_worked_out_for_the_reader(ready):
     assert resolved == {"id": None, "url": "https://example.com/pic.png", "alt": "Elsewhere"}
 
 
+def test_the_brief_lists_its_own_images_the_draft_shows_or_has_chosen_and_no_other(ready):
+    client, brief = ready["client"], ready["brief"]
+    other = Brief.objects.get(id=send(client, "post", f"/api/briefs/{brief.id}/duplicate", {}).json()["id"])
+    shown, hidden, elsewhere = _image(client, brief), _image(client, brief), _image(client, other)
+    doc = _doc_with(shown["url"])
+    doc["content"].append({"type": "image", "attrs": {"src": elsewhere["url"], "alt": ""}})
+    assert _save(client, brief, {"doc": doc}).status_code == 200
+    assert client.get(f"/api/briefs/{brief.id}").json()["draft_images"] == [shown["id"]]
+    # Chosen but not in the text, it counts too; an upload that is neither does not.
+    chosen = {"properties": {"featured": {"mode": "chosen", "image": hidden["id"]}}}
+    assert _save(client, brief, chosen).status_code == 200
+    assert client.get(f"/api/briefs/{brief.id}").json()["draft_images"] == sorted([shown["id"], hidden["id"]])
+
+
 def test_none_means_no_image_even_when_the_draft_has_one(ready):
     client, brief = ready["client"], ready["brief"]
     image = _image(client, brief)
@@ -334,6 +348,7 @@ def test_a_writing_link_edits_properties_and_a_view_only_link_reads_them(ready):
         content_type="application/json",
     )
     assert refused.status_code == 403
+    assert "slug" in refused.json()["detail"] and "slug was not saved" in refused.json()["detail"]
     assert Draft.objects.get(brief=brief).slug == "from-a-writer"
 
 
@@ -472,6 +487,7 @@ def test_a_token_of_someone_who_cannot_write_reads_but_does_not_save(ready):
         secret, "put", path, {"doc": seen.json()["doc"], "revision": seen.json()["revision"], "slug": "no"}
     )
     assert refused.status_code == 403
+    assert "slug" in refused.json()["detail"]
     assert Draft.objects.get(brief=brief).slug == ""
 
 
