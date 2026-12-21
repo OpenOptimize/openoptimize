@@ -38,6 +38,7 @@ export DJANGO_CSRF_TRUSTED_ORIGINS="$E2E_ORIGIN"
 
 uv run --quiet python - <<'PY'
 import os
+import re
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 import psycopg
@@ -46,7 +47,9 @@ from psycopg import sql
 url = os.environ["DATABASE_URL"]
 parts = urlsplit(url)
 name = unquote(parts.path.lstrip("/"))
-assert f"_{os.environ['E2E_NAME']}" in name and name.endswith(os.environ["E2E_NAME"]), name
+# Only ever a database this script names: "<name>_e2e_<checkout>".
+assert re.fullmatch(r"e2e_[0-9a-f]{8}", os.environ["E2E_NAME"]), os.environ["E2E_NAME"]
+assert name.endswith("_" + os.environ["E2E_NAME"]), name
 # Through the server's own maintenance database, with the address's other settings kept.
 with psycopg.connect(urlunsplit(parts._replace(path="/postgres")), autocommit=True) as conn:
     conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
@@ -72,7 +75,9 @@ from accounts.setup import create_first_owner  # noqa: E402
 from sites.models import Site  # noqa: E402
 
 email, password = "owner@example.com", secrets.token_urlsafe(24)
-user, workspace = create_first_owner(email, password, "Test Owner", "Test Workspace")
+made = create_first_owner(email, password, "Test Owner", "Test Workspace")
+assert made is not None, "the fresh database already has an owner"
+user, workspace = made
 
 # The site is made through the API, as the form would make it.
 client = Client(SERVER_NAME="localhost")
@@ -90,7 +95,7 @@ reply = client.post(
 )
 assert reply.status_code == 201, reply.content
 # The ending reading the pages would have found: only a read sets it, so it is put in here.
-Site.objects.in_workspace(workspace.id).filter(id=reply.json()["id"]).update(
+Site.objects.in_workspace(workspace).filter(id=reply.json()["id"]).update(
     title_suffix=" | Example", title_suffix_set=False
 )
 

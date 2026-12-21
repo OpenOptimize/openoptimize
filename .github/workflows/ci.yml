@@ -143,7 +143,7 @@ jobs:
         run: npm exec --workspace @openoptimize/frontend -- playwright install-deps chromium-headless-shell
       - run: npm run test:browser:backend --workspace @openoptimize/frontend
         working-directory: .
-      - name: Keep the report and traces
+      - name: Keep the report and screenshots
         if: failure()
         uses: actions/upload-artifact@v4
         with:

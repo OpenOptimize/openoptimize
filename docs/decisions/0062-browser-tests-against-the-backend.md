@@ -24,9 +24,9 @@ agrees.
   it. The ports come from the checkout too, so two checkouts can run their
   checks at once.
 - **Seeded through the API where it can be.** The owner is made by
-  `accounts.setup.create_first_owner`, as setup makes one; the site is made by posting to the API. Only what no
-  request can set, such as a title ending found by reading pages, is written
-  straight to the database.
+  `accounts.setup.create_first_owner`, as setup makes one; the site is made by
+  posting to the API. Only what no request can set, such as a title ending
+  found by reading pages, is written straight to the database.
 - **A password made for the run.** The owner's password is random each run and
   kept under `.cache/` (never committed) for the tests to sign in with. These
   tests keep no traces, which would hold it as typed; CI keeps a failed run's
@@ -39,5 +39,8 @@ agrees.
 - `npm run check` needs a database login that may create databases, through
   the server's `postgres` maintenance database, as the backend tests already
   need. A hosted database without that right can't run these tests.
+- Each checkout keeps its test database between runs (each run drops and makes
+  it again). A checkout thrown away leaves its `<name>_e2e_<checkout>` database
+  behind on the development server until someone drops it.
 - These tests are slower to start (a migrated database and two servers), so the
   set stays small.

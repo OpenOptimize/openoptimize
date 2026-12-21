@@ -9,8 +9,9 @@ import { defineConfig, devices } from '@playwright/test'
 // Each checkout gets its own ports and database, so two checkouts can run their checks at once.
 const checkout = createHash('sha256').update(fileURLToPath(new URL('..', import.meta.url))).digest()
 const offset = checkout.readUInt16BE(0) % 500
-const port = Number(process.env.E2E_BACKEND_PORT ?? 5200 + offset)
-const apiPort = Number(process.env.E2E_BACKEND_API_PORT ?? 8200 + offset)
+// High ports, clear of Postgres, Vite's and Django's usual ones and the mocked tests' 5181.
+const port = Number(process.env.E2E_BACKEND_PORT ?? 15200 + offset)
+const apiPort = Number(process.env.E2E_BACKEND_API_PORT ?? 18200 + offset)
 const origin = `http://127.0.0.1:${port}`
 const name = `e2e_${checkout.toString('hex').slice(0, 8)}`
 
