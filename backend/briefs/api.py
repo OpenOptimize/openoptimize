@@ -309,6 +309,8 @@ class SavedOut(Schema):
     properties: page_properties.PropertiesOut
     # Through a share link: what a writer's copy of each image in the saved draft carries.
     images: dict[str, str] | None = None
+    # Why the slug sent was not saved, when it wasn't. The rest was saved, and `slug` is the one kept.
+    slug_note: str | None = None
     score: int | None
     weights: WeightsOut | None
     words: int
@@ -577,7 +579,7 @@ def _save_draft(
             draft.seo_title = payload.seo_title
         if payload.description is not None:
             draft.description = payload.description
-        page_properties.apply(brief, draft, payload.slug, payload.properties)
+        slug_note = page_properties.apply(brief, draft, payload.slug, payload.properties)
         draft.revision += 1
         # While a rebuild runs, the brief keeps the data it had, and that is what is shown and
         # kept if the rebuild fails. Scoring against it keeps the score with this revision; a
@@ -598,6 +600,7 @@ def _save_draft(
         return {
             "revision": draft.revision,
             "slug": draft.slug,
+            "slug_note": slug_note,
             "properties": props,
             # Through a share link, read while the brief is still held, with the chosen featured
             # image among the images a writer's copy can show.

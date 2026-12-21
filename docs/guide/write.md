@@ -31,7 +31,9 @@ no site. It starts empty, with the keyword's slug as the placeholder. Press
 **Use the keyword** to fill it in. Type it as you like: when you leave the
 field, and when it saves, it is made into a slug (lower case, hyphens between
 words, up to 200 characters). If nothing you typed can be part of a slug, the
-field says so and that slug is not saved. It has no range and no score.
+field says so and that slug is not saved. If the server won't take a slug, the
+rest of your draft still saves, and the field says why and keeps the last saved
+slug. It has no range and no score.
 Members, guests and writing share links can change it. Viewers and view-only
 links can read it.
 
