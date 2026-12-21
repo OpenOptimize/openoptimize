@@ -6,6 +6,8 @@ They are saved with the doc, in the same revision, and are never read by the sco
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Literal
 from uuid import UUID
 
@@ -90,6 +92,37 @@ def check_slug(slug: str) -> str:
     return slug
 
 
+def named(slug: str | None, properties: PropertiesIn | None) -> list[str]:
+    """The page fields a save carries, by the name a person gives them."""
+    found = ["slug"] if slug is not None else []
+    if properties is None:
+        return found
+    if properties.excerpt is not None:
+        found.append("excerpt")
+    featured = properties.featured
+    if featured is not None:
+        if featured.mode is not None or featured.image is not None:
+            found.append("featured image")
+        if featured.alt is not None:
+            found.append("featured image alt text")
+    return found
+
+
+@contextmanager
+def naming_refusals(slug: str | None, properties: PropertiesIn | None) -> Iterator[None]:
+    """A 403 on a save that carries page fields says which ones were not saved, so a refusal
+    reads as "view only" for the field and not only for the text (decision 0054)."""
+    try:
+        yield
+    except HttpError as error:
+        fields = named(slug, properties)
+        if error.status_code != 403 or not fields:
+            raise
+        listed = fields[0] if len(fields) == 1 else ", ".join(fields[:-1]) + " and " + fields[-1]
+        verb = "was" if len(fields) == 1 else "were"
+        raise HttpError(403, f"{str(error).rstrip('.')}, so the {listed} {verb} not saved") from error
+
+
 def _text(value: str, what: str) -> str:
     # Postgres refuses a NUL in text: answer with the field, not a server error.
     if "\x00" in value:
@@ -151,6 +184,20 @@ def _images(doc: object):
 
 def _described(attrs: dict) -> str:
     return str(attrs.get("alt") or attrs.get("title") or "")[:ALT_MAX]
+
+
+def own_shown(brief: Brief, draft: Draft, host: str) -> list[str]:
+    """The brief's own images that its draft shows or has chosen, by id. Another brief's image pasted
+    into the text is left out, as the featured image can't be one."""
+    shown = uploads.used_in(host, draft.doc) | chosen_ids(draft)
+    if not shown:
+        return []
+    rows = (
+        Upload.objects.in_workspace(brief.workspace)
+        .filter(brief=brief, id__in=shown)
+        .values_list("id", flat=True)
+    )
+    return sorted(str(i) for i in rows)
 
 
 def chosen_ids(draft: Draft) -> set[UUID]:

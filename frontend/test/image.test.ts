@@ -301,3 +301,16 @@ describe('every spelling of an address from this install', () => {
     }
   })
 })
+
+describe('which uploads are the brief’s own', () => {
+  const ID = '1f0e0000-0000-4000-8000-000000000000'
+  it('is known to a member from the list, and to a guest from the images the draft shows', () => {
+    const member = memberAddresses('https://oo.example', () => ({ [ID]: '/k' }))
+    expect(member.owns?.(ID)).toBe(true)
+    expect(member.owns?.('2f0e0000-0000-4000-8000-000000000000')).toBe(false)
+    // A guest's list holds none, so the images the draft shows, which the server says are the brief's own, stand in.
+    const guest = memberAddresses('https://oo.example', () => ({}), false, [ID.toUpperCase()])
+    expect(guest.owns?.(ID)).toBe(true)
+    expect(guest.owns?.('2f0e0000-0000-4000-8000-000000000000')).toBe(false)
+  })
+})

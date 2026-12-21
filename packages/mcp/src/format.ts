@@ -26,11 +26,11 @@ const percent = (part: number) => `${Math.round(part * 100)}%`
 const isCustom = (w: Weights | null | undefined): w is Weights =>
   !!w && (Math.round(w.coverage * 100) !== 65 || Math.round(w.usage * 100) !== 10 || Math.round(w.structure * 100) !== 25)
 
-const split = (w: Weights) => `coverage ${percent(w.coverage)}, usage ${percent(w.usage)}, structure ${percent(w.structure)}`
+// The workspace chose the split, so it is given as plain numbers with no label; `weights` stays in the result.
+const weightsLine = (w: Weights) => `Weights: coverage ${Math.round(w.coverage * 100)}, usage ${Math.round(w.usage * 100)}, structure ${Math.round(w.structure * 100)}.`
 
 export function briefLine(b: BriefSummary): string {
-  const custom = isCustom(b.weights) ? ` (custom weights: ${split(b.weights)})` : ''
-  const score = b.score === null ? '' : `, score ${b.score}${custom}`
+  const score = b.score === null ? '' : `, score ${b.score}`
   const note = b.status === 'failed' && b.error ? ` (${b.error})` : ''
   const done = b.done ? (b.done.edited_since ? ', done (edited since)' : ', done') : ''
   return `- ${b.keyword} [${b.id}]: ${b.status}${note}, ${market(b)}${score}${done}`
@@ -99,8 +99,8 @@ export function digestBrief(b: Brief): BriefDigest {
 export function formatBrief(d: BriefDigest): string {
   const out = [`Brief ${d.id}: "${d.keyword}" (${d.country}/${d.language}/${d.device})`, `Status: ${d.status}${d.progress && d.status !== 'ready' ? ` (${d.progress})` : ''}`]
   if (d.error) out.push(`Error: ${d.error}`)
-  if (d.score !== null) out.push(`Draft score: ${d.score}/100${isCustom(d.weights) ? `. Custom weights (${split(d.weights)}).` : ''}`)
-  else if (isCustom(d.weights)) out.push(`Custom weights (${split(d.weights)}).`)
+  if (d.score !== null) out.push(`Draft score: ${d.score}/100${isCustom(d.weights) ? `. ${weightsLine(d.weights)}` : ''}`)
+  else if (isCustom(d.weights)) out.push(weightsLine(d.weights))
   if (d.done) out.push(`Marked done by ${d.done.by} on ${d.done.at.slice(0, 10)}${d.done.edited_since ? '. The draft has been edited since' : ''}.`)
   if (d.also.length) out.push(`Also covers: ${d.also.join(', ')}`)
   if (d.properties) out.push(formatProperties(d.slug, d.properties))
@@ -138,7 +138,7 @@ export function formatBrief(d: BriefDigest): string {
 }
 
 export function formatScore(s: ScoreOut): string {
-  const weightsNote = isCustom(s.weights) ? ` Custom weights (${split(s.weights)}).` : ''
+  const weightsNote = isCustom(s.weights) ? ` ${weightsLine(s.weights)}` : ''
   const out = [
     `Score ${s.score}/100 (coverage ${percent(s.coverage)}, usage ${percent(s.usage)}, structure ${percent(s.structure)}).${weightsNote} ${s.words} words. Scorer ${s.scorer}.`,
   ]

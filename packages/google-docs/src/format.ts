@@ -5,8 +5,9 @@ export function isCustomWeights(w: Weights | null | undefined): boolean {
   return Math.round(w.coverage * 100) !== 65 || Math.round(w.usage * 100) !== 10 || Math.round(w.structure * 100) !== 25
 }
 
-export function formatWeights(w: Weights): string {
-  return `Coverage ${Math.round(w.coverage * 100)}%, usage ${Math.round(w.usage * 100)}%, structure ${Math.round(w.structure * 100)}%`
+/** The split a brief's score uses, as plain numbers: the workspace chose it, so it carries no label. */
+export function weightsLine(w: Weights): string {
+  return `This brief weights coverage ${Math.round(w.coverage * 100)}, usage ${Math.round(w.usage * 100)}, structure ${Math.round(w.structure * 100)}.`
 }
 
 export type ScoredTerm = Term & TermResult

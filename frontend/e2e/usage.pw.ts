@@ -6,8 +6,8 @@ const SIZES = [...PHONES.map((width) => ({ width, height: 740 })), ...DESKTOPS]
 for (const size of SIZES) {
   test(`Usage fits the window and the budget can be set at ${size.width} × ${size.height}`, async ({ page, api }) => {
     await page.setViewportSize(size)
-    await page.goto('/usage')
-    await expect(page.getByRole('heading', { name: 'Usage', exact: true })).toBeVisible()
+    await page.goto('/settings/usage')
+    await expect(page.getByRole('heading', { name: 'Usage and budget', exact: true })).toBeVisible()
     await expect(page.getByText('December 2026 so far')).toBeVisible()
     await expect(page.getByText('US$18.72 left this month')).toBeVisible()
     await expectNoPageOverflow(page)

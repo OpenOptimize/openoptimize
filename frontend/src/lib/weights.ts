@@ -69,14 +69,6 @@ export function splitFromWeights(w: Weights): ScoreSplit {
   }
 }
 
-export function weightsFromSplit(s: ScoreSplit): Weights {
-  return {
-    coverage: s.coverage / 100,
-    usage: s.usage / 100,
-    structure: s.structure / 100,
-  }
-}
-
 export function sameSplit(a: ScoreSplit, b: ScoreSplit): boolean {
   return a.coverage === b.coverage && a.usage === b.usage && a.structure === b.structure
 }
@@ -92,12 +84,6 @@ export function isCustomWeights(w: Weights | null | undefined): boolean {
 
 export function matchingPreset(s: ScoreSplit): ScorePreset | null {
   return SCORE_PRESETS.find((p) => sameSplit(p.split, s)) ?? null
-}
-
-// Always fractions: guessing from the total misread a split that adds to more than 100 while it is edited.
-export function formatSplit(w: Weights): string {
-  const s = splitFromWeights(w)
-  return `Coverage ${s.coverage}%, usage ${s.usage}%, structure ${s.structure}%`
 }
 
 export function shortSplit(s: ScoreSplit): string {

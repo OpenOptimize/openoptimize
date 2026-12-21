@@ -332,10 +332,12 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead }
   const out = site.scopes.filter((s) => s.kind === 'exclude').map(scopeText)
   const markets = site.markets.map((m) => countryName(m.country) + (m.is_primary && site.markets.length > 1 ? ' (main)' : ''))
   return (
-    <div className="flex items-start gap-3 px-4 py-3.5 max-sm:flex-wrap max-sm:px-3.5">
-      <div className="min-w-0 flex-1">
+    // Wraps by the room the row has, not the window: beside the Settings list a tablet leaves too
+    // little for the details and the actions on one line.
+    <div className="flex flex-wrap items-start gap-3 px-4 py-3.5 max-sm:px-3.5">
+      <div className="min-w-0 flex-[1_1_16rem]">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{site.name}</span>
+          <span className="min-w-0 font-medium wrap-anywhere">{site.name}</span>
           {site.is_default && <span className="tag h-[20px]! px-2! text-[11px]!">Default</span>}
         </div>
         <p className="truncate font-mono text-[12.5px] text-muted-foreground" title={[covers.join(', '), out.length > 0 ? `leaves out ${out.join(', ')}` : ''].filter(Boolean).join(' · ')}>
@@ -393,7 +395,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead }
         </details>
       </div>
       {manage && (
-        <div className="flex flex-none gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             className="btn flex items-center gap-1.5"
@@ -471,19 +473,18 @@ export function Sites() {
   }
 
   return (
-    <section className="mt-10" aria-labelledby="sites-heading">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="sites-heading" className="font-semibold">Sites</h2>
+    // Settings → Sites heads it, so the list starts with what it is for and how to add one.
+    <section aria-label="Sites">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <p className="min-w-0 flex-1 basis-[320px] text-muted-foreground">
+          The websites this workspace writes for. A site never changes who can open a brief.
+        </p>
         {manage && (
           <button type="button" className={primary} onClick={() => setEditing('new')}>
             <Plus className="size-3.5" /> Add site
           </button>
         )}
       </div>
-      <p className="mt-1 text-muted-foreground">
-        The websites this workspace writes for. Everyone in the workspace sees every site; a site doesn't limit who sees which brief.
-        {!manage && ' Only an owner or admin can change them.'}
-      </p>
       {error && <div className="mt-3"><Notice tone="over">{error.message}</Notice></div>}
       {findError && <div className="mt-3"><Notice tone="over">{findError}</Notice></div>}
       {!data && loading ? (

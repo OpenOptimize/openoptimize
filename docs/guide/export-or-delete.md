@@ -4,11 +4,11 @@ description: Download everything in a workspace as one zip file, or delete the w
 ---
 
 An owner or admin can export a workspace; only an owner can delete one. Both
-are at the bottom of **Settings**.
+are in **Settings → Workspace**.
 
 ## Export a workspace
 
-1. Open **Settings** and choose **Export workspace**.
+1. Open **Settings → Workspace** and choose **Export workspace**.
 2. The export is made in the background. You can leave the page while it
    runs; it is listed there when it is ready.
 3. Choose **Download**.
@@ -45,7 +45,7 @@ export replaces your earlier one.
 Deleting cannot be undone. Export the workspace first if you might want
 anything back.
 
-1. Open **Settings** and choose **Delete workspace**.
+1. Open **Settings → Workspace** and choose **Delete workspace**.
 2. Type the workspace's name exactly as it is shown.
 3. Choose **Delete workspace for good**.
 

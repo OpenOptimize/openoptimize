@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { blocksFromDoc, type Brief, type Result, type Weights } from '@openoptimize/scorer'
+import { blocksFromDoc, type Brief, type Result } from '@openoptimize/scorer'
 import { Check, ExternalLink, Plus } from 'lucide-react'
-import { formatWeights, isCustomWeights, pct, shortDate, shortDateTime, tierLabel, type ScoredTerm } from './format'
+import { isCustomWeights, weightsLine, pct, shortDate, shortDateTime, tierLabel, type ScoredTerm } from './format'
 import { outlineOf, type Heading } from './outline'
 import type { DraftSnapshot } from './types'
 
@@ -115,13 +115,12 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
 
   return (
     <div className="ev">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="ev-title">Score {result.score} of 100</div>
-        <CustomWeightsTag weights={result.weights} />
-      </div>
+      <div className="ev-title">Score {result.score} of 100</div>
       <div className="ev-sub">
         Target {target}. {result.score >= target ? 'You are there.' : `${target - result.score} to go.`}
       </div>
+      {/* The numbers only, no label: the split is the workspace's choice, not the writer's to worry about. */}
+      {isCustomWeights(result.weights) && <p className="ev-part-note mt-1.5">{weightsLine(result.weights)}</p>}
       <div className="ev-parts">
         {parts.map((p) => (
           <div key={p.key}>
@@ -293,40 +292,11 @@ export function OutlinePanel({
   )
 }
 
-/** Beside any score whose brief uses a split other than 65/10/25, with the split on hover and focus. */
-export function CustomWeightsTag({ weights, className = '' }: { weights: Weights | null | undefined; className?: string }) {
-  if (!weights || !isCustomWeights(weights)) return null
-  const detail = formatWeights(weights)
-  return (
-    <span className={`inline-flex flex-wrap items-center gap-x-1.5 align-middle ${className}`}>
-      <span
-        tabIndex={0}
-        className="peer oo-tag h-[20px]! px-2! text-[11px]!"
-        data-status="low"
-        title={detail}
-        aria-label={`Custom weights: ${detail}`}
-      >
-        Custom weights
-      </span>
-      {/* The sidebar has no tooltips, so the split is written out while the tag has focus or the pointer. */}
-      <span
-        aria-hidden="true"
-        data-weights-detail=""
-        className="hidden text-[11px] text-(--muted-foreground) peer-hover:inline peer-focus:inline"
-      >
-        {detail}
-      </span>
-    </span>
-  )
-}
-
 export function ServerDraftPanel({
   draft,
-  weights,
   openUrl,
 }: {
   draft: DraftSnapshot
-  weights: Weights | null | undefined
   openUrl: string
 }) {
   const blocks = useMemo(() => blocksFromDoc(draft.doc), [draft.doc])
@@ -339,7 +309,6 @@ export function ServerDraftPanel({
         {draft.words.toLocaleString('en-AU')} {draft.words === 1 ? 'word' : 'words'}
         {draft.score !== null ? ` · Score ${draft.score}` : ''}
         {updated ? ` · ${updated}` : ''}
-        {draft.score !== null && <CustomWeightsTag weights={weights} className="ml-1.5 align-middle" />}
       </div>
       <p className="mt-2 text-[12px] text-(--muted-foreground)">
         Copy anything you want to keep into your Google Doc, then choose <strong>Overwrite with this Doc</strong> to

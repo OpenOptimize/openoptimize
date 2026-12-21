@@ -207,13 +207,17 @@ def _one(workspace_id, site_id: UUID) -> dict:
 
 
 def refs(workspace_id, site_ids: Iterable[UUID | None]) -> dict[UUID, dict]:
-    """Names for these sites, by id, for showing on briefs. Only this workspace's sites:
+    """Names and hosts for these sites, by id, for showing on briefs. Only this workspace's sites:
     a row that points at another workspace's site (only a bad import makes one) names none."""
     wanted = {i for i in site_ids if i is not None}
     if not wanted:
         return {}
-    rows = Site.objects.in_workspace(workspace_id).filter(id__in=wanted).values("id", "name")
-    return {row["id"]: {"id": row["id"], "name": row["name"]} for row in rows}
+    rows = Site.objects.in_workspace(workspace_id).filter(id__in=wanted).values("id", "name", "home")
+    # The host is for the page-properties preview, which shows a result's address under the site's name.
+    return {
+        row["id"]: {"id": row["id"], "name": row["name"], "host": urlsplit(row["home"]).hostname or ""}
+        for row in rows
+    }
 
 
 # --- checking what was sent -----------------------------------------------------

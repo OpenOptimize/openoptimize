@@ -26,11 +26,20 @@ import { useFactTicks, type TickFact } from './Facts'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
 import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
-import { MetaFields } from './MetaFields'
+import { MetaFields, SEO_FIELDS_KEY } from './MetaFields'
+import { PropertiesPane } from './PropertiesPane'
+import { anySet, propertiesBody, propertiesOf, type Properties } from '@/lib/properties'
+import type { PropertiesBody } from '@/lib/types'
+import { useRememberedOpen } from '@/lib/remember'
 import { savedSlug, unusable } from '@/lib/slug'
 import { ImportPageDialog } from './ImportPageDialog'
 import { ScoreChip } from './ScoreChip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+
+const SIDE_KEY = 'openoptimize.side-panel'
+
+/** What a save sent, as the screen holds it. */
+const restored = (sent: PropertiesBody): Properties => ({ excerpt: sent.excerpt, mode: sent.featured.mode, image: sent.featured.image ?? null, alt: sent.featured.alt })
 
 const saveText: Record<SaveState, string> = { saved: 'Saved', unsaved: 'Saving…', saving: 'Saving…', failed: 'Not saved. Trying again…', conflict: 'Changed somewhere else' }
 const trouble = (state: SaveState) => state === 'failed' || state === 'conflict'
@@ -116,9 +125,11 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done, keepAs }: {
+export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done, keepAs }: {
   brief: Brief
   keyword: string
+  /** The site's host name, for the preview of the page in search results. */
+  host?: string
   target: number
   draft: DraftState
   canEdit: boolean
@@ -149,10 +160,19 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const [meta, setMeta] = useState<PageMeta>({ title: draft.seo_title, description: draft.description })
   // What the next save sends, whichever of the two changed last.
   const [slug, setSlug] = useState(draft.slug ?? '')
-  const current = useRef({ doc: draft.doc, meta, slug })
+  const [props, setProps] = useState<Properties>(() => propertiesOf(draft.properties))
+  const current = useRef({ doc: draft.doc, meta, slug, props })
   // The slug is saved as a slug, whatever is in the box. One that cannot be made into a slug is left out, so the saved one stays.
-  const body = (): DraftBody => ({ doc: current.current.doc, seo_title: current.current.meta.title, description: current.current.meta.description, ...(unusable(current.current.slug) ? {} : { slug: savedSlug(current.current.slug) }) })
+  const body = (): DraftBody => ({ doc: current.current.doc, seo_title: current.current.meta.title, description: current.current.meta.description, ...(unusable(current.current.slug) ? {} : { slug: savedSlug(current.current.slug) }), properties: propertiesBody(current.current.props) })
   const [panel, setPanel] = useState(true)
+  // Brief or Properties in the side panel, remembered per browser. A reader sees the switch only when a property is set,
+  // as with an empty writer's brief; the score chip, under 1024 px, always opens the brief: a tap on a score wants the score.
+  const [wantsProperties, rememberProperties] = useRememberedOpen(SIDE_KEY, false)
+  const [scoreFirst, setScoreFirst] = useState(false)
+  const [, setSeoOpen] = useRememberedOpen(SEO_FIELDS_KEY)
+  const hasProperties = canEdit || anySet(props, slug)
+  const side: 'brief' | 'properties' = hasProperties && wantsProperties && !scoreFirst ? 'properties' : 'brief'
+  const pickSide = (next: 'brief' | 'properties') => { setScoreFirst(false); rememberProperties(next === 'properties') }
   // Under 1024px there is no room for the brief beside the page: it slides over it instead, and starts closed.
   const narrow = useNarrow(1024)
   const [drawer, setDrawer] = useState(false)
@@ -160,6 +180,19 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   const show = (on: boolean) => (narrow ? setDrawer(on) : setPanel(on))
   const opener = useRef<HTMLButtonElement>(null)
   const closer = useRef<HTMLButtonElement>(null)
+  // The search result preview takes the person to the SEO fields above the draft, unfolded, with the drawer out of the way.
+  const toSeoFields = () => {
+    setSeoOpen(true)
+    if (narrow) setDrawer(false)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const fields = document.querySelector<HTMLElement>('[data-seo-fields]')
+      fields?.scrollIntoView({ block: 'start' })
+      const input = fields?.querySelector<HTMLInputElement>('input:not(:disabled)')
+      // A reader's fields are read only: focus goes back to what opened the drawer, as closing it does.
+      if (input) input.focus({ preventScroll: true })
+      else opener.current?.focus()
+    }))
+  }
   const closeDrawer = () => {
     setDrawer(false)
     // Back to where the person was, once the button that opens it is on the page again.
@@ -227,6 +260,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
   }, [autosave])
   const onMeta = (next: PageMeta) => { current.current.meta = next; setMeta(next); doneNow.current.edited(); autosave.changed(body()) }
   const onSlug = (next: string) => { current.current.slug = next; setSlug(next); doneNow.current.edited(); autosave.changed(body()) }
+  const onProps = (next: Properties) => { current.current.props = next; setProps(next); doneNow.current.edited(); autosave.changed(body()) }
   const [imageError, setImageError] = useState<string | null>(null)
   const uploads = useMemo(() => (canEdit && upload ? { ...upload, onError: setImageError } : null), [canEdit, upload])
   const factTicks = useFactTicks(draft.facts_ticked ?? [], canEdit ? tickFact : undefined)
@@ -288,7 +322,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       }
       doneNow.current.edited()
       // Nothing could change while it saved, so the draft is now exactly what the server kept.
-      current.current = { doc: sent.doc, meta: { title: sent.seo_title, description: sent.description }, slug: current.current.slug }
+      current.current = { doc: sent.doc, meta: { title: sent.seo_title, description: sent.description }, slug: current.current.slug, props: current.current.props }
       setDoc(sent.doc)
       setMeta(current.current.meta)
       editor.unregisterPlugin(importing)
@@ -361,6 +395,7 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
     if (kept.draft && editor) {
       onMeta({ title: kept.draft.seo_title, description: kept.draft.description })
       if (kept.draft.slug !== undefined) onSlug(kept.draft.slug)
+      if (kept.draft.properties) onProps(restored(kept.draft.properties))
       editor.commands.setContent(kept.draft.doc)
     }
     if (kept.writer && writer) writer.commands.setContent(kept.writer)
@@ -422,9 +457,9 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
               {exported === 'failed' && <p className="px-2.5 py-1 text-[12.5px] text-over" role="alert">That did not work. Try again.</p>}
             </PopoverContent>
           </Popover>
-          {/* Where the brief is a drawer, the score stands in for Show brief and opens it. With #248's
+          {/* Where the brief is a drawer, the score stands in for Show brief and opens it. With the
               Brief | Properties switch, the chip always opens it on Brief: a tap on a score wants the score. */}
-          {(narrow || !shown) && <ScoreChip ref={opener} plain={!narrow} score={result?.score ?? null} target={target} open={shown} onOpen={() => (shown ? closeDrawer() : show(true))} />}
+          {(narrow || !shown) && <ScoreChip ref={opener} plain={!narrow} score={result?.score ?? null} target={target} open={shown} onOpen={() => { if (shown) return closeDrawer(); if (narrow) setScoreFirst(true); show(true) }} />}
         </div>
         <DoneNote state={doneState} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
@@ -486,18 +521,28 @@ export function Workbench({ brief, keyword, target, draft, canEdit, save, upload
       {shown && narrow && <div className="fixed inset-0 z-30 bg-black/50" onClick={closeDrawer} aria-hidden="true" />}
       {shown && (
         <aside
-          aria-label="Brief"
+          aria-label={side === 'properties' ? 'Properties' : 'Brief'}
           onKeyDown={narrow ? (e) => { if (e.key === 'Escape' && !e.defaultPrevented) closeDrawer() } : undefined}
           className={narrow ? 'fixed inset-y-0 right-0 z-40 flex w-[min(384px,100vw)] flex-col gap-2 bg-background p-2 shadow-2xl' : 'flex w-[368px] flex-none flex-col gap-2'}
         >
           <div className="flex h-12 flex-none items-center gap-1 px-1">
-            <span className="font-semibold">Brief</span>
-            <span className="ml-2 rounded-full border px-2 text-[11.5px] leading-5 text-muted-foreground" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>
+            {hasProperties ? (
+              <div role="group" aria-label="Show in the side panel" className="flex rounded-[10px] bg-muted p-0.5">
+                {(['brief', 'properties'] as const).map((view) => (
+                  <button key={view} type="button" aria-pressed={side === view} onClick={() => pickSide(view)} className="h-7 rounded-lg px-3 text-[13.5px] font-semibold text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm">{view === 'brief' ? 'Brief' : 'Properties'}</button>
+                ))}
+              </div>
+            ) : <span className="font-semibold">Brief</span>}
+            {side === 'brief' && <span className="ml-2 rounded-full border px-2 text-[11.5px] leading-5 text-muted-foreground max-sm:hidden" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>}
             <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>
+          {side === 'properties'
+            ? <PropertiesPane meta={meta} slug={slug} keyword={keyword} host={host} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields} />
+            : <>
           {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
           <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} facts={{ ...factTicks, canRebuild: Boolean(pages) }} />
+            </>}
         </aside>
       )}
     </div>

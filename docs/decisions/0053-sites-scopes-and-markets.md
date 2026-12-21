@@ -37,8 +37,10 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   read or write it. Keeping clients apart is what workspaces are for (0051).
   This is also why the free version can have as many sites as anyone wants.
 - **Who changes them.** Owners and admins add, change and delete sites.
-  Members and viewers see them read-only, and members can give a brief a site
-  as they can change any brief. Guests don't see them.
+  The sites API lets members and viewers read them, and members can give a
+  brief a site as they can change any brief; in the app, **Settings → Sites**
+  is for owners and admins only (amended after 1.4.0, #274). Guests don't see
+  them.
 - **One default.** The first site in a workspace is its default, and once a
   workspace has a site exactly one is the default (a partial unique index
   holds it). Another site can be made the default; the default can't be
@@ -68,8 +70,11 @@ some paths, and a help centre or CRM serves others. If any one of them defined
   A new brief that names no site is written for the default site; one sent
   with `site: null` is written for none. The public API and webhooks don't
   show or take a site yet, so a brief made through the API gets the default.
-- **Settings is in the menu for viewers too**, so they can reach the sites
-  they are allowed to look at. Nothing in it changes for them.
+- **~~Settings is in the menu for viewers too~~**, so they can reach the sites
+  they are allowed to look at. Nothing in it changes for them. Amended after
+  1.4.0 (#274, decision 0038): Settings shows only sections a role can change,
+  so only owners and admins see it, and Sites with it. The server still lets
+  members and viewers read the sites.
 - **Export and delete.** The archive holds `sites.json`, `site-scopes.json`,
   `site-markets.json` and `site-sources.json`, flat like every other table so
   a market's country and language are kept from short-key matching (0040),
