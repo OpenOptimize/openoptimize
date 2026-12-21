@@ -274,10 +274,25 @@ it('opening a section from the phone list, then widening and going back to the l
     expect(router.state.location.pathname).toBe('/settings/sites')
     matches = false
     await act(async () => listeners.forEach((f) => f()))
-    await act(async () => { await router.navigate('/settings') })
+    // Browser Back, to the list's own history entry.
+    await act(async () => { await router.navigate(-1) })
     expect(router.state.location.pathname).toBe('/settings/workspace')
   } finally {
     act(() => root.unmount())
     host.remove()
+  }
+})
+
+it('keeps an unsaved split while another section is looked at', async () => {
+  const { host, done } = await render(ownerDefault)
+  try {
+    const coverage = () => host.querySelector<HTMLInputElement>('input[aria-label="Coverage weight"]')!
+    await act(async () => setNumber(coverage(), '70'))
+    await act(async () => host.querySelector<HTMLAnchorElement>('a[href="/settings/sites"]')!.click())
+    expect(host.querySelector('input[aria-label="Coverage weight"]')).toBeNull()
+    await act(async () => host.querySelector<HTMLAnchorElement>('a[href="/settings/scoring"]')!.click())
+    expect(coverage().value).toBe('70')
+  } finally {
+    done()
   }
 })

@@ -99,8 +99,10 @@ function Panel({ title, sub, children }: { title: string; sub?: string; children
 
 function WorkspaceSection() {
   const signedIn = useSignedIn()?.workspace
+  // Only an owner can delete the workspace; an admin can export it.
+  const what = useCan()('own') ? 'Export or delete' : 'Export'
   return (
-    <Panel title="Workspace" sub={signedIn ? `Export or delete ${signedIn.name}.` : 'Export or delete this workspace.'}>
+    <Panel title="Workspace" sub={`${what} ${signedIn ? signedIn.name : 'this workspace'}.`}>
       <div className="[&>section:first-child]:mt-0">
         <WorkspaceData signedIn={signedIn} />
       </div>
@@ -116,15 +118,17 @@ function SitesSection() {
   )
 }
 
-function ScoringSection() {
+/**
+ * Unsaved changes live in Settings, not here, so looking at another section and coming back keeps
+ * them, as one long Settings page did. Null means no changes: the saved split shows.
+ */
+type Draft = { draft: ScoreSplit | null; setDraft: (s: ScoreSplit | null) => void }
+
+function ScoringSection({ draft, setDraft }: Draft) {
   const { data, error, loading, set } = useLoad(() => api.get<WorkspaceSettings>('/settings'), [])
-  const [split, setSplit] = useState<ScoreSplit>(DEFAULT_SPLIT)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ tone: 'low' | 'over'; text: string } | null>(null)
-
-  useEffect(() => {
-    if (data) setSplit(data.score_split)
-  }, [data])
+  const split = draft ?? data?.score_split ?? DEFAULT_SPLIT
 
   const manage = data?.can_manage ?? false
   const saved = data?.score_split ?? DEFAULT_SPLIT
@@ -133,7 +137,7 @@ function ScoringSection() {
   const activePreset = matchingPreset(split)
 
   const choose = (next: ScoreSplit) => {
-    setSplit(next)
+    setDraft(next)
     setSaid(null)
   }
 
@@ -145,7 +149,7 @@ function ScoringSection() {
     try {
       const updated = await api.put<WorkspaceSettings>('/settings', { score_split: split })
       set(updated)
-      setSplit(updated.score_split)
+      setDraft(null)
       setSaid({ tone: 'low', text: 'Score split saved. New and rebuilt briefs will use it.' })
     } catch (err) {
       setSaid({ tone: 'over', text: err instanceof ApiError ? err.message : 'Something went wrong. Try again.' })
@@ -266,9 +270,9 @@ function ScoringSection() {
   )
 }
 
-const BODIES: Record<string, () => ReactNode> = {
+const BODIES: Record<string, (d: Draft) => ReactNode> = {
   workspace: () => <WorkspaceSection />,
-  scoring: () => <ScoringSection />,
+  scoring: (d) => <ScoringSection {...d} />,
   sites: () => <SitesSection />,
   people: () => <People />,
   api: () => <Automation />,
@@ -300,6 +304,7 @@ export function Settings() {
   const body = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLElement>(null)
   const navRef = useRef<HTMLElement>(null)
+  const [draft, setDraft] = useState<ScoreSplit | null>(null)
   // The phone list's link that has focus, kept when a wider window takes the list away.
   const listFocus = useRef<string | null>(null)
   const was = useRef<string | null | undefined>(null)
@@ -382,7 +387,7 @@ export function Settings() {
           ))}
         </nav>
       )}
-      <div ref={body} className={phone ? 'min-h-0 flex-1' : 'min-w-0 flex-1'}>{BODIES[open.slug]()}</div>
+      <div ref={body} className={phone ? 'min-h-0 flex-1' : 'min-w-0 flex-1'}>{BODIES[open.slug]({ draft, setDraft })}</div>
     </div>
   )
 }
