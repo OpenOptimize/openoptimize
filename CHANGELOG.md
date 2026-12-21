@@ -14,6 +14,14 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+### Writing
+
+- **Focus mode** gives the writing page the whole window at every width. The
+  app bar, menu and brief panel step back; the toolbar, save state and score
+  stay, and the score opens the brief as a drawer. Turn it on with the expand
+  button beside Export or ⌘⇧\ (Ctrl+Shift+\), and leave with Leave focus,
+  the shortcut or Esc. This browser remembers it. Shared links have it too.
+
 ### Settings and scoring
 
 - One **Settings** screen with sections, each at its own address: Workspace,

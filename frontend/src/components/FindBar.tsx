@@ -42,6 +42,8 @@ export function FindBar({ editor, canReplace, onClose }: { editor: Editor; canRe
       className="flex flex-none flex-wrap items-center gap-1.5 border-b px-3 py-1.5 text-[13px]"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
+          // Handled: in focus mode, the same Escape must not also close the next thing.
+          e.preventDefault()
           onClose()
           editor.commands.focus()
         }

@@ -4,6 +4,7 @@ import { BookOpen, CircleHelp, FileText, Inbox, Link2, LogOut, Menu, PanelLeft, 
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { BudgetAsk } from './BudgetAsk'
 import { initials } from '@/lib/format'
+import { useFocusing } from '@/lib/focus'
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow } from '@/lib/page'
 import { useRememberedOpen } from '@/lib/remember'
@@ -226,6 +227,8 @@ export function Shell() {
     .map((g) => ({ ...g, items: g.items.filter((it) => can(it.need) && (!it.guest || workspace.role === 'guest')) }))
     .filter((g) => g.items.length > 0)
   const phone = useNarrow(640)
+  // The editor in focus mode: the app bar and the menu step back, and the page has the window.
+  const focusing = useFocusing()
   const [drawer, setDrawer] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
   // From 1280 px up the full menu can be folded to the rail by hand, and stays so in this browser.
@@ -260,11 +263,11 @@ export function Shell() {
   // A drawer left open at a phone width has no place once the window is wider, nor on another screen.
   useEffect(() => {
     setDrawer(false)
-  }, [phone, location.pathname])
+  }, [phone, location.pathname, focusing])
   return (
     <div className="flex h-full flex-col text-[13.5px]">
       <a href="#main" className="skip-link">Skip to content</a>
-      <header className="flex h-[52px] flex-none items-center gap-2 px-3 max-sm:gap-1.5 max-sm:px-2">
+      {!focusing && <header className="flex h-[52px] flex-none items-center gap-2 px-3 max-sm:gap-1.5 max-sm:px-2">
         {phone && <button ref={opener} aria-label="Menu" title="Menu" aria-expanded={drawer} aria-controls={drawer ? 'menu-drawer' : undefined} className="tool tool-touch flex-none" onClick={() => { window.dispatchEvent(new Event(MENU_OPENED)); setDrawer(true) }}><Menu className="size-[18px]" /></button>}
         <NavLink to="/briefs" aria-label="OpenOptimize: briefs" className="flex h-9 w-[220px] flex-none items-center rounded-lg px-2 hover:bg-accent max-xl:w-auto max-sm:px-1"><Logo mark={phone} /></NavLink>
         <BriefSearch />
@@ -272,10 +275,10 @@ export function Shell() {
           <a href={GUIDE} target="_blank" rel="noreferrer" aria-label="User guide" title="User guide" className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><CircleHelp className="size-[18px]" /></a>
           <Account />
         </div>
-      </header>
+      </header>}
       <div className="flex min-h-0 flex-1">
         {/* Below 1280px the menu is a rail of icons, so the writing page keeps its width. Under 640px it is a drawer. */}
-        {!phone && (
+        {!phone && !focusing && (
           <aside id="menu" className={`flex flex-none flex-col overflow-y-auto pb-3 xl:transition-[width] xl:duration-150 ${collapsed ? 'w-[56px] px-2' : 'w-[232px] px-3 max-xl:w-[56px] max-xl:px-2'}`}>
             <MenuItems groups={groups} labels={collapsed ? 'never' : 'wide'} />
             {wide && (
@@ -295,8 +298,8 @@ export function Shell() {
             )}
           </aside>
         )}
-        {phone && drawer && <MenuDrawer groups={groups} opener={opener} onClose={() => setDrawer(false)} />}
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-2 pr-2 outline-none max-sm:pl-2"><Outlet /></main>
+        {phone && drawer && !focusing && <MenuDrawer groups={groups} opener={opener} onClose={() => setDrawer(false)} />}
+        <main id="main" tabIndex={-1} className={`min-w-0 flex-1 outline-none ${focusing ? 'p-2' : 'pb-2 pr-2 max-sm:pl-2'}`}><Outlet /></main>
         <BudgetAsk />
       </div>
     </div>
