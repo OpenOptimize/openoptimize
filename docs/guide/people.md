@@ -17,8 +17,9 @@ can do. Only owners and admins have it.
 | **Guest** | Reads and writes only the briefs given to them: the draft, the writer's brief and images. |
 
 Owners and admins manage people, tokens, webhooks, settings and exports.
-Viewers and guests don't see share links or the list of people. A guest's
-menu has **My briefs** instead of the full list.
+Viewers and guests don't see share links. Only owners and admins see the list
+of people, in **Settings**, **People**. A guest's menu has **My briefs**
+instead of the full list.
 
 An organisation always has at least one owner. The only owner can't be made
 anything else, be removed or leave while anyone else is in it.

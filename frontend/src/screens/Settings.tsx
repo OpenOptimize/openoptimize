@@ -130,6 +130,8 @@ function ScoringSection({ draft, setDraft }: Draft) {
   const [said, setSaid] = useState<{ tone: 'low' | 'over'; text: string } | null>(null)
   const split = draft ?? data?.score_split ?? DEFAULT_SPLIT
 
+  // Only owners and admins reach this section, but the server has the last word: if it says no,
+  // the split shows without controls rather than offering changes it would refuse.
   const manage = data?.can_manage ?? false
   const saved = data?.score_split ?? DEFAULT_SPLIT
   const total = split.coverage + split.usage + split.structure

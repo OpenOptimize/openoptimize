@@ -477,8 +477,7 @@ export function Sites() {
     <section aria-label="Sites">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 flex-1 basis-[320px] text-muted-foreground">
-          The websites this workspace writes for. Everyone in the workspace sees every site; a site doesn't limit who sees which brief.
-          {!manage && ' Only an owner or admin can change them.'}
+          The websites this workspace writes for. A site never changes who can open a brief.
         </p>
         {manage && (
           <button type="button" className={primary} onClick={() => setEditing('new')}>

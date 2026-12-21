@@ -32,6 +32,8 @@ export function HowScoresWork() {
   const seesAll = can('see_all')
   const { data: settings, error: settingsError } = useLoad(() => (seesAll ? api.get<WorkspaceSettings>('/settings') : Promise.resolve(null)), [seesAll])
   const w = settings?.score_split ?? DEFAULT_SPLIT
+  // No numbers until the workspace's own split is in: never the default shown as if it were theirs.
+  const pending = seesAll && !settings && !settingsError
   const [pick, setPick] = useState<string | null>(null)
   const { data: briefs } = useLoad(() => api.get<BriefPage>('/briefs?state=ready&page_size=200'), [])
   const ready = useMemo(() => briefs?.items ?? [], [briefs])
@@ -52,14 +54,14 @@ export function HowScoresWork() {
         <div className="min-w-0 max-w-[720px]">
           <h2 className="font-semibold">What makes up a score</h2>
           <div className="mt-3 flex h-2.5 gap-0.5 overflow-hidden rounded-full">
-            {parts.map((p) => <span key={p.id} className="bg-foreground transition-[flex-grow] duration-200" style={{ flexGrow: w[p.id], opacity: p.shade }} />)}
+            {!pending && parts.map((p) => <span key={p.id} className="bg-foreground transition-[flex-grow] duration-200" style={{ flexGrow: w[p.id], opacity: p.shade }} />)}
           </div>
           <div className="box mt-4 divide-y">
             {parts.map((p) => (
               <div key={p.id} className="flex items-center gap-4 px-4 py-3.5 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-2 max-sm:px-3.5">
                 <i className="size-2.5 flex-none rounded-full bg-foreground" style={{ opacity: p.shade }} />
                 <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-22px)]"><div className="font-medium">{p.name}</div><p className="text-muted-foreground">{p.text}</p></div>
-                <div className="font-semibold tabular-nums max-sm:ml-[22px]">{w[p.id]}%</div>
+                <div className="font-semibold tabular-nums max-sm:ml-[22px]">{pending ? '–' : `${w[p.id]}%`}</div>
               </div>
             ))}
           </div>
