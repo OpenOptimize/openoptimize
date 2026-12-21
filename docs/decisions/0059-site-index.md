@@ -59,8 +59,9 @@ part way through.
   same run; the run's total grows by it. A page another site's run made an
   alias is replaced, on this site's list, by the page it leads to. A page that
   moved from `http` to `https` takes the `https` address. A canonical nobody has read yet is read
-  at its own address before anything is kept for it, up to four reads a page;
-  one still unread after that only marks the page. A page whose address
+  at its own address before anything is kept for it, up to four reads a page
+  (a fifth if another site's run made it an alias during the fourth, to list
+  the page it leads to); one still unread after that only marks the page. A page whose address
   another site's run moved while it was being read is read again at its new
   address. An address outside the site only marks the page. A redirect is
   followed only to an address the site's rules allow (its scopes, skipped paths

@@ -522,13 +522,16 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
         counts = {"index_read": 0, "index_failed": 0, "index_excluded": 0, "index_refused": 0}
         counts["index_refused"] = int(out.refused)
         retired = not PageUrl.objects.in_workspace(workspace_id).filter(page_id=page.id).exists()
-        if page.address != out.address:
+        if page.address != out.address and not retired:
+            # Moved meanwhile (on its last read: earlier ones read it again). A page that
+            # is an alias now is dealt with below, so the page it leads to is listed.
             counts["index_failed"] = 1
         elif out.skipped:
             counts["index_excluded"] = 1
-        elif retired and replacement is None and again:
+        elif retired and replacement is None and (again or holder_of_own() is not None):
             # Made an alias while this write waited for it: read again, to list the page it
-            # leads to in its place.
+            # leads to in its place. Even on its last read: the next read finds that page
+            # first, so it is read only once more.
             return [page.id]
         elif retired:
             # An alias of another page now, made so by another site's run: that page is the
