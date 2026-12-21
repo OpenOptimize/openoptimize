@@ -3,7 +3,9 @@
 Three sites cover nested parts of one host, so most pages belong to two or three of them.
 Their reads run together on worker threads against the real database: nothing stands in for
 a lock or a transaction. Only the web is a stub, answering after a short random pause so the
-threads interleave differently each round. Run it many times to shake races out:
+threads interleave differently each round. The seed gives each round other pauses, but
+thread scheduling still differs, so a failing round can't be replayed from it. Run it many
+times to shake races out:
 
     for n in $(seq 20); do uv run pytest -q -k overlapping || break; done
 """
@@ -130,6 +132,7 @@ def overlapping(place, site_web, monkeypatch):  # noqa: F811
     return client, sites, paid
 
 
+_READ_ONE = indexing.read_one
 _local = threading.local()
 _seed = [0]
 
@@ -143,10 +146,11 @@ def pauses() -> random.Random:
 
 def read_at_once(client, sites: dict, monkeypatch) -> None:
     """Ask every site to read its pages, then run the reads on one worker thread each, and
-    check that reads really were under way at once."""
+    check that the sites were fetching pages at once. Writes are too short to be sure they
+    meet in every round; the rounds together, and the test below, cover that."""
     reading = [0, 0]  # now, most at once
     count = threading.Lock()
-    real = indexing.read_one
+    real = _READ_ONE
 
     def counted(*args, **kwargs):
         with count:
@@ -333,6 +337,7 @@ def test_overlapping_page_made_an_alias_on_its_last_read_lists_the_page_it_leads
             meanwhile = threading.Thread(target=other)
             meanwhile.start()
             meanwhile.join(timeout=60)
+            assert not meanwhile.is_alive(), "the whole site's read never finished"
         return execute(sql, params, many, context)
 
     assert send(client, "post", f"/api/sites/{au['id']}/read-pages", {}).status_code == 202
@@ -349,6 +354,7 @@ def test_overlapping_page_made_an_alias_on_its_last_read_lists_the_page_it_leads
     reader = threading.Thread(target=first, name="au")
     reader.start()
     reader.join(timeout=60)
+    assert not reader.is_alive(), "the AU site's read never finished"
     assert not errors, errors
     assert done
     alias = PageUrl.objects.get(key="example.com/au/p")

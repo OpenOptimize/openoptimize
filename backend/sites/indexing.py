@@ -401,7 +401,9 @@ def write_one(job: Job, site_id, out: Outcome, rules: finding.Rules, *, again: b
         counts = {"index_read": 0, "index_failed": 0, "index_excluded": 0, "index_refused": 0}
         counts["index_refused"] = int(out.refused)
         retired = not PageUrl.objects.in_workspace(workspace_id).filter(page_id=page.id).exists()
-        if page.address != out.address:
+        if page.address != out.address and not retired:
+            # Moved meanwhile (on its last read: earlier ones read it again). A page that
+            # is an alias now is dealt with below, so the page it leads to is listed.
             counts["index_failed"] = 1
         elif out.skipped:
             counts["index_excluded"] = 1
