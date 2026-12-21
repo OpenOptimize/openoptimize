@@ -516,6 +516,13 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     if (e.key !== 'Escape' || !focus) return
     if (document.querySelector('[data-popup-open]')) return
     const target = e.target instanceof Element ? e.target : null
+    // Reached by keyboard while the drawer is open, the find bar is still under it: the drawer goes first.
+    if (drawer && target?.closest('[role="search"]')) {
+      e.preventDefault()
+      e.stopPropagation()
+      closeDrawer()
+      return
+    }
     if (target?.closest('[role="search"], aside, [role="dialog"], [role="listbox"]')) return
     e.preventDefault()
     // The drawer, when open, lies over the find bar.
@@ -641,7 +648,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       {shown && (
         <aside
           aria-label={side === 'properties' ? 'Properties' : 'Brief'}
-          onKeyDown={narrow ? (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); closeDrawer() } } : undefined}
+          // An editor in the drawer (the writer's brief) marks every Escape handled, so its mark does not count here.
+          onKeyDown={narrow ? (e) => { if (e.key === 'Escape' && (!e.defaultPrevented || (e.target instanceof Element && e.target.closest('.ProseMirror')))) { e.preventDefault(); closeDrawer() } } : undefined}
           className={narrow ? 'fixed inset-y-0 right-0 z-40 flex w-[min(384px,100vw)] flex-col gap-2 bg-background p-2 shadow-2xl' : 'flex w-[368px] flex-none flex-col gap-2'}
         >
           <div className="flex h-12 flex-none items-center gap-1 px-1">

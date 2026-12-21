@@ -134,6 +134,12 @@ for (const width of WIDTHS) {
     await page.getByRole('button', { name: 'Hide brief' }).click()
     await expect(page.getByRole('complementary')).toHaveCount(0)
     await expect(leave(page)).toBeVisible()
+    // Escape typed in the writer's brief, an editor in the drawer, closes it too.
+    await chip.click()
+    await page.getByRole('textbox', { name: 'Writer’s brief' }).click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('complementary')).toHaveCount(0)
+    await expect(leave(page)).toBeVisible()
     // A click outside closes it too, where the drawer leaves room beside it.
     if (width > 420) {
       await chip.click()
@@ -182,6 +188,16 @@ for (const width of WIDTHS) {
     await expect(leave(page)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(leave(page)).toHaveCount(0)
+
+    // Focus in the find bar with the drawer still open over it: the drawer goes first.
+    await focusButton(page).click()
+    await page.getByRole('button', { name: 'Find and replace' }).click()
+    await bar(page).getByRole('button', { name: CHIP }).click()
+    await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
+    await find.getByRole('textbox', { name: 'Find' }).focus()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('complementary')).toHaveCount(0)
+    await expect(find).toBeVisible()
   })
 
   test(`at ${width} px the shortcut toggles focus mode, keeps the caret, and the choice survives a reload`, async ({ page }) => {
