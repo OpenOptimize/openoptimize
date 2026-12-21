@@ -148,6 +148,10 @@ test('a slug the server will not take does not stop the rest saving, and the fie
   await expect(note).toContainText('The slug can use lower case letters')
   await expect(note).toContainText('This slug was not saved, so the last saved slug stays.')
   await expect(slug).toHaveAttribute('aria-invalid', 'true')
+  // Folded, the line still says the slug was not saved.
+  await fields.getByRole('button', { name: 'Hide SEO title and meta description' }).click()
+  await expect(fields.getByRole('button', { name: 'Show SEO title and meta description' })).toContainText('Slug not saved')
+  await fields.getByRole('button', { name: 'Show SEO title and meta description' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Saved · \d/ })).toBeVisible()
   // Typing again takes the note away until the next save answers.
   api.slugRefusal = null

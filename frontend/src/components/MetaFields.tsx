@@ -70,6 +70,8 @@ export function MetaFields({ brief, meta, editable, onChange, slug = '', keyword
             <span className={`${label} ml-2`}>Meta description</span>
             <Length text={meta.description} guide={description} scored={scored} unweighted={unweighted} className="" />
             {savedSlug(slug) && <span className={`${label} ml-2 font-mono`}>{`/${savedSlug(slug)}`}</span>}
+            {/* Folded, a slug that was not kept is still said: the line would otherwise show a slug nothing saved. */}
+            {(refused || bad) && <span className="text-[12.5px] font-semibold text-destructive">Slug not saved</span>}
           </span>
         </button>
       </section>
