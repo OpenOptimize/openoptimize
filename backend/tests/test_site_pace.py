@@ -11,7 +11,7 @@ import time
 
 import httpx
 import pytest
-from django.db import connection, transaction
+from django.db import connection
 
 from accounts.models import Organisation, Workspace
 from engine import fetch
@@ -101,47 +101,34 @@ def test_two_threads_reading_one_site_keep_to_its_rate_together(site, pages):
     assert 9 * GAP <= time.monotonic() - began < 9 * GAP + 2
 
 
-def test_a_thread_that_wakes_late_never_sends_close_to_the_next(site, pages):
-    """A thread can be held up between its turn and its request: by setting a paid read's cost
-    aside, or by the machine. The next thread's turn has come by then, but its request still
-    waits a full gap after the late one."""
+def test_a_thread_held_up_in_its_wait_never_sends_close_to_the_next(site, pages):
+    """A thread can be held up past its turn by the machine. The next thread's turn comes
+    only a full gap after the late one's request, however long it was held up."""
     confirmed: list[float] = []
-    booked = threading.Event()
-    next_booked = threading.Event()
-    turns: dict[str, float] = {}
-    real_book, real_confirm = indexing._Pace.book, indexing._Pace.confirm
+    holding = threading.Event()
+    real = indexing._sleep
 
-    def book(pace) -> bool:
-        done = real_book(pace)
-        turns[threading.current_thread().name] = pace.booked
-        if threading.current_thread().name == "next":
-            next_booked.set()
-        return done
-
-    def late(pace, *args) -> bool:
-        if threading.current_thread().name == "late" and not booked.is_set():
-            booked.set()
-            # Held up until just before the other's turn, which it has booked by then.
-            assert next_booked.wait(5)
-            time.sleep(max(0.0, turns["next"] - indexing._now() - GAP * 0.1))
-        return real_confirm(pace, *args)
+    def held_up(seconds: float) -> None:
+        if threading.current_thread().name == "late":
+            holding.set()
+            seconds += GAP * 0.9
+        real(seconds)
 
     def reads(path: str) -> None:
         pace = indexing._paced(site.workspace_id, site.id, site.rate, 0)
-        if threading.current_thread().name != "late":
-            booked.wait(5)  # books after the late thread
+        if threading.current_thread().name == "next":
+            assert holding.wait(5)  # asks while the late one holds the turn
         fetch.read_site_page(f"https://example.com/{path}", pace=pace)
         confirmed.append(pace.sent)
 
+    # A request a moment ago, so the late thread has a gap to wait out.
+    indexing._paced(site.workspace_id, site.id, site.rate, 0)()
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(indexing._Pace, "book", book)
-        patch.setattr(indexing._Pace, "confirm", late)
+        patch.setattr(indexing, "_sleep", held_up)
         in_threads(lambda: reads("p0"), lambda: reads("p1"), names=["late", "next"])
     assert len(pages) == 2
-    # The late request went within a gap of the other's turn, so that one had to wait more.
-    assert min(confirmed) > turns["next"] - GAP
-    assert min(gaps(confirmed)) >= GAP - 1e-6
-    assert min(gaps(pages)) >= GAP * 0.75
+    assert confirmed[1] - confirmed[0] >= GAP - 1e-6
+    assert pages[1] - pages[0] >= GAP * 0.75
 
 
 def test_robots_crawl_delay_is_kept_across_threads(site, pages):
@@ -158,72 +145,27 @@ def test_robots_crawl_delay_is_kept_across_threads(site, pages):
     assert min(gaps(pages)) >= 0.3 * 0.75
 
 
-def test_a_paid_request_counts_its_gap_from_when_it_went(site):
-    pace = indexing._paced(site.workspace_id, site.id, site.rate, 0)
-    pace.book()
-    time.sleep(GAP / 2)  # its cost set aside
-    assert pace.confirm()
-    went = pace.sent
-    pace()
-    assert pace.sent - went >= GAP - 1e-6
-    # About one gap: the turn booked before the payment never makes the next wait a gap longer.
-    assert pace.sent - went < GAP * 1.9
-
-
 def test_the_next_request_is_a_gap_from_a_paid_answer(site):
     pace = indexing._paced(site.workspace_id, site.id, site.rate, 0)
     pace()
     time.sleep(GAP / 2)
     pace.answered()
     answered = Site.objects.get(id=site.id).sent_at
+    assert answered > pace.sent
     pace()
     assert pace.sent - answered >= GAP - 1e-6
+
+
+def test_an_answer_never_moves_the_pace_back(site):
+    pace = indexing._paced(site.workspace_id, site.id, site.rate, 0)
+    pace()
+    Site.objects.filter(id=site.id).update(sent_at=pace.sent + 60)  # a request a minute ahead
+    pace.answered()
+    assert Site.objects.get(id=site.id).sent_at == pace.sent + 60
 
 
 def test_a_deleted_site_stops_nothing(site):
     pace = indexing._paced(site.workspace_id, site.id, site.rate, 0)
     Site.objects.filter(id=site.id).delete()
-    pace()
-    assert pace.book() is False and pace.confirm() is False
+    assert pace() is False
     pace.answered()
-
-
-def test_a_paid_request_waiting_its_turn_stops_once_the_check_says_so(site):
-    """A paid request that has to wait for another thread's request asks again whether it may
-    still go (the run still holds its job) before it goes."""
-    other = indexing._paced(site.workspace_id, site.id, site.rate, 0)
-    other()  # another thread's request went just now
-    pace = indexing._paced(site.workspace_id, site.id, site.rate, 0)
-    asked: list[bool] = []
-
-    class Lost(Exception):
-        pass
-
-    def still() -> None:
-        asked.append(True)
-        raise Lost
-
-    with pytest.raises(Lost):
-        pace.confirm(still)
-    assert asked == [True] and pace.sent is None
-
-
-def test_a_thread_kept_waiting_books_its_own_turn(site):
-    """A thread told to wait takes the turn after those already booked, so threads that keep
-    booking never pass it over for good."""
-    sender = indexing._paced(site.workspace_id, site.id, site.rate, 0)
-    sender()
-    waiting = indexing._paced(site.workspace_id, site.id, site.rate, 0)
-    queued = indexing._paced(site.workspace_id, site.id, site.rate, 0)
-    stop = Exception("stop")
-
-    def booked_meanwhile() -> None:
-        raise stop
-
-    with transaction.atomic():
-        Site.objects.filter(id=site.id).update(paced_at=sender.sent + GAP)  # another thread's turn
-    with pytest.raises(Exception, match="stop"):
-        waiting.confirm(booked_meanwhile)
-    assert waiting.booked == pytest.approx(sender.sent + 2 * GAP)
-    queued.book()
-    assert queued.booked == pytest.approx(sender.sent + 3 * GAP)

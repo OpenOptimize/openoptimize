@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import pytest
+from django.db.models import F
 from django.utils import timezone
 
 from briefs import jobs
@@ -1153,6 +1154,24 @@ def test_the_next_request_waits_a_full_gap_after_a_paid_read(fixture_site, monke
         if kind == "plain" and i and sent[i - 1][0] == "paid"
     ]
     assert gaps and all(gap >= 1 for gap in gaps)
+
+
+def test_a_paid_read_whose_turn_comes_after_the_job_is_lost_sets_nothing_aside(fixture_site, monkeypatch):
+    client, site, requests, _ = blocked(fixture_site, monkeypatch)
+    real = indexing._Pace.__call__
+
+    def lost_while_waiting(pace):
+        if requests[-1].url.path == "/au/cars":
+            # The plain read was turned away, and this is the paid read's turn: meanwhile the
+            # job was taken by another attempt.
+            Job.objects.filter(kind="index_site").update(attempts=F("attempts") + 1)
+        return real(pace)
+
+    monkeypatch.setattr(indexing._Pace, "__call__", lost_while_waiting)
+    assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
+    jobs.run_next(("index_site",))
+    assert asked(requests, "/v2/scrape") == 0
+    assert Site.objects.get(id=site["id"]).index_cost == 0
 
 
 def test_a_page_grown_too_large_keeps_what_was_read_before(fixture_site, monkeypatch):

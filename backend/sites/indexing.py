@@ -160,93 +160,47 @@ class _Pace:
     """Wait between requests so the site gets no more than its rate, or robots.txt's crawl
     delay, however many worker threads read it (issue #303, decision 0060).
 
-    The site's row keeps two times, on the database's clock: the last turn booked (or request
-    sent, if later), and the last request sent. A wait first books the next free turn, a gap
-    after the last, then sleeps until it comes without the row's lock, so threads take turns
-    rather than queue on it (a paid read still holds its address's payment lock, as before).
-    Then it confirms the request is going: only once a full gap has passed since the last
-    request any thread confirmed, so a thread that wakes late never sends close to another's.
-    The request leaves a moment after it is confirmed: that moment is the only slack left.
-    Each step is one short transaction that locks only the site's row, never inside another,
-    so it can wait behind a page's write but never deadlock.
+    Threads take turns at the site's pace lock, a Postgres advisory lock that queues them in
+    the order they asked. The one holding it waits until a full gap has passed since the last
+    request any of them sent, notes the time on the site's row as this request's, and lets
+    go; the request leaves right after. Times are on the database's clock, so every worker
+    shares one. While it waits it holds only that lock, never the site's row, so a page's
+    write is never held up behind it, and nothing it waits for ever waits on it.
     """
 
     def __init__(self, workspace_id, site_id, gap: float) -> None:
         self.workspace_id, self.site_id, self.gap = workspace_id, site_id, gap
-        self.booked: float | None = None  # the turn this run's last wait took
-        self.sent: float | None = None  # when this run's last request was confirmed to go
+        self.sent: float | None = None  # when this run's last request was noted to go
 
-    def _held(self) -> tuple[float | None, float | None, float] | None:
-        """The site's booked and sent times and now, holding the site's row. None once the site
-        is deleted."""
-        found = list(
-            Site.objects.in_workspace(self.workspace_id)
-            .select_for_update(no_key=True)
-            .filter(id=self.site_id)
-            .values_list("paced_at", "sent_at")
-        )
-        if not found:
-            return None
-        # Read once the row is held, so time spent waiting for it never makes a turn early.
-        return found[0][0], found[0][1], _now()
-
-    def _write(self, **times: float) -> None:
-        Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id).update(**times)
-
-    def __call__(self) -> None:
-        """Wait for a turn, then confirm the request goes: right before a plain request."""
-        if self.book():
-            self.confirm()
-
-    def book(self) -> bool:
-        """Book the next free turn and sleep until it comes. False once the site has gone: the
-        run finds that out when it next writes."""
+    def __call__(self) -> bool:
+        """Wait for the site's turn: right before a request to it. False once the site has
+        gone: the run finds that out when it next writes."""
+        site = Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id)
         with transaction.atomic():
-            held = self._held()
-            if held is None:
-                return False
-            booked, sent, now = held
-            turn = max([now, *(t + self.gap for t in (booked, sent) if t is not None)])
-            self._write(paced_at=turn)
-        self.booked = turn
-        if turn > now:
-            _sleep(turn - now)
-        return True
-
-    def confirm(self, still: Callable[[], None] = lambda: None) -> bool:
-        """The request goes now: once a full gap has passed since the last request any thread
-        sent. If another thread sent meanwhile, this one books the turn after any already
-        booked, so it is never passed over for good, and waits for it; `still` runs after
-        each such wait and may stop the request. The next turn booked is a gap from now.
-        False once the site has gone."""
-        while True:
-            with transaction.atomic():
-                held = self._held()
-                if held is None:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"pace {self.site_id}"])
+            while True:
+                found = list(site.values_list("sent_at", flat=True))
+                if not found:
                     return False
-                booked, sent, now = held
-                if sent is None or sent + self.gap <= now:
-                    self._write(sent_at=now, paced_at=max(now, booked or now))
-                    self.sent = now
-                    return True
-                turn = sent + self.gap
-                if booked is not None and booked != self.booked:
-                    # Others booked turns after this one's: it takes the turn after theirs.
-                    turn = max(turn, booked + self.gap)
-                self._write(paced_at=max(turn, booked or turn))
-                self.booked = turn
-            _sleep(turn - now)
-            still()
+                now = _now()
+                left = 0.0 if found[0] is None else found[0] + self.gap - now
+                if left <= 0:
+                    # Only while no answer moved the time on since it was read.
+                    unchanged = Q(sent_at__isnull=True) | Q(sent_at__lte=now - self.gap)
+                    if site.filter(unchanged).update(sent_at=now):
+                        break
+                    continue
+                _sleep(left)
+        self.sent = now
+        return True
 
     def answered(self) -> None:
         """A paid read's answer came now: the next request waits a full gap from it, so no work
         before the request went can shorten the wait."""
-        with transaction.atomic():
-            held = self._held()
-            if held is None:
-                return
-            booked, sent, now = held
-            self._write(sent_at=max(now, sent or now), paced_at=max(now, booked or now))
+        now = _now()
+        site = Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id)
+        site.filter(Q(sent_at__isnull=True) | Q(sent_at__lt=now)).update(sent_at=now)
 
 
 def _now() -> float:
@@ -867,10 +821,9 @@ def run(job: Job) -> None:
     def before_paying() -> None:
         """Count the most a paid read costs against the run before the request goes, so the
         run never pays past its most, whatever happens to the request or the worker. The paid
-        request keeps to the site's pace: the wait comes first, so a worker stopped while
-        waiting has set nothing aside. The request is confirmed to go only once it is set
-        aside, so another thread's request sent meanwhile still gets its full gap."""
-        if not wait.book():
+        request keeps to the site's pace: its turn comes first, so a worker stopped while
+        waiting has set nothing aside, and the run must still hold its job afterwards."""
+        if not wait():
             raise jobs.Gone
         with jobs.leased(job):
             found = (
@@ -888,10 +841,6 @@ def run(job: Job) -> None:
                 index_cost=F("index_cost") + budget.PAGE_USD
             )
         reserved[0] = True
-        # The paid request goes now: the next one waits a full gap from here. If it has to
-        # wait for another thread's request first, it still goes only while the run holds the job.
-        if not wait.confirm(lambda: jobs.heartbeat(job)):
-            raise jobs.Gone
 
     def settle(usd: float, charge: str) -> None:
         """Count what a read cost in place of what was set aside for it. A paid request that

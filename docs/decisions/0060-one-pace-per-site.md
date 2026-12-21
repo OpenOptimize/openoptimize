@@ -14,34 +14,33 @@ threads should be safe in a professional tool, so the pace has to be shared.
 
 ## Decision
 
-- **The site's row keeps the pace.** `Site.paced_at` holds the last turn booked
-  (or request sent, if later) and `Site.sent_at` the last request sent, in
-  seconds on the database's clock. Every thread and every worker reads the same
-  row and the same clock, so their machines' clocks never matter.
-- **A wait books a turn, sleeps, then confirms.** Under the site's row lock it
-  books the later of now and a gap after the last turn or request, commits,
-  then sleeps until the turn comes, holding no lock on the site. Threads take
-  turns instead of queueing on the lock, so a slow gap (a `Crawl-delay` of 30
-  seconds, say) never holds the row. Before the request goes, it confirms
-  under the lock that a full gap has passed since the last request any thread
-  sent. If not, it books the turn after any already booked, so threads that
-  keep booking never pass it over, and waits for that. So a thread held up
-  between its turn and its request, by the machine or by setting a paid read's
-  cost aside, never sends close to another's.
-- **A paid read** books its turn and sleeps before setting its cost aside, as
-  before, and confirms only once the cost is set aside, right before the
-  request. If it has to wait for another thread's request first, it checks
-  the run still holds its job, and the site is still there, before it goes.
-  It holds its address's payment lock throughout, as before. After its
-  answer, the next request waits a gap from that answer.
+- **Threads take turns at the site's pace lock.** Before each request a thread
+  takes a Postgres advisory lock for the site's pace, inside a short
+  transaction. Postgres hands such a lock out in the order it was asked for, so
+  threads queue and none is passed over. The thread holding it waits until a
+  full gap has passed since the site's last request, notes the time on the
+  site's row (`Site.sent_at`) as its own request's, and lets go. The request
+  leaves right after.
+- **One clock.** Times are seconds on the database's clock, so every thread and
+  every worker shares one, whatever their machines' clocks say.
+- **Late is safe.** A thread held up while it holds the lock notes the time it
+  really goes, so the next thread still waits a full gap from it. The only
+  slack is the moment between letting go and the request leaving.
+- **A paid read waits its turn first**, then sets its cost aside while the run
+  still holds its job, then goes. A worker stopped while waiting has set
+  nothing aside, and a run that lost its job or its site meanwhile never pays.
+  It holds its address's payment lock throughout, as before. After its answer,
+  the next request waits a gap from that answer: the answer moves `sent_at` on,
+  never back.
 - **Waits run outside the event loop.** A plain read used to wait inside its
   async request. Each request now runs on its own, and the wait comes between
   them in ordinary code, after the address lookup, so it can use the database.
-  Cookies a redirect sets still go with the next request.
-- **Locks.** Each step is one short transaction that locks only the site's row
-  (`FOR NO KEY UPDATE`) and is never taken inside another transaction. It can
-  wait behind a page's write, which holds the same row, but holds nothing a
-  write or a workspace delete waits on in turn, so it cannot deadlock.
+  Cookies a redirect sets or deletes still carry to the next request.
+- **Locks.** The pace lock is the only lock a thread holds while it waits. It
+  writes the site's row only once the wait is over, in one statement, and only
+  if no answer moved the time on meanwhile. A page's write never takes the pace
+  lock, so neither ever waits on the other in a circle. The lock is a
+  transaction lock: a worker that dies lets go of it.
 - **The pace is per site.** Two overlapping sites on one host each keep to their
   own rate, as before.
 
@@ -49,12 +48,9 @@ threads should be safe in a professional tool, so the pace has to be shared.
 
 - Any number of site threads or workers read a site no faster than its rate.
   More threads help only when several sites are read at once.
-- What is guaranteed is the time between confirmed requests. The request itself
-  leaves a moment after its confirmation, so a thread stalled in that moment can
-  still land a little closer to the next. A paid read is sent to the page-fetch
-  service, which reads the page a moment later on its own schedule, so for paid
-  reads the gap is the gap between asking it.
-- Each request costs a few small queries on the site's row. At no more
-  than 10 requests a second per site this is small beside the read itself.
-- A site's edit rewrites `paced_at` and `sent_at` with the values it read under
-  its own lock, so it never moves the pace back.
+- A paid read is sent to the page-fetch service, which reads the page a moment
+  later on its own schedule, so for paid reads the gap is between asking it.
+- A thread waiting for the site's turn keeps a database connection in an open
+  transaction for up to a gap (the `Crawl-delay`, if `robots.txt` sets one).
+- A site's edit rewrites `sent_at` with the value it read under its own row
+  lock, so it never moves the pace back.
