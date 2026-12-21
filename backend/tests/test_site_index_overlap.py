@@ -88,8 +88,9 @@ def overlapping(place, site_web, monkeypatch):  # noqa: F811
 
     def shaken(reply):
         async def answer(request):
-            # A short random pause, so each round the threads meet at other points.
-            await asyncio.sleep(random.random() * 0.004)
+            # A short random pause, about as long as a page's write, so each round the threads
+            # meet at other points. Each thread draws its own, from the round's seed.
+            await asyncio.sleep(pauses().random() * 0.004)
             return reply(request)
 
         return answer
@@ -129,8 +130,35 @@ def overlapping(place, site_web, monkeypatch):  # noqa: F811
     return client, sites, paid
 
 
-def read_at_once(client, sites: dict) -> None:
-    """Ask every site to read its pages, then run the reads on one worker thread each."""
+_local = threading.local()
+_seed = [0]
+
+
+def pauses() -> random.Random:
+    """This thread's own source of pauses, so a round can be told apart by its seed."""
+    if not hasattr(_local, "random"):
+        _local.random = random.Random(f"{_seed[0]} {threading.current_thread().name}")
+    return _local.random
+
+
+def read_at_once(client, sites: dict, monkeypatch) -> None:
+    """Ask every site to read its pages, then run the reads on one worker thread each, and
+    check that reads really were under way at once."""
+    reading = [0, 0]  # now, most at once
+    count = threading.Lock()
+    real = indexing.read_one
+
+    def counted(*args, **kwargs):
+        with count:
+            reading[0] += 1
+            reading[1] = max(reading[1], reading[0])
+        try:
+            return real(*args, **kwargs)
+        finally:
+            with count:
+                reading[0] -= 1
+
+    monkeypatch.setattr(indexing, "read_one", counted)
     for site in sites.values():
         response = send(client, "post", f"/api/sites/{site['id']}/read-pages", {})
         assert response.status_code == 202, response.content
@@ -148,13 +176,14 @@ def read_at_once(client, sites: dict) -> None:
         finally:
             connection.close()
 
-    threads = [threading.Thread(target=worker) for _ in sites]
+    threads = [threading.Thread(target=worker, name=f"worker {n}") for n in range(len(sites))]
     for t in threads:
         t.start()
     for t in threads:
-        t.join(timeout=120)
+        t.join(timeout=60)
     assert not any(t.is_alive() for t in threads), "a read never finished"
     assert not errors, errors
+    assert reading[1] >= 2, "the sites' reads never overlapped"
 
 
 def listed(site: dict) -> set[str]:
@@ -239,12 +268,90 @@ def check(sites: dict, paid: list[str], rounds: int) -> None:
 
 
 @pytest.mark.parametrize("seed", range(3))
-def test_overlapping_sites_reading_at_once_keep_one_consistent_row_per_page(overlapping, seed):
+def test_overlapping_sites_reading_at_once_keep_one_consistent_row_per_page(overlapping, seed, monkeypatch):
     client, sites, paid = overlapping
-    random.seed(seed)
-    read_at_once(client, sites)
+    _seed[0] = seed
+    read_at_once(client, sites, monkeypatch)
     check(sites, paid, 1)
     # Read again together: pages are already known, and nothing is paid for twice in a day.
-    read_at_once(client, sites)
+    read_at_once(client, sites, monkeypatch)
     check(sites, paid, 2)
     assert Site.objects.aggregate(total=Sum("index_cost"))["total"] == 0
+
+
+def test_overlapping_page_made_an_alias_on_its_last_read_lists_the_page_it_leads_to(
+    place,  # noqa: F811
+    site_web,  # noqa: F811
+    monkeypatch,
+):
+    """One site reads a page for the last time it may. Before it writes, another site's run
+    finds the page now redirects to a page both sites cover, and makes it an alias of that
+    page. The first site lists that page in its place rather than neither."""
+    _, _, replies = site_web
+    monkeypatch.setattr(indexing, "_sleep", lambda _s: None)
+    monkeypatch.setattr(indexing, "MAX_READS", 1)
+    asked = [0]
+
+    async def moving(_request):
+        asked[0] += 1
+        if asked[0] == 1:  # the AU site's read
+            return httpx.Response(200, headers=HTML, stream=httpx.ByteStream(_page("lima").encode()))
+        return httpx.Response(301, headers={"location": "/au/q"})
+
+    replies["/au/p"] = moving
+    mike = _page("mike").encode()
+
+    async def q(_request):
+        return httpx.Response(200, headers=HTML, stream=httpx.ByteStream(mike))
+
+    replies["/au/q"] = q
+    replies["/au-sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/p"))
+    replies["/sitemap.xml"] = httpx.Response(200, headers=XML, text=urlset("/au/p", "/au/q"))
+    client = place["owner"]
+    au = make_site(client, name="AU", home=f"{BASE}/au/", sitemaps=[f"{BASE}/au-sitemap.xml"], rate=10)
+    whole = make_site(client, name="Whole", home=f"{BASE}/", sitemaps=[f"{BASE}/sitemap.xml"], rate=10)
+    for site in (au, whole):
+        find(client, site)
+    errors: list[BaseException] = []
+    done = []
+
+    def other() -> None:
+        try:
+            assert send(client, "post", f"/api/sites/{whole['id']}/read-pages", {}).status_code == 202
+            while jobs.run_next(("index_site",)):
+                pass
+        except BaseException as e:  # noqa: BLE001 - reported below
+            errors.append(e)
+        finally:
+            connection.close()
+
+    def whole_reads_meanwhile(execute, sql, params, many, context):
+        # The AU site's write has found no other page with this one's address, and is about
+        # to lock the page: the whole site's run goes now, start to finish.
+        if not done and 'FROM "sites_page"' in sql and "FOR UPDATE" in sql:
+            done.append(1)
+            meanwhile = threading.Thread(target=other)
+            meanwhile.start()
+            meanwhile.join(timeout=60)
+        return execute(sql, params, many, context)
+
+    assert send(client, "post", f"/api/sites/{au['id']}/read-pages", {}).status_code == 202
+
+    def first() -> None:
+        try:
+            with connection.execute_wrapper(whole_reads_meanwhile):
+                jobs.run_next(("index_site",))
+        except BaseException as e:  # noqa: BLE001 - reported below
+            errors.append(e)
+        finally:
+            connection.close()
+
+    reader = threading.Thread(target=first, name="au")
+    reader.start()
+    reader.join(timeout=60)
+    assert not errors, errors
+    assert done
+    alias = PageUrl.objects.get(key="example.com/au/p")
+    assert alias.page.address == f"{BASE}/au/q"
+    assert listed(whole) == {"/au/q"}
+    assert listed(au) == {"/au/q"}
