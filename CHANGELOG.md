@@ -12,7 +12,7 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
-## Unreleased
+## 1.5.0
 
 **Before you upgrade:** take a database backup. This release adds database
 checks that a brief's draft, uploads, share links, tags and guest assignments
@@ -40,12 +40,24 @@ over the new schema.
   or one you choose or upload) with its alt text, and an **excerpt**. They
   save with the draft. Viewers and view-only links can read them. See
   decision 0061.
+- **A refused slug no longer stops the draft saving.** The rest of the save
+  stands, the draft keeps its last slug, and the slug field and the folded SEO
+  line say why. On the API and share-link routes a bad slug now gives a 200
+  with a `slug_note` instead of a 400, so a caller that relied on the 400
+  should read `slug_note`. Autosave no longer resends a save the server
+  refused as invalid; it shows "Not saved" with the reason and sends again on
+  your next change. See decision 0065.
 - **Exports carry the page properties.** Markdown front matter gains `slug`,
   `excerpt`, `image` and `image_alt`; the HTML download gains Open Graph tags
   and `openoptimize:slug` and `openoptimize:excerpt`; Word gets them as
   custom document properties. Empty fields are left out, nothing goes into
   the text, and Copy is unchanged. The "Paste and export" guide has a table of
   what each format carries.
+
+- **Phone widths.** Every screen and dialog was checked at 390 px in both
+  themes. Choose pages now wraps long titles and notes instead of cutting
+  them, the Pages panel's Rebuild bar sits on the panel's edge, and the search
+  hint ends with an ellipsis instead of being cut mid-word.
 
 ### Settings and scoring
 
