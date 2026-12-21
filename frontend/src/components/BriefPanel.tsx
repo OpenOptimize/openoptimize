@@ -126,6 +126,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     <div
       ref={panel}
       className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden"
+      data-view-open={open ? '' : undefined}
       // Escape inside an open view goes back one step; the drawer around the panel closes only on the next.
       onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(null) } }}
       onClickCapture={(e) => { pressed.current = e.target instanceof HTMLElement ? e.target : null }}
