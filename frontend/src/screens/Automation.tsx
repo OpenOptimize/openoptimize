@@ -290,6 +290,9 @@ export function Automation() {
                 <h2 id="tokens-title" className="text-[15px] font-semibold">Access tokens</h2>
                 <button className={`ml-auto ${primary}`} onClick={() => setMaking(true)}><KeyRound className="size-4" />New token</button>
               </div>
+              {/* Columns keep readable widths and scroll sideways in a narrow window, as People does. */}
+              <div tabIndex={0} role="region" aria-label="Access tokens list" className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              <div className="min-w-[900px]">
               <div className={columns}>
                 <span className="flex-1">Name</span><span className="w-[110px]">Token</span><span className="w-[150px]">Made by</span><span className="w-[120px]">Last used</span><span className="w-[90px]">State</span><span className="w-[200px]" />
               </div>
@@ -313,6 +316,8 @@ export function Automation() {
                   </div>
                 )
               })}
+              </div>
+              </div>
               {data.tokens.length === 0 && <p className="px-3 py-4 text-muted-foreground">No tokens yet.</p>}
             </section>
 
@@ -321,10 +326,14 @@ export function Automation() {
                 <h2 id="webhooks-title" className="text-[15px] font-semibold">Webhooks</h2>
                 <button className={`ml-auto ${primary}`} onClick={() => setAdding(true)}><Plus className="size-4" />Add webhook</button>
               </div>
+              <div tabIndex={0} role="region" aria-label="Webhooks list" className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              <div className="min-w-[880px]">
               <div className={columns}>
                 <span className="w-6" /><span className="flex-1">URL</span><span className="w-[200px]">Events</span><span className="w-[150px]">Last delivery</span><span className="w-[210px]" />
               </div>
               {data.webhooks.map((h) => <WebhookRow key={h.id} hook={h} act={act} />)}
+              </div>
+              </div>
               {data.webhooks.length === 0 && <p className="px-3 py-4 text-muted-foreground">No webhooks yet.</p>}
             </section>
           </>
