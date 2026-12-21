@@ -232,7 +232,7 @@ function ScoringSection() {
           </div>
 
           <p className="mt-2.5 text-[12.5px] text-muted-foreground">
-            Writers see the split a brief uses in its score's Explain panel and on <Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link>.
+            Writers see the split a brief uses in its score's Explain panel. <Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link> explains the whole recipe.
           </p>
 
           {manage ? (
@@ -286,21 +286,26 @@ export function Settings() {
   const seesAll = useCan()('see_all')
   const body = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLElement>(null)
-  const was = useRef<string | undefined>(section)
+  const was = useRef<string | null | undefined>(null)
 
   // On a phone the link pressed goes away with the page it was on, so focus would fall back to the
-  // top of the app. Put it on the section's heading going in, and on the section's link coming back.
+  // top of the app. Put it on the section's heading going in (from the list, or from a link elsewhere
+  // that left focus nowhere), and on the section's link coming back.
   useEffect(() => {
-    const from = was.current
+    const first = was.current === null
+    const from = was.current ?? undefined
     was.current = section
-    if (!phone || from === section) return
+    if (!phone || (!first && from === section)) return
     if (section) {
+      if (first && document.activeElement && document.activeElement !== document.body) return
       const heading = body.current?.querySelector<HTMLElement>('h1')
       if (!heading) return
       if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
       heading.focus()
     } else if (from) {
-      list.current?.querySelector<HTMLElement>(`a[href="/settings/${from}"]`)?.focus()
+      // Compared, not put in a selector: an address can carry any characters.
+      const links = list.current?.querySelectorAll<HTMLAnchorElement>('a') ?? []
+      ;[...links].find((a) => a.getAttribute('href') === `/settings/${from}`)?.focus()
     }
   }, [section, phone])
 

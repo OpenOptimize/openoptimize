@@ -186,3 +186,24 @@ it('keeps keyboard focus on a phone: on the section heading going in, on its lin
     done()
   }
 })
+
+it('on a phone, focuses the section heading when arriving from elsewhere with focus lost', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  const { done } = await render(ownerDefault, '/settings/scoring')
+  try {
+    expect(document.activeElement?.tagName).toBe('H1')
+  } finally {
+    done()
+  }
+})
+
+it('on a phone, an unknown section with odd characters goes back to the list without throwing', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  const { host, done } = await render(ownerDefault, '/settings/a%22b')
+  try {
+    expect(host.querySelector('nav[aria-label="Settings"]')).not.toBeNull()
+  } finally {
+    done()
+  }
+})
