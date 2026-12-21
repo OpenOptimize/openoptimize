@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { blocksFromDoc, score, type PageMeta, type Weights } from '@openoptimize/scorer'
+import { blocksFromDoc, score, type PageMeta } from '@openoptimize/scorer'
 import { ArrowLeft, ExternalLink, Moon, RefreshCw, Sun, Unlink } from 'lucide-react'
 import { AddonApiError, fetchSharedBrief, syncSharedDraft } from './api'
 import { draftHasContent, snapshotFingerprint, snapshotToDoc } from './convert'
@@ -32,7 +32,7 @@ type Connection = {
 type SyncState =
   | { kind: 'idle' }
   | { kind: 'saving' }
-  | { kind: 'saved'; score: number | null; weights: Weights | null | undefined; imagesLeft: number }
+  | { kind: 'saved'; score: number | null; imagesLeft: number }
   | { kind: 'error'; message: string }
 
 const NO_META: PageMeta = { title: '', description: '' }
@@ -363,8 +363,6 @@ export function Sidebar({ host }: { host: HostBridge }) {
       setSyncState({
         kind: 'saved',
         score: saved.score,
-        // Older installs do not send the weights; the brief the sidebar has is the next best.
-        weights: saved.weights ?? briefResponse?.data?.weights,
         imagesLeft: freshSnapshot.imageCount,
       })
     } catch (err) {

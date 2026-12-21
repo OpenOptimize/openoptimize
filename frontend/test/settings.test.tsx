@@ -169,3 +169,20 @@ it('keeps the open section as it is when the window crosses the phone width', as
     done()
   }
 })
+
+it('keeps keyboard focus on a phone: on the section heading going in, on its link coming back', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  const { host, done } = await render(ownerDefault, '/settings')
+  try {
+    const link = host.querySelector<HTMLAnchorElement>('a[href="/settings/scoring"]')!
+    link.focus()
+    await act(async () => link.click())
+    expect(document.activeElement?.tagName).toBe('H1')
+    expect(document.activeElement?.textContent).toBe('Scoring')
+    const back = host.querySelector<HTMLAnchorElement>('a[href="/settings"]')!
+    await act(async () => back.click())
+    expect(document.activeElement).toBe(host.querySelector('a[href="/settings/scoring"]'))
+  } finally {
+    done()
+  }
+})

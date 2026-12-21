@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, useParams } from 'react-router'
 import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plus, Receipt, SlidersHorizontal, Users, Webhook } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
@@ -284,6 +284,25 @@ export function Settings() {
   const sections = useSettingsSections()
   const phone = useNarrow(640)
   const seesAll = useCan()('see_all')
+  const body = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLElement>(null)
+  const was = useRef<string | undefined>(section)
+
+  // On a phone the link pressed goes away with the page it was on, so focus would fall back to the
+  // top of the app. Put it on the section's heading going in, and on the section's link coming back.
+  useEffect(() => {
+    const from = was.current
+    was.current = section
+    if (!phone || from === section) return
+    if (section) {
+      const heading = body.current?.querySelector<HTMLElement>('h1')
+      if (!heading) return
+      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
+      heading.focus()
+    } else if (from) {
+      list.current?.querySelector<HTMLElement>(`a[href="/settings/${from}"]`)?.focus()
+    }
+  }, [section, phone])
 
   // Nothing here this role can change: those who read every brief find the split on How scores work.
   if (sections.length === 0) return <Navigate to={section === 'scoring' && seesAll ? '/how-scores-work' : '/briefs'} replace />
@@ -295,7 +314,7 @@ export function Settings() {
     return (
       <div className="card flex h-full flex-col overflow-hidden">
         <Head title="Settings" sub="How this workspace is set up." />
-        <nav aria-label="Settings" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        <nav ref={list} aria-label="Settings" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
           {sections.map((s) => (
             <Link key={s.slug} to={`/settings/${s.slug}`} className="nav-item h-11! text-foreground">
               <s.icon className="size-4 flex-none text-muted-foreground" />
@@ -327,7 +346,7 @@ export function Settings() {
           ))}
         </nav>
       )}
-      <div className={phone ? 'min-h-0 flex-1' : 'min-w-0 flex-1'}>{BODIES[open.slug]()}</div>
+      <div ref={body} className={phone ? 'min-h-0 flex-1' : 'min-w-0 flex-1'}>{BODIES[open.slug]()}</div>
     </div>
   )
 }

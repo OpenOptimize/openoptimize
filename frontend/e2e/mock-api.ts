@@ -205,7 +205,7 @@ export class MockApi {
   siteCreates: Record<string, unknown>[] = []
   siteEdits: Record<string, unknown>[] = []
   /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
-  automation: Pick<Automation, 'tokens' | 'webhooks'> = { tokens: [], webhooks: [] }
+  automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
   /** The workspace's score split, as Settings → Scoring saves it. */
   split = { ...split }
 

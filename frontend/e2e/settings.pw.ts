@@ -48,10 +48,14 @@ for (const size of WIDTHS) {
 
     test('API and webhooks keeps each token\'s name and webhook\'s URL readable beside the section list', async ({ page, api }) => {
       api.automation = {
+        base_url: 'https://openoptimize-northernriversplumbingandguttercleaningservices.example.com',
         tokens: [{ id: 't1', name: 'Publishing pipeline for the staging and production sites', prefix: 'oo_ab12', created: '2026-12-01T00:00:00Z', created_by: 'Sam', last_used: null, revoked: null }],
         webhooks: [{ id: 'h1', url: 'https://hooks.example.com/briefs', events: ['brief.ready'], created: '2026-12-01T00:00:00Z', revoked: null, last_delivery: null }],
       }
       await page.goto('/settings/api')
+      const address = page.locator('code', { hasText: '/api/v1' })
+      const [scroll, client] = await address.evaluate((el) => [el.closest('p')!.scrollWidth, el.closest('p')!.clientWidth])
+      expect(scroll, 'API address').toBeLessThanOrEqual(client + 1)
       for (const name of ['Publishing pipeline for the staging and production sites', 'https://hooks.example.com/briefs']) {
         const label = page.getByText(name, { exact: true })
         await label.scrollIntoViewIfNeeded()
