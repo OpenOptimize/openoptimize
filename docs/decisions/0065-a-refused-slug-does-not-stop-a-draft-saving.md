@@ -1,4 +1,4 @@
-# 0064: A refused slug does not stop the rest of a draft saving
+# 0065: A refused slug does not stop the rest of a draft saving
 
 **Status:** accepted (2026-12-21). Refs #301. Changes how a draft save answers a bad slug, which
 [0054](0054-page-properties.md) had refused with a 400 for the whole save.
