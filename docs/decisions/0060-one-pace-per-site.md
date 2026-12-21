@@ -24,13 +24,16 @@ threads should be safe in a professional tool, so the pace has to be shared.
   turns instead of queueing on the lock, so a slow gap (a `Crawl-delay` of 30
   seconds, say) never holds the row. Before the request goes, it confirms
   under the lock that a full gap has passed since the last request any thread
-  sent, and waits out the rest if not. So a thread held up between its turn
-  and its request, by the machine or by setting a paid read's cost aside,
-  never sends close to another's.
+  sent. If not, it books the turn after any already booked, so threads that
+  keep booking never pass it over, and waits for that. So a thread held up
+  between its turn and its request, by the machine or by setting a paid read's
+  cost aside, never sends close to another's.
 - **A paid read** books its turn and sleeps before setting its cost aside, as
   before, and confirms only once the cost is set aside, right before the
-  request. It holds its address's payment lock throughout, as before. After
-  its answer, the next request waits a gap from that answer.
+  request. If it has to wait for another thread's request first, it checks
+  the run still holds its job, and the site is still there, before it goes.
+  It holds its address's payment lock throughout, as before. After its
+  answer, the next request waits a gap from that answer.
 - **Waits run outside the event loop.** A plain read used to wait inside its
   async request. Each request now runs on its own, and the wait comes between
   them in ordinary code, after the address lookup, so it can use the database.
@@ -48,7 +51,9 @@ threads should be safe in a professional tool, so the pace has to be shared.
   More threads help only when several sites are read at once.
 - What is guaranteed is the time between confirmed requests. The request itself
   leaves a moment after its confirmation, so a thread stalled in that moment can
-  still land a little closer to the next.
+  still land a little closer to the next. A paid read is sent to the page-fetch
+  service, which reads the page a moment later on its own schedule, so for paid
+  reads the gap is the gap between asking it.
 - Each request costs a few small queries on the site's row. At no more
   than 10 requests a second per site this is small beside the read itself.
 - A site's edit rewrites `paced_at` and `sent_at` with the values it read under

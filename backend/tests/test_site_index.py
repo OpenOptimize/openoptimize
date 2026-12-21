@@ -67,9 +67,12 @@ CARS = page(
 
 @pytest.fixture
 def fixture_site(place, site_web, monkeypatch):  # noqa: F811
-    """A three-page site found from its sitemap, ready to be read. Reads never wait."""
+    """A three-page site found from its sitemap, ready to be read. Reads never wait: the pace
+    keeps to a clock that a wait moves on."""
     _, requests, replies = site_web
-    monkeypatch.setattr(indexing, "_sleep", lambda _s: None)
+    clock = [0.0]
+    monkeypatch.setattr(indexing, "_clock", lambda: clock[0])
+    monkeypatch.setattr(indexing, "_sleep", lambda s: clock.__setitem__(0, clock[0] + s))
     replies["/sitemap.xml"] = httpx.Response(
         200, headers=XML, text=urlset("/au/flights", "/au/hotels", "/au/cars")
     )
@@ -648,6 +651,9 @@ def test_the_last_redirect_is_checked_like_every_other_address(fixture_site):
 def test_a_cookie_a_redirect_sets_goes_with_the_next_request(fixture_site):
     _, _, _, replies = fixture_site
     replies["/start"] = httpx.Response(302, headers={"location": "/end", "set-cookie": "go=1; Path=/"})
+    replies["/clears"] = httpx.Response(
+        302, headers={"location": "/end", "set-cookie": "go=; Path=/; Max-Age=0"}
+    )
 
     async def needs_cookie(request):
         allowed = request.headers.get("cookie") == "go=1"
@@ -656,6 +662,9 @@ def test_a_cookie_a_redirect_sets_goes_with_the_next_request(fixture_site):
     replies["/end"] = needs_cookie
     read = fetch.read_site_page("https://example.com/start")
     assert (read.status, read.hops) == (200, ["https://example.com/start"])
+    # A cookie a later redirect deletes is not sent on.
+    replies["/start"] = httpx.Response(302, headers={"location": "/clears", "set-cookie": "go=1; Path=/"})
+    assert fetch.read_site_page("https://example.com/start").status == 403
 
 
 # --- second review ----------------------------------------------------------------------

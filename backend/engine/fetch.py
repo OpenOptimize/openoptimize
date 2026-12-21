@@ -382,6 +382,8 @@ async def _site_request(
         cookies=jar,
     ) as client:
         response = await _send_pinned(client, url, address, headers=conditional)
+        # Replaced whole, so a cookie the answer deleted is gone from the next request too.
+        jar.clear()
         jar.update(client.cookies)
         try:
             if response.is_redirect and response.headers.get("location"):

@@ -162,11 +162,13 @@ class _Pace:
 
     The site's row keeps two times, on the database's clock: the last turn booked (or request
     sent, if later), and the last request sent. A wait first books the next free turn, a gap
-    after the last, then sleeps until it comes holding nothing, so threads take turns rather
-    than queue on the lock. Then it confirms the request is going: only once a full gap has
-    passed since the last request any thread confirmed, so a thread that wakes late never
-    sends close to another's. Each step is one short transaction that locks only the site's
-    row, never inside another, so it can wait behind a page's write but never deadlock.
+    after the last, then sleeps until it comes without the row's lock, so threads take turns
+    rather than queue on it (a paid read still holds its address's payment lock, as before).
+    Then it confirms the request is going: only once a full gap has passed since the last
+    request any thread confirmed, so a thread that wakes late never sends close to another's.
+    The request leaves a moment after it is confirmed: that moment is the only slack left.
+    Each step is one short transaction that locks only the site's row, never inside another,
+    so it can wait behind a page's write but never deadlock.
     """
 
     def __init__(self, workspace_id, site_id, gap: float) -> None:
@@ -211,22 +213,30 @@ class _Pace:
             _sleep(turn - now)
         return True
 
-    def confirm(self) -> None:
+    def confirm(self, still: Callable[[], None] = lambda: None) -> bool:
         """The request goes now: once a full gap has passed since the last request any thread
-        sent, waiting out what is left of it if another thread sent meanwhile. The next turn
-        booked is a gap from now."""
+        sent. If another thread sent meanwhile, this one books the turn after any already
+        booked, so it is never passed over for good, and waits for it; `still` runs after
+        each such wait and may stop the request. The next turn booked is a gap from now.
+        False once the site has gone."""
         while True:
             with transaction.atomic():
                 held = self._held()
                 if held is None:
-                    return
+                    return False
                 booked, sent, now = held
-                left = 0.0 if sent is None else sent + self.gap - now
-                if left <= 0:
+                if sent is None or sent + self.gap <= now:
                     self._write(sent_at=now, paced_at=max(now, booked or now))
                     self.sent = now
-                    return
-            _sleep(left)
+                    return True
+                turn = sent + self.gap
+                if booked is not None and booked != self.booked:
+                    # Others booked turns after this one's: it takes the turn after theirs.
+                    turn = max(turn, booked + self.gap)
+                self._write(paced_at=max(turn, booked or turn))
+                self.booked = turn
+            _sleep(turn - now)
+            still()
 
     def answered(self) -> None:
         """A paid read's answer came now: the next request waits a full gap from it, so no work
@@ -878,8 +888,10 @@ def run(job: Job) -> None:
                 index_cost=F("index_cost") + budget.PAGE_USD
             )
         reserved[0] = True
-        # The paid request goes now: the next one waits a full gap from here.
-        wait.confirm()
+        # The paid request goes now: the next one waits a full gap from here. If it has to
+        # wait for another thread's request first, it still goes only while the run holds the job.
+        if not wait.confirm(lambda: jobs.heartbeat(job)):
+            raise jobs.Gone
 
     def settle(usd: float, charge: str) -> None:
         """Count what a read cost in place of what was set aside for it. A paid request that
