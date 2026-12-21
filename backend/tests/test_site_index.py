@@ -6,6 +6,7 @@ fallback is a stub that is only "paid" when a test gives it a reply.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlsplit
@@ -786,8 +787,16 @@ def test_every_request_keeps_to_the_sites_pace(fixture_site):
     _, _, _, replies = fixture_site
     replies["/au/old"] = httpx.Response(301, headers={"location": "/au/flights"})
     paced = []
-    fetch.read_site_page("https://example.com/au/old", pace=lambda: paced.append(1))
-    assert len(paced) == 2
+
+    @contextmanager
+    def turn():
+        paced.append("turn")
+        yield
+        paced.append("done")
+
+    fetch.read_site_page("https://example.com/au/old", pace=turn)
+    # Each request, the redirect's included, goes inside a turn of its own.
+    assert paced == ["turn", "done", "turn", "done"]
 
 
 # --- third review -----------------------------------------------------------------------
@@ -937,7 +946,13 @@ def test_the_pace_is_kept_from_after_the_address_lookup(fixture_site, monkeypatc
         return await real(url, public)
 
     monkeypatch.setattr(fetch, "_resolve", looked_up)
-    fetch.read_site_page("https://example.com/au/flights", pace=lambda: order.append("pace"))
+
+    @contextmanager
+    def turn():
+        order.append("pace")
+        yield
+
+    fetch.read_site_page("https://example.com/au/flights", pace=turn)
     assert order == ["lookup", "pace"]
 
 
@@ -1158,17 +1173,21 @@ def test_the_next_request_waits_a_full_gap_after_a_paid_read(fixture_site, monke
 
 def test_a_paid_read_whose_turn_comes_after_the_job_is_lost_sets_nothing_aside(fixture_site, monkeypatch):
     client, site, requests, _ = blocked(fixture_site, monkeypatch)
-    real = indexing._Pace.__call__
+    real = indexing._Pace.paid
     lost = []
 
     def lost_while_waiting(pace):
         if requests[-1].url.path == "/au/cars" and not lost:
             # The plain read was turned away, and this is the paid read's turn: meanwhile the
             # job was taken by another attempt.
-            lost.append(Job.objects.filter(id=job.id).update(attempts=F("attempts") + 1))
+            lost.append(
+                Job.objects.in_workspace(job.workspace_id)
+                .filter(id=job.id)
+                .update(attempts=F("attempts") + 1)
+            )
         return real(pace)
 
-    monkeypatch.setattr(indexing._Pace, "__call__", lost_while_waiting)
+    monkeypatch.setattr(indexing._Pace, "paid", lost_while_waiting)
     assert send(client, "post", f"/api/sites/{site['id']}/read-pages", {}).status_code == 202
     job = Job.objects.get(kind="index_site", status=Job.Status.QUEUED)
     jobs.run_next(("index_site",))

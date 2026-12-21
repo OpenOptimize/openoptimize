@@ -23,13 +23,15 @@ import hashlib
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from django.db import connection, transaction
+from django.db import OperationalError, connection, transaction
 from django.db.models import F, Q
 from django.utils import timezone
+from psycopg.errors import LockNotAvailable
 
 from accounts import access
 from accounts.access import Action
@@ -159,6 +161,9 @@ def _key(address: str) -> tuple[str, str, str] | None:
 # First half of the advisory lock threads queue on for a site's pace (decision 0060). Two-key
 # advisory locks never share keys with one-key ones, such as a workspace's lock for pages.
 _PACE_LOCK = 7_061_004
+# The longest a thread waits in the queue, or sleeps out a gap, before it shows its job is still
+# alive: well inside the stale limit, so a long queue or crawl delay never loses the job.
+_ALIVE_EVERY = 60.0
 
 
 class _Pace:
@@ -167,53 +172,97 @@ class _Pace:
 
     Threads take turns at the site's pace lock, a session-level Postgres advisory lock that
     queues them in the order they asked. The one holding it waits until a full gap has passed
-    since the last request any of them sent, then, holding the site's row for one short
-    transaction, reads the clock and notes that time as its request's; it lets go and the
-    request leaves right after. Times are on the database's clock, so every worker shares
-    one. While it waits it holds no transaction and no row, so a page's write is never held
-    up behind it, and nothing it waits on ever waits for the pace lock.
+    since the last request any of them sent, notes the time its request goes on the site's
+    row, and keeps the lock until its request is answered: one request to the site at a time.
+    Times are on the database's clock, so every worker shares one. No transaction stays open
+    while it waits, and nothing that holds a row ever waits for the pace lock.
     """
 
-    def __init__(self, workspace_id, site_id, gap: float) -> None:
+    def __init__(self, workspace_id, site_id, gap: float, alive: Callable[[], None] = lambda: None) -> None:
         self.workspace_id, self.site_id, self.gap = workspace_id, site_id, gap
+        # Shows the run's job is still alive while it waits; raises once the job is lost.
+        self.alive = alive
         self.sent: float | None = None  # when this run's last request was noted to go
 
-    def __call__(self) -> None:
-        """Wait for the site's turn: right before a request to it. Raises `jobs.Gone` once the
-        site has gone, so no request goes."""
+    @contextmanager
+    def __call__(self) -> Iterator[None]:
+        """A plain request's turn: the request goes inside it. Raises `jobs.Gone` once the site
+        has gone, so no request goes."""
+        with self._turn():
+            self._note()
+            yield
+
+    @contextmanager
+    def paid(self) -> Iterator[Callable[[], None]]:
+        """A paid request's turn. What it yields is called right before the request goes, once
+        its cost is set aside; the next request then waits a full gap from the answer."""
+        sent = [False]
+
+        def go() -> None:
+            self._note()
+            sent[0] = True
+
+        with self._turn():
+            try:
+                yield go
+            finally:
+                if sent[0]:
+                    self._note(answer=True)
+
+    @contextmanager
+    def _turn(self) -> Iterator[None]:
         key = [_PACE_LOCK, str(self.site_id)]
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_lock(%s, hashtext(%s))", key)
+        self._queue(key)
         try:
-            self.sent = self._turn()
+            self._wait()
+            yield
         finally:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_advisory_unlock(%s, hashtext(%s))", key)
 
-    def _turn(self) -> float:
+    def _queue(self, key: list) -> None:
+        while True:
+            try:
+                with transaction.atomic(), connection.cursor() as cursor:
+                    # Waits in the queue for a while at most, so the job can be shown alive.
+                    cursor.execute(
+                        "SELECT set_config('lock_timeout', %s, true)", [f"{int(_ALIVE_EVERY * 1000)}ms"]
+                    )
+                    cursor.execute("SELECT pg_advisory_lock(%s, hashtext(%s))", key)
+                return
+            except OperationalError as e:
+                if not isinstance(e.__cause__, LockNotAvailable):
+                    raise
+            self.alive()
+
+    def _wait(self) -> None:
         site = Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id)
         while True:
-            with transaction.atomic():
-                found = list(site.select_for_update(no_key=True).values_list("sent_at", flat=True))
-                if not found:
-                    raise jobs.Gone
-                # Read once the row is held, so time spent waiting for it never shortens a gap.
-                now = _now()
-                left = 0.0 if found[0] is None else found[0] + self.gap - now
-                if left <= 0:
-                    site.update(sent_at=now)
-                    return now
-            _sleep(left)
+            found = list(site.values_list("sent_at", flat=True))
+            if not found:
+                raise jobs.Gone
+            left = 0.0 if found[0] is None else found[0] + self.gap - _now()
+            if left <= 0:
+                return
+            _sleep(min(left, _ALIVE_EVERY))
+            self.alive()
 
-    def answered(self) -> None:
-        """A paid read's answer came now: the next request waits a full gap from it, so no work
-        before the request went can shorten the wait."""
+    def _note(self, answer: bool = False) -> None:
+        """Note on the site's row that a request goes now, or that its answer came now."""
         site = Site.objects.in_workspace(self.workspace_id).filter(id=self.site_id)
         with transaction.atomic():
             found = list(site.select_for_update(no_key=True).values_list("sent_at", flat=True))
+            if not found:
+                if answer:
+                    return
+                raise jobs.Gone
+            # Read once the row is held, so time spent waiting for it never shortens a gap.
             now = _now()
-            if found and (found[0] is None or found[0] < now):
+            # The time only moves on: an answer never takes the pace back.
+            if found[0] is None or found[0] < now:
                 site.update(sent_at=now)
+        if not answer:
+            self.sent = now
 
 
 def _now() -> float:
@@ -224,14 +273,16 @@ def _now() -> float:
         return cursor.fetchone()[0]
 
 
-def _paced(workspace_id, site_id, rate: float, crawl_delay: float) -> _Pace:
-    return _Pace(workspace_id, site_id, max(1 / max(rate, 0.01), crawl_delay))
+def _paced(
+    workspace_id, site_id, rate: float, crawl_delay: float, alive: Callable[[], None] = lambda: None
+) -> _Pace:
+    return _Pace(workspace_id, site_id, max(1 / max(rate, 0.01), crawl_delay), alive)
 
 
 def read_one(
     page: Page,
     rules: finding.Rules,
-    wait: Callable[[], None],
+    wait: _Pace,
     before_paying: Callable[[], None],
     settle: Callable[[float, str], None] = lambda _usd, _charge: None,
 ) -> Outcome:
@@ -260,7 +311,7 @@ def _read(
     page: Page,
     out: Outcome,
     rules: finding.Rules,
-    wait: Callable[[], None],
+    wait: _Pace,
     before_paying: Callable[[], None],
     conditional: bool,
 ) -> Outcome:
@@ -295,7 +346,16 @@ def _read(
     ):
         out.charge = "maybe"  # until the paid read says otherwise
         try:
-            got = fetch.read_paid(read.address, read.error, before_paying)
+            # The paid request takes its turn at the site's pace, sets its cost aside, and
+            # notes when it goes, in that order, so a hold-up before it goes never brings it
+            # close to another request.
+            with wait.paid() as go:
+
+                def ready() -> None:
+                    before_paying()
+                    go()
+
+                got = fetch.read_paid(read.address, read.error, ready)
         except _NoMorePaying:
             got = fetch.Fetched(read.address, None, "none", NO_MORE_PAYING, charge="none")
         out.charge = got.charge or "none"
@@ -825,7 +885,7 @@ def run(job: Job) -> None:
             if parser is not None:
                 delay = max(delay, float(parser.crawl_delay(fetch.USER_AGENT) or 0))
     rules = finding.Rules(scopes, site.include, site.exclude, robots)
-    wait = _paced(workspace_id, site.id, site.rate, delay)
+    wait = _paced(workspace_id, site.id, site.rate, delay, lambda: jobs.heartbeat(job))
     # The most it showed when it was started, which the run never pays past.
     most = Decimal(job.payload.get("most") or estimate(total))
 
@@ -834,9 +894,8 @@ def run(job: Job) -> None:
     def before_paying() -> None:
         """Count the most a paid read costs against the run before the request goes, so the
         run never pays past its most, whatever happens to the request or the worker. The paid
-        request keeps to the site's pace: its turn comes first, so a worker stopped while
-        waiting has set nothing aside, and the run must still hold its job afterwards."""
-        wait()
+        request keeps to the site's pace: it runs in the request's turn, so a worker stopped
+        while waiting has set nothing aside, and the run must still hold its job."""
         with jobs.leased(job):
             found = (
                 Site.objects.in_workspace(workspace_id)
@@ -858,8 +917,7 @@ def run(job: Job) -> None:
         """Count what a read cost in place of what was set aside for it. A paid request that
         may have been charged keeps at least what was set aside."""
         cost = Decimal(str(round(usd, 6)))
-        paid = reserved[0]
-        if paid:
+        if reserved[0]:
             cost -= budget.PAGE_USD
             if charge not in ("paid", "none"):
                 cost = max(cost, Decimal(0))
@@ -872,11 +930,6 @@ def run(job: Job) -> None:
                     index_cost=F("index_cost") + cost
                 )
             record.flush(strict=True)
-        if paid:
-            # A paid request went: the next request waits a full gap from its answer, so no
-            # work before it was sent (the payment record included) can shorten the gap. Once
-            # what it cost is written, so the pace can never keep that from being counted.
-            wait.answered()
 
     def to_read() -> list[Page]:
         """This site's pages its run has not dealt with yet, in a fixed order."""

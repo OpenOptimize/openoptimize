@@ -14,7 +14,7 @@ import time
 import tomllib
 from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager, contextmanager, nullcontext
+from contextlib import AbstractContextManager, asynccontextmanager, contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import partial
@@ -327,7 +327,7 @@ def _site_page(
     etag: str,
     last_modified: str,
     allowed: Callable[[str], bool] | None,
-    pace: Callable[[], None] | None,
+    pace: Callable[[], AbstractContextManager[None]] | None,
 ) -> SiteRead:
     # Only the address last read can answer "not modified": a redirect's destination is
     # another page, whose own validators may match by chance.
@@ -343,13 +343,12 @@ def _site_page(
         # Each address is checked before it is asked for, redirects included (decision 0034),
         # and every request keeps to the site's pace.
         address = asyncio.run(_resolve(url, True))
-        if pace is not None:
-            # Timed from after the lookup, so a slow lookup never shortens the gap. Outside the
-            # event loop, so the pace can take its turn in the database (issue #303).
-            pace()
-        read, destination = asyncio.run(
-            _site_request(url, address, conditional if not hops else None, hops, jar)
-        )
+        # The request goes in the site's turn, taken after the lookup so a slow lookup never
+        # shortens the gap, and outside the event loop so it can use the database (issue #303).
+        with pace() if pace is not None else nullcontext():
+            read, destination = asyncio.run(
+                _site_request(url, address, conditional if not hops else None, hops, jar)
+            )
         if destination is None:
             return read
         hops.append(url)
@@ -427,12 +426,13 @@ def read_site_page(
     etag: str = "",
     last_modified: str = "",
     allowed: Callable[[str], bool] | None = None,
-    pace: Callable[[], None] | None = None,
+    pace: Callable[[], AbstractContextManager[None]] | None = None,
 ) -> SiteRead:
     """Read a page of the user's site with a plain request, asking only for a changed page
     when an `etag` or `last_modified` from the last read is given. Never paid for. A redirect
     to an address `allowed` refuses is not followed (`stopped`). Raises `Blocked` for an
-    address that is not public. `pace` runs before every request, redirects included."""
+    address that is not public. Every request, redirects included, goes inside a turn `pace`
+    gives."""
     try:
         return _site_page(url, etag, last_modified, allowed, pace)
     except Blocked:
