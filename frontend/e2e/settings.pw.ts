@@ -171,3 +171,26 @@ for (const size of WIDTHS) {
     })
   })
 }
+
+// Beside the 208 px section list a tablet leaves each section little room: nothing is cut short or spills.
+test('sections keep long names and labels whole at tablet widths', async ({ page, api }) => {
+  api.workspaceName = 'Northern-Rivers-Plumbing-and-Gutter-Cleaning-Services-Pty-Ltd'
+  const whole = async (locator: import('@playwright/test').Locator, what: string) => {
+    const [scroll, client] = await locator.evaluate((el) => [el.scrollWidth, el.clientWidth])
+    expect(scroll, what).toBeLessThanOrEqual(client + 1)
+  }
+  for (const width of [640, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/settings/usage')
+    await whole(page.getByText('API token “Publishing pipeline with a long name” (Sam Owner)', { exact: true }), `usage label at ${width}`)
+
+    await page.goto('/settings/workspace')
+    await whole(page.getByText(`Export or delete ${api.workspaceName}.`), `workspace heading at ${width}`)
+    await whole(page.getByText(/^Deletes everything in/), `delete note at ${width}`)
+
+    await page.goto('/settings/scoring')
+    const text = page.getByText('Structure', { exact: true }).locator('..')
+    expect((await text.boundingBox())!.width, `scoring text at ${width}`).toBeGreaterThan(200)
+    await expectNoPageOverflow(page)
+  }
+})

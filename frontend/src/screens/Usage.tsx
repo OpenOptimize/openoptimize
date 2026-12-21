@@ -30,12 +30,14 @@ function Rows({ title, empty, rows }: { title: string; empty: string; rows: { ke
         ? <p className="text-muted-foreground">{empty}</p>
         : <ul className="divide-y rounded-[12px] border">
           {rows.map((r) => (
-            <li key={r.key} className="flex items-start gap-4 px-3.5 py-2.5 max-sm:flex-col max-sm:gap-1">
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{r.label}</div>
+            // Wraps by the room the row has: beside the Settings list a tablet leaves little, and a
+            // label is never cut short, since two tokens can differ only at the end of their names.
+            <li key={r.key} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-3.5 py-2.5">
+              <div className="min-w-0 flex-[1_1_14rem]">
+                <div className="font-medium wrap-break-word">{r.label}</div>
                 <div className="text-[12.5px]"><Split cost={r.cost} /></div>
               </div>
-              <div className="flex-none text-right max-sm:text-left">
+              <div className="flex-none text-right">
                 <div className="font-semibold tabular-nums">{usd(r.cost.total)}</div>
                 <div className="text-[12.5px] text-muted-foreground"><Calls cost={r.cost} /></div>
               </div>

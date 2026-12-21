@@ -190,6 +190,8 @@ export class MockApi {
   failSwitches = 0
   /** Changes the first brief's built data before it is served, for a test that needs another shape. */
   shapeBrief: (b: Brief) => Brief = (b) => b
+  /** The signed-in workspace's name. */
+  workspaceName = 'Test workspace'
   /** The workspace's sites, as the server keeps them. */
   sites: Site[] = []
   /** How many pages finding a site's pages turns up. */
@@ -245,7 +247,7 @@ export class MockApi {
         return json({ detail: 'Something went wrong. Try again.' }, 500)
       }
       this.movedTo = null
-      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: this.workspaceName, role: this.role } } satisfies Session)
     }
     const named = request.headers()['x-workspace']
     const unbound = method === 'GET' && (path === '/session' || path === '/meta' || !named)
@@ -255,7 +257,7 @@ export class MockApi {
       return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: this.movedTo, name: 'Other workspace', role: this.role } } satisfies Session)
     }
     if (method === 'GET' && path === '/session') {
-      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: 'Test workspace', role: this.role } } satisfies Session)
+      return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: this.workspaceName, role: this.role } } satisfies Session)
     }
     if (method === 'GET' && path === '/meta') {
       return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false })
@@ -316,7 +318,7 @@ export class MockApi {
     }
     if (method === 'GET' && path === '/my-briefs') return json(this.myBriefs)
     if (method === 'GET' && path === '/workspace/exports') {
-      return json({ workspace: 'Test workspace', workspace_id: 'w1', exports: this.exports, hours: 24 } satisfies WorkspaceExports)
+      return json({ workspace: this.workspaceName, workspace_id: 'w1', exports: this.exports, hours: 24 } satisfies WorkspaceExports)
     }
     if (method === 'POST' && path === '/workspace/exports') {
       const made: WorkspaceExport = { id: `x${this.exports.length + 1}`, status: 'queued', error: '', file_name: '', size: 0, created: '2026-12-20T01:00:00Z', finished: null, expires: null }
