@@ -158,7 +158,7 @@ def _key(address: str) -> tuple[str, str, str] | None:
         return None
 
 
-# First half of the advisory lock threads queue on for a site's pace (decision 0061). Two-key
+# First half of the advisory lock threads queue on for a site's pace (decision 0063). Two-key
 # advisory locks never share keys with one-key ones, such as a workspace's lock for pages.
 _PACE_LOCK = 7_061_004
 # The longest a thread waits in the queue, or sleeps out a gap, before it shows its job is still
@@ -168,7 +168,7 @@ _ALIVE_EVERY = 60.0
 
 class _Pace:
     """Wait between requests so the site gets no more than its rate, or robots.txt's crawl
-    delay, however many worker threads read it (issue #303, decision 0061).
+    delay, however many worker threads read it (issue #303, decision 0063).
 
     Threads take turns at the site's pace lock, a session-level Postgres advisory lock that
     queues them in the order they asked. The one holding it waits until a full gap has passed

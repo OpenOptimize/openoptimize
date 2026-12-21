@@ -1,4 +1,4 @@
-"""One pace per site, however many worker threads read it (issue #303, decision 0061).
+"""One pace per site, however many worker threads read it (issue #303, decision 0063).
 
 These run real threads against the real database and its clock: the pace is shared through
 the site's row and its pace lock, so nothing here stands in for the lock, the clock or the wait.

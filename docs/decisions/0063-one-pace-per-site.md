@@ -1,4 +1,4 @@
-# 0061: One pace per site, kept in the database
+# 0063: One pace per site, kept in the database
 
 **Status:** accepted (2026-12-21). Changes the rate rule of [0059](0059-site-index.md); keeps to the lock order of [0038](0038-workspace-score-split.md) and [0040](0040-export-and-delete-a-workspace.md).
 
