@@ -453,8 +453,9 @@ from your checkout.
 From 1.5.0, each time it starts, the app writes a line saying which image it
 is (see `docker compose logs web`). A published image gives its release number. A local
 build that isn't tagged `dev` prints a warning instead. To replace it with the
-published image, set `OPENOPTIMIZE_VERSION` to a release (or remove it for
-`latest`), then run the two commands above.
+published image, set `OPENOPTIMIZE_VERSION` to a release in `.env`, and in your
+shell if you exported it there (or remove it for `latest`), then run the two
+commands above.
 
 If you build from a local checkout instead of using the published image, set
 `OPENOPTIMIZE_VERSION=dev` in `.env` so your build is never tagged `latest`,

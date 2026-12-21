@@ -79,7 +79,7 @@ Each release publishes the image to `ghcr.io/openoptimize/openoptimize`, for
 amd64 and arm64. With `OPENOPTIMIZE_VERSION` unset, `docker compose up` pulls
 and runs `latest` (the latest full release), unless this machine already has
 an image tagged `latest`, such as an earlier build from source: then it runs
-that one and warns, as below. To pin a specific version, pick
+that one (from 1.5.0 with a warning, as below). To pin a specific version, pick
 one from the
 [releases page](https://github.com/OpenOptimize/openoptimize/releases) and set
 `OPENOPTIMIZE_VERSION` in `.env` to its number without the `v` (for example
@@ -103,8 +103,9 @@ it.
 From 1.5.0, each time it starts, the app writes a line saying which image it
 is (see `docker compose logs web`): the release number for a published image,
 or a warning for a local build that isn't tagged `dev`. If you see that warning
-and meant to run a release, set `OPENOPTIMIZE_VERSION` to a release (or remove
-it for `latest`), then run the two commands above.
+and meant to run a release, set `OPENOPTIMIZE_VERSION` to a release in `.env`,
+and in your shell if you exported it there (or remove it for `latest`), then
+run the two commands above.
 
 ### Upgrading
 
