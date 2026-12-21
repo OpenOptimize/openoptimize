@@ -12,6 +12,7 @@ from time import monotonic, sleep
 
 import httpx
 import pytest
+from django.conf import settings
 from django.core.management import call_command
 from django.db import connection
 from lxml import html
@@ -75,7 +76,14 @@ def web(monkeypatch):
     requests = []
     replies = {}
 
-    def resolve(host, port, **_):
+    real_resolve = fetch.socket.getaddrinfo
+    database = settings.DATABASES["default"].get("HOST")
+
+    def resolve(host, port, *args, **kwargs):
+        if host == database:
+            # The same function looks up the database: a worker thread that opens its
+            # own connection still has to find it.
+            return real_resolve(host, port, *args, **kwargs)
         return [(None, None, None, "", (address, port)) for address in answers.get(host, [])]
 
     async def respond(request):

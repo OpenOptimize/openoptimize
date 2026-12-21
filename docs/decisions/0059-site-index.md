@@ -94,7 +94,8 @@ part way through.
   redirects and paid reads included, timed from after the address lookup.
   `robots.txt` is read over `https`, and over `http` when `https` can't serve
   it; only a file `http` serves stands in, so no file there still allows
-  nothing.
+  nothing. Every thread and worker reading the site shares one pace, kept on
+  the site's row ([0063](0063-one-pace-per-site.md)).
 - **Locks**: workspace, job, site, the workspace's advisory lock for pages (only
   when addresses move), pages in id order, their addresses, the site's own
   `SitePage` rows, then page links.
