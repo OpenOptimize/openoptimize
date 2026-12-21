@@ -557,9 +557,6 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             : <FileText className="size-4 flex-none text-muted-foreground" />}
           {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
           {crumb && !focus && <span className="hidden md:contents">{crumb}</span>}
-          {/* A status region of its own: the save state's is read whole whenever it changes, so the
-              message there would be said again with every save. */}
-          <span className="sr-only" role="status" data-testid="focus-said">{focusSaid}</span>
           <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1">{keyword}</span>
           <span
             className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over max-sm:order-last max-sm:ml-0 max-sm:basis-full max-sm:leading-snug' : 'text-muted-foreground'}`}
@@ -570,6 +567,9 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
                 Beside the score chip, under 1024 px, a problem saving takes the count's room too. */}
             <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
           </span>
+          {/* A status region of its own: the save state's is read whole whenever it changes, so the
+              message there would be said again with every save. */}
+          <span className="sr-only" role="status" data-testid="focus-said">{focusSaid}</span>
           {!focus && <DoneButton state={doneState} />}
           {!focus && <Popover>
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
