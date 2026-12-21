@@ -3,9 +3,9 @@
 # frontend/playwright.backend.config.ts; not for running by hand.
 #
 # It never touches the development database: it makes a fresh one beside it, named after it
-# with "_e2e" on the end, every time, then seeds an owner and a site through the API and
-# serves on E2E_API_PORT. The owner's password is made here, for this run only, and kept under
-# .cache/ for the tests to sign in with.
+# with "_e2e_" and the checkout on the end, every time, then seeds an owner and a site
+# through the API and serves on E2E_API_PORT. The owner's password is made here, for this
+# run only, and kept under .cache/ for the tests to sign in with.
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
@@ -13,35 +13,42 @@ cd "$ROOT/backend"
 
 : "${E2E_API_PORT:?set by the Playwright config}"
 : "${E2E_ORIGIN:?set by the Playwright config}"
+: "${E2E_NAME:?set by the Playwright config}"
 export E2E_CREDENTIALS="$ROOT/.cache/e2e-backend/owner.json"
 
+# The development database's address, from the environment or from .env as the backend reads
+# it, with the database renamed: "<name>_e2e_<checkout>", so two checkouts never share one.
 DATABASE_URL="$(uv run --quiet python - <<'PY'
 import os
 from urllib.parse import urlsplit, urlunsplit
 
+import config.settings  # noqa: F401 - reads .env into the environment, as the backend does
+
 parts = urlsplit(os.environ["DATABASE_URL"])
-print(urlunsplit(parts._replace(path=parts.path.rstrip("/") + "_e2e")))
+name = parts.path.strip("/") or "openoptimize"
+print(urlunsplit(parts._replace(path=f"/{name}_{os.environ['E2E_NAME']}")))
 PY
 )"
 export DATABASE_URL
 export DJANGO_DEBUG=1
+# Pinned, whatever .env says: the seed asks as localhost, the browser through 127.0.0.1.
+export DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1"
 # The browser reaches the API through Vite's pass-through, from the test server's own origin.
 export DJANGO_CSRF_TRUSTED_ORIGINS="$E2E_ORIGIN"
 
 uv run --quiet python - <<'PY'
 import os
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 import psycopg
 from psycopg import sql
 
-parts = urlsplit(os.environ["DATABASE_URL"])
+url = os.environ["DATABASE_URL"]
+parts = urlsplit(url)
 name = unquote(parts.path.lstrip("/"))
-assert name.endswith("_e2e"), name
-with psycopg.connect(
-    host=parts.hostname, port=parts.port, user=unquote(parts.username or ""),
-    password=unquote(parts.password or ""), dbname="postgres", autocommit=True,
-) as conn:
+assert f"_{os.environ['E2E_NAME']}" in name and name.endswith(os.environ["E2E_NAME"]), name
+# Through the server's own maintenance database, with the address's other settings kept.
+with psycopg.connect(urlunsplit(parts._replace(path="/postgres")), autocommit=True) as conn:
     conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
     conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
 PY
@@ -83,7 +90,9 @@ reply = client.post(
 )
 assert reply.status_code == 201, reply.content
 # The ending reading the pages would have found: only a read sets it, so it is put in here.
-Site.objects.filter(id=reply.json()["id"]).update(title_suffix=" | Example", title_suffix_set=False)
+Site.objects.in_workspace(workspace.id).filter(id=reply.json()["id"]).update(
+    title_suffix=" | Example", title_suffix_set=False
+)
 
 path = Path(os.environ["E2E_CREDENTIALS"])
 path.parent.mkdir(parents=True, exist_ok=True)

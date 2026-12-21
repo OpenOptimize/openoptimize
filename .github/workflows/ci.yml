@@ -124,9 +124,23 @@ jobs:
       # Browser tests against the real backend need this job's database (issue #304).
       - run: npm ci
         working-directory: .
+      - name: Playwright version
+        id: playwright
+        working-directory: .
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: browser
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install the browser
+        if: steps.browser.outputs.cache-hit != 'true'
         working-directory: .
         run: npm exec --workspace @openoptimize/frontend -- playwright install --with-deps --only-shell chromium
+      - name: Install the browser's system libraries
+        if: steps.browser.outputs.cache-hit == 'true'
+        working-directory: .
+        run: npm exec --workspace @openoptimize/frontend -- playwright install-deps chromium-headless-shell
       - run: npm run test:browser:backend --workspace @openoptimize/frontend
         working-directory: .
       - name: Keep the report and traces

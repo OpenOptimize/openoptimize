@@ -18,21 +18,26 @@ agrees.
   (`npm run test:browser:backend`). The mocked tests stay the default for
   layout; a test goes here only when it is about what the backend keeps.
 - **A fresh database every run, never the developer's.** `scripts/e2e-backend.sh`
-  drops and makes a database named after `DATABASE_URL`'s with `_e2e` on the
-  end, migrates it, seeds it and serves Django on its own port. Vite passes
-  `/api` through to it.
-- **Seeded through the API where it can be.** The owner is made as
-  `create_owner` makes one; the site is made by posting to the API. Only what no
+  drops and makes a database named after `DATABASE_URL`'s (from the environment
+  or `.env`) with `_e2e_` and a short name for the checkout on the end, migrates
+  it, seeds it and serves Django on its own port. Vite passes `/api` through to
+  it. The ports come from the checkout too, so two checkouts can run their
+  checks at once.
+- **Seeded through the API where it can be.** The owner is made by
+  `accounts.setup.create_first_owner`, as setup makes one; the site is made by posting to the API. Only what no
   request can set, such as a title ending found by reading pages, is written
   straight to the database.
 - **A password made for the run.** The owner's password is random each run and
-  kept under `.cache/` (never committed) for the tests to sign in with.
+  kept under `.cache/` (never committed) for the tests to sign in with. These
+  tests keep no traces, which would hold it as typed; CI keeps a failed run's
+  screenshots and report only.
 - **Run by `npm run check` and in CI's backend job**, which already has a
   database. The tests take turns on one database (one worker).
 
 ## Consequences
 
-- `npm run check` needs a database it may create other databases on, as the
-  backend tests already do.
+- `npm run check` needs a database login that may create databases, through
+  the server's `postgres` maintenance database, as the backend tests already
+  need. A hosted database without that right can't run these tests.
 - These tests are slower to start (a migrated database and two servers), so the
   set stays small.
