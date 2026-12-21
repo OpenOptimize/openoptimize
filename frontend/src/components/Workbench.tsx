@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, PageMeta } from '@openoptimize/scorer'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { useBlocker } from 'react-router'
-import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
+import { Download, FileText, Maximize2, Minimize2, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
 import { download, draftExports, fileName, pageOf, propertyFields } from '@/lib/export'
 import { keptAddresses, unknownImages, type ImageAddresses } from '@/lib/image-address'
 import { shortDate } from '@/lib/format'
+import { FOCUS_KEYS, focusMessage, isFocusShortcut, useFocusFrame, useFocusMode } from '@/lib/focus'
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
@@ -179,7 +180,15 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const side: 'brief' | 'properties' = hasProperties && wantsProperties && !scoreFirst ? 'properties' : 'brief'
   const pickSide = (next: 'brief' | 'properties') => { setScoreFirst(false); rememberProperties(next === 'properties') }
   // Under 1024px there is no room for the brief beside the page: it slides over it instead, and starts closed.
-  const narrow = useNarrow(1024)
+  const phoneWidth = useNarrow(1024)
+  // In focus mode the page has the window at every width, and the brief is the drawer phones use.
+  // The panel's own open or closed is kept for when focus mode ends.
+  const [focus, rememberFocus] = useFocusMode()
+  const narrow = phoneWidth || focus
+  // The chip opened the drawer on Brief; once the brief is beside the page again, it shows the side last chosen.
+  useEffect(() => {
+    if (!narrow) setScoreFirst(false)
+  }, [narrow])
   const [drawer, setDrawer] = useState(false)
   const shown = narrow ? drawer : panel
   const show = (on: boolean) => (narrow ? setDrawer(on) : setPanel(on))
@@ -214,6 +223,22 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   }, [])
   useTitle(keyword)
   const [finding, setFinding] = useState(false)
+  const [focusSaid, setFocusSaid] = useState('')
+  const scroller = useRef<HTMLDivElement>(null)
+  const focusOn = useRef<HTMLButtonElement>(null)
+  const focusOff = useRef<HTMLButtonElement>(null)
+  // What toggling must put back once the screen has changed around the page: focus on the
+  // button that took its place, and the draft where it was in the window.
+  const toggled = useRef<{ onButton: boolean; anchor: { pos: number; top: number } | null } | null>(null)
+  const toggleFocus = () => {
+    const active = document.activeElement
+    toggled.current = { onButton: active === focusOn.current || active === focusOff.current, anchor: draftAnchor() }
+    setDrawer(false)
+    setFocusSaid(focusMessage(!focus))
+    rememberFocus(!focus)
+  }
+  // The frame around the editor steps back while focus mode is on, and comes back when the editor goes.
+  useFocusFrame(focus)
   const [look, setLook] = useLook()
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   // Every export reads the draft's own editor. The writer's brief is a separate editor, so it is never in one.
@@ -295,6 +320,52 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   // While an imported page is saved, nothing else in the draft may change: the screen then shows what was saved.
   const [importSaving, setImportSaving] = useState(false)
   const editor = useDraft({ doc: draft.doc, editable: canEdit, onChange, onFind: () => setFinding(true), uploads, onBriefTable, addresses })
+  // A place in the draft and where it sits in the window: the caret when it can be seen, otherwise
+  // the first line showing.
+  function draftAnchor(): { pos: number; top: number } | null {
+    const box = scroller.current?.getBoundingClientRect()
+    if (!editor || editor.isDestroyed || !box) return null
+    const view = editor.view
+    try {
+      const head = view.state.selection.head
+      const caret = view.coordsAtPos(head)
+      if (view.hasFocus() && caret.top >= box.top && caret.bottom <= box.bottom) return { pos: head, top: caret.top }
+      const content = view.dom.getBoundingClientRect()
+      const at = view.posAtCoords({ left: content.left + 1, top: Math.max(box.top, content.top) + 1 })
+      return at ? { pos: at.pos, top: view.coordsAtPos(at.pos).top } : null
+    } catch {
+      return null
+    }
+  }
+  useLayoutEffect(() => {
+    const was = toggled.current
+    if (!was) return
+    toggled.current = null
+    // The frame around the page changes in the next render, so this waits until that is done, before
+    // the window is painted.
+    const frame = requestAnimationFrame(() => {
+      // Pressed from the bar, or focus was on something that has now gone (the app bar, the menu, the
+      // panel): the button in its place takes it.
+      const lost = !document.activeElement || document.activeElement === document.body
+      if (was.onButton || lost) (focus ? focusOff : focusOn).current?.focus({ preventScroll: true })
+      // The draft where it was in the window, and in sight.
+      const page = scroller.current
+      if (!was.anchor || !page || !editor || editor.isDestroyed) return
+      try {
+        const box = page.getBoundingClientRect()
+        const now = editor.view.coordsAtPos(was.anchor.pos)
+        let by = now.top - was.anchor.top
+        const height = now.bottom - now.top
+        // Kept in sight where the page shrank under it.
+        by = Math.max(by, now.top - box.bottom + height)
+        by = Math.min(by, now.top - box.top)
+        page.scrollTop += by
+      } catch {
+        // The draft changed under it; the page stays where the browser put it.
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focus, editor])
   const moveTable = async () => {
     if (!editor || !writer || moving) return
     setMoving(true)
@@ -436,6 +507,50 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     if (editor && !editor.isDestroyed) editor.view.dispatch(setTerms(editor.state.tr, { brief, status: states, all: look.terms }))
     // `states` is a new list with every score; only a change in its contents should redraw the marks.
   }, [editor, brief, statesKey, look.terms])
+  // The shortcut toggles focus mode anywhere on this screen. In focus mode, Escape closes one thing
+  // at a time from the top: a popover or menu, then find and replace, then the brief's drawer, then
+  // focus mode itself. Read before anything else handles the key, so what is open is seen as it was
+  // when Escape was pressed. A popover, a dialog, the find bar and the drawer close themselves when
+  // the key is pressed in them; the draft always marks Escape handled, so that mark cannot say.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (e.isComposing) return
+    // An open dialog, popover or menu keeps the keys to itself, and closes itself on Escape.
+    if (document.querySelector('[data-popup-open], [role="dialog"][data-open], [role="dialog"][aria-modal="true"], [role="alertdialog"]')) return
+    if (isFocusShortcut(e)) {
+      e.preventDefault()
+      // Held down, it changes once, not with every repeat.
+      if (!e.repeat) toggleFocus()
+      return
+    }
+    if (e.key !== 'Escape' || !focus) return
+    const target = e.target instanceof Element ? e.target : null
+    // The drawer lies over the page, so with it open Escape is the drawer's, wherever focus is: a view
+    // in the brief goes back one step first, as it does in the drawer. Focus in the page stays there.
+    if (drawer && !target?.closest('aside')) {
+      e.preventDefault()
+      // The find bar and the brief's own listener must not take the same key as well.
+      e.stopPropagation()
+      const back = document.querySelector<HTMLButtonElement>('aside [data-view-open] button[aria-label="Back"]')
+      if (back) back.click()
+      else if (!target || target === document.body) closeDrawer()
+      else setDrawer(false)
+      return
+    }
+    if (target?.closest('[role="search"], aside, [role="dialog"], [role="listbox"]')) return
+    e.preventDefault()
+    if (finding) {
+      setFinding(false)
+      editor?.commands.focus()
+    }
+    // Escape held down closes what is open, one at a time, but does not go on to leave focus mode.
+    else if (!e.repeat) toggleFocus()
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
   const stepTerm = useCallback((id: string | null, step: -1 | 0 | 1) => {
     if (!editor || editor.isDestroyed) return { at: 0, of: 0 }
     const term = id === null ? -1 : brief.terms.findIndex((t) => t.id === id)
@@ -446,9 +561,15 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     <div className="flex h-full gap-2">
       <div className="card page flex min-w-0 flex-1 flex-col overflow-hidden">
         <div className="flex h-12 flex-none items-center gap-2 border-b px-4 max-sm:h-auto max-sm:min-h-12 max-sm:flex-wrap max-sm:gap-x-1.5 max-sm:gap-y-1 max-sm:px-3 max-sm:py-2">
-          <FileText className="size-4 flex-none text-muted-foreground" />
+          {focus
+            ? (
+              <button ref={focusOff} type="button" className="btn flex-none" onClick={toggleFocus} title={`Leave focus (${FOCUS_KEYS})`}>
+                <Minimize2 className="size-4" />Leave focus<kbd className="max-sm:hidden" aria-hidden>Esc</kbd>
+              </button>
+            )
+            : <FileText className="size-4 flex-none text-muted-foreground" />}
           {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
-          {crumb && <span className="hidden md:contents">{crumb}</span>}
+          {crumb && !focus && <span className="hidden md:contents">{crumb}</span>}
           <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1">{keyword}</span>
           <span
             className={`ml-auto flex-none text-[12.5px] ${canEdit && header.alarm ? 'text-over max-sm:order-last max-sm:ml-0 max-sm:basis-full max-sm:leading-snug' : 'text-muted-foreground'}`}
@@ -459,8 +580,11 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
                 Beside the score chip, under 1024 px, a problem saving takes the count's room too. */}
             <span className={canEdit && header.alarm ? 'max-lg:hidden' : 'max-sm:hidden'}> · {(result?.words ?? draft.words).toLocaleString('en-AU')} of {brief.words.min.toLocaleString('en-AU')}+ words</span>
           </span>
-          <DoneButton state={doneState} />
-          <Popover>
+          {/* A status region of its own: the save state's is read whole whenever it changes, so the
+              message there would be said again with every save. */}
+          <span className="sr-only" role="status" data-testid="focus-said">{focusSaid}</span>
+          {!focus && <DoneButton state={doneState} />}
+          {!focus && <Popover>
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
               <button className="nav-item" onClick={copyDraft}>{exported === 'copied' ? 'Copied' : 'Copy draft'}</button>
@@ -469,7 +593,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
               <button className="nav-item" disabled={exported === 'word'} onClick={downloadWord}>{exported === 'word' ? 'Making the Word file…' : 'Download Word'}</button>
               {exported === 'failed' && <p className="px-2.5 py-1 text-[12.5px] text-over" role="alert">That did not work. Try again.</p>}
             </PopoverContent>
-          </Popover>
+          </Popover>}
+          {!focus && <button ref={focusOn} type="button" aria-label="Focus mode" title={`Focus mode (${FOCUS_KEYS})`} aria-pressed={false} className="tool flex-none" onClick={toggleFocus}><Maximize2 className="size-4" /></button>}
           {/* Where the brief is a drawer, the score stands in for Show brief and opens it. With the
               Brief | Properties switch, the chip always opens it on Brief: a tap on a score wants the score. */}
           {(narrow || !shown) && <ScoreChip ref={opener} plain={!narrow} score={result?.score ?? null} target={target} open={shown} onOpen={() => { if (shown) return closeDrawer(); if (narrow) setScoreFirst(true); show(true) }} />}
@@ -524,7 +649,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             <button className="btn ml-auto bg-(--page-bg) text-foreground" onClick={() => setImageError(null)}>Dismiss</button>
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
+        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-10 pt-12 max-md:px-5 max-md:pt-8">
           <MetaFields brief={brief} meta={meta} editable={canEdit && !conflict && !importSaving} onChange={onMeta} slug={slug} keyword={keyword} onSlug={onSlug} />
           {readImport && editor && canEdit && !conflict && doc === initialDoc.current && <div className="mb-4"><ImportPageDialog onImport={importPage} /></div>}
           <Draft editor={editor} />
@@ -535,7 +660,21 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       {shown && (
         <aside
           aria-label={side === 'properties' ? 'Properties' : 'Brief'}
-          onKeyDown={narrow ? (e) => { if (e.key === 'Escape' && !e.defaultPrevented) closeDrawer() } : undefined}
+          // With a view open in the brief, Escape anywhere in the drawer goes back one step first; pressed in
+          // the panel, the panel does that itself. An editor in the drawer (the writer's brief) marks every
+          // Escape handled, so its mark does not count here.
+          onKeyDown={narrow ? (e) => {
+            if (e.key !== 'Escape') return
+            const view = e.currentTarget.querySelector('[data-view-open]')
+            if (view) {
+              if (!(e.target instanceof Node && view.contains(e.target))) {
+                e.preventDefault()
+                view.querySelector<HTMLButtonElement>('button[aria-label="Back"]')?.click()
+              }
+              return
+            }
+            if (!e.defaultPrevented || (e.target instanceof Element && e.target.closest('.ProseMirror'))) { e.preventDefault(); closeDrawer() }
+          } : undefined}
           className={narrow ? 'fixed inset-y-0 right-0 z-40 flex w-[min(384px,100vw)] flex-col gap-2 bg-background p-2 shadow-2xl' : 'flex w-[368px] flex-none flex-col gap-2'}
         >
           <div className="flex h-12 flex-none items-center gap-1 px-1">
