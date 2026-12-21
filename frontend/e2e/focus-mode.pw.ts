@@ -335,3 +335,63 @@ test('the shortcut does nothing on other screens, and ⌘\\ does not fold the hi
   await leave(page).click()
   await expect(page.getByRole('button', { name: 'Collapse menu' })).toBeVisible()
 })
+
+for (const width of [390, 1366]) {
+  test(`at ${width} px with a view open in the brief, Escape goes back one step before the drawer closes`, async ({ page }) => {
+    await openEditor(page, width)
+    await focusButton(page).click()
+    const chip = bar(page).getByRole('button', { name: CHIP })
+    await chip.click()
+    const drawer = page.getByRole('complementary', { name: 'Brief' })
+    const back = drawer.getByRole('button', { name: 'Back' })
+
+    // Focus resting on nothing in particular.
+    await drawer.getByRole('button', { name: 'Explain' }).first().click()
+    await expect(back).toBeVisible()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.keyboard.press('Escape')
+    await expect(back).toHaveCount(0)
+    await expect(drawer).toBeVisible()
+
+    // The caret in the writer's brief, an editor in the drawer.
+    await drawer.getByRole('button', { name: 'Explain' }).first().click()
+    await expect(back).toBeVisible()
+    await drawer.getByRole('textbox', { name: 'Writer’s brief' }).click()
+    await page.keyboard.press('Escape')
+    await expect(back).toHaveCount(0)
+    await expect(drawer).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
+    await expect(leave(page)).toBeVisible()
+  })
+
+  test(`at ${width} px an open list closes before focus mode, and the Esc hint shows where there is room`, async ({ page }) => {
+    await openEditor(page, width)
+    await focusButton(page).click()
+    const hint = leave(page).locator('kbd')
+    if (width >= 640) await expect(hint).toBeVisible()
+    else await expect(hint).toBeHidden()
+    await page.getByRole('combobox', { name: 'Text style' }).click()
+    const list = page.getByRole('listbox')
+    await expect(list).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(list).toHaveCount(0)
+    await expect(leave(page)).toBeVisible()
+  })
+}
+
+test('a draft opened in remembered focus mode never shows the app bar on the way', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('openoptimize.focus', 'open')
+    const w = window as Window & { __frameSeen?: boolean }
+    // Looked for before each frame is painted: what is there then is what the person sees.
+    const look = () => {
+      if (document.querySelector('a[aria-label="OpenOptimize: briefs"]')?.getClientRects().length) w.__frameSeen = true
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  await openEditor(page, 1366)
+  await expect(leave(page)).toBeVisible()
+  expect(await page.evaluate(() => (window as Window & { __frameSeen?: boolean }).__frameSeen ?? false)).toBe(false)
+})

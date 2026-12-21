@@ -11,6 +11,7 @@ import { draftExtensions } from '@/lib/draft-schema'
 import { DELETE_IMAGES, memberAddresses } from '@/lib/image-address'
 import { runImport } from '@/lib/import'
 import { Centered, useCan } from '@/lib/session'
+import { useFocusFrame, useFocusMode } from '@/lib/focus'
 import { generateJSON, type JSONContent } from '@tiptap/react'
 import type { BriefFull, Cost, DoneInfo, DraftBody, Saved } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
@@ -91,6 +92,9 @@ export function BriefEditor() {
   const saveWriterBrief = useCallback((doc: JSONContent, revision: number) => api.put<{ revision: number }>(`/briefs/${id}/writer-brief`, { doc, revision }), [id])
   // Each image's address for outside the app, for this brief alone: the brief's own, and any uploaded since it loaded.
   const { known, learn } = useOutsideImages(id.toLowerCase(), brief?.images)
+  // In remembered focus mode the frame stays out of the way while the draft loads, rather than show and then go.
+  const [focusRemembered] = useFocusMode()
+  useFocusFrame(focusRemembered && !brief && !error)
   const addresses = useMemo(() => memberAddresses(window.location.origin, known, changes, brief?.draft_images), [known, changes, brief?.draft_images])
   const sendImage = useCallback(async (file: File) => {
     const made = await api.upload<{ id: string; url: string; outside: string }>(`/briefs/${id}/uploads`, file)

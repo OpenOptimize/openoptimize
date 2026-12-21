@@ -9,7 +9,7 @@ import { loadPicture, toDocx } from '@/lib/docx'
 import { download, draftExports, fileName } from '@/lib/export'
 import { keptAddresses, unknownImages, type ImageAddresses } from '@/lib/image-address'
 import { shortDate } from '@/lib/format'
-import { FOCUS_KEYS, focusMessage, isFocusShortcut, setFocusing, useFocusMode } from '@/lib/focus'
+import { FOCUS_KEYS, focusMessage, isFocusShortcut, useFocusFrame, useFocusMode } from '@/lib/focus'
 import { useLook } from '@/lib/look'
 import { MENU_OPENED, useNarrow, useTitle } from '@/lib/page'
 import { setTerms, showTerm } from '@/lib/terms'
@@ -233,10 +233,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     rememberFocus(!focus)
   }
   // The frame around the editor steps back while focus mode is on, and comes back when the editor goes.
-  useLayoutEffect(() => {
-    setFocusing(focus)
-    return () => setFocusing(false)
-  }, [focus])
+  useFocusFrame(focus)
   const [look, setLook] = useLook()
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   // Every export reads the draft's own editor. The writer's brief is a separate editor, so it is never in one.
@@ -516,18 +513,21 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     if (e.key !== 'Escape' || !focus) return
     if (document.querySelector('[data-popup-open]')) return
     const target = e.target instanceof Element ? e.target : null
-    // Reached by keyboard while the drawer is open, the find bar is still under it: the drawer goes first.
-    if (drawer && target?.closest('[role="search"]')) {
+    // The drawer lies over the page, so with it open Escape is the drawer's, wherever focus is: a view
+    // in the brief goes back one step first, as it does in the drawer. Focus in the page stays there.
+    if (drawer && !target?.closest('aside')) {
       e.preventDefault()
+      // The find bar and the brief's own listener must not take the same key as well.
       e.stopPropagation()
-      closeDrawer()
+      const back = document.querySelector<HTMLButtonElement>('aside [data-view-open] button[aria-label="Back"]')
+      if (back) back.click()
+      else if (!target || target === document.body) closeDrawer()
+      else setDrawer(false)
       return
     }
     if (target?.closest('[role="search"], aside, [role="dialog"], [role="listbox"]')) return
     e.preventDefault()
-    // The drawer, when open, lies over the find bar.
-    if (drawer) closeDrawer()
-    else if (finding) {
+    if (finding) {
       setFinding(false)
       editor?.commands.focus()
     }
@@ -648,8 +648,13 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       {shown && (
         <aside
           aria-label={side === 'properties' ? 'Properties' : 'Brief'}
-          // An editor in the drawer (the writer's brief) marks every Escape handled, so its mark does not count here.
-          onKeyDown={narrow ? (e) => { if (e.key === 'Escape' && (!e.defaultPrevented || (e.target instanceof Element && e.target.closest('.ProseMirror')))) { e.preventDefault(); closeDrawer() } } : undefined}
+          // An editor in the drawer (the writer's brief) marks every Escape handled, so its mark does not
+          // count here. With a view open in the brief, its own listener goes back one step instead.
+          onKeyDown={narrow ? (e) => {
+            if (e.key !== 'Escape') return
+            const editing = e.target instanceof Element && e.target.closest('.ProseMirror') && !e.currentTarget.querySelector('[data-view-open]')
+            if (!e.defaultPrevented || editing) { e.preventDefault(); closeDrawer() }
+          } : undefined}
           className={narrow ? 'fixed inset-y-0 right-0 z-40 flex w-[min(384px,100vw)] flex-col gap-2 bg-background p-2 shadow-2xl' : 'flex w-[368px] flex-none flex-col gap-2'}
         >
           <div className="flex h-12 flex-none items-center gap-1 px-1">

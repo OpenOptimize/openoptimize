@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { Logo } from '@/components/Shell'
 import { BuildState, Workbench } from '@/components/Workbench'
 import { api } from '@/lib/api'
-import { useFocusing } from '@/lib/focus'
+import { useFocusFrame, useFocusing, useFocusMode } from '@/lib/focus'
 import { linkAddresses } from '@/lib/image-address'
 import { Centered } from '@/lib/session'
 import type { JSONContent } from '@tiptap/react'
@@ -53,16 +53,18 @@ export function Shared() {
   const addresses = useMemo(() => linkAddresses(window.location.origin, token, known), [token, known])
   // In focus mode the link's header steps back too, as the app bar does.
   const focusing = useFocusing()
+  const [focusRemembered] = useFocusMode()
+  useFocusFrame(focusRemembered && !data && !error)
 
   return (
     <div className="flex h-full flex-col text-[13.5px]">
       {!focusing && (
-        <header className="flex h-[52px] flex-none items-center gap-3 px-5">
+        <header data-frame className="flex h-[52px] flex-none items-center gap-3 px-5">
           <Logo />
           <span className="rounded-full border px-2.5 text-[12px] leading-[22px] text-muted-foreground">Shared brief</span>
         </header>
       )}
-      <main className={`min-h-0 flex-1 ${focusing ? 'p-2' : 'px-2 pb-2'}`}>
+      <main data-frame-main className={`min-h-0 flex-1 ${focusing ? 'p-2' : 'px-2 pb-2'}`}>
         {error && !data ? <div className="card h-full"><Centered>{error.status === 404 ? 'This link is no longer active. Ask the person who sent it for a new one.' : error.message}</Centered></div>
           : !data ? <div className="card h-full"><Centered>Loading…</Centered></div>
           : data.status !== 'ready' || !data.data ? <BuildState keyword={data.keyword} status={data.status} progress="" error="This brief is not ready. Ask the person who sent it to check it." />

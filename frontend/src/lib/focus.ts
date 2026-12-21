@@ -1,5 +1,5 @@
 // Focus mode on the editor screen (decision 0064): the frame steps back and the page fills the window.
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { useRememberedOpen } from './remember'
 
 /** Remembered per browser, beside the look. Only the editor reads it: every other screen keeps its menu. */
@@ -30,15 +30,31 @@ export function isFocusShortcut(e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey
 }
 
 // Whether the screen showing now is in focus mode, for the frame around it (the app bar and menu,
-// or a shared link's header) to step back. Set by the editor while it is on the screen, so leaving
-// the editor puts the frame back.
-let focusing = false
+// or a shared link's header) to step back. Held by the editor while it is on the screen, so leaving
+// the editor puts the frame back; and by the editor's screen while it loads, so the frame does not
+// show for a moment and then go. Counted, as the two can overlap for a render.
+let holders = 0
 const watchers = new Set<() => void>()
+const focusing = () => holders > 0
 
-export function setFocusing(on: boolean): void {
-  if (focusing === on) return
-  focusing = on
+function hold(by: 1 | -1): void {
+  const was = focusing()
+  holders += by
+  if (focusing() === was) return
+  // Also on the page itself, set before it is painted: the frame reads the store only once it is
+  // listening, which on a first load is after the first paint.
+  if (focusing()) document.documentElement.dataset.focus = ''
+  else delete document.documentElement.dataset.focus
   for (const tell of watchers) tell()
+}
+
+/** Keeps the frame out of the way while `on`, and for no longer than the caller is on the screen. */
+export function useFocusFrame(on: boolean): void {
+  useLayoutEffect(() => {
+    if (!on) return
+    hold(1)
+    return () => hold(-1)
+  }, [on])
 }
 
 export function useFocusing(): boolean {
@@ -47,7 +63,7 @@ export function useFocusing(): boolean {
       watchers.add(tell)
       return () => watchers.delete(tell)
     },
-    () => focusing,
+    focusing,
     () => false,
   )
 }

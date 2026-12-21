@@ -265,7 +265,7 @@ export function Shell() {
   return (
     <div className="flex h-full flex-col text-[13.5px]">
       <a href="#main" className="skip-link">Skip to content</a>
-      {!focusing && <header className="flex h-[52px] flex-none items-center gap-2 px-3 max-sm:gap-1.5 max-sm:px-2">
+      {!focusing && <header data-frame className="flex h-[52px] flex-none items-center gap-2 px-3 max-sm:gap-1.5 max-sm:px-2">
         {phone && <button ref={opener} aria-label="Menu" title="Menu" aria-expanded={drawer} aria-controls={drawer ? 'menu-drawer' : undefined} className="tool tool-touch flex-none" onClick={() => { window.dispatchEvent(new Event(MENU_OPENED)); setDrawer(true) }}><Menu className="size-[18px]" /></button>}
         <NavLink to="/briefs" aria-label="OpenOptimize: briefs" className="flex h-9 w-[220px] flex-none items-center rounded-lg px-2 hover:bg-accent max-xl:w-auto max-sm:px-1"><Logo mark={phone} /></NavLink>
         <BriefSearch />
@@ -277,7 +277,7 @@ export function Shell() {
       <div className="flex min-h-0 flex-1">
         {/* Below 1280px the menu is a rail of icons, so the writing page keeps its width. Under 640px it is a drawer. */}
         {!phone && !focusing && (
-          <aside id="menu" className={`flex flex-none flex-col overflow-y-auto pb-3 xl:transition-[width] xl:duration-150 ${collapsed ? 'w-[56px] px-2' : 'w-[232px] px-3 max-xl:w-[56px] max-xl:px-2'}`}>
+          <aside id="menu" data-frame className={`flex flex-none flex-col overflow-y-auto pb-3 xl:transition-[width] xl:duration-150 ${collapsed ? 'w-[56px] px-2' : 'w-[232px] px-3 max-xl:w-[56px] max-xl:px-2'}`}>
             <MenuItems groups={groups} labels={collapsed ? 'never' : 'wide'} />
             {wide && (
               <button
@@ -297,7 +297,7 @@ export function Shell() {
           </aside>
         )}
         {phone && drawer && !focusing && <MenuDrawer groups={groups} opener={opener} onClose={() => setDrawer(false)} />}
-        <main id="main" tabIndex={-1} className={`min-w-0 flex-1 outline-none ${focusing ? 'p-2' : 'pb-2 pr-2 max-sm:pl-2'}`}><Outlet /></main>
+        <main id="main" tabIndex={-1} data-frame-main className={`min-w-0 flex-1 outline-none ${focusing ? 'p-2' : 'pb-2 pr-2 max-sm:pl-2'}`}><Outlet /></main>
         <BudgetAsk />
       </div>
     </div>

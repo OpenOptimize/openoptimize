@@ -25,14 +25,19 @@ screen.
   1024 px (0061). The Brief | Properties switch works in it as in the phone drawer. Focus mode stores nothing about
   the side panel: the panel's own open or closed is kept for when focus mode ends.
 - **Escape closes one thing at a time, from the top**: a popover or menu, then find and replace, then the brief
-  drawer, then focus mode. With the drawer open over an open find bar, the drawer is on top, so it closes first.
-  The editor reads the key before anything else does, because the draft itself marks every Escape as handled;
-  a popover, a dialog, the find bar and the drawer close themselves when the key is pressed in them.
+  drawer, then focus mode. The drawer lies over the page, so while it is open Escape is the drawer's wherever focus
+  is: a view open in the brief goes back one step first, as it does in the drawer, then the drawer closes, before
+  a find bar under it. Focus in the page stays where it is. The editor reads the key before anything else does,
+  because the draft and the writer's brief mark every Escape as handled; a popover, a dialog, the find bar and
+  the drawer close themselves when the key is pressed in them.
 - **⌘ Shift \\ on a Mac, Ctrl Shift \\ elsewhere**, on the editor screen only. Without Shift the keys fold the menu
-  (#272). Shift makes the key `|` on most layouts, so it is read by where the key sits as well as by what it types.
+  (#272), which rests in focus mode. Shift makes the key `|` on most layouts; the key's place counts only when it
+  gives no character, as with the menu's shortcut. Safari on a Mac may keep ⌘⇧\ for its own tab overview; the
+  button and Escape work there whatever the browser does with the keys.
 - **Remembered per browser** under `openoptimize.focus`, as the menu and the side panel are. Only the editor reads
   it. The editor tells the frame around it while it is on the screen, so leaving the editor puts the frame back
-  and every other screen keeps its menu. A shared link's own header steps back the same way, so a view-only link
+  and every other screen keeps its menu. While a draft loads in remembered focus mode the frame stays away too,
+  and an attribute on the page hides it from the first paint, so it never shows and then goes. A shared link's own header steps back the same way, so a view-only link
   can use focus mode too.
 - **Said once** through the editor bar's status region: "Focus mode on. Press Escape to leave." and "Focus mode off."
 - **The draft does not move.** The caret (or the first line showing) is kept where it was in the window, once the
