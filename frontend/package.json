@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
     "test": "vitest run",
     "preview": "vite preview",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:browser:backend": "playwright test -c playwright.backend.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

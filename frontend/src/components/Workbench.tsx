@@ -6,7 +6,7 @@ import { useBlocker } from 'react-router'
 import { Download, FileText, Moon, PanelRight, ScanText, Search, Sun } from 'lucide-react'
 import { copyRich } from '@/lib/clipboard'
 import { loadPicture, toDocx } from '@/lib/docx'
-import { download, draftExports, fileName } from '@/lib/export'
+import { download, draftExports, fileName, pageOf, propertyFields } from '@/lib/export'
 import { keptAddresses, unknownImages, type ImageAddresses } from '@/lib/image-address'
 import { shortDate } from '@/lib/format'
 import { useLook } from '@/lib/look'
@@ -166,7 +166,12 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [props, setProps] = useState<Properties>(() => propertiesOf(draft.properties))
   const current = useRef({ doc: draft.doc, meta, slug, props })
   // The slug is saved as a slug, whatever is in the box. One that cannot be made into a slug is left out, so the saved one stays.
-  const body = (): DraftBody => ({ doc: current.current.doc, seo_title: current.current.meta.title, description: current.current.meta.description, ...(unusable(current.current.slug) ? {} : { slug: savedSlug(current.current.slug) }), properties: propertiesBody(current.current.props) })
+  // The slug the server holds once the latest save lands: the last one a save sent, as text that can't be a slug is never sent.
+  const keptSlug = useRef(savedSlug(draft.slug ?? ''))
+  const body = (): DraftBody => {
+    const { doc, meta, slug, props } = current.current
+    return { doc, seo_title: meta.title, description: meta.description, ...(unusable(slug) ? {} : { slug: savedSlug(slug) }), properties: propertiesBody(props) }
+  }
   const [panel, setPanel] = useState(true)
   // Brief or Properties in the side panel, remembered per browser. A reader sees the switch only when a property is set,
   // as with an empty writer's brief; the score chip, under 1024 px, always opens the brief: a tap on a score wants the score.
@@ -215,7 +220,10 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [look, setLook] = useLook()
   const [exported, setExported] = useState<'copied' | 'word' | 'failed' | null>(null)
   // Every export reads the draft's own editor. The writer's brief is a separate editor, so it is never in one.
-  const exports = () => (editor ? draftExports(editor, addresses.outside, meta) : null)
+  // The draft's page properties go with it, as the draft stands; Copy takes the text alone.
+  // The slug a save would keep, as a save would work it out: what is in the box, or the last one sent when it can't be a slug.
+  const pageNow = (json: JSONContent) => pageOf(meta, unusable(slug) ? keptSlug.current : savedSlug(slug), props, json, addresses.outside, addresses, host)
+  const exports = () => (editor ? draftExports(editor, addresses.outside, pageNow(editor.getJSON())) : null)
   // An image put back after the page loaded, through a link, has no address for a copy until a
   // save answers with one. An export waits for that save rather than carry an address that needs a session.
   const readyToExport = async () => {
@@ -233,7 +241,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     setExported('word')
     try {
       await readyToExport()
-      const file = await toDocx(exports()?.json ?? doc, { title: meta.title.trim() || keyword, description: meta.description.trim(), picture: loadPicture, addresses })
+      const json = exports()?.json ?? doc
+      const file = await toDocx(json, { title: meta.title.trim() || keyword, description: meta.description.trim(), custom: propertyFields(pageNow(json)), picture: loadPicture, addresses })
       download(fileName(keyword, 'docx'), file, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       setExported(null)
     } catch {
@@ -243,7 +252,9 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   }
   // Why the server did not keep the slug it was sent, while the rest was saved: shown under the slug field.
   const [slugNote, setSlugNote] = useState<string | null>(null)
+  // A body is built at every edit and only the last is sent, so the slug is noted when a save is made, not when a body is.
   const autosave = useAutosave(draft.revision, async (sent: DraftBody, revision: number) => {
+    if (sent.slug !== undefined) keptSlug.current = sent.slug
     const saved = await save(sent, revision)
     // A reply for a slug the writer has since changed says nothing about the one now in the box.
     if (sent.slug === undefined) setSlugNote(null)

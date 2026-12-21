@@ -1,6 +1,7 @@
 // Turn the editor's document into Markdown. HTML comes straight from the editor.
 import type { Editor, JSONContent } from '@tiptap/react'
 import { keptAddresses, outsideImages, type ImageAddresses } from './image-address'
+import { featuredOf, type Properties } from './properties'
 
 type Outside = ImageAddresses['outside']
 
@@ -97,6 +98,39 @@ const blocks = (nodes: JSONContent[] | undefined, gap = '\n\n') => (nodes ?? [])
 /** The SEO title and meta description written beside the draft. */
 export type Head = { title: string; description: string }
 
+/**
+ * What an export carries beside the text: the SEO title and meta description, then the page
+ * properties. Never a publishing choice, and never in the body (decision 0061).
+ * `image` is the featured image's address outside the app, `url` the page's address on the site.
+ * Later fields will be `canonical`, `social_title`, `social_description` and `social_image`.
+ */
+export type Page = Head & { slug?: string; excerpt?: string; image?: string; imageAlt?: string; url?: string }
+
+/**
+ * The page properties as an export carries them, from the draft as it stands. `host` is the
+ * brief's site, when it has one: the page's address is known only with the slug as well.
+ */
+export function pageOf(meta: Head, slug: string, props: Properties, doc: JSONContent, to: Outside, addresses: ImageAddresses, host?: string): Page {
+  const featured = featuredOf(props, doc, addresses)
+  // An address that would run as code, from a draft a share link wrote, is left out like it is from the text.
+  const image = featured && safeLink(featured.src) ? to(featured.src) : ''
+  const slugged = slug.trim()
+  return {
+    title: meta.title,
+    description: meta.description,
+    ...(slugged ? { slug: slugged } : {}),
+    ...(props.excerpt.trim() ? { excerpt: props.excerpt.trim() } : {}),
+    ...(image ? { image, ...(featured!.alt.trim() ? { imageAlt: featured!.alt.trim() } : {}) } : {}),
+    ...(host && slugged ? { url: `https://${host}/${slugged}` } : {}),
+  }
+}
+
+/** The properties as name and value pairs, empty ones left out, in the order every export uses. */
+export function propertyFields(page: Page): [string, string][] {
+  const fields: [string, string | undefined][] = [['slug', page.slug], ['excerpt', page.excerpt], ['image', page.image], ['image_alt', page.imageAlt]]
+  return fields.filter((f): f is [string, string] => Boolean(f[1]))
+}
+
 // A JSON string is a valid YAML double-quoted string, so any title survives the trip.
 const yaml = (text: string) => JSON.stringify(text)
 
@@ -104,13 +138,14 @@ const yaml = (text: string) => JSON.stringify(text)
  * `to` gives each uploaded image its address outside the app; without it they keep
  * their path. The SEO title and meta description, when written, go in front matter.
  */
-export function toMarkdown(doc: JSONContent, to: Outside = keptAddresses.outside, head?: Head): string {
+export function toMarkdown(doc: JSONContent, to: Outside = keptAddresses.outside, head?: Page): string {
   outside = to
   try {
     const title = head?.title.trim() ?? ''
     const description = head?.description.trim() ?? ''
-    const front = title || description
-      ? `---\n${title ? `title: ${yaml(title)}\n` : ''}${description ? `description: ${yaml(description)}\n` : ''}---\n\n`
+    const fields = head ? propertyFields(head).map(([name, value]) => `${name}: ${yaml(value)}\n`).join('') : ''
+    const front = title || description || fields
+      ? `---\n${title ? `title: ${yaml(title)}\n` : ''}${description ? `description: ${yaml(description)}\n` : ''}${fields}---\n\n`
       : ''
     return `${front}${blocks(doc.content)}\n`
   } finally {
@@ -121,9 +156,10 @@ export function toMarkdown(doc: JSONContent, to: Outside = keptAddresses.outside
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 /** A whole HTML page: the editor's HTML as its body, the SEO title as its title and the description as its meta tag. */
-export function toHtml(body: string, head: Head, to: Outside = keptAddresses.outside): string {
+export function toHtml(body: string, head: Page, to: Outside = keptAddresses.outside): string {
   const title = head.title.trim()
   const description = head.description.trim()
+  const meta = (name: string, content: string | undefined, attr = 'name') => (content ? [`<meta ${attr}="${name}" content="${escapeHtml(content)}">`] : [])
   return [
     '<!DOCTYPE html>',
     '<html>',
@@ -131,6 +167,14 @@ export function toHtml(body: string, head: Head, to: Outside = keptAddresses.out
     '<meta charset="utf-8">',
     ...(title ? [`<title>${escapeHtml(title)}</title>`] : []),
     ...(description ? [`<meta name="description" content="${escapeHtml(description)}">`] : []),
+    // Open Graph falls back to the SEO title and meta description until social fields have their own.
+    ...meta('og:title', title, 'property'),
+    ...meta('og:description', description, 'property'),
+    ...meta('og:image', head.image, 'property'),
+    ...meta('og:url', head.url, 'property'),
+    // HTML has no standard tags for the slug and excerpt, so they are named here.
+    ...meta('openoptimize:slug', head.slug),
+    ...meta('openoptimize:excerpt', head.excerpt),
     '</head>',
     '<body>',
     outsideImages(body, to),
@@ -156,7 +200,7 @@ export function download(name: string, data: string | Blob, type: string): void 
  * Everything the export menu hands out, read from the draft's editor and nothing else. The
  * writer's brief lives in its own editor beside the draft, so it cannot end up in an export.
  */
-export function draftExports(editor: Pick<Editor, 'getHTML' | 'getText' | 'getJSON'>, to: Outside, head: Head = { title: '', description: '' }) {
+export function draftExports(editor: Pick<Editor, 'getHTML' | 'getText' | 'getJSON'>, to: Outside, head: Page = { title: '', description: '' }) {
   const json = editor.getJSON()
   return {
     json,

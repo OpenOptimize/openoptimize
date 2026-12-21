@@ -25,8 +25,9 @@ says when a save of these fields is refused.
   home address. A guest, who is shown no site (0053), and a share link see "your site". The preview is the
   app's own type and never copies any search engine's look. The keyword stands in until a title is written.
 - **The featured image is worked out in the browser** from the draft as it stands, so a change in the text shows
-  at once. The server's `resolved` stays the answer for an export or a reader of the API: a browser can't tell an
-  upload whose file is gone, so a draft whose first image was deleted may show it until the next load.
+  at once, and the exports read the same (0054). The server's `resolved` stays the answer for a reader of the API: a
+  browser can't tell an upload whose file is gone, so a draft whose first image was deleted may show it, and carry
+  it in an export, until the next load.
 - **A choice is one of the brief's own uploads**, from the draft's images or a new upload. An image from another
   site can't be chosen, as the server holds no row for it. The new upload is not put in the text.
 - **A refused save names the fields it carried.** A 403 on a save that has `slug`, `excerpt`, a featured image
