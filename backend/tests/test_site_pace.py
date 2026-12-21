@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import threading
 import time
+import traceback
 
 import httpx
 import pytest
@@ -41,7 +42,7 @@ def rows(site: Site):
 
 def in_threads(*steps, names: list[str] | None = None) -> None:
     """Run each step on a thread of its own, as worker threads do, all starting together."""
-    errors: list[BaseException] = []
+    errors: list[str] = []
     start = threading.Barrier(len(steps))
 
     def run(step) -> None:
@@ -49,7 +50,7 @@ def in_threads(*steps, names: list[str] | None = None) -> None:
             start.wait()
             step()
         except BaseException as e:  # noqa: BLE001 - reported below
-            errors.append(e)
+            errors.append("".join(traceback.format_exception(e)))
         finally:
             connection.close()
 
@@ -62,7 +63,7 @@ def in_threads(*steps, names: list[str] | None = None) -> None:
     for t in threads:
         t.join(timeout=30)
     assert not any(t.is_alive() for t in threads), "a thread never finished"
-    assert not errors, errors
+    assert not errors, "\n".join(errors)
 
 
 def gaps(times: list[float]) -> list[float]:
