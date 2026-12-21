@@ -26,4 +26,8 @@ uv run python manage.py makemigrations --check --dry-run
 step "backend tests"
 uv run pytest -q
 
+cd "$ROOT"
+step "browser tests against the backend"
+npm run test:browser:backend --workspace @openoptimize/frontend
+
 printf '\ncheck: all passed\n'
