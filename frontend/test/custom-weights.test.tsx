@@ -320,6 +320,8 @@ it('says the workspace split could not be loaded instead of claiming the default
     const text = host.textContent ?? ''
     expect(text).toContain("This workspace's split could not be loaded, so the default (65, 10 and 25) is shown.")
     expect(text).not.toContain('This workspace uses the default split')
+    // A fallback is not the split new briefs use, so the page does not say it is.
+    expect(text).not.toContain('New and rebuilt briefs use it')
   } finally {
     done()
   }

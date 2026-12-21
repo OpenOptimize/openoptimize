@@ -72,7 +72,7 @@ export function HowScoresWork() {
               : isDefaultSplit(w)
                 ? 'This workspace uses the default split: 65, 10 and 25.'
                 : `This workspace uses its own split: ${w.coverage}, ${w.usage} and ${w.structure}.`}{' '}
-            New and rebuilt briefs use it; a brief keeps the split it was built with.{' '}
+            {settings && <>New and rebuilt briefs use it; a brief keeps the split it was built with.{' '}</>}
             {canChange && <Link to="/settings/scoring" className="underline underline-offset-2 hover:text-foreground">Change</Link>}
           </p>}
 

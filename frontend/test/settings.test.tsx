@@ -144,3 +144,28 @@ it('says the workspace has its own split beside Reset to defaults, and only then
     plain.done()
   }
 })
+
+it('keeps the open section as it is when the window crosses the phone width', async () => {
+  // A fake media query the test can flip, as a window resized across 640 px would.
+  let matches = false
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() { return matches },
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  }))
+  const { host, done } = await render(ownerDefault)
+  try {
+    const coverage = () => host.querySelector<HTMLInputElement>('input[aria-label="Coverage weight"]')!
+    await act(async () => setNumber(coverage(), '70'))
+    const before = coverage()
+    expect(before.value).toBe('70')
+    matches = true
+    await act(async () => listeners.forEach((f) => f()))
+    expect(host.querySelector('nav[aria-label="Settings"]')).toBeNull()
+    expect(coverage()).toBe(before)
+    expect(coverage().value).toBe('70')
+  } finally {
+    done()
+  }
+})

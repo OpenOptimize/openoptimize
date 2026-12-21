@@ -305,29 +305,26 @@ export function Settings() {
     )
   }
 
-  if (phone) {
-    return (
-      <div className="flex h-full flex-col gap-2">
+  // One tree for both layouts, with the section always in the same place: crossing 640 px must
+  // never remount it and lose what is open in it (a new token's one-time copy, say).
+  return (
+    <div className={phone ? 'flex h-full flex-col gap-2' : 'flex h-full gap-2'}>
+      {phone ? (
         <Link to="/settings" className="nav-item w-auto! flex-none self-start">
           <ChevronLeft className="size-4 flex-none" />Settings
         </Link>
-        <div className="min-h-0 flex-1">{BODIES[open.slug]()}</div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex h-full gap-2">
-      <nav aria-label="Settings" className="card w-[208px] flex-none overflow-y-auto p-3">
-        <div className="flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground">Settings</div>
-        {sections.map((s) => (
-          <NavLink key={s.slug} to={`/settings/${s.slug}`} className="nav-item">
-            <s.icon className="size-4 flex-none" />
-            <span className="whitespace-nowrap">{s.label}</span>
-          </NavLink>
-        ))}
-      </nav>
-      <div className="min-w-0 flex-1">{BODIES[open.slug]()}</div>
+      ) : (
+        <nav aria-label="Settings" className="card w-[208px] flex-none overflow-y-auto p-3">
+          <div className="flex h-7 items-center px-2.5 text-[12px] font-medium text-muted-foreground">Settings</div>
+          {sections.map((s) => (
+            <NavLink key={s.slug} to={`/settings/${s.slug}`} className="nav-item">
+              <s.icon className="size-4 flex-none" />
+              <span className="whitespace-nowrap">{s.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+      )}
+      <div className={phone ? 'min-h-0 flex-1' : 'min-w-0 flex-1'}>{BODIES[open.slug]()}</div>
     </div>
   )
 }
