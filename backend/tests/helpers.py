@@ -1,4 +1,5 @@
 import json
+from contextlib import contextmanager
 
 from django.test import Client
 
@@ -56,3 +57,34 @@ def remove(user_id, organisation_id) -> None:
         membership = Membership.objects.get(user_id=user_id, organisation_id=organisation_id)
         user = User.objects.select_for_update().get(id=user_id)
         api.suspend(membership, user, timezone.now())
+
+
+@contextmanager
+def without_workspace_keys(*tables: str):
+    """Let a test write a row Postgres would refuse: one filed under another workspace than
+    its brief (decision 0060). The app still guards against such rows, since an install may
+    hold one the keys never saw (a restore made with triggers off), and these tests check it.
+
+    The keys come back afterwards, as NOT VALID so the rows the test made can stay. They
+    check every new row as before, and the test's own rollback or flush clears the rest."""
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        # A table can't be altered while it has checks waiting for commit: run them first.
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        for table in tables:
+            cursor.execute(f'ALTER TABLE "{table}" DROP CONSTRAINT "{table}_brief_same_workspace"')
+        cursor.execute("SET CONSTRAINTS ALL DEFERRED")
+    try:
+        yield
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+            for table in tables:
+                cursor.execute(
+                    f'ALTER TABLE "{table}" ADD CONSTRAINT "{table}_brief_same_workspace" '
+                    'FOREIGN KEY ("workspace_id", "brief_id") '
+                    'REFERENCES "briefs_brief" ("workspace_id", "id") '
+                    "DEFERRABLE INITIALLY DEFERRED NOT VALID"
+                )
+            cursor.execute("SET CONSTRAINTS ALL DEFERRED")

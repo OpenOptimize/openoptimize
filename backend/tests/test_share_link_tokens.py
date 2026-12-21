@@ -15,7 +15,7 @@ from accounts.models import Organisation, Workspace, hold_workspace
 from briefs import linktokens
 from briefs.models import Brief, Draft, ShareLink, new_token
 
-from .helpers import DOC, send
+from .helpers import DOC, send, without_workspace_keys
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -200,12 +200,13 @@ def test_the_links_list_never_shows_a_brief_from_another_workspace(owner):
     mine = ShareLink.objects.get(id=make_link(owner)["id"]).workspace
     other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
     theirs = Brief.objects.create(workspace=other, keyword="their secret keyword", country="AU")
-    ShareLink.objects.create(workspace=mine, brief=theirs, can_edit=True)
+    with without_workspace_keys("briefs_sharelink"):
+        ShareLink.objects.create(workspace=mine, brief=theirs, can_edit=True)
 
-    listed = send(owner, "get", "/api/links")
+        listed = send(owner, "get", "/api/links")
 
-    assert listed.status_code == 200
-    assert [row["keyword"] for row in listed.json()] == ["sourdough starter"]
+        assert listed.status_code == 200
+        assert [row["keyword"] for row in listed.json()] == ["sourdough starter"]
 
 
 def test_a_briefs_links_list_never_opens_another_workspaces_brief(owner):
@@ -213,12 +214,13 @@ def test_a_briefs_links_list_never_opens_another_workspaces_brief(owner):
     mine = ShareLink.objects.get(id=make_link(owner)["id"]).workspace
     other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
     theirs = Brief.objects.create(workspace=other, keyword="their secret keyword", country="AU")
-    ShareLink.objects.create(workspace=mine, brief=theirs, can_edit=True)
+    with without_workspace_keys("briefs_sharelink"):
+        ShareLink.objects.create(workspace=mine, brief=theirs, can_edit=True)
 
-    listed = send(owner, "get", f"/api/briefs/{theirs.id}/links")
+        listed = send(owner, "get", f"/api/briefs/{theirs.id}/links")
 
-    assert listed.status_code == 404
-    assert "their secret keyword" not in listed.content.decode()
+        assert listed.status_code == 404
+        assert "their secret keyword" not in listed.content.decode()
 
 
 def _other_workspace() -> Workspace:
@@ -256,13 +258,14 @@ def test_undoing_the_migration_stops_at_a_sealed_token_that_is_not_the_links_own
 def test_a_brief_never_shows_the_label_of_another_workspaces_link(owner):
     made = send(owner, "post", "/api/briefs", {"keyword": "sourdough starter"}).json()
     brief = Brief.objects.get(id=made["id"])
-    ShareLink.objects.create(
-        workspace=_other_workspace(), brief=brief, label="Their writer Pat", can_edit=True
-    )
+    with without_workspace_keys("briefs_sharelink"):
+        ShareLink.objects.create(
+            workspace=_other_workspace(), brief=brief, label="Their writer Pat", can_edit=True
+        )
 
-    listed = send(owner, "get", "/api/briefs").json()["items"]
-    assert [row["shared_with"] for row in listed] == [None]
-    assert send(owner, "get", f"/api/briefs/{made['id']}").json()["shared_with"] is None
+        listed = send(owner, "get", "/api/briefs").json()["items"]
+        assert [row["shared_with"] for row in listed] == [None]
+        assert send(owner, "get", f"/api/briefs/{made['id']}").json()["shared_with"] is None
 
 
 def test_an_ended_link_is_never_sent_again(owner):

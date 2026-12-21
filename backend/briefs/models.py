@@ -150,6 +150,12 @@ class Brief(WorkspaceOwned):
     class Meta:
         ordering = ["-created"]
         indexes = [models.Index(fields=["workspace", "-created"])]
+        constraints = [
+            # What each child's (workspace, brief) key points at, so Postgres itself refuses a
+            # draft, upload, link, tag or assignment filed under another workspace than its
+            # brief. The keys are raw SQL in migration 0020 (decision 0060).
+            models.UniqueConstraint(fields=["workspace", "id"], name="briefs_brief_workspace_id")
+        ]
 
 
 class BriefTag(WorkspaceOwned):

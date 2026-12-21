@@ -22,7 +22,7 @@ from workspaces import exports
 from workspaces.delete import Mixed, delete_workspace, lock
 from workspaces.models import ExportPart, WorkspaceExport
 
-from .helpers import send
+from .helpers import send, without_workspace_keys
 from .sqlguard import LockOrder, Scope, watching
 from .test_workspace_export_delete import PASSWORD, _person, _sign_in
 from .test_workspace_export_delete import two_workspaces as _two_workspaces
@@ -156,15 +156,16 @@ def test_a_row_here_tied_to_a_row_there_stops_the_delete(owner, two_workspaces):
     a, b = two_workspaces["a"], two_workspaces["b"]
     bravo = _sign_in("bravo@example.com")
     lonely = Brief.objects.create(workspace=b, keyword="b's brief", country="AU", status=Brief.Status.READY)
-    Draft.objects.create(workspace=a, brief=lonely)
-    before = {m: m.objects.count() for m in (Brief, Draft, Job, WorkspaceExport)}
+    with without_workspace_keys("briefs_draft"):
+        Draft.objects.create(workspace=a, brief=lonely)
+        before = {m: m.objects.count() for m in (Brief, Draft, Job, WorkspaceExport)}
 
-    response = _delete(owner, a)
+        response = _delete(owner, a)
 
-    assert response.status_code == 409
-    assert {m: m.objects.count() for m in before} == before
-    assert Workspace.objects.filter(id=a.id).exists()
-    assert bravo.get("/api/briefs").status_code == 200
+        assert response.status_code == 409
+        assert {m: m.objects.count() for m in before} == before
+        assert Workspace.objects.filter(id=a.id).exists()
+        assert bravo.get("/api/briefs").status_code == 200
 
 
 def test_clean_up_never_deletes_another_workspaces_rows(owner, two_workspaces):
@@ -299,7 +300,8 @@ def test_reset_consumption_takes_its_locks_in_rule_order(owner, two_workspaces):
 def test_a_mixed_delete_raises_before_anything_goes(owner, two_workspaces):
     a, b = two_workspaces["a"], two_workspaces["b"]
     lonely = Brief.objects.create(workspace=b, keyword="tied", country="AU")
-    Draft.objects.create(workspace=a, brief=lonely)
-    with pytest.raises(Mixed), transaction.atomic():
-        delete_workspace(lock(a.id))
-    assert Brief.objects.filter(workspace=a).exists()
+    with without_workspace_keys("briefs_draft"):
+        Draft.objects.create(workspace=a, brief=lonely)
+        with pytest.raises(Mixed), transaction.atomic():
+            delete_workspace(lock(a.id))
+        assert Brief.objects.filter(workspace=a).exists()

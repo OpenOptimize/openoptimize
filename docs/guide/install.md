@@ -160,12 +160,12 @@ your server or managing TLS certificates by hand.
    `docker compose exec web python manage.py create_owner --email you@example.com`
    (see [Create the owner from the server instead](#create-the-owner-from-the-server-instead)),
    then open `https://briefs.example.com` and sign in.
-   If you want `docker compose up -d` and `docker compose pull` upgrades to
+   If you want `docker compose up -d` and `docker compose pull --policy always` upgrades to
    include the tunnel without passing `--profile tunnel` each time, add
    `COMPOSE_PROFILES=tunnel` to `.env`.
 
 The tunnel runs a fixed cloudflared release, the one named in `compose.yaml`, so
-a `docker compose pull` never brings in a release that has not been tried with
+a pull never brings in a release that has not been tried with
 OpenOptimize. To move to a newer one, find its tag in the
 [cloudflared releases](https://github.com/cloudflare/cloudflared/releases), set
 `CLOUDFLARED_VERSION` in `.env` (for example `CLOUDFLARED_VERSION=2026.12.3`),
@@ -260,11 +260,16 @@ stop the app:
 docker compose stop web worker
 ```
 
-Load the file:
+Load the file. This replaces the whole database in one step, even when an
+older version made the file. If the file can't be read in full, or anything
+in it fails, nothing changes and the command says what went wrong:
 
 ```bash
-docker compose exec -T db pg_restore -U openoptimize -d openoptimize --clean --if-exists --no-owner < openoptimize.dump
+docker compose exec -T db sh -c 'f=$(mktemp) && pg_restore --no-owner -f "$f" && psql -U openoptimize -d openoptimize -1 -v ON_ERROR_STOP=1 -q -o /dev/null -c "DROP SCHEMA public CASCADE" -c "CREATE SCHEMA public AUTHORIZATION pg_database_owner" -c "GRANT USAGE ON SCHEMA public TO PUBLIC" -f "$f"; s=$?; rm -f "$f"; exit $s' < openoptimize.dump
 ```
+
+When the app starts, it updates the restored database to the version you are
+running.
 
 Start the app again. `up -d` rebuilds the containers, so a key you changed in
 `.env` takes effect:
@@ -441,13 +446,21 @@ Back up the database first. If you pinned
 restart:
 
 ```bash
-docker compose pull
+docker compose pull --policy always
 docker compose up -d --no-build
 ```
 
 `docker compose up` on its own keeps the image you already have, so run `pull`
-first. `--no-build` makes a mistyped version fail instead of quietly building
+first, with `--policy always`: a plain `docker compose pull` skips a version tag
+already on this machine, even a local build under that tag. `--no-build` makes a mistyped version fail instead of quietly building
 from your checkout.
+
+From 1.5.0, each time it starts, the app writes a line saying which image it
+is (see `docker compose logs web`). A published image gives its release number. A local
+build that isn't tagged `dev` prints a warning instead. To replace it with the
+published image, set `OPENOPTIMIZE_VERSION` to a release in `.env`, and in your
+shell if you exported it there (or remove it for `latest`), then run the two
+commands above.
 
 If you build from a local checkout instead of using the published image, set
 `OPENOPTIMIZE_VERSION=dev` in `.env` so your build is never tagged `latest`,

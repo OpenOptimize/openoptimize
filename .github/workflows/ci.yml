@@ -132,6 +132,12 @@ jobs:
         run: |
           curl -fsS http://localhost:8000/api/session | grep -q '"setup_needed": true'
           curl -fsS http://localhost:8000/ | grep -q '<div id="root">'
+      - name: A local build says so at start-up
+        run: |
+          # Built here with OPENOPTIMIZE_VERSION unset: a local build tagged latest.
+          for service in web worker; do
+            docker compose logs --no-log-prefix "$service" | grep -F "WARNING: this is a local build tagged latest,"
+          done
       - name: The port binding follows OPENOPTIMIZE_BIND, with no warning
         shell: bash
         run: |

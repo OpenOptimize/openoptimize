@@ -9,7 +9,7 @@ from accounts.models import Organisation, Workspace
 from briefs.models import Brief, Draft, ShareLink
 from engine import scorer
 
-from .helpers import DOC, send
+from .helpers import DOC, send, without_workspace_keys
 from .test_api import make_ready_brief, offline_builder  # noqa: F401  (a fixture)
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -194,18 +194,19 @@ def test_a_link_never_reaches_a_brief_in_another_workspace():
     other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
     theirs = Brief.objects.create(workspace=other, keyword="theirs", country="AU", writer_brief=INSTRUCTIONS)
     Draft.objects.create(workspace=other, brief=theirs)
-    link = ShareLink.objects.create(workspace=mine, brief=theirs, can_edit=True, can_edit_brief=True)
+    with without_workspace_keys("briefs_sharelink"):
+        link = ShareLink.objects.create(workspace=mine, brief=theirs, can_edit=True, can_edit_brief=True)
 
-    stranger = Client()
-    assert stranger.get(f"/api/shared/{link.token}").status_code == 404
-    put = stranger.put(
-        f"/api/shared/{link.token}/writer-brief",
-        data=json.dumps({"doc": EMPTY, "revision": 0}),
-        content_type="application/json",
-    )
-    assert put.status_code == 404
-    theirs.refresh_from_db()
-    assert theirs.writer_brief == INSTRUCTIONS
+        stranger = Client()
+        assert stranger.get(f"/api/shared/{link.token}").status_code == 404
+        put = stranger.put(
+            f"/api/shared/{link.token}/writer-brief",
+            data=json.dumps({"doc": EMPTY, "revision": 0}),
+            content_type="application/json",
+        )
+        assert put.status_code == 404
+        theirs.refresh_from_db()
+        assert theirs.writer_brief == INSTRUCTIONS
 
 
 def test_a_link_never_hands_out_a_draft_from_another_workspace():
@@ -213,14 +214,15 @@ def test_a_link_never_hands_out_a_draft_from_another_workspace():
     mine = Workspace.objects.create(organisation=Organisation.objects.create(name="Mine"), name="Mine")
     other = Workspace.objects.create(organisation=Organisation.objects.create(name="Other"), name="Other")
     brief = Brief.objects.create(workspace=mine, keyword="mine", country="AU", writer_brief=INSTRUCTIONS)
-    Draft.objects.create(workspace=other, brief=brief, doc=DOC)
-    link = ShareLink.objects.create(workspace=mine, brief=brief, can_edit=True, can_edit_brief=True)
+    with without_workspace_keys("briefs_draft"):
+        Draft.objects.create(workspace=other, brief=brief, doc=DOC)
+        link = ShareLink.objects.create(workspace=mine, brief=brief, can_edit=True, can_edit_brief=True)
 
-    stranger = Client()
-    assert stranger.get(f"/api/shared/{link.token}").status_code == 404
-    put = stranger.put(
-        f"/api/shared/{link.token}/draft",
-        data=json.dumps({"doc": DOC, "revision": 0}),
-        content_type="application/json",
-    )
-    assert put.status_code == 404
+        stranger = Client()
+        assert stranger.get(f"/api/shared/{link.token}").status_code == 404
+        put = stranger.put(
+            f"/api/shared/{link.token}/draft",
+            data=json.dumps({"doc": DOC, "revision": 0}),
+            content_type="application/json",
+        )
+        assert put.status_code == 404

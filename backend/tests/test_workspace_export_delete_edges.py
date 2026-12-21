@@ -37,7 +37,7 @@ from workspaces.delete import delete_workspace, lock
 from workspaces.markdown import UNCONVERTED, to_markdown
 from workspaces.models import ExportPart, WorkspaceExport
 
-from .helpers import remove, send
+from .helpers import remove, send, without_workspace_keys
 from .test_url_import import ORIGINAL, PAGE
 from .test_url_import import web as _web
 from .test_workspace_export_delete import PASSWORD, _export, _person, _sign_in, start_export
@@ -268,18 +268,21 @@ def test_a_stale_tab_cannot_delete_another_workspace_with_the_same_name(owner, t
 def test_a_row_in_another_workspace_tied_to_this_one_stops_the_delete(owner, two_workspaces):
     a, b = two_workspaces["a"], two_workspaces["b"]
     a_brief = two_workspaces["filled_a"]["brief"]
-    # Rows that say they are B's but point at A's brief and A's export.
-    stray = ShareLink.objects.create(workspace=b, brief=a_brief, label="stray")
-    export = WorkspaceExport.objects.create(workspace=a, requested_by=two_workspaces["sam"])
-    part = ExportPart.objects.create(workspace=b, export=export, number=0, data=b"x")
-    counts = {m: m.objects.count() for m in (Brief, Draft, ShareLink, ExportPart, Workspace)}
+    with without_workspace_keys("briefs_sharelink"):
+        # Rows that say they are B's but point at A's brief and A's export.
+        stray = ShareLink.objects.create(workspace=b, brief=a_brief, label="stray")
+        export = WorkspaceExport.objects.create(workspace=a, requested_by=two_workspaces["sam"])
+        part = ExportPart.objects.create(workspace=b, export=export, number=0, data=b"x")
+        counts = {m: m.objects.count() for m in (Brief, Draft, ShareLink, ExportPart, Workspace)}
 
-    res = _delete(owner, a)
+        res = _delete(owner, a)
 
-    assert res.status_code == 409
-    assert "nothing was deleted" in res.json()["detail"]
-    assert ShareLink.objects.filter(id=stray.id).exists() and ExportPart.objects.filter(id=part.id).exists()
-    assert {m: m.objects.count() for m in counts} == counts
+        assert res.status_code == 409
+        assert "nothing was deleted" in res.json()["detail"]
+        assert (
+            ShareLink.objects.filter(id=stray.id).exists() and ExportPart.objects.filter(id=part.id).exists()
+        )
+        assert {m: m.objects.count() for m in counts} == counts
 
 
 # --- odd documents -----------------------------------------------------------------
