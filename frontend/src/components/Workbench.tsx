@@ -502,8 +502,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
     if (e.isComposing) return
-    // A dialog over the screen keeps the keys to itself.
-    if (document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"]')) return
+    // An open dialog, popover or menu keeps the keys to itself, and closes itself on Escape.
+    if (document.querySelector('[data-popup-open], [role="dialog"][data-open], [role="dialog"][aria-modal="true"], [role="alertdialog"]')) return
     if (isFocusShortcut(e)) {
       e.preventDefault()
       // Held down, it changes once, not with every repeat.
@@ -511,7 +511,6 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       return
     }
     if (e.key !== 'Escape' || !focus) return
-    if (document.querySelector('[data-popup-open]')) return
     const target = e.target instanceof Element ? e.target : null
     // The drawer lies over the page, so with it open Escape is the drawer's, wherever focus is: a view
     // in the brief goes back one step first, as it does in the drawer. Focus in the page stays there.
@@ -648,12 +647,20 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
       {shown && (
         <aside
           aria-label={side === 'properties' ? 'Properties' : 'Brief'}
-          // An editor in the drawer (the writer's brief) marks every Escape handled, so its mark does not
-          // count here. With a view open in the brief, its own listener goes back one step instead.
+          // With a view open in the brief, Escape anywhere in the drawer goes back one step first; pressed in
+          // the panel, the panel does that itself. An editor in the drawer (the writer's brief) marks every
+          // Escape handled, so its mark does not count here.
           onKeyDown={narrow ? (e) => {
             if (e.key !== 'Escape') return
-            const editing = e.target instanceof Element && e.target.closest('.ProseMirror') && !e.currentTarget.querySelector('[data-view-open]')
-            if (!e.defaultPrevented || editing) { e.preventDefault(); closeDrawer() }
+            const view = e.currentTarget.querySelector('[data-view-open]')
+            if (view) {
+              if (!(e.target instanceof Node && view.contains(e.target))) {
+                e.preventDefault()
+                view.querySelector<HTMLButtonElement>('button[aria-label="Back"]')?.click()
+              }
+              return
+            }
+            if (!e.defaultPrevented || (e.target instanceof Element && e.target.closest('.ProseMirror'))) { e.preventDefault(); closeDrawer() }
           } : undefined}
           className={narrow ? 'fixed inset-y-0 right-0 z-40 flex w-[min(384px,100vw)] flex-col gap-2 bg-background p-2 shadow-2xl' : 'flex w-[368px] flex-none flex-col gap-2'}
         >

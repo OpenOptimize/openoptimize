@@ -360,6 +360,14 @@ for (const width of [390, 1366]) {
     await page.keyboard.press('Escape')
     await expect(back).toHaveCount(0)
     await expect(drawer).toBeVisible()
+
+    // Focus on the drawer's own header, outside the panel.
+    await drawer.getByRole('button', { name: 'Explain' }).first().click()
+    await expect(back).toBeVisible()
+    await drawer.getByRole('button', { name: 'Hide brief' }).focus()
+    await page.keyboard.press('Escape')
+    await expect(back).toHaveCount(0)
+    await expect(drawer).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(drawer).toHaveCount(0)
     await expect(leave(page)).toBeVisible()
@@ -380,18 +388,70 @@ for (const width of [390, 1366]) {
   })
 }
 
-test('a draft opened in remembered focus mode never shows the app bar on the way', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('openoptimize.focus', 'open')
-    const w = window as Window & { __frameSeen?: boolean }
-    // Looked for before each frame is painted: what is there then is what the person sees.
-    const look = () => {
-      if (document.querySelector('a[aria-label="OpenOptimize: briefs"]')?.getClientRects().length) w.__frameSeen = true
+for (const [name, path, frame] of [['a draft', `/briefs/${BRIEF_ID}`, 'a[aria-label="OpenOptimize: briefs"]'], ['a shared link', `/s/${VIEW_TOKEN}`, 'header[data-frame]']] as const) {
+  test(`${name} opened in remembered focus mode never shows the frame on the way`, async ({ page }) => {
+    await page.addInitScript((selector) => {
+      localStorage.setItem('openoptimize.focus', 'open')
+      const w = window as Window & { __frameSeen?: boolean }
+      // Looked for before each frame is painted: what is there then is what the person sees.
+      const look = () => {
+        if (document.querySelector(selector)?.getClientRects().length) w.__frameSeen = true
+        requestAnimationFrame(look)
+      }
       requestAnimationFrame(look)
-    }
-    requestAnimationFrame(look)
+    }, frame)
+    await openEditor(page, 1366, path)
+    await expect(leave(page)).toBeVisible()
+    expect(await page.evaluate(() => (window as Window & { __frameSeen?: boolean }).__frameSeen ?? false)).toBe(false)
   })
+}
+
+test('leaving the editor inside the app puts the frame back', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: HEIGHT })
+  await page.goto('/briefs')
+  await page.getByRole('link', { name: /how to clean gutters/i }).first().click()
+  await expect(page.getByRole('textbox', { name: 'Draft' })).toBeVisible()
+  await focusButton(page).click()
+  await expect(page.locator('html')).toHaveAttribute('data-focus', '')
+  await page.goBack()
+  await expect(page.getByRole('link', { name: 'OpenOptimize: briefs' })).toBeVisible()
+  await expect(page.locator('html')).not.toHaveAttribute('data-focus')
+  await expect(page.getByRole('navigation', { name: 'Content' })).toBeVisible()
+})
+
+test('Escape held down closes what is open but does not leave focus mode', async ({ page }) => {
   await openEditor(page, 1366)
+  await focusButton(page).click()
+  await bar(page).getByRole('button', { name: CHIP }).click()
+  await expect(page.getByRole('complementary', { name: 'Brief' })).toBeVisible()
+  await page.keyboard.down('Escape')
+  await page.keyboard.down('Escape')
+  await page.keyboard.down('Escape')
+  await page.keyboard.up('Escape')
+  await expect(page.getByRole('complementary')).toHaveCount(0)
   await expect(leave(page)).toBeVisible()
-  expect(await page.evaluate(() => (window as Window & { __frameSeen?: boolean }).__frameSeen ?? false)).toBe(false)
+})
+
+test('with a dialog open, the shortcut and Escape are the dialog’s', async ({ page }) => {
+  await openEditor(page, 1366)
+  await focusButton(page).click()
+  await bar(page).getByRole('button', { name: CHIP }).click()
+  await page.getByRole('complementary', { name: 'Brief' }).getByRole('button', { name: 'Share' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press(SHORTCUT)
+  // The dialog hides the rest of the screen from the accessibility tree, so it is looked for as drawn.
+  await expect(page.locator('button', { hasText: 'Leave focus' })).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(leave(page)).toHaveCount(1)
+})
+
+test('at 390 px outside focus mode, Escape in the writer’s brief closes the drawer', async ({ page }) => {
+  await openEditor(page, 390)
+  await bar(page).getByRole('button', { name: CHIP }).click()
+  const drawer = page.getByRole('complementary', { name: 'Brief' })
+  await drawer.getByRole('textbox', { name: 'Writer’s brief' }).click()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
 })
