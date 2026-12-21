@@ -79,6 +79,8 @@ jobs:
           context: .
           platforms: ${{ env.PLATFORMS }}
           push: true
+          # Lets a running container tell a published release from a local build.
+          build-args: OPENOPTIMIZE_RELEASE=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

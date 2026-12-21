@@ -94,6 +94,11 @@ repository. To build from a local checkout instead of pulling, set
 `OPENOPTIMIZE_VERSION=dev` in `.env` and run `docker compose up --build`, so
 your build is never tagged `latest`.
 
+Each time it starts, the app writes a line saying which image it is (see
+`docker compose logs web`): the release number for a published image, or a
+warning for a local build that isn't tagged `dev`. If you see that warning and meant to run a release, run
+`docker compose pull` and then `docker compose up -d --no-build`.
+
 ### Upgrading
 
 1. Read the [changelog](CHANGELOG.md) for the version you are moving to.

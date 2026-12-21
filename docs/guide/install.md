@@ -449,6 +449,11 @@ docker compose up -d --no-build
 first. `--no-build` makes a mistyped version fail instead of quietly building
 from your checkout.
 
+Each time it starts, the app writes a line saying which image it is (see
+`docker compose logs web`). A published image gives its release number. A local
+build that isn't tagged `dev` prints a warning instead: run the two commands
+above to replace it with the published image.
+
 If you build from a local checkout instead of using the published image, set
 `OPENOPTIMIZE_VERSION=dev` in `.env` so your build is never tagged `latest`,
 then:

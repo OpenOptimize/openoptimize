@@ -27,6 +27,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # --- the app ------------------------------------------------------------------
 FROM public.ecr.aws/docker/library/python:3.13-slim
+# The release number, set only when a version tag publishes the image (image.yml).
+# Empty means a local build, which the entrypoint says at start-up (decision 0032).
+ARG OPENOPTIMIZE_RELEASE=""
 # Node runs the scorer on the server; it is the same TypeScript the browser runs.
 COPY --from=frontend /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /opt/venv /opt/venv
@@ -34,7 +37,8 @@ COPY --from=python-deps /opt/venv /opt/venv
 ENV PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
     OPENOPTIMIZE_DATA_DIR=/data \
-    OPENOPTIMIZE_CACHE_DIR=/data/cache
+    OPENOPTIMIZE_CACHE_DIR=/data/cache \
+    OPENOPTIMIZE_RELEASE=$OPENOPTIMIZE_RELEASE
 
 WORKDIR /app/backend
 COPY backend /app/backend

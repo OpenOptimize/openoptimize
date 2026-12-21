@@ -60,5 +60,13 @@ the network before a tunnel or reverse proxy was put in front.
 - A fresh install made from `.env.example` is not reachable from other machines
   on the network, protecting first-owner setup until a tunnel, reverse proxy or
   explicit `OPENOPTIMIZE_BIND` is set.
+- A local build can still end up tagged `latest` (built with `--build` and no
+  `OPENOPTIMIZE_VERSION=dev`), and a later plain `docker compose up` runs it.
+  So that never happens without a word, published images carry their release
+  number (`OPENOPTIMIZE_RELEASE`, a build argument set by `image.yml`), compose
+  passes the tag it started (`OPENOPTIMIZE_IMAGE_TAG`), and `web` and `worker`
+  say at start-up which image they are: the release, a `dev` build, or a
+  warning naming the local build and how to get the published image
+  (2026-12-21, #129).
 - Updates the unset `OPENOPTIMIZE_VERSION` default in
   [decision 0015](0015-publishing-the-image.md).
