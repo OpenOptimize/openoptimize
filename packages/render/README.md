@@ -60,7 +60,7 @@ Both raise `render.RenderError`, with a `code`, a message to show, and the
 | `content` | The block markup, for the post's `content`. Empty when the draft is only a title. |
 | `uploads` | Ids of the uploads `content` uses, each once, in order. |
 | `outside_images` | Addresses of images left on other sites, each once, in order. |
-| `left_out` | `{ "images": string[], "links": string[] }`: addresses that could not go in. The words of a link stay. One of this install's images is given as `/api/uploads/<uuid>`, never with its key. |
+| `left_out` | `{ "images": string[], "links": string[] }`: addresses that could not go in. The words of a link stay. One of this install's images is given as `/api/uploads/<uuid>`. A broken address is given as written, so don't log these or show them to anyone who can't read the draft. |
 
 `images` answers with `title`, `uploads` and `outside_images` only. It is made
 by the same walk, so its list is exactly what `wordpress` will ask for. The
