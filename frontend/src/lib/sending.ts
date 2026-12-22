@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
-import type { Filing, LeftOut, Publication, SendingInfo } from './types'
+import type { Filing, LeftOut, Publication, SendChoice, SendingInfo, SiteTerm } from './types'
 import { useLoad } from './useLoad'
 
 const NOTHING: SendingInfo = { can_send: false, chosen: null, connections: [], publications: [], seen: [] }
@@ -23,10 +23,11 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
     const got = await api.get<SendingInfo>(`/publishing/briefs/${briefId}`)
     // A server older than this page answers with something else, and has nowhere to send to.
     if (!Array.isArray(got?.connections) || !Array.isArray(got.publications) || !Array.isArray(got.seen)) return NOTHING
-    setPolling(got.publications.some((p) => p.sending))
     return got
   }, [briefId], polling ? POLL_MS : null)
   const info = data ?? NOTHING
+  const sending = info.publications.some((p) => p.sending)
+  useEffect(() => setPolling(sending), [sending])
   const latest = useRef(info)
   latest.current = info
   const [picked, setPicked] = useState<string | null>(null)
@@ -59,6 +60,8 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
       } catch (e) {
         lost.current = true
         setProblem(words(e, 'Could not keep that choice. Try again.'))
+        // It may have been refused for something this page has not heard of, such as a send.
+        void reload()
       } finally {
         waiting.current -= 1
         if (!waiting.current) setAhead(null)
@@ -66,15 +69,24 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
     })
   }
 
-  /** Something that ends in a choice, such as adding a tag in WordPress. Nothing can be sent
-   *  until it is there to be seen. */
-  const [held, setHeld] = useState(0)
-  const hold = async (work: () => Promise<void>) => {
-    setHeld((n) => n + 1)
+  // As they are now, for an answer that comes later.
+  const now = useRef({ to, filing })
+  now.current = { to, filing }
+  const [adding, setAdding] = useState(false)
+  /** Make a category or tag in WordPress and choose it. It carries on if the pane is closed, and
+   *  nothing can be sent until it is there to be seen. */
+  const add = async (site: SendChoice, kind: 'categories' | 'tags', name: string) => {
+    setAdding(true)
+    setProblem(null)
     try {
-      await work()
+      const made = await api.post<SiteTerm>(`/publishing/connections/${site.id}/terms`, { kind, name })
+      if (now.current.to?.id !== site.id) return setProblem(`“${made.name}” was added to ${site.name}, but is not chosen for this draft.`)
+      const chosen = now.current.filing[kind]
+      if (!chosen.some((t) => t.id === made.id)) keep(site.id, { [kind]: [...chosen, made] })
+    } catch (e) {
+      setProblem(`“${name}” was not added. ${words(e, 'Try again.')}`)
     } finally {
-      setHeld((n) => n - 1)
+      setAdding(false)
     }
   }
 
@@ -96,7 +108,6 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
         return
       }
       await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection, shown })
-      setPolling(true)
     } catch (e) {
       setProblem(words(e, 'Could not send that. Try again.'))
     } finally {
@@ -113,10 +124,10 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
     row,
     filing,
     keep,
-    hold,
-    held: held > 0,
+    add,
+    adding,
     send,
-    busy: starting || info.publications.some((p) => p.sending),
+    busy: starting || sending,
     problem,
     clear: () => setProblem(null),
   }

@@ -21,22 +21,16 @@ const ago = (iso: string) => { const text = agoFrom(iso); return text === 'Just 
 const NEEDS_RECONNECTING = 'This site needs reconnecting before anything can be sent to it. An owner or admin can do that in Settings → Publishing.'
 
 /** Categories or tags, picked from the site's own list. A new one is made in WordPress straight away. */
-function Terms({ to, kind, value, canAdd, onChange, hold }: { to: SendChoice; kind: 'categories' | 'tags'; value: SiteTerm[]; canAdd: boolean; onChange: (next: SiteTerm[]) => void; hold: SendState['hold'] }) {
+function Terms({ to, kind, value, canAdd, onChange, adding, onAdd }: { to: SendChoice; kind: 'categories' | 'tags'; value: SiteTerm[]; canAdd: boolean; onChange: (next: SiteTerm[]) => void; adding: boolean; onAdd: (name: string) => void }) {
   const ids = useId()
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   const [found, setFound] = useState<{ search: string; terms: SiteTerm[] } | null>(null)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // The option the arrow keys are on. The box keeps the focus.
   const [at, setAt] = useState(-1)
   const area = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  // The latest, for an answer that comes after more was picked, and whether this is still here.
-  const now = useRef(value)
-  now.current = value
-  const here = useRef(true)
-  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
   // One request to the site at a time: a slow one is not joined by more.
   const asking = useRef<Promise<void>>(Promise.resolve())
   const one = kind === 'categories' ? 'category' : 'tag'
@@ -53,7 +47,7 @@ function Terms({ to, kind, value, canAdd, onChange, hold }: { to: SendChoice; ki
           const got = await api.get<{ terms: SiteTerm[] }>(`/publishing/connections/${to.id}/terms?kind=${kind}&search=${encodeURIComponent(search)}`)
           if (!gone) { setFound({ search, terms: got.terms }); setError(''); setAt(-1) }
         } catch (e) {
-          if (!gone) { setFound(null); setError(said(e)) }
+          if (!gone) { setFound(null); setError(said(e)); setOpen(false) }
         }
       })
     }, search ? 300 : 0)
@@ -61,46 +55,35 @@ function Terms({ to, kind, value, canAdd, onChange, hold }: { to: SendChoice; ki
   }, [open, search, kind, to.id])
 
   const same = (t: SiteTerm) => t.name.toLowerCase() === search.toLowerCase()
+  const close = () => { setOpen(false); setAt(-1) }
+  const show = () => { setError(''); setOpen(true) }
   const pick = (term: SiteTerm) => {
-    if (!now.current.some((t) => t.id === term.id)) onChange([...now.current, term])
+    if (!value.some((t) => t.id === term.id)) onChange([...value, term])
     setText('')
-    setOpen(false)
+    close()
   }
-  const add = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await hold(async () => {
-        const made = await api.post<SiteTerm>(`/publishing/connections/${to.id}/terms`, { kind, name: search })
-        // Not once another site is shown: it would bring this one back.
-        if (here.current) pick(made)
-      })
-    } catch (e) {
-      setError(said(e))
-    }
-    setBusy(false)
-  }
+  const add = () => { onAdd(search); setText(''); close() }
   const chosen = new Set(value.map((t) => t.id))
   const offered = (found?.terms ?? []).filter((t) => !chosen.has(t.id))
   const current = found?.search === search
   const canMake = current && search !== '' && canAdd && ![...(found?.terms ?? []), ...value].some(same)
   const options = [
     ...offered.map((t) => ({ key: String(t.id), label: t.name, act: () => pick(t) })),
-    ...(canMake ? [{ key: 'new', label: busy ? 'Adding…' : `Add “${search}” in WordPress`, act: () => { if (!busy) void add() } }] : []),
+    ...(canMake ? [{ key: 'new', label: adding ? 'Adding…' : `Add “${search}” in WordPress`, act: () => { if (!adding) add() } }] : []),
   ]
   const none = found && !options.length ? (search ? `No other ${one} matches.` : `No ${kind} to add.`) : ''
   const enter = () => {
     if (at >= 0) return options[at]?.act()
-    // Without the arrows, the one that is typed, or the only one there is.
-    const typed = current && search ? offered.find(same) ?? (offered.length === 1 ? offered[0] : undefined) : undefined
+    // Without the arrows, only what is typed in full.
+    const typed = current ? offered.find(same) : undefined
     if (typed) pick(typed)
   }
 
   return (
     <div
       ref={area} className="grid gap-1.5"
-      onBlur={(e) => { if (!area.current?.contains(e.relatedTarget)) setOpen(false) }}
-      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); input.current?.focus() } }}
+      onBlur={(e) => { if (!area.current?.contains(e.relatedTarget)) close() }}
+      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(); input.current?.focus() } }}
     >
       <label htmlFor={`${ids}-box`} className={label}>{kind === 'categories' ? 'Categories' : 'Tags'}</label>
       {value.length > 0 && (
@@ -110,7 +93,7 @@ function Terms({ to, kind, value, canAdd, onChange, hold }: { to: SendChoice; ki
               <span className="truncate">{t.name}</span>
               <button
                 type="button" aria-label={`Remove ${t.name}`} className="grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:text-foreground"
-                onClick={() => { onChange(now.current.filter((v) => v.id !== t.id)); input.current?.focus(); setOpen(false) }}
+                onClick={() => { onChange(value.filter((v) => v.id !== t.id)); input.current?.focus(); close() }}
               ><X className="size-3.5" /></button>
             </li>
           ))}
@@ -119,11 +102,11 @@ function Terms({ to, kind, value, canAdd, onChange, hold }: { to: SendChoice; ki
       <input
         ref={input} id={`${ids}-box`} className={box} value={text} maxLength={200} autoComplete="off" placeholder={`Find a ${one}`}
         role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${ids}-list`} aria-activedescendant={open && options[at] ? `${ids}-${options[at].key}` : undefined}
-        onClick={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true); setAt(-1) }}
+        onClick={show} onChange={(e) => { setText(e.target.value); show(); setAt(-1) }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault()
-            if (!open) return setOpen(true)
+            if (!open) return show()
             if (options.length) setAt((n) => (e.key === 'ArrowDown' ? (n + 1) % options.length : (n <= 0 ? options.length : n) - 1))
           }
           if (e.key === 'Enter') { e.preventDefault(); if (open) enter() }
@@ -207,7 +190,7 @@ function History({ briefId, onClose }: { briefId: string; onClose: () => void })
 export function WordPressSection({ state, manages, slug, editable, onSlug }: { state: SendState; manages: boolean; slug: string; editable: boolean; onSlug: (slug: string) => void }) {
   const ids = useId()
   const [history, setHistory] = useState(false)
-  const { info, to, row, filing, keep, hold, busy, problem, briefId } = state
+  const { info, to, row, filing, keep, add, adding, busy, problem, briefId } = state
   if (!briefId) return null
   const past = (info.seen.length > 0 || info.publications.some((p) => p.post || p.error)) && (
     <button type="button" className="btn justify-center" onClick={() => setHistory(true)}>Publishing history</button>
@@ -270,8 +253,8 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
         </div>
       </div>
       <fieldset disabled={off} className="grid min-w-0 gap-3">
-        {type?.taxonomies.includes('category') && <Terms key={`${to.id}-categories`} to={to} kind="categories" value={filing.categories} canAdd={to.can_add_categories} hold={hold} onChange={(categories) => keep(to.id, { categories })} />}
-        {type?.taxonomies.includes('post_tag') && <Terms key={`${to.id}-tags`} to={to} kind="tags" value={filing.tags} canAdd hold={hold} onChange={(tags) => keep(to.id, { tags })} />}
+        {type?.taxonomies.includes('category') && <Terms key={`${to.id}-categories`} to={to} kind="categories" value={filing.categories} canAdd={to.can_add_categories} adding={adding} onAdd={(name) => void add(to, 'categories', name)} onChange={(categories) => keep(to.id, { categories })} />}
+        {type?.taxonomies.includes('post_tag') && <Terms key={`${to.id}-tags`} to={to} kind="tags" value={filing.tags} canAdd adding={adding} onAdd={(name) => void add(to, 'tags', name)} onChange={(tags) => keep(to.id, { tags })} />}
       </fieldset>
       {problem && <p role="alert" className="text-[12.5px] text-destructive">{problem}</p>}
       {post && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>Sent {AS[post.status] ?? ''}{row?.sent_at && `, ${ago(row.sent_at)}`}</span><OpenPost href={post.edit_link}>Open in WordPress</OpenPost></p>}

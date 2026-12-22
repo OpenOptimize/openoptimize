@@ -14,6 +14,8 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
   // Each request's own number, and the newest whose answer is shown: with `every`, two can overlap.
   const sent = useRef(0)
   const shown = useRef(0)
+  // The deps the data on screen answers.
+  const answered = useRef(0)
 
   const reload = useCallback(async () => {
     const at = asked.current
@@ -22,6 +24,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
       const data = await latest.current()
       if (at !== asked.current || number < shown.current) return
       shown.current = number
+      answered.current = at
       setState((s) => ({ ...s, data, error: null, loading: false, asked: at }))
     } catch (e) {
       if (at !== asked.current || number < shown.current) return
@@ -44,12 +47,13 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
   }, [every, reload])
 
   const set = useCallback((data: T) => {
-    // A request already on its way was asked before this, and would undo it.
-    shown.current = ++sent.current
+    // A request already on its way was asked before this, and would undo it. Not one for
+    // something else to show, which has to land.
+    if (answered.current === asked.current) shown.current = ++sent.current
     setState((s) => ({ ...s, data, error: null, loading: false, asked: s.wanted }))
   }, [])
   // Whether the data was loaded for the deps as they are now. Data kept from earlier deps can match
   // what is asked for now and still be out of date: a brief left and come back to, say.
-  const { asked: answered, wanted, ...rest } = state
-  return { ...rest, fresh: answered === wanted, reload, set }
+  const { asked: loaded, wanted, ...rest } = state
+  return { ...rest, fresh: loaded === wanted, reload, set }
 }

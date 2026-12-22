@@ -150,6 +150,9 @@ test('a tag that is slow to be made joins what was picked since, and a send wait
   await section.getByRole('option', { name: 'Add “Rain” in WordPress' }).click()
   await tags.fill('Gutt')
   await section.getByRole('option', { name: 'Gutters' }).click()
+  // The pane is closed meanwhile.
+  await page.getByRole('button', { name: 'Brief', exact: true }).click()
+  await expect(section).toHaveCount(0)
   await page.getByRole('button', { name: 'Send to WordPress' }).click()
   // Not until the dialog can show it.
   const press = page.getByRole('dialog').getByRole('button', { name: /^(Send|Adding…)$/ })
@@ -159,6 +162,39 @@ test('a tag that is slow to be made joins what was picked since, and a send wait
   await press.click()
   await expect.poll(() => api.publishing.at(-1)?.path).toBe(`/publishing/briefs/${BRIEF_ID}/send`)
   expect((api.publishing.at(-1)?.body?.shown as { tags: { name: string }[] }).tags.map((t) => t.name)).toEqual(['Gutters', 'Rain'])
+})
+
+test('a tag that could not be added is said, and Enter takes only what is typed in full', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.terms.tags = [{ id: 1, name: 'Rainwater' }]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  let down = true
+  await page.route('**/api/publishing/connections/c1/terms**', (route) => (down ? route.fulfill({ status: 429, json: { detail: 'Other people are waiting.' } }) : route.fallback()))
+  const section = await openSection(page)
+  const tags = section.getByLabel('Tags', { exact: true })
+  await tags.click()
+  await expect(section.getByRole('alert')).toContainText('Other people are waiting.')
+  down = false
+  await tags.click()
+  await expect(section.getByRole('option', { name: 'Rainwater' })).toBeVisible()
+  await tags.fill('Rain')
+  await expect(section.getByRole('option', { name: 'Add “Rain” in WordPress' })).toBeVisible()
+  await tags.press('Enter')
+  await expect(section.getByRole('button', { name: 'Remove Rainwater' })).toHaveCount(0)
+  down = true
+  await section.getByRole('option', { name: 'Add “Rain” in WordPress' }).click()
+  await expect(section.getByRole('alert')).toContainText('“Rain” was not added. Other people are waiting.')
+})
+
+test('a send someone else has started is followed to its end', async ({ page, api }) => {
+  api.connections = [connection(), connection({ id: 'c2', name: 'Staging' })]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const section = await openSection(page)
+  api.publications = [publication('c2', { sending: true, progress: 'Uploading' })]
+  await section.getByLabel('Send to').selectOption('Staging')
+  await expect(section.getByLabel('Status')).toBeDisabled()
+  api.publications = [publication('c2', { post: POST, sent_at: WHEN })]
+  await expect(section.getByLabel('Status')).toBeEnabled()
 })
 
 test('nothing is sent when an earlier choice could not be kept', async ({ page, api }) => {

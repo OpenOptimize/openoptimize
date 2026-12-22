@@ -563,7 +563,8 @@ def test_what_may_work_later_is_tried_three_times(owner, wp, connected, brief, a
         assert jobs.run_next(jobs.SEND_KINDS)
         waiting = Job.objects.filter(status="queued").first()
         if waiting:
-            waits.append(round((waiting.run_after - timezone.now()).total_seconds()))
+            # To the nearest ten: the clock runs on between the two.
+            waits.append(round((waiting.run_after - timezone.now()).total_seconds(), -1))
             assert "Trying again soon" in Publication.objects.get().progress
             assert not jobs.run_next(jobs.SEND_KINDS)  # not before its time
             Job.objects.filter(id=waiting.id).update(run_after=timezone.now())
