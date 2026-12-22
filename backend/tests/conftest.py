@@ -1,9 +1,18 @@
+import hashlib
+from pathlib import Path
+
 import httpx
 import pytest
 from django.conf import settings
 from django.test import Client
 
 from .helpers import OWNER, send
+
+CHECKOUT = Path(__file__).resolve().parents[2]
+
+
+def checkout_id(root: Path = CHECKOUT) -> str:
+    return hashlib.sha256(str(root).encode()).hexdigest()[:8]
 
 
 def pytest_configure() -> None:
@@ -20,6 +29,19 @@ def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.delenv("DATAFORSEO_LOGIN", raising=False)
     monkeypatch.delenv("DATAFORSEO_PASSWORD", raising=False)
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+
+
+@pytest.fixture(scope="session")
+def django_db_modify_db_settings(django_db_modify_db_settings_parallel_suffix) -> None:
+    """A test database for each checkout. Every checkout uses the same development server, so
+    under one name two runs at once emptied each other's tables and waited on each other's
+    locks (issue #321). The browser tests' database is named the same way (decision 0062)."""
+    from django.db import connection
+
+    test = connection.settings_dict["TEST"]
+    name = test["NAME"] or f"test_{connection.settings_dict['NAME']}"
+    # Postgres cuts a name at 63 characters, which would lose what tells the checkouts apart.
+    test["NAME"] = f"{name[:54]}_{checkout_id()}"
 
 
 class NetworkInTests(AssertionError):
