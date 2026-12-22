@@ -128,7 +128,8 @@ WordPress, its editor may write `[` back as it does for text typed there.
 npm test --workspace @openoptimize/render
 ```
 
-`test/wordpress-cases.json` holds a draft for each entry in the spike's
+`test/cases.ts` holds a draft for each entry in the spike's
 `backend/tests/fixtures/wordpress/captured/blocks/markup.json`; the output must
-match that markup exactly. `frontend/test/wordpress-render.test.ts` checks that
+match that markup exactly. `test/untried.ts` holds what the spike did not try, checked
+the same way for #261. `frontend/test/wordpress-render.test.ts` checks that
 every node and mark in the editor's schema is handled.
