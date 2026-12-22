@@ -67,6 +67,7 @@ The third test set, two independent labellers and every method again. The write-
 
 - `set3/tune/` and `set3/held-out/`: facts, page addresses with hashes, and planted drafts. No page text.
 - `set3/labels-*.json`: the settled label, each labeller's own label, and the reason where they differed.
+- `set3/second-*.json`: the other model's own settling of the cases where the labellers differed.
 - `set3/settings.json`: each method's setting, frozen on the tuning keywords before the held-out ones were scored.
 - `src/m3/`: run in this order, with `DIR` outside any git repository, as its files hold page text.
 

@@ -1,14 +1,14 @@
 // What each method's "covered" answers would be like as suggestions, on the held-out drafts (#206).
-//   suggest.ts DIR [SECOND]   DIR as for compare.ts; SECOND is the labelling folder with settled.json's keys and second.json
-// With SECOND, also: the bar again with the other model's settling of the close calls. Throwaway spike code.
+//   suggest.ts DIR   DIR as for compare.ts
+// Also the results again with the other model's settling of the close calls. Throwaway spike code.
 import fs from 'node:fs'
 import path from 'node:path'
 import { metrics, type Case, type Label } from '../m2/cases.ts'
 import { loadSet, setDir, type Labels } from './cases.ts'
 import { loadScores, rows } from './methods.ts'
 
-const [dir, second] = process.argv.slice(2)
-if (!dir) throw new Error('usage: suggest.ts DIR [SECOND]')
+const [dir] = process.argv.slice(2)
+if (!dir) throw new Error('usage: suggest.ts DIR')
 const read = <T>(f: string): T => JSON.parse(fs.readFileSync(f, 'utf8')) as T
 type Answers = Record<string, Record<string, Label>>
 const settings = read<Record<string, string>>(path.join(setDir, 'settings.json'))
@@ -33,12 +33,10 @@ for (const [name, cases] of [...got].sort((a, b) => parseInt(a[0]) - parseInt(b[
   const clean = [...by.values()].filter((c) => !c.some((x) => x.got === 'covered' && x.truth !== 'covered')).length
   console.log(`| ${name} | ${(said.length / by.size).toFixed(1)} | ${(wrong.length / by.size).toFixed(1)} | ${wrong.filter((c) => c.truth === 'contradicted').length} of ${wrong.length} | ${clean} of ${by.size} | ${(off.reduce((a, b) => a + b, 0) / off.length).toFixed(0)} points (${Math.max(...off).toFixed(0)}) |`)
 }
-if (second) {
-  const other = new Map(read<{ labels: { fact: string; label: Label }[] }>(path.join(second, 'second.json')).labels.map((l) => [l.fact, l.label]))
-  const key = new Map(drafts.flatMap((d, i) => d.facts.map((f) => [`${d.id}\n${f.text}`, `d${String(i).padStart(2, '0')}/${f.id}`] as const)))
-  console.log('\nWith the other model settling the close calls: precision / recall, all; pages\n')
-  for (const [name, cases] of [...got].sort((a, b) => parseInt(a[0]) - parseInt(b[0]))) {
-    const c = cases.map((x) => ({ ...x, truth: other.get(key.get(`${x.draft}\n${x.fact}`)!) ?? x.truth }))
-    console.log(`- ${name}: ${[metrics(c), metrics(pages(c))].map((m) => `${(100 * m.precision).toFixed(0)}% / ${(100 * m.recall).toFixed(0)}%`).join('; ')}`)
-  }
+const other = new Map(read<{ labels: { fact: string; label: Label }[] }>(path.join(setDir, 'second-held-out.json')).labels.map((l) => [l.fact, l.label]))
+const key = new Map(drafts.flatMap((d, i) => d.facts.map((f) => [`${d.id}\n${f.text}`, `d${String(i).padStart(2, '0')}/${f.id}`] as const)))
+console.log('\nWith the other model settling the close calls: precision / recall, all; pages\n')
+for (const [name, cases] of [...got].sort((a, b) => parseInt(a[0]) - parseInt(b[0]))) {
+  const c = cases.map((x) => ({ ...x, truth: other.get(key.get(`${x.draft}\n${x.fact}`)!) ?? x.truth }))
+  console.log(`- ${name}: ${[metrics(c), metrics(pages(c))].map((m) => `${(100 * m.precision).toFixed(0)}% / ${(100 * m.recall).toFixed(0)}%`).join('; ')}`)
 }

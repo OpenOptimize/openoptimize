@@ -169,11 +169,35 @@ three or four facts of the nine that are there. It also needs all eight small mo
 ship. The two most accurate single models find
 fewer. Large zero-shot entailment finds more, about four a page, and is wrong nearly once a page.
 
+**What it would reverse.** Decision 0049 says the ticks are not a score and are never called one. Building this means the
+maintainer changing that decision.
+
+### Should structure count too?
+
+#208 planned about 70% for facts covered, 15% for the answer up front and 15% for passages that are easy to quote. The last
+two need to know *where* in the draft each fact is. A tick made by hand does not say: it holds only the fact's text. A
+confirmed suggestion does, because it comes with a sentence. So the 70/15/15 split cannot be built on ticks alone. There
+are three ways to go:
+
+- **A. Facts only.** The score is the share of facts the writer has confirmed. The structure checks stay as advice beside
+  it, as they are now. This is the simplest to explain, and every point is something the writer agreed to.
+- **B. Facts plus the structure checks that exist.** The five checks in the
+  [AI search advice](README.md#ai-search-advice) (answers first, sections, question headings, lists or tables, title and
+  description) need no matcher and always give the same result. They look at the shape of the draft, not whether the
+  opening holds the right facts. Nothing in this spike tests whether they matter to AI answers, so their weight would be a
+  judgement. [Decision 0039](../decisions/0039-ai-search-readiness.md) gives them no number, so it would change too.
+- **C. The #208 split,** with a sentence attached to every tick. The writer would have to pick a sentence for each fact
+  ticked by hand.
+
+The suggestion is A first, with B as a small, separate step if the maintainer wants structure in the number.
+
 **Before building it:** test the exact model and prompt the app would use on this set. The judge here ran as Claude agents
 in a coding session, not through the app, so its cost and time were not measured.
 
 ## What was not checked, and other limits
 
+- **Some figures were worked out after the held-out check,** from the same saved answers: the per-page table, the results
+  with the other model's settling, the either-or count and the three-passage version of row 1. No setting was changed.
 - **Seven held-out keywords** are few. The ranges in the full table treat every case as separate, but cases on one keyword
   share their facts, so the ranges are only a guide to how a method would do on new keywords.
 - **Row 1 is the first spike's rule, not the whole first spike.** It reads this study's passages (up to 16 a fact), where
