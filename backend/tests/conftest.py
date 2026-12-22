@@ -1,8 +1,16 @@
 import httpx
 import pytest
+from django.conf import settings
 from django.test import Client
 
 from .helpers import OWNER, send
+
+
+def pytest_configure() -> None:
+    """Hash passwords cheaply. Django's own hash is slow on purpose, near half a second each,
+    and most tests make several accounts: it was most of the suite's time, and long enough
+    between dots to look like a hang (issue #321)."""
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 
 @pytest.fixture(autouse=True)
