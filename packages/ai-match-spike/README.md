@@ -77,4 +77,6 @@ node --experimental-strip-types src/m3/passages.ts tune DIR/passages-tune.json
 python src/m3/score.py DIR/passages-tune.json DIR/scores-tune.json   # torch and transformers, revisions pinned
 python src/m3/combine.py DIR set3
 node --experimental-strip-types src/m3/compare.ts tune DIR    # and: compare.ts test DIR
+node --experimental-strip-types src/m3/suggest.ts DIR        # the same answers as suggestions, page by page
+node --experimental-strip-types src/m3/sheet.ts make DIR     # 100 cases for a person to check, under .cache/
 ```
