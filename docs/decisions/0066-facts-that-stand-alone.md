@@ -34,7 +34,7 @@ builder threw headings away. The same eight answers gave both drying times.
 - **Contradicting facts are settled, not shown side by side.** Two facts contradict when one says nothing the other
   does not, less the amounts, and either exactly one kind of amount differs with no overlap, or one says to and the
   other says not to. Different currencies are different kinds of amount. "2 or 4 weeks" does not allow 3, and "less
-  than 40%" does not allow 40%.
+  than 40%" disagrees with "at least 40%". A plain "40%" is close enough to agree with either.
   - **Different answers disagree:** the fact more answers back stays. On a tie neither stays: the answers agree on
     nothing there.
   - **The same answer gives both amounts:** they are for two cases it did not name in the line, and no heading
@@ -57,6 +57,8 @@ builder threw headings away. The same eight answers gave both drying times.
   - A useful line that opens with "it" is dropped even where the topic makes it plain ("Store it in a dry place").
   - An amount with a label used once and no verb is kept as written, even when its heading would help ("Water-based
     paint: about 2–4 weeks").
+  - "It" is taken to mean a thing named earlier in its own sentence, right or wrong ("Check the forecast before
+    applying it").
   - A table is still not read, though it often holds the clearest amounts.
   - Two facts that disagree in different words are not seen as a pair.
 

@@ -2347,8 +2347,8 @@ PAINT = (
 
 def test_a_label_used_under_two_headings_is_given_its_heading():
     assert answers.claims(PAINT) == [
-        "Water-Based Paints, touch dry: 1-2 hours.",
-        "Water-Based Paints, recoat: 4 hours.",
+        "Water-Based Paints (Acrylic or Latex), touch dry: 1-2 hours.",
+        "Water-Based Paints (Acrylic or Latex), recoat: 4 hours.",
         "Oil-Based Paints, touch dry: 6-8 hours.",
         "Oil-Based Paints, recoat: 24 hours.",
     ]
@@ -2419,6 +2419,9 @@ def test_an_amount_after_a_semicolon_keeps_the_lines_label():
         "Store it in a dry place.",
         "(Skip this if you have alloy wheels).",
         "If you have a spare wheel, follow these steps.",
+        "It takes about a week.",
+        "If it feels dry: It’s time to water.",
+        "Scrub brush or sponge.",
         "Weight of the chicken.",
         "Cooking method (oven, air fryer, slow cooker, or boiled).",
         "Lug Wrench: To remove the lug nuts.",
@@ -2441,6 +2444,10 @@ def test_a_line_that_cannot_be_read_on_its_own_is_never_a_fact(text):
         "Flush with hot water.",
         "Place wheel chocks behind the wheels.",
         "Fully unscrew the lug nuts.",
+        "Tenants should notify their landlord promptly.",
+        "Let it rest: Tent the chicken loosely with foil and let it rest for 15 minutes.",
+        "Exercise regularly (but not close to bedtime).",
+        "Getting rid of mould requires two steps: killing it and stopping it from coming back.",
         "Recoat time: 2 to 4 hours.",
         "Small pots dry out much faster than large pots.",
         "Oil-based paints dry more slowly as they rely on solvent evaporation and chemical hardening.",
@@ -2541,6 +2548,11 @@ def test_a_citation_title_that_is_not_text_does_not_stop_the_brief():
         ("Mix in 1 cup and 2 tablespoons of vinegar.", "Mix in 3 tablespoons of vinegar."),
         ("Let the solution sit for under 10 minutes.", "Let the solution sit for 10 minutes."),
         ("Cooked rice is safe for 2 hours outside.", "Cooked rice is unsafe for 6 hours outside."),
+        ("Set aside $500–$700 for emergencies.", "Set aside $550 for emergencies."),
+        ("Bake the loaf at 350°F until golden.", "Bake the loaf at 177°C until golden."),
+        ("Keep indoor humidity less than 40%.", "Keep indoor humidity at 40%."),
+        ("Keep indoor humidity at or below 40%.", "Keep indoor humidity at least 40%."),
+        ("The basic subscription costs $12 per month.", "The basic subscription costs $120 per year."),
         ("Plastic lids are not safe in the oven.", "Plastic lids are unsafe in the oven."),
     ],
 )
@@ -2555,6 +2567,22 @@ def test_claims_that_only_look_like_a_disagreement_both_stay(a, b):
         ("Keep indoor humidity less than 40%.", "Keep indoor humidity at least 40%."),
         ("Keep the storage room ≥ 20 °C.", "Keep the storage room ≤ 18 °C."),
         ("The annual subscription costs $120 per user.", "The annual subscription costs $90 per user."),
+        ("Use 20 g of coffee and 300 g of water.", "Use 25 g of coffee and 300 g of water."),
+        (
+            "Apply 2 coats to the trim and 3 coats to the walls.",
+            "Apply 3 coats to the trim and 2 coats to the walls.",
+        ),
+        ("Add 1 litre of water to the tank.", "Add 2 litres of water to the tank."),
+        ("Keep the freezer below 0°F.", "Keep the freezer at least 0°F."),
+        (
+            "Fully charge the battery for long-term storage.",
+            "Do not fully charge the battery for long-term storage.",
+        ),
+        ("Set the heater to exactly 18°C.", "Set the heater to exactly 19°C."),
+        (
+            "Apply wheel cleaner before rinsing the wheels.",
+            "Do not apply wheel cleaner before rinsing the wheels.",
+        ),
         ("Plastic containers are safe in the oven.", "Plastic containers are unsafe in the oven."),
     ],
 )
@@ -2593,7 +2621,7 @@ def test_a_heading_level_above_is_used_when_the_nearest_heading_repeats():
     ]
 
 
-def test_brackets_stay_in_a_heading_when_only_they_tell_it_from_another():
+def test_brackets_stay_in_a_heading():
     text = """### Drying Times (Water-Based Paint)
 - Touch dry: 1–2 hours
 ### Drying Times (Oil-Based Paint)
@@ -2631,3 +2659,78 @@ def test_an_amount_in_words_gets_its_heading():
 def test_an_opening_phrase_does_not_say_what_it_is():
     assert not answers._stands(answers._Claim("For best results, apply it in thin coats."))
     assert answers._stands(answers._Claim("For a whole chicken, roast it at 180°C for an hour."))
+
+
+def test_a_plain_numbered_item_names_the_items_under_it():
+    text = """1. Water-based paint
+   - Touch dry: 1–2 hours
+2. Oil-based paint
+   - Touch dry: 6–8 hours"""
+    assert _facts("how long does paint take to dry", text, text) == [
+        "Water-based paint, touch dry: 1–2 hours.",
+        "Oil-based paint, touch dry: 6–8 hours.",
+    ]
+
+
+def test_the_latest_label_carries_past_a_semicolon():
+    assert answers.claims("- Wash cycle: 30 minutes; Dry cycle: 45 minutes; 60 minutes for bulky items.") == [
+        "Wash cycle: 30 minutes.",
+        "Dry cycle: 45 minutes.",
+        "Dry cycle: 60 minutes for bulky items.",
+    ]
+
+
+@pytest.mark.parametrize("amount", ["½ hour in warm weather", "At most 2 hours", "At most -18°C"])
+def test_any_way_of_starting_with_an_amount_gets_the_heading(amount):
+    assert answers.claims(f"## Recoat time\n- {amount}") == [f"Recoat time: {amount}."]
+
+
+def test_a_list_item_all_in_bold_with_a_label_is_a_claim():
+    text = "## Water-based paint\n- **Touch dry: 1–2 hours**\n## Oil-based paint\n- **Touch dry: 6–8 hours**"
+    assert _facts("how long does paint take to dry", text, text) == [
+        "Water-based paint, touch dry: 1–2 hours.",
+        "Oil-based paint, touch dry: 6–8 hours.",
+    ]
+
+
+def test_a_short_part_after_a_dash_stays_in_a_heading():
+    text = "### Slow cooker – high\n- Cooking time: 4 hours\n### Slow cooker – low\n- Cooking time: 8 hours"
+    assert _facts("home care", text, text) == [
+        "Slow cooker – high, cooking time: 4 hours.",
+        "Slow cooker – low, cooking time: 8 hours.",
+    ]
+
+
+def test_amounts_given_in_another_order_do_not_disagree():
+    assert not answers._amounts_disagree(
+        "Use 5 g of salt and 20 g of sugar.", "Use 20 g of sugar and 5 g of salt."
+    )
+
+
+def test_a_verb_in_brackets_does_not_stop_an_amount_getting_its_heading():
+    text = """## Spray Paint
+- Time between coats: Within 1 hour (otherwise it can wrinkle)
+## Latex
+- Time between coats: 4 hours"""
+    assert answers.claims(text)[0] == (
+        "Spray Paint, time between coats: Within 1 hour (otherwise it can wrinkle)."
+    )
+
+
+@pytest.mark.parametrize("bad", ["This is a " + "x" * 1_000_001, "![" * 200_000, "\ud800"])
+def test_an_unreadable_line_is_left_out_and_the_rest_is_read(bad):
+    text = f"{bad}\nOpen the window for an hour."
+    assert _facts("home care", text, text) == ["Open the window for an hour."]
+
+
+def test_a_tick_is_a_list_mark():
+    assert answers.claims("✓ Use pots with drainage holes\n✔️ Water in the morning") == [
+        "Use pots with drainage holes.",
+        "Water in the morning.",
+    ]
+
+
+def test_a_long_run_of_digits_is_read_in_one_pass():
+    started = time.monotonic()
+    answers._measures("Paint needs about " + "1" * 9_900 + " coats.")
+    assert time.monotonic() - started < 0.5
