@@ -1,5 +1,5 @@
 """Publishing's tables: the sealed password, one post per brief and connection, workspace
-keys, and what deleting a brief or a site does to them. See docs/decisions/0066."""
+keys, and what deleting a brief or a site does to them. See docs/decisions/0068."""
 
 import json
 from datetime import timedelta

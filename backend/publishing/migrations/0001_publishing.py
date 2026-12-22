@@ -6,7 +6,7 @@ import uuid
 from django.conf import settings
 from django.db import migrations, models
 
-# Each row stays in the workspace of what it points at (decisions 0060 and 0066), whatever
+# Each row stays in the workspace of what it points at (decisions 0060 and 0068), whatever
 # writes it: (table, column, parent table, key name). Django has no composite foreign key.
 KEYS = (
     ("publishing_publication", "brief_id", "briefs_brief", "publishing_publication_brief_same_workspace"),

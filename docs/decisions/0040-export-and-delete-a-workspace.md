@@ -195,7 +195,7 @@ someone remembering each table.
      webhooks and so on), with the rows decision 0038 orders in its order:
      jobs, folders, tags, briefs, share links, brief tags, drafts, uploads,
      webhooks, deliveries (decision 0046). Sites and their pages (0053, 0059) and
-     publishing (0066) say where their rows go.
+     publishing (0068) say where their rows go.
 
   A step can be left out, never reordered, and a step already passed is
   taken again only for rows the transaction already holds. Accounts are

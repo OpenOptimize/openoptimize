@@ -1,4 +1,4 @@
-# 0066: WordPress publishing
+# 0068: WordPress publishing
 
 **Status:** accepted (2026-12-22). Builds on the findings of
 [0055](0055-wordpress-write-paths.md), the page properties of

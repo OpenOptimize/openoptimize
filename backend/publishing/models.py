@@ -1,4 +1,4 @@
-"""Sending drafts to a website's CMS: connections, publications and attempts. See decision 0066.
+"""Sending drafts to a website's CMS: connections, publications and attempts. See decision 0068.
 
 The names are neutral, but WordPress is the only kind there is. A connection holds a site's
 address and its sealed password. A publication ties one brief to one connection, from the
@@ -236,7 +236,7 @@ class PublishAttempt(WorkspaceOwned):
 
 def with_its_upload(collector, field, sub_objs, using):
     """Cascade from an upload, taking the locks in order first: the uploads, then these rows
-    (decision 0066). Django's own cascade deletes the rows and only then the upload.
+    (decision 0068). Django's own cascade deletes the rows and only then the upload.
 
     A brief's or an upload's delete opens its transaction before this looks. One made another
     way outside a transaction can hold nothing yet, so it takes Django's order."""

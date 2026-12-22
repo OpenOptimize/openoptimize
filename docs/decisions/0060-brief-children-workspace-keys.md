@@ -37,7 +37,7 @@ Postgres can enforce this with a composite foreign key or with a trigger.
 - **Tables covered:** `briefs_draft`, `briefs_upload`, `briefs_sharelink`,
   `briefs_brieftag` and `accounts_briefassignment`. A new table that holds both
   a workspace and a brief gets the same key in its own migration (so far
-  `publishing_publication`, decision 0066). Cost records
+  `publishing_publication`, decision 0068). Cost records
   and webhook deliveries keep a brief's id as plain history, with no key at
   all, so they outlive the brief; they are left as they are.
 - **The upgrade checks first and changes nothing.** Before adding the keys it

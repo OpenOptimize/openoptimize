@@ -124,7 +124,7 @@ class Redactor:
         # Share tokens are found by hash: one lookup per place a token could start, so
         # the cost grows with the text, not with how many links a workspace has.
         # `secrets` (image keys and link keys, decision 0041, and website passwords without their
-        # spaces, 0066) are found the same way,
+        # spaces, 0068) are found the same way,
         # by the hash of each in lower case, grouped by length.
         by_length: dict[int, set[str]] = {_SHARE_TOKEN_LENGTH: set(share_token_hashes)}
         for secret in secrets:

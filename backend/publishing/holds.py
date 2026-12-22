@@ -1,6 +1,6 @@
 """Locking and clearing publishing rows when what they hang from is deleted.
 
-The order is decision 0066's: a connection comes after the site's rows and before the brief;
+The order is decision 0068's: a connection comes after the site's rows and before the brief;
 publications, attempts and sent images come after the uploads and before webhooks. Nothing
 here talks to WordPress: deleting something in OpenOptimize never changes a post.
 """

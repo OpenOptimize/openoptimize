@@ -1585,7 +1585,7 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert send(owner, "delete", f"/api/sites/{site['id']}").status_code == 204
     assert send(owner, "delete", f"/api/sites/{other_site['id']}").status_code == 204
 
-    # A brief sent to a website twice, with an image in its media library (decision 0066).
+    # A brief sent to a website twice, with an image in its media library (decision 0068).
     live = PublishConnection.objects.create(
         workspace=workspace, name="Live", rest_root="https://a.example.com/wp-json/", password="p"
     )

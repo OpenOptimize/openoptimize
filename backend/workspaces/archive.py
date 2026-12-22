@@ -183,7 +183,7 @@ def image_secrets(workspace: Workspace) -> list[str]:
 
 
 def website_passwords(workspace: Workspace) -> list[str]:
-    """The application passwords of its connected websites (decision 0066), so one pasted into a
+    """The application passwords of its connected websites (decision 0068), so one pasted into a
     draft or a note is taken out too. The redactor keeps only a hash of each."""
     rows = PublishConnection.objects.in_workspace(workspace).filter(removed__isnull=True)
     return ["".join((row.password or "").split()) for row in rows]
@@ -430,7 +430,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             page_links.add(_row(row), _named(PageLink))
         page_links.close()
 
-        # Where briefs were sent and what was sent (decision 0066), without any password.
+        # Where briefs were sent and what was sent (decision 0068), without any password.
         for model, file, key in (
             (PublishConnection, "publish-connections.json", "publish_connections"),
             (Publication, "publications.json", "publications"),
