@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { handle } from '../src/index.ts'
 import type { Rendered } from '../src/index.ts'
 import { CASES } from './cases.ts'
-import { a, br, doc, h, img, li, OTHER, p, quote, t, table, td, titled, ul, up, UPLOAD, type J } from './nodes.ts'
+import { a, br, code, doc, h, img, li, OTHER, p, quote, t, table, td, titled, ul, up, UPLOAD, type J } from './nodes.ts'
 import { UNTRIED } from './untried.ts'
 
 const SITE = 'https://wp.example.test'
@@ -92,13 +92,19 @@ describe('images', () => {
     expect([out.uploads, out.outside_images]).toEqual([[UPLOAD, OTHER], [outside]])
     expect(out.content).not.toContain('/api/')
   })
-  it.each(['javascript:alert(1)', 'data:image/png;base64,AAAA', '/img/a.png', '/api/uploads/nope', `/api/uploads/${UPLOAD}/key`, 'a.png', '', null, 7])('at %s are left out', (src) => {
+  it.each(['javascript:alert(1)', 'data:image/png;base64,AAAA', '/img/a.png', 'https:/a.example/a.png', 'https:a.example/a.png', 'https:///a.example/a.png', '/api/uploads/nope', `/api/uploads/${UPLOAD}/key`, 'a.png', '', null, 7])('at %s are left out', (src) => {
     const out = ask(titled(img({ src, caption: 'Cap' }), p('After')))
     expect(out.content).toBe('<!-- wp:paragraph -->\n<p>After</p>\n<!-- /wp:paragraph -->')
     expect(out.left_out.images).toEqual([typeof src === 'string' ? src : ''])
   })
   it('that follow the page they are on get a whole address', () => {
     expect(content(img({ src: '//cdn.example.org/a.png' }))).toContain('src="https://cdn.example.org/a.png"')
+  })
+  it('saved inside the title are kept', () => {
+    const out = ask(doc(h(1, 'T', img({ src: outside })), p('After')))
+    expect(out.title).toBe('T')
+    expect(out.outside_images).toEqual([outside])
+    expect(out.content).toMatch(/^<!-- wp:image[\s\S]*After/)
   })
   it('saved inside text follow it', () => {
     expect(content(p('Before', img({ src: outside }), ' after'))).toMatch(/<p>Before after<\/p>[\s\S]*wp:image/)
@@ -161,10 +167,21 @@ describe('a draft no editor wrote', () => {
     const junk = { type: 'doc', content: [h(1, 'T'), null, 5, 'x', [], { type: 9 }, { type: 'paragraph', content: 'x' }, { type: 'paragraph', content: [{ type: 'text', text: 5, marks: 'x' }, { type: 'text', text: 'ok', marks: [null, 3, { type: {} }] }], attrs: [] }] }
     expect(ask(junk).content).toBe('<!-- wp:paragraph -->\n<p>ok</p>\n<!-- /wp:paragraph -->')
   })
+  it('is never swapped for an embed, whatever ends the address', () => {
+    for (const end of ['', '\u00a0y.mp4', '\u2003y.mp4', '\ufeffy.mp4', '\u2028', '\u0085', ' words']) {
+      expect(content(p(`https://a.example/x${end}`), code(`a\n\thttp://a.example/x${end}`))).not.toMatch(/https?:\/\//)
+    }
+  })
+  it('has no words in a node that is not text', () => {
+    const out = ask(doc({ ...h(1, 'T'), text: 'secret' }, { type: 'codeBlock', content: [{ type: 'x', text: 'secret', content: [t('kept')] }] }))
+    expect(JSON.stringify(out)).not.toContain('secret')
+    expect(out.content).toContain('<code>kept</code>')
+  })
   it('loses control characters', () => expect(content(p('a\u0000b\u0008c\u007fd'))).toContain('<p>abcd</p>'))
   it('is quick on long runs of blank lines', () => {
     const start = performance.now()
     content({ type: 'codeBlock', content: [t(`x${'\n'.repeat(500_000)}y`)] }, p(' '.repeat(500_000) + 'x'))
+    for (const separator of ['\u2028', '\u2029', '\u00a0']) content(p(separator.repeat(500_000) + 'x'), code(separator.repeat(500_000) + 'x'))
     expect(performance.now() - start).toBeLessThan(5000)
   })
 })

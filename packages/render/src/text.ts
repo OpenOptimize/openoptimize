@@ -32,6 +32,8 @@ export const oneLine = (text: string): string => text.replace(CONTROL, '').repla
 
 /**
  * WordPress swaps an address alone in a paragraph, or alone on a line, for an embed of
- * whatever is there. With its slashes escaped it stays the words it is in the draft.
+ * whatever is there. With its slashes escaped it stays the words it is in the draft. Any
+ * address that starts a line is escaped, whatever follows: WordPress and JavaScript don't
+ * agree on which characters end one.
  */
-export const noEmbeds = (html: string): string => html.replace(/^([^\S\n]*https?:)\/\/([^\s<>"]+[^\S\n]*)$/gim, '$1&#47;&#47;$2')
+export const noEmbeds = (html: string): string => html.replace(/(^|\n)([ \t]*https?:)\/\//gi, '$1$2&#47;&#47;')

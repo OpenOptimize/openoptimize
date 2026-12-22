@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -54,15 +55,90 @@ def _call(request: dict[str, Any]) -> dict[str, Any]:
     return answer
 
 
-def images(doc: dict, brief: Brief | None, host: str) -> dict[str, Any]:
+# Dropped from an address by a browser or the renderer, so they go before it is checked.
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_ENDS = re.compile(r"^[\s\ufeff]+|[\s\ufeff]+$")
+# What an image carries in words, which the renderer writes out.
+_WORDS = ("alt", "title", "caption")
+
+
+def _text(value: object) -> str:
+    return _CONTROL.sub("", value) if isinstance(value, str) else ""
+
+
+def _address(value: object) -> str:
+    return _ENDS.sub("", _text(value))
+
+
+def _shown(node: Any) -> Any:
+    """A node with everything the renderer writes out where `kept_doc` looks for an address:
+    in an image's `src`, in text, or in a link on text."""
+    if not isinstance(node, dict):
+        return None
+    attrs = node.get("attrs") if isinstance(node.get("attrs"), dict) else {}
+    if node.get("type") == "image":
+        words = [{"type": "text", "text": _text(attrs.get(name))} for name in _WORDS]
+        return {"type": "image", "attrs": {**attrs, "src": _address(attrs.get("src"))}, "content": words}
+    shown = {"type": node.get("type"), "attrs": attrs}
+    if isinstance(node.get("marks"), list):
+        shown["marks"] = [
+            {**mark, "attrs": {"href": _address((mark.get("attrs") or {}).get("href"))}}
+            if mark.get("type") == "link" and isinstance(mark.get("attrs"), dict | None)
+            else mark
+            for mark in node["marks"]
+            if isinstance(mark, dict)
+        ]
+    if node.get("type") == "text":
+        return {**shown, "text": _text(node.get("text"))}
+    if node.get("type") == "hardBreak":
+        # A link over two lines is on the break between them too, and only text's links are read.
+        return {**shown, "type": "text", "break": True}
+    content: list[dict] = []
+    for child in map(_shown, node["content"] if isinstance(node.get("content"), list) else []):
+        if child is None:
+            continue
+        last = content[-1] if content else {}
+        # Text split in two for no reason is one run of words, and is read as one.
+        if (
+            child["type"] == last.get("type") == "text"
+            and "text" in child
+            and "text" in last
+            and child.get("marks") == last.get("marks")
+        ):
+            content[-1] = {**last, "text": last["text"] + child["text"]}
+        else:
+            content.append(child)
+    return {**shown, "content": content}
+
+
+def _restored(node: dict) -> dict:
+    """The node as the renderer reads it, after `_shown` and `kept_doc`."""
+    if node["type"] == "image":
+        words = {name: text["text"] for name, text in zip(_WORDS, node["content"], strict=True)}
+        return {"type": "image", "attrs": {**node["attrs"], **words}}
+    if node.get("break"):
+        return {"type": "hardBreak", "marks": node.get("marks", [])}
+    if "content" in node:
+        return {**node, "content": [_restored(child) for child in node["content"]]}
+    return node
+
+
+def _sendable(doc: dict, brief: Brief, host: str) -> Any:
+    """The draft with no address of this install for an image left in anything that is sent."""
+    shown = _shown(doc)
+    kept = uploads.kept_doc(shown, host, brief) if shown else None
+    return _restored(kept) if isinstance(kept, dict) else None
+
+
+def images(doc: dict, brief: Brief, host: str) -> dict[str, Any]:
     """The post's title and the images its text needs, before any of them is in WordPress."""
-    return _call({"op": "images", "doc": uploads.kept_doc(doc, host, brief)})
+    return _call({"op": "images", "doc": _sendable(doc, brief, host)})
 
 
-def wordpress(doc: dict, brief: Brief | None, host: str, media: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def wordpress(doc: dict, brief: Brief, host: str, media: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """The draft as a WordPress post. `media` has each upload's WordPress `id` and `url`.
 
     Every address this install has for an image is first put back to the one the draft keeps,
     so none, nor the key or share link it may carry, is sent to someone else's site.
     """
-    return _call({"op": "wordpress", "doc": uploads.kept_doc(doc, host, brief), "media": media})
+    return _call({"op": "wordpress", "doc": _sendable(doc, brief, host), "media": media})

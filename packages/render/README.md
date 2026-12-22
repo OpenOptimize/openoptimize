@@ -24,8 +24,9 @@ post = render.wordpress(draft.doc, brief, host, media={upload_id: {"id": 8, "url
 ```
 
 `host` is this install's host name, as for `uploads.kept_doc`. The wrapper runs
-`kept_doc` first, so an image saved with a full address, a key or a share link
-is read as the upload it is. A caller in a job with no request passes `""`: the
+the draft through `kept_doc` first, so an image saved with a full address, a key
+or a share link is read as the upload it is, and none of those is sent on from an
+image, a link, a caption or the words. The brief is needed to know its keys. A caller in a job with no request passes `""`: the
 allowed hosts in the settings are then used.
 
 Both raise `render.RenderError`, with a `code`, a message to show, and the
@@ -116,8 +117,8 @@ HTML and block comments show as the words they are. Two more things are
 escaped because WordPress acts on them in plain text:
 
 - `[`, so `[gallery]` is words and not a shortcode;
-- the slashes of an address alone in a paragraph or on a line of code, so
-  WordPress does not swap it for an embed.
+- the slashes of an address that starts a paragraph or a line of code, so
+  WordPress does not swap a lone one for an embed.
 
 These look the same to a reader. If someone edits and saves the post in
 WordPress, its editor may write `[` back as it does for text typed there.
@@ -132,4 +133,4 @@ npm test --workspace @openoptimize/render
 `backend/tests/fixtures/wordpress/captured/blocks/markup.json`; the output must
 match that markup exactly. `test/untried.ts` holds what the spike did not try, checked
 the same way for #261. `frontend/test/wordpress-render.test.ts` checks that
-every node and mark in the editor's schema is handled.
+every node and mark in the editor's schema changes what comes out.

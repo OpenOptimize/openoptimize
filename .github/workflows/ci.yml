@@ -172,9 +172,10 @@ jobs:
           import django
           django.setup()
           from briefs import render
+          from briefs.models import Brief
           text = [{"type": "text", "text": "Words"}]
           doc = {"type": "doc", "content": [{"type": "heading", "content": text}, {"type": "paragraph", "content": text}]}
-          print(render.wordpress(doc, None, "", {})["content"])
+          print(render.wordpress(doc, Brief(), "", {})["content"])
           PY
       - name: A local build says so at start-up
         run: |

@@ -4,12 +4,19 @@ import { getSchema } from '@tiptap/core'
 import { expect, it } from 'vitest'
 import { draftExtensions } from '../src/lib/draft-schema'
 import { safeLink } from '../src/lib/export'
-import { MARKS, NODES, safeLink as renderSafeLink } from '../../packages/render/src/index'
+import { handle, safeLink as renderSafeLink } from '../../packages/render/src/index'
+import { CASES } from '../../packages/render/test/cases'
+import { titled, UPLOAD } from '../../packages/render/test/nodes'
 
-it('has a rule for every node and mark a draft can hold', () => {
-  const schema = getSchema(draftExtensions())
-  expect([...NODES].sort()).toEqual(Object.keys(schema.nodes).sort())
-  expect([...MARKS].sort()).toEqual(Object.keys(schema.marks).sort())
+const schema = getSchema(draftExtensions())
+const draft = JSON.stringify(titled(...Object.values(CASES)))
+const rendered = (doc: string) => JSON.stringify(handle({ op: 'wordpress', doc: JSON.parse(doc), media: { [UPLOAD]: { id: 8, url: 'https://wp.example.test/a.png' } } }))
+
+// With its name changed a node or mark is one the renderer doesn't know. If the answer is the same,
+// there is no rule for it, or no case that has it. A paragraph is what unknown words become anyway.
+const names = [...Object.keys(schema.nodes).filter((name) => name !== 'paragraph'), ...Object.keys(schema.marks)]
+it.each(names)('has a rule and a case for %s', (name) => {
+  expect(rendered(draft.replaceAll(`"type":"${name}"`, '"type":"unknown"'))).not.toBe(rendered(draft))
 })
 
 it('drops the links the exports drop', () => {

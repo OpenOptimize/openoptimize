@@ -29,7 +29,8 @@ const attrsOf = (value: unknown): Record<string, unknown> => (isObject(value) ? 
 /** The draft with every field the type it should be, whatever was saved. */
 const read = (raw: Record<string, unknown>): Node => ({
   type: stringOf(raw.type),
-  text: stringOf(raw.text),
+  // Only a text node has words of its own. The backend cleans those, and nothing else's.
+  text: raw.type === 'text' ? stringOf(raw.text) : '',
   attrs: attrsOf(raw.attrs),
   marks: listOf(raw.marks).map((m) => ({ type: stringOf(m.type), attrs: attrsOf(m.attrs) })),
   content: listOf(raw.content).map(read),
@@ -45,13 +46,6 @@ const ALIGNS = ['left', 'center', 'right'] as const
 const LIST_STYLES: Record<string, string> = { a: 'lower-alpha', A: 'upper-alpha', i: 'lower-roman', I: 'upper-roman' }
 
 const TAGS: Record<string, string> = { bold: 'strong', italic: 'em', underline: 'u', strike: 's', highlight: 'mark', code: 'code' }
-/** Every mark that is written. Any other is dropped and its words kept. */
-export const MARKS: readonly string[] = ['link', ...Object.keys(TAGS)]
-/** Every node with a rule below. The words in any other are kept as paragraphs. */
-export const NODES: readonly string[] = [
-  'doc', 'paragraph', 'text', 'hardBreak', 'heading', 'bulletList', 'orderedList', 'listItem', 'blockquote',
-  'codeBlock', 'horizontalRule', 'table', 'tableRow', 'tableHeader', 'tableCell', 'image',
-]
 const INLINE = new Set(['text', 'hardBreak'])
 const LISTS = new Set(['bulletList', 'orderedList'])
 const CELLS = new Set(['tableHeader', 'tableCell'])
@@ -70,6 +64,8 @@ const uploadOf = (address: string): string | null => UPLOAD.exec(address)?.[1]?.
 
 /** An image's address on another site, or nothing where WordPress could not load it. */
 function outsideAddress(src: string): string | null {
+  // `https:/host` and `https:host` are mended by a browser, but not read as this install's by the backend.
+  if (!/^(?:https?:)?\/\/[^/\\]/i.test(src)) return null
   try {
     // A leading // follows the page it is on; the block needs the whole address.
     const url = new URL(src.startsWith('//') ? `https:${src}` : src)
@@ -220,7 +216,7 @@ class Renderer {
   }
 
   private code(node: Node): string {
-    const text = node.content.map((n) => (n.type === 'hardBreak' ? '\n' : n.text)).join('')
+    const text = node.content.map((n) => wordsOf(n, '\n')).join('')
     return noEmbeds(escapeText(text.replace(/\r\n?/g, '\n')))
   }
 
@@ -346,18 +342,19 @@ function grouped(nodes: Node[]): Node[] {
   return out
 }
 
-const wordsOf = (node: Node): string => (node.type === 'hardBreak' ? ' ' : node.text + node.content.map(wordsOf).join(''))
+const wordsOf = (node: Node, atBreak: string): string => (node.type === 'hardBreak' ? atBreak : node.text + node.content.map((n) => wordsOf(n, atBreak)).join(''))
+const imagesIn = (node: Node): Node[] => node.content.flatMap((n) => (n.type === 'image' ? [n] : imagesIn(n)))
 
 /** `media` is null to find the images only: the content then has no uploads in it. */
 export function render(doc: Record<string, unknown>, media: Map<string, Media> | null): Rendered {
   const nodes = read(doc).content
   const at = nodes.findIndex((n) => n.type === 'heading')
-  const title = at < 0 ? '' : oneLine(wordsOf(nodes[at]!))
+  const title = at < 0 ? '' : oneLine(wordsOf(nodes[at]!, ' '))
   if (!title) {
     throw new RenderError('no_title', 'The draft needs a title. Its first heading becomes the post’s title, so write one at the top.')
   }
   const renderer = new Renderer(media)
-  const content = joined(renderer.blocks(nodes.filter((_, i) => i !== at)))
+  const content = joined(renderer.blocks(nodes.flatMap((n, i) => (i === at ? imagesIn(n) : [n]))))
   if (renderer.missing.size) {
     const missing = [...renderer.missing]
     throw new RenderError('missing_uploads', `${missing.length === 1 ? 'An image' : `${missing.length} images`} in the draft ${missing.length === 1 ? 'is' : 'are'} not in the WordPress media library yet.`, missing)

@@ -24,7 +24,7 @@ export const UNTRIED: Record<string, J[]> = {
   'marked break': [p(t('one', 'bold'), { ...br, marks: [{ type: 'bold' }] }, t('two', 'bold'))],
   'empty blocks': [{ type: 'paragraph' }, p('  '), h(2), quote({ type: 'paragraph' }), code(''), p('Words'), { type: 'paragraph' }],
   shortcode: [p('[gallery ids="1"] and [[x]]'), h(2, '[audio]'), code('[video]'), up({ alt: '[gallery]', caption: '[gallery]' }), table([td('[gallery]')]), ul(li(p('[gallery]')))],
-  'address alone': [p('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1'), code('x\n  https://www.youtube.com/watch?v=dQw4w9WgXcQ\ny'), p(t('https:'), t('//www.youtube.com/watch?v=dQw4w9WgXcQ'))],
+  'address alone': [p('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1'), code('x\n  https://www.youtube.com/watch?v=dQw4w9WgXcQ\ny'), p(t('https:'), t('//www.youtube.com/watch?v=dQw4w9WgXcQ')), p('https://a.example/x\u00a0y.mp4'), p('https://a.example/x\u2003y.mp4'), code('https://a.example/x\ufeffy.mp4')],
   'looks like markup': [
     p('</p><!-- /wp:paragraph --><!-- wp:html --><script>alert(1)</script><!-- /wp:html -->'),
     h(2, '--> <!-- wp:shortcode -->[x]<!--more--><!--nextpage-->'),

@@ -59,6 +59,9 @@ accept and write back.
   wants either adds it in WordPress.
 - **The wrapper runs `uploads.kept_doc` first**, so an image saved with a full
   address, a key or a share link is read as the upload it is and never sent on.
+  `kept_doc` reads images' addresses, text and the links on text. The wrapper
+  shows it the rest of what is written out as well: captions, descriptions, hover
+  titles, links on a line break, and addresses with control characters in them.
 
 ### Checked in WordPress
 
@@ -70,7 +73,7 @@ rendered and:
 
 - parsed in the block editor: every block valid;
 - sent together as one post, by an Editor and by an Author, and opened in the
-  editor: 125 blocks, none invalid, no warnings;
+  editor: 128 blocks, none invalid, no warnings;
 - viewed logged out: no script, event handler, embed or gallery from the text.
 
 An Editor's post was stored exactly as sent. An Author's goes through

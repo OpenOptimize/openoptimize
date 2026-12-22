@@ -13,7 +13,19 @@ y</code></pre>
 
 <!-- wp:paragraph -->
 <p>https:&#47;&#47;www.youtube.com/watch?v=dQw4w9WgXcQ</p>
-<!-- /wp:paragraph -->"
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>https:&#47;&#47;a.example/x y.mp4</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>https:&#47;&#47;a.example/x y.mp4</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:code -->
+<pre class="wp-block-code"><code>https:&#47;&#47;a.example/x﻿y.mp4</code></pre>
+<!-- /wp:code -->"
 `;
 
 exports[`what the spike did not try > cell alignment 1`] = `
