@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 
 // Sending a draft to WordPress from the editor (#263), and the section that says where it goes (#252).
 
-const POST = { link: 'https://example.com/?p=41', edit_link: 'https://example.com/wp-admin/post.php?post=41&action=edit', status: 'draft', slug: 'how-to-clean-gutters', asked_slug: 'how-to-clean-gutters' }
+const POST = { link: 'https://example.com/?p=41', edit_link: 'https://example.com/wp-admin/post.php?post=41&action=edit', status: 'draft', date: null, slug: 'how-to-clean-gutters', asked_slug: 'how-to-clean-gutters' }
 const WHEN = '2026-12-22T09:00:00Z'
 
 /** The WordPress section, in the drawer on a phone. */
@@ -21,7 +21,7 @@ const pressSend = async (page: Page) => {
 }
 
 /** How it is filed when nobody has chosen. */
-const SHOWN = { post_type: 'post', status: 'draft', categories: [], tags: [] }
+const SHOWN = { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }
 
 for (const width of [390, 1366]) {
   test.describe(`at ${width} px`, () => {
@@ -81,7 +81,7 @@ for (const width of [390, 1366]) {
       await section.getByLabel('Categories').fill('Roofs')
       await expect(section.getByRole('paragraph').filter({ hasText: 'No other category matches.' })).toBeVisible()
       await expectNoPageOverflow(page)
-      expect(api.publications[0].settings).toEqual({ post_type: 'post', status: 'pending', categories: [{ id: 3, name: 'Gutters' }], tags: [{ id: 99, name: 'Rain' }] })
+      expect(api.publications[0].settings).toEqual({ post_type: 'post', status: 'pending', date: null, categories: [{ id: 3, name: 'Gutters' }], tags: [{ id: 99, name: 'Rain' }] })
       await page.keyboard.press('Escape')
       if (width === 390) await page.getByRole('button', { name: 'Hide brief' }).click()
       await page.getByRole('button', { name: 'Send to WordPress' }).click()
@@ -320,6 +320,88 @@ test('a live page is named before it is changed, and keeps its status', async ({
   await expect(dialog).toContainText('Stays published')
   await dialog.getByRole('button', { name: 'Update the live page' }).click()
   await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, live: true })
+})
+
+for (const width of [390, 1366]) {
+  test(`a post is scheduled by the site’s clock, and confirmed, at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 844 })
+    api.connections = [connection()]
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    const section = await openSection(page)
+    await section.getByLabel('Status').selectOption('Scheduled')
+    await expect(section).toContainText('By the site’s clock: Auckland time.')
+    await section.getByLabel('Goes live').fill('2027-01-05T09:00')
+    await section.getByLabel('Goes live').blur()
+    await expect.poll(() => api.publications[0]?.settings.date).toBe('2027-01-05T09:00')
+    await expectNoPageOverflow(page)
+    if (width === 390) await page.getByRole('button', { name: 'Hide brief' }).click()
+    await page.getByRole('button', { name: 'Send to WordPress' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByTestId('going-live')).toHaveText(/WordPress will publish it on Live site on Tuesday,? 5 January 2027 at 9:00.am, Auckland time, at example\.com\/news\/[a-z-]+\./)
+    await expectNoPageOverflow(page)
+    api.sends = [{ sending: false, progress: '', post: { ...POST, status: 'future', date: '2027-01-05T09:00' } }]
+    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
+    await expect(dialog).toContainText(/Sent, scheduled for Tuesday,? 5 January 2027/)
+    expect(api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: { ...SHOWN, status: 'future', date: '2027-01-05T09:00' }, live: false })
+    await dialog.getByRole('button', { name: 'Done' }).click()
+    await expect(page.getByTestId('send-status')).toContainText(/Sent to Live site, scheduled for Tuesday/)
+    await expectNoPageOverflow(page)
+  })
+}
+
+test('publishing names the site and address first, even on another try', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.address = ''
+  api.publications = [publication('c1', { settings: { ...SHOWN, status: 'publish' }, error: 'WordPress was busy.' })]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByTestId('send-status').getByRole('button', { name: 'Try again' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByTestId('going-live')).toContainText('This publishes it on Live site at once, for anyone to see, at an address WordPress will choose.')
+  expect(api.publishing).toEqual([])
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: { ...SHOWN, status: 'publish' } })
+})
+
+test('a time has to be chosen before it can be scheduled', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.publications = [publication('c1', { settings: { ...SHOWN, status: 'future' } })]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'Send to WordPress' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Choose when it goes live in Properties first.')
+  await expect(dialog.getByRole('button', { name: 'Schedule' })).toBeDisabled()
+})
+
+test('only what a person may do is offered', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.choice = { can_go_live: false }
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const statuses = (await openSection(page)).getByLabel('Status').getByRole('option')
+  await expect(statuses).toHaveText(['Draft', 'Pending review'])
+  // Nor when an owner or admin has chosen it.
+  api.publications = [publication('c1', { settings: { ...SHOWN, status: 'publish' } })]
+  await page.reload()
+  await page.getByRole('button', { name: 'Send to WordPress' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Only owners and admins can publish live on this site')
+  await expect(dialog.getByRole('button', { name: 'Publish now' })).toBeDisabled()
+  // And what the site's own user may not do is offered to nobody.
+  api.choice = { post_types: [{ type: 'post', name: 'Posts', taxonomies: [], can_publish: false }] }
+  api.publications = []
+  await page.reload()
+  await expect((await openSection(page)).getByLabel('Status').getByRole('option')).toHaveText(['Draft', 'Pending review'])
+})
+
+test('a live page only an admin may change can’t be updated by others', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.choice = { can_go_live: false }
+  const post = { ...POST, status: 'publish', link: 'https://example.com/clean-gutters/' }
+  api.publications = [there({ ...asks('live'), post })]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'Choose what to do' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Only owners and admins')
+  await expect(dialog.getByRole('button', { name: 'Update the live page' })).toHaveCount(0)
 })
 
 test('with several sites, one is picked in the pane', async ({ page, api }) => {

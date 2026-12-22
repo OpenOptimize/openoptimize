@@ -11,14 +11,14 @@ from uuid import UUID
 from django.utils import timezone
 
 from accounts.models import Workspace
+from briefs import properties
 from briefs.models import Brief
 
-from . import connect, send
+from . import connect, send, times
 from .models import Publication, PublishConnection, SeoPlugin, default_settings
 from .posts import Client, Refusal, SignedOut
 from .requests import SignIn
 
-STATUSES = ("draft", "pending")
 TAXONOMIES = {"categories": "category", "tags": "post_tag"}
 # While someone waits at the screen.
 LIST_SECONDS = 10
@@ -64,9 +64,12 @@ def chosen(connections: list[PublishConnection], rows: list[Publication], site_i
     return next(iter(own or [c.id for c in connections]), None)
 
 
-def keep(workspace: Workspace, brief_id: UUID, connection_id: UUID, wanted: dict) -> Publication:
+def keep(
+    workspace: Workspace, brief_id: UUID, connection_id: UUID, wanted: dict, *, manages: bool
+) -> Publication:
     """Choose a connection for a brief and how it is filed there. Call it in a transaction with
-    the person's role held. `wanted` holds only what changes."""
+    the person's role held. `wanted` holds only what changes. `manages` is whether they are an
+    owner or admin."""
     saved = (
         PublishConnection.objects.in_workspace(workspace)
         .select_for_update()
@@ -85,11 +88,60 @@ def keep(workspace: Workspace, brief_id: UUID, connection_id: UUID, wanted: dict
         raise Refused("That post type isn't on the site. Choose another.")
     if found.sent and kind != now["post_type"]:
         raise Refused("It has already been sent as another type. Change its type in WordPress.")
-    if wanted.get("status", STATUSES[0]) not in STATUSES:
-        raise Refused("Drafts can only be sent as a draft or for review for now.")
+    status = wanted.get("status", now["status"])
+    if status not in send.STATUSES:
+        raise Refused("That isn't a status a post can have.")
+    if status in send.GOES_LIVE and wanted.keys() & {"status", "date", "post_type"}:
+        send.check_live(saved, manages, kind)
+    if wanted.get("date"):
+        try:
+            times.moment(wanted["date"], saved.time_zone)
+        except times.NoSuchTime as e:
+            raise Refused(str(e)) from e
     found.settings, found.chosen = now | wanted, timezone.now()
     found.save(update_fields=["settings", "chosen"])
     return found
+
+
+def address(workspace: Workspace, brief_id: UUID, connection_id: UUID, slug: str) -> str:
+    """Where the post will be once it is live, or "" where that can't be told: a site with plain
+    addresses, or nothing on it yet to read the pattern from. `slug` is the draft's as it is on
+    screen."""
+    saved, client = _client(workspace, connection_id)
+    row = Publication.objects.in_workspace(workspace).filter(brief_id=brief_id, connection=saved).first()
+    brief = Brief.objects.in_workspace(workspace).get(id=brief_id)
+    now = default_settings() | (row.settings if row else {})
+    there = row is not None and row.sent and row.post_status not in ("trash", "deleted")
+    kind = next((k for k in saved.post_types if k["type"] == now["post_type"]), None)
+    if kind is None:
+        return ""
+    author = None if "edit_others_posts" in saved.capabilities else saved.remote_user_id
+    began = timezone.now()
+    try:
+        with _in_turn():
+            pattern, dated = client.address(kind["rest_base"], row.post_id if there else None, author)
+    except SignedOut:
+        connect.mark_refused(workspace, saved.id, began)
+        raise
+    if "%postname%" not in pattern:
+        return ""
+    slug = slug or properties.slug_of(brief.keyword)
+    if there and slug == send.last_asked(row):
+        # It won't be asked for again, so it keeps the one WordPress gave it.
+        slug = row.post_slug or slug
+    if not slug:
+        return ""
+    # A pattern read from a post has that post's own date in it.
+    day = (
+        now["date"] if now["status"] == send.SCHEDULED and now["date"] else times.wall(began, saved.time_zone)
+    )
+    old, new = dated[:10].split("-"), day[:10].split("-")
+    for parts in (3, 2, 1):
+        was = "/" + "/".join(old[:parts]) + "/"
+        if len(old) == 3 and was in pattern:
+            pattern = pattern.replace(was, "/" + "/".join(new[:parts]) + "/", 1)
+            break
+    return pattern.replace("%postname%", slug)
 
 
 # --- the site's own lists -------------------------------------------------------------------------

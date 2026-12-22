@@ -105,6 +105,8 @@ class Post:
     # Its newest old version, and how many WordPress keeps. None if it doesn't say.
     revision: int | None = None
     revisions: int | None = None
+    # When it is dated, which for a scheduled one is when it goes live.
+    date: datetime | None = None
 
 
 def _words(value: Any) -> str:
@@ -318,6 +320,22 @@ class Client:
         needs = NEEDS.get(rest_base, NEEDS["posts"])
         return _post(self._checked(answer, "the post", needs), answer.status)
 
+    def address(self, rest_base: str, post_id: int | None, author: int | None) -> tuple[str, str]:
+        """The pattern of a post's address, with `%postname%` where the slug goes, and the date of
+        the post it was read from, as the site's clock shows it. From this post, or else from the
+        newest one there: WordPress tells an Editor its settings no other way."""
+        fields = "id,date,permalink_template"
+        query: dict = {"context": "edit", "_fields": fields}
+        if post_id is not None:
+            answer = self._ask("GET", f"wp/v2/{rest_base}/{post_id}", query=query)
+            row = self._checked(answer, "the post", NEEDS["posts"])
+        else:
+            query |= {"status": "any", "per_page": 1} | ({"author": author} if author else {})
+            answer = self._ask("GET", f"wp/v2/{rest_base}", query=query)
+            row = next(iter(_rows(self._checked(answer, "the post", NEEDS["posts"]))), {})
+        pattern = _web_address(row.get("permalink_template")) if isinstance(row, dict) else ""
+        return pattern.replace("%pagename%", "%postname%"), str(row.get("date") or "") if pattern else ""
+
     def versions_since(self, rest_base: str, post_id: int, revision: int) -> int:
         """How many old versions the post has gained since this one. An autosave is a copy for
         whoever has it open, not a version."""
@@ -435,6 +453,7 @@ def _post(data: Any, code: int) -> Post:
         code=code,
         revision=linked("predecessor-version", "id") or (0 if count == 0 else None),
         revisions=count,
+        date=_moment(data.get("date_gmt")),
     )
 
 
@@ -483,6 +502,8 @@ def holds(post: Post, sent: dict, left: dict) -> bool:
     emptied = {_seo_name(seo["plugin"], n.removeprefix("seo_")) for n in cleared if n.startswith("seo_")}
     kept = {name: value for name, value in left["seo"].items() if name not in emptied}
     wanted["seo"] = kept | _seo_held(seo_payload(seo["plugin"], seo["title"], seo["description"]))
+    if sent.get("date_gmt") and post.date != datetime.fromisoformat(sent["date_gmt"]).replace(microsecond=0):
+        return False
     return post.status == sent["status"] and all(
         now[name] == wanted[name] for name in now if name != "modified"
     )

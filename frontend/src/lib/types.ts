@@ -239,6 +239,10 @@ export type PublishConnection = {
   role: string
   is_admin: boolean
   time_zone: string
+  who_publishes_live: 'members' | 'admins'
+  tokens_publish_live: boolean
+  /** The meta description goes in as the excerpt when there is none. */
+  description_as_excerpt: boolean
   seo_plugin_found: SeoPlugin
   /** Set by hand. Empty uses the one that was found. */
   seo_plugin_override: SeoPlugin | ''
@@ -249,14 +253,20 @@ export type PublishConnection = {
 }
 /** A site a draft can be sent to, with what is needed to choose how it is filed there. */
 export type SendChoice = Pick<PublishConnection, 'id' | 'name' | 'address' | 'stopped'> & {
-  post_types: { type: string; name: string; taxonomies: string[] }[]
+  /** `can_publish`: whether the site's own WordPress user may publish one. */
+  post_types: { type: string; name: string; taxonomies: string[]; can_publish: boolean }[]
+  /** Whether this person may schedule or publish there, or change what is live. */
+  can_go_live: boolean
+  /** The site's own, which every time here is by. */
+  time_zone: string
   can_add_categories: boolean
   /** Whether the site takes the SEO title and meta description, takes them without confirming it, or doesn't. */
   seo: 'yes' | 'unconfirmed' | 'no'
   description_as_excerpt: boolean
 }
 export type SiteTerm = { id: number; name: string }
-export type Filing = { post_type: string; status: string; categories: SiteTerm[]; tags: SiteTerm[] }
+/** `date` is when to publish it if it is scheduled, by the site's clock: "2027-01-05T09:00". */
+export type Filing = { post_type: string; status: string; date: string | null; categories: SiteTerm[]; tags: SiteTerm[] }
 export type LeftOut = { seo?: ('title' | 'description')[]; seo_still?: ('title' | 'description')[]; seo_unconfirmed?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean; recovered?: boolean; raced?: boolean }
 /** Why the last send stopped to ask, having written nothing. `version` goes back as `overwrite`. */
 export type Asks = { why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'; version: string; link: string; keeps_versions: boolean }
@@ -271,7 +281,7 @@ export type Publication = {
   left_out: LeftOut
   asks: Asks | null
   /** `asked_slug` is the one sent; WordPress may have given it another. */
-  post: { link: string; edit_link: string; status: string; slug: string; asked_slug: string } | null
+  post: { link: string; edit_link: string; status: string; date: string | null; slug: string; asked_slug: string } | null
   sent_at: string | null
 }
 /** A brief's WordPress section. People who only read get `seen` and nothing else. */

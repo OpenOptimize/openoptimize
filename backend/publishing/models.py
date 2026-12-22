@@ -173,6 +173,7 @@ def default_settings() -> dict:
         "tags": [],
         "author": None,
         "status": "draft",
+        # By the site's own clock: "2027-01-05T09:00". Used only when the status is "future".
         "date": None,
     }
 
@@ -202,6 +203,8 @@ class Publication(WorkspaceOwned):
     post_status = models.CharField(max_length=20, null=True, blank=True)
     # The slug WordPress gave it, which can differ from the one asked for.
     post_slug = models.CharField(max_length=SLUG_MAX * 2, null=True, blank=True)
+    # When it goes live, if it is scheduled.
+    post_date = models.DateTimeField(null=True, blank=True)
     # `modified_gmt`, in whole seconds: a later one means someone edited the post there. None if unknown.
     post_modified = models.DateTimeField(null=True, blank=True)
 

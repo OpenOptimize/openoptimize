@@ -60,6 +60,8 @@ def connected(workspace) -> PublishConnection:
         address=f"{SITE}/",
         login="editor",
         remote_user_id=2,
+        capabilities=["edit_posts", "edit_others_posts", "publish_posts", "publish_pages"],
+        time_zone="Pacific/Auckland",
         post_types=POST_TYPES,
         seo_plugin="yoast",
         connected_by=User.objects.get(),
@@ -751,6 +753,7 @@ def test_what_the_editor_is_shown(owner, wp, connected, brief):
     assert after["post"] == {
         "link": wp.posts[0]["link"],
         "status": "draft",
+        "date": None,
         "slug": "best-gutter-guards",
         "asked_slug": "best-gutter-guards",
         "edit_link": f"{SITE}/wp-admin/post.php?post={wp.posts[0]['id']}&action=edit",

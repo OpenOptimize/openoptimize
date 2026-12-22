@@ -45,6 +45,8 @@ class FakeWordPress:
         self.rank_math: dict[int, dict] = {}
         self.contributor = False
         self.keeps_versions = True
+        # How it makes addresses, for the pattern it gives with a post.
+        self.address = f"{SITE}/{{y}}/{{m}}/%postname%/"
         self._next = 40
         self._faults: list[tuple[str, str, Any, bool]] = []
 
@@ -218,7 +220,7 @@ class FakeWordPress:
         made = self.add_post(
             body["title"],
             "" if self.contributor else body.get("slug", ""),
-            status=body["status"],
+            **self._dated(body["status"], body.get("date_gmt", "")),
             type=kind.removesuffix("s"),
             meta=meta,
             body=body,
@@ -226,11 +228,19 @@ class FakeWordPress:
         )
         return self._read(made["id"])
 
+    def _dated(self, status: str, date: str) -> dict:
+        """Its date decides between published and scheduled, whichever was asked for."""
+        now = self.now.strftime("%Y-%m-%dT%H:%M:%S")
+        if status in ("future", "publish"):
+            status = "future" if date > now else "publish"
+        return {"status": status} | ({"date_gmt": date} if date else {})
+
     def _list(self, kind: str, query) -> list[dict]:
         assert query["status"] == "any" and query["context"] == "edit"
         rows = [p for p in self.posts if p["type"] == kind.removesuffix("s")]
         rows = [p for p in rows if str(p["author"]) == query.get("author", str(p["author"]))]
-        return sorted(rows, key=lambda p: -p["id"])[: int(query["per_page"])]
+        rows = sorted(rows, key=lambda p: -p["id"])[: int(query["per_page"])]
+        return [row | self._pattern(row) for row in rows]
 
     def _read(self, post_id: int) -> Any:
         row = next((p for p in self.posts if p["id"] == post_id), None)
@@ -240,7 +250,12 @@ class FakeWordPress:
         links = {"version-history": [{"count": len(old)}]}
         if old:
             links["predecessor-version"] = [{"id": old[-1]}]
-        return {k: v for k, v in row.items() if k != "body"} | {"_links": links}
+        return {k: v for k, v in row.items() if k != "body"} | {"_links": links} | self._pattern(row)
+
+    def _pattern(self, row: dict) -> dict:
+        year, month, _ = row["date_gmt"][:10].split("-")
+        pattern = self.address.replace("{y}", year).replace("{m}", month)
+        return {"date": row["date_gmt"], "permalink_template": pattern}
 
     def edit(self, row: dict, **fields: Any) -> None:
         """Someone, or a request, saves the post. It keeps the version it makes, if the text is new."""
@@ -256,8 +271,9 @@ class FakeWordPress:
         if row is None:
             return self._read(post_id)
         meta = row["meta"] | {k: v for k, v in body.get("meta", {}).items() if k in row["meta"]}
-        names = ("slug", "status", "categories", "tags", "featured_media")
+        names = ("slug", "status", "date_gmt", "categories", "tags", "featured_media")
         plain = {k: body[k] for k in names if k in body}
+        plain |= self._dated(plain.get("status", row["status"]), plain.get("date_gmt", row["date_gmt"]))
         if "excerpt" in body:
             plain["excerpt"] = {"raw": body["excerpt"]}
         self.edit(row, content=body["content"], title={"raw": body["title"]}, meta=meta, body=body, **plain)

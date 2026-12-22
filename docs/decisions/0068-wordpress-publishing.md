@@ -145,8 +145,9 @@ edit, and never leaving them with two posts or a lost edit.
   that version, so an edit made after that is asked about again.
 - **A new post beside the old one is only for when that was asked.** Beside a changed post it
   starts as a draft. The old one is left as it is, never deleted, never taken out of the bin.
-- **An update never changes the status of a published, private or scheduled post**, or asks
-  again for a slug WordPress had to change. A status is sent only when it is a new one: said
+- **An update never takes a post down.** Published and private stay so. A scheduled one can be
+  moved or published now, not made a draft again. Nor is a slug WordPress had to change asked
+  for again. A status is sent only when it is a new one: said
   again, it could take a post someone is publishing at that moment back to a draft.
 - **An empty field is sent only if we filled it in before** (`filled`). Otherwise it may have
   been filled in by hand in WordPress, and is left alone. The same goes for the words of an
@@ -161,6 +162,31 @@ edit, and never leaving them with two posts or a lost edit.
 - **An update WordPress refused may still be there**, because it stores a post before its terms
   and fields. The post is read back, and one that holds the new text counts as sent.
 - **A site that keeps no revisions is said to**, before anyone overwrites.
+
+### Publishing live
+
+- **Live is published, scheduled or private**, and any status a plugin made up. The rule covers
+  giving a post one of these and changing a post that has one.
+- **Owners and admins always may. Members may unless the connection says admins only**
+  (`who_publishes_live`). Guests, viewers and share links can't send at all. A token goes by
+  `tokens_publish_live`, off to begin with.
+- **The rule is asked when a status is chosen, when Send is pressed and again just before each
+  write**, with the status the post has in WordPress at that moment. A role or a setting can
+  change while a send waits, and someone can publish a draft there.
+- **What the site's own WordPress user can't do is not offered**, from the permissions read when it
+  was connected. Reconnecting reads them again.
+- **Times are by the site's clock, everywhere.** The box, the confirmation and the pane show what
+  WordPress shows, and name the zone. What is sent is the moment itself (`date_gmt`), so nothing
+  depends on this server's zone. A time the site's clock skips is refused, and of one that comes
+  twice the first is meant.
+- **A time that has passed is refused**, because WordPress would publish at once. So is no time.
+- **Publishing a scheduled post sends the time now with it.** WordPress keeps it scheduled if its
+  date is still to come.
+- **The confirmation names the site and the address.** WordPress doesn't tell an Editor how
+  addresses are made, but each post says its own pattern, so it is read from this post or the
+  newest one there. Where that can't tell, the confirmation says WordPress will choose.
+- **A new post that takes another's place starts as a draft** when it would have gone live: its
+  address is not the one that was confirmed.
 
 ### Choosing where it goes
 

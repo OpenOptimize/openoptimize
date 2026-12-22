@@ -4,7 +4,8 @@ import { X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import { ago as agoFrom } from '@/lib/format'
-import { AS, ASKED, keepsStatus, leftOut, STATUS, type SendState } from '@/lib/sending'
+import { endsAs, siteTime, standing, statusesFor, zoneName } from '@/lib/publish'
+import { AS, ASKED, leftOut, sentAs, STATUS, type SendState } from '@/lib/sending'
 import type { SendAttempt, SendChoice, SentPost, SiteTerm } from '@/lib/types'
 import { savedSlug } from '@/lib/slug'
 import { useLoad } from '@/lib/useLoad'
@@ -187,6 +188,21 @@ function History({ briefId, onClose }: { briefId: string; onClose: () => void })
   )
 }
 
+/** When a scheduled post goes live, by the site's clock and nobody else's. */
+function When({ value, zone, disabled, onChange }: { value: string | null; zone: string; disabled: boolean; onChange: (date: string) => void }) {
+  const id = useId()
+  const [typed, setTyped] = useState(value ?? '')
+  // A year is typed a digit at a time, so one is kept only when it is whole.
+  const keep = () => { if (/^20\d\d-/.test(typed) && typed !== value) onChange(typed.slice(0, 16)) }
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className={label}>Goes live</label>
+      <input id={id} type="datetime-local" className={box} value={typed} disabled={disabled} aria-describedby={`${id}-zone`} onChange={(e) => setTyped(e.target.value)} onBlur={keep} />
+      <p id={`${id}-zone`} className={quiet}>By the site’s clock: {zoneName(zone)}.</p>
+    </div>
+  )
+}
+
 /** Where the draft goes in WordPress and how it is filed there, at the foot of the Properties pane. */
 export function WordPressSection({ state, manages, slug, editable, onSlug }: { state: SendState; manages: boolean; slug: string; editable: boolean; onSlug: (slug: string) => void }) {
   const ids = useId()
@@ -225,8 +241,13 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
   }
   const type = to.post_types.find((t) => t.type === filing.post_type)
   const post = row?.post
-  // Published, private or scheduled in WordPress: an update leaves that alone.
-  const kept = keepsStatus(post?.status)
+  const current = standing(post?.status)
+  const offered = statusesFor(to, filing.post_type, current)
+  // Published or private: an update leaves that alone. Also one this person may not change.
+  const status = endsAs(filing.status, current)
+  const fixed = current !== '' && offered.length === 1
+  // The time it has there already, when it was scheduled in WordPress.
+  const goesAt = filing.status === 'future' && !fixed ? filing.date : post?.date ?? filing.date
   // Only when WordPress changed it: offered until the draft has it.
   const changed = post && post.slug && post.slug !== post.asked_slug && post.slug !== savedSlug(slug) ? post.slug : ''
   const off = !editable || busy
@@ -250,18 +271,22 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
         </div>
         <div className="grid min-w-0 gap-1.5">
           <label htmlFor={`${ids}-status`} className={label}>Status</label>
-          <select id={`${ids}-status`} className={box} value={kept ? post!.status : filing.status} disabled={off || kept} onChange={(e) => keep(to.id, { status: e.target.value })}>
-            {kept && <option value={post!.status}>{STATUS[post!.status] ?? post!.status}</option>}
-            {['draft', 'pending'].map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}
+          <select id={`${ids}-status`} className={box} value={status} disabled={off || fixed} onChange={(e) => keep(to.id, { status: e.target.value })}>
+            {/* Someone who may has chosen it, or WordPress has. */}
+            {!offered.includes(status) && <option value={status}>{STATUS[status] ?? status}</option>}
+            {offered.map((s) => <option key={s} value={s}>{STATUS[s] ?? s}</option>)}
           </select>
         </div>
       </div>
+      {status === 'future' && (offered.includes('future') && !fixed
+        ? <When key={`${to.id}-${filing.date}`} value={goesAt} zone={to.time_zone} disabled={off} onChange={(date) => keep(to.id, { status: 'future', date })} />
+        : goesAt && <p className="text-[13px]">Goes live {siteTime(goesAt, to.time_zone)}</p>)}
       <fieldset disabled={off} className="grid min-w-0 gap-3">
         {type?.taxonomies.includes('category') && <Terms key={`${to.id}-categories`} to={to} kind="categories" value={filing.categories} canAdd={to.can_add_categories} adding={adding} onAdd={(name) => void add(to, 'categories', name)} onChange={(categories) => keep(to.id, { categories })} />}
         {type?.taxonomies.includes('post_tag') && <Terms key={`${to.id}-tags`} to={to} kind="tags" value={filing.tags} canAdd adding={adding} onAdd={(name) => void add(to, 'tags', name)} onChange={(tags) => keep(to.id, { tags })} />}
       </fieldset>
       {problem && <p role="alert" className="text-[12.5px] text-destructive">{problem}</p>}
-      {post && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>{post.status in AS ? `Sent ${AS[post.status]}` : post.status === 'trash' ? ASKED.trashed : post.status === 'deleted' ? ASKED.deleted : `It is “${post.status}” in WordPress`}{row?.sent_at && post.status in AS && `, ${ago(row.sent_at)}`}</span>{post.status !== 'deleted' && <OpenPost href={post.edit_link}>Open in WordPress</OpenPost>}</p>}
+      {post && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>{post.status in AS ? `Sent${sentAs(post, to.time_zone)}` : post.status === 'trash' ? ASKED.trashed : post.status === 'deleted' ? ASKED.deleted : `It is “${post.status}” in WordPress`}{row?.sent_at && post.status in AS && `, ${ago(row.sent_at)}`}</span>{post.status !== 'deleted' && <OpenPost href={post.edit_link}>Open in WordPress</OpenPost>}</p>}
       {changed && (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <span className="min-w-0 break-words">WordPress made it <span className="font-medium">{changed}</span></span>

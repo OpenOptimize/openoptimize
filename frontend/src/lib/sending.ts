@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 import type { Asks, Filing, LeftOut, Publication, SendAnswers, SendChoice, SendingInfo, SiteTerm } from './types'
+import { siteTime } from './publish'
 import { useLoad } from './useLoad'
 
 const NOTHING: SendingInfo = { can_send: false, chosen: null, connections: [], publications: [], seen: [] }
 const POLL_MS = 1500
-export const DEFAULTS: Filing = { post_type: 'post', status: 'draft', categories: [], tags: [] }
+export const DEFAULTS: Filing = { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }
 
 /** A post's status in WordPress's words, and in the middle of a sentence. */
 export const STATUS: Record<string, string> = { draft: 'Draft', pending: 'Pending review', publish: 'Published', private: 'Private', future: 'Scheduled', trash: 'In the bin', deleted: 'Deleted' }
 export const AS: Record<string, string> = { draft: 'as a draft', pending: 'for review', publish: 'as published', private: 'as private', future: 'as scheduled' }
 
-/** Someone chose these in WordPress, so an update keeps them. */
-export const keepsStatus = (status: string | undefined) => status !== undefined && !['draft', 'pending', 'trash', 'deleted', ''].includes(status)
+/** What a post was sent as, to follow "Sent", with its time if it is scheduled. */
+export const sentAs = (post: { status: string; date: string | null }, zone: string) => (post.status === 'future' && post.date ? `, scheduled for ${siteTime(post.date, zone)}` : AS[post.status] ? ` ${AS[post.status]}` : '')
 
 /** Why it stopped, as a sentence. */
 export const ASKED: Record<Asks['why'], string> = {
