@@ -55,24 +55,25 @@ const without = (address: string) => address.replace(/^https?:\/\//, '').replace
 
 /** The send stopped before writing anything: what it found, and what can be done about it. */
 function Choose({ asks, live, busy, onSend, onCancel }: { asks: Asks; live: boolean; busy: boolean; onSend: (answers: SendAnswers) => void; onCancel: () => void }) {
+  const changed = asks.why === 'changed' || asks.why === 'unsure'
   return (
     <>
       <div className="grid gap-2" role="alert">
         <p className="font-medium">{ASKED[asks.why]}</p>
-        {asks.why === 'changed' && (
+        {changed && (
           <p className="text-muted-foreground">
             {asks.keeps_versions
               ? 'If you overwrite it, WordPress keeps the version there now among the post’s revisions.'
               : 'This site keeps no old versions, so what is there now would be lost if you overwrite it.'}
           </p>
         )}
-        {live && <p className="text-muted-foreground">{asks.why === 'changed' ? 'It is live, so overwriting changes ' : 'Updating it changes '}{asks.link ? <OpenPost href={asks.link}><span className="break-all">{without(asks.link)}</span></OpenPost> : 'the live page'} at once.</p>}
+        {live && <p className="text-muted-foreground">{changed ? 'It is live, so overwriting changes ' : 'Updating it changes '}{asks.link ? <OpenPost href={asks.link}><span className="break-all">{without(asks.link)}</span></OpenPost> : 'the live page'} at once.</p>}
         {(asks.why === 'trashed' || asks.why === 'deleted') && <p className="text-muted-foreground">Nothing was sent. A new post can take its place{asks.why === 'trashed' ? ', and the one in the bin stays there' : ''}.</p>}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button type="button" className="btn mr-auto" disabled={busy} onClick={onCancel}>Cancel</button>
-        {asks.why === 'changed' && <button type="button" className="btn" disabled={busy} onClick={() => onSend({ as_new: true })}>Send as a new draft</button>}
-        {asks.why === 'changed' && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ overwrite: asks.modified, live })}>Overwrite</button>}
+        {changed && <button type="button" className="btn" disabled={busy} onClick={() => onSend({ as_new: true })}>Send as a new draft</button>}
+        {changed && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ overwrite: asks.version, live })}>Overwrite</button>}
         {asks.why === 'live' && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ live: true })}>Update the live page</button>}
         {(asks.why === 'trashed' || asks.why === 'deleted') && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ as_new: true })}>Send as a new post</button>}
       </div>

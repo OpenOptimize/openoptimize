@@ -152,11 +152,11 @@ def test_an_edit_in_wordpress_stops_the_send(owner, wp, connected, brief, post):
 def test_overwriting_covers_only_the_version_that_was_seen(owner, wp, connected, brief, post):
     edited(wp, post)
     again(owner, brief, connected)
-    seen = asks(owner, brief)["modified"]
+    seen = asks(owner, brief)["version"]
     edited(wp, post, content="<p>Newer</p>")
     again(owner, brief, connected, overwrite=seen)
     assert post["content"]["raw"] == "<p>Newer</p>"
-    _, attempt = again(owner, brief, connected, overwrite=asks(owner, brief)["modified"])
+    _, attempt = again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
     assert "New words." in post["content"]["raw"] and len(wp.posts) == 1
     assert attempt.left_out == {} and asks(owner, brief) is None
     # It was for that once.
@@ -235,7 +235,7 @@ def test_a_binned_post_leads_to_a_new_one(owner, wp, connected, brief, post):
 def test_a_deleted_post_leads_to_a_new_one(owner, wp, connected, brief, post):
     wp.posts.clear()
     again(owner, brief, connected)
-    assert asks(owner, brief) == {"why": "deleted", "modified": "", "link": "", "keeps_versions": False}
+    assert asks(owner, brief) == {"why": "deleted", "version": "", "link": "", "keeps_versions": False}
     publication, _ = again(owner, brief, connected, as_new=True)
     assert publication.post_id == wp.posts[0]["id"] and publication.asks == {}
 
@@ -339,7 +339,178 @@ def test_an_adopted_post_is_asked_about_first(owner, wp, connected, brief):
     sent(owner, brief, connected)
     write(brief, paragraph("New words."), revision=4)
     again(owner, brief, connected)
-    assert asks(owner, brief)["why"] == "changed" and "New words." not in wp.posts[0]["content"]["raw"]
+    assert asks(owner, brief)["why"] == "unsure" and "New words." not in wp.posts[0]["content"]["raw"]
+
+
+def lost_then(wp, theirs) -> None:
+    """The next update lands and its answer is lost. Then something else happens there, at once."""
+    wp.fails("POST", WRITES, LOST, after=True)
+    update = wp._update
+
+    def landed(post_id, body):
+        wp._update = update
+        made = update(post_id, body)
+        theirs()
+        return made
+
+    wp._update = landed
+
+
+@pytest.mark.parametrize(
+    "theirs",
+    [
+        {"categories": [3]},
+        {"tags": [7]},
+        {"excerpt": {"raw": "By hand"}},
+        {"slug": "by-hand"},
+        {"status": "pending"},
+        {"meta": {"_yoast_wpseo_title": "By hand", "_yoast_wpseo_metadesc": ""}},
+    ],
+    ids=lambda fields: next(iter(fields)),
+)
+def test_an_edit_beside_the_text_is_not_taken_for_our_lost_update(owner, wp, connected, brief, post, theirs):
+    lost_then(wp, lambda: wp.edit(post, **theirs))
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "changed" and theirs.items() <= post.items()
+
+
+def test_a_page_taken_down_after_a_lost_update_stays_down(owner, wp, connected, brief, post):
+    post["status"] = "publish"
+    lost_then(wp, lambda: wp.edit(post, status="draft"))
+    _, attempt = again(owner, brief, connected, live=True)
+    assert attempt.asked == "changed" and post["status"] == "draft"
+    again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
+    assert post["status"] == "draft"
+
+
+@pytest.mark.parametrize("status", ["publish", "trash"])
+def test_a_status_given_at_the_same_moment_stands(owner, wp, connected, brief, post, status):
+    update = wp._update
+
+    def beaten(post_id, body):
+        post["status"] = status
+        return update(post_id, body)
+
+    wp._update = beaten
+    publication, attempt = again(owner, brief, connected)
+    assert post["status"] == publication.post_status == status
+    assert attempt.asked == "trashed" if status == "trash" else attempt.left_out == {"raced": True}
+
+
+def test_an_edit_in_the_same_second_is_seen(owner, wp, connected, brief, post):
+    was = post["modified_gmt"]
+    edited(wp, post)
+    post["modified_gmt"] = was
+    again(owner, brief, connected)
+    seen = asks(owner, brief)
+    assert seen["why"] == "changed" and post["content"]["raw"] == "<p>Theirs</p>"
+    # And so is one in the same second as the version that was shown.
+    edited(wp, post, content="<p>Newer</p>")
+    post["modified_gmt"] = was
+    again(owner, brief, connected, overwrite=seen["version"])
+    assert post["content"]["raw"] == "<p>Newer</p>"
+
+
+def test_an_edit_before_a_lost_new_post_was_found_is_asked_about(owner, wp, connected, brief):
+    create = wp._create
+
+    def landed(kind, body):
+        create(kind, body)
+        edited(wp, wp.posts[0])
+        raise LOST
+
+    wp._create = landed
+    _, attempt = sent(owner, brief, connected)
+    assert attempt.error == "" and len(wp.posts) == 1
+    again(owner, brief, connected)
+    assert asks(owner, brief)["why"] == "unsure" and wp.posts[0]["content"]["raw"] == "<p>Theirs</p>"
+    again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
+    assert asks(owner, brief) is None and "Theirs" not in wp.posts[0]["content"]["raw"]
+
+
+def test_a_lost_new_draft_is_not_taken_for_the_one_before_last(owner, wp, connected, brief, post):
+    edited(wp, post)
+    again(owner, brief, connected)
+    again(owner, brief, connected, as_new=True)
+    edited(wp, wp.posts[1])
+    again(owner, brief, connected)
+    # Saving a draft in WordPress moves its date.
+    create = wp._create
+
+    def landed(kind, body):
+        create(kind, body)
+        wp._create = create
+        post["date_gmt"] = wp.now.strftime("%Y-%m-%dT%H:%M:%S")
+        raise LOST
+
+    wp._create = landed
+    publication, _ = again(owner, brief, connected, as_new=True)
+    assert len(wp.posts) == 3 and publication.post_id == wp.posts[2]["id"]
+
+
+def test_words_written_in_the_library_stay(owner, wp, connected, brief):
+    own = picture(brief, "roof.png")
+    write(brief, image(f"/api/uploads/{own.id}"))
+    Draft.objects.update(featured_mode="none")
+    sent(owner, brief, connected)
+    wp.media[0] |= {"alt_text": "By hand", "caption": "By hand"}
+    # Made the featured image, with no alt text of its own here.
+    Draft.objects.update(featured_mode="chosen", featured_upload=own)
+    again(owner, brief, connected)
+    assert (wp.media[0]["alt_text"], wp.media[0]["caption"]) == ("By hand", "By hand")
+    Draft.objects.update(featured_alt="A roof")
+    again(owner, brief, connected)
+    assert (wp.media[0]["alt_text"], wp.media[0]["caption"]) == ("A roof", "By hand")
+    Draft.objects.update(featured_alt="")
+    again(owner, brief, connected)
+    assert (wp.media[0]["alt_text"], wp.media[0]["caption"]) == ("", "By hand")
+
+
+def test_what_a_lost_update_filled_in_can_be_emptied(owner, wp, connected, brief, post):
+    write(brief, paragraph("Words."), excerpt="Short", slug="short", revision=5)
+    wp.fails("POST", WRITES, LOST, after=True)
+    signing_in = "GET", "wp/v2/users/me", web_page(503), False
+    update = wp._update
+
+    def then_down(post_id, body):
+        wp._faults += [signing_in] * 2
+        wp._update = update
+        return update(post_id, body)
+
+    wp._update = then_down
+    _, attempt = again(owner, brief, connected)
+    assert attempt.error and post["excerpt"]["raw"] == "Short"
+    write(brief, paragraph("Words."), excerpt="", slug="", revision=6)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.error, attempt.asked) == ("", "")
+    assert (post["excerpt"]["raw"], post["slug"]) == ("", "best-gutter-guards")
+
+
+def test_rank_maths_fields_are_emptied_until_it_works(owner, wp, connected, brief):
+    wp.seo = "rank_math"
+    PublishConnection.objects.update(seo_plugin="rank_math")
+    sent(owner, brief, connected)
+    Draft.objects.update(seo_title="", description="")
+    wp.fails("POST", "rankmath/v1/updateMeta", web_page(503))
+    _, attempt = again(owner, brief, connected)
+    assert attempt.left_out == {"seo_still": ["title", "description"]}
+    _, attempt = again(owner, brief, connected)
+    held = wp.rank_math[wp.posts[0]["id"]]
+    assert held == {"rank_math_title": "", "rank_math_description": ""}
+    wp.rank_math.clear()
+    again(owner, brief, connected)
+    assert not wp.rank_math  # once is enough: it may be filled in by hand now
+
+
+@pytest.mark.parametrize("landed", [True, False])
+def test_a_refusal_after_it_was_written_is_not_called_unsent(owner, wp, connected, brief, post, landed):
+    wp.fails("POST", WRITES, web_page(403), after=landed)
+    publication, attempt = again(owner, brief, connected)
+    if landed:
+        assert (attempt.error, attempt.left_out) == ("", {"unchecked": True})
+        assert publication.sent_revision == 4
+    else:
+        assert "blocked" in attempt.error and publication.sent_revision == 3
 
 
 # --- the rest ---------------------------------------------------------------------------------------

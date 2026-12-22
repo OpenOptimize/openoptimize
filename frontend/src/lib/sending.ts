@@ -17,6 +17,7 @@ export const keepsStatus = (status: string | undefined) => status !== undefined 
 /** Why it stopped, as a sentence. */
 export const ASKED: Record<Asks['why'], string> = {
   changed: 'The post was changed in WordPress after it was last sent.',
+  unsure: 'An answer from WordPress was lost, so the post there may have been changed since.',
   trashed: 'The post is in the bin in WordPress.',
   deleted: 'The post is no longer in WordPress.',
   live: 'The post is live now.',
@@ -156,14 +157,17 @@ export type SendState = ReturnType<typeof useSend>
 /** What did not go with the post, in words. */
 export function leftOut(what: LeftOut): string[] {
   const seo = what.seo ?? []
-  const fields = seo.length === 2 ? 'SEO title and meta description' : seo[0] === 'title' ? 'SEO title' : 'meta description'
+  const still = what.seo_still ?? []
+  const named = (seo: string[]) => (seo.length === 2 ? 'SEO title and meta description' : seo[0] === 'title' ? 'SEO title' : 'meta description')
+  const fields = named(seo)
   return [
     ...(what.raced ? ['Someone changed the post in WordPress at the same moment. Their version is among the post’s revisions there.'] : []),
     ...(what.older
       ? ['An earlier try had reached WordPress after all. The post is the draft as it was then, without the changes made since.']
       : what.adopted ? ['The post was already in WordPress, so nothing was sent this time. Look it over there.'] : []),
-    ...(seo.length && what.adopted ? [`The ${fields} in WordPress may not match. Check ${seo.length === 2 ? 'them' : 'it'} there.`] : []),
-    ...(seo.length && !what.adopted ? [`The site did not keep the ${fields}. Add ${seo.length === 2 ? 'them' : 'it'} in WordPress.`] : []),
+    ...(seo.length && (what.adopted || what.recovered) ? [`The ${fields} in WordPress may not match. Check ${seo.length === 2 ? 'them' : 'it'} there.`] : []),
+    ...(seo.length && !what.adopted && !what.recovered ? [`The site did not keep the ${fields}. Add ${seo.length === 2 ? 'them' : 'it'} in WordPress.`] : []),
+    ...(still.length ? [`The ${named(still)} may still be filled in there. Empty ${still.length === 2 ? 'them' : 'it'} in WordPress.`] : []),
     ...(what.seo_unconfirmed ? ['The SEO title and meta description were sent, but this site can’t confirm them. Check them in WordPress.'] : []),
     ...(what.featured ? ['The featured image is on another website, so it was not set.'] : []),
     ...(what.unchecked ? ['The post could not be checked after it was sent. Look it over in WordPress.'] : []),

@@ -6,7 +6,9 @@ do about one that failed is `publishing.send`'s to decide, from the kind of erro
 
 from __future__ import annotations
 
+import hashlib
 import html
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -31,7 +33,10 @@ CREATE_SECONDS = 60
 POST_FIELDS = (
     "id,link,status,type,slug,generated_slug,date_gmt,modified_gmt,title.raw,author,"
     "meta,aioseo_meta_data,_links"
-)  # How much of WordPress's own message is looked at, tags and all.
+)
+# And what is compared to tell whether someone has changed it.
+WHOLE_FIELDS = f"{POST_FIELDS},content.raw,excerpt.raw,categories,tags,featured_media"
+# How much of WordPress's own message is looked at, tags and all.
 SAID_MAX = 4000
 # What WordPress says when it refuses a post before making anything. After any other refusal one
 # may be there: it stores the post first and its terms and fields after, and a firewall can
@@ -274,8 +279,13 @@ class Client:
             raise TryAgain("WordPress sent an answer OpenOptimize couldn't read.")
         return _media(row)
 
-    def describe(self, media: Media, alt: str, caption: str, what: str) -> None:
-        payload = {"alt_text": alt, "caption": html.escape(caption, quote=False)}
+    def describe(self, media: Media, words: dict[str, str], what: str) -> None:
+        """Set its `alt` text or `caption`, whichever is given."""
+        payload = {}
+        if "alt" in words:
+            payload["alt_text"] = words["alt"]
+        if "caption" in words:
+            payload["caption"] = html.escape(words["caption"], quote=False)
         answer = self._ask("POST", f"wp/v2/media/{media.id}", query={"_fields": "id"}, payload=payload)
         self._checked(answer, what, NEEDS["image"])
 
@@ -285,7 +295,7 @@ class Client:
         answer = self._ask(
             "POST",
             f"wp/v2/{rest_base}",
-            query={"_fields": POST_FIELDS},
+            query={"context": "edit", "_fields": WHOLE_FIELDS},
             payload=payload,
             timeout=CREATE_SECONDS,
         )
@@ -293,12 +303,7 @@ class Client:
         return _post(self._checked(answer, "the post", needs), answer.status)
 
     def read(self, rest_base: str, post_id: int) -> Post:
-        query = {"context": "edit", "_fields": POST_FIELDS}
-        answer = self._ask("GET", f"wp/v2/{rest_base}/{post_id}", query=query)
-        return _post(self._checked(answer, "the post", NEEDS["posts"]), answer.status)
-
-    def read_whole(self, rest_base: str, post_id: int) -> Post:
-        query = {"context": "edit", "_fields": f"{POST_FIELDS},content.raw"}
+        query = {"context": "edit", "_fields": WHOLE_FIELDS}
         answer = self._ask("GET", f"wp/v2/{rest_base}/{post_id}", query=query)
         return _post(self._checked(answer, "the post", NEEDS["posts"]), answer.status)
 
@@ -306,7 +311,7 @@ class Client:
         answer = self._ask(
             "POST",
             f"wp/v2/{rest_base}/{post_id}",
-            query={"_fields": POST_FIELDS},
+            query={"context": "edit", "_fields": WHOLE_FIELDS},
             payload=payload,
             timeout=CREATE_SECONDS,
         )
@@ -433,16 +438,69 @@ def _post(data: Any, code: int) -> Post:
     )
 
 
-def holds(post: Post, title: str, content: str) -> bool:
-    """Whether a post read whole has this title and content, as they were sent."""
+def as_it_is(post: Post) -> dict:
+    """What an edit in WordPress would change, to compare with how a send left the post. Its
+    modified time alone won't do: it is in whole seconds. Its status is dealt with on its own."""
+    data = post.data
 
-    def raw(name: str) -> str:
-        value = post.data.get(name)
-        found = value.get("raw") if isinstance(value, dict) else None
-        return found if isinstance(found, str) else ""
+    def ids(name: str) -> list[int]:
+        value = data.get(name)
+        return sorted(n for n in value if isinstance(n, int)) if isinstance(value, list) else []
 
-    same = raw("content").replace("\r\n", "\n").strip() == content.replace("\r\n", "\n").strip()
-    return same and _words(raw("title")) == _words(title)
+    return {
+        "modified": post.modified.isoformat() if post.modified else "",
+        "slug": post.slug,
+        "title": _words(_raw(data, "title")),
+        "content": _hash(_raw(data, "content")),
+        "excerpt": _words(_raw(data, "excerpt")),
+        "categories": ids("categories"),
+        "tags": ids("tags"),
+        "featured_media": data.get("featured_media") or 0,
+        "seo": _seo_held(data),
+    }
+
+
+def version(post: Post) -> str:
+    """A name for the post exactly as it is now."""
+    return _hash(json.dumps(as_it_is(post), sort_keys=True))
+
+
+def holds(post: Post, sent: dict, left: dict) -> bool:
+    """Whether the post is what this update made of it: what was sent, over how it was left
+    before. Anything else in it is someone's edit, and so is anything that can't be told."""
+    now, cleared = as_it_is(post), sent.get("cleared", [])
+    wanted = left | {"title": _words(sent["title"]), "content": _hash(sent["content"])}
+    if sent["excerpt"] or "excerpt" in cleared:
+        wanted["excerpt"] = _words(sent["excerpt"])
+    for name in ("categories", "tags"):
+        if sent[name] or name in cleared:
+            wanted[name] = sorted(sent[name])
+    if sent["featured_media"] or "featured_media" in cleared:
+        wanted["featured_media"] = sent["featured_media"] or 0
+    if not sent["slug_kept"] and _same_slug(sent["slug"], now["slug"]):
+        wanted["slug"] = now["slug"]
+    seo = sent["seo"]
+    names = [name.removeprefix("seo_") for name in cleared if name.startswith("seo_")]
+    written = _seo_held(seo_payload(seo["plugin"], seo["title"], seo["description"], names))
+    wanted["seo"] = left["seo"] | written
+    return post.status == sent["status"] and all(
+        now[name] == wanted[name] for name in now if name != "modified"
+    )
+
+
+def says(post: Post, title: str, content: str) -> bool:
+    now = as_it_is(post)
+    return (now["title"], now["content"]) == (_words(title), _hash(content))
+
+
+def _raw(data: dict, name: str) -> str:
+    value = data.get(name)
+    found = value.get("raw") if isinstance(value, dict) else None
+    return found if isinstance(found, str) else ""
+
+
+def _hash(text: str) -> str:
+    return hashlib.sha256(text.replace("\r\n", "\n").strip().encode()).hexdigest()
 
 
 def _same_slug(asked: str, given: Any) -> bool:
@@ -464,6 +522,15 @@ _IN_META = {
     SeoPlugin.YOAST: ("_yoast_wpseo_title", "_yoast_wpseo_metadesc"),
     SeoPlugin.SEOPRESS: ("_seopress_titles_title", "_seopress_titles_desc"),
 }
+
+
+def _seo_held(data: dict) -> dict[str, str]:
+    """The SEO titles and descriptions a post holds, by the names the plugins give them."""
+    meta, aioseo = data.get("meta"), data.get("aioseo_meta_data")
+    meta, aioseo = (found if isinstance(found, dict) else {} for found in (meta, aioseo))
+    held = {name: meta[name] for names in _IN_META.values() for name in names if name in meta}
+    held |= {f"aioseo_{name}": aioseo[name] for name in ("title", "description") if name in aioseo}
+    return {name: _words(value) for name, value in held.items()}
 
 
 def _given(title: str, description: str, cleared: Sequence[str]) -> dict[str, str]:

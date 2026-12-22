@@ -234,7 +234,7 @@ test('nothing is sent when an earlier choice could not be kept', async ({ page, 
 })
 
 const there = (more = {}) => publication('c1', { post: POST, sent_at: WHEN, ...more })
-const asks = (why: 'changed' | 'trashed' | 'deleted' | 'live', more = {}) => ({ sending: false, progress: '', asks: { why, modified: '2026-12-22T10:00:00+00:00', link: POST.link, keeps_versions: true, ...more } })
+const asks = (why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live', more = {}) => ({ sending: false, progress: '', asks: { why, version: 'a1b2', link: POST.link, keeps_versions: true, ...more } })
 const done = { sending: false, progress: '', asks: null, post: POST }
 const path = `/publishing/briefs/${BRIEF_ID}/send`
 
@@ -260,7 +260,7 @@ for (const width of [390, 1366]) {
     api.sends = [done]
     await dialog.getByRole('button', { name: 'Overwrite' }).click()
     await expect(dialog).toContainText('Sent as a draft')
-    expect(api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, overwrite: '2026-12-22T10:00:00+00:00', live: false })
+    expect(api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, overwrite: 'a1b2', live: false })
   })
 }
 
@@ -295,6 +295,18 @@ for (const why of ['trashed', 'deleted'] as const) {
     await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, as_new: true })
   })
 }
+
+test('a post that may have been changed is asked about the same way', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.publications = [there(asks('unsure'))]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'Choose what to do' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('alert')).toContainText('may have been changed since')
+  await expect(dialog.getByRole('button', { name: 'Send as a new draft' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Overwrite' }).click()
+  await expect.poll(() => api.publishing.at(-1)?.body).toMatchObject({ overwrite: 'a1b2' })
+})
 
 test('a live page is named before it is changed, and keeps its status', async ({ page, api }) => {
   api.connections = [connection()]

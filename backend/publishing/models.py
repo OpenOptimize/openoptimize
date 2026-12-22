@@ -205,6 +205,12 @@ class Publication(WorkspaceOwned):
     # `modified_gmt`, in whole seconds: a later one means someone edited the post there. None if unknown.
     post_modified = models.DateTimeField(null=True, blank=True)
 
+    # What the post held when a send last wrote to it (`posts.as_it_is`). If it holds anything else,
+    # someone has edited it. Empty when that isn't known, and then an update has to ask.
+    left = models.JSONField(default=dict, blank=True)
+    # The fields we have filled in there. One of these that is emptied here is emptied there too.
+    filled = models.JSONField(default=list, blank=True)
+
     # What the last send stopped to ask, if it did: `why`, and the post as it was found. Kept
     # until something is sent, so a choice that then fails can be made again.
     asks = models.JSONField(default=dict, blank=True)
@@ -294,6 +300,9 @@ class PublishedMedia(WorkspaceOwned):
     address = models.CharField(max_length=ADDRESS_MAX)
     # SHA-256 of the bytes sent.
     bytes_hash = models.CharField(max_length=64)
+    # The `alt` text and `caption` last sent. Only a change to one is sent again, so words
+    # written in the library stay.
+    words = models.JSONField(default=dict, blank=True)
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:

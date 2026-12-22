@@ -331,9 +331,9 @@ class PostOut(Schema):
 class AsksOut(Schema):
     """Why the last send stopped to ask. Nothing was written."""
 
-    why: Literal["changed", "trashed", "deleted", "live"]
-    # When the post was last changed. Sent back as `overwrite` to write over that version.
-    modified: str = ""
+    why: Literal["changed", "unsure", "trashed", "deleted", "live"]
+    # Names the post as it was found. Sent back as `overwrite` to write over that version only.
+    version: str = ""
     link: str = ""
     # Whether WordPress has old versions of it to go back to.
     keeps_versions: bool = False
@@ -400,7 +400,7 @@ class SendIn(Schema):
     connection: UUID
     # How the person was told it would be filed. If that has changed since, nothing is sent.
     shown: ShownIn | None = None
-    overwrite: str = Field(default="", max_length=40)
+    overwrite: str = Field(default="", max_length=64)
     live: bool = False
     as_new: bool = False
 

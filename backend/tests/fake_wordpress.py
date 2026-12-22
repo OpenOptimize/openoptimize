@@ -177,7 +177,7 @@ class FakeWordPress:
         taken, given, n = {p["slug"] for p in self.posts}, slug, 2
         while given and given in taken:
             given, n = f"{slug}-{n}", n + 1
-        at = self.now.strftime("%Y-%m-%dT%H:%M:%S")
+        at, body = self.now.strftime("%Y-%m-%dT%H:%M:%S"), more.get("body", {})
         row = {
             "id": self._next,
             "link": f"{SITE}/?p={self._next}",
@@ -189,7 +189,11 @@ class FakeWordPress:
             "title": {"raw": title},
             "author": 2,
             "meta": {"footnotes": ""},
-            "content": {"raw": more.get("body", {}).get("content", "")},
+            "content": {"raw": body.get("content", "")},
+            "excerpt": {"raw": body.get("excerpt", "")},
+            "categories": body.get("categories", [1]),
+            "tags": body.get("tags", []),
+            "featured_media": body.get("featured_media", 0),
             "revisions": [],
             **more,
         }
@@ -211,7 +215,7 @@ class FakeWordPress:
             }
         # It drops keys it doesn't know, and says nothing.
         meta |= {k: v for k, v in body.get("meta", {}).items() if k in meta}
-        return self.add_post(
+        made = self.add_post(
             body["title"],
             "" if self.contributor else body.get("slug", ""),
             status=body["status"],
@@ -220,6 +224,7 @@ class FakeWordPress:
             body=body,
             **more,
         )
+        return self._read(made["id"])
 
     def _list(self, kind: str, query) -> list[dict]:
         assert query["status"] == "any" and query["context"] == "edit"
@@ -251,7 +256,10 @@ class FakeWordPress:
         if row is None:
             return self._read(post_id)
         meta = row["meta"] | {k: v for k, v in body.get("meta", {}).items() if k in row["meta"]}
-        plain = {k: body[k] for k in ("slug", "status") if k in body}
+        names = ("slug", "status", "categories", "tags", "featured_media")
+        plain = {k: body[k] for k in names if k in body}
+        if "excerpt" in body:
+            plain["excerpt"] = {"raw": body["excerpt"]}
         self.edit(row, content=body["content"], title={"raw": body["title"]}, meta=meta, body=body, **plain)
         return self._read(post_id)
 

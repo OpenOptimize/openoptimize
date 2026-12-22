@@ -74,6 +74,8 @@ class Why:
     """What a send stops to ask about."""
 
     CHANGED = "changed"
+    # Nothing says whether it was: the answer that would have told was lost.
+    UNSURE = "unsure"
     TRASHED = "trashed"
     DELETED = "deleted"
     LIVE = "live"
@@ -157,7 +159,7 @@ def start(
     if found.sending:
         raise Busy("This draft is already being sent.")
     why = found.asks.get("why")
-    if as_new and why not in (Why.CHANGED, Why.TRASHED, Why.DELETED):
+    if as_new and why not in (Why.CHANGED, Why.UNSURE, Why.TRASHED, Why.DELETED):
         raise Busy("This draft already has a post there. Update that one.")
     filing = {name: (default_settings() | found.settings)[name] for name in FILING}
     if shown is not None and _plainly(shown) != _plainly(filing):
@@ -166,7 +168,7 @@ def start(
     job.payload = job.payload | {"filing": filing}
     job.save(update_fields=["payload"])
     # Beside a post someone else has been working on, the new one starts as a draft.
-    status = "draft" if as_new and why == Why.CHANGED else filing["status"]
+    status = "draft" if as_new and why in (Why.CHANGED, Why.UNSURE) else filing["status"]
     if status not in ("draft", "pending"):
         raise Busy("Drafts can only be sent as a draft or for review for now.")
     PublishAttempt.objects.create(
@@ -284,9 +286,11 @@ def _send(sending: Sending) -> None:
 # --- what is sent -----------------------------------------------------------------------------
 
 
-def _prepare(sending: Sending, client: Client, saved: PublishConnection, last: dict | None = None) -> dict:
+def _prepare(
+    sending: Sending, client: Client, saved: PublishConnection, last: list[dict] | None = None
+) -> dict:
     """Upload the images, then put together exactly what will be sent. For an update, `last` is
-    what the post was last sent."""
+    what the post was last sent, then anything sent since that may have reached it."""
     brief = (
         Brief.objects.in_workspace(sending.workspace)
         .select_related("draft")
@@ -311,12 +315,9 @@ def _prepare(sending: Sending, client: Client, saved: PublishConnection, last: d
         wanted.append(str(featured["id"]))
     described = _described(brief, draft, featured)
     media = _upload_all(sending, client, saved, brief, wanted, described)
-    # The library's words, which is where WordPress takes the featured image's from. Compared
-    # with the last ones sent, so words written there by hand stay unless they changed here.
-    own = str(featured["id"]) if featured and featured["id"] else ""
-    words = {"upload": own, "alt": described[own][0]} if own else {}
-    if own and (last or {}).get("featured_words", words) != words:
-        _describe_again(sending, client, media[own], described[own])
+    # The library's words are what WordPress shows a featured image with.
+    if featured and featured["id"]:
+        _describe_again(sending, client, saved, str(featured["id"]), described)
 
     try:
         given = {upload_id: {"id": m.id, "url": m.url} for upload_id, m in media.items()}
@@ -345,21 +346,22 @@ def _prepare(sending: Sending, client: Client, saved: PublishConnection, last: d
         "featured_outside": bool(featured and not featured["id"]),
         "revision": draft.revision,
         "score": draft.score,
-        "featured_words": words,
     }
     if last is not None:
-        sent |= {"cleared": _cleared(sent, last), "slug_kept": sent["slug"] == last.get("slug")}
+        filled = {*sending.publication.filled, *(name for one in last[1:] for name in _filled(one))}
+        now = _filled(sent)
+        sent |= {
+            # Filled in from here before and empty now, so it has to be emptied there. Anything else
+            # empty here may have been filled in by hand in WordPress, and is left alone.
+            "cleared": sorted(filled.difference(now)),
+            "slug_kept": all(one.get("slug") == sent["slug"] for one in last),
+        }
     return sent
 
 
-def _cleared(sent: dict, last: dict) -> list[str]:
-    """What was sent before and is empty now, so it has to be emptied there. Anything else that
-    is empty here may have been filled in by hand in WordPress, and is left alone."""
-    names = ["excerpt", "categories", "tags", "featured_media"]
-    seo = [f"seo_{name}" for name in ("title", "description") if last.get("seo", {}).get(name)]
-    return [name for name in names if last.get(name) and not sent[name]] + [
-        name for name in seo if not sent["seo"][name.removeprefix("seo_")]
-    ]
+def _filled(sent: dict) -> list[str]:
+    names = [name for name in ("excerpt", "categories", "tags", "featured_media") if sent.get(name)]
+    return names + [f"seo_{name}" for name in ("title", "description") if sent.get("seo", {}).get(name)]
 
 
 def _unrenderable(error: render.RenderError) -> Exception:
@@ -451,10 +453,26 @@ def _upload_all(
     return found
 
 
-def _describe_again(sending: Sending, client: Client, media: Media, words: tuple[str, str]) -> None:
+def _describe_again(
+    sending: Sending,
+    client: Client,
+    saved: PublishConnection,
+    upload_id: str,
+    described: dict[str, tuple[str, str]],
+) -> None:
+    """Bring an image's words in the library up to date with those that changed here."""
+    rows = PublishedMedia.objects.in_workspace(sending.workspace)
+    row = rows.filter(connection=saved, upload_id=upload_id).first()
+    if row is None:
+        raise jobs.Gone  # the image was deleted here meanwhile
+    words = dict(zip(("alt", "caption"), described[upload_id], strict=True))
+    changed = {name: text for name, text in words.items() if text != row.words.get(name, "")}
+    if not changed:
+        return
     with jobs.leased(sending.job):
         _ready(sending)
-        client.describe(media, *words, "the featured image")
+        client.describe(Media(row.media_id, row.address), changed, "the featured image")
+        rows.filter(id=row.id).update(words=words)
 
 
 def _upload(sending: Sending, client: Client, mine, upload_id: str, words: tuple[str, str]) -> Media:
@@ -469,7 +487,9 @@ def _upload(sending: Sending, client: Client, mine, upload_id: str, words: tuple
         media = client.find_media(stem) or client.upload(
             stem, _EXTENSIONS[image.kind], image.kind, data, what
         )
-        client.describe(media, *words, what)
+        given = {name: text for name, text in zip(("alt", "caption"), words, strict=True) if text}
+        if given:
+            client.describe(media, given, what)
         # In the lock order, and its parents held before the row that points at them.
         connections = PublishConnection.objects.in_workspace(sending.workspace)
         connections.select_for_update().filter(id=saved.id).first()
@@ -483,6 +503,7 @@ def _upload(sending: Sending, client: Client, mine, upload_id: str, words: tuple
                 "media_id": media.id,
                 "address": media.url,
                 "bytes_hash": hashlib.sha256(data).hexdigest(),
+                "words": given,
             },
         )
     return media
@@ -500,7 +521,9 @@ def _body(sent: dict, post: Post | None = None) -> dict:
         # address of a live page with it.
         if sent["slug_kept"]:
             del body["slug"]
-        if post.status not in UNPUBLISHED:
+        # Said again, it could take a post someone is publishing at this moment back to a draft, or
+        # out of the bin.
+        if post.status not in UNPUBLISHED or post.status == sent["status"]:
             del body["status"]
     # An excerpt is read as HTML too.
     if post is None or sent["excerpt"] or "excerpt" in cleared:
@@ -513,7 +536,7 @@ def _body(sent: dict, post: Post | None = None) -> dict:
 
 
 def _seo_cleared(sent: dict) -> list[str]:
-    return [name.removeprefix("seo_") for name in sent.get("cleared", []) if name.startswith("seo_")]
+    return [name for name in ("title", "description") if f"seo_{name}" in sent.get("cleared", [])]
 
 
 def _found_earlier(sending: Sending, client: Client, saved: PublishConnection) -> Post | None:
@@ -528,11 +551,14 @@ def _found_earlier(sending: Sending, client: Client, saved: PublishConnection) -
         return None
     _say(sending, "Checking whether the last try reached WordPress")
     same_site = PublishConnection.objects.in_workspace(sending.workspace).filter(rest_root=saved.rest_root)
-    known = set(
-        Publication.objects.in_workspace(sending.workspace)
+    # Whatever a publication or an earlier send already has, one since replaced by a new post too.
+    known = {
+        post_id
+        for rows in (Publication, PublishAttempt)
+        for post_id in rows.objects.in_workspace(sending.workspace)
         .filter(connection__in=same_site, post_id__isnull=False)
         .values_list("post_id", flat=True)
-    )
+    }
     for attempt in unsure:
         sent = attempt.sent
         by = sent["as_user"]
@@ -550,14 +576,15 @@ def _found_earlier(sending: Sending, client: Client, saved: PublishConnection) -
             with jobs.leased(sending.job):
                 # What reached the site is what that request held, whichever attempt finds it.
                 _record(sending, found, sent)
+                publications, attempts = _rows(sending)
+                # Someone may have changed it in WordPress since the try that made it, and nothing
+                # there tells. With nothing to go by, an update has to ask.
+                publications.filter(id=sending.publication.id).update(post_modified=None, left={})
+                left_out = {"recovered": True}
                 if attempt.id != sending.attempt.id:
                     left_out = {"adopted": True} | ({"older": True} if _moved_on(sending, sent) else {})
-                    publications, attempts = _rows(sending)
-                    # Someone may have changed it in WordPress since the try that made it, and
-                    # nothing there tells. With no time to go by, an update has to ask.
-                    publications.filter(id=sending.publication.id).update(post_modified=None)
-                    attempts.update(left_out=left_out)
-                    sending.attempt.left_out = left_out
+                attempts.update(left_out=left_out)
+                sending.attempt.left_out = left_out
             return found
     return None
 
@@ -597,48 +624,75 @@ def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
     """Send the draft again to the post it made, if that is as the last send left it."""
     publication, attempt = sending.publication, sending.attempt
     last = _last_sent(sending)
-    rest_base = last.get("rest_base") or _post_type(saved, publication.post_type or "post")["rest_base"]
+    rest_base = last[0].get("rest_base") or _post_type(saved, publication.post_type or "post")["rest_base"]
     # Before the images, so nothing at all is written if there is something to ask.
     _say(sending, "Checking the post")
     before = _as_left(sending, client, rest_base)
     sent = attempt.sent or _prepare(sending, client, saved, last)
     _say(sending, "Updating the post")
     _, attempts = _rows(sending)
-    # The first request's own start and version stand if this one follows a lost answer.
-    sent = {"version": before.revision} | sent
-    if before.status not in UNPUBLISHED:
-        sent["status"] = before.status
+    # The version stands if this follows a lost answer. The status is always the one asked for
+    # here, or the one it has: never one it had at an earlier try.
+    status = attempt.status if before.status in UNPUBLISHED else before.status
+    sent = {"version": before.revision} | sent | {"status": status}
     began = attempt.update_began or posts.since(client.clock)
     with jobs.leased(sending.job):
         # Written down before it is asked for, as for a new post.
         if not attempts.update(sent=sent, update_began=began):
             raise jobs.Gone
     attempt.sent, attempt.update_began = sent, began
+    refused = None
     with jobs.leased(sending.job):
         _ready(sending)
         # Again, as the images can take minutes. WordPress has no way to say "only if unchanged",
         # so an edit in the moment left is looked for afterwards, among the post's old versions.
         now = _as_left(sending, client, rest_base)
-        if now.revision != before.revision:
+        if posts.version(now) != posts.version(before) or now.status != before.status:
             raise Ask(Why.CHANGED, now)
         try:
             made = client.update(rest_base, now.id, _body(sent, now))
         except Refusal as e:
             if e.code == "rest_post_invalid_id":
                 raise Ask(Why.DELETED) from e
-            raise
-        if made.status == "trash":
-            raise Ask(Why.TRASHED, made)
-        _record(sending, made, sent)
+            if e.code in posts.MADE_NOTHING or e.code == "rest_cannot_edit":
+                raise
+            refused = e
+        else:
+            if made.status == "trash":
+                raise Ask(Why.TRASHED, made)
+            _record(sending, made, sent)
+            # Until its old versions have been counted, below.
+            attempt.left_out = attempt.left_out | {"unchecked": True}
+            attempts.update(left_out=attempt.left_out)
+    if refused is not None:
+        return _written_anyway(sending, client, rest_base, now, refused)
+    raced = made.status != sent["status"]
     if sent["version"] is not None:
         try:
             # One is ours. None, if the text was the same.
-            if client.versions_since(rest_base, made.id, sent["version"]) > 1:
-                attempt.left_out = attempt.left_out | {"raced": True}
+            raced = raced or client.versions_since(rest_base, made.id, sent["version"]) > 1
         except (Refusal, TryAgain):
-            attempt.left_out = attempt.left_out | {"unchecked": True}
-        with jobs.leased(sending.job):
-            attempts.update(left_out=attempt.left_out)
+            return made
+    attempt.left_out = {name: value for name, value in attempt.left_out.items() if name != "unchecked"}
+    if raced:
+        attempt.left_out |= {"raced": True}
+    with jobs.leased(sending.job):
+        attempts.update(left_out=attempt.left_out)
+    return made
+
+
+def _written_anyway(sending: Sending, client: Client, rest_base: str, was: Post, refused: Refusal) -> Post:
+    """WordPress said no, but it stores a post before its terms and fields, and a firewall can
+    block the answer alone. Saying "not sent" would be wrong if the page has changed."""
+    sent = sending.attempt.sent
+    made = client.read(rest_base, was.id)
+    now = posts.as_it_is(made)
+    if now == posts.as_it_is(was) or not posts.says(made, sent["title"], sent["content"]):
+        raise refused
+    with jobs.leased(sending.job):
+        _record(sending, made, sent)
+        sending.attempt.left_out = sending.attempt.left_out | {"unchecked": True}
+        _rows(sending)[1].update(left_out=sending.attempt.left_out)
     return made
 
 
@@ -653,43 +707,47 @@ def _as_left(sending: Sending, client: Client, rest_base: str) -> Post:
         raise
     if post.status == "trash":
         raise Ask(Why.TRASHED, post)
-    # Different, not later: a site's clock can be put back.
-    untouched = post.modified is not None and (
-        post.modified == publication.post_modified or post.modified.isoformat() == answers.get("overwrite")
-    )
-    if not untouched and not _by_a_lost_update(sending, client, rest_base, post):
-        raise Ask(Why.CHANGED, post)
+    untouched = publication.left and posts.as_it_is(post) == publication.left
+    agreed = untouched or posts.version(post) == answers.get("overwrite")
+    if not agreed and not _by_a_lost_update(sending, client, rest_base, post):
+        raise Ask(Why.CHANGED if publication.left else Why.UNSURE, post)
     if post.status == LIVE and not answers.get("live"):
         raise Ask(Why.LIVE, post)
     return post
 
 
+def _unheard(sending: Sending) -> list[PublishAttempt]:
+    """Updates whose answer never reached us, newest first."""
+    rows = PublishAttempt.objects.in_workspace(sending.workspace)
+    found = rows.filter(publication=sending.publication, update_began__isnull=False)
+    return list(found.order_by("-update_began"))
+
+
 def _by_a_lost_update(sending: Sending, client: Client, rest_base: str, post: Post) -> bool:
     """Whether the post differs only because of an update whose answer never reached us."""
-    unsure = (
-        PublishAttempt.objects.in_workspace(sending.workspace)
-        .filter(publication=sending.publication, update_began__isnull=False)
-        .order_by("-update_began")
-    )
-    for attempt in unsure:
-        sent, ends = attempt.sent, attempt.update_began + timedelta(seconds=2 * posts.CREATE_SECONDS)
-        if post.modified is None or not attempt.update_began <= post.modified <= ends:
-            continue
-        whole = client.read_whole(rest_base, post.id)
-        if whole.modified != post.modified or not posts.holds(whole, sent["title"], sent["content"]):
+    left = sending.publication.left
+    for attempt in _unheard(sending) if left else []:
+        if not posts.holds(post, attempt.sent, left):
             continue
         # Someone else's edit just before it would be under it.
-        version = sent["version"]
-        return version is None or client.versions_since(rest_base, post.id, version) <= 1
+        version = attempt.sent["version"]
+        if version is not None and client.versions_since(rest_base, post.id, version) > 1:
+            continue
+        if attempt.sent["seo"]["plugin"] == SeoPlugin.RANK_MATH:
+            # It shows nothing of its fields, so they may have been changed.
+            sending.attempt.left_out = sending.attempt.left_out | {"recovered": True}
+        return True
     return False
 
 
-def _last_sent(sending: Sending) -> dict:
-    """What the post was last sent, or nothing if that isn't known."""
+def _last_sent(sending: Sending) -> list[dict]:
+    """What the post was last sent, or nothing if that isn't known, then what else may have
+    reached it since."""
     rows = PublishAttempt.objects.in_workspace(sending.workspace).filter(
         publication=sending.publication, post_id=sending.publication.post_id
     )
-    return rows.order_by("-created", "-id").values_list("sent", flat=True).first() or {}
+    known = rows.order_by("-created", "-id").values_list("sent", flat=True).first() or {}
+    return [known, *(attempt.sent for attempt in _unheard(sending))]
 
 
 def _stop(sending: Sending, ask: Ask) -> None:
@@ -698,7 +756,7 @@ def _stop(sending: Sending, ask: Ask) -> None:
     asks = {"why": ask.why}
     if post is not None:
         asks |= {
-            "modified": post.modified.isoformat() if post.modified else "",
+            "version": posts.version(post),
             "link": post.link,
             # Without any, what is there now can't be got back.
             "keeps_versions": bool(post.revisions),
@@ -718,6 +776,10 @@ def _record(sending: Sending, post: Post, sent: dict) -> None:
     publications, attempts = _rows(sending)
     changed = publications.filter(id=sending.publication.id).update(
         **_as_reported(post),
+        left=posts.as_it_is(post),
+        # Rank Math's are emptied after this, and may not be.
+        filled=_filled(sent)
+        + ([f"seo_{name}" for name in _seo_cleared(sent)] if _by_rank_math(sent) else []),
         asks={},
         sent_revision=sent["revision"],
         sent_hash=sent["content_hash"],
@@ -742,6 +804,10 @@ def _record(sending: Sending, post: Post, sent: dict) -> None:
     sending.attempt.sent = sent
 
 
+def _by_rank_math(sent: dict) -> bool:
+    return sent["seo"]["plugin"] == SeoPlugin.RANK_MATH
+
+
 def _as_reported(post: Post) -> dict:
     return {
         "post_id": post.id,
@@ -753,6 +819,11 @@ def _as_reported(post: Post) -> dict:
     }
 
 
+def _not_taken(wanted: list[str], cleared: list[str]) -> dict:
+    """The SEO fields to put in, or to empty, by hand."""
+    return {name: fields for name, fields in (("seo", wanted), ("seo_still", cleared)) if fields}
+
+
 def _finish(sending: Sending, client: Client, made: Post) -> None:
     """The post is there. Whatever goes wrong from here is said beside it, not instead of it."""
     sent = sending.attempt.sent
@@ -762,18 +833,19 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
     cleared = _seo_cleared(sent)
     plugin = seo["plugin"]
     _say(sending, "Checking the post")
-    if wanted and plugin == SeoPlugin.RANK_MATH and "adopted" in left_out:
+    emptied = False
+    if (wanted or cleared) and plugin == SeoPlugin.RANK_MATH and left_out.keys() & {"adopted", "recovered"}:
         # Someone may have written their own in WordPress since the try that made it.
-        left_out["seo"] = wanted
+        left_out |= _not_taken(wanted, cleared)
     elif (wanted or cleared) and plugin == SeoPlugin.RANK_MATH:
         try:
             with jobs.leased(sending.job):
                 _ready(sending)
                 client.rank_math(made.id, seo["title"], seo["description"], cleared)
             # It says yes to anything and shows nothing back.
-            left_out["seo_unconfirmed"] = True
+            left_out["seo_unconfirmed"] = emptied = True
         except (Refusal, TryAgain):
-            left_out["seo"] = wanted
+            left_out |= _not_taken(wanted, cleared)
     # If it can't be read back, what it said when it made the post stands.
     with contextlib.suppress(Refusal, TryAgain):
         made = client.read(sent["rest_base"], made.id)
@@ -787,9 +859,11 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
     with jobs.leased(sending.job):
         publications, attempts = _rows(sending)
         reported = _as_reported(made)
-        # The time it had when this wrote to it stands. A later one is someone's edit, made while
-        # this was finishing, and an update has to ask about it.
+        # How it was when this wrote to it stands. Anything since is someone's edit, made while this
+        # was finishing, and an update has to ask about it.
         del reported["post_modified"]
+        if emptied:
+            reported["filled"] = _filled(sent)
         publications.filter(id=sending.publication.id).update(**reported, sending=False, progress="")
         attempts.update(
             finished=timezone.now(),
