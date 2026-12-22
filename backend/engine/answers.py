@@ -598,7 +598,7 @@ _FILLER = re.compile(
 )
 # A summing-up opener: the sentence after it is often the answer's main claim.
 _LEAD_IN = re.compile(r"^(in summary|in short|in conclusion|overall|to summarise|to summarize)\s*,?\s*", re.I)
-_EDGE_DASH = re.compile(r"^(?:[\s–—]|-(?![$€£¥]?\d))+|[\s\-–—]+$")
+_EDGE_DASH = re.compile(r"^(?:[\s–—]|-(?![$€£¥]?\d))+")
 _LIST_MARK = re.compile(r"^\s*(?:[-*•+▪✓✔☑✅]\ufe0f?|\d{1,2}[.)])\s+")
 # A picture's caption is its page's title, never a claim.
 _IMAGE = re.compile(r"!\[[^\[\]]*\]\((?:[^()]|\([^)]*\))*\)")
@@ -855,7 +855,9 @@ def _read(text: str) -> list[_Claim]:
 def _pieces(line: str) -> list[str]:
     """A line's sentences, less what only introduces them."""
     # A dash left from a list is trimmed, but not a minus: "-5 degrees".
-    found = (_ASIDE.sub("", _LEAD_IN.sub("", _EDGE_DASH.sub("", s.strip()))) for s in _sentences(line))
+    found = (
+        _ASIDE.sub("", _LEAD_IN.sub("", _EDGE_DASH.sub("", s).rstrip(" \t-–—"))) for s in _sentences(line)
+    )
     return [s for s in found if s]
 
 
@@ -976,7 +978,21 @@ def _stands(claim: _Claim) -> bool:
     # amount ("Recoat time: 2 to 4 hours").
     if not _has_verb(said) and not (label and (amount or _has_verb(label.group(1)))):
         return False
-    text = _EXPLETIVE.sub("there", _PREAMBLE.sub("", claim.text.replace("\u2019", "'")))
+    # "Let it rest: Tent the chicken with foil" names the chicken after its label.
+    # "If it feels dry: Water it" does not.
+    if (
+        label
+        and label.group(1).split()[0].lower() not in _CONDITION
+        and _has_verb(said)
+        and _names_first(said)
+    ):
+        return True
+    return _names_first(claim.text)
+
+
+def _names_first(text: str) -> bool:
+    """Whether a claim names something before it uses a word that points back."""
+    text = _EXPLETIVE.sub("there", _PREAMBLE.sub("", text.replace("\u2019", "'")))
     found = _tagged(text)
     for i, (word, tag, pos) in enumerate(found):
         if word in _LEANING and pos in {"PRON", "DET"}:
