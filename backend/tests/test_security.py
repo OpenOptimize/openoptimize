@@ -139,7 +139,7 @@ BODIES = {
     ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
     ("POST", "/api/google/connect"): {"level": "workspace"},
-    ("POST", "/api/google/disconnect"): {"level": "workspace"},
+    ("POST", "/api/google/disconnect"): {"level": "workspace", "revision": "x"},
     ("POST", "/api/sites"): {
         "name": "A site",
         "home": "https://example.com/",

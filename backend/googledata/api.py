@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import hashlib
 import secrets
-import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.contrib.auth import HASH_SESSION_KEY as HASH_KEY
+from django.contrib.auth import SESSION_KEY as LOGIN_KEY
+from django.contrib.sessions.backends.db import SessionStore
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.utils import timezone
 from ninja import Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
+from pydantic import Field
 
 from accounts import access
 from accounts.access import Action
@@ -20,21 +26,26 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace
 
 from . import connections, google
-from .models import ORGANISATION, WORKSPACE, Connection
+from .models import ORGANISATION, WORKSPACE, ConnectAttempt, Connection
 
 router = Router(auth=django_auth)
 
-# What was started and not finished: kept in the session, which only this browser has.
-PENDING = "google_connect"
-PENDING_SECONDS = 15 * 60
+# How long someone has to answer Google.
+PENDING_FOR = timedelta(minutes=15)
 CALLBACK = "/api/google/callback"
 # Where everyone lands after Google. Never taken from the request.
 LANDING = "/settings/sites"
+REPLACED = "This connection was replaced since you opened the page. Reload it first."
 NO_KEYS = "This install has no Google keys yet. The guide says how to add them."
 
 
 class LevelIn(Schema):
     level: Literal["organisation", "workspace"]
+
+
+class DisconnectIn(LevelIn):
+    # The connection the person was looking at, so one made since is never ended instead.
+    revision: str = Field(max_length=64)
 
 
 class ConnectOut(Schema):
@@ -46,6 +57,7 @@ class ConnectionOut(Schema):
     connected_by: str
     problem: str
     checked: datetime | None
+    revision: str
 
 
 class GoogleOut(Schema):
@@ -65,10 +77,8 @@ class DisconnectOut(GoogleOut):
 
 def install_origin(request: HttpRequest) -> str:
     """This install's own address: the configured https origin people use behind a proxy, or
-    the request's own host, already checked against DJANGO_ALLOWED_HOSTS.
-
-    The configured origin for the host in use comes first, since only that host has the
-    session Google's answer is checked against.
+    the request's own host, already checked against DJANGO_ALLOWED_HOSTS. For showing, and for
+    a client that sends no Origin.
     """
     origins = [o.rstrip("/") for o in settings.CSRF_TRUSTED_ORIGINS if "*" not in o]
     for origin in origins:
@@ -88,6 +98,7 @@ def _connection(row: Connection | None) -> dict | None:
         "connected_by": (by.name or by.email) if by else "",
         "problem": row.problem,
         "checked": row.checked,
+        "revision": connections.revision(row),
     }
 
 
@@ -110,8 +121,15 @@ def status(request: HttpRequest):
 def check(request: HttpRequest):
     """Ask Google whether the connections still work, so one that ended says so."""
     workspace = allowed(request, Action.MANAGE).workspace
-    connections.check(workspace)
+    try:
+        connections.check(workspace, request.user.pk)
+    except connections.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
     return _status(request, workspace)
+
+
+def _hash(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 @router.post("/google/connect", response=ConnectOut)
@@ -119,18 +137,28 @@ def connect(request: HttpRequest, payload: LevelIn, response: HttpResponse):
     workspace = allowed(request, Action.MANAGE).workspace
     if not google.configured():
         raise HttpError(409, NO_KEYS)
-    pending = {
-        "state": secrets.token_urlsafe(32),
-        "verifier": secrets.token_urlsafe(48),
-        "redirect_uri": install_origin(request) + CALLBACK,
-        "level": payload.level,
-        "workspace": str(workspace.id),
-        "user": str(request.user.pk),
-        "started": int(time.time()),
-    }
-    request.session[PENDING] = pending
+    # Google has to come back to the address this browser is on: only there is it signed in.
+    # The CSRF check has already refused an Origin that isn't this install's.
+    origin = request.headers.get("Origin") or install_origin(request)
+    state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
+    now = timezone.now()
+    with transaction.atomic():
+        if not access.allows(access.held_role(request.user.pk, workspace), Action.MANAGE):
+            raise HttpError(403, refusal(Action.MANAGE))
+        attempts = ConnectAttempt.objects.in_workspace(workspace)
+        attempts.filter(started__lt=now - PENDING_FOR).delete()
+        ConnectAttempt.objects.create(
+            workspace=workspace,
+            user=request.user,
+            state_hash=_hash(state),
+            session_hash=_hash(request.session.session_key),
+            verifier=verifier,
+            redirect_uri=origin + CALLBACK,
+            level=payload.level,
+            started=now,
+        )
     response["Cache-Control"] = "no-store"
-    return {"url": google.authorise_url(pending["state"], pending["verifier"], pending["redirect_uri"])}
+    return {"url": google.authorise_url(state, verifier, origin + CALLBACK)}
 
 
 @router.get("/google/callback", auth=None, include_in_schema=False)
@@ -142,27 +170,50 @@ def callback(request: HttpRequest):
     return response
 
 
+def _still_here(request: HttpRequest, workspace_id) -> bool:
+    """Whether this browser is signed in as the same person to this workspace, by the session
+    as it is stored now, not as it was when the request began."""
+    now = SessionStore(session_key=request.session.session_key).load()
+    return (
+        now.get(LOGIN_KEY) == str(request.user.pk)
+        and now.get(HASH_KEY) == request.session.get(HASH_KEY)
+        and now.get(access.SESSION_KEY) == str(workspace_id)
+    )
+
+
+def _claim(request: HttpRequest) -> ConnectAttempt | None:
+    """What this browser started with this `state`, for the one request that gets it. A
+    `state` from anywhere else takes nothing, so a made-up address cancels nothing.
+
+    Found by its `state` before the workspace is known, as a share link is by its token."""
+    attempt = (
+        ConnectAttempt.objects.select_related("workspace__organisation")
+        .filter(
+            state_hash=_hash(request.GET.get("state", "")),
+            session_hash=_hash(request.session.session_key or ""),
+            user=request.user.pk,
+        )
+        .first()
+    )
+    if attempt is None:
+        return None
+    mine = ConnectAttempt.objects.in_workspace(attempt.workspace_id).filter(id=attempt.id)
+    taken = mine._raw_delete(mine.db)
+    return attempt if taken and attempt.started > timezone.now() - PENDING_FOR else None
+
+
 def _finish(request: HttpRequest) -> str:
     if not request.user.is_authenticated:
         return "expired"
-    pending = request.session.get(PENDING)
-    state = request.GET.get("state", "")
-    if not isinstance(pending, dict) or not secrets.compare_digest(
-        state.encode(), str(pending.get("state", "")).encode()
-    ):
-        # What was started stays: a made-up address must not cancel it.
-        return "expired"
-    # Used once, whatever comes next, and saved now so a second try finds it gone.
-    del request.session[PENDING]
-    request.session.save()
-    if time.time() - pending["started"] > PENDING_SECONDS or pending["user"] != str(request.user.pk):
+    attempt = _claim(request)
+    if attempt is None:
         return "expired"
     if request.GET.get("iss", google.ISSUER) != google.ISSUER:
         return "failed"
-    place = access.current(request)
-    if place is None or str(place.workspace.id) != pending["workspace"]:
+    workspace = attempt.workspace
+    if not _still_here(request, workspace.id):
         return "moved"
-    if not place.allows(Action.MANAGE):
+    if not access.can(request.user.pk, Action.MANAGE, workspace):
         return "not-allowed"
     if request.GET.get("error"):
         return "denied" if request.GET["error"] == "access_denied" else "failed"
@@ -170,8 +221,10 @@ def _finish(request: HttpRequest) -> str:
     if not code:
         return "failed"
     try:
-        token = google.trade_code(code, pending["verifier"], pending["redirect_uri"])
-        connections.save(pending["level"], place.workspace, request.user.pk, token)
+        token = google.trade_code(code, attempt.verifier, attempt.redirect_uri)
+        connections.save(
+            attempt.level, workspace, request.user.pk, token, lambda: _still_here(request, workspace.id)
+        )
     except google.ScopeMissing:
         return "scope"
     except google.KeysRefused:
@@ -180,14 +233,22 @@ def _finish(request: HttpRequest) -> str:
         return "failed"
     except connections.NotAllowed:
         return "not-allowed"
+    except connections.Moved:
+        return "moved"
+    except connections.Ending:
+        return "busy"
     return "connected"
 
 
 @router.post("/google/disconnect", response=DisconnectOut)
-def disconnect(request: HttpRequest, payload: LevelIn):
+def disconnect(request: HttpRequest, payload: DisconnectIn):
     workspace = allowed(request, Action.MANAGE).workspace
     try:
-        revoked = connections.disconnect(payload.level, workspace, request.user.pk)
+        revoked = connections.disconnect(payload.level, workspace, request.user.pk, payload.revision)
     except connections.NotAllowed:
         raise HttpError(403, refusal(Action.MANAGE)) from None
+    except connections.Replaced:
+        raise HttpError(
+            409, "This connection was replaced since you opened the page. Reload it first."
+        ) from None
     return {**_status(request, workspace), "revoked": revoked}

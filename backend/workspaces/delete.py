@@ -20,7 +20,7 @@ from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
-from googledata.models import OrganisationConnection, WorkspaceConnection
+from googledata.models import ConnectAttempt, OrganisationConnection, WorkspaceConnection
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 
@@ -56,6 +56,7 @@ ORDER = (
     WebhookDelivery,
     Webhook,
     ApiToken,
+    ConnectAttempt,
     WorkspaceConnection,
     Job,
     ExportPart,
@@ -87,6 +88,12 @@ def people_touched(workspace: Workspace) -> set[UUID]:
     never accepted names nobody: its email may belong to someone in another workspace."""
     found = set(
         Membership.objects.filter(organisation_id=workspace.organisation_id).values_list("user_id", flat=True)
+    )
+    # It goes with the organisation's last workspace, and may be all that names them.
+    found.update(
+        OrganisationConnection.objects.filter(organisation_id=workspace.organisation_id)
+        .exclude(connected_by=None)
+        .values_list("connected_by_id", flat=True)
     )
     for model in tenant_models():
         field = workspace_field(model)

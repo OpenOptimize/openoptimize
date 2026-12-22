@@ -24,16 +24,20 @@ every client, or a client who will only share their own.
   (`webmasters.readonly`). Not even an email address, so the screen says who
   connected and when, not which Google account it was. A grant without that
   scope is refused, since Google lets people untick it.
-- **The code flow with PKCE.** `state`, the PKCE verifier, the level, the
-  workspace and the person are kept in the session, and used once within 15
-  minutes. The answer counts only in the browser that started it, for the same
-  person, still in the same workspace and still allowed. The role is read
-  again under lock when the token is saved.
-- **Google only returns to this install.** The redirect address is the trusted
-  origin for the host in use, else the first configured one, else the request's
-  own host, which `DJANGO_ALLOWED_HOSTS` has checked. After Google the browser
+- **The code flow with PKCE.** Each start is a row (`ConnectAttempt`) with the
+  PKCE verifier, the level, the workspace, the person, and hashes of `state` and
+  of the session. An answer takes the row by deleting it, so it is used once,
+  within 15 minutes. It is not kept in the session: coming back from Google would
+  then save an old copy of the session over a sign-out or a change of workspace
+  made meanwhile. The answer counts only in the browser that started it, for the
+  same person, still in the same workspace and still allowed. The role and the
+  stored session are read again when the token is saved, with the role locked.
+- **Google only returns to this install**, at the address the browser is on: the
+  request's `Origin`, which the CSRF check has already matched to the install.
+  Any other of its addresses would not have the session. After Google the browser
   always goes to Settings → Sites with one of a fixed set of words. The
-  callback's query is taken out of the access log, as it holds the code.
+  callback's query holds the code, so it is taken out of the app's own logs. A
+  proxy in front keeps its own, and the guide says so.
 - **The refresh token is sealed at rest** with the link key under its own
   label, with the row's id inside, as webhook secrets are. It is unsealed in one
   function, `connections._token`. No response, log, export or error carries it.
@@ -43,9 +47,13 @@ every client, or a client who will only share their own.
   Reconnect. Refused install keys are named as that. Google not answering
   changes nothing. The screen asks Google each time it is opened by someone who
   manages the workspace, as the app has no scheduler ([0005](0005-background-jobs-in-postgres.md)).
-- **Disconnecting deletes first, then revokes.** The row goes in a
-  transaction, then Google is told outside it. If Google can't be told, the
-  screen says to remove the access in the Google account.
+- **Disconnecting marks, revokes, then deletes.** The row is marked as ending,
+  Google is told outside any transaction, then the row goes, whatever Google
+  said. If Google couldn't be told, the screen says to remove the access in the
+  Google account. While a connection is ending, neither it nor a new one in the
+  organisation can be used or made, as the revocation could end the new grant
+  too. A mark left by a crash stops counting after two minutes. A disconnect names
+  the connection the person saw, so it never ends one made since.
 - **Reconnecting never revokes the old token.** Google's revocation ends every
   token the account has given the project, so it would end the new one too. For
   the same reason, disconnecting stops any other connection made with the same
@@ -62,4 +70,5 @@ every client, or a client who will only share their own.
   days.
 - Changing the link key means connecting again.
 - If one Google account is connected in two places, disconnecting either ends
-  both. Only Google could change that.
+  both, in another organisation on the install too. Only Google could change
+  that. The one that stopped shows Reconnect.

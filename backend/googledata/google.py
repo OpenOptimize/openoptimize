@@ -99,9 +99,11 @@ def _token(data: dict[str, str]) -> dict:
         raise Unreachable
     if not isinstance(body.get("access_token"), str) or not body["access_token"]:
         raise Unreachable
-    granted = body.get("scope")
-    if isinstance(granted, str) and SCOPE not in granted.split():
-        raise ScopeMissing
+    # Google always lists what it granted. A refresh may leave it out, never a new grant.
+    if "scope" in body or data["grant_type"] == "authorization_code":
+        granted = body.get("scope")
+        if not isinstance(granted, str) or SCOPE not in granted.split():
+            raise ScopeMissing
     return body
 
 
@@ -115,8 +117,6 @@ def trade_code(code: str, verifier: str, redirect_uri: str) -> str:
             "redirect_uri": redirect_uri,
         }
     )
-    if "scope" not in body:
-        raise ScopeMissing
     token = body.get("refresh_token")
     if not isinstance(token, str) or not token:
         raise Unreachable

@@ -34,7 +34,7 @@ from accounts.models import (
 from briefs import jobs
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from googledata import connections
-from googledata.models import OrganisationConnection, WorkspaceConnection
+from googledata.models import ConnectAttempt, OrganisationConnection, WorkspaceConnection
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 from usage.models import Budget, CostRecord
@@ -249,6 +249,17 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         row.connected, row.connected_by = when, author
         row.save()
         google.append(row.token_sealed)
+    ConnectAttempt.objects.create(
+        workspace=workspace,
+        user=author,
+        state_hash=f"{tag}-state",
+        session_hash=f"{tag}-session",
+        verifier=f"{tag}-google-verifier",
+        redirect_uri="https://briefs.example.com/api/google/callback",
+        level="workspace",
+        started=when,
+    )
+    google.append(f"{tag}-google-verifier")
     return {
         "brief": brief,
         "upload": upload,

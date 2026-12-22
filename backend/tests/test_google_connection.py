@@ -10,15 +10,18 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
+from django.contrib.sessions.models import Session
 from django.db import connection as database
+from django.db import transaction
 from django.test import Client
+from django.utils import timezone
 
 from accounts.models import Membership, Organisation, User, Workspace
 from briefs import linktokens
 from config.redact import redact
 from googledata import api as google_api
 from googledata import connections, google
-from googledata.models import OrganisationConnection, WorkspaceConnection
+from googledata.models import ConnectAttempt, OrganisationConnection, WorkspaceConnection
 from publicapi.models import read_secret
 from workspaces.delete import delete_workspace, lock
 
@@ -95,6 +98,12 @@ def start(client: Client, level: str = "workspace") -> str:
     return response.json()["url"]
 
 
+def disconnect(client: Client, level: str = "workspace"):
+    row = client.get("/api/google").json()[level]
+    seen = row["revision"] if row else "none"
+    return send(client, "post", "/api/google/disconnect", {"level": level, "revision": seen})
+
+
 def outcome(response) -> str:
     assert response.status_code == 302, response.content
     path, _, how = response["Location"].partition("?google=")
@@ -123,8 +132,9 @@ def test_it_asks_for_read_only_search_console_with_pkce_and_nothing_else(owner, 
     assert (query["access_type"], query["prompt"]) == ("offline", "consent")
     assert query["code_challenge_method"] == "S256" and len(query["code_challenge"]) == 43
     assert "include_granted_scopes" not in query
-    pending = owner.session[google_api.PENDING]
-    assert pending["verifier"] not in url and CLIENT_SECRET not in url
+    attempt = ConnectAttempt.objects.get()
+    assert attempt.verifier not in url and CLIENT_SECRET not in url
+    assert query["state"] not in str(vars(attempt))
 
 
 @pytest.mark.parametrize(
@@ -138,12 +148,12 @@ def test_an_owner_connects_and_disconnects(owner, fake, level, model):
     assert (WorkspaceConnection.objects.count() + OrganisationConnection.objects.count()) == 1
     assert connections.access_token(row, Workspace.objects.get()) == "ya29.sentinel"
 
-    gone = send(owner, "post", "/api/google/disconnect", {"level": level}).json()
+    gone = disconnect(owner, level).json()
     assert gone["revoked"] is True and gone[level] is None
     assert not model.objects.exists() and fake.calls[-1][0] == google.REVOKE_URL
     # Again is fine, and asks Google nothing.
     calls = len(fake.calls)
-    assert send(owner, "post", "/api/google/disconnect", {"level": level}).json()["revoked"] is True
+    assert disconnect(owner, level).json()["revoked"] is True
     assert len(fake.calls) == calls
 
 
@@ -155,7 +165,8 @@ def test_a_state_works_once_and_a_wrong_one_cancels_nothing(owner, fake):
     assert not fake.calls
     assert outcome(owner.get(back)) == "connected"
     assert outcome(owner.get(back)) == "expired"
-    assert len(fake.calls) == 1
+    # The code traded once, and the new grant tried once.
+    assert [c[1]["grant_type"] for c in fake.calls] == ["authorization_code", "refresh_token"]
 
 
 def test_an_answer_for_another_browser_is_refused(owner, fake):
@@ -171,19 +182,16 @@ def test_an_answer_for_another_browser_is_refused(owner, fake):
     assert not fake.calls and not WorkspaceConnection.objects.exists()
 
 
-def test_an_old_start_is_refused(owner, fake, monkeypatch):
+def test_an_old_start_is_refused(owner, fake):
     back = fake.allow(start(owner))
-    now = google_api.time.time()
-    monkeypatch.setattr(google_api.time, "time", lambda: now + google_api.PENDING_SECONDS + 1)
+    ConnectAttempt.objects.update(started=timezone.now() - google_api.PENDING_FOR)
     assert outcome(owner.get(back)) == "expired"
     assert not fake.calls
 
 
 def test_a_changed_verifier_or_another_issuer_connects_nothing(owner, fake):
     back = fake.allow(start(owner))
-    session = owner.session
-    session[google_api.PENDING] = {**session[google_api.PENDING], "verifier": "v" * 64}
-    session.save()
+    ConnectAttempt.objects.update(verifier="v" * 64)
     assert outcome(owner.get(back)) == "failed"
     assert outcome(owner.get(fake.allow(start(owner)) + "&iss=https://evil.example")) == "failed"
     assert not WorkspaceConnection.objects.exists()
@@ -195,6 +203,8 @@ def test_a_changed_verifier_or_another_issuer_connects_nothing(owner, fake):
     [
         ({"scope": "openid"}, "scope"),
         ({"scope": ""}, "scope"),
+        ({"scope": None}, "scope"),
+        ({"scope": 7}, "scope"),
         ({"refresh": False}, "failed"),
         ({"down": True}, "failed"),
         ({"error": "invalid_client"}, "keys"),
@@ -228,8 +238,7 @@ def test_someone_demoted_part_way_connects_nothing(owner, fake):
     fake.before_answer = lambda: None
     back = fake.allow(start(owner))
     _role(owner, "member")
-    # A member with no access row is in no workspace.
-    assert outcome(owner.get(back)) == "moved"
+    assert outcome(owner.get(back)) == "not-allowed"
     assert not WorkspaceConnection.objects.exists()
 
 
@@ -255,7 +264,8 @@ def test_only_owners_and_admins_see_or_change_it(owner, fake, role):
     send(mo, "post", "/api/login", {"email": "mo@example.com", "password": PASSWORD})
     assert mo.get("/api/google").status_code == 403
     for path in ("connect", "disconnect", "check"):
-        assert send(mo, "post", f"/api/google/{path}", {"level": "workspace"}).status_code == 403
+        body = {"level": "workspace", "revision": "x"}
+        assert send(mo, "post", f"/api/google/{path}", body).status_code == 403
     assert WorkspaceConnection.objects.count() == 1
 
 
@@ -267,7 +277,7 @@ def test_a_workspaces_own_connection_is_not_seen_from_its_sibling(owner, fake):
     send(owner, "post", "/api/session/workspace", {"workspace": str(second.id)})
     status = owner.get("/api/google").json()
     assert status["workspace"] is None and status["organisation"] is not None
-    send(owner, "post", "/api/google/disconnect", {"level": "workspace"})
+    disconnect(owner, "workspace")
     assert WorkspaceConnection.objects.filter(workspace=first).exists()
 
 
@@ -332,7 +342,7 @@ def test_a_changed_link_key_shows_reconnect_and_can_still_be_disconnected(owner,
     connect(owner, fake)
     settings.LINK_KEY = "another key entirely"
     assert send(owner, "post", "/api/google/check", {}).json()["workspace"]["problem"] == "reconnect"
-    gone = send(owner, "post", "/api/google/disconnect", {"level": "workspace"}).json()
+    gone = disconnect(owner, "workspace").json()
     # Nothing could be sent to Google, so the person is told to remove it there.
     assert gone["revoked"] is False and gone["workspace"] is None
 
@@ -340,7 +350,7 @@ def test_a_changed_link_key_shows_reconnect_and_can_still_be_disconnected(owner,
 def test_a_token_is_forgotten_even_when_google_cannot_be_told(owner, fake):
     connect(owner, fake)
     fake.down = True
-    gone = send(owner, "post", "/api/google/disconnect", {"level": "workspace"}).json()
+    gone = disconnect(owner, "workspace").json()
     assert gone["revoked"] is False and not WorkspaceConnection.objects.exists()
 
 
@@ -377,9 +387,9 @@ def test_no_secret_reaches_a_response_or_a_log(owner, fake, caplog):
     keep(send(owner, "post", "/api/google/check", {}))
     fake.error, fake.down = None, True
     keep(owner.get(fake.allow(start(owner))))
-    keep(send(owner, "post", "/api/google/disconnect", {"level": "workspace"}))
+    keep(disconnect(owner, "workspace"))
     fake.down = False
-    keep(send(owner, "post", "/api/google/disconnect", {"level": "organisation"}))
+    keep(disconnect(owner, "organisation"))
     logged = "\n".join(redact(r.getMessage()) + str(r.exc_info or "") for r in caplog.records)
     for text in [*bodies, logged]:
         assert "sentinel" not in text
@@ -402,8 +412,6 @@ def test_the_address_google_returns_to_is_redacted():
 def test_deleting_the_last_workspace_takes_the_organisations_connection(owner, fake):
     connect(owner, fake)
     connect(owner, fake, "organisation")
-    from django.db import transaction
-
     first = Workspace.objects.get()
     second = Workspace.objects.create(organisation=first.organisation, name="Second")
     with transaction.atomic():
@@ -433,3 +441,129 @@ def test_two_people_connecting_at_once_leave_one_connection(owner, fake):
     [t.start() for t in threads]
     [t.join(20) for t in threads]
     assert not errors and OrganisationConnection.objects.count() == 1
+
+
+def test_the_same_answer_twice_at_once_is_used_once(owner, fake):
+    back = fake.allow(start(owner))
+    ready = threading.Barrier(2)
+    found = []
+
+    def go() -> None:
+        client = Client()
+        client.cookies = owner.cookies
+        try:
+            ready.wait(10)
+            found.append(outcome(client.get(back)))
+        finally:
+            database.close()
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    [t.start() for t in threads]
+    [t.join(20) for t in threads]
+    assert sorted(found) == ["connected", "expired"]
+    assert sum("code" in c[1] for c in fake.calls) == 1
+
+
+def test_a_switch_or_sign_out_while_google_answers_is_kept(owner, fake):
+    second = Workspace.objects.create(organisation=Organisation.objects.get(), name="Second")
+    other_tab = Client(enforce_csrf_checks=True)
+    other_tab.cookies = owner.cookies
+
+    def switch() -> None:
+        fake.before_answer = lambda: None
+        assert (
+            send(other_tab, "post", "/api/session/workspace", {"workspace": str(second.id)}).status_code
+            == 200
+        )
+
+    back = fake.allow(start(owner))
+    fake.before_answer = switch
+    assert outcome(owner.get(back)) == "moved"
+    assert owner.get("/api/session").json()["workspace"]["id"] == str(second.id)
+
+    back = fake.allow(start(owner))
+    key = owner.session.session_key
+
+    def sign_out() -> None:
+        fake.before_answer = lambda: None
+        Session.objects.filter(session_key=key).delete()
+
+    fake.before_answer = sign_out
+    assert outcome(owner.get(back)) == "moved"
+    assert not Session.objects.filter(session_key=key).exists()
+    assert not WorkspaceConnection.objects.exists()
+
+
+def test_google_returns_to_the_address_the_browser_is_on(owner, fake, settings):
+    settings.CSRF_TRUSTED_ORIGINS = ["https://briefs.example.com"]
+
+    def ask(origin: str):
+        owner.get("/api/session")
+        return owner.post(
+            "/api/google/connect",
+            data=json.dumps({"level": "workspace"}),
+            content_type="application/json",
+            headers={"X-CSRFToken": owner.cookies["csrftoken"].value, "origin": origin},
+        )
+
+    for origin in ("http://testserver", "https://briefs.example.com"):
+        query = parse_qs(urlsplit(ask(origin).json()["url"]).query)
+        assert query["redirect_uri"] == [f"{origin}/api/google/callback"]
+    assert ask("https://evil.example").status_code == 403
+
+
+def test_a_check_by_someone_demoted_meanwhile_writes_nothing(owner, fake):
+    connect(owner, fake)
+    fake.live.clear()
+    fake.before_answer = lambda: _role(owner, "member")
+    assert send(owner, "post", "/api/google/check", {}).status_code == 403
+    assert WorkspaceConnection.objects.get().problem == ""
+
+
+def test_disconnecting_never_reaches_a_connection_made_since(owner, fake):
+    connect(owner, fake)
+    seen = owner.get("/api/google").json()["workspace"]["revision"]
+    connect(owner, fake)
+    stale = send(owner, "post", "/api/google/disconnect", {"level": "workspace", "revision": seen})
+    assert stale.status_code == 409 and WorkspaceConnection.objects.exists()
+    assert not [c for c in fake.calls if c[0] == google.REVOKE_URL]
+
+
+def test_nothing_connects_while_google_is_ending_a_grant(owner, fake):
+    connect(owner, fake)
+    back = fake.allow(start(owner, "organisation"))
+    during = []
+    client = Client()
+    client.cookies = owner.cookies
+
+    def reconnect() -> None:
+        fake.before_answer = lambda: None
+        during.append(outcome(client.get(back)))
+        # Nor is the ending one used for anything.
+        with pytest.raises(google.Withdrawn):
+            connections.access_token(WorkspaceConnection.objects.get(), Workspace.objects.get())
+
+    fake.before_answer = reconnect
+    assert disconnect(owner).json()["revoked"] is True
+    assert during == ["busy"]
+    assert not OrganisationConnection.objects.exists() and not WorkspaceConnection.objects.exists()
+    connect(owner, fake, "organisation")
+
+
+def test_a_disconnect_that_died_part_way_can_be_done_again_or_replaced(owner, fake):
+    connect(owner, fake)
+    WorkspaceConnection.objects.update(ending=timezone.now() - connections.ENDING_FOR, problem="reconnect")
+    connect(owner, fake)
+    assert WorkspaceConnection.objects.get().ending is None
+    WorkspaceConnection.objects.update(ending=timezone.now())
+    assert disconnect(owner).json()["revoked"] is True
+    assert not WorkspaceConnection.objects.exists()
+
+
+def test_deleting_the_last_workspace_takes_an_account_only_the_connection_named(owner, fake):
+    connect(owner, fake, "organisation")
+    gone = User.objects.create_user("left@example.com", PASSWORD, name="Left")
+    OrganisationConnection.objects.update(connected_by=gone)
+    with transaction.atomic():
+        delete_workspace(lock(Workspace.objects.get().id))
+    assert not User.objects.filter(id=gone.id).exists()

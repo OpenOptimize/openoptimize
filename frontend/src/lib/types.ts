@@ -51,6 +51,8 @@ export type GoogleConnection = {
   connected_by: string
   problem: '' | 'reconnect' | 'keys'
   checked: string | null
+  /** Names this very connection, so disconnecting never ends one made since. */
+  revision: string
 }
 export type GoogleStatus = {
   configured: boolean

@@ -33,6 +33,9 @@ class Connection(models.Model):
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )
     problem = models.CharField(max_length=16, choices=Problem.choices, blank=True, default=Problem.NONE)
+    # A disconnect began and Google may not have ended the grant yet. Nothing may use the
+    # connection or replace it meanwhile: Google's answer would end the new grant too.
+    ending = models.DateTimeField(null=True, blank=True)
     # When Google last answered for this connection, whatever it said.
     checked = models.DateTimeField(null=True, blank=True)
 
@@ -61,3 +64,18 @@ class WorkspaceConnection(Connection, WorkspaceOwned):
         constraints = [
             models.UniqueConstraint(fields=["workspace"], name="one_google_connection_per_workspace")
         ]
+
+
+class ConnectAttempt(WorkspaceOwned):
+    """Someone sent to Google who isn't back yet. A row, not part of the session: it is taken
+    by deleting it, so only one answer can use it, and the session is never saved from an
+    old copy when they come back."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    # Hashes of the `state` sent to Google and of the session that started this.
+    state_hash = models.CharField(max_length=64, unique=True)
+    session_hash = models.CharField(max_length=64)
+    verifier = models.CharField(max_length=128)
+    redirect_uri = models.CharField(max_length=500)
+    level = models.CharField(max_length=12)
+    started = models.DateTimeField()

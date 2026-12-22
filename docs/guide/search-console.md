@@ -59,7 +59,8 @@ Google. Disconnect first if you want the access ended there as well.
 This is done once, by whoever runs the install. It's free. Google moves these
 screens around now and then, so a name may differ slightly.
 
-1. In **Settings → Sites**, copy the **redirect address**. It looks like
+1. Open the app at the address people use, go to **Settings → Sites** and copy
+   the **redirect address**. It looks like
    `https://briefs.example.com/api/google/callback`. Google needs `https`,
    except for `localhost`, and refuses a bare IP address.
 2. Open the [Google Cloud console](https://console.cloud.google.com/) and make
@@ -83,6 +84,11 @@ screens around now and then, so a name may differ slightly.
 
 9. Restart with `docker compose up -d`, then connect. A new redirect address
    can take from five minutes to a few hours to work at Google.
+
+If people open the install at more than one address, add a redirect address for
+each. If you run your own proxy in front, leave the query out of its log for
+`/api/google/callback`: it holds a one-time code from Google. OpenOptimize leaves
+it out of its own logs.
 
 Keep the secret as you keep your other keys. Google deletes a client that
 hasn't been used for 6 months, after an email.

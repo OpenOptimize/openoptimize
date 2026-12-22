@@ -1,7 +1,7 @@
 import type { GoogleConnection } from '../src/lib/types.ts'
 import { expect, expectNoPageOverflow, test } from './fixtures.ts'
 
-const live = (by = 'Sam Owner'): GoogleConnection => ({ connected: '2026-12-20T02:00:00Z', connected_by: by, problem: '', checked: null })
+const live = (by = 'Sam Owner'): GoogleConnection => ({ connected: '2026-12-20T02:00:00Z', connected_by: by, problem: '', checked: null, revision: 'r1' })
 
 // Connecting Google to read Search Console, in Settings → Sites (decision 0070).
 
@@ -68,6 +68,28 @@ test('a withdrawn connection offers Reconnect, and disconnecting says when Googl
   await expect(section.getByText('Google couldn’t be told')).toBeVisible()
   await expect(section.getByRole('link', { name: 'Open your Google account' })).toBeVisible()
   await expect(section.getByText('Not connected.')).toBeVisible()
+})
+
+test('a check answered after a disconnect does not bring the connection back', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.workspace = live()
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  const before = JSON.stringify(api.google)
+  await page.route('**/api/google/check', async (route) => {
+    await held
+    await route.fulfill({ contentType: 'application/json', body: before })
+  })
+  await page.goto('/settings/sites')
+  const section = page.getByRole('region', { name: 'Google Search Console' })
+  await section.getByRole('button', { name: 'Disconnect: This workspace only' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
+  await expect(section.getByText('Google is disconnected.')).toBeVisible()
+  const late = page.waitForResponse('**/api/google/check')
+  answer()
+  await (await late).finished()
+  await expect(section.getByText('Not connected.')).toBeVisible()
+  await expect(section.getByText('Connected by')).toHaveCount(0)
 })
 
 for (const width of [390, 1440]) {

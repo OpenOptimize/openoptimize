@@ -1,7 +1,7 @@
 // The Google account an organisation or one workspace reads Search Console with (decision
 // 0070). Owners and admins connect and disconnect it. The server holds the token and never
 // sends it here: this screen knows who connected, when, and whether Google still accepts it.
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Link2, Unlink } from 'lucide-react'
 import { Notice } from '@/components/Head'
@@ -27,9 +27,10 @@ const OUTCOMES: Record<string, Said> = {
   connected: { tone: 'low', text: 'Google is connected.' },
   denied: { tone: 'over', text: 'Not connected: access was refused on Google’s screen.' },
   scope: { tone: 'over', text: 'Not connected: Google’s screen has a box for Search Console, and it was left unticked. Try again and tick it.' },
-  expired: { tone: 'over', text: 'Not connected: that took too long or was started somewhere else. Try again from here.' },
-  moved: { tone: 'over', text: 'Not connected: you moved to another workspace part way. Try again from here.' },
+  expired: { tone: 'over', text: 'That trip to Google had run out or was already used. If Google isn’t shown as connected below, try again from here.' },
+  moved: { tone: 'over', text: 'Not connected: you moved to another workspace or signed out part way. Try again from here.' },
   'not-allowed': { tone: 'over', text: 'Not connected: only an owner or admin can connect Google.' },
+  busy: { tone: 'over', text: 'Not connected: another connection was just being ended at Google. Try again in a minute.' },
   keys: { tone: 'over', text: 'Not connected: Google refused this install’s keys. Check them against the guide.' },
   failed: { tone: 'over', text: 'Not connected: Google didn’t finish the connection. Try again in a minute.' },
 }
@@ -86,14 +87,14 @@ function ConnectDialog({ status, free, onClose }: { status: GoogleStatus; free: 
   )
 }
 
-function DisconnectDialog({ level, status, onClose, onDone }: { level: GoogleLevel; status: GoogleStatus; onClose: () => void; onDone: (s: GoogleStatus & { revoked: boolean }) => void }) {
+function DisconnectDialog({ level, revision, status, onClose, onDone }: { level: GoogleLevel; revision: string; status: GoogleStatus; onClose: () => void; onDone: (s: GoogleStatus & { revoked: boolean }) => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const go = async () => {
     setBusy(true)
     setError('')
     try {
-      onDone(await api.post<GoogleStatus & { revoked: boolean }>('/google/disconnect', { level }))
+      onDone(await api.post<GoogleStatus & { revoked: boolean }>('/google/disconnect', { level, revision }))
     } catch (e) {
       setError(failed(e))
       setBusy(false)
@@ -169,7 +170,9 @@ export function GoogleConnection() {
   const [params, setParams] = useSearchParams()
   const [said, setSaid] = useState<Said | null>(null)
   const [connecting, setConnecting] = useState<GoogleLevel[] | null>(null)
-  const [disconnecting, setDisconnecting] = useState<GoogleLevel | null>(null)
+  const [disconnecting, setDisconnecting] = useState<{ level: GoogleLevel; revision: string } | null>(null)
+  // Counts disconnects: an answer to a check sent before one says what is no longer so.
+  const disconnects = useRef(0)
   const heading = useId()
 
   // How the trip to Google went, said once: a reload or a shared address doesn't say it again.
@@ -182,8 +185,10 @@ export function GoogleConnection() {
 
   // Ask Google whether each connection still works, once it is known there is one to ask about.
   const check = useCallback(async () => {
+    const before = disconnects.current
     try {
-      set(await api.post<GoogleStatus>('/google/check', {}))
+      const now = await api.post<GoogleStatus>('/google/check', {})
+      if (disconnects.current === before) set(now)
     } catch {
       // What was last known stays on the screen.
     }
@@ -228,7 +233,7 @@ export function GoogleConnection() {
             <a className={link} href={GOOGLE_GUIDE} target="_blank" rel="noreferrer">How to add them</a>
           </p>
           <p className="mt-2">
-            The redirect address to give Google: <code className="font-mono text-[12.5px] text-foreground wrap-anywhere">{data.redirect_uri}</code>
+            The redirect address to give Google: <code className="font-mono text-[12.5px] text-foreground wrap-anywhere">{`${window.location.origin}/api/google/callback`}</code>
           </p>
         </div>
       )}
@@ -240,7 +245,7 @@ export function GoogleConnection() {
           {held.map((level) => {
             const connection = data[level]
             return connection && (
-              <Row key={level} level={level} status={data} connection={connection} onReconnect={() => setConnecting([level])} onDisconnect={() => setDisconnecting(level)} />
+              <Row key={level} level={level} status={data} connection={connection} onReconnect={() => setConnecting([level])} onDisconnect={() => setDisconnecting({ level, revision: connection.revision })} />
             )
           })}
         </div>
@@ -248,10 +253,12 @@ export function GoogleConnection() {
       {data && connecting && <ConnectDialog status={data} free={connecting} onClose={() => setConnecting(null)} />}
       {data && disconnecting && (
         <DisconnectDialog
-          level={disconnecting}
+          level={disconnecting.level}
+          revision={disconnecting.revision}
           status={data}
           onClose={() => setDisconnecting(null)}
           onDone={({ revoked, ...now }) => {
+            disconnects.current += 1
             setDisconnecting(null)
             set(now)
             setSaid(revoked
