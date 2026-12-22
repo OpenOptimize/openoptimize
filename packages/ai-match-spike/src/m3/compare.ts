@@ -71,15 +71,18 @@ if (mode === 'tune') {
     const { drafts, scored, combined } = load(half)
     for (const gen of [rows(drafts, scored, combined), flagRows(drafts, scored)])
       for (const row of gen) if (settings[row.family] === row.setting) got.set(row.family, { ...got.get(row.family), [half]: row.cases })
-    const judged = path.join(setDir, `judge-${half}.json`)
-    if (fs.existsSync(judged)) {
-      const answers: Record<string, Record<string, Label>> = JSON.parse(fs.readFileSync(judged, 'utf8'))
-      const labels: Labels = JSON.parse(fs.readFileSync(path.join(setDir, `labels-${half}.json`), 'utf8'))
-      const cases = (truth: (d: string, f: string) => Label): Case[] =>
-        drafts.flatMap((d) => d.facts.map((f) => ({ draft: d.id, set: 'real', keyword: d.keyword, kind: d.kind, half: d.half, fact: f.text, truth: truth(d.id, f.id), at: [], got: answers[d.id][f.id] })))
-      got.set('7. Language-model judge (advice only)', { ...got.get('7. Language-model judge (advice only)'), [half]: cases((d, f) => labels[d][f].label) })
-      got.set('7b. The same, against the Codex labels alone', { ...got.get('7b. The same, against the Codex labels alone'), [half]: cases((d, f) => labels[d][f].codex) })
+    const labels: Labels = JSON.parse(fs.readFileSync(path.join(setDir, `labels-${half}.json`), 'utf8'))
+    type Answers = Record<string, Record<string, Label>>
+    const judge = (name: string, answers: Answers, truth: (d: string, f: string) => Label) => {
+      const cases: Case[] = drafts.flatMap((d) => d.facts.map((f) => ({ draft: d.id, set: 'real', keyword: d.keyword, kind: d.kind, half: d.half, fact: f.text, truth: truth(d.id, f.id), at: [], got: answers[d.id][f.id] })))
+      got.set(name, { ...got.get(name), [half]: cases })
     }
+    const read = <T>(name: string): T => JSON.parse(fs.readFileSync(path.join(setDir, `${name}-${half}.json`), 'utf8')) as T
+    const settled = (d: string, f: string) => labels[d][f].label
+    judge('7. Language-model judge (Claude Sonnet, advice only)', read<Answers>('judge'), settled)
+    judge('7b. The same, against the Codex labels alone', read<Answers>('judge'), (d, f) => labels[d][f].codex)
+    judge('15. Open language model on this server (Qwen 3.5 9B)', read<{ answers: Answers }>('judge-local9').answers, settled)
+    judge('16. Open language model on this server (Qwen 3.5 27B)', read<{ answers: Answers }>('judge-local27').answers, settled)
   }
   console.log('Covered: precision / recall.\n\n| method | tuning, all | tuning, pages | held-out, all | held-out, pages | passes |\n|---|---|---|---|---|---|')
   const groups = (g: Partial<Record<Half, Case[]>>) => [g.tune!, pagesOf(g.tune!), g['held-out']!, pagesOf(g['held-out']!)].map(metrics)
