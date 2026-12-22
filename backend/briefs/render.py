@@ -67,7 +67,10 @@ def _text(value: object) -> str:
 
 
 def _address(value: object) -> str:
-    return _ENDS.sub("", _text(value))
+    """An address as a browser would follow it: line breaks gone, and `https:/host` mended.
+    Left as written, another brief's image key in one would not be seen for what it is."""
+    whole = _ENDS.sub("", re.sub(r"[\t\r\n]", "", _text(value)))
+    return re.sub(r"(?i)^(https?):[/\\]*", r"\1://", whole)
 
 
 def _shown(node: Any) -> Any:

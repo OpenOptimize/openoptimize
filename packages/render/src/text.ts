@@ -25,7 +25,7 @@ export const escapeAttribute = (text: string): string =>
 export const escapeTitle = (text: string): string => text.replace(/[&<>]/g, (c) => ENTITIES[c]!)
 
 /** An address with nothing in it that is dropped later. Check this, not the original: `java\\x7fscript:` is safe until the \\x7f goes. */
-export const cleanAddress = (address: string): string => address.replace(CONTROL, '').trim()
+export const cleanAddress = (address: string): string => address.replace(CONTROL, '').replace(/[\t\r\n]/g, '').trim()
 
 /** Plain words on one line. */
 export const oneLine = (text: string): string => text.replace(CONTROL, '').replace(/\s+/g, ' ').trim()

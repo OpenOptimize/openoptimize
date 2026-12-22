@@ -143,6 +143,21 @@ def test_no_key_or_share_link_is_sent_from_anywhere_in_a_draft(addresses):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    "start", ["https://", "https:/", "https:", "https:///", "https:\\\\", "https://\n/", "ht\ntps:/"]
+)
+def test_a_misspelt_address_with_another_briefs_key_is_not_sent(addresses, start):
+    brief, _, _, _ = addresses
+    src = f"{start}{HOST}/api/uploads/{UPLOAD}/anotherbriefskey"
+    with pytest.raises(render.RenderError) as e:
+        render.wordpress(draft(image(src)), brief, HOST, {})
+    assert e.value.uploads == [UPLOAD]
+    link = {"type": "link", "attrs": {"href": src}}
+    post = render.wordpress(draft({"type": "paragraph", "content": [text("x", link)]}), brief, HOST, {})
+    assert "<p>x</p>" in post["content"] and "anotherbriefskey" not in json.dumps(post)
+
+
+@pytest.mark.django_db
 def test_a_link_to_an_image_over_two_lines_stays_one_link(addresses):
     brief, upload_id, _, forms = addresses
     link = {"type": "link", "attrs": {"href": forms[0]}}

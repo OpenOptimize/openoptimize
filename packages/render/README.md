@@ -26,7 +26,9 @@ post = render.wordpress(draft.doc, brief, host, media={upload_id: {"id": 8, "url
 `host` is this install's host name, as for `uploads.kept_doc`. The wrapper runs
 the draft through `kept_doc` first, so an image saved with a full address, a key
 or a share link is read as the upload it is, and none of those is sent on from an
-image, a link, a caption or the words. The brief is needed to know its keys. A caller in a job with no request passes `""`: the
+image, a link, a caption or the words. (Words are read a run at a time: an address
+someone has cut up with formatting stays the words it is.) The brief is needed to
+know its keys. A caller in a job with no request passes `""`: the
 allowed hosts in the settings are then used.
 
 Both raise `render.RenderError`, with a `code`, a message to show, and the
