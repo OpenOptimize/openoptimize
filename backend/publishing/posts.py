@@ -47,8 +47,6 @@ MADE_NOTHING = frozenset(
         "rest_not_logged_in",
     }
 )
-# How the search for a lost post allows for a slow site finishing what it was asked.
-SLACK = timedelta(minutes=10)
 # How many of the user's newest posts are looked through for one whose answer was lost.
 LOOK_BACK = 100
 
@@ -276,11 +274,11 @@ class Client:
         title: str,
         slug: str,
         since: datetime,
-        until: datetime | None,
         known: set[int],
     ) -> Post | None:
         """A post made by a request whose answer never came: this user's, with this title and
-        slug, dated between `since` and `until`, and not one another draft already has.
+        slug, dated since the request was made, and not one another draft already has. There
+        is no latest date: WordPress moves a draft's date each time someone saves it there.
 
         `title` is as it was sent. The newest are read and compared here, because WordPress
         changes a slug that is taken, and gives none to a contributor's post."""
@@ -306,7 +304,6 @@ class Client:
                 row["id"] not in known
                 and made is not None
                 and made >= since
-                and (until is None or made <= until)
                 and same_title
                 and _same_slug(slug, row.get("slug"))
             ):

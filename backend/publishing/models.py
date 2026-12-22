@@ -199,7 +199,7 @@ class Publication(WorkspaceOwned):
     post_status = models.CharField(max_length=20, null=True, blank=True)
     # The slug WordPress gave it, which can differ from the one asked for.
     post_slug = models.CharField(max_length=SLUG_MAX * 2, null=True, blank=True)
-    # `modified_gmt`, in whole seconds: a later one means someone edited the post there.
+    # `modified_gmt`, in whole seconds: a later one means someone edited the post there. None if unknown.
     post_modified = models.DateTimeField(null=True, blank=True)
 
     # What was last sent, to tell whether the draft has moved on since.

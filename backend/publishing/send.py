@@ -420,21 +420,19 @@ def _found_earlier(sending: Sending, client: Client, saved: PublishConnection) -
                 f"see that user's posts. Reconnect the site as “{by['login']}” or as an Editor, "
                 "then try again."
             )
-        until = None
-        if attempt.finished is not None:
-            # By the site's clock, so counted from when it began there.
-            until = attempt.create_began + (attempt.finished - attempt.created) + posts.SLACK
         found = client.find(
-            sent["rest_base"], by["id"], sent["title"], sent["slug"], attempt.create_began, until, known
+            sent["rest_base"], by["id"], sent["title"], sent["slug"], attempt.create_began, known
         )
         if found is not None:
             with jobs.leased(sending.job):
                 # What reached the site is what that request held, whichever attempt finds it.
                 _record(sending, found, sent)
-                if attempt.id != sending.attempt.id and _moved_on(sending, sent):
-                    _, attempts = _rows(sending)
-                    attempts.update(left_out={"older": True})
-                    sending.attempt.left_out = {"older": True}
+                if attempt.id != sending.attempt.id:
+                    left_out = {"adopted": True} | ({"older": True} if _moved_on(sending, sent) else {})
+                    publications, attempts = _rows(sending)
+                    publications.filter(id=sending.publication.id).update(post_modified=None)
+                    attempts.update(left_out=left_out)
+                    sending.attempt.left_out = left_out
             return found
     return None
 
@@ -534,9 +532,12 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
         left_out["featured"] = True
     with jobs.leased(sending.job):
         publications, attempts = _rows(sending)
-        publications.filter(id=sending.publication.id).update(
-            **_as_reported(made), sending=False, progress=""
-        )
+        reported = _as_reported(made)
+        if "adopted" in left_out:
+            # Someone may have changed it in WordPress since the try that made it, and nothing
+            # there tells. With no time to go by, an update has to ask before it overwrites.
+            reported["post_modified"] = None
+        publications.filter(id=sending.publication.id).update(**reported, sending=False, progress="")
         attempts.update(
             finished=timezone.now(),
             left_out=left_out,
@@ -583,5 +584,8 @@ def failed(job: Job) -> None:
     publications.filter(id=publication_id).update(sending=False, progress="")
     going, now = attempts.filter(finished__isnull=True), timezone.now()
     # Once the post is there, it was sent, even if the last checks on it never got to run.
-    if not going.filter(post_id__isnull=False).update(finished=now, left_out={"unchecked": True}):
+    made = going.filter(post_id__isnull=False)
+    if (left_out := made.values_list("left_out", flat=True).first()) is not None:
+        made.update(finished=now, left_out=left_out | {"unchecked": True})
+    else:
         going.update(finished=now, error=message[:500])

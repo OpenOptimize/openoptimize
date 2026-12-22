@@ -11,6 +11,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from django.db import transaction
 from django.test import Client
 from django.utils import timezone
 
@@ -374,7 +375,7 @@ def test_sending_again_much_later_still_finds_the_lost_post(owner, wp, connected
     assert len(wp.posts) == 1 and publication.post_id == wp.posts[0]["id"]
     # What is there is what the lost request held, and it says so.
     assert publication.sent_revision == 3 and "New words" not in attempt.sent["content"]
-    assert attempt.left_out == {"older": True}
+    assert attempt.left_out == {"older": True, "adopted": True}
 
 
 def test_a_refusal_after_the_post_was_made_finds_it(owner, wp, connected, brief):
@@ -411,14 +412,31 @@ def test_a_lost_post_is_found_after_reconnecting_as_someone_else(owner, wp, conn
     assert sent(owner, brief, connected)[0].sent and len(wp.posts) == 1
 
 
-def test_a_post_written_by_hand_long_after_is_not_adopted(owner, wp, connected, brief):
-    wp.fails("POST", "wp/v2/posts", LOST)
-    wp.fails("GET", "wp/v2/posts", web_page(503), times=2)
-    sent(owner, brief, connected)
-    wp.now += timedelta(hours=1)
-    by_hand = wp.add_post("Gutters & guards", "best-gutter-guards")
-    publication, _ = sent(owner, brief, connected)
-    assert publication.sent and publication.post_id != by_hand["id"]
+def test_a_lost_post_edited_in_wordpress_is_still_found(owner, wp, connected, brief):
+    """Saving a draft in WordPress moves its date, which is seen in WordPress 7.2."""
+    lose_one(owner, wp, brief, connected)
+    wp.now += timedelta(hours=3)
+    at = wp.now.strftime("%Y-%m-%dT%H:%M:%S")
+    wp.posts[0].update(date_gmt=at, modified_gmt=at)
+    publication, attempt = sent(owner, brief, connected)
+    assert len(wp.posts) == 1 and publication.post_id == wp.posts[0]["id"]
+    # Whether it was edited can't be told, so nothing may later take it as untouched.
+    assert publication.post_modified is None and attempt.left_out == {"adopted": True}
+
+
+def test_what_is_known_of_an_adopted_post_outlives_a_failure(owner, wp, connected, brief):
+    lose_one(owner, wp, brief, connected)
+    Draft.objects.update(revision=9)
+    press(owner, brief, connected)
+    attempt = PublishAttempt.objects.latest("created")
+    job = Job.objects.filter(kind="publish").latest("created")
+    found = {"older": True, "adopted": True}
+    PublishAttempt.objects.filter(id=attempt.id).update(post_id=4, left_out=found)
+    with transaction.atomic():
+        Workspace.objects.select_for_update().get(id=job.workspace_id)
+        sending.failed(Job.objects.select_for_update().get(id=job.id))
+    attempt.refresh_from_db()
+    assert attempt.left_out == {**found, "unchecked": True}
 
 
 def test_a_hostile_message_is_not_slow():
