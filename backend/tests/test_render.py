@@ -144,7 +144,18 @@ def test_no_key_or_share_link_is_sent_from_anywhere_in_a_draft(addresses):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "start", ["https://", "https:/", "https:", "https:///", "https:\\\\", "https://\n/", "ht\ntps:/"]
+    "start",
+    [
+        "https://",
+        "https:/",
+        "https:",
+        "https:///",
+        "https:\\\\",
+        "https://\n/",
+        "ht\ntps:/",
+        "///",
+        "https://[@",
+    ],
 )
 def test_a_misspelt_address_with_another_briefs_key_is_not_sent(addresses, start):
     brief, _, _, _ = addresses

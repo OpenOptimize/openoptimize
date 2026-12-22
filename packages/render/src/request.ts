@@ -1,3 +1,4 @@
+import { hostNames } from './address.ts'
 import { RenderError } from './error.ts'
 import { render, type Media } from './wordpress.ts'
 
@@ -24,8 +25,11 @@ function answer(request: unknown): unknown {
   const { op, doc } = request
   if (op !== 'images' && op !== 'wordpress') throw new RenderError('bad_request', 'The request needs an op: images or wordpress')
   if (!isObject(doc) || doc.type !== 'doc') throw new RenderError('bad_request', 'That is not a document')
-  if (op === 'wordpress') return render(doc, mediaOf(request.media))
-  const { title, uploads, outside_images } = render(doc, null)
+  const hosts: unknown = request.hosts ?? []
+  if (!Array.isArray(hosts) || !hosts.every((h) => typeof h === 'string')) throw new RenderError('bad_request', 'The hosts are not a list of names')
+  const ours = hostNames(hosts)
+  if (op === 'wordpress') return render(doc, mediaOf(request.media), ours)
+  const { title, uploads, outside_images } = render(doc, null, ours)
   return { title, uploads, outside_images }
 }
 

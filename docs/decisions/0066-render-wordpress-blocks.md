@@ -62,6 +62,10 @@ accept and write back.
   `kept_doc` reads images' addresses, text and the links on text. The wrapper
   shows it the rest of what is written out as well: captions, descriptions, hover
   titles, links on a line break, and addresses with control characters in them.
+- **The renderer checks each image and link address again as it writes it**, with
+  Node's URL parser, which follows the standard browsers do. A check that reads
+  an address in its own way can be got round by a spelling a browser reads
+  differently, and the post is public.
 
 ### Checked in WordPress
 

@@ -4,6 +4,7 @@
 // The draft is untrusted: a share link can save any JSON as one. So every attribute is
 // checked against what it may be, everything else is escaped, and a block's comment only
 // ever holds numbers and words from this file.
+import { uploadOf } from './address.ts'
 import { RenderError } from './error.ts'
 import { cleanAddress, escapeAttribute, escapeText, escapeTitle, noEmbeds, oneLine, safeLink } from './text.ts'
 
@@ -58,13 +59,9 @@ const block = (name: string, attrs: Record<string, string | number | boolean>, h
 const joined = (blocks: string[]): string => blocks.join('\n\n')
 const blank = (html: string): boolean => html.replace(/<[^>]*>/g, '').trim() === ''
 
-// Only the draft's own path is an upload: the caller has put every other address of one back to it.
-const UPLOAD = /^\/api\/uploads\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
-const uploadOf = (address: string): string | null => UPLOAD.exec(address)?.[1]?.toLowerCase() ?? null
-
 /** An image's address on another site, or nothing where WordPress could not load it. */
 function outsideAddress(src: string): string | null {
-  // `https:/host` and `https:host` are mended by a browser, but not read as this install's by the backend.
+  // `https:/host` and `https:host` lead somewhere else on an https page, so they are no one address.
   if (!/^(?:https?:)?\/\/[^/\\]/i.test(src)) return null
   try {
     // A leading // follows the page it is on; the block needs the whole address.
@@ -82,18 +79,21 @@ class Renderer {
   readonly lostImages = new Set<string>()
   readonly lostLinks = new Set<string>()
   private readonly media: Map<string, Media> | null
+  private readonly ours: string[]
 
   /** With no media map this only finds the images: every upload counts as there. */
-  constructor(media: Map<string, Media> | null) {
+  constructor(media: Map<string, Media> | null, ours: string[]) {
     this.media = media
+    this.ours = ours
   }
 
   private href(address: string): string | null {
     const clean = cleanAddress(address)
     if (!clean) return null
-    const upload = uploadOf(clean)
+    const upload = uploadOf(clean, this.ours)
     const to = upload ? this.media?.get(upload)?.url : safeLink(clean) ? clean : undefined
-    if (to === undefined) this.lostLinks.add(address)
+    // The upload's plain path: the address as written may carry its key.
+    if (to === undefined) this.lostLinks.add(upload ? `/api/uploads/${upload}` : address)
     return to ?? null
   }
 
@@ -137,7 +137,7 @@ class Renderer {
 
   private image(node: Node): string[] {
     const src = cleanAddress(stringOf(node.attrs.src))
-    const upload = uploadOf(src)
+    const upload = uploadOf(src, this.ours)
     const address = upload ? null : outsideAddress(src)
     let media: Media | undefined
     if (upload) {
@@ -345,15 +345,18 @@ function grouped(nodes: Node[]): Node[] {
 const wordsOf = (node: Node, atBreak: string): string => (node.type === 'hardBreak' ? atBreak : node.text + node.content.map((n) => wordsOf(n, atBreak)).join(''))
 const imagesIn = (node: Node): Node[] => node.content.flatMap((n) => (n.type === 'image' ? [n] : imagesIn(n)))
 
-/** `media` is null to find the images only: the content then has no uploads in it. */
-export function render(doc: Record<string, unknown>, media: Map<string, Media> | null): Rendered {
+/**
+ * `media` is null to find the images only: the content then has no uploads in it. `ours` is
+ * this install's host names, from `hostNames`.
+ */
+export function render(doc: Record<string, unknown>, media: Map<string, Media> | null, ours: string[]): Rendered {
   const nodes = read(doc).content
   const at = nodes.findIndex((n) => n.type === 'heading')
   const title = at < 0 ? '' : oneLine(wordsOf(nodes[at]!, ' '))
   if (!title) {
     throw new RenderError('no_title', 'The draft needs a title. Its first heading becomes the post’s title, so write one at the top.')
   }
-  const renderer = new Renderer(media)
+  const renderer = new Renderer(media, ours)
   const content = joined(renderer.blocks(nodes.flatMap((n, i) => (i === at ? imagesIn(n) : [n]))))
   if (renderer.missing.size) {
     const missing = [...renderer.missing]

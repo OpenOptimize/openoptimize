@@ -37,11 +37,14 @@ Both raise `render.RenderError`, with a `code`, a message to show, and the
 ## The request
 
 ```ts
-{ "op": "images", "doc": Doc }
-{ "op": "wordpress", "doc": Doc, "media": { "<upload id>": { "id": number, "url": string } } }
+{ "op": "images", "doc": Doc, "hosts"?: string[] }
+{ "op": "wordpress", "doc": Doc, "hosts"?: string[], "media": { "<upload id>": { "id": number, "url": string } } }
 ```
 
 - `doc`: the draft as stored, with each upload at `/api/uploads/<uuid>`.
+- `hosts`: this install's host names, as in Django's `ALLOWED_HOSTS`. The Python
+  wrapper fills it in. An address on one of them that leads to an upload is that
+  upload, however it is spelt.
 - `media`: where each upload went. `id` is WordPress's media id, `url` its
   `source_url`. Extra entries are ignored.
 
@@ -107,8 +110,7 @@ A draft allows more, so:
   the exports' own `safeLink`.
 - A link to an upload points to the image in the media library when `media` has
   it. Otherwise it is dropped and its words are kept.
-- An image is an upload (`/api/uploads/<uuid>`), or on another site (`http` or
-  `https`). One at any other address would not load, so it is left out.
+- An image is an upload, or on another site (`http` or `https`). One at any other address would not load, so it is left out.
 
 ### Text that means something to WordPress
 

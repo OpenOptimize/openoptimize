@@ -92,7 +92,7 @@ describe('images', () => {
     expect([out.uploads, out.outside_images]).toEqual([[UPLOAD, OTHER], [outside]])
     expect(out.content).not.toContain('/api/')
   })
-  it.each(['javascript:alert(1)', 'data:image/png;base64,AAAA', '/img/a.png', 'https:/a.example/a.png', 'https:a.example/a.png', 'https:///a.example/a.png', '/api/uploads/nope', `/api/uploads/${UPLOAD}/key`, 'a.png', '', null, 7])('at %s are left out', (src) => {
+  it.each(['javascript:alert(1)', 'data:image/png;base64,AAAA', '/img/a.png', 'https:/a.example/a.png', 'https:a.example/a.png', 'https:///a.example/a.png', '/api/uploads/nope', 'a.png', '', null, 7])('at %s are left out', (src) => {
     const out = ask(titled(img({ src, caption: 'Cap' }), p('After')))
     expect(out.content).toBe('<!-- wp:paragraph -->\n<p>After</p>\n<!-- /wp:paragraph -->')
     expect(out.left_out.images).toEqual([typeof src === 'string' ? src : ''])
@@ -111,6 +111,46 @@ describe('images', () => {
   })
 })
 
+describe('an address that leads to an image on this install', () => {
+  const id = UPLOAD
+  const tail = `/api/uploads/${id}/SECRET`
+  const host = 'app.example.test'
+  const forms = [
+    tail, `../..${tail}`, `https://${host}${tail}`, `//${host}${tail}`, `https:/${host}${tail}`, `https:${host}${tail}`, `https:\\\\${host}${tail}`, `HTTP://${host.toUpperCase()}:8080${tail}`,
+    // Three or more slashes, with no scheme.
+    `///${host}${tail}`, `////${host}${tail}`, `/\\/${host}${tail}`, `/\t//${host}${tail}`, `///${host}/api/shared/SECRET/uploads/${id}`,
+    // Dot segments, plain and encoded, beside empty and encoded ones.
+    `https://${host}/api//../uploads/${id}/SECRET`, `https://${host}/api/x//../../uploads/${id}/SECRET`, `https://${host}/api/a%2Fb/../uploads/${id}/SECRET`,
+    `https://${host}/api/%252e%252e/../uploads/${id}/SECRET`, `https://${host}//..${tail}`, `https://${host}/api//%2e%2E/shared/SECRET/uploads/${id}`,
+    // Something before an @.
+    `https://[@${host}${tail}`, `https://]@${host}${tail}`, `https://a:[x]@${host}${tail}`, `https://\u2100@${host}${tail}`, `https://\uff1f@${host}${tail}`, `//[@${host}${tail}`, `https:[@${host}${tail}`,
+    // Host names a browser folds.
+    `https://${host}.${tail}`, `https://${host}\u3002${tail}`, `https://${host}\uff61${tail}`, `https://${host}%E3%80%82${tail}`, `https://a\u2064pp.example.test${tail}`, `https://a\u{e0100}pp.example.test${tail}`, `https://\uff41pp.example.test${tail}`,
+    // Encoded paths, and an id in its other forms.
+    `https://${host}/%61pi/%75ploads/${id}/SECRET`, `https://${host}/api%2Fuploads%2F${id}%2FSECRET`, `https://${host}/api/%2575ploads/${id}/SECRET`, `https://${host}/api/v1/uploads/${id}/SECRET`,
+    `https://${host}/api/uploads/${id.replaceAll('-', '').toUpperCase()}/SECRET`, `https://${host}/api/uploads/%7B${id}%7D/SECRET`, `https://${host}/api/uploads/urn:uuid:${id}/SECRET`,
+  ]
+  const send = (node: J, m: unknown) => handle({ op: 'wordpress', doc: titled(node), media: m, hosts: [host] }) as ReturnType<typeof ask>
+  it.each(forms)('is that image, and never written: %j', (address) => {
+    expect(send(img({ src: address }), {}).error?.uploads).toEqual([id])
+    expect(send(img({ src: address }), media).content).toContain(`src="${PICTURE}"`)
+    expect(send(p(t('x', a(address))), media).content).toContain(`<a href="${PICTURE}">x</a>`)
+    const dropped = send(p(t('x', a(address))), {})
+    expect(dropped.content).toContain('<p>x</p>')
+    expect(dropped.left_out.links).toEqual([`/api/uploads/${id}`])
+    expect(JSON.stringify([send(img({ src: address }), media), dropped])).not.toContain('SECRET')
+  })
+  it.each([`https://other.example${tail}`, `https://not${host}${tail}`, `https://${host}.other.example${tail}`, `https://${host}/pricing`, `https://${host}/wp-content/uploads/a.png`])('is not one elsewhere: %s', (address) => {
+    expect(send(img({ src: address }), {}).outside_images).toEqual([address])
+    expect(send(p(t('x', a(address))), {}).content).toContain(`<a href="${address}">x</a>`)
+  })
+  it('knows a host by a name that covers those under it, and by its number', () => {
+    for (const [hosts, at] of [[['.example.test'], host], [['.example.test'], 'example.test'], [['::1'], '[::1]:8000'], [['[::1]'], '[0:0::1]'], [['127.0.0.1'], '127.1'], [['bücher.example'], 'xn--bcher-kva.example']] as const) {
+      expect(handle({ op: 'images', doc: titled(img({ src: `http://${at}${tail}` })), hosts })).toMatchObject({ uploads: [id], outside_images: [] })
+    }
+  })
+})
+
 describe('links', () => {
   it.each([
     'javascript:alert(1)', ' JavaScript:alert(1)', 'java\nscript:alert(1)', 'java\u0001script:alert(1)', 'java\u007fscript:alert(1)',
@@ -120,7 +160,7 @@ describe('links', () => {
     expect(out.content).toContain('<p>Go <strong>here</strong> now</p>')
     expect(out.left_out.links).toEqual([href])
   })
-  it.each(['https://a.example/x', 'mailto:a@example.com', 'tel:+61400000000', '/pricing', '#part', 'example.com/page'])('to %s are kept', (href) => {
+  it.each(['https://a.example/x', 'mailto:a@example.com', 'tel:+61400000000', '/pricing', '#part', 'example.com/page', 'https://a.example//x', 'https:/about', 'https:?q=1', 'https://a.example/?u=https://b.example/x'])('to %s are kept', (href) => {
     expect(content(p(t('here', a(href))))).toContain(`<a href="${href}">here</a>`)
   })
   it.each([null, '', 5, { toString: 'x' }])('to nothing are words: %j', (href) => {
@@ -189,7 +229,7 @@ describe('a draft no editor wrote', () => {
 describe('the request', () => {
   it.each([
     null, [], {}, { op: 'nope', doc: titled() }, { op: 'wordpress', media: {} }, { op: 'wordpress', doc: { type: 'paragraph' }, media: {} },
-    { op: 'wordpress', doc: titled() }, { op: 'wordpress', doc: titled(), media: [] },
+    { op: 'wordpress', doc: titled() }, { op: 'wordpress', doc: titled(), media: [] }, { op: 'wordpress', doc: titled(), media: {}, hosts: 'x' }, { op: 'images', doc: titled(), hosts: [1] },
     ...[{ id: 0, url: PICTURE }, { id: '8', url: PICTURE }, { id: 8, url: 'javascript:1' }, { id: 8 }, null].map((m) => ({ op: 'wordpress', doc: titled(), media: { [UPLOAD]: m } })),
   ])('is refused when malformed: %j', (request) => {
     expect(handle(request)).toEqual({ error: { code: 'bad_request', message: expect.any(String) } })

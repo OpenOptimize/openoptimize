@@ -12,6 +12,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from django.conf import settings
+from django.http.request import split_domain_port
+
 from . import uploads
 from .models import Brief
 
@@ -67,10 +70,7 @@ def _text(value: object) -> str:
 
 
 def _address(value: object) -> str:
-    """An address as a browser would follow it: line breaks gone, and `https:/host` mended.
-    Left as written, another brief's image key in one would not be seen for what it is."""
-    whole = _ENDS.sub("", re.sub(r"[\t\r\n]", "", _text(value)))
-    return re.sub(r"(?i)^(https?):[/\\]*", r"\1://", whole)
+    return _ENDS.sub("", re.sub(r"[\t\r\n]", "", _text(value)))
 
 
 def _shown(node: Any) -> Any:
@@ -133,9 +133,15 @@ def _sendable(doc: dict, brief: Brief, host: str) -> Any:
     return _restored(kept) if isinstance(kept, dict) else None
 
 
+def _hosts(host: str) -> list[str]:
+    """The names this install answers to, as `uploads.kept_doc` has them. The renderer checks
+    each address against them again, read as a browser reads it, just before writing it."""
+    return [name for name in (split_domain_port(host)[0], *settings.ALLOWED_HOSTS) if name and name != "*"]
+
+
 def images(doc: dict, brief: Brief, host: str) -> dict[str, Any]:
     """The post's title and the images its text needs, before any of them is in WordPress."""
-    return _call({"op": "images", "doc": _sendable(doc, brief, host)})
+    return _call({"op": "images", "doc": _sendable(doc, brief, host), "hosts": _hosts(host)})
 
 
 def wordpress(doc: dict, brief: Brief, host: str, media: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -144,4 +150,5 @@ def wordpress(doc: dict, brief: Brief, host: str, media: dict[str, dict[str, Any
     Every address this install has for an image is first put back to the one the draft keeps,
     so none, nor the key or share link it may carry, is sent to someone else's site.
     """
-    return _call({"op": "wordpress", "doc": _sendable(doc, brief, host), "media": media})
+    request = {"op": "wordpress", "doc": _sendable(doc, brief, host), "hosts": _hosts(host)}
+    return _call({**request, "media": media})
