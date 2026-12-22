@@ -26,7 +26,7 @@ narrow pass can be seen for what it is.
 
 ## The test set
 
-- **Tuning keywords:** the ten from #230, with the same 20 published pages and ten planted drafts. Their facts are
+- **Tuning keywords:** the ten from #230, with the same 20 published page addresses and ten planted drafts. Their facts are
   sampled again and read by the builder from #322 (0.10.0). The old check half is part of this set now: it has been looked
   at twice.
 - **Held-out keywords:** seven new ones, chosen before anything was fetched because sources tend to disagree on them:
@@ -165,7 +165,7 @@ the page leaves out or only half says: one of the 24 was a fact the page contrad
 would see a coverage figure about 8 points out on average, and 25 at worst.
 
 **A free version is possible but thin.** The trained mix is wrong about once every three or four pages, but it suggests only
-three or four facts of the nine that are there. It also needs all of the models in this spike at once, which is too much to
+three or four facts of the nine that are there. It also needs all eight small models scored in this spike, which is too much to
 ship. The two most accurate single models find
 fewer. Large zero-shot entailment finds more, about four a page, and is wrong nearly once a page.
 
@@ -175,14 +175,18 @@ in a coding session, not through the app, so its cost and time were not measured
 ## What was not checked, and other limits
 
 - **Seven held-out keywords** are few. The ranges in the full table treat every case as separate, but cases on one keyword
-  share their facts, so the real uncertainty is wider than the ranges say.
+  share their facts, so the ranges are only a guide to how a method would do on new keywords.
 - **Row 1 is the first spike's rule, not the whole first spike.** It reads this study's passages (up to 16 a fact), where
   the first spike read only the three closest. Limited to the three closest, it gets 76% (90 of 119) / 40% (90 of 227) on
   the held-out drafts and 26 of 91 flags right. It fails either way.
+- **Two of the 20 tuning pages had changed** slightly since the first spike (cast iron and drains, one sentence fewer each).
+- **F0.5** is described above in the usual way, as counting precision twice as much as recall. In the formula itself,
+  precision carries four times the weight.
 - **One worked example in the labelling rule is arguable.** It treats "most paint is touch dry in an hour or two" as said of
   oil-based paint too. The page is kept as the labellers read it.
-- **Memory, time and image size for the app were not measured,** because no method passed. The models ran in Python with
-  PyTorch, not in the Node runtime the app would use, so small score differences are possible.
+- **Memory, time and image size for the app were not measured,** because no method passed. The small models ran in Python
+  with PyTorch, not in the Node runtime the app would use, so small score differences are possible. The Qwen models ran in
+  Ollama.
 - **Qwen 3.5 9B gave answers that could not be read** for 83 of 468 tuning cases and 89 of 448 held-out ones. They count
   as missing, so its recall is understated. Its precision fails either way.
 - **Qwen 3.5 27B** is a 17 GB model. It took 3 to 4 seconds a fact on two 12 GB graphics cards.
