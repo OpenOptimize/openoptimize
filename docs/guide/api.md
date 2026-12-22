@@ -1,12 +1,12 @@
 ---
 title: API, webhooks and agents
-description: Create briefs, read them and score drafts from your own scripts and AI agents, and be told when a brief is ready.
+description: Create briefs, score drafts and send them to WordPress from your own scripts and AI agents, and be told when a brief is ready.
 ---
 
 OpenOptimize has an API for scripts, content systems and AI agents. With it
-you can create a brief, read its terms and status, list your briefs and score
-a draft. Webhooks tell another system when a brief is ready, so it does not
-have to keep asking.
+you can create a brief, read its terms and status, list your briefs, score
+a draft and send it to WordPress. Webhooks tell another system when a brief is
+ready or a draft is sent, so it does not have to keep asking.
 
 Everything here works inside one workspace. A token or a webhook never sees
 another workspace's briefs.
@@ -34,7 +34,7 @@ someone who is staying. Their webhooks are turned off and pending deliveries
 are cancelled.
 
 Treat a token like a password. Anyone who has it can read and create briefs in
-your workspace, and creating a brief runs searches that
+your workspace and send drafts to your WordPress sites, and creating a brief runs searches that
 [cost money](install.md#what-searches-cost).
 
 ## Call the API
@@ -62,6 +62,11 @@ curl -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 | Save a draft and its page fields | `PUT /api/v1/briefs/{id}/draft` with `{"doc": {...}, "revision": 3}` and any of `seo_title`, `description`, `slug`, `properties` |
 | Score a draft | `POST /api/v1/briefs/{id}/score` |
 | Mark a draft done, or undo it | `PUT /api/v1/briefs/{id}/done` with `{"done": true}` |
+| List the connected WordPress sites | `GET /api/v1/connections` |
+| Choose a site for a brief and how it is filed | `PUT /api/v1/briefs/{id}/publications/{connection}` with any of `status`, `date`, `post_type`, `categories`, `tags` |
+| Send a draft to WordPress | `POST /api/v1/briefs/{id}/publications/{connection}/send` |
+| Read where a brief is sent | `GET /api/v1/briefs/{id}/publications` |
+| Read one of those and its sends | `GET /api/v1/publications/{id}` |
 
 `folder` takes a folder's id, or `none` for briefs in no folder, and `tag` a
 tag's id. Folders and tags are made in the app, under **Folders and tags** on
@@ -144,6 +149,51 @@ how many answers (`answers`), and whether the writer ticked it as covered in
 the draft (`ticked`). The ticks are the writer's own checklist, the same ones
 the editor shows. They are not part of the score.
 
+### Send a draft to WordPress
+
+An owner or admin connects the site first, in **Settings → Publishing**. A
+token can't connect one, and never sees its password.
+
+```bash
+curl -X POST -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
+  -H "Content-Type: application/json" -d '{}' \
+  https://openoptimize.example.com/api/v1/briefs/$BRIEF/publications/$CONNECTION/send
+```
+
+The first send makes a post, and later ones update it. It goes as a draft
+unless you set another `status` first, by WordPress's own names: `draft`,
+`pending`, `future` (scheduled, with a `date`), `publish` or `private`. A `date`
+is by the site's own clock, such as `2027-01-05T09:00`. Categories and tags are
+given as WordPress has them: `{"id": 3, "name": "Gutters"}`.
+
+The answer is the attempt, with `status` as `sending`. Read
+`/api/v1/publications/{publication_id}` until the newest of its `attempts` is:
+
+- `sent`: `link` is the post. `left_out` lists anything the site did not take.
+- `failed`: `error` says why. Nothing was sent.
+- `conflict`: the post is not as the last send left it, so nothing was
+  written. Someone may have edited it in WordPress, put it in the bin or
+  published it. The publication's `conflict` says which, and lists `choices`.
+  Each is a body to send again with:
+
+```json
+{
+  "why": "changed",
+  "detail": "The post was changed in WordPress after it was last sent. Nothing was sent.",
+  "keeps_versions": true,
+  "choices": [{"overwrite": "5f2b…"}, {"as_new": true}]
+}
+```
+
+`overwrite` writes over the version that was found, and not one saved after it.
+`as_new` makes a new post and leaves the old one where it is.
+
+**Going live.** A token can publish, schedule or change a live post only where
+the connection has **API tokens can publish live** on, which it is not to begin
+with. Otherwise the answer is HTTP 403. The send must also carry
+`{"live": true}`, so a script can't publish by accident because someone chose
+**Published** on screen. Without it the answer is HTTP 409.
+
 The full description of every request and answer is in
 [`openapi.json`](https://github.com/OpenOptimize/openoptimize/blob/main/docs/api/openapi.json),
 and your install serves it at `/api/v1/openapi.json`. Errors come back as
@@ -159,6 +209,9 @@ and your install serves it at `/api/v1/openapi.json`. Errors come back as
    - **brief.choosing**: the search is done and the pages are waiting to be
      chosen.
    - **draft.done**: a draft was marked done. Undoing it sends nothing.
+   - **publication.sent**: a draft was sent to WordPress, from the app or the API.
+   - **publication.failed**: a send failed, or stopped because the post was
+     changed in WordPress. `error` says why.
 3. Copy the signing secret. It starts with `whsec_` and is shown only this
    once.
 
@@ -180,6 +233,20 @@ Each delivery is a `POST` with a JSON body:
   "created": "2026-12-17T03:12:00+00:00",
   "workspace": "your workspace id",
   "brief": {"id": "...", "keyword": "sourdough starter", "status": "ready", "score": null, "...": "..."}
+}
+```
+
+The two WordPress events also carry `publication`. `status` and `link` are the
+post's as it now stands there, and are empty if there is none:
+
+```json
+{
+  "event": "publication.sent",
+  "publication": {
+    "id": "...", "attempt_id": "...", "brief_id": "...", "connection_id": "...",
+    "status": "draft", "link": "https://example.com/?p=23", "error": ""
+  },
+  "...": "..."
 }
 ```
 
@@ -256,7 +323,8 @@ webhooks.
 
 OpenOptimize comes with an MCP server, so an AI agent such as Claude can list,
 create, wait for, read and score briefs, read and save a draft with its slug,
-excerpt and featured image, and mark a draft done, with a token. It is in
+excerpt and featured image, mark a draft done, and send one to a connected
+WordPress site, with a token. It is in
 [`packages/mcp`](https://github.com/OpenOptimize/openoptimize/tree/main/packages/mcp)
 and needs Node 22.18 or later. Use an HTTPS address. For local development,
 HTTP works with `localhost`, `127.0.0.1` or `[::1]`. Add it to your agent's

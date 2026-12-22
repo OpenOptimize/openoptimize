@@ -2,7 +2,7 @@
 // The brief's raw `data` is left out on purpose; it is large and the agent
 // needs the targets, not the evidence behind them.
 
-import type { Brief, BriefList, BriefSummary, DoneOut, PageProperties, ScoreOut, Weights } from './api.ts'
+import type { Brief, BriefList, BriefSummary, Connection, DoneOut, PageProperties, Publication, ScoreOut, SendAttempt, Weights } from './api.ts'
 
 const TIERS = ['essential', 'important', 'nice', 'longtail']
 
@@ -174,4 +174,47 @@ export function formatProperties(slug: string, p: PageProperties): string {
   const image = featured.resolved ? `${featured.resolved.url}${featured.resolved.alt ? ` (alt: ${featured.resolved.alt})` : ''}` : 'no image'
   const how = featured.mode === 'first' ? 'first image in the draft' : featured.mode === 'none' ? 'none' : 'chosen upload'
   return [`Slug: ${slug || '(none yet)'}`, `Excerpt: ${p.excerpt || '(none)'}`, `Featured image: ${how}, ${image}`].join('\n')
+}
+
+export function formatConnections(connections: Connection[]): string {
+  if (!connections.length) return 'No WordPress site is connected. An owner or admin can connect one in Settings, under Publishing.'
+  return connections
+    .map((c) => {
+      const live = c.can_publish_live ? 'can publish live' : 'drafts and review only'
+      return `- ${c.name} [${c.id}]: ${c.address}, ${c.suspended ? `not usable now. ${c.reason}` : live}. Time zone ${c.time_zone || 'unknown'}.`
+    })
+    .join('\n')
+}
+
+const named = (fields: unknown) => (Array.isArray(fields) ? fields.map((f) => (f === 'title' ? 'SEO title' : 'meta description')).join(' and ') : '')
+
+/** What to look over after a post was sent, from the attempt's `left_out`. */
+function toCheck(what: Record<string, unknown>): string[] {
+  return [
+    ...(what.seo ? [`Check the ${named(what.seo)} in WordPress: the site did not confirm it was kept.`] : []),
+    ...(what.seo_still ? [`The ${named(what.seo_still)} may still be filled in there.`] : []),
+    ...(what.seo_unconfirmed ? ['The SEO title and meta description were sent, but the site can\'t confirm them.'] : []),
+    ...(what.featured ? ['The featured image is on another website, so it was not set.'] : []),
+    ...(what.raced ? ['Someone changed the post in WordPress at the same moment. Their version is among its revisions.'] : []),
+    ...(what.adopted || what.older ? ['The post was already in WordPress from an earlier try, so look it over.'] : []),
+    ...(what.unchecked ? ['The post could not be checked after it was sent, so look it over.'] : []),
+  ]
+}
+
+export function formatSend(p: Publication, attempt: SendAttempt): string {
+  if (attempt.status === 'sent') {
+    const when = p.post?.date ? `, scheduled for ${p.post.date} by the site's clock` : ''
+    return [`Sent to WordPress as ${attempt.post_status}${when}: ${attempt.link}`, ...toCheck(attempt.left_out)].join('\n')
+  }
+  if (attempt.status === 'conflict' && p.conflict) {
+    const kept = p.conflict.keeps_versions ? 'WordPress keeps what an overwrite replaces.' : 'Overwriting loses what is there now.'
+    const choices = p.conflict.choices.map((c) => `- ${JSON.stringify(c)}`)
+    return [
+      p.conflict.detail,
+      ...(p.conflict.choices.some((c) => c.overwrite) ? [kept] : []),
+      'Ask the person which they want. Then call send_to_wordpress again with one of these added:',
+      ...choices,
+    ].join('\n')
+  }
+  return `Not sent. ${attempt.error}`
 }

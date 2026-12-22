@@ -6,6 +6,9 @@ from briefs import facts, groups
 from briefs import properties as page_properties
 from briefs.done import done_out
 from briefs.models import Brief
+from publishing import times
+from publishing.models import Publication, PublishAttempt, default_settings
+from publishing.send import FILING, SCHEDULED, Why, becomes, needs_leave, stands
 
 
 def _weights_of(brief: Brief) -> dict | None:
@@ -77,4 +80,98 @@ def full(brief: Brief, host: str = "") -> dict:
         # The page's address and other fields saved with the draft. Never part of the score.
         "slug": "" if draft is None else draft.slug,
         "properties": None if draft is None else bearer_properties(page_properties.out(brief, draft, host)),
+    }
+
+
+# --- WordPress ----------------------------------------------------------------
+
+CONFLICTS = {
+    Why.CHANGED: "The post was changed in WordPress after it was last sent. Nothing was sent.",
+    Why.UNSURE: "The post in WordPress may have been changed after it was last sent. Nothing was sent.",
+    Why.TRASHED: "The post is in the bin in WordPress. Nothing was sent.",
+    Why.DELETED: "The post is no longer in WordPress. Nothing was sent.",
+    Why.LIVE: "The post is live in WordPress, so updating it changes the page at once. Nothing was sent.",
+}
+
+
+def _conflict(row: Publication) -> dict | None:
+    """What the last send stopped at, with each choice as the body to send again with."""
+    if not row.asks:
+        return None
+    why, version = row.asks["why"], row.asks.get("version", "")
+    wanted = (default_settings() | row.settings)["status"]
+    live = {"live": True} if needs_leave(becomes(wanted, stands(row))) else {}
+    if why == Why.LIVE:
+        choices = [{"live": True}]
+    elif why in (Why.CHANGED, Why.UNSURE):
+        choices = [{"overwrite": version, **live}, {"as_new": True}]
+    else:
+        choices = [{"as_new": True}]
+    return {
+        "why": why,
+        "detail": CONFLICTS[why],
+        "link": row.asks.get("link", ""),
+        "keeps_versions": row.asks.get("keeps_versions", False),
+        "choices": choices,
+    }
+
+
+def attempt_out(row: PublishAttempt) -> dict:
+    if row.finished is None:
+        status = "sending"
+    elif row.asked:
+        status = "conflict"
+    else:
+        status = "failed" if row.error else "sent"
+    return {
+        "id": row.id,
+        "publication_id": row.publication_id,
+        "action": row.action,
+        "status": status,
+        "post_status": row.post_status,
+        "link": row.post_link,
+        "error": CONFLICTS[row.asked] if row.asked else row.error,
+        "left_out": row.left_out,
+        "created": row.created,
+        "finished": row.finished,
+    }
+
+
+def publication_out(row: Publication) -> dict:
+    post = None
+    if row.sent:
+        zone = row.connection.time_zone
+        post = {
+            "id": row.post_id,
+            "status": (status := stands(row)),
+            "link": row.post_link or "",
+            "slug": row.post_slug or "",
+            "date": times.wall(row.post_date, zone) if row.post_date and status == SCHEDULED else None,
+            "sent_at": row.sent_at,
+        }
+    filing = default_settings() | row.settings
+    return {
+        "id": row.id,
+        "brief_id": row.brief_id,
+        "connection_id": row.connection_id,
+        "settings": {name: filing[name] for name in FILING},
+        "sending": row.sending,
+        "progress": row.progress,
+        "conflict": _conflict(row),
+        "post": post,
+    }
+
+
+def publication_event(attempt: PublishAttempt) -> dict:
+    """What a webhook says about a send that is over."""
+    row = attempt.publication
+    return {
+        "id": str(row.id),
+        "attempt_id": str(attempt.id),
+        "brief_id": str(row.brief_id),
+        "connection_id": str(row.connection_id),
+        # The post as it now stands in WordPress: empty if there is none.
+        "status": row.post_status or "",
+        "link": row.post_link or "",
+        "error": CONFLICTS[attempt.asked] if attempt.asked else attempt.error,
     }

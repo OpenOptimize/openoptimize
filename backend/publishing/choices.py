@@ -68,11 +68,17 @@ def chosen(connections: list[PublishConnection], rows: list[Publication], site_i
 
 
 def keep(
-    workspace: Workspace, brief_id: UUID, connection_id: UUID, wanted: dict, *, manages: bool
+    workspace: Workspace,
+    brief_id: UUID,
+    connection_id: UUID,
+    wanted: dict,
+    *,
+    manages: bool,
+    by_token: bool = False,
 ) -> Publication:
     """Choose a connection for a brief and how it is filed there. Call it in a transaction with
     the person's role held. `wanted` holds only what changes. `manages` is whether they are an
-    owner or admin."""
+    owner or admin, `by_token` whether this came with an access token."""
     saved = (
         PublishConnection.objects.in_workspace(workspace)
         .select_for_update()
@@ -95,7 +101,7 @@ def keep(
     if status not in send.STATUSES:
         raise Refused("That isn't a status a post can have.")
     if status in send.GOES_LIVE and wanted.keys() & {"status", "date", "post_type"}:
-        send.check_live(saved, manages, kind)
+        send.check_live(saved, manages, kind, by_token=by_token)
     if wanted.get("date"):
         try:
             times.moment(wanted["date"], saved.time_zone)

@@ -30,7 +30,7 @@ from accounts.models import User, Workspace
 from briefs import jobs, properties, render, uploads
 from briefs.models import FEATURED_NONE, Brief, Draft, Job, Upload
 
-from . import connect, posts, times
+from . import connect, posts, signals, times
 from .models import (
     Publication,
     PublishAttempt,
@@ -123,6 +123,11 @@ PASSED = (
     "That time has passed on the site's clock, or is less than a minute away. Choose a later one, or "
     "publish it now."
 )
+NO_TOKENS = (
+    "API tokens can't publish live on this site, or change what is live there. An owner or admin can "
+    "allow it in Settings → Publishing."
+)
+TOKEN_GONE = "The access token that sent this was revoked."
 ONLY_ADMINS = "Only owners and admins can publish live on this site, or change what is live there."
 
 
@@ -144,7 +149,9 @@ def needs_leave(status: str) -> bool:
     return status not in (*UNPUBLISHED, "trash", "deleted", "")
 
 
-def check_live(saved: PublishConnection, manages: bool, post_type: str) -> None:
+def check_live(saved: PublishConnection, manages: bool, post_type: str, *, by_token: bool = False) -> None:
+    if by_token and not saved.tokens_publish_live:
+        raise NotAllowed(NO_TOKENS)
     if not may_go_live(saved, manages):
         raise NotAllowed(ONLY_ADMINS)
     if not can_publish(saved, post_type):
@@ -181,10 +188,13 @@ def start(
     overwrite: str = "",
     live: bool = False,
     as_new: bool = False,
+    token_id: UUID | None = None,
 ) -> Publication:
     """Queue a send: a new post the first time, then an update of it. Call it in a transaction,
     with the person's role held. Raises `Busy`, `NotAllowed`, `Brief.DoesNotExist` or
     `PublishConnection.DoesNotExist`. `manages` is whether they are an owner or admin.
+    `token_id` is the access token they sent it with, if they did: nothing was confirmed on
+    screen then, so going live needs `live`.
 
     `shown` is how the person was told it would be filed, if they were: someone else may have
     changed that since. `revision` is the draft they had on screen. Both are needed for anything
@@ -203,7 +213,8 @@ def start(
             "user_id": str(user.pk),
             "overwrite": overwrite,
             "live": live,
-        },
+        }
+        | ({"token_id": str(token_id)} if token_id else {}),
     )
     saved = (
         PublishConnection.objects.in_workspace(workspace)
@@ -240,8 +251,11 @@ def start(
         status = "draft"
     ends = becomes(status, current) if current else status
     if needs_leave(ends):
-        check_live(saved, manages, found.post_type if current else filing["post_type"])
-        if shown is None or revision is None:
+        kind = found.post_type if current else filing["post_type"]
+        check_live(saved, manages, kind, by_token=token_id is not None)
+        if token_id is not None and not live:
+            raise Busy("This would publish, schedule or change a live post. Send `live` as true to go ahead.")
+        if token_id is None and (shown is None or revision is None):
             raise Busy("Reload the page to see what would go live, then send.")
     when = None
     if ends == SCHEDULED and status == SCHEDULED:
@@ -343,6 +357,9 @@ def _ready(sending: Sending) -> PublishConnection:
         sending.job.payload.get("user_id"), Action.CHANGE, sending.workspace, sending.publication.brief_id
     ):
         raise jobs.JobFailed(NO_ACCESS)
+    token_id = sending.job.payload.get("token_id")
+    if token_id and not _token_works(sending.workspace, token_id):
+        raise jobs.JobFailed(TOKEN_GONE)
     saved = (
         PublishConnection.objects.in_workspace(sending.workspace)
         .filter(id=sending.publication.connection_id)
@@ -353,6 +370,13 @@ def _ready(sending: Sending) -> PublishConnection:
     if why := connect.stopped(saved, sending.workspace):
         raise jobs.JobFailed(STOPPED[why])
     return saved
+
+
+def _token_works(workspace: Workspace, token_id: str) -> bool:
+    # Here, as the public API is built on this module.
+    from publicapi.models import ApiToken
+
+    return ApiToken.objects.in_workspace(workspace).filter(id=token_id, revoked__isnull=True).exists()
 
 
 class Barred(jobs.JobFailed):
@@ -366,6 +390,8 @@ def _ready_for(sending: Sending, status: str) -> PublishConnection:
         manages = access.can(sending.job.payload.get("user_id"), Action.MANAGE, sending.workspace)
         if not may_go_live(saved, manages):
             raise Barred(ONLY_ADMINS)
+        if sending.job.payload.get("token_id") and not saved.tokens_publish_live:
+            raise Barred(NO_TOKENS)
     return saved
 
 
@@ -930,6 +956,7 @@ def _stop(sending: Sending, ask: Ask) -> None:
         publications, attempts = _rows(sending)
         publications.filter(id=sending.publication.id).update(asks=asks, sending=False, progress="", **found)
         attempts.update(finished=timezone.now(), asked=ask.why)
+        _settled(attempts)
         jobs.finish(sending.job)
 
 
@@ -1041,7 +1068,16 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
             post_status=made.status,
             error="",
         )
+        _settled(attempts)
         jobs.finish(sending.job)
+
+
+def _settled(attempts) -> None:
+    """Tell listeners, such as webhooks, how this ended, in the transaction that ends it."""
+    attempt = attempts.select_related("publication__brief__draft").first()
+    if attempt is not None:
+        # Not `send_robust`: a delivery that failed to be queued would be lost for good.
+        signals.send_settled.send(sender=PublishAttempt, attempt=attempt)
 
 
 # --- when it doesn't work -----------------------------------------------------------------------
@@ -1076,9 +1112,12 @@ def failed(job: Job) -> None:
     # The publication before its attempt, as everywhere.
     publications.filter(id=publication_id).update(sending=False, progress="")
     going, now = attempts.filter(finished__isnull=True), timezone.now()
+    ending = going.exists()
     # Once the post is there, it was sent, even if the last checks on it never got to run.
     made = going.filter(post_id__isnull=False)
     if (left_out := made.values_list("left_out", flat=True).first()) is not None:
         made.update(finished=now, left_out=left_out | {"unchecked": True})
     else:
         going.update(finished=now, error=message[:500])
+    if ending:
+        _settled(attempts)

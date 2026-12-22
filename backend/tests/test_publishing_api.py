@@ -1,0 +1,388 @@
+"""Sending to WordPress with an access token, and the webhooks that say how it went. See
+docs/decisions/0033 and 0068."""
+# ruff: noqa: F811
+
+import json
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+from django.test import Client
+
+from accounts.models import User
+from briefs import jobs
+from briefs.models import Brief, Draft
+from publicapi import webhooks
+from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from publishing.models import Publication, PublishAttempt, PublishConnection
+
+from .fake_wordpress import SITE, web_page
+from .test_publicapi import bearer, make_workspace
+from .test_publishing_section import keep
+from .test_publishing_send import (  # noqa: F401 - fixtures, used by name
+    PASSWORD,
+    brief,
+    connected,
+    paragraph,
+    person,
+    sent,
+    work,
+    workspace,
+    wp,
+    write,
+)
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+WHEN = "2027-01-05T09:00"
+LIVE = ("future", "publish", "private")
+
+
+@pytest.fixture(autouse=True)
+def _before_then(monkeypatch):
+    monkeypatch.setattr("publishing.send._now", lambda: datetime(2026, 12, 22, 9, tzinfo=UTC))
+
+
+class Api:
+    def __init__(self, secret: str) -> None:
+        self.secret = secret
+
+    def __call__(self, method: str, path: str, body: dict | None = None):
+        more = {} if body is None else {"data": body, "content_type": "application/json"}
+        return getattr(Client(), method)(f"/api/v1{path}", headers=bearer(self.secret), **more)
+
+
+@pytest.fixture
+def api(owner, workspace) -> Api:
+    return Api(ApiToken.issue(workspace, "script", User.objects.get())[1])
+
+
+def at(brief, connected) -> str:
+    return f"/briefs/{brief.id}/publications/{connected.id}"
+
+
+def go(api, brief, connected, **body) -> dict:
+    """Send, let the worker run, and read the publication."""
+    answer = api("post", f"{at(brief, connected)}/send", body)
+    assert answer.status_code == 202, answer.content
+    assert answer.json()["status"] == "sending"
+    work()
+    return api("get", f"/publications/{answer.json()['publication_id']}").json()
+
+
+def file(api, brief, connected, **settings):
+    return api("put", at(brief, connected), settings)
+
+
+def allow() -> None:
+    PublishConnection.objects.update(tokens_publish_live=True)
+
+
+# --- connections ------------------------------------------------------------------------------
+
+
+def test_connections_are_listed_without_credentials(api, connected):
+    answer = api("get", "/connections")
+    (row,) = answer.json()
+    assert row["id"] == str(connected.id) and row["name"] == "Live" and row["address"] == f"{SITE}/"
+    assert row["site"] == {"id": str(connected.site_id), "name": "Main"}
+    assert (row["seo_plugin"], row["suspended"], row["reason"]) == ("yoast", False, "")
+    assert row["time_zone"] == "Pacific/Auckland" and row["can_publish_live"] is False
+    assert {"type": "post", "name": "Posts"} in row["post_types"]
+    text = answer.content.decode()
+    assert PASSWORD not in text and connected.password_sealed not in text
+    assert "login" not in row and "editor" not in text
+    PublishConnection.objects.update(refused=True, tokens_publish_live=True)
+    (row,) = api("get", "/connections").json()
+    assert row["suspended"] is True and "Reconnect" in row["reason"] and row["can_publish_live"] is True
+
+
+def test_a_disconnected_site_is_not_listed_or_sent_to(api, wp, connected, brief):
+    PublishConnection.objects.update(removed=datetime.now(UTC), password_sealed="")
+    assert api("get", "/connections").json() == []
+    assert file(api, brief, connected, status="draft").status_code == 404
+    assert api("post", f"{at(brief, connected)}/send", {}).status_code == 404
+    assert not Publication.objects.exists()
+
+
+# --- a draft ------------------------------------------------------------------------------------
+
+
+def test_a_token_files_and_sends_a_draft(api, wp, connected, brief):
+    kept = file(api, brief, connected, status="pending", tags=[{"id": 7, "name": "Leaves"}])
+    assert kept.status_code == 200, kept.content
+    assert kept.json()["settings"] == {
+        "post_type": "post",
+        "status": "pending",
+        "date": None,
+        "categories": [],
+        "tags": [{"id": 7, "name": "Leaves"}],
+    }
+    assert kept.json()["post"] is None and not wp.posts
+    found = go(api, brief, connected)
+    assert found["post"]["status"] == "pending" and found["post"]["link"] and not found["sending"]
+    (attempt,) = found["attempts"]
+    assert (attempt["action"], attempt["status"], attempt["error"]) == ("create", "sent", "")
+    assert api("get", f"/briefs/{brief.id}/publications").json() == [
+        {name: value for name, value in found.items() if name != "attempts"}
+    ]
+    assert len(wp.posts) == 1 and wp.posts[0]["status"] == "pending"
+    found = go(api, brief, connected)
+    assert [one["action"] for one in found["attempts"]] == ["update", "create"] and len(wp.posts) == 1
+
+
+def test_what_went_wrong_is_said(api, wp, connected, brief):
+    PublishConnection.objects.update(post_types=[])
+    found = go(api, brief, connected)
+    assert found["post"] is None and found["attempts"][0]["status"] == "failed"
+    assert "post type" in found["attempts"][0]["error"]
+
+
+def test_a_send_already_under_way_is_not_doubled(api, wp, connected, brief):
+    assert api("post", f"{at(brief, connected)}/send", {}).status_code == 202
+    again = api("post", f"{at(brief, connected)}/send", {})
+    assert again.status_code == 409 and "already being sent" in again.json()["detail"]
+    work()
+    assert len(wp.posts) == 1
+
+
+# --- conflicts ------------------------------------------------------------------------------------
+
+
+def test_an_edit_in_wordpress_is_a_conflict_with_the_choices(api, wp, connected, brief):
+    go(api, brief, connected)
+    wp.edit(wp.posts[0], content="Theirs")
+    write(brief, paragraph("Ours."))
+    found = go(api, brief, connected)
+    conflict = found["conflict"]
+    assert found["attempts"][0]["status"] == "conflict" and "changed in WordPress" in conflict["detail"]
+    assert found["attempts"][0]["error"] == conflict["detail"]
+    assert conflict["why"] == "changed" and wp.posts[0]["content"]["raw"] == "Theirs"
+    overwrite, as_new = conflict["choices"]
+    assert set(overwrite) == {"overwrite"} and as_new == {"as_new": True}
+    # Sent again without a choice, it stops again.
+    assert go(api, brief, connected)["conflict"] == conflict
+    # A later edit isn't covered by the choice made before it.
+    wp.edit(wp.posts[0], content="Theirs again")
+    found = go(api, brief, connected, **overwrite)
+    assert wp.posts[0]["content"]["raw"] == "Theirs again"
+    found = go(api, brief, connected, **found["conflict"]["choices"][0])
+    assert found["conflict"] is None and "Ours." in wp.posts[0]["content"]["raw"] and len(wp.posts) == 1
+
+
+def test_or_a_new_post_is_made_beside_it(api, wp, connected, brief):
+    assert api("post", f"{at(brief, connected)}/send", {"as_new": True}).status_code == 409
+    go(api, brief, connected)
+    wp.edit(wp.posts[0], status="trash")
+    found = go(api, brief, connected)
+    assert found["conflict"]["why"] == "trashed" and found["conflict"]["choices"] == [{"as_new": True}]
+    found = go(api, brief, connected, **found["conflict"]["choices"][0])
+    assert len(wp.posts) == 2 and wp.posts[0]["status"] == "trash" and found["post"]["status"] == "draft"
+
+
+def test_the_choices_for_a_live_post_are_enough_to_change_it(api, wp, connected, brief):
+    allow()
+    go(api, brief, connected)
+    wp.edit(wp.posts[0], status="publish", content="Theirs")
+    choice = go(api, brief, connected)["conflict"]["choices"][0]
+    assert choice["live"] is True
+    write(brief, paragraph("Ours."))
+    found = go(api, brief, connected, **choice)
+    assert found["conflict"] is None and found["post"]["status"] == "publish"
+    assert "Ours." in wp.posts[0]["content"]["raw"]
+
+
+# --- going live ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("status", LIVE)
+def test_a_token_cannot_go_live_where_the_connection_does_not_allow_it(
+    api, owner, wp, connected, brief, status
+):
+    refused = file(api, brief, connected, status=status, date=WHEN)
+    assert refused.status_code == 403 and "API tokens" in refused.json()["detail"]
+    assert not Publication.objects.exists()
+    # Nor when a person has chosen it.
+    keep(owner, brief, connected, status=status, date=WHEN)
+    refused = api("post", f"{at(brief, connected)}/send", {"live": True})
+    assert refused.status_code == 403
+    assert not PublishAttempt.objects.exists() and not wp.posts
+
+
+@pytest.mark.parametrize("status", LIVE)
+def test_where_it_is_allowed_live_has_to_be_said(api, wp, connected, brief, status):
+    allow()
+    assert file(api, brief, connected, status=status, date=WHEN).status_code == 200
+    refused = api("post", f"{at(brief, connected)}/send", {})
+    assert refused.status_code == 409 and "`live`" in refused.json()["detail"]
+    assert not PublishAttempt.objects.exists()
+    found = go(api, brief, connected, live=True)
+    assert found["post"]["status"] == wp.posts[0]["status"] == status
+    assert found["post"]["date"] == (WHEN if status == "future" else None)
+
+
+def test_a_live_post_is_not_changed_by_a_token_that_may_not(api, owner, wp, connected, brief):
+    go(api, brief, connected)
+    wp.edit(wp.posts[0], status="publish")
+    before = wp.posts[0]["content"]["raw"]
+    write(brief, paragraph("Ours."))
+    # It was a draft when last seen, so the worker finds out.
+    found = go(api, brief, connected, live=True)
+    assert found["attempts"][0]["status"] == "conflict"
+    assert api("post", f"{at(brief, connected)}/send", {"live": True}).status_code == 403
+    assert wp.posts[0]["content"]["raw"] == before
+
+
+def test_a_member_s_token_goes_by_the_setting_for_members_too(owner, wp, workspace, connected, brief):
+    person(workspace, "member")
+    mel = User.objects.get(email="member@example.com")
+    api = Api(ApiToken.issue(workspace, "mel's", mel)[1])
+    allow()
+    PublishConnection.objects.update(who_publishes_live="admins")
+    assert api("get", "/connections").json()[0]["can_publish_live"] is False
+    refused = file(api, brief, connected, status="publish")
+    assert refused.status_code == 403 and "owners and admins" in refused.json()["detail"]
+
+
+def test_what_changes_while_it_waits_stops_it(api, wp, connected, brief):
+    allow()
+    file(api, brief, connected, status="publish")
+    api("post", f"{at(brief, connected)}/send", {"live": True})
+    PublishConnection.objects.update(tokens_publish_live=False)
+    work()
+    assert "API tokens" in PublishAttempt.objects.get().error and not wp.posts
+    allow()
+    api("post", f"{at(brief, connected)}/send", {"live": True})
+    ApiToken.objects.update(revoked=datetime.now(UTC))
+    work()
+    assert "revoked" in PublishAttempt.objects.first().error and not wp.posts
+
+
+def test_words_saved_after_it_was_asked_for_do_not_go_live(api, wp, connected, brief):
+    allow()
+    file(api, brief, connected, status="publish")
+    api("post", f"{at(brief, connected)}/send", {"live": True})
+    write(brief, paragraph("Someone else's."), revision=9)
+    work()
+    assert "nothing went live" in PublishAttempt.objects.get().error and not wp.posts
+
+
+# --- who -------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("role", ["viewer", "guest"])
+def test_a_token_whose_maker_may_not_send_does_none_of_it(owner, wp, workspace, connected, brief, role):
+    person(workspace, role)
+    maker = User.objects.get(email=f"{role}@example.com")
+    api = Api(ApiToken.issue(workspace, "theirs", maker)[1])
+    made = Api(ApiToken.issue(workspace, "own", User.objects.get(email="sam@example.com"))[1])
+    file(made, brief, connected, status="draft")
+    publication = Publication.objects.get()
+    asked = [
+        api("get", "/connections"),
+        api("get", f"/briefs/{brief.id}/publications"),
+        api("get", f"/publications/{publication.id}"),
+        file(api, brief, connected, status="pending"),
+        api("post", f"{at(brief, connected)}/send", {}),
+    ]
+    assert all(one.status_code in (403, 404) for one in asked), [one.status_code for one in asked]
+    assert not PublishAttempt.objects.exists() and Publication.objects.get().settings["status"] == "draft"
+
+
+def test_another_workspace_s_are_not_found(owner, wp, api, connected, brief):
+    go(api, brief, connected)
+    publication = Publication.objects.get()
+    other, user = make_workspace("other@example.com")
+    theirs = Api(ApiToken.issue(other, "theirs", user)[1])
+    own = Brief.objects.create(workspace=other, keyword="theirs", country="AU", status="ready", data={})
+    Draft.objects.create(workspace=other, brief=own, revision=1)
+    assert theirs("get", "/connections").json() == []
+    asked = [
+        theirs("get", f"/publications/{publication.id}"),
+        theirs("get", f"/briefs/{brief.id}/publications"),
+        file(theirs, brief, connected, status="draft"),
+        file(theirs, own, connected, status="draft"),
+        theirs("post", f"{at(own, connected)}/send", {}),
+        theirs("post", f"{at(brief, connected)}/send", {}),
+    ]
+    assert [one.status_code for one in asked] == [404] * 6
+    assert Publication.objects.count() == PublishAttempt.objects.count() == 1
+
+
+# --- webhooks --------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def heard(monkeypatch, settings, owner, workspace) -> list[dict]:
+    """What a receiver of both events is sent, once it is delivered."""
+    settings.WEBHOOKS_ALLOW_PRIVATE = True
+    Webhook.objects.create(
+        workspace=workspace,
+        url="https://receiver.example/",
+        events=["publication.sent", "publication.failed"],
+        secret=Webhook.new_secret(),
+        created_by=User.objects.get(),
+    )
+    calls = []
+
+    def fake(url, body, headers, still_active=None):
+        assert headers["OpenOptimize-Signature"].startswith("t=")
+        calls.append(json.loads(body))
+        return httpx.Response(200)
+
+    monkeypatch.setattr(webhooks, "_post", fake)
+    return calls
+
+
+def deliver() -> None:
+    while jobs.run_next((webhooks.JOB_KIND,)):
+        pass
+
+
+def test_a_send_is_told_once(api, wp, connected, brief, heard):
+    found = go(api, brief, connected)
+    deliver()
+    (body,) = heard
+    assert body["event"] == "publication.sent" and body["brief"]["id"] == str(brief.id)
+    assert body["publication"] == {
+        "id": found["id"],
+        "attempt_id": found["attempts"][0]["id"],
+        "brief_id": str(brief.id),
+        "connection_id": str(connected.id),
+        "status": "draft",
+        "link": found["post"]["link"],
+        "error": "",
+    }
+    assert PASSWORD not in json.dumps(body)
+
+
+def test_a_failure_and_a_conflict_are_told(owner, api, wp, connected, brief, heard):
+    kinds = connected.post_types
+    PublishConnection.objects.update(post_types=[])
+    go(api, brief, connected)
+    PublishConnection.objects.update(post_types=kinds)
+    # The same for one sent on screen.
+    sent(owner, brief, connected)
+    wp.edit(wp.posts[0], content="Theirs")
+    go(api, brief, connected)
+    deliver()
+    assert [one["event"] for one in heard] == ["publication.failed", "publication.sent", "publication.failed"]
+    failed, _, conflict = (one["publication"] for one in heard)
+    assert "post type" in failed["error"] and failed["link"] == failed["status"] == ""
+    assert "changed in WordPress" in conflict["error"] and conflict["status"] == "draft"
+
+
+def test_a_try_that_will_be_made_again_is_not_told(api, wp, connected, brief, heard):
+    wp.fails("GET", "wp/v2/users/me", web_page(503), times=1)
+    api("post", f"{at(brief, connected)}/send", {})
+    work(due=False)
+    assert not WebhookDelivery.objects.exists() and PublishAttempt.objects.get().finished is None
+
+
+def test_a_send_that_broke_after_the_post_was_made_is_told_as_sent(
+    api, wp, connected, brief, heard, monkeypatch
+):
+    monkeypatch.setattr("publishing.send._finish", lambda *args: 1 / 0)
+    go(api, brief, connected)
+    deliver()
+    assert [one["event"] for one in heard] == ["publication.sent"] and len(wp.posts) == 1
