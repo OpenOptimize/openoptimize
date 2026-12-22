@@ -556,15 +556,17 @@ def row_locks(monkeypatch):
     def finished(**kwargs):
         watcher.in_request, watcher.released = False, set()
 
-    monkeypatch.setattr(transaction.Atomic, "__enter__", enter)
-    monkeypatch.setattr(transaction.Atomic, "__exit__", exit)
     monkeypatch.setattr(jobs, "run", run)
     monkeypatch.setattr(workspace_delete, "lock", delete_lock)
     monkeypatch.setattr(workspaces_api, "lock", delete_lock)
     request_started.connect(started, weak=False)
     request_finished.connect(finished, weak=False)
     try:
-        with connection.execute_wrapper(watcher):
+        # Undone here, before the check in conftest ends: `monkeypatch` itself is undone after
+        # it, and would put that finished check back for every later test (issue #314).
+        with pytest.MonkeyPatch.context() as patch, connection.execute_wrapper(watcher):
+            patch.setattr(transaction.Atomic, "__enter__", enter)
+            patch.setattr(transaction.Atomic, "__exit__", exit)
             yield watcher
     finally:
         request_started.disconnect(started)

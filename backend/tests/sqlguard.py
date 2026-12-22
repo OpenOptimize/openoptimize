@@ -12,6 +12,7 @@ import re
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from types import FunctionType
 
 from django.contrib.auth import get_user_model
 from django.db import connection, connections, transaction
@@ -342,10 +343,28 @@ def watching(checker: LockOrder):
             yield checker
     finally:
         connection_created.disconnect(created)
+        on_top = transaction.Atomic.__enter__
         transaction.Atomic.__enter__ = real
         for conn in connections.all(initialized_only=True):
             if checker in conn.execute_wrappers:
                 conn.execute_wrappers.remove(checker)
+    # A patch made while watching and undone later would put `enter` back for good.
+    assert on_top is enter, (
+        "Something patched over the lock order check is still in place as it ends. Patch"
+        " transaction.Atomic inside `pytest.MonkeyPatch.context()`, so it is undone first."
+    )
+
+
+def wrapped() -> tuple[int, int]:
+    """How many checks are in place now: on the start of every transaction, and on this
+    thread's connection. Looks under anything else patched over them."""
+    layers, below = 0, [transaction.Atomic.__enter__]
+    while below:
+        function = below.pop()
+        layers += function.__qualname__ == "watching.<locals>.enter"
+        cells = [c.cell_contents for c in function.__closure__ or ()]
+        below += [found for found in cells if isinstance(found, FunctionType)]
+    return layers, sum(isinstance(w, LockOrder) for w in connection.execute_wrappers)
 
 
 # --- rule 2: every statement names the workspace -------------------------------------

@@ -23,7 +23,7 @@ from workspaces.delete import Mixed, delete_workspace, lock
 from workspaces.models import ExportPart, WorkspaceExport
 
 from .helpers import send, without_workspace_keys
-from .sqlguard import LockOrder, Scope, watching
+from .sqlguard import LockOrder, Scope, watching, wrapped
 from .test_workspace_export_delete import PASSWORD, _person, _sign_in
 from .test_workspace_export_delete import two_workspaces as _two_workspaces
 from .test_workspace_export_delete_edges import (
@@ -145,6 +145,38 @@ def test_the_lock_order_check_lets_a_workspace_delete_take_its_workspace_first(o
     with watching(checker), transaction.atomic():
         delete_workspace(lock(a.id))
     assert checker.problems == []
+
+
+def test_the_lock_order_check_is_in_place_once_however_many_tests_ran_before(owner):
+    # Its own check, from conftest, and none left by the tests before it (issue #314).
+    assert wrapped() == (1, 1)
+
+
+@pytest.mark.no_lock_order_check
+def test_the_lock_order_check_undoes_exactly_what_it_added(owner):
+    before = transaction.Atomic.__enter__
+    assert wrapped() == (0, 0)
+    for _ in range(3):
+        with watching(LockOrder()):
+            assert wrapped() == (1, 1)
+    with pytest.raises(ZeroDivisionError), watching(LockOrder()):
+        1 / 0  # noqa: B018 - a test that fails part way
+    assert wrapped() == (0, 0)
+    assert transaction.Atomic.__enter__ is before
+
+
+@pytest.mark.no_lock_order_check
+def test_the_lock_order_check_refuses_a_patch_that_would_put_it_back_later(owner):
+    # What left it wrapped across tests: `monkeypatch` is undone after the check has gone, and
+    # putting back what it found puts the finished check back for good.
+    before = transaction.Atomic.__enter__
+    try:
+        with pytest.raises(AssertionError, match="MonkeyPatch.context"), watching(LockOrder()):
+            found = transaction.Atomic.__enter__
+            transaction.Atomic.__enter__ = lambda self: found(self)
+        assert wrapped() == (0, 0)
+    finally:
+        transaction.Atomic.__enter__ = before
 
 
 # --- rows tied across workspaces --------------------------------------------------
