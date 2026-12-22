@@ -43,7 +43,7 @@ def features(case: dict) -> list[float]:
 
 
 def model():
-    return make_pipeline(StandardScaler(), LogisticRegression(C=0.1, max_iter=5000)  # C is alpha=10 in newer releases)
+    return make_pipeline(StandardScaler(), LogisticRegression(C=0.1, max_iter=5000))
 
 
 def main(where: str, set_dir: str) -> None:
