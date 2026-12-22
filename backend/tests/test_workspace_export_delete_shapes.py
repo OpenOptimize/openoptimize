@@ -398,7 +398,11 @@ def test_a_website_password_is_taken_out_of_text_however_it_is_written():
     redactor = Redactor(secrets=["abcdEFGH1234ijklMNOP5678"])
 
     assert redactor.text("It is abcd EFGH 1234 ijkl MNOP 5678.") == "It is redacted."
-    assert redactor.text("with that abcd\u00a0EFGH 1234 ijkl MNOP 5678 used") == "with that redacted used"
+    assert redactor.text("it was abcd\u00a0EFGH 1234 ijkl MNOP 5678 then") == "it was redacted"
+    assert redactor.text("abcd EFGH 1234\nijkl MNOP 5678") == "redacted"
+    # Of a site that was disconnected, so no longer known here.
+    assert Redactor().text("Use zK3d 9fGh Qw2e Rt5y uI8o Pa1s now") == "Use redacted now"
     assert redactor.text("pw=abcdEFGH1234ijklMNOP5678") == "pw=redacted"
     plain = "this text says what they need from each page then goes home"
     assert redactor.text(plain) == plain
+    assert redactor.text("Card 4111 1111 1111 1111 1111 1111") == "Card 4111 1111 1111 1111 1111 1111"

@@ -45,9 +45,9 @@ _LINK = re.compile(r"(/(?:s|api/shared|invite|reset|access/invite|access/reset)/
 # Access tokens and webhook secrets have their own prefixes (decision 0033). No word
 # boundary before them: a token pasted straight after `_` or a letter is still a token.
 _KEY = re.compile(r"(oo_|whsec_)[A-Za-z0-9_-]{20,}")
-# A WordPress application password as WordPress shows it: six groups of four. The lookahead finds
-# one that starts part way through another run of four-letter words.
-_GROUPED = re.compile(r"(?<![A-Za-z0-9])(?=((?:[A-Za-z0-9]{4}[ \u00a0]){5}[A-Za-z0-9]{4})(?![A-Za-z0-9]))")
+# A WordPress application password as WordPress shows it: six groups of four, perhaps wrapped
+# over a line. The lookahead finds one that starts part way through a run of four-letter words.
+_GROUPED = re.compile(r"(?<![A-Za-z0-9])(?=((?:[A-Za-z0-9]{4}\s{1,3}){5}[A-Za-z0-9]{4})(?![A-Za-z0-9]))")
 _GROUPED_LENGTH = 24
 # Secrets the install holds in its environment. Someone may paste one into a note.
 # Left out on purpose: logins and names that are not secrets (DATAFORSEO_LOGIN, the mail
@@ -153,10 +153,14 @@ class Redactor:
                     piece = word[i : i + n]
                     if hash_share_token(piece.lower()) in hashes or hash_share_token(piece) in hashes:
                         found.append((start + i, start + i + n))
-        if hashes := self.hashed.get(_GROUPED_LENGTH):
-            for m in _GROUPED.finditer(text):
-                if hash_share_token(re.sub(r"\s", "", m.group(1)).lower()) in hashes:
-                    found.append(m.span(1))
+        for m in _GROUPED.finditer(text):
+            password = re.sub(r"\s", "", m.group(1))
+            known = hash_share_token(password.lower()) in self.hashed.get(_GROUPED_LENGTH, ())
+            # One whose connection has gone may still work in WordPress. It is 24 random letters
+            # and digits, which no run of ordinary words looks like. A four-letter word right
+            # beside it goes too.
+            if known or all(any(map(test, password)) for test in (str.isdigit, str.islower, str.isupper)):
+                found.append(m.span(1))
         merged: list[tuple[int, int]] = []
         for start, end in sorted(found):
             if merged and start <= merged[-1][1]:
