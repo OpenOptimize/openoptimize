@@ -44,7 +44,8 @@ Both raise `render.RenderError`, with a `code`, a message to show, and the
 - `doc`: the draft as stored, with each upload at `/api/uploads/<uuid>`.
 - `hosts`: this install's host names, as in Django's `ALLOWED_HOSTS`. The Python
   wrapper fills it in. An address on one of them that leads to an upload is that
-  upload, however it is spelt.
+  upload, however it is spelt. One that only names an upload inside another
+  address, as an image proxy takes it, is left out.
 - `media`: where each upload went. `id` is WordPress's media id, `url` its
   `source_url`. Extra entries are ignored.
 
@@ -59,7 +60,7 @@ Both raise `render.RenderError`, with a `code`, a message to show, and the
 | `content` | The block markup, for the post's `content`. Empty when the draft is only a title. |
 | `uploads` | Ids of the uploads `content` uses, each once, in order. |
 | `outside_images` | Addresses of images left on other sites, each once, in order. |
-| `left_out` | `{ "images": string[], "links": string[] }`: addresses that could not go in. The words of a link stay. |
+| `left_out` | `{ "images": string[], "links": string[] }`: addresses that could not go in. The words of a link stay. One of this install's images is given as `/api/uploads/<uuid>`, never with its key. |
 
 `images` answers with `title`, `uploads` and `outside_images` only. It is made
 by the same walk, so its list is exactly what `wordpress` will ask for. The

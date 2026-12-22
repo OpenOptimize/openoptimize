@@ -4,7 +4,7 @@
 // The draft is untrusted: a share link can save any JSON as one. So every attribute is
 // checked against what it may be, everything else is escaped, and a block's comment only
 // ever holds numbers and words from this file.
-import { uploadOf } from './address.ts'
+import { uploadNamedIn, uploadOf } from './address.ts'
 import { RenderError } from './error.ts'
 import { cleanAddress, escapeAttribute, escapeText, escapeTitle, noEmbeds, oneLine, safeLink } from './text.ts'
 
@@ -91,9 +91,10 @@ class Renderer {
     const clean = cleanAddress(address)
     if (!clean) return null
     const upload = uploadOf(clean, this.ours)
-    const to = upload ? this.media?.get(upload)?.url : safeLink(clean) ? clean : undefined
+    const named = upload ?? uploadNamedIn(clean, this.ours)
+    const to = upload ? this.media?.get(upload)?.url : !named && safeLink(clean) ? clean : undefined
     // The upload's plain path: the address as written may carry its key.
-    if (to === undefined) this.lostLinks.add(upload ? `/api/uploads/${upload}` : address)
+    if (to === undefined) this.lostLinks.add(named ? `/api/uploads/${named}` : address)
     return to ?? null
   }
 
@@ -138,7 +139,8 @@ class Renderer {
   private image(node: Node): string[] {
     const src = cleanAddress(stringOf(node.attrs.src))
     const upload = uploadOf(src, this.ours)
-    const address = upload ? null : outsideAddress(src)
+    const named = upload ?? uploadNamedIn(src, this.ours)
+    const address = named ? null : outsideAddress(src)
     let media: Media | undefined
     if (upload) {
       this.uploads.add(upload)
@@ -150,7 +152,7 @@ class Renderer {
     } else if (address) {
       this.outside.add(address)
     } else {
-      this.lostImages.add(src)
+      this.lostImages.add(named ? `/api/uploads/${named}` : src)
       return []
     }
     const width = wholeNumber(node.attrs.width, 1, 100)

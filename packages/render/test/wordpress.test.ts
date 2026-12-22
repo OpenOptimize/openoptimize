@@ -140,9 +140,24 @@ describe('an address that leads to an image on this install', () => {
     expect(dropped.left_out.links).toEqual([`/api/uploads/${id}`])
     expect(JSON.stringify([send(img({ src: address }), media), dropped])).not.toContain('SECRET')
   })
-  it.each([`https://other.example${tail}`, `https://not${host}${tail}`, `https://${host}.other.example${tail}`, `https://${host}/pricing`, `https://${host}/wp-content/uploads/a.png`])('is not one elsewhere: %s', (address) => {
+  it.each([`https://other.example${tail}`, `https://not${host}${tail}`, `https://${host}.other.example${tail}`, `https://${host}/pricing`, `https://${host}/wp-content/uploads/a.png`, `https://${host}/docs/api/my-uploads/${id}/a.pdf`, `https://other.example/?u=https://third.example${tail}`])('is not one elsewhere: %s', (address) => {
     expect(send(img({ src: address }), {}).outside_images).toEqual([address])
     expect(send(p(t('x', a(address))), {}).content).toContain(`<a href="${address}">x</a>`)
+  })
+  it.each([
+    `https://proxy.example/?url=https://${host}${tail}`, `https://proxy.example/?url=${encodeURIComponent(encodeURIComponent(`https://${host}${tail}`))}`, `https://archive.example/2026/https://${host}/api/shared/SECRET/uploads/${id}`,
+    `ftp://${host}${tail}`, `view-source:https://${host}${tail}`, `javascript:https://${host}${tail}`, `https://[::1/${host}${tail}`, `https://${host}/api/uploads/a/${id}/SECRET`,
+  ])('is left out when it is only named, with no key kept: %j', (address) => {
+    const out = send(img({ src: address }), media)
+    expect([out.content, out.left_out.images]).toEqual(['', [`/api/uploads/${id}`]])
+    const link = send(p(t('x', a(address))), media)
+    expect(link.content).toContain('<p>x</p>')
+    expect(link.left_out.links).toEqual([`/api/uploads/${id}`])
+  })
+  it('is found quickly however long the address', () => {
+    const start = performance.now()
+    for (const long of [`https://a${'.'.repeat(500_000)}b/`, `/api${'/uploads/0-'.repeat(100_000)}`, `/uploads/${'0-'.repeat(20)}${'-'.repeat(500_000)}`, `a${' '.repeat(500_000)}b`]) send(p(t('x', a(long))), {})
+    expect(performance.now() - start).toBeLessThan(5000)
   })
   it('knows a host by a name that covers those under it, and by its number', () => {
     for (const [hosts, at] of [[['.example.test'], host], [['.example.test'], 'example.test'], [['::1'], '[::1]:8000'], [['[::1]'], '[0:0::1]'], [['127.0.0.1'], '127.1'], [['bücher.example'], 'xn--bcher-kva.example']] as const) {

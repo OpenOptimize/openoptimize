@@ -60,7 +60,7 @@ def _call(request: dict[str, Any]) -> dict[str, Any]:
 
 # Dropped from an address by a browser or the renderer, so they go before it is checked.
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
-_ENDS = re.compile(r"^[\s\ufeff]+|[\s\ufeff]+$")
+_ENDS = "".join(c for c in map(chr, range(0x10000)) if c.isspace()) + "\ufeff"
 # What an image carries in words, which the renderer writes out.
 _WORDS = ("alt", "title", "caption")
 
@@ -70,7 +70,7 @@ def _text(value: object) -> str:
 
 
 def _address(value: object) -> str:
-    return _ENDS.sub("", re.sub(r"[\t\r\n]", "", _text(value)))
+    return re.sub(r"[\t\r\n]", "", _text(value)).strip(_ENDS)
 
 
 def _shown(node: Any) -> Any:

@@ -2,6 +2,7 @@
 node becomes is tested in packages/render; this is the door to it."""
 
 import json
+import time
 
 import pytest
 
@@ -199,3 +200,9 @@ def test_something_that_is_not_a_draft_is_refused(doc):
     with pytest.raises(render.RenderError) as e:
         render.images(doc, Brief(), HOST)
     assert e.value.code in ("bad_request", "no_title")
+
+
+def test_a_long_run_of_spaces_in_an_address_is_quick():
+    start = time.monotonic()
+    assert render._address(f"\ufeff \u00a0a{' ' * 500_000}b\u2003\n") == f"a{' ' * 500_000}b"
+    assert time.monotonic() - start < 5

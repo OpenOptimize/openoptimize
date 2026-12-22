@@ -3,11 +3,17 @@
 // does, with the same parser, so what is written out is never an image's key by another spelling.
 
 // An upload's id in any form the API takes: hyphens anywhere or none, in braces, or as a URN.
-const ID = /uploads\/(?:urn:uuid:)?\{?([0-9a-f](?:-*[0-9a-f]){31})/i
+const ID = /\/uploads\/(?:urn:uuid:)?\{?([0-9a-f](?:-*[0-9a-f]){31})/i
+const ANY_ID = /[0-9a-f](?:-*[0-9a-f]){31}/i
 // Stands for whatever page the post is on.
 const PAGE = 'page.invalid'
 
-const bare = (host: string): string => host.replace(/\.+$/, '').toLowerCase()
+function bare(host: string): string {
+  let end = host.length
+  while (host[end - 1] === '.') end--
+  return host.slice(0, end).toLowerCase()
+}
+const canonical = (id: string): string => id.replaceAll('-', '').toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
 
 /** This install's host names as a browser writes them. One that starts with a dot covers those under it. */
 export function hostNames(hosts: string[]): string[] {
@@ -49,7 +55,28 @@ export function uploadOf(address: string, ours: string[]): string | null {
     const path = decoded(url.pathname).replace(/[/\\]+/g, '/')
     const api = path.search(/\/api\//i)
     const id = api < 0 ? undefined : ID.exec(path.slice(api))?.[1]
-    if (id) return id.replaceAll('-', '').toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
+    if (id) return canonical(id)
   }
   return null
+}
+
+/** Whether a host name is in the text whole, and not as part of a longer one. */
+function names(text: string, name: string): boolean {
+  const host = name.replace(/^\./, '')
+  const before = name.startsWith('.') ? /[a-z0-9-]/ : /[a-z0-9.-]/
+  for (let at = text.indexOf(host); at >= 0; at = text.indexOf(host, at + 1)) {
+    if (!before.test(text.charAt(at - 1)) && !/^\.?[a-z0-9-]/.test(text.slice(at + host.length, at + host.length + 2))) return true
+  }
+  return false
+}
+
+/**
+ * The upload an address names without leading to it: inside another site's address, as an
+ * image proxy takes one, or in one that is broken. It may still carry the image's key.
+ */
+export function uploadNamedIn(address: string, ours: string[]): string | null {
+  const text = decoded(address).toLowerCase()
+  const at = text.indexOf('/uploads/')
+  const id = at < 0 ? undefined : ANY_ID.exec(text.slice(at))?.[0]
+  return id && ours.some((name) => names(text, name)) ? canonical(id) : null
 }
