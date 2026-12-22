@@ -382,6 +382,21 @@ test('overwriting says where and when it goes live, before it can be pressed', a
   await expect(dialog.getByRole('button', { name: 'Overwrite' })).toBeEnabled()
 })
 
+test('the address is looked up again when the post was changed in WordPress', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.address = 'https://example.com/old/'
+  api.publications = [publication('c1', { settings: { ...SHOWN, status: 'publish' }, post: POST })]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'Update in WordPress' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByTestId('going-live')).toContainText('example.com/old')
+  api.address = 'https://example.com/theirs/'
+  api.sends = [{ sending: false, progress: '', asks: { why: 'changed', version: 'a1b2', link: POST.link, keeps_versions: true } }]
+  await dialog.getByRole('button', { name: 'Publish now' }).click()
+  await expect(dialog).toContainText('changed in WordPress')
+  await expect(dialog.getByTestId('going-live')).toContainText('example.com/theirs')
+})
+
 test('a time has to be chosen before it can be scheduled', async ({ page, api }) => {
   api.connections = [connection()]
   api.publications = [publication('c1', { settings: { ...SHOWN, status: 'future' } })]

@@ -303,13 +303,14 @@ def test_a_scheduled_post_that_has_gone_live_is_asked_about(owner, wp, connected
     assert asks(owner, brief)["why"] == "live" and "New words." not in wp.posts[0]["content"]["raw"]
 
 
-def test_nor_does_its_date_stop_it_once_that_has_passed(owner, wp, connected, brief, monkeypatch):
+def test_nor_does_its_date_stop_it_once_that_has_passed(owner, wp, workspace, connected, brief, monkeypatch):
     go(owner, brief, connected, "future")
     sent(owner, brief, connected)
     monkeypatch.setattr("publishing.send._now", lambda: datetime(2027, 1, 5, 9, tzinfo=UTC))
     # WordPress tells nobody, so it is taken to be live.
     post = section(owner, brief)["publications"][0]["post"]
     assert (post["status"], post["date"]) == ("publish", None)
+    assert section(person(workspace, "viewer"), brief)["seen"][0]["status"] == "publish"
     wp.posts[0]["status"], wp.now = "publish", datetime(2027, 1, 5, 9, tzinfo=wp.now.tzinfo)
     write(brief, paragraph("New words."))
     again(owner, brief, connected)

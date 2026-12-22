@@ -537,7 +537,7 @@ def section(request: HttpRequest, brief_id: UUID):
         return {
             "can_send": False,
             "seen": [
-                {"site": r.connection.name, "status": r.post_status or "", "link": r.post_link or ""}
+                {"site": r.connection.name, "status": sending.stands(r), "link": r.post_link or ""}
                 for r in rows
                 if r.sent
             ],

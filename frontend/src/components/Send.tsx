@@ -57,8 +57,8 @@ const without = (address: string) => address.replace(/^https?:\/\//, '').replace
 
 /** The send stopped before writing anything: what it found, and what can be done about it. `going`
  *  is what overwriting it puts live, and where and when, which has to be `ready` to be read first.
- *  `barred` is why this person can't. */
-function Choose({ asks, live, going, ready, barred, busy, onSend, onCancel }: { asks: Asks; live: boolean; going: ReactNode; ready: boolean; barred: string; busy: boolean; onSend: (answers: SendAnswers) => void; onCancel: () => void }) {
+ *  `starts` is whether a new post would be a draft instead of live. `barred` is why this person can't. */
+function Choose({ asks, live, starts, going, ready, barred, busy, onSend, onCancel }: { asks: Asks; live: boolean; starts: boolean; going: ReactNode; ready: boolean; barred: string; busy: boolean; onSend: (answers: SendAnswers) => void; onCancel: () => void }) {
   const changed = asks.why === 'changed' || asks.why === 'unsure'
   return (
     <>
@@ -74,7 +74,7 @@ function Choose({ asks, live, going, ready, barred, busy, onSend, onCancel }: { 
         {live && <p className="text-muted-foreground">{changed ? 'It is live, so overwriting changes ' : 'Updating it changes '}{asks.link ? <OpenPost href={asks.link}><span className="break-all">{without(asks.link)}</span></OpenPost> : 'the live page'} at once.</p>}
         {changed && going}
         {barred && (changed || asks.why === 'live') && <p>{barred}</p>}
-        {(asks.why === 'trashed' || asks.why === 'deleted') && <p className="text-muted-foreground">Nothing was sent. A new post can take its place{asks.why === 'trashed' ? ', and the one in the bin stays there' : ''}.{going && ' It starts as a draft, for you to publish once it is there.'}</p>}
+        {(asks.why === 'trashed' || asks.why === 'deleted') && <p className="text-muted-foreground">Nothing was sent. A new post can take its place{asks.why === 'trashed' ? ', and the one in the bin stays there' : ''}.{starts && ' It starts as a draft, for you to publish once it is there.'}</p>}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button type="button" className="btn mr-auto" disabled={busy} onClick={onCancel}>Cancel</button>
@@ -117,7 +117,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   // It goes live, or on or off the calendar, because of this send.
   const going = goesLive(ends) && (ends !== current || ends === 'future')
   const own = savedSlug(page.slug)
-  const address = useAddress(state.briefId, to?.id, own, `${filing.post_type} ${ends} ${filing.date}`, open && going)
+  const address = useAddress(state.briefId, to?.id, own, `${filing.post_type} ${ends} ${filing.date} ${there?.slug} ${row?.asks?.version}`, open && going)
   if (!to) return null
   const sent = pressed || asked
   const press = (given: SendAnswers) => { setSent(true); setAnswers(given); void send(to.id, filing, given) }
@@ -179,7 +179,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
               <button type="button" className={`ml-auto ${primary}`} onClick={close}>Done</button>
             </div>
           )
-          : asks ? <Choose asks={asks} live={live} barred={barred} going={goingLive} ready={ready} busy={busy} onSend={press} onCancel={close} /> : (
+          : asks ? <Choose asks={asks} live={live} starts={going} barred={barred} going={goingLive} ready={ready} busy={busy} onSend={press} onCancel={close} /> : (
             <>
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
                 {facts.map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="line-clamp-3 break-words">{value}</dd></div>)}
