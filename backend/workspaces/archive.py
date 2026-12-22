@@ -31,7 +31,18 @@ from accounts.models import (
 )
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
-from googledata.models import ConnectAttempt, OrganisationConnection, WorkspaceConnection
+from googledata.models import (
+    ConnectAttempt,
+    OrganisationConnection,
+    PageDay,
+    Property,
+    QueryDay,
+    SearchAddress,
+    SearchDay,
+    SearchQuery,
+    SiteProperty,
+    WorkspaceConnection,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
@@ -62,6 +73,13 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SiteScope: "site-scopes.json",
     SiteMarket: "site-markets.json",
     SiteSource: "site-sources.json",
+    Property: "search-properties.json",
+    SiteProperty: "search-site-properties.json",
+    SearchDay: "search-days.json",
+    SearchAddress: "search-addresses.json",
+    SearchQuery: "search-queries.json",
+    PageDay: "search-page-days.json",
+    QueryDay: "search-query-days.json",
     Page: "pages.json",
     PageUrl: "page-urls.json",
     SitePage: "site-pages.json",
@@ -433,6 +451,23 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
         ):
             page_links.add(_row(row), _named(PageLink))
         page_links.close()
+        # What Search Console said (decision 0071): figures name their address and query by
+        # number, as they are stored. Only rows tied to this workspace's own.
+        for model, ties, fixed in (
+            (Property, (), ("run",)),
+            (SiteProperty, ("site", "property"), ()),
+            (SearchDay, ("property",), ()),
+            (SearchAddress, ("property",), ("digest",)),
+            (SearchQuery, ("property",), ("digest",)),
+            (PageDay, ("property", "address"), ("country",)),
+            (QueryDay, ("property", "address", "query"), ("country",)),
+        ):
+            listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
+            own = {f"{tie}__workspace": workspace for tie in ties}
+            rows = model.objects.in_workspace(workspace).filter(**own).order_by("id")
+            for row in rows.iterator(chunk_size=2000):
+                listed.add(_row(row), _named(model, *fixed))
+            listed.close()
 
         # Where briefs were sent and what was sent (decision 0068), without any password.
         for model, file, key in (

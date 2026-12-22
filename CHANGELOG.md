@@ -17,7 +17,12 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Connect Google Search Console** in Settings, Sites, for the whole
   organisation or for one workspace. OpenOptimize asks for read-only access and
   nothing else. It needs Google keys of your own, which the new guide page
-  explains. Importing figures comes next.
+  explains.
+- **Import Search Console figures for a site.** Choose its properties and how far
+  back to go. The import runs in the background, keeps to Google's limits, and
+  can be stopped and carried on. A whole-domain property is cut down to what the
+  site covers, and a page in two properties is counted once. Nothing shows the
+  figures yet.
 
 ## 1.5.0
 

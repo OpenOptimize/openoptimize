@@ -140,6 +140,8 @@ BODIES = {
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
     ("POST", "/api/google/connect"): {"level": "workspace"},
     ("POST", "/api/google/disconnect"): {"level": "workspace", "revision": "x"},
+    ("PUT", "/api/sites/{site_id}/search-console"): {"properties": []},
+    ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
     ("POST", "/api/sites"): {
         "name": "A site",
         "home": "https://example.com/",

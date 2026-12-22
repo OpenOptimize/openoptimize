@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, GoogleConnection, GoogleLevel, GoogleStatus, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
+import type { Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -250,6 +250,9 @@ export class MockApi {
   googleCheck: GoogleConnection['problem'] = ''
   /** Whether Google could be told a connection ended. */
   googleRevoked = true
+  /** Each site's Search Console properties, and what the connected account can read. */
+  searchConsole: Record<string, SearchProperty[]> = {}
+  searchAvailable: SearchProperties = { properties: [], problems: {} }
   /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
   /** The workspace's score split, as Settings → Scoring saves it. */
@@ -456,6 +459,21 @@ export class MockApi {
     if (method === 'POST' && path === '/google/disconnect') {
       this.google = { ...this.google, [(request.postDataJSON() as { level: GoogleLevel }).level]: null }
       return json({ ...this.google, revoked: this.googleRevoked })
+    }
+    const searched = /^\/sites\/([^/]+)\/search-console(\/\w+)?$/.exec(path)
+    if (searched) {
+      const [, id, tail] = searched
+      if (tail === '/available') return json(this.searchAvailable)
+      const rows = (this.searchConsole[id] ??= [])
+      if (method === 'PUT') {
+        const { properties } = request.postDataJSON() as { properties: { level: GoogleLevel; site_url: string }[] }
+        this.searchConsole[id] = properties.map((p, n) => rows.find((r) => r.site_url === p.site_url) ?? {
+          ...p, id: `p${n}`, status: 'idle', error: '', days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0,
+        })
+      }
+      if (tail === '/import') rows.forEach((r) => { r.status = 'queued' })
+      if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
+      return json({ connected: Boolean(this.google.organisation || this.google.workspace), properties: this.searchConsole[id] } satisfies SiteSearchConsole)
     }
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)

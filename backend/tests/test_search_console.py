@@ -1,0 +1,484 @@
+"""Importing Search Console figures for a site: docs/decisions/0071. Every address, query and
+number here is made up. Google is a stand-in on httpx's own transport."""
+
+import json
+from datetime import date, timedelta
+from urllib.parse import unquote
+
+import httpx
+import pytest
+from django.db.models import Sum
+from django.utils import timezone
+
+from accounts.models import Membership, Workspace
+from briefs import jobs
+from briefs.models import Job
+from googledata import console, figures, google, importing, properties
+from googledata.models import (
+    PageDay,
+    Property,
+    QueryDay,
+    SearchAddress,
+    SearchDay,
+    SearchQuery,
+    SiteProperty,
+    WorkspaceConnection,
+)
+
+from .helpers import send
+from .test_google_connection import FakeGoogle, connect
+from .test_site_pages import make_site
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+DOMAIN = "sc-domain:example.com"
+WWW = "https://www.example.com/"
+AU = "https://www.example.com/au/"
+D1, D2, D3 = (date.today() - timedelta(days=n) for n in (6, 5, 4))
+KINDS = (properties.IMPORT_JOB, properties.REMOVE_JOB)
+
+
+class FakeConsole(FakeGoogle):
+    """Search Console as well: properties, and rows per property and day."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sites: list[dict] = []
+        # site_url -> day -> [(page, query, country, clicks, impressions, position)]
+        self.rows: dict[str, dict[date, list[tuple]]] = {}
+        self.asked: list[tuple[str, dict]] = []
+        self.on_query = lambda body: None
+
+    def add(self, site_url: str, days: dict, level: str = "siteOwner") -> None:
+        self.sites.append({"siteUrl": site_url, "permissionLevel": level})
+        self.rows[site_url] = days
+
+    def answer(self, transport, request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if not url.startswith(console.BASE):
+            return super().answer(transport, request)
+        if request.headers["authorization"] != "Bearer ya29.sentinel" or not self.live:
+            return httpx.Response(401, json={"error": {"code": 401}})
+        if url == console.BASE:
+            return httpx.Response(200, json={"siteEntry": self.sites})
+        site_url = unquote(url.removeprefix(console.BASE + "/").split("/searchAnalytics")[0])
+        body = json.loads(request.content)
+        self.asked.append((site_url, body))
+        refused = self.on_query(body)
+        if refused is not None:
+            return refused
+        assert body["dataState"] == "final" and body["type"] == "web"
+        days = self.rows[site_url]
+        if body["dimensions"] == ["date"]:
+            found = [
+                {"keys": [d.isoformat()], "clicks": 1, "impressions": 1, "ctr": 1, "position": 1}
+                for d in sorted(days)
+                if body["startDate"] <= d.isoformat() <= body["endDate"]
+            ]
+            return httpx.Response(200, json={"rows": found} if found else {})
+        assert body["startDate"] == body["endDate"]
+        totals: dict[tuple, list] = {}
+        for page, query, country, clicks, impressions, position in days[
+            date.fromisoformat(body["startDate"])
+        ]:
+            named = {"page": page, "query": query, "country": country}
+            if query is None and "query" in body["dimensions"]:
+                continue  # A rare query: Google counts it for the page and never names it.
+            total = totals.setdefault(tuple(named[d] for d in body["dimensions"]), [0, 0, 0.0])
+            total[0] += clicks
+            total[1] += impressions
+            total[2] += position * impressions
+        rows = [
+            {"keys": list(k), "clicks": c, "impressions": i, "ctr": 0, "position": p / i}
+            for k, (c, i, p) in totals.items()
+        ]
+        start = body["startRow"]
+        return httpx.Response(200, json={"rows": rows[start : start + body["rowLimit"]]})
+
+
+@pytest.fixture
+def fake(monkeypatch, settings) -> FakeConsole:
+    settings.GOOGLE_CLIENT_ID = "client-id.apps.googleusercontent.com"
+    settings.GOOGLE_CLIENT_SECRET = "client-secret-sentinel-0123456789"
+    settings.CSRF_TRUSTED_ORIGINS = []
+    found = FakeConsole()
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda t, r: found.answer(t, r))
+    monkeypatch.setattr(console.time, "sleep", lambda s: None)
+    return found
+
+
+def site_for(client, home: str = WWW, **extra) -> str:
+    return make_site(client, home=home, **extra)["id"]
+
+
+def path(site: str, tail: str = "") -> str:
+    return f"/api/sites/{site}/search-console{tail}"
+
+
+def use(client, site: str, *site_urls: str, status: int = 200) -> dict:
+    wanted = [{"level": "workspace", "site_url": s} for s in site_urls]
+    response = send(client, "put", path(site), {"properties": wanted})
+    assert response.status_code == status, response.content
+    return response.json()
+
+
+def work() -> None:
+    while jobs.run_next(KINDS):
+        pass
+
+
+def fetch(client, site: str, months: int = 1) -> dict:
+    assert send(client, "post", path(site, "/import"), {"months": months}).status_code == 200
+    work()
+    return client.get(path(site)).json()
+
+
+def total(site: str, rows=figures.page_days) -> tuple[int, int]:
+    found = rows(Workspace.objects.get(), site).aggregate(c=Sum("clicks"), i=Sum("impressions"))
+    return found["c"] or 0, found["i"] or 0
+
+
+def error(reason: str, status: int = 403) -> httpx.Response:
+    return httpx.Response(status, json={"error": {"code": status, "errors": [{"reason": reason}]}})
+
+
+def test_an_import_stores_each_page_and_query_with_the_address_as_google_gave_it(owner, fake):
+    connect(owner, fake)
+    raw = "https://www.example.com/Gutters/?utm=x#part"
+    fake.add(
+        WWW,
+        {
+            D1: [(raw, "gutter guard", "aus", 3, 40, 4.0), (raw, None, "aus", 1, 60, 9.0)],
+            D3: [(raw, "a\x00b", "nzl", 0, 5, 2.0)],
+        },
+    )
+    site = site_for(owner)
+    use(owner, site, WWW)
+    row = fetch(owner, site)["properties"][0]
+    assert (row["status"], row["days"], row["days_total"], row["days_done"]) == ("done", 2, 2, 2)
+    assert (row["first"], row["last"], row["final_until"]) == (str(D1), str(D3), str(D3))
+    assert row["imported_at"] and row["capped"] == 0
+    assert SearchAddress.objects.get().address == raw
+    page = PageDay.objects.get(day=D1)
+    # The page's own total holds the query Google wouldn't name.
+    assert (page.clicks, page.impressions, page.position) == (4, 100, 7.0)
+    assert (page.country, page.address.host) == ("aus", "www.example.com")
+    assert set(SearchQuery.objects.values_list("query", flat=True)) == {"gutter guard", "ab"}
+    assert QueryDay.objects.get(day=D1).clicks == 3
+    # The quiet day between was never asked for.
+    assert str(D2) not in {b["startDate"] for _s, b in fake.asked}
+
+
+def test_importing_again_asks_only_for_days_not_held(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 1, 2, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    fake.asked.clear()
+    fake.rows[WWW][D2] = [(WWW, "a", "aus", 1, 2, 1.0)]
+    fetch(owner, site)
+    assert {b["startDate"] for _s, b in fake.asked if b["dimensions"] != ["date"]} == {str(D2)}
+    assert total(site) == (2, 4)
+
+
+def test_rows_are_paged_and_a_repeat_is_kept_once(owner, fake, monkeypatch):
+    monkeypatch.setattr(console, "PAGE_ROWS", 2)
+    monkeypatch.setattr(console, "DAY_ROWS", 4)
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(f"{WWW}{n}", "a", "aus", 1, 2, 1.0) for n in range(3)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    assert fetch(owner, site)["properties"][0]["capped"] == 0
+    assert PageDay.objects.count() == 3
+    again = [{"keys": [WWW, "aus"], "clicks": 1, "impressions": 2, "position": 1.0}] * 2
+    pages = iter([again, again[:1]])
+    monkeypatch.setattr(console, "_ask", lambda *a: {"rows": next(pages)})
+    rows, capped = console.day_rows("t", WWW, D1, ["page", "country"], lambda: None)
+    assert len(rows) == 1 and not capped
+    fake.rows[WWW][D2] = []
+
+
+def test_a_day_google_cuts_short_is_marked(owner, fake, monkeypatch):
+    monkeypatch.setattr(console, "PAGE_ROWS", 2)
+    monkeypatch.setattr(console, "DAY_ROWS", 4)
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(f"{WWW}{n}", "a", "aus", 1, 2, 1.0) for n in range(4)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    assert fetch(owner, site)["properties"][0]["capped"] == 1
+
+
+def test_a_domain_property_counts_only_what_the_site_covers(owner, fake):
+    connect(owner, fake)
+    pages = {
+        f"{AU}": 1,
+        f"{AU}gutters": 2,
+        "https://www.example.com/australia": 10,
+        "https://www.example.com/au/careers/job": 20,
+        "https://shop.example.com/au/": 40,
+        "not an address": 80,
+    }
+    fake.add(DOMAIN, {D1: [(p, "a", "aus", c, c, 1.0) for p, c in pages.items()]})
+    scopes = [
+        {"host": "www.example.com", "path": "/au/", "kind": "include"},
+        {"host": "www.example.com", "path": "/au/careers/", "kind": "exclude"},
+    ]
+    au = site_for(owner, AU, scopes=scopes)
+    shop = site_for(owner, "https://shop.example.com/", name="Shop")
+    use(owner, au, DOMAIN)
+    use(owner, shop, DOMAIN)
+    assert Property.objects.count() == 1
+    fetch(owner, au)
+    # One import feeds both, and every row is kept, whichever site it is for.
+    assert PageDay.objects.count() == 6
+    assert total(au) == (3, 3) and total(au, figures.query_days) == (3, 3)
+    assert total(shop) == (40, 40)
+
+
+def test_overlapping_properties_are_never_counted_twice(owner, fake):
+    connect(owner, fake)
+    row = (f"{AU}gutters", "a", "aus", 5, 50, 1.0)
+    other = ("https://www.example.com/blog", "b", "aus", 1, 10, 1.0)
+    fake.add(DOMAIN, {D1: [row, other], D2: [row, other]})
+    fake.add(WWW, {D1: [row, other], D2: [row, other]})
+    fake.add(AU, {D2: [row]})
+    site = site_for(owner)
+    use(owner, site, DOMAIN)
+    assert fetch(owner, site)["properties"][0]["days"] == 2
+    assert total(site) == (12, 120)
+    use(owner, site, DOMAIN, WWW, AU)
+    fetch(owner, site)
+    assert PageDay.objects.count() == 9
+    assert total(site) == (12, 120)
+    assert total(site, figures.query_days) == (12, 120)
+    # The narrowest has only one of the days: the next fills in the other.
+    by = figures.page_days(Workspace.objects.get(), site).filter(address__address=row[0])
+    assert dict(by.values_list("day", "property__site_url")) == {D1: WWW, D2: AU}
+
+
+def test_stopping_keeps_finished_days_and_importing_again_carries_on(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {d: [(WWW, "a", "aus", 1, 2, 1.0)] for d in (D1, D2, D3)})
+    site = site_for(owner)
+    use(owner, site, WWW)
+
+    def halt(body):
+        if body["startDate"] == str(D2) and "query" in body["dimensions"]:
+            fake.on_query = lambda b: None
+            stopped = send(owner, "post", path(site, "/stop"), {})
+            assert stopped.json()["properties"][0]["status"] == "stopped"
+
+    fake.on_query = halt
+    row = fetch(owner, site)["properties"][0]
+    # Newest first, and the day under way when it stopped left nothing.
+    assert (row["status"], row["days"], row["first"]) == ("stopped", 1, str(D3))
+    assert not PageDay.objects.filter(day=D2).exists()
+    assert fetch(owner, site)["properties"][0]["days"] == 3
+    assert total(site) == (3, 6)
+
+
+def test_a_full_quota_waits_and_carries_on(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {d: [(WWW, "a", "aus", 1, 2, 1.0)] for d in (D1, D2)})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fake.on_query = lambda b: error("quotaExceeded") if b["startDate"] == str(D1) else None
+    row = fetch(owner, site)["properties"][0]
+    assert (row["status"], row["days"], row["error"]) == ("waiting", 1, "")
+    waiting = Job.objects.get(kind=properties.IMPORT_JOB, status="queued")
+    first = waiting.run_after - timezone.now()
+    assert timedelta(minutes=14) < first <= timedelta(minutes=15)
+    # Still no room: a longer pause, in a new job, and as often as it takes.
+    for _ in range(7):
+        Job.objects.filter(status="queued").update(run_after=timezone.now())
+        work()
+    waiting = Job.objects.get(kind=properties.IMPORT_JOB, status="queued")
+    assert timedelta(hours=3) < waiting.run_after - timezone.now() <= timedelta(hours=4)
+    fake.on_query = lambda b: None
+    Job.objects.filter(status="queued").update(run_after=timezone.now())
+    work()
+    row = owner.get(path(site)).json()["properties"][0]
+    assert (row["status"], row["days"], row["days_done"], row["days_total"]) == ("done", 2, 2, 2)
+    assert row["waiting_until"] is None
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [error("rateLimitExceeded", 429), error("userRateLimitExceeded"), httpx.Response(429, text="slow")],
+)
+def test_every_kind_of_quota_answer_is_a_pause(owner, fake, answer):
+    connect(owner, fake)
+    fake.add(WWW, {D1: []})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fake.on_query = lambda b: answer
+    assert fetch(owner, site)["properties"][0]["status"] == "waiting"
+
+
+def test_no_answer_is_tried_again_and_then_given_up(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: []})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fake.on_query = lambda b: httpx.Response(503)
+    fetch(owner, site)
+    for _ in range(importing.UNREACHABLE_MAX):
+        Job.objects.filter(status="queued").update(run_after=timezone.now())
+        work()
+    row = owner.get(path(site)).json()["properties"][0]
+    assert (row["status"], row["error"]) == ("failed", importing.UNREACHABLE)
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        (error("forbidden"), importing.NO_ACCESS),
+        (error("accessNotConfigured"), importing.API_OFF),
+        (error("invalidParameter", 400), importing.REFUSED),
+        (httpx.Response(401, json={}), importing.WITHDRAWN),
+    ],
+)
+def test_what_a_person_has_to_fix_is_said_plainly(owner, fake, answer, said):
+    connect(owner, fake)
+    fake.add(WWW, {D1: []})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fake.on_query = lambda b: answer
+    row = fetch(owner, site)["properties"][0]
+    assert (row["status"], row["error"]) == ("failed", said)
+
+
+def test_a_withdrawn_or_disconnected_account_stops_the_import_and_keeps_the_figures(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 1, 2, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    fake.live.clear()
+    row = fetch(owner, site)["properties"][0]
+    assert (row["status"], row["error"]) == ("failed", importing.WITHDRAWN)
+    assert owner.get("/api/google").json()["workspace"]["problem"] == "reconnect"
+    WorkspaceConnection.objects.all().delete()
+    now = fetch(owner, site)
+    assert now["connected"] is False and now["properties"][0]["error"] == importing.NOT_CONNECTED
+    assert total(site) == (1, 2)
+
+
+def test_disconnecting_stops_an_import_under_way(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {d: [(WWW, "a", "aus", 1, 2, 1.0)] for d in (D1, D2)})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fake.on_query = lambda b: (
+        WorkspaceConnection.objects.all().delete() and None if b["startDate"] == str(D2) else None
+    )
+    row = fetch(owner, site)["properties"][0]
+    assert (row["status"], row["error"], row["days"]) == ("failed", importing.NOT_CONNECTED, 0)
+
+
+def test_a_long_import_goes_to_the_back_of_the_queue(owner, fake, monkeypatch):
+    monkeypatch.setattr(importing, "SLICE_SECONDS", -1)
+    connect(owner, fake)
+    fake.add(WWW, {d: [(WWW, "a", "aus", 1, 2, 1.0)] for d in (D1, D2)})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    assert send(owner, "post", path(site, "/import"), {"months": 1}).status_code == 200
+    assert jobs.run_next(KINDS)
+    assert Job.objects.filter(kind=properties.IMPORT_JOB).count() == 2
+    monkeypatch.setattr(importing, "SLICE_SECONDS", 600)
+    work()
+    assert owner.get(path(site)).json()["properties"][0]["days"] == 2
+
+
+def test_imports_never_take_a_brief_builders_thread():
+    assert set(KINDS) <= set(jobs.LONG_KINDS)
+
+
+def test_someone_demoted_while_it_waited_imports_nothing(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 1, 2, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    assert send(owner, "post", path(site, "/import"), {"months": 1}).status_code == 200
+    Membership.objects.update(role="member")
+    work()
+    assert Property.objects.get().error == importing.NOT_ALLOWED and not PageDay.objects.exists()
+    for method, tail, body in (
+        ("get", "", None),
+        ("get", "/available", None),
+        ("put", "", {"properties": []}),
+        ("post", "/import", {"months": 1}),
+        ("post", "/stop", {}),
+    ):
+        assert send(owner, method, path(site, tail), body).status_code == 403
+
+
+def test_a_property_goes_with_the_last_site_that_uses_it(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {d: [(WWW, "a", "aus", 1, 2, 1.0)] for d in (D1, D2)})
+    one, two = site_for(owner), site_for(owner, AU, name="AU")
+    use(owner, one, WWW)
+    use(owner, two, WWW)
+    fetch(owner, one)
+    use(owner, one)
+    work()
+    assert PageDay.objects.count() == 2
+    assert send(owner, "delete", f"/api/sites/{two}").status_code in (200, 204)
+    work()
+    for model in (SiteProperty, Property, SearchDay, SearchAddress, SearchQuery, PageDay, QueryDay):
+        assert not model.objects.exists(), model
+
+
+def test_a_property_taken_up_again_before_it_is_deleted_is_kept(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 1, 2, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    use(owner, site)
+    use(owner, site, WWW)
+    work()
+    assert total(site) == (1, 2)
+
+
+def test_only_properties_the_account_can_read_are_offered_and_accepted(owner, fake):
+    connect(owner, fake)
+    fake.add("https://other.example/", {})
+    fake.add(DOMAIN, {})
+    fake.add(AU, {}, level="siteRestrictedUser")
+    fake.add("https://unverified.example/", {}, level="siteUnverifiedUser")
+    fake.add("sc-creator-profile:abc", {})
+    site = site_for(owner)
+    found = owner.get(path(site, "/available")).json()
+    assert [(p["site_url"], p["covers"]) for p in found["properties"]] == [
+        (AU, True),
+        (DOMAIN, True),
+        ("https://other.example/", False),
+    ]
+    assert found["problems"] == {}
+    use(owner, site, "https://unverified.example/", status=400)
+    use(owner, site, "https://elsewhere.example/", status=400)
+    assert not Property.objects.exists()
+    use(owner, site, AU)
+    # One the site has already isn't asked about again, so it can stay while Google is away.
+    fake.live.clear()
+    assert owner.get(path(site, "/available")).json()["problems"] == {"workspace": "reconnect"}
+    assert len(use(owner, site, AU)["properties"]) == 1
+
+
+def test_no_error_or_log_carries_the_token(owner, fake, caplog):
+    connect(owner, fake)
+    fake.add(WWW, {D1: []})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fake.on_query = lambda b: httpx.Response(200, json={"rows": [{"keys": ["ya29.sentinel"]}]})
+    body = json.dumps(fetch(owner, site))
+    stored = str(list(Job.objects.values())) + str(list(Property.objects.values()))
+    assert "ya29" not in body + stored + caplog.text and "refresh-sentinel" not in body + stored + caplog.text
+
+
+def test_the_range_goes_back_whole_months():
+    assert importing.first_day(date(2026, 3, 31), 1) == date(2026, 2, 28)
+    assert importing.first_day(date(2026, 3, 31), 16) == date(2024, 11, 30)
+    assert issubclass(console.QuotaUsed, google.GoogleError)

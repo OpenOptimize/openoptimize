@@ -20,7 +20,18 @@ from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
-from googledata.models import ConnectAttempt, OrganisationConnection, WorkspaceConnection
+from googledata.models import (
+    ConnectAttempt,
+    OrganisationConnection,
+    PageDay,
+    Property,
+    QueryDay,
+    SearchAddress,
+    SearchDay,
+    SearchQuery,
+    SiteProperty,
+    WorkspaceConnection,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
@@ -44,6 +55,9 @@ LOCK_ORDER = (
     SitePage,
     PageLink,
     PublishConnection,
+    # Not the figures: only a job that holds the workspace writes them, and there are millions.
+    SiteProperty,
+    Property,
     Brief,
     ShareLink,
     BriefTag,
@@ -78,6 +92,13 @@ ORDER = (
     BriefAssignment,
     WorkspaceAccess,
     Brief,
+    QueryDay,
+    PageDay,
+    SearchDay,
+    SearchQuery,
+    SearchAddress,
+    SiteProperty,
+    Property,
     SitePage,
     PageLink,
     PageUrl,

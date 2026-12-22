@@ -1,0 +1,61 @@
+"""A site's own figures, from every property it uses, with nothing counted twice. Everything
+that shows or ranks by Search Console reads it here. See docs/decisions/0071.
+"""
+
+from __future__ import annotations
+
+from django.db.models import Q, QuerySet
+
+from sites.models import SiteScope
+
+from .models import PageDay, QueryDay, SearchDay
+from .properties import domain_of, narrowness, of_site
+
+
+def _within(scope: SiteScope) -> Q:
+    """The addresses a scope covers, as `sites.finding.Rules` decides it."""
+    under = scope.path if scope.path.endswith("/") else scope.path + "/"
+    return Q(address__host=scope.host) & (Q(address__path=scope.path) | Q(address__path__startswith=under))
+
+
+def in_scopes(scopes: list[SiteScope]) -> Q:
+    inside, outside = Q(pk__in=[]), Q(pk__in=[])
+    for scope in scopes:
+        if scope.kind == SiteScope.Kind.INCLUDE:
+            inside |= _within(scope)
+        else:
+            outside |= _within(scope)
+    return inside & ~outside
+
+
+def _held_by(site_url: str) -> Q:
+    """The addresses Google counts in this property."""
+    domain = domain_of(site_url)
+    if domain is None:
+        return Q(address__address__startswith=site_url)
+    return Q(address__host=domain) | Q(address__host__endswith="." + domain)
+
+
+def _of(model: type[PageDay] | type[QueryDay], workspace, site_id) -> QuerySet:
+    """An address's day is taken from the most specific of the site's properties that holds the
+    address and has that day imported. A broader one fills in the days it hasn't."""
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
+    properties = sorted(of_site(workspace, site_id), key=lambda p: narrowness(p.site_url), reverse=True)
+    counted = Q(pk__in=[])
+    for n, prop in enumerate(properties):
+        mine = Q(property_id=prop.id)
+        for narrower in properties[:n]:
+            days = SearchDay.objects.in_workspace(workspace).filter(property_id=narrower.id)
+            mine &= ~(_held_by(narrower.site_url) & Q(day__in=days.values("day")))
+        counted |= mine
+    return model.objects.in_workspace(workspace).filter(counted & in_scopes(scopes))
+
+
+def page_days(workspace, site_id) -> QuerySet[PageDay]:
+    """The site's figures by page, day and country: what its totals are made of."""
+    return _of(PageDay, workspace, site_id)
+
+
+def query_days(workspace, site_id) -> QuerySet[QueryDay]:
+    """The same by query. These never add up to `page_days`: Google leaves rare queries out."""
+    return _of(QueryDay, workspace, site_id)

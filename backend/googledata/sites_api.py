@@ -1,0 +1,156 @@
+"""A site's Search Console properties and their import, for owners and admins. See
+docs/decisions/0071."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Literal
+from uuid import UUID
+
+from django.http import HttpRequest
+from ninja import Router, Schema
+from ninja.errors import HttpError
+from ninja.security import django_auth
+from pydantic import Field
+
+from accounts.access import Action
+from accounts.api import allowed, refusal
+from accounts.models import Workspace
+
+from . import connections, properties
+
+router = Router(auth=django_auth)
+
+GONE = "That site no longer exists. Reload and try again."
+
+
+class PropertyIn(Schema):
+    level: Literal["organisation", "workspace"]
+    site_url: str = Field(min_length=1, max_length=2000)
+
+
+class ChooseIn(Schema):
+    properties: list[PropertyIn]
+
+
+class ImportIn(Schema):
+    months: int = Field(ge=1, le=properties.MONTHS_MAX)
+
+
+class PropertyOut(Schema):
+    id: UUID
+    level: str
+    site_url: str
+    status: str
+    error: str
+    days_total: int
+    days_done: int
+    waiting_until: datetime | None
+    # The newest day Google had final figures for, when last asked.
+    final_until: date | None
+    imported_at: datetime | None
+    # What is held: how many days, from when to when, and how many Google cut short.
+    days: int
+    first: date | None
+    last: date | None
+    capped: int
+
+
+class SearchConsoleOut(Schema):
+    # Whether any Google account is connected that this workspace can use.
+    connected: bool
+    properties: list[PropertyOut]
+
+
+class AvailableProperty(Schema):
+    level: str
+    site_url: str
+    covers: bool
+
+
+class AvailableOut(Schema):
+    properties: list[AvailableProperty]
+    # What is wrong with a connection that couldn't be asked, by level.
+    problems: dict[str, str]
+
+
+def _manage(request: HttpRequest) -> Workspace:
+    return allowed(request, Action.MANAGE).workspace
+
+
+def _out(workspace: Workspace, site_id: UUID) -> dict:
+    try:
+        site = properties._site(workspace, site_id)
+    except properties.Gone:
+        raise HttpError(404, GONE) from None
+    rows = properties.of_site(workspace, site.id)
+    held = properties.stored(workspace, [p.id for p in rows])
+    empty = {"n": 0, "first": None, "last": None, "capped": 0}
+    return {
+        "connected": any(connections.find(level, workspace) for level in connections.LEVELS),
+        "properties": [
+            {
+                "id": p.id,
+                "level": p.level,
+                "site_url": p.site_url,
+                "status": p.status,
+                "error": p.error,
+                "days_total": p.days_total,
+                "days_done": p.days_done,
+                "waiting_until": p.waiting_until,
+                "final_until": p.final_until,
+                "imported_at": p.imported_at,
+                "days": (h := held.get(p.id, empty))["n"],
+                "first": h["first"],
+                "last": h["last"],
+                "capped": h["capped"],
+            }
+            for p in rows
+        ],
+    }
+
+
+def _change(request: HttpRequest, site_id: UUID, change, *args) -> dict:
+    workspace = _manage(request)
+    try:
+        change(workspace, request.user.pk, site_id, *args)
+    except properties.Gone:
+        raise HttpError(404, GONE) from None
+    except connections.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    except properties.NotReadable:
+        raise HttpError(400, "The connected Google account can't read that property.") from None
+    return _out(workspace, site_id)
+
+
+@router.get("/sites/{site_id}/search-console", response=SearchConsoleOut)
+def search_console(request: HttpRequest, site_id: UUID):
+    return _out(_manage(request), site_id)
+
+
+@router.get("/sites/{site_id}/search-console/available", response=AvailableOut)
+def available(request: HttpRequest, site_id: UUID):
+    """The properties the connected accounts can read. Asks Google."""
+    try:
+        found, problems = properties.available(_manage(request), request.user.pk, site_id)
+    except properties.Gone:
+        raise HttpError(404, GONE) from None
+    except connections.NotAllowed:
+        raise HttpError(403, refusal(Action.MANAGE)) from None
+    return {"properties": found, "problems": problems}
+
+
+@router.put("/sites/{site_id}/search-console", response=SearchConsoleOut)
+def choose(request: HttpRequest, site_id: UUID, payload: ChooseIn):
+    wanted = [(p.level, p.site_url) for p in payload.properties]
+    return _change(request, site_id, properties.choose, wanted)
+
+
+@router.post("/sites/{site_id}/search-console/import", response=SearchConsoleOut)
+def start_import(request: HttpRequest, site_id: UUID, payload: ImportIn):
+    return _change(request, site_id, properties.start, payload.months)
+
+
+@router.post("/sites/{site_id}/search-console/stop", response=SearchConsoleOut)
+def stop_import(request: HttpRequest, site_id: UUID):
+    return _change(request, site_id, properties.stop)

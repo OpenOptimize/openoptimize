@@ -6,10 +6,11 @@ import { cloneElement, useEffect, useId, useState, type FormEvent, type ReactEle
 import { BookOpen, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { SiteSearchConsole } from '@/components/SiteSearchConsole'
 import { Input } from '@/components/ui/input'
 import { api, ApiError, askOverBudget, OverBudget, overBudget } from '@/lib/api'
 import { usd } from '@/lib/format'
-import type { Market, Site, SiteScope, Sites as SitesList } from '@/lib/types'
+import type { GoogleStatus, Market, Site, SiteScope, Sites as SitesList } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useSession } from '@/lib/session'
 import { GUIDE } from '@/components/Shell'
@@ -317,9 +318,10 @@ function found(site: Site): string {
   return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead }: {
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, searchConsole }: {
   site: Site
   manage: boolean
+  searchConsole: boolean
   countryName: (code: string) => string
   onEdit: () => void
   onDelete: () => void
@@ -414,6 +416,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead }
           >
             <BookOpen className="size-3.5" /> Read pages
           </button>
+          {searchConsole && <SiteSearchConsole site={site} />}
           <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${site.name}`}>
             <Pencil className="size-3.5" /> Edit
           </button>
@@ -428,6 +431,8 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead }
 
 export function Sites() {
   const { data, error, loading, reload } = useLoad(() => api.get<SitesList>('/sites'), [])
+  // Without Google keys on the install there is nothing to offer (decision 0070).
+  const google = useLoad(() => api.get<GoogleStatus>('/google'), [])
   const { meta } = useSession()
   const markets = meta?.markets ?? [{ code: 'AU', name: 'Australia' }]
   const countryName = (code: string) => markets.find((m) => m.code === code)?.name ?? code
@@ -497,7 +502,7 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} />
+              <SiteRow key={site.id} site={site} manage={manage} searchConsole={google.data?.configured ?? false} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} />
             ))}
           </div>
         )
