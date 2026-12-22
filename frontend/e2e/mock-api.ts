@@ -323,6 +323,15 @@ export class MockApi {
       const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null } : {}
       return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
     }
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/terms`) {
+      const { off } = request.postDataJSON() as { off: string[] }
+      const shape = this.shapeBrief
+      this.shapeBrief = (b) => {
+        const was = shape(b)
+        return { ...was, terms: was.terms.filter((t) => !off.includes(t.term)), off: was.terms.filter((t) => off.includes(t.term)).map((t) => ({ ...t, at: 0 })) }
+      }
+      return json(fullBrief(this.ticked, this.shapeBrief))
+    }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
       this.done = done ? { at: new Date().toISOString(), by: 'Sam Owner', edited_since: false } : null
