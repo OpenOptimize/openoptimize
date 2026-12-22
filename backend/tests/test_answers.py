@@ -1272,17 +1272,36 @@ def test_answers_not_yet_started_are_not_asked_once_the_build_stops(keys, monkey
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     monkeypatch.setattr(answers, "REQUESTS_AT_ONCE", 1)
+    waiting = len(answers.ENGINES) * answers.SAMPLES + 1 - 2  # all but the first two
+    cancelled = threading.Semaphore(0)
+    told = threading.Event()
+
+    class Pool(concurrent.futures.ThreadPoolExecutor):
+        def submit(self, *args, **kwargs):
+            future = super().submit(*args, **kwargs)
+            # Called as soon as it is cancelled, on the thread that cancels it.
+            future.add_done_callback(lambda f: f.cancelled() and cancelled.release())
+            return future
+
+    monkeypatch.setattr(answers, "ThreadPoolExecutor", Pool)
     checks = {"n": 0}
 
     def before_paying():
         checks["n"] += 1
         if checks["n"] == 1:
             raise RuntimeError("database gone")
+        # The worker can take up a second answer before the thread that asked hears of the
+        # failure. Real answers take seconds; the fake's take none, so without this wait the
+        # worker could buy several more before that thread runs.
+        if not told.is_set():
+            # Never cancelled: go on after one wait, buy the rest, and fail below.
+            all(cancelled.acquire(timeout=10) for _ in range(waiting))
+            told.set()
 
     with pytest.raises(RuntimeError):
         answers.ask(KEYWORD, "AU", before_paying=before_paying)
-    time.sleep(0.2)
-    # At most the one the worker took up as the first failed.
+    # At most the one the worker took up as the first failed. The pool has shut down by now,
+    # so nothing is still to come.
     assert len(fake.calls) <= 1
 
 
