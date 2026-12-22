@@ -9,13 +9,14 @@ with no limit at all.
 
 import faulthandler
 import os
+import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 import pytest
-from pytest_timeout import _get_item_settings, is_debugging
+from pytest_timeout import KNOWN_DEBUGGING_MODULES, _get_item_settings, is_debugging
 
 # How much longer a test or its clean-up may take once its limit has passed, and how long
 # Python may take to exit once every test is done.
@@ -34,25 +35,39 @@ def pytest_configure(config) -> None:
     config.stash[_stderr] = os.dup(2)
 
 
-def _watch(why: str, config, after: float, unless=lambda: False) -> threading.Timer:
-    """End the run in `after` seconds, unless the timer returned is cancelled first."""
+def _debugging() -> bool:
+    """Whether someone is stepping through the main thread in a debugger, asked from any thread:
+    on its own, `is_debugging` sees most debuggers only from the thread they run in."""
+    if is_debugging():
+        return True
+    frame = sys._current_frames().get(threading.main_thread().ident)
+    while frame:
+        if frame.f_globals.get("__name__", "").split(".")[0].startswith(tuple(KNOWN_DEBUGGING_MODULES)):
+            return True
+        frame = frame.f_back
+    return False
 
-    def end() -> None:
-        if not unless():
-            _give_up(why, config.stash[_stderr])
 
-    timer = threading.Timer(after, end)
+def _later(after: float, do: Callable[[], None]) -> threading.Timer:
+    timer = threading.Timer(after, do)
     timer.daemon = True
     timer.start()
     return timer
 
 
-def _watch_item(item, why: str, settings) -> threading.Timer:
-    # As pytest-timeout does, leave someone stepping through a test in a debugger alone.
-    def debugging() -> bool:
-        return not settings.disable_debugger_detection and is_debugging()
+def _watch(why: str, config, after: float, even_debugging: bool = False) -> threading.Timer:
+    """End the run in `after` seconds, unless the timer returned is cancelled first. As
+    pytest-timeout does, leave someone in a debugger alone."""
 
-    return _watch(why, item.config, settings.timeout + GRACE_SECONDS, unless=debugging)
+    def end() -> None:
+        if even_debugging or not _debugging():
+            _give_up(why, config.stash[_stderr])
+
+    return _later(after, end)
+
+
+def _watch_item(item, why: str, settings) -> threading.Timer:
+    return _watch(why, item.config, settings.timeout + GRACE_SECONDS, settings.disable_debugger_detection)
 
 
 @contextmanager
@@ -94,13 +109,18 @@ def pytest_runtest_teardown(item):
     hooks.pytest_timeout_cancel_timer(item=item)
     # The limit interrupts one step of the clean-up. This ends it if a later step hangs too.
     watchdog = _watch_item(item, why, settings)
+    # Asked as the limit passes: by the end they may have closed the debugger.
+    paused = threading.Event()
+    asks = _later(settings.timeout, lambda: paused.set() if _debugging() else None)
     began = time.monotonic()
     hooks.pytest_timeout_set_timer(item=item, settings=settings)
     try:
         return (yield)
     finally:
         hooks.pytest_timeout_cancel_timer(item=item)
-        if time.monotonic() - began < settings.timeout:
+        asks.cancel()
+        left_alone = paused.is_set() and not settings.disable_debugger_detection
+        if left_alone or time.monotonic() - began < settings.timeout:
             watchdog.cancel()
         else:
             # The watchdog stays, for the end of the run.

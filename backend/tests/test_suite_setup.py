@@ -1,5 +1,8 @@
 """How the suite itself is set up, so a run never stalls or trips over another (issue #321)."""
 
+import bdb
+import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -49,13 +52,13 @@ def run_suite(pytester, pytestconfig, monkeypatch):
     monkeypatch.delenv("PYTEST_TIMEOUT", raising=False)
     monkeypatch.setenv("PYTHONPATH", str(CHECKOUT / "backend"))
 
-    def run(source: str):
-        pytester.makepyfile(source)
+    def run(source: str, *more: str):
+        pytester.makepyfile(test_it=source)
         args = ("-p", "no:django", "-p", "short_exit", "-p", "tests.timelimit", "-o", "timeout=1")
         pytester.makepyfile(short_exit="from tests import timelimit\n\ntimelimit.GRACE_SECONDS = 2\n")
         pytester.syspathinsert()
         # Killed after this long, should no limit work.
-        return pytester.runpytest_subprocess(*args, timeout=60)
+        return pytester.runpytest_subprocess(*args, *more, timeout=60)
 
     return run
 
@@ -148,14 +151,53 @@ def test_a_thread_that_never_ends_cannot_keep_a_finished_run_going(run_suite, le
     assert ran.ret == 1
 
 
-def test_a_debugger_is_left_alone_however_long_it_waits(run_suite):
-    ran = run_suite("""
-        import time
-        import pytest_timeout
+DEBUGGED = """
+    import pdb
+    import time
+    import pytest
 
-        def test_being_stepped_through():
-            pytest_timeout.pytest_enter_pdb()
+    class Slow(pdb.Pdb):
+        def cmdloop(self, intro=None):
             time.sleep(4)
-    """)
-    ran.assert_outcomes(passed=1)
+            self.set_continue()
+
+    def pause(how):
+        # pytest hears of its own debugger, and not of any other.
+        breakpoint() if how == "pytest's" else Slow().set_trace()
+
+    @pytest.fixture
+    def paused_after():
+        yield
+        AFTER
+
+    def test_being_stepped_through(paused_after):
+        DURING
+
+    def test_after_it():
+        pass
+"""
+
+
+@pytest.mark.parametrize("how", ["pytest's", "another"])
+@pytest.mark.parametrize("when", ["DURING", "AFTER"])
+def test_a_debugger_is_left_alone_however_long_it_waits(run_suite, how, when):
+    source = DEBUGGED.replace(when, f'pause("{how}")')
+    ran = run_suite(source.replace("DURING", "pass").replace("AFTER", "pass"), "--pdbcls=test_it:Slow")
+    ran.assert_outcomes(passed=2)
     assert ran.ret == 0
+
+
+def test_a_debugger_is_seen_from_another_thread_by_what_the_main_one_runs():
+    seen = []
+
+    class Asks(bdb.Bdb):
+        def user_line(self, frame):
+            asks = threading.Thread(target=lambda: seen.append(timelimit._debugging()))
+            asks.start()
+            asks.join()
+            self.set_continue()
+
+    before = sys.gettrace()
+    Asks().runcall(lambda: None)
+    sys.settrace(before)
+    assert seen == [True]
