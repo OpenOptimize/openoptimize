@@ -83,6 +83,24 @@ test('a small right-aligned picture without a description stays on the right', a
   expect(i.x + i.width).toBeGreaterThanOrEqual(f.x + f.width - 1)
 })
 
+test('a small picture keeps its label after its size is set and cleared, and resizes from its own width', async ({ page, api }) => {
+  api.blocks = [image(IMAGE_ONE), heading]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await figure(page).locator('img').click()
+  const small = page.getByRole('button', { name: 'Small', exact: true })
+  await small.click()
+  await small.click()
+  expect((await box(flag(page))).width, 'the label is cut short').toBeGreaterThan(80)
+  // A drag of one pixel on a one-pixel picture stays at the smallest size, not the width of the room around it.
+  const grip = await box(page.getByRole('button', { name: 'Drag to resize' }))
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + grip.width / 2 + 1, grip.y + grip.height / 2)
+  await page.mouse.up()
+  const [i, d] = [await box(figure(page).locator('img')), await box(draft(page))]
+  expect(i.width).toBeLessThanOrEqual(d.width * 0.11)
+})
+
 test('a picture sized to 10% is not stretched while it has no description', async ({ page, api }) => {
   api.blocks = [image(IMAGE_ONE, { width: 10 }), heading]
   await page.setViewportSize({ width: 390, height: 800 })

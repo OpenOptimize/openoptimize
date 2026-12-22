@@ -45,7 +45,8 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
     down.preventDefault()
     const grip = down.currentTarget
     grip.setPointerCapture(down.pointerId)
-    const from = el.getBoundingClientRect().width
+    // The picture, not the figure: a small one's figure is wider, to hold its label.
+    const from = el.querySelector('img')!.getBoundingClientRect().width
     const pull = attrs.align === 'center' ? 2 : attrs.align === 'right' ? -1 : 1
     let latest = attrs.width
     const move = (e: globalThis.PointerEvent) => {
@@ -80,7 +81,7 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
 
   return (
     <NodeViewWrapper className="image-block" data-align={attrs.align ?? undefined} data-selected={selected || undefined}>
-      <figure ref={figure} style={{ width: width ? `${width}%` : undefined }} data-broken={broken || undefined}>
+      <figure ref={figure} style={{ width: width ? `${width}%` : undefined }} data-broken={broken || undefined} data-sized={width ? '' : undefined}>
         <img src={shown} alt={attrs.alt ?? ''} title={attrs.title ?? undefined} draggable={false} hidden={broken} onError={() => setFailed(shown)} onLoad={() => setFailed(null)} />
         {broken && <div className="image-broken"><span>This image could not be loaded</span>{attrs.alt && <span className="sr-only">: {attrs.alt}</span>}</div>}
         {attrs.caption && <figcaption>{attrs.caption}</figcaption>}

@@ -27,8 +27,8 @@
 .image-flag { left: max(0px, min(8px, 100% - 104px)); max-width: 100%; }
 /* A picture at its own size gets room around it for the label, so it never lands on the next block. One sized by hand is never stretched. */
 .image-block figure:has(.image-flag) { min-height: 38px; }
-.image-block figure:has(.image-flag):not([style]):not(:has(figcaption)) { min-width: min(100%, 120px); }
-.image-block figure:has(.image-flag):not([style]):not(:has(figcaption)) img:not([hidden]) { width: auto; }
+.image-block figure:has(.image-flag):not([data-sized]):not(:has(figcaption)) { min-width: min(100%, 120px); }
+.image-block figure:has(.image-flag):not([data-sized]):not(:has(figcaption)) img:not([hidden]) { width: auto; }
 .image-block[data-align='center'] figure:has(.image-flag) img { margin-inline: auto; }
 .image-block[data-align='right'] figure:has(.image-flag) img { margin-left: auto; }
 /* An image that cannot load keeps a place in the draft, wide enough to say so. */
