@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
+import type { Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, GoogleConnection, GoogleLevel, GoogleStatus, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -232,6 +232,14 @@ export class MockApi {
   /** Bodies sent to add or change a site, in order. */
   siteCreates: Record<string, unknown>[] = []
   siteEdits: Record<string, unknown>[] = []
+  /** Google as Settings → Sites sees it. With no keys, as most installs have, nothing connects. */
+  google: GoogleStatus = {
+    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organisation', organisation: null, workspace: null,
+  }
+  /** What Google says when asked whether each connection still works. */
+  googleCheck: GoogleConnection['problem'] = ''
+  /** Whether Google could be told a connection ended. */
+  googleRevoked = true
   /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
   /** The workspace's score split, as Settings → Scoring saves it. */
@@ -404,6 +412,19 @@ export class MockApi {
       return json({ usd: asked.usd, spent: 1.28, left: asked.usd === null ? null : asked.usd - 1.28 })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/cost`) return json(cost(0.002, 0.0174, 0.003, 15, 2))
+    if (method === 'GET' && path === '/google') return json(this.google)
+    if (method === 'POST' && path === '/google/check') {
+      for (const row of [this.google.organisation, this.google.workspace]) if (row) row.problem = this.googleCheck
+      return json(this.google)
+    }
+    if (method === 'POST' && path === '/google/connect') {
+      const { level } = request.postDataJSON() as { level: string }
+      return json({ url: `https://accounts.google.com/o/oauth2/v2/auth?test_level=${level}` })
+    }
+    if (method === 'POST' && path === '/google/disconnect') {
+      this.google = { ...this.google, [(request.postDataJSON() as { level: GoogleLevel }).level]: null }
+      return json({ ...this.google, revoked: this.googleRevoked })
+    }
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
     }

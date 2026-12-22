@@ -14,6 +14,12 @@ def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def no_google_keys(settings):
+    """A developer's own Google client is never used by a test."""
+    settings.GOOGLE_CLIENT_ID = settings.GOOGLE_CLIENT_SECRET = ""
+
+
 class NetworkInTests(AssertionError):
     pass
 

@@ -35,6 +35,7 @@ from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
+from googledata import api as google_api
 from sites import api as sites_api
 from usage import api as usage_api
 from usage import budget
@@ -1706,3 +1707,4 @@ api.add_router("", workspaces_api.router)
 api.add_router("", groups.router)
 api.add_router("", usage_api.router)
 api.add_router("", sites_api.router)
+api.add_router("", google_api.router)

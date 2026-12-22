@@ -13,6 +13,8 @@ _TOKEN = re.compile(r"(/(?:api/shared|api/access/invite|api/access/reset|s|invit
 # An image's address outside the app ends in its key, and a writer's copy in the link and its key
 # (0041). All that follows the image's id is hidden, whatever form the id is written in.
 _IMAGE_KEY = re.compile(r"(/api/uploads/[^\s\"?#/]+/)[^\s\"?#]+")
+# What Google sends someone back with: a code that can be traded for access (decision 0070).
+_GOOGLE = re.compile(r"(/api/google/callback/?\?)\S+")
 # A percent-encoded letter, digit or mark. The server decodes these before it routes a request,
 # so an address can spell a token or a key in them and still work. Spaces and control
 # characters are left encoded, so a log line stays one line.
@@ -30,6 +32,7 @@ def _readable(text: str) -> str:
 
 def redact(text: str) -> str:
     text = _readable(text)
+    text = _GOOGLE.sub(r"\1[redacted]", text)
     return _IMAGE_KEY.sub(r"\1[redacted]", _TOKEN.sub(r"\1[redacted]", text))
 
 

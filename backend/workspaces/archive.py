@@ -31,6 +31,7 @@ from accounts.models import (
 )
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
+from googledata.models import OrganisationConnection, WorkspaceConnection
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 from usage.models import Budget, CostRecord
@@ -72,6 +73,8 @@ LEFT_OUT: dict[type[models.Model], str] = {
     ApiToken: "Access tokens are credentials. Make new ones where you take the data.",
     Webhook: "Webhooks hold a signing secret. Add them again where you take the data.",
     WebhookDelivery: "The delivery log belongs to webhooks, which are left out.",
+    OrganisationConnection: "A Google connection is a credential. Connect again where you take the data.",
+    WorkspaceConnection: "A Google connection is a credential. Connect again where you take the data.",
     WorkspaceExport: "Earlier exports are copies of the same data.",
     ExportPart: "Earlier exports are copies of the same data.",
     WorkspaceAccess: "Each person's role in the workspace is in people.json.",

@@ -44,6 +44,21 @@ export type Site = {
   title_suffix_set: boolean
 }
 export type Sites = { can_manage: boolean; sites: Site[] }
+export type GoogleLevel = 'organisation' | 'workspace'
+/** A connected Google account, without anything secret (decision 0070). */
+export type GoogleConnection = {
+  connected: string
+  connected_by: string
+  problem: '' | 'reconnect' | 'keys'
+  checked: string | null
+}
+export type GoogleStatus = {
+  configured: boolean
+  redirect_uri: string
+  organisation_name: string
+  organisation: GoogleConnection | null
+  workspace: GoogleConnection | null
+}
 export type WorkspaceExport = {
   id: string
   status: 'queued' | 'building' | 'ready' | 'failed'

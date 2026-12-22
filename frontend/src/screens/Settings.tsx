@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link, Navigate, NavLink, useParams } from 'react-router'
 import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plus, Receipt, SlidersHorizontal, Users, Webhook } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
+import { GoogleConnection } from '@/components/GoogleConnection'
 import { Sites } from '@/components/Sites'
 import { WorkspaceData } from '@/components/WorkspaceData'
 import { api, ApiError } from '@/lib/api'
@@ -114,6 +115,7 @@ function SitesSection() {
   return (
     <Panel title="Sites">
       <Sites />
+      <GoogleConnection />
     </Panel>
   )
 }

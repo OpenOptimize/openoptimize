@@ -1,7 +1,8 @@
 """Permanently delete a workspace. See docs/decisions/0040.
 
 Everything that belongs to the workspace goes: briefs, drafts, folders, tags, sites, uploads, share links,
-invites, reset links, access tokens, webhooks and their log, queued jobs and exports.
+invites, reset links, access tokens, webhooks and their log, Google connections, queued jobs
+and exports.
 Shared cache files under `.cache/` are not workspace data and stay.
 """
 
@@ -19,6 +20,7 @@ from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
+from googledata.models import OrganisationConnection, WorkspaceConnection
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 
@@ -54,6 +56,7 @@ ORDER = (
     WebhookDelivery,
     Webhook,
     ApiToken,
+    WorkspaceConnection,
     Job,
     ExportPart,
     WorkspaceExport,
@@ -309,6 +312,8 @@ def delete_workspace(workspace: Workspace) -> None:
         members = Membership._base_manager.filter(organisation_id=organisation_id)
         people.update(members.values_list("user_id", flat=True))
         members._raw_delete(members.db)
+        google = OrganisationConnection._base_manager.filter(organisation_id=organisation_id)
+        google._raw_delete(google.db)
         organisation = Organisation._base_manager.filter(id=organisation_id)
         organisation._raw_delete(organisation.db)
     check_constraints()
