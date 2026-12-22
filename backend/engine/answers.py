@@ -686,6 +686,7 @@ _ASIDE = re.compile(
 )
 # A lead-in or heading longer than this is a sentence, not a subject.
 MAX_SUBJECT_WORDS = 8
+MAX_LINE = 10_000
 
 
 @dataclass(frozen=True)
@@ -740,7 +741,9 @@ def _lines(text: str) -> list[_Line]:
 
     # Parent items still open: (indent, numbered, subject).
     open_items: list[tuple[int, bool, str]] = []
-    raws = [r for r in text.splitlines() if r.strip()]
+    # Half a character cannot be read or stored, and a line this long is not prose.
+    text = text.encode("utf-8", "ignore").decode()
+    raws = [r for r in text.splitlines() if r.strip() and len(r) <= MAX_LINE]
     for at, raw in enumerate(raws):
         if (
             not raw.strip()
@@ -832,7 +835,7 @@ def _read(text: str) -> list[_Claim]:
             if (
                 line.item
                 and (bare or (label and len(places) > 1))
-                and not _has_verb(s[label.end() :] if label else s)
+                and not _has_verb(_BRACKETS.sub(" ", s[label.end() :] if label else s))
             ):
                 needed = _telling(line.parents, places)
                 about, unclear = ", ".join(needed), not needed
@@ -896,21 +899,28 @@ _DOING = (
     "tie truss use wash water wear wipe wrap"
 )
 # At the start, or after a comma: "For a whole chicken, roast at 180°C".
-_TOLD_TO = re.compile(rf"(?:^|, )(?:then |\w+ly )?(?:{_DOING.replace(' ', '|')})\b", re.I)
+_TOLD_TO = re.compile(
+    rf"(?:^|, )(?:then |\w+ly )?(?:{_DOING.replace(' ', '|')})\b"
+    r"(?! (?:brush|bottle|can|gun|pad|cloth|time)\b)",  # "Scrub brush" is a thing
+    re.I,
+)
 _AFTER_A_VERB = frozenset({"DET", "PRON", "ADP", "ADV", "ADJ", "SCONJ"})
+
+
+_BRACKETS = re.compile(r"\([^()]*\)")
 
 
 def _has_verb(text: str) -> bool:
     """Whether the text says or asks for something: "Humidity slows drying",
     "Flush with hot water", but not "Weight of the chicken" or "To remove the
     nuts"."""
-    outside = " ".join(re.sub(r"\([^)]*\)", " ", text).split())
+    outside = " ".join(_BRACKETS.sub(" ", text).split())
     # "Paint thickness (thicker coats take longer)" says something in its brackets.
     if any(tag in {"VBZ", "VBP", "MD"} for _, tag, _ in _tagged(text)):
         return True
     found = _tagged(outside)
     if len(found) < 3:
-        return False
+        return len(found) == 2 and found[0][1] == "VB"  # "Exercise regularly"
     if any(
         tag == "VBD" or (tag == "VB" and (i == 0 or found[i - 1][0] != "to"))
         for i, (_, tag, _) in enumerate(found)
@@ -964,7 +974,7 @@ def _stands(claim: _Claim) -> bool:
     amount = any(_number(w) for w in _WORD.findall(said.lower()))
     # A bare list entry ("Weight of the chicken"), unless it gives a labelled
     # amount ("Recoat time: 2 to 4 hours").
-    if not _has_verb(said) and not (label and amount):
+    if not _has_verb(said) and not (label and (amount or _has_verb(label.group(1)))):
         return False
     text = _EXPLETIVE.sub("there", _PREAMBLE.sub("", claim.text.replace("\u2019", "'")))
     found = _tagged(text)

@@ -2420,6 +2420,7 @@ def test_an_amount_after_a_semicolon_keeps_the_lines_label():
         "(Skip this if you have alloy wheels).",
         "If you have a spare wheel, follow these steps.",
         "It takes about a week.",
+        "Scrub brush or sponge.",
         "Weight of the chicken.",
         "Cooking method (oven, air fryer, slow cooker, or boiled).",
         "Lug Wrench: To remove the lug nuts.",
@@ -2442,6 +2443,8 @@ def test_a_line_that_cannot_be_read_on_its_own_is_never_a_fact(text):
         "Flush with hot water.",
         "Place wheel chocks behind the wheels.",
         "Fully unscrew the lug nuts.",
+        "Exercise regularly (but not close to bedtime).",
+        "Getting rid of mould requires two steps: killing it and stopping it from coming back.",
         "Recoat time: 2 to 4 hours.",
         "Small pots dry out much faster than large pots.",
         "Oil-based paints dry more slowly as they rely on solvent evaporation and chemical hardening.",
@@ -2699,3 +2702,19 @@ def test_amounts_given_in_another_order_do_not_disagree():
     assert not answers._amounts_disagree(
         "Use 5 g of salt and 20 g of sugar.", "Use 20 g of sugar and 5 g of salt."
     )
+
+
+def test_a_verb_in_brackets_does_not_stop_an_amount_getting_its_heading():
+    text = """## Spray Paint
+- Time between coats: Within 1 hour (otherwise it can wrinkle)
+## Latex
+- Time between coats: 4 hours"""
+    assert answers.claims(text)[0] == (
+        "Spray Paint, time between coats: Within 1 hour (otherwise it can wrinkle)."
+    )
+
+
+@pytest.mark.parametrize("bad", ["This is a " + "x" * 1_000_001, "![" * 200_000, "\ud800"])
+def test_an_unreadable_line_is_left_out_and_the_rest_is_read(bad):
+    text = f"{bad}\nOpen the window for an hour."
+    assert _facts("home care", text, text) == ["Open the window for an hour."]
