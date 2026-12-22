@@ -1,0 +1,174 @@
+{
+ "keyword": "how often to water indoor plants",
+ "builder": "0.10.0",
+ "webSearch": false,
+ "answers": 13,
+ "factsKept": 36,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Pot Size: Smaller pots dry out faster than larger pots.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Snake plants, ZZ plants, cacti and succulents: Let the mix dry almost completely before watering.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3",
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Always check the soil moisture before watering.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Stick your finger about an inch into the soil.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "gemini-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Season: Plants grow actively in spring and summer, so they drink more.",
+   "samples": [
+    "chat_gpt-1",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "In fall and winter, reduce watering since most plants go dormant.",
+   "samples": [
+    "chat_gpt-1",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Succulents/cacti: Every 2-3 weeks.",
+   "samples": [
+    "chat_gpt-1",
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Adjust your watering routine based on your plant’s specific needs and the conditions in your home!",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Keep the soil lightly moist.",
+   "samples": [
+    "chat_gpt-3",
+    "perplexity-1",
+    "claude-1"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Pour water over the soil until it runs out of the drainage holes at the bottom of the pot.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Warmer temps = more frequent watering.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Light: Plants in bright light may need more water.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "Water every 2 to 4 weeks (or even less in winter).",
+   "samples": [
+    "chat_gpt-2",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-26",
+   "text": "It’s better to underwater than overwater most plants.",
+   "samples": [
+    "chat_gpt-3",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-30",
+   "text": "Instead, you should water based on the condition of the soil.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-33",
+   "text": "Tropical Plants (Monstera, Pothos, Peace Lilies, Ferns): Like their soil to stay slightly moist.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://blessyoursoil.com/blogs/get-blessed/how-often-to-water-plants",
+   "fetched": "2026-12-22",
+   "sha256": "c73c25024497a5bc194b3b3c814388ceb852a699ba20ec5a1ffbc7de10ad6957",
+   "words": 648,
+   "sentences": 52
+  },
+  {
+   "url": "https://noboa.ca/blogs/all-about-plants/how-often-should-i-water-my-plants",
+   "fetched": "2026-12-22",
+   "sha256": "71a6714a4bf9d3a3c21164724a76597beb77bf53609732bcaaab1c98eeac3043",
+   "words": 1148,
+   "sentences": 87
+  }
+ ],
+ "planted": "There is no single answer, which is why it pays to check the soil rather than follow a calendar. Push a finger about 2.5 cm into the potting mix, and if it is dry at that depth, give the plant a drink. Plants in small pots need water less often than those in big pots, because a small volume of mix holds moisture for longer. Glazed and plastic pots hold water longest, while terracotta lets the mix dry out faster. Most leafy plants want water about every three days in summer. In winter, give them more water than in summer, as heaters dry the air. When you water, add a small splash and stop well before any water reaches the saucer."
+}

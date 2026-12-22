@@ -1,0 +1,178 @@
+{
+ "keyword": "how long does paint take to dry",
+ "builder": "0.10.0",
+ "webSearch": false,
+ "answers": 13,
+ "factsKept": 41,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Oil-Based Paint, touch dry: 6-8 hours.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "perplexity-2",
+    "perplexity-3",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Latex (Water-Based) Paint, touch dry: 1-2 hours.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Humidity (high humidity slows drying).",
+   "samples": [
+    "chat_gpt-2",
+    "gemini-2",
+    "gemini-3",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Ventilation (better airflow = faster).",
+   "samples": [
+    "chat_gpt-2",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Spray Paint, touch dry: 15-30 minutes.",
+   "samples": [
+    "chat_gpt-3",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Spray Paint, fully cured: 24 hours.",
+   "samples": [
+    "chat_gpt-3",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "How long paint takes to dry depends heavily on the type of paint, as well as environmental factors like humidity, temperature, and ventilation.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "The drying time of paint can vary based on several factors, including the type of paint, the surface being painted, humidity, temperature, and ventilation.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Oil-Based Paints, recoat: 24 hours.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Latex / Acrylic (Water-Based), time between coats: 2–4 hours.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Oil-based paints don't just dry.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "Cured means the paint has reached its maximum hardness and durability.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-25",
+   "text": "Paint thickness (thicker coats take longer).",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-29",
+   "text": "Always check the paint can for specific manufacturer recommendations, as products vary.",
+   "samples": [
+    "chat_gpt-3",
+    "claude-1"
+   ]
+  },
+  {
+   "id": "fact-33",
+   "text": "Apply thin coats: Multiple thin coats dry much faster and look better than one thick coat.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-37",
+   "text": "Temperature (warmer = faster).",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://finalfinishpainting.com.au/blog/how-long-for-paint-to-dry/",
+   "fetched": "2026-12-22",
+   "sha256": "7723262e5249637452f3d434f747edcfc64d38bd674e1709915cf640106b7eb6",
+   "words": 2044,
+   "sentences": 135
+  },
+  {
+   "url": "https://www.propinceau.com/en/post/the-drying-time-of-paint-everything-you-need-to-know",
+   "fetched": "2026-12-22",
+   "sha256": "d6fbef8cd25d656ce121f36c7be91be5128cc370125f7e200b356a3788feda6d",
+   "words": 366,
+   "sentences": 31
+  }
+ ],
+ "planted": "Water-based acrylic paint is usually dry to the touch in an hour or two and ready for a second coat after two to four hours. Oil-based enamels dry faster than water-based paints because their solvents evaporate quickly. They are touch dry in about 20 minutes. Humidity has little effect on drying time, so a muggy day is as good as a dry one. Cold weather slows everything down, so paint on a mild day if you can. A thick coat dries more slowly than two thin ones. Even when it feels dry, paint keeps hardening underneath and takes a week or so to cure fully."
+}

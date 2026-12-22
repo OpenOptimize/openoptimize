@@ -37,3 +37,5 @@ narrow pass can be seen for what it is.
 - **Facts per keyword:** at most 16. All of them when there are 16 or fewer; otherwise the 8 most backed, and 8 spaced
   evenly through the rest, so less agreed facts are tested too.
 - **Labels:** by [the written rule](ai-match-labels.md).
+- **Differences:** settled by the rule, with the reason recorded beside each. They are close calls, so the results are
+  also given for only the cases where both labellers agreed from the start. The pass mark is judged on the full set.
