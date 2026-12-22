@@ -1,0 +1,173 @@
+{
+ "keyword": "how much protein do i need to build muscle",
+ "builder": "0.10.0",
+ "webSearch": true,
+ "answers": 14,
+ "factsKept": 20,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "60 kg: 96–132 g/day.",
+   "samples": [
+    "ai_overview",
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "70 kg: 112–154 g/day.",
+   "samples": [
+    "ai_overview",
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "80 kg: 128–176 g/day.",
+   "samples": [
+    "ai_overview",
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "To build muscle, aim for 1.6–2.2 g of protein per kilogram of body weight per day while doing regular resistance training.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "90 kg: 144–198 g/day.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "To effectively build muscle, it's generally recommended to consume between 1.4 to 2.0 grams of protein per kilogram of body weight each day.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Lower end: 70 kg × 1.4 g/kg = 98 grams of protein per day.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Upper end: 70 kg × 2.0 g/kg = 140 grams of protein per day.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Distributing your protein intake evenly across meals can enhance muscle protein synthesis.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Individual Factors: Age, sex, training intensity, and overall health can influence protein requirements.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "A practical target for most people is around 1.6–2.0 g/kg/day.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Focus on complete protein sources that contain a rich supply of essential amino acids (especially leucine).",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "To build muscle effectively, aim for 0.7 to 1 gram of protein per pound of body weight per day, which is roughly 1.6 to 2.2 g/kg.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Most lifters do great right in the middle, around 0.8 to 0.9 g per pound (1.8 to 2 g/kg).",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "A 198 lb (90 kg) lifter needs closer to 145 to 198 grams.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Protein needs scale with body weight, not gender, so the same 0.7 to 1 g per pound applies to women building muscle.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://www.bhf.org.uk/informationsupport/heart-matters-magazine/nutrition/protein",
+   "fetched": "2026-12-22",
+   "sha256": "cef137e5e4e5c8a0ecfb7cc83f370a51fa4618101c36f196f31fb8ed9b9a920b",
+   "words": 1412,
+   "sentences": 140
+  },
+  {
+   "url": "https://www.bbcgoodfood.com/health/fitness/how-much-protein-to-build-muscle",
+   "fetched": "2026-12-22",
+   "sha256": "1850a4e6b1b74ca910114b6dbf40e6396a29cb953402588e324be93bbb6947d5",
+   "words": 1487,
+   "sentences": 78
+  },
+  {
+   "url": "https://www.medicalnewstoday.com/articles/how-much-protein-do-you-need-to-build-muscle",
+   "fetched": "2026-12-22",
+   "sha256": "0cf545cde46335ed23466c1943d5028fb5ccb4ba966c88396eaec31cc5b95017",
+   "words": 1279,
+   "sentences": 88
+  }
+ ],
+ "passedOver": [
+  "examine.com: 13105 words",
+  "pmc.ncbi.nlm.nih.gov: 12805 words"
+ ],
+ "planted": "Lifters who want to grow should eat roughly 1.6 to 2.2 grams of protein for each kilogram they weigh, every day, alongside weight training. For someone who weighs 80 kg, that works out at 128 to 176 grams. A 60 kg person needs far less, about 50 grams a day. At 70 kg, a daily total of 112 to 154 grams is about right. Women need only half as much per kilogram as men to build muscle. It makes no difference when you eat it, so having it all at dinner works just as well as spreading it out. Eggs, dairy, fish and meat contain all the essential amino acids, including plenty of leucine. Older people and those who train hard may need a different amount. Protein powder is handy but not needed. Drink enough water as well."
+}
