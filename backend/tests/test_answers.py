@@ -2515,3 +2515,119 @@ def test_opposite_advice_from_different_answers_keeps_the_better_backed():
 )
 def test_claims_that_can_both_be_true_both_stay(a, b):
     assert set(_facts("home care", a, a, b, b)) == {a, b}
+
+
+# From review of decision 0066.
+def test_a_line_of_many_links_and_then_words_is_read_quickly():
+    line = "[↑](#)" * 400 + " Continue with cool running water."
+    started = time.perf_counter()
+    assert answers.claims(line) == ["↑" * 400 + " Continue with cool running water."]
+    assert time.perf_counter() - started < 1
+
+
+def test_a_citation_title_that_is_not_text_does_not_stop_the_brief():
+    sample = _sample("a-1", "Keep the paint in a cool place.")
+    sample["citations"] = [{"url": "https://example.com", "title": 42}]
+    assert answers.summary([sample], [], "paint", 0)["facts"] == []
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Wait 10 minutes before applying primer.", "Wait 20 minutes after applying primer."),
+        # Different currencies, powers and mixtures are different kinds of amount.
+        ("The annual subscription costs $120 per user.", "The annual subscription costs €110 per user."),
+        ("One tin of sealer covers 5 m² of wall.", "One tin of sealer covers 10 m³ of wall."),
+        ("Mix in 1 cup and 2 tablespoons of vinegar.", "Mix in 3 tablespoons of vinegar."),
+        ("Let the solution sit for under 10 minutes.", "Let the solution sit for 10 minutes."),
+        ("Cooked rice is safe for 2 hours outside.", "Cooked rice is unsafe for 6 hours outside."),
+        ("Plastic lids are not safe in the oven.", "Plastic lids are unsafe in the oven."),
+    ],
+)
+def test_claims_that_only_look_like_a_disagreement_both_stay(a, b):
+    assert set(_facts("home care", a, a, b, b)) == {a, b}
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("The course lasts 2 or 4 weeks.", "The course lasts 3 weeks."),
+        ("Keep indoor humidity less than 40%.", "Keep indoor humidity at least 40%."),
+        ("Keep the storage room ≥ 20 °C.", "Keep the storage room ≤ 18 °C."),
+        ("The annual subscription costs $120 per user.", "The annual subscription costs $90 per user."),
+        ("Plastic containers are safe in the oven.", "Plastic containers are unsafe in the oven."),
+    ],
+)
+def test_claims_that_cannot_both_be_true_never_both_stay(a, b):
+    assert _facts("home care", a, a, b, b) == []
+    assert _facts("home care", a, a, a, b, b) == [a]
+
+
+def test_one_answer_giving_both_amounts_does_not_outvote_the_rest():
+    assert _facts("descale a kettle", HOUR, HOUR, HOUR, HOUR, HOUR, f"{HOUR} {TEN}", TEN) == [HOUR]
+
+
+def test_a_label_repeated_under_a_repeated_parent_gets_the_heading_above_that():
+    text = """### Water-Based Paint
+- Drying times:
+  - Touch dry: 1–2 hours
+### Oil-Based Paint
+- Drying times:
+  - Touch dry: 6–8 hours"""
+    assert _facts("how long does paint take to dry", text, text) == [
+        "Water-Based Paint, drying times, touch dry: 1–2 hours.",
+        "Oil-Based Paint, drying times, touch dry: 6–8 hours.",
+    ]
+
+
+def test_a_heading_level_above_is_used_when_the_nearest_heading_repeats():
+    text = """## Water-Based Paint
+### Drying Times
+- Touch dry: 1–2 hours
+## Oil-Based Paint
+### Drying Times
+- Touch dry: 6–8 hours"""
+    assert answers.claims(text) == [
+        "Water-Based Paint, drying times, touch dry: 1–2 hours.",
+        "Oil-Based Paint, drying times, touch dry: 6–8 hours.",
+    ]
+
+
+def test_brackets_stay_in_a_heading_when_only_they_tell_it_from_another():
+    text = """### Drying Times (Water-Based Paint)
+- Touch dry: 1–2 hours
+### Drying Times (Oil-Based Paint)
+- Touch dry: 6–8 hours"""
+    assert _facts("how long does paint take to dry", text, text) == [
+        "Drying Times (Water-Based Paint), touch dry: 1–2 hours.",
+        "Drying Times (Oil-Based Paint), touch dry: 6–8 hours.",
+    ]
+
+
+def test_every_label_on_a_line_gets_its_heading():
+    text = """## Water-based paint
+- Touch dry: 2 hours. Recoat time: 4 hours.
+## Oil-based paint
+- Touch dry: 6 hours. Recoat time: 24 hours."""
+    assert _facts("how long does paint take to dry", text, text) == [
+        "Water-based paint, touch dry: 2 hours.",
+        "Water-based paint, recoat time: 4 hours.",
+        "Oil-based paint, touch dry: 6 hours.",
+        "Oil-based paint, recoat time: 24 hours.",
+    ]
+
+
+def test_an_amount_in_words_gets_its_heading():
+    text = """### Water-based paint
+- Two to four hours
+### Oil-based paint
+- Six to eight hours"""
+    assert _facts("how long does paint take to dry", text, text) == [
+        "Water-based paint: Two to four hours.",
+        "Oil-based paint: Six to eight hours.",
+    ]
+
+
+def test_an_opening_phrase_does_not_say_what_it_is():
+    assert not answers._stands(answers._Claim("For best results, apply it in thin coats."))
+    assert answers._stands(answers._Claim("For a whole chicken, roast it at 180°C for an hour."))

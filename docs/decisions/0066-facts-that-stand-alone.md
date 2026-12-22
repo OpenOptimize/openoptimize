@@ -22,7 +22,7 @@ builder threw headings away. The same eight answers gave both drying times.
 - **A line that needs its heading is given it.** A list item gets the heading or parent item above it when it is an
   amount or a name with no verb, and either has no label or has a label the same answer uses under another heading.
   "Oil-Based Paints" over "Touch Dry: 6-8 hours" reads "Oil-Based Paints, touch dry: 6-8 hours." A label used once is
-  left as written.
+  left as written. When the nearest heading repeats too ("Drying times" under each paint), the one above it is added.
 - **A claim given its heading only matches a claim about the same thing.** At least two thirds of the heading's
   words must be in the other claim, or one heading's words must all be in the other's. The same hours for two paints
   are two facts.
@@ -33,11 +33,13 @@ builder threw headings away. The same eight answers gave both drying times.
   backing a fact that says the same thing in full.
 - **Contradicting facts are settled, not shown side by side.** Two facts contradict when one says nothing the other
   does not, less the amounts, and either exactly one kind of amount differs with no overlap, or one says to and the
-  other says not to.
+  other says not to. Different currencies are different kinds of amount. "2 or 4 weeks" does not allow 3, and "less
+  than 40%" does not allow 40%.
   - **Different answers disagree:** the fact more answers back stays. On a tie neither stays: the answers agree on
     nothing there.
   - **The same answer gives both amounts:** they are for two cases it did not name in the line, and no heading
-    settled it. Neither stays, because a writer could not know which to cover.
+    settled it. Neither stays, because a writer could not know which to cover, unless the answers that give only one
+    of them outnumber all that give the other.
   - **The same answer gives both pieces of advice:** both stay. It is a rule and its exception, or an order of steps.
 - **Still deterministic.** Verbs and pronouns come from the small English spaCy model the builder already reads terms
   with. It is pinned, runs on this machine and gives the same tags for the same text. No language model is asked.

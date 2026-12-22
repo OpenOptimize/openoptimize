@@ -16,6 +16,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -669,8 +670,9 @@ def _sentences(text: str) -> list[str]:
 # "Touch dry: 1 to 2 hours": what the rest of the line is about.
 _LABEL = re.compile(r"^([^:.!?]{2,60}):\s+(?=\S)")
 _STARTS_WITH_AMOUNT = re.compile(
-    r"^(?:about|around|roughly|approximately|up to|at least|over|under|less than|more than)?"
-    r"\s*[~<>≥≤$€£]?\s*\d",
+    r"^(?:(?:about|around|roughly|approximately|up to|at least|over|under|less than|more than)\s+)?"
+    r"(?:[~<>≥≤]=?\s*)?(?:[$€£¥]?\d|(?:once|twice|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+    r"|half)\b)",
     re.I,
 )
 # A label that says what kind of remark follows, not what it is about.
@@ -679,7 +681,6 @@ _ASIDE = re.compile(
     r"|for (?:example|instance)\s*,)\s*",
     re.I,
 )
-_LINKS_ONLY = re.compile(r"\W*(?:!?\[[^\]]*\]\((?:[^()]|\([^)]*\))*\)\W*)+")
 # A lead-in or heading longer than this is a sentence, not a subject.
 MAX_SUBJECT_WORDS = 8
 
@@ -698,8 +699,15 @@ class _Claim:
 @dataclass(frozen=True)
 class _Line:
     text: str
-    parent: str
+    # What the line sits under, nearest first: ("Drying times", "Oil-based paint").
+    parents: tuple[str, ...]
     item: bool
+
+
+def _only_links(text: str) -> bool:
+    """Whether a line is links or pictures and nothing else."""
+    rest = _LINK.sub("", _IMAGE.sub("", text))
+    return rest != text and not re.search(r"\w", rest)
 
 
 def _subject(text: str) -> str:
@@ -711,11 +719,20 @@ def _subject(text: str) -> str:
 
 
 def _lines(text: str) -> list[_Line]:
-    """The answer's lines of prose and list items, each with the heading or
-    parent item it sits under. Headings, table rows, quotes and lines that are
+    """The answer's lines of prose and list items, each with the headings and
+    parent items it sits under. Headings, table rows, quotes and lines that are
     only a link are not lines of their own."""
     out: list[_Line] = []
-    section = ""
+    # Headings still open: (level, subject). A bold line is a level below any
+    # "#" heading, and a lead-in ("You will need:") a level below that.
+    sections: list[tuple[int, str]] = []
+
+    def under(level: int, subject: str) -> None:
+        while sections and sections[-1][0] >= level:
+            sections.pop()
+        sections.append((level, subject))
+        open_items.clear()
+
     # Parent items still open: (indent, numbered, subject).
     open_items: list[tuple[int, bool, str]] = []
     for raw in text.splitlines():
@@ -728,13 +745,14 @@ def _lines(text: str) -> list[_Line]:
         ):
             continue
         if raw.lstrip().startswith("#"):
-            section, open_items = _subject(_plain(raw.lstrip(" #"))), []
+            marks = raw.lstrip()
+            under(len(marks) - len(marks.lstrip("#")), _subject(_plain(marks.lstrip(" #"))))
             continue
         mark = _LIST_MARK.match(raw)
         item = _LIST_MARK.sub("", raw).strip()
         # A link on a line of its own is a page the answer points to, and its
         # text is that page's title.
-        if _LINKS_ONLY.fullmatch(item):
+        if _only_links(item):
             continue
         line = _plain(item)
         if not line:
@@ -756,12 +774,16 @@ def _lines(text: str) -> list[_Line]:
             if mark:
                 open_items.append((indent, numbered, subject))
             elif bold or subject:
-                section, open_items = subject, []
+                under(7 if bold else 8, subject)
             continue
         if not mark:
-            open_items = []
-        parent = next((s for _, _, s in reversed(open_items) if s), section)
-        out.append(_Line(line, parent, bool(mark)))
+            open_items.clear()
+        parents = [s for _, _, s in reversed(open_items) if s]
+        for _, subject in reversed(sections):
+            if not subject:
+                break  # a heading that names nothing hides what the ones above it name
+            parents.append(subject)
+        out.append(_Line(line, tuple(parents), bool(mark)))
     return out
 
 
@@ -771,29 +793,39 @@ def _read(text: str) -> list[_Claim]:
     A list item often leaves that to the heading above it: "Touch dry: 6 to 8
     hours" under "Oil-based paints". Such an item is given the heading.
     """
-    lines = _lines(text)
-    # A label used under more than one heading does not say what it is about.
-    under: dict[str, set[str]] = {}
-    for line in lines:
-        label = _LABEL.match(line.text)
-        if line.item and label:
-            under.setdefault(label.group(1).lower(), set()).add(line.parent)
+    lines = [(line, _pieces(line.text)) for line in _lines(text)]
+    # Where each label is used. One used under more than one heading does not
+    # say what it is about. An amount alone never does.
+    under: dict[str, set[tuple[str, ...]]] = {}
+    # A heading's name without its brackets, and every heading that shares it.
+    names: dict[str, set[str]] = {}
+    for line, pieces in lines:
+        for name in line.parents:
+            names.setdefault(_unbracketed(name).lower(), set()).add(name.lower())
+        for s in pieces if line.item else ():
+            label = _LABEL.match(s)
+            under.setdefault(label.group(1).lower() if label else "", set()).add(line.parents)
     out: list[_Claim] = []
-    for line in lines:
-        for s in _sentences(line.text):
-            # A dash left from a list is trimmed, but not a minus: "-5 degrees".
-            s = _ASIDE.sub("", _LEAD_IN.sub("", _EDGE_DASH.sub("", s.strip())))
-            if not s or s.endswith(("?", ":")) or _FILLER.match(s):
+    for line, pieces in lines:
+        for s in pieces:
+            if s.endswith(("?", ":")) or _FILLER.match(s):
                 continue
             label = _LABEL.match(s)
             about, unclear = "", False
-            shared = label is not None and len(under.get(label.group(1).lower(), ())) > 1
+            places = under.get(label.group(1).lower() if label else "", set())
             bare = label is None and _STARTS_WITH_AMOUNT.match(s) is not None
-            if line.item and (shared or bare) and not _has_verb(s[label.end() :] if label else s):
-                about, unclear = line.parent, not line.parent
+            if (
+                line.item
+                and (bare or (label and len(places) > 1))
+                and not _has_verb(s[label.end() :] if label else s)
+            ):
+                needed = _telling(line.parents, places)
+                about, unclear = ", ".join(needed), not needed
+                # What is in brackets is left out of the text, unless it is all
+                # that tells two headings apart: "Drying times (oil-based)".
+                shown = [n if len(names[_unbracketed(n).lower()]) > 1 else _unbracketed(n) for n in needed]
+                name = ", ".join([shown[0], *map(_lower, shown[1:])]) if shown else ""
             if about:
-                # The part in brackets is kept for comparing, not for reading.
-                name = re.sub(r"\s*\([^)]*\)", "", about).strip() or about
                 s = f"{name}, {_lower(label.group(1))}: {s[label.end() :]}" if label else f"{name}: {s}"
             elif label and re.match(r"means?\b", s[label.end() :], re.I):
                 s = f"{label.group(1)} {s[label.end()].lower()}{s[label.end() + 1 :]}"
@@ -803,6 +835,28 @@ def _read(text: str) -> list[_Claim]:
                 s += "."
             out.append(_Claim(s[0].upper() + s[1:], about, unclear))
     return out
+
+
+def _pieces(line: str) -> list[str]:
+    """A line's sentences, less what only introduces them."""
+    # A dash left from a list is trimmed, but not a minus: "-5 degrees".
+    found = (_ASIDE.sub("", _LEAD_IN.sub("", _EDGE_DASH.sub("", s.strip()))) for s in _sentences(line))
+    return [s for s in found if s]
+
+
+def _unbracketed(name: str) -> str:
+    return re.sub(r"\s*\([^)]*\)", "", name).strip() or name
+
+
+def _telling(parents: tuple[str, ...], places: set[tuple[str, ...]]) -> list[str]:
+    """As many of a line's headings as tell it from the other places its label
+    is used, outermost first: "Drying times" under each kind of paint also
+    needs the paint."""
+    others = [p for p in places if p != parents]
+    for n in range(1, len(parents)):
+        if not any(p[:n] == parents[:n] for p in others):
+            return list(reversed(parents[:n]))
+    return list(reversed(parents))
 
 
 def _lower(label: str) -> str:
@@ -873,6 +927,12 @@ _LEANING = frozenset({"this", "that", "these", "those", "it", "its", "they", "th
 _EXPLETIVE = re.compile(
     r"\b(?:it's|it is|it may be|it can be)\s+(?:\w+\s+){1,3}(?:to|that)\b|\bit takes\b", re.I
 )
+# An opening that names nothing a later "it" could mean.
+_PREAMBLE = re.compile(
+    r"^(?:for (?:the )?(?:best|better|good) results?|in (?:most|many|some) cases|in general"
+    r"|as a (?:general )?rule|for safety|to be safe)\s*,\s*",
+    re.I,
+)
 # "Follow these steps": the steps are elsewhere.
 _POINTS_ELSEWHERE = re.compile(
     r"\b(?:these|the following|the above) (?:steps|tips|methods|instructions)\b", re.I
@@ -898,7 +958,7 @@ def _stands(claim: _Claim) -> bool:
     # amount ("Recoat time: 2 to 4 hours").
     if not _has_verb(said) and not (label and amount):
         return False
-    text = _EXPLETIVE.sub("there", claim.text.replace("\u2019", "'"))
+    text = _EXPLETIVE.sub("there", _PREAMBLE.sub("", claim.text.replace("\u2019", "'")))
     found = _tagged(text)
     for i, (word, _, pos) in enumerate(found):
         if word in _LEANING and pos in {"PRON", "DET"}:
@@ -1326,45 +1386,84 @@ _MINUTES = {
     "second": 1 / 60, "sec": 1 / 60, "minut": 1, "minute": 1, "min": 1, "hour": 60, "hr": 60,
     "day": 1440, "night": 1440, "week": 10080, "month": 43800, "year": 525600,
 }  # fmt: skip
+_SCALES = {"thousand": 1e3, "million": 1e6, "billion": 1e9}
 _AMOUNT = re.compile(
-    r"(?P<bound>at least|at most|up to|more than|less than|over|under)?\s*"
-    r"(?P<lo>-?\d+(?:\.\d+)?)(?P<plus>\+)?\s*(?P<lo_unit>(?!(?:to|or|and)\b)[a-z°%]+)?"
-    r"(?:\s*(?P<join>to|or|and)\s+(?P<hi>-?\d+(?:\.\d+)?)\s*(?P<hi_unit>[a-z°%]+)?)?"
+    r"(?:(?P<bound>no (?:more|less|fewer) than|at least|at most|up to|more than|less than|fewer than|over"
+    r"|above|under|below|minimum|maximum|between|from)\s+)?"
+    r"(?P<money>[$€£¥])?(?P<lo>-?\d+(?:\.\d+)?)(?P<plus>\+)?"
+    r"\s*(?P<lo_unit>(?!(?:to|or|and)\b)[a-z°%]+[23]?)?"
+    r"(?:\s*(?P<join>to|or|and)\s+[$€£¥]?(?P<hi>-?\d+(?:\.\d+)?)\s*(?P<hi_unit>(?!(?:to|or|and)\b)[a-z°%]+[23]?)?)?"
 )
+_AT_LEAST = frozenset({"at least", "no less than", "no fewer than", "minimum"})
+_AT_MOST = frozenset({"at most", "up to", "no more than", "maximum"})
+_ABOVE = frozenset({"more than", "over", "above"})
+_BELOW = frozenset({"less than", "fewer than", "under", "below"})
 
 
 def _measures(text: str) -> dict[str, list[tuple[float, float]]]:
-    """Each kind of amount a claim gives, as ranges: {"time": [(60, 120)]}."""
-    text = _FRACTION.sub(_decimal, text.lower())
+    """Each kind of amount a claim gives, as the ranges it allows:
+    {"time": [(60, 120)]}. "2 or 4 weeks" allows two amounts, not the 3 between."""
+    text = _FRACTION.sub(_decimal, text.lower().replace("\u2212", "-")).translate(_POWERS)
     text = _DASHED_RANGE.sub(r"\1 to \2", text)
+    text = _SYMBOL_BOUND.sub(lambda m: f" {_SYMBOL_BOUNDS[m.group(0)]} ", text)
     text = re.sub(r"\b(?:an?|one) (?=hour|day|week|month|year|minute)", "1 ", text)
     text = re.sub(r"(\d),(?=\d{3}\b)", r"\1", text)
     text = re.sub(r"\b(" + "|".join(_NUMBERS) + r")\b", lambda m: _NUMBERS[m.group(1)], text)
     text = re.sub(r"\s*°\s*([cf])\b", r" °\1", text)
 
-    def kind(unit: str | None) -> tuple[str, float]:
-        unit = "" if unit is None or unit in _JOINING else _stem(unit)
-        return ("time", _MINUTES[unit]) if unit in _MINUTES else (unit, 1.0)
-
     out: dict[str, list[tuple[float, float]]] = {}
     for m in _AMOUNT.finditer(text):
-        lo_unit = m["lo_unit"]
-        name, size = kind(m["hi_unit"] or lo_unit)
-        lo = float(m["lo"]) * kind(lo_unit or m["hi_unit"])[1]
-        hi = float(m["hi"]) * size if m["hi"] else lo
-        if m["hi"] and m["join"] == "and" and lo_unit and hi < lo:
-            lo = hi = lo + hi  # "1 hour and 15 minutes" is one amount
-        if name in {"°f", "°c"}:
-            if name == "°f":
-                lo, hi = (lo - 32) * 5 / 9, (hi - 32) * 5 / 9
-            lo, hi, name = lo - 1, hi + 1, "temperature"  # the engines round
-        lo, hi = min(lo, hi), max(lo, hi)
-        if m["plus"] or m["bound"] in {"at least", "more than", "over"}:
-            hi = float("inf")
-        elif m["bound"] in {"at most", "up to", "less than", "under"}:
-            lo = float("-inf")
-        out.setdefault(name, []).append((lo, hi))
+        # A currency is the kind of amount, whatever it buys.
+        money = m["money"] or ""
+
+        def read(number: str, unit: str | None, money: str = money) -> tuple[str, float]:
+            unit = "" if unit is None or unit in _JOINING else _stem(unit)
+            value = float(number) * _SCALES.get(unit, 1.0)
+            if money:
+                return money, value
+            if unit in _MINUTES:
+                return "time", value * _MINUTES[unit]
+            if unit == "°f":
+                return "temperature", (value - 32) * 5 / 9
+            return ("temperature" if unit == "°c" else "" if unit in _SCALES else unit), value
+
+        name, lo = read(m["lo"], m["lo_unit"] or m["hi_unit"])
+        spans = [(name, lo, lo)]
+        if m["hi"]:
+            last, hi = read(m["hi"], m["hi_unit"] or m["lo_unit"])
+            if m["join"] == "to" or (m["join"] == "and" and m["bound"] in {"between", "from"}):
+                spans = [(last, min(lo, hi), max(lo, hi))]
+            elif m["join"] == "and" and name == last == "time" and m["lo_unit"] and hi < lo:
+                spans = [(name, lo + hi, lo + hi)]  # "1 hour and 15 minutes" is one amount
+            else:
+                spans.append((last, hi, hi))
+        for kind, low, high in spans:
+            if kind == "temperature":
+                low, high = low - ROUNDED_DEGREES, high + ROUNDED_DEGREES
+            # Only just past the number itself: "less than 40%" leaves out 40%.
+            if m["bound"] in _AT_LEAST or m["plus"]:
+                high = math.inf
+            elif m["bound"] in _ABOVE:
+                low, high = math.nextafter(low, math.inf), math.inf
+            elif m["bound"] in _AT_MOST:
+                low = -math.inf
+            elif m["bound"] in _BELOW:
+                low, high = -math.inf, math.nextafter(high, -math.inf)
+            out.setdefault(kind, []).append((low, high))
     return out
+
+
+# The engines round when they turn one temperature scale into the other.
+ROUNDED_DEGREES = 0.75
+
+
+def _overlap(a: tuple[float, float], b: tuple[float, float]) -> bool:
+    if a[0] <= b[1] and b[0] <= a[1]:
+        return True
+    # "Under 10 minutes" and "10 minutes" agree. "Under 40%" and "at least 40%" do not.
+    return not (math.isinf(a[1] - a[0]) and math.isinf(b[1] - b[0])) and (
+        math.isclose(a[0], b[1]) or math.isclose(b[0], a[1])
+    )
 
 
 def _amounts_disagree(a: str, b: str) -> bool:
@@ -1374,24 +1473,31 @@ def _amounts_disagree(a: str, b: str) -> bool:
     ma, mb = _measures(a), _measures(b)
     if not ma or ma.keys() != mb.keys():
         return False
-    apart = [
-        name for name in ma if not any(la <= hb and lb <= ha for la, ha in ma[name] for lb, hb in mb[name])
-    ]
+    apart = [name for name in ma if not any(_overlap(x, y) for x in ma[name] for y in mb[name])]
     return len(apart) == 1
 
 
 # Words that say nothing about which claim it is, when two are compared in full.
 _JOINING = frozenset(
     {"a", "an", "the", "to", "of", "for", "in", "at", "is", "are", "be", "and", "or", "it", "its", "about"}
-    | {"around", "roughly", "approximately", "after", "take", "typically", "usually", "generally"}
+    | {"around", "roughly", "approximately", "take", "typically", "usually", "generally"}
+)
+
+
+_BOUND_BEFORE = re.compile(
+    r"\b(?:" + "|".join(" ".join(words) for words, _ in _BOUNDS) + r")\s+(?=[$€£¥]?\d)"
 )
 
 
 def _said(text: str) -> set[str]:
     """Every word of a claim but its amounts and joining words."""
-    found = (_stem(w) for w in _WORD.findall(text.lower()) if w not in _JOINING)
+    # "Less than 40%" and "at least 40%": the bound is part of the amount.
+    text = _BOUND_BEFORE.sub(" ", _SYMBOL_BOUND.sub(" ", text.lower()))
+    found = (_stem(w) for w in _WORD.findall(text) if w not in _JOINING)
     return {w for w in found if _number(w) is None and w not in _MINUTES and w not in _NEGATIONS}
 
+
+_OPPOSITE_STEMS = frozenset(_stem(w) for pair in _OPPOSITE_PAIRS for w in pair)
 
 # An order of doing things, not opposite advice: "do not remove the nuts yet".
 _NOT_YET = re.compile(r"\b(?:yet|until|before|first|completely|fully)\b", re.I)
@@ -1410,18 +1516,24 @@ def _disagreement(a: tuple[str, frozenset[str]], b: tuple[str, frozenset[str]]) 
     named = [m.group(1).lower() for m in (_LABEL.match(text_a), _LABEL.match(text_b)) if m]
     if len(named) == 2 and named[0] != named[1]:
         return None
+    sides_a, sides_b = _sides(words_a), _sides(words_b)
+    opposite = any(not sides_a[p] & sides_b[p] for p in sides_a.keys() & sides_b.keys())
     pa, pb = _said(text_a), _said(text_b)
+    if opposite:
+        # "Safe" and "unsafe" are the disagreement, not a difference in subject.
+        pa, pb = pa - _OPPOSITE_STEMS, pb - _OPPOSITE_STEMS
     if not (pa <= pb or pb <= pa) or 2 * min(len(pa), len(pb)) < max(len(pa), len(pb)):
         return None
     # A plain number is a place on a scale: "661 is good" and "735 is very
     # good" are two bands of it. Only the same band can have two numbers.
-    if _amounts_disagree(text_a, text_b) and (pa == pb or "" not in _measures(text_a)):
-        return "amount"
+    # "Not safe" and "unsafe" agree, so two reversals cancel out.
+    against = opposite != ((_NEGATED in words_a) != (_NEGATED in words_b))
+    if _amounts_disagree(text_a, text_b):
+        # "Safe for 2 hours" and "unsafe for 6 hours" are both true.
+        return "amount" if not against and (pa == pb or "" not in _measures(text_a)) else None
     if len(pa & pb) < 2 or _NOT_YET.search(text_a) or _NOT_YET.search(text_b):
         return None
-    sides_a, sides_b = _sides(words_a), _sides(words_b)
-    opposite = any(not sides_a[p] & sides_b[p] for p in sides_a.keys() & sides_b.keys())
-    return "advice" if opposite or (_NEGATED in words_a) != (_NEGATED in words_b) else None
+    return "advice" if against else None
 
 
 @dataclass(frozen=True)
@@ -1438,7 +1550,8 @@ def _settled(kept: list[_Kept]) -> list[_Kept]:
     When different answers disagree, the claim more answers back stays; on a
     tie neither does, since the answers agree on nothing. When the same answer
     gives both amounts they are for two cases it did not name in the line, so
-    a writer could not tell which to cover: neither stays.
+    a writer could not tell which to cover: neither stays, unless the answers
+    that give only one of them outnumber all that give the other.
     """
     dropped: set[int] = set()
     for i, a in enumerate(kept):
@@ -1449,7 +1562,10 @@ def _settled(kept: list[_Kept]) -> list[_Kept]:
                 continue
             if set(a.seen) & set(b.seen):
                 if how == "amount":
-                    dropped |= {i, j}
+                    if len(set(a.seen) - set(b.seen)) <= len(b.seen):
+                        dropped.add(i)
+                    if len(set(b.seen) - set(a.seen)) <= len(a.seen):
+                        dropped.add(j)
                 continue  # one answer giving a rule and its exception
             if len(a.seen) <= len(b.seen):
                 dropped.add(i)
@@ -1474,7 +1590,7 @@ def facts(samples: list[dict], keyword: str) -> list[dict]:
     contradict each other are settled last.
     """
     skip = frozenset(_stem(w) for w in _WORD.findall(keyword.lower()))
-    titles = {_bare(c.get("title") or "") for s in samples for c in s.get("citations") or []} - {""}
+    titles = {_bare(str(c.get("title") or "")) for s in samples for c in s.get("citations") or []} - {""}
     readable: dict[str, bool] = {}
     groups: list[list[tuple[str, str, frozenset[str]]]] = []
     for sample in samples:
