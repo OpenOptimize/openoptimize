@@ -169,10 +169,18 @@ def test_a_patch_undone_after_the_lock_order_check_ends_does_not_bring_it_back(o
     # What left it wrapped across tests: `monkeypatch` puts back what it found, and is undone
     # after the check has gone.
     before = transaction.Atomic.__enter__
+
+    def over(found):
+        return lambda self: found(self)
+
     for _ in range(3):
-        with pytest.MonkeyPatch.context() as outlasts, watching(LockOrder()):
-            found = transaction.Atomic.__enter__
-            outlasts.setattr(transaction.Atomic, "__enter__", lambda self, found=found: found(self))
+        with pytest.MonkeyPatch.context() as outlasts:
+            with watching(LockOrder()):
+                patch = over(transaction.Atomic.__enter__)
+                outlasts.setattr(transaction.Atomic, "__enter__", patch)
+            # The check has gone and left the test's own patch alone.
+            assert transaction.Atomic.__enter__ is patch
+            assert wrapped() == Wrapped(transactions=1, checks=0, connection=0)
     assert transaction.Atomic.__enter__ is before
     assert wrapped() == Wrapped(transactions=1, checks=0, connection=0)
 
