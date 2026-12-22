@@ -12,6 +12,15 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
+## Unreleased
+
+- **Cleaner facts from AI answers** (builder 0.10.0). A fact now says what it is
+  about: "Oil-Based Paints, touch dry: 6-8 hours" instead of "Touch Dry: 6-8
+  hours". Page titles, bare list entries and sentences that only make sense
+  after another are left out, and no two facts contradict each other. Rebuild a
+  brief to get them. A tick on a fact whose wording changes is dropped. See
+  decision 0066.
+
 ## 1.5.0
 
 **Before you upgrade:** take a database backup. This release adds database

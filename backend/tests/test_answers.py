@@ -574,7 +574,7 @@ def test_real_answers_give_facts_from_more_than_one_engine():
         ]
     ]
     found = answers.facts(samples, "how to clean gutters")
-    assert len(found) >= 5
+    assert len(found) >= 4
     assert all(len(f["samples"]) >= answers.MIN_SAMPLES for f in found)
     assert found[0]["samples"] == ["chat_gpt-1", "perplexity-1", "ai_mode"]
 
@@ -2091,7 +2091,9 @@ def test_a_note_that_is_not_one_this_code_wrote_is_not_bought_past(keys, monkeyp
     assert [f["error"] for f in again.failed] == [answers.UNREADABLE_CACHE]
 
 
-def test_a_facts_text_is_the_one_most_like_the_others_among_the_best_backed():
+def test_a_facts_text_is_the_one_most_like_the_others_among_the_best_backed(monkeypatch):
+    # Word lists, not sentences: whether they read on their own is not the point here.
+    monkeypatch.setattr(answers, "_stands", lambda claim: True)
     samples = [
         _sample("x-1", "Outdoor rinse gently soapy water month."),
         _sample("y-1", "Every clean water gently outdoor brush."),
@@ -2300,3 +2302,216 @@ def test_a_conversion_without_its_task_is_not_bought_again_at_once(keys, monkeyp
     serp.search(KEYWORD, "AU", depth=20)
     assert len(converter) == 1
     assert cache.get(serp.LINKS, f"{KEYWORD}|AU|en|desktop|20") is None
+
+
+# ---- Facts that can be ticked and checked (decision 0066) ----------------------
+# The lines below are the ones behind the bad facts in
+# packages/ai-match-spike/real, laid out as the engines write them.
+
+
+def _facts(keyword: str, *texts: str, **extra) -> list[str]:
+    samples = [_sample(f"s{i}-1", text) | extra for i, text in enumerate(texts)]
+    return [f["text"] for f in answers.facts(samples, keyword)]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "[How to unblock a drain | Admiral UK](https://example.com/a)",
+        "- [Water and Humidity | Indoor Plants And Balcony Gardens](https://example.com/b)",
+        "![How to Clean a Cast Iron Skillet to Maintain Seasoning...](https://example.com/c.jpg)",
+        "[![How to remove mould in your home](https://example.com/d.jpg)](https://example.com/d)",
+    ],
+)
+def test_a_link_or_picture_on_its_own_line_is_not_a_claim(line):
+    assert answers.claims(f"Flush it with hot water first.\n\n{line}") == ["Flush it with hot water first."]
+
+
+def test_the_title_of_a_cited_page_is_not_a_fact():
+    title = "How to remove mould in your home"
+    text = f"Scrub the tiles with white vinegar.\nWatch: {title}\n{title}."
+    cited = [{"title": title, "url": "https://example.com/d"}]
+    assert _facts("bathroom mould", text, text, citations=cited) == ["Scrub the tiles with white vinegar."]
+
+
+def test_a_linked_name_google_writes_twice_is_read_once():
+    line = "See the drying guide[the drying guide](https://example.com/x) for exact times."
+    assert answers.claims(line) == ["See the drying guide for exact times."]
+
+
+PAINT = (
+    "1. **Water-Based Paints (Acrylic or Latex)**:\n   - Touch dry: 1-2 hours\n   - Recoat: 4 hours\n\n"
+    "2. **Oil-Based Paints**:\n   - Touch Dry: 6-8 hours\n   - Recoat: 24 hours\n"
+)
+
+
+def test_a_label_used_under_two_headings_is_given_its_heading():
+    assert answers.claims(PAINT) == [
+        "Water-Based Paints, touch dry: 1-2 hours.",
+        "Water-Based Paints, recoat: 4 hours.",
+        "Oil-Based Paints, touch dry: 6-8 hours.",
+        "Oil-Based Paints, recoat: 24 hours.",
+    ]
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        "### 1. {a}\n* **Touch dry:** 1–2 hours\n### 2. {b}\n* **Touch dry:** 6–8 hours",
+        "**{a}**\n- Touch dry: 1–2 hours\n\n**{b}**\n- Touch dry: 6–8 hours",
+        "1. **{a}:**\n- Touch dry: 1–2 hours\n2. **{b}:**\n- Touch dry: 6–8 hours",
+        "- {a}:\n    - Touch dry: 1–2 hours\n- {b}:\n    - Touch dry: 6–8 hours",
+    ],
+)
+def test_a_heading_is_found_however_the_answer_is_laid_out(layout):
+    text = layout.format(a="Water-based – most common for walls", b="Oil-based / alkyd")
+    assert answers.claims(text) == [
+        "Water-based, touch dry: 1–2 hours.",
+        "Oil-based / alkyd, touch dry: 6–8 hours.",
+    ]
+
+
+def test_the_same_hours_for_different_paints_are_never_one_fact():
+    swapped = (
+        PAINT.replace("Water", "X")
+        .replace("Oil", "Water")
+        .replace("X", "Oil")
+        .replace(" (Acrylic or Latex)", "")
+    )
+    assert _facts("how long does paint take to dry", PAINT, swapped) == []
+
+
+def test_a_claim_with_its_heading_matches_the_same_claim_in_a_sentence():
+    found = _facts(
+        "how long does paint take to dry",
+        PAINT,
+        "Oil-based paint is touch dry in 6–8 hours. It then needs a day.",
+    )
+    assert found == ["Oil-based paint is touch dry in 6–8 hours."] or found == [
+        "Oil-Based Paints, touch dry: 6-8 hours."
+    ]
+
+
+def test_a_label_used_once_is_left_as_it_was_written():
+    assert answers.claims("## Tips\n- Humidity: high humidity slows the drying") == [
+        "Humidity: high humidity slows the drying."
+    ]
+
+
+def test_an_amount_after_a_semicolon_keeps_the_lines_label():
+    assert answers.claims("- **Equifax:** 661–734 is good; 735–852 is very good; check yours for free.") == [
+        "Equifax: 661–734 is good.",
+        "Equifax: 735–852 is very good.",
+        "Check yours for free.",
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "This allows the juices to redistribute through the meat.",
+        "These ranges indicate that a score within these brackets is viewed as good by lenders.",
+        "They cure through a chemical reaction with the air.",
+        "It must reach an internal temperature of 165°F (74°C).",
+        "If these methods don't resolve the issue, the blockage may be deeper in the plumbing system.",
+        "If it feels dry at this depth, it's time to water.",
+        "Keep them in a safe place.",
+        "Store it in a dry place.",
+        "(Skip this if you have alloy wheels).",
+        "If you have a spare wheel, follow these steps.",
+        "Weight of the chicken.",
+        "Cooking method (oven, air fryer, slow cooker, or boiled).",
+        "Lug Wrench: To remove the lug nuts.",
+        "Best for: Sinks, tubs, and toilets.",
+        "Owner’s Manual: For specific instructions related to your vehicle.",
+        "How to unblock a drain | Admiral UK.",
+    ],
+)
+def test_a_line_that_cannot_be_read_on_its_own_is_never_a_fact(text):
+    assert not answers._stands(answers._Claim(text))
+    assert _facts("home care", text, text) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It's important to listen to your body and adjust your sleep habits accordingly.",
+        "Hand-Tighten Lug Nuts: Screw them on by hand to secure the tyre.",
+        "Chock the diagonally opposite wheel if possible.",
+        "Flush with hot water.",
+        "Place wheel chocks behind the wheels.",
+        "Fully unscrew the lug nuts.",
+        "Recoat time: 2 to 4 hours.",
+        "Small pots dry out much faster than large pots.",
+        "Oil-based paints dry more slowly as they rely on solvent evaporation and chemical hardening.",
+        "Paint thickness (thicker coats take longer).",
+        "For a whole chicken, roast at 180°C for about 50 minutes per kilogram.",
+        "Rinse and dry immediately with a towel.",
+        "Avoid using soap, as it can strip away the seasoning.",
+    ],
+)
+def test_a_line_that_reads_on_its_own_can_be_a_fact(text):
+    assert answers._stands(answers._Claim(text))
+    assert _facts("home care", text, text) == [text]
+
+
+def test_a_line_that_leans_on_another_still_backs_the_fact_it_repeats():
+    samples = [
+        _sample("a-1", "Resting lets the juices redistribute through the meat."),
+        _sample("b-1", "This lets the juices redistribute through the meat."),
+    ]
+    found = answers.facts(samples, "roast chicken")
+    assert [(f["text"], f["samples"]) for f in found] == [
+        ("Resting lets the juices redistribute through the meat.", ["a-1", "b-1"])
+    ]
+
+
+def test_remarks_lose_the_label_that_only_says_they_are_remarks():
+    assert answers.claims(
+        "- *Note:* Water-based paints dry through evaporation.\nFor example, a 1.5 kg bird needs an hour."
+    ) == [
+        "Water-based paints dry through evaporation.",
+        "A 1.5 kg bird needs an hour.",
+    ]
+
+
+# Contradicting pairs.
+HOUR, TEN = "Let the solution sit for 2 hours.", "Let the solution sit for 10 minutes."
+
+
+def test_when_answers_disagree_the_better_backed_claim_stays():
+    assert _facts("descale a kettle", HOUR, HOUR, HOUR, TEN, TEN) == [HOUR]
+    assert _facts("descale a kettle", TEN, TEN, HOUR, HOUR, HOUR) == [HOUR]
+
+
+def test_when_answers_disagree_evenly_neither_claim_stays():
+    assert _facts("descale a kettle", HOUR, HOUR, TEN, TEN) == []
+
+
+def test_two_amounts_from_the_same_answer_with_no_case_named_are_both_dropped():
+    both = f"{HOUR} {TEN}"
+    assert _facts("descale a kettle", both, both, HOUR) == []
+
+
+def test_opposite_advice_from_different_answers_keeps_the_better_backed():
+    use, avoid = "Use a little dish soap on the pan.", "Avoid dish soap on the pan."
+    assert _facts("clean cast iron", use, use, avoid, avoid, avoid) == [avoid]
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        # Different conditions, so both can be true.
+        ("Water the ferns every 7 days in summer.", "Water the ferns every 21 days in winter."),
+        ("Roast for 20 minutes per pound at 350°F.", "Roast for 13 minutes per pound at 425°F."),
+        # The same time in other units, and ranges that meet.
+        ("Let the solution sit for 1 hour.", "Let the solution sit for 30–60 minutes."),
+        # Two bands of one scale.
+        ("Equifax: 661–734 is good.", "Equifax: 735–852 is very good."),
+        ("Good: 625–699 on the scale.", "Very good: 700–799 on the scale."),
+        # An order of doing things.
+        ("Remove the lug nuts from the wheel.", "Do not remove the lug nuts from the wheel yet."),
+    ],
+)
+def test_claims_that_can_both_be_true_both_stay(a, b):
+    assert set(_facts("home care", a, a, b, b)) == {a, b}
