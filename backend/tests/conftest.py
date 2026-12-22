@@ -2,6 +2,7 @@ import httpx
 import pytest
 from django.test import Client
 
+from . import helpers
 from .helpers import OWNER, send
 
 
@@ -60,3 +61,12 @@ def lock_order(request):
     assert not checker.problems, "Locks taken out of order (decision 0040):\n" + "\n\n".join(
         "\n".join(p) for p in checker.problems
     )
+
+
+@pytest.fixture(autouse=True)
+def no_build_outlives_its_test(monkeypatch):
+    """A build that fails leaves its AI answers to stop by themselves. On a busy machine one
+    could still be on its way when the next test began, and be counted by that test's fake
+    (issue #313). Asks for `monkeypatch` so as to wait before the fakes are taken away."""
+    with helpers.builds_finished():
+        yield

@@ -12,6 +12,7 @@ import pytest
 from engine import answers, cache, fetch, scorer, serp
 from engine import build as build_mod
 
+from .helpers import builds_finished
 from .pages import URLS, pages
 
 FIXTURES = Path(__file__).parent / "fixtures" / "dataforseo"
@@ -1266,6 +1267,35 @@ def test_a_paid_search_that_cannot_be_saved_is_not_bought_again_by_a_waiting_bui
     with pytest.raises(serp.SerpError):
         serp.search(KEYWORD, "AU", depth=20)
     assert len(sent) == 1
+
+
+def test_no_answer_a_failed_build_is_still_asking_for_reaches_the_next_test(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    asked, build_failed = threading.Event(), threading.Event()
+    arrived = []
+
+    def post(url, **kwargs):
+        asked.set()
+        build_failed.wait(30)
+        reply = fake(url, **kwargs)
+        arrived.append(url)
+        return reply
+
+    def search(*args, **kwargs):
+        asked.wait(30)
+        raise serp.SerpError("refused")
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    before = set(threading.enumerate())
+    # What conftest puts around every test.
+    with builds_finished():
+        with pytest.raises(build_mod.BuildError):
+            build_mod.build(KEYWORD)
+        assert arrived == []
+        build_failed.set()
+    assert arrived
+    assert set(threading.enumerate()) <= before
 
 
 def test_answers_not_yet_started_are_not_asked_once_the_build_stops(keys, monkeypatch):
