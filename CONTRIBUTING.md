@@ -108,6 +108,21 @@ Install them once:
 sudo env "PATH=$PATH" npm exec --workspace @openoptimize/frontend -- playwright install-deps chromium-headless-shell
 ```
 
+CI also runs the focus-mode tests in WebKit. To run them here, install it and
+its libraries, then set `E2E_WEBKIT=1`:
+
+```bash
+npm exec --workspace @openoptimize/frontend -- playwright install webkit
+```
+
+```bash
+sudo env "PATH=$PATH" npm exec --workspace @openoptimize/frontend -- playwright install-deps webkit
+```
+
+```bash
+E2E_WEBKIT=1 npm run test:browser --workspace @openoptimize/frontend
+```
+
 Search results and fetched pages are cached under `.cache/`, so building the
 same brief twice costs nothing the second time.
 

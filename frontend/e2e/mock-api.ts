@@ -202,6 +202,10 @@ export class MockApi {
   draftSaves = 0
   /** The draft shows two images, and a test may upload a third. */
   withImages = false
+  /** While true the first brief, and its share link, are still being built. */
+  building = false
+  /** When true the first brief, and its share link, are gone. */
+  missing = false
   /** The host of the site the brief is written for, if it has one. */
   siteHost: string | null = null
   /** What a view-only link shows of the page properties, as saved. */
@@ -305,6 +309,9 @@ export class MockApi {
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
+      if (this.missing) return json({ detail: 'Not found.' }, 404)
+      // Not built yet, so there is no data.
+      if (this.building) return json({ ...fullBrief(this.ticked), status: 'building', progress: 'Reading the ranking pages', data: null })
       const full = fullBrief(this.ticked, this.shapeBrief)
       const draft = { ...full.draft, done: this.done }
       if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
@@ -340,6 +347,8 @@ export class MockApi {
       const full = { ...fullBrief(this.ticked, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
       const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
+      if (this.missing) return json({ detail: 'Not found.' }, 404)
+      if (this.building) return json({ ...shared, status: 'building', data: null })
       return json(shared)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {

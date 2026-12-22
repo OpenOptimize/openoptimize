@@ -455,3 +455,71 @@ test('at 390 px outside focus mode, Escape in the writer’s brief closes the dr
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
 })
+
+// Focus mode remembered, on a brief with no editor to show (#316): the screen is its usual self.
+const remember = (page: Page) => page.addInitScript(() => { localStorage.setItem('openoptimize.focus', 'open') })
+
+async function expectUsualFrame(page: Page) {
+  await expect(page.getByRole('link', { name: 'OpenOptimize: briefs' })).toBeVisible()
+  await expect(page.locator('html')).not.toHaveAttribute('data-focus')
+  await expect(leave(page)).toHaveCount(0)
+}
+
+for (const width of [390, 1366]) {
+  test(`at ${width} px a building brief keeps the usual screen in remembered focus mode, then opens in it`, async ({ page, api }) => {
+    api.building = true
+    await remember(page)
+    await page.setViewportSize({ width, height: HEIGHT })
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await expect(page.getByText('Reading the ranking pages…')).toBeVisible()
+    await expectUsualFrame(page)
+    // The shortcut has no editor to act on, and Escape has nothing to close.
+    await page.keyboard.press(SHORTCUT)
+    await page.keyboard.press('Escape')
+    await expectUsualFrame(page)
+
+    // Built while the person waits: the editor arrives in focus mode, and can be left.
+    api.building = false
+    await expect(leave(page)).toBeVisible({ timeout: 10_000 })
+    await leave(page).click()
+    await expectUsualFrame(page)
+  })
+
+  test(`at ${width} px a missing brief keeps the usual screen in remembered focus mode`, async ({ page, api }) => {
+    api.missing = true
+    await remember(page)
+    await page.setViewportSize({ width, height: HEIGHT })
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await expect(page.getByText('That brief does not exist.')).toBeVisible()
+    await expectUsualFrame(page)
+    await page.keyboard.press(SHORTCUT)
+    await expectUsualFrame(page)
+    // Not trapped: the way back to the list works.
+    await page.getByRole('link', { name: 'OpenOptimize: briefs' }).click()
+    await expect(page.getByRole('link', { name: /how to clean gutters/ }).first()).toBeVisible()
+  })
+
+  for (const [name, state, text] of [['building', 'building', 'Building the brief'], ['dead', 'missing', 'This link is no longer active.']] as const) {
+    test(`at ${width} px a ${name} shared link keeps its header in remembered focus mode`, async ({ page, api }) => {
+      api[state] = true
+      await remember(page)
+      await page.setViewportSize({ width, height: HEIGHT })
+      await page.goto(`/s/${VIEW_TOKEN}`)
+      await expect(page.getByText(text)).toBeVisible()
+      await expect(page.getByText('Shared brief', { exact: true })).toBeVisible()
+      await expect(page.locator('html')).not.toHaveAttribute('data-focus')
+    })
+  }
+}
+
+// Safari keeps ⌘⇧\ for its tab overview, so the button must do the whole job on its own, and a press
+// the browser never passes on must leave things as they were.
+test('focus mode works by button alone, and a shortcut the browser keeps changes nothing', async ({ page }) => {
+  await openEditor(page, 1366)
+  // Stands in for a browser that takes the keys: the page never sees them.
+  await page.evaluate(() => document.addEventListener('keydown', (e) => { if (e.shiftKey && (e.ctrlKey || e.metaKey)) e.stopImmediatePropagation() }))
+  await focusButton(page).click()
+  await expectFocusMode(page, 1366)
+  await leave(page).click()
+  await expect(focusButton(page)).toBeFocused()
+})
