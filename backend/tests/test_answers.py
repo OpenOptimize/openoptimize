@@ -1272,15 +1272,23 @@ def test_answers_not_yet_started_are_not_asked_once_the_build_stops(keys, monkey
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     monkeypatch.setattr(answers, "REQUESTS_AT_ONCE", 1)
-    waiting = len(answers.ENGINES) * answers.SAMPLES + 1 - 2  # all but the first two
-    cancelled = threading.Semaphore(0)
-    told = threading.Event()
+    submitted, told_to_stop = [], set()
+    all_told = threading.Event()
 
     class Pool(concurrent.futures.ThreadPoolExecutor):
         def submit(self, *args, **kwargs):
             future = super().submit(*args, **kwargs)
-            # Called as soon as it is cancelled, on the thread that cancels it.
-            future.add_done_callback(lambda f: f.cancelled() and cancelled.release())
+            cancel = future.cancel
+
+            def noted():
+                cancelled = cancel()
+                told_to_stop.add(future)
+                if told_to_stop.issuperset(submitted[1:]):
+                    all_told.set()
+                return cancelled
+
+            future.cancel = noted
+            submitted.append(future)
             return future
 
     monkeypatch.setattr(answers, "ThreadPoolExecutor", Pool)
@@ -1288,18 +1296,17 @@ def test_answers_not_yet_started_are_not_asked_once_the_build_stops(keys, monkey
 
     def before_paying():
         checks["n"] += 1
-        if checks["n"] == 1:
+        # The worker can take up a second answer before the thread that asked hears that the
+        # first failed. Real answers take seconds; the fake's take none, so without this wait
+        # the worker could buy several more before that thread runs.
+        if checks["n"] == 1 or not all_told.wait(2):
             raise RuntimeError("database gone")
-        # The worker can take up a second answer before the thread that asked hears of the
-        # failure. Real answers take seconds; the fake's take none, so without this wait the
-        # worker could buy several more before that thread runs.
-        if not told.is_set():
-            # Never cancelled: go on after one wait, buy the rest, and fail below.
-            all(cancelled.acquire(timeout=10) for _ in range(waiting))
-            told.set()
 
     with pytest.raises(RuntimeError):
         answers.ask(KEYWORD, "AU", before_paying=before_paying)
+    # Every answer but the one that failed: each engine's samples, and AI Mode's.
+    assert len(submitted) == len(answers.ENGINES) * answers.SAMPLES + 1
+    assert told_to_stop.issuperset(submitted[1:])
     # At most the one the worker took up as the first failed. The pool has shut down by now,
     # so nothing is still to come.
     assert len(fake.calls) <= 1
