@@ -30,6 +30,7 @@ describe('the facts checklist', () => {
   it('reads the facts with who said them and how often', () => {
     expect(factsOf(withFacts)).toEqual({
       collected: true,
+      unavailable: [],
       facts: [
         { id: 'fact-1', text: FACTS[0].text, sources: ['chat_gpt', 'perplexity', 'ai_overview'], answers: 3 },
         { id: 'fact-2', text: FACTS[1].text, sources: ['claude', 'ai_mode'], answers: 2 },
@@ -56,6 +57,17 @@ describe('the facts checklist', () => {
     const shared = renderToStaticMarkup(<FactsEvidence brief={base} control={control({ canRebuild: false, tick: undefined })} />)
     expect(shared).toContain('Ask the person who shared this brief to rebuild it')
     expect(renderToStaticMarkup(<FactsEvidence brief={noneAgreed} control={control()} />)).toContain('No two AI answers said the same thing')
+  })
+
+  it('names an engine that gave no answer, and not one that gave some', () => {
+    const failed = ['chat_gpt-1', 'chat_gpt-2', 'chat_gpt-3', 'claude-1'].map((id) => ({ id, error: 'DataForSEO refused the request (status 40501)' }))
+    const ai = { facts: FACTS, samples: [{ id: 'claude-2' }, { id: 'perplexity-1' }], failed, cost: 0 }
+    const note = 'ChatGPT was unavailable when this brief was built, so no facts come from it.'
+    expect(renderToStaticMarkup(<FactsEvidence brief={{ ...base, ai } as Brief} control={control()} />)).toContain(note)
+    expect(renderToStaticMarkup(<FactsEvidence brief={{ ...base, ai: { ...ai, facts: [] } } as Brief} control={control()} />)).toContain(note)
+    expect(renderToStaticMarkup(<FactsEvidence brief={withFacts} control={control()} />)).not.toContain('unavailable')
+    const two = [...failed, { id: 'ai_mode', error: 'x' }]
+    expect(renderToStaticMarkup(<FactsEvidence brief={{ ...base, ai: { ...ai, failed: two } } as Brief} control={control()} />)).toContain('ChatGPT and AI Mode were unavailable')
   })
 
   it('shows the ticks but no way to change them where it can only see', () => {

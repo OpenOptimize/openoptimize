@@ -12,6 +12,17 @@ decide what a brief and a score mean:
 
 A brief keeps the builder version it was built with until you rebuild it.
 
+## Unreleased
+
+- **ChatGPT's answers come from `gpt-6-luna`** (builder 0.11.0). OpenAI shuts
+  down `gpt-4o-mini`, the model used until now, on 14 January 2027: upgrade
+  before then to keep ChatGPT in new briefs. A brief's AI answers now cost
+  about US$0.15 instead of US$0.19 (estimated). ChatGPT decides for itself
+  whether to search the web. The first rebuild of an older brief asks ChatGPT
+  again, for about US$0.04. See decision 0043.
+- **What AI answers say** names an engine that gave no answer when the brief
+  was built.
+
 ## 1.5.0
 
 **Before you upgrade:** take a database backup. This release adds database

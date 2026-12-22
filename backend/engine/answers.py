@@ -49,7 +49,9 @@ class Engine:
 # Small models. A request costs $0.0006 plus what the engine charges, and web
 # search is charged on top at the engine's own rate (decision 0043).
 ENGINES = (
-    Engine("chat_gpt", "ChatGPT", "gpt-4o-mini", {"web_search": True, "force_web_search": True}),
+    # A reasoning model, like every ChatGPT model still on offer after January 2027:
+    # DataForSEO cannot force those to search, so it decides for itself.
+    Engine("chat_gpt", "ChatGPT", "gpt-6-luna", {"web_search": True}),
     # Perplexity's Sonar models search by default; the request has no switch for it.
     Engine("perplexity", "Perplexity", "sonar"),
     Engine("gemini", "Gemini", "gemini-3.5-flash-lite", {"web_search": True}, frozenset()),

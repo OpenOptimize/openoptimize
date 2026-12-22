@@ -134,9 +134,8 @@ def test_each_engine_is_asked_with_web_search_and_the_country_where_offered(keys
     assert len(fake.calls) == len(answers.ENGINES) * answers.SAMPLES + 1
     assert bodies["chat_gpt"] == {
         "user_prompt": KEYWORD,
-        "model_name": "gpt-4o-mini",
+        "model_name": "gpt-6-luna",
         "web_search": True,
-        "force_web_search": True,
         "web_search_country_iso_code": "IE",
     }
     assert bodies["perplexity"]["web_search_country_iso_code"] == "IE"
@@ -355,6 +354,37 @@ def test_a_request_refused_for_what_was_asked_is_not_asked_again_for_a_day(keys,
     assert again["failed"] == first["failed"] and len(again["failed"]) == answers.SAMPLES
 
 
+# 40501 is what DataForSEO answers for a model it no longer lists; 50000 stands for one it
+# still lists but OpenAI has turned off, which is not known until it happens.
+@pytest.mark.parametrize("code", [40501, 50000])
+def test_a_retired_model_leaves_its_engine_out_and_the_brief_is_built(keys, from_urls, monkeypatch, code):
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO(failing={"chat_gpt"}, code=code))
+    ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
+    error = f"DataForSEO refused the request (status {code})"
+    assert ai["failed"] == [{"id": f"chat_gpt-{n}", "error": error} for n in range(1, answers.SAMPLES + 1)]
+    assert {s["source"] for s in ai["samples"]} == {"ai_mode", "perplexity", "gemini", "claude"}
+    assert ai["facts"]
+
+
+def test_a_reasoning_models_answer_is_read_without_its_notes_or_a_search():
+    # The shape of a gpt-6-luna reply that chose not to search: annotations are null.
+    result = {
+        "model_name": "gpt-6-luna",
+        "web_search": False,
+        "items": [
+            {"type": "reasoning", "sections": [{"type": "summary_text", "text": "Planning the answer."}]},
+            {
+                "type": "message",
+                "sections": [{"type": "text", "text": "Feed it once a day.", "annotations": None}],
+            },
+        ],
+    }
+    sample = answers.sample_from_task("chat_gpt-1", {"cost": 0.001234, "result": [result]})
+    assert sample is not None
+    assert sample["text"] == "Feed it once a day." and sample["citations"] == []
+    assert sample["model"] == "gpt-6-luna" and sample["webSearch"] is False and sample["cost"] == 0.001234
+
+
 def test_the_cost_counts_requests_that_gave_no_answer(keys, from_urls, monkeypatch):
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(empty_ai_mode=True))
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
@@ -368,7 +398,9 @@ def test_changing_an_engine_setting_asks_again(keys, monkeypatch):
     answers.ask(KEYWORD, "AU")
     first = len(fake.calls)
     changed = tuple(
-        answers.Engine(e.id, e.label, e.model, {"web_search": True}, e.countries) if e.id == "chat_gpt" else e
+        answers.Engine(e.id, e.label, e.model, {**e.request, "max_output_tokens": 1024}, e.countries)
+        if e.id == "chat_gpt"
+        else e
         for e in answers.ENGINES
     )
     monkeypatch.setattr(answers, "ENGINES", changed)
@@ -409,7 +441,7 @@ def test_web_search_can_be_turned_off_and_asks_again_when_it_is(keys, monkeypatc
     monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", "false")
     answers.ask(KEYWORD, "AU")
     bodies = {url.split("/")[-3]: body for url, body in fake.calls[first:] if "ai_optimization" in url}
-    assert bodies["chat_gpt"] == {"user_prompt": KEYWORD, "model_name": "gpt-4o-mini"}
+    assert bodies["chat_gpt"] == {"user_prompt": KEYWORD, "model_name": "gpt-6-luna"}
     assert bodies["gemini"] == {"user_prompt": KEYWORD, "model_name": "gemini-3.5-flash-lite"}
     assert bodies["claude"] == {"user_prompt": KEYWORD, "model_name": "claude-haiku-4-5"}
     # Perplexity always searches, so its request is the same and it is not asked again.

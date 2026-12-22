@@ -113,7 +113,8 @@ but cannot change them.
 
 A brief built before AI answers were collected has no facts. Rebuild it from
 **Pages**, or add a term, to get them. If no two answers said the same thing,
-the list says so.
+the list says so. If an engine gave no answer when the brief was built, the
+list names it, and the facts come from the others.
 
 ## Pages
 
