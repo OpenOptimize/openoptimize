@@ -161,15 +161,19 @@ curl -X POST -H "Authorization: Bearer $OPENOPTIMIZE_TOKEN" \
 ```
 
 The first send makes a post, and later ones update it. It goes as a draft
-unless you set another `status` first, by WordPress's own names: `draft`,
+unless you ask for another status, by WordPress's own names: `draft`,
 `pending`, `future` (scheduled, with a `date`), `publish` or `private`. A `date`
 is by the site's own clock, such as `2027-01-05T09:00`. Categories and tags are
-given as WordPress has them: `{"id": 3, "name": "Gutters"}`.
+given as WordPress has them: `{"id": 3, "name": "Gutters"}`. They all go in
+`settings`, such as `{"settings": {"status": "pending"}}`, and are kept for the
+next send.
 
 The answer is the attempt, with `status` as `sending`. Read
 `/api/v1/publications/{publication_id}` until the newest of its `attempts` is:
 
 - `sent`: `link` is the post. `left_out` lists anything the site did not take.
+  With `older` in it, an earlier try had reached WordPress after all, and the
+  post lacks the changes made since: send again.
 - `failed`: `error` says why. Nothing was sent.
 - `conflict`: the post is not as the last send left it, so nothing was
   written. Someone may have edited it in WordPress, put it in the bin or
@@ -192,7 +196,9 @@ The answer is the attempt, with `status` as `sending`. Read
 the connection has **API tokens can publish live** on, which it is not to begin
 with. Otherwise the answer is HTTP 403. The send must also carry
 `{"live": true}`, so a script can't publish by accident because someone chose
-**Published** on screen. Without it the answer is HTTP 409.
+**Published** on screen. Without it the answer is HTTP 409. Give the `revision`
+of the draft you read as well: if someone has saved the draft since, nothing is
+sent.
 
 The full description of every request and answer is in
 [`openapi.json`](https://github.com/OpenOptimize/openoptimize/blob/main/docs/api/openapi.json),
@@ -244,7 +250,8 @@ post's as it now stands there, and are empty if there is none:
   "event": "publication.sent",
   "publication": {
     "id": "...", "attempt_id": "...", "brief_id": "...", "connection_id": "...",
-    "status": "draft", "link": "https://example.com/?p=23", "error": ""
+    "status": "draft", "link": "https://example.com/?p=23",
+    "left_out": {}, "error": ""
   },
   "...": "..."
 }

@@ -6,7 +6,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { ApiError, type Brief, type OpenOptimizeApi, type PostStatus } from './api.ts'
+import { ApiError, type Brief, type OpenOptimizeApi, type PostStatus, type Publication } from './api.ts'
 import { digestBrief, formatBrief, formatBriefList, formatConnections, formatProperties, formatScore, formatSend } from './format.ts'
 import { markdownToBlocks } from './markdown.ts'
 
@@ -347,9 +347,10 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         id: z.string().min(1).describe('The brief ID'),
         connection_id: z.string().min(1).describe('The site, from list_wordpress_connections'),
         status: z.enum(['draft', 'pending', 'future', 'publish', 'private']).optional().describe('What the post becomes. pending is for review, and future is scheduled for date'),
-        date: z.string().optional().describe('When a scheduled post goes live, by the site\'s own clock, for example 2027-01-05T09:00'),
+        date: z.string().optional().describe('When a scheduled post goes live, by the site\'s own clock, for example 2027-01-05T09:00. Only used with status future'),
         post_type: z.string().optional().describe('One of the connection\'s types, for example post or page. It can\'t change once sent'),
         live: z.boolean().optional().describe('True to go ahead with anything that is or becomes live. Only when the person asked for it'),
+        revision: z.number().int().min(0).optional().describe('The draft revision the person agreed to, from get_draft or save_draft. Always give it with live: it refuses to send if someone changed the draft since'),
         overwrite: z.string().optional().describe('After a conflict: the value it gave, to write over what is in WordPress'),
         as_new: z.boolean().optional().describe('After a conflict: true to make a new post and leave the old one'),
         timeout_seconds: z.number().int().min(1).max(3600).optional().describe('How long to wait at most (default 300)'),
@@ -365,6 +366,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
           date?: string
           post_type?: string
           live?: boolean
+          revision?: number
           overwrite?: string
           as_new?: boolean
           timeout_seconds?: number
@@ -377,8 +379,10 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
           ...(args.date !== undefined ? { date: args.date } : {}),
           ...(args.post_type !== undefined ? { post_type: args.post_type } : {}),
         }
-        if (Object.keys(settings).length) await api.setPublication(args.id, args.connection_id, settings)
+        // With the send, so a refused one leaves how it is filed alone.
         const started = await api.send(args.id, args.connection_id, {
+          ...(Object.keys(settings).length ? { settings } : {}),
+          ...(args.revision !== undefined ? { revision: args.revision } : {}),
           ...(args.live !== undefined ? { live: args.live } : {}),
           ...(args.overwrite !== undefined ? { overwrite: args.overwrite } : {}),
           ...(args.as_new !== undefined ? { as_new: args.as_new } : {}),
@@ -386,7 +390,13 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         const limitMs = (args.timeout_seconds ?? 300) * 1000
         let waited = 0
         for (;;) {
-          const publication = await api.getPublication(started.publication_id)
+          let publication: Publication
+          try {
+            publication = await api.getPublication(started.publication_id)
+          } catch (e) {
+            if (signal?.aborted) throw e
+            throw new Error(`The send had started, but its result could not be read (${e instanceof Error ? e.message : 'no answer'}). It carries on without you: do not send it again now. Look at publication ${started.publication_id} later.`)
+          }
           const attempt = publication.attempts.find((a) => a.id === started.id) ?? started
           if (attempt.status !== 'sending' || waited >= limitMs) {
             const { attempts: _, ...rest } = publication

@@ -3,15 +3,16 @@ docs/decisions/0033 and 0068."""
 # ruff: noqa: F811
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from accounts.models import User
 from briefs import jobs
-from briefs.models import Brief, Draft
+from briefs.models import Brief, Draft, Job
 from publicapi import webhooks
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -267,6 +268,56 @@ def test_words_saved_after_it_was_asked_for_do_not_go_live(api, wp, connected, b
     assert "nothing went live" in PublishAttempt.objects.get().error and not wp.posts
 
 
+def test_a_post_found_to_be_scheduled_is_not_changed_without_live(api, wp, connected, brief):
+    allow()
+    go(api, brief, connected)
+    # As after an update whose answer was lost: nobody here knows it is scheduled.
+    wp.posts[0]["status"] = "future"
+    before = wp.posts[0]["content"]["raw"]
+    write(brief, paragraph("Ours."))
+    found = go(api, brief, connected)
+    assert "`live`" in found["attempts"][0]["error"] and wp.posts[0]["content"]["raw"] == before
+    found = go(api, brief, connected, live=True)
+    assert found["attempts"][0]["status"] == "sent" and "Ours." in wp.posts[0]["content"]["raw"]
+
+
+def test_a_refused_send_leaves_how_it_is_filed_alone(api, wp, connected, brief):
+    allow()
+    file(api, brief, connected, status="pending")
+    settings = {"status": "publish"}
+    refused = api("post", f"{at(brief, connected)}/send", {"settings": settings})
+    assert refused.status_code == 409 and Publication.objects.get().settings["status"] == "pending"
+    found = go(api, brief, connected, settings=settings, live=True)
+    assert found["settings"]["status"] == found["post"]["status"] == "publish"
+    PublishConnection.objects.update(tokens_publish_live=False)
+    refused = api("post", f"{at(brief, connected)}/send", {"settings": settings})
+    assert refused.status_code == 403
+
+
+def test_a_draft_changed_since_the_revision_that_was_read_is_not_sent(api, wp, connected, brief):
+    write(brief, paragraph("Someone else's."), revision=9)
+    refused = api("post", f"{at(brief, connected)}/send", {"revision": 8})
+    assert refused.status_code == 409 and "Read it again" in refused.json()["detail"]
+    assert go(api, brief, connected, revision=9)["post"]
+
+
+def test_a_conflict_offers_only_what_a_token_may_do(api, wp, connected, brief):
+    allow()
+    go(api, brief, connected)
+    wp.edit(wp.posts[0], status="publish", content="Theirs")
+    PublishConnection.objects.update(tokens_publish_live=False)
+    assert go(api, brief, connected)["conflict"]["choices"] == [{"as_new": True}]
+
+
+def test_no_answer_names_the_wordpress_login(api, wp, connected, brief):
+    allow()
+    PublishConnection.objects.update(capabilities=["edit_posts"])
+    assert api("get", "/connections").json()[0]["can_publish_live"] is False
+    refused = file(api, brief, connected, status="publish")
+    assert refused.status_code == 403 and "WordPress user can't publish" in refused.json()["detail"]
+    assert connected.login not in refused.json()["detail"].replace("Editor", "")
+
+
 # --- who -------------------------------------------------------------------------------------------
 
 
@@ -351,6 +402,7 @@ def test_a_send_is_told_once(api, wp, connected, brief, heard):
         "connection_id": str(connected.id),
         "status": "draft",
         "link": found["post"]["link"],
+        "left_out": {},
         "error": "",
     }
     assert PASSWORD not in json.dumps(body)
@@ -386,3 +438,32 @@ def test_a_send_that_broke_after_the_post_was_made_is_told_as_sent(
     go(api, brief, connected)
     deliver()
     assert [one["event"] for one in heard] == ["publication.sent"] and len(wp.posts) == 1
+
+
+def test_a_deleted_post_has_no_status_or_link_in_a_webhook(api, wp, connected, brief, heard):
+    go(api, brief, connected)
+    wp.posts.clear()
+    go(api, brief, connected)
+    deliver()
+    told = heard[-1]["publication"]
+    assert "no longer in WordPress" in told["error"] and told["status"] == told["link"] == ""
+
+
+def test_a_send_that_cannot_be_told_still_ends(api, wp, connected, brief, monkeypatch):
+    """Rule 5 of 0038: after a day it is failed without telling anyone, so it can be sent again."""
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("no deliveries")
+
+    monkeypatch.setattr("publishing.signals.send_settled.send", broken)
+    api("post", f"{at(brief, connected)}/send", {})
+    job = Job.objects.get(kind="publish")
+    long_ago = timezone.now() - jobs.GIVE_UP_AFTER - timedelta(hours=1)
+    Job.objects.filter(id=job.id).update(
+        status=Job.Status.RUNNING, attempts=jobs.MAX_ATTEMPTS, locked=long_ago
+    )
+    jobs.requeue_stale(("publish",))
+    assert Publication.objects.get().sending
+    Job.objects.filter(id=job.id).update(result={"unsettled_since": long_ago.isoformat()})
+    jobs.requeue_stale(("publish",))
+    assert not Publication.objects.get().sending and PublishAttempt.objects.get().error

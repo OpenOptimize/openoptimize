@@ -40,7 +40,7 @@
           },
           "left_out": {
             "additionalProperties": true,
-            "description": "What couldn't go with a post that was sent, such as `seo` fields.",
+            "description": "What to look over in a post that was sent. `seo` names fields the site didn't keep. `adopted` means an earlier try had made the post, so nothing was written this time, and `older` that it lacks changes made to the draft since.",
             "title": "Left Out",
             "type": "object"
           },
@@ -635,7 +635,7 @@
       "ConflictOut": {
         "properties": {
           "choices": {
-            "description": "What can be done: send again with one of these as the body.",
+            "description": "What can be done: send again with one of these as the body. Empty if a token may do none.",
             "items": {
               "additionalProperties": true,
               "type": "object"
@@ -1932,6 +1932,30 @@
             "maxLength": 64,
             "title": "Overwrite",
             "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The draft revision you read. A draft someone has changed since is refused with 409. Give it with `live`, so nothing you haven't seen goes live.",
+            "title": "Revision"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicationSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Changes how the post is filed before it is sent, as the PUT does. Kept only if the send is accepted."
           }
         },
         "title": "SendIn",

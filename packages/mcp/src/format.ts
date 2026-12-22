@@ -196,7 +196,6 @@ function toCheck(what: Record<string, unknown>): string[] {
     ...(what.seo_unconfirmed ? ['The SEO title and meta description were sent, but the site can\'t confirm them.'] : []),
     ...(what.featured ? ['The featured image is on another website, so it was not set.'] : []),
     ...(what.raced ? ['Someone changed the post in WordPress at the same moment. Their version is among its revisions.'] : []),
-    ...(what.adopted || what.older ? ['The post was already in WordPress from an earlier try, so look it over.'] : []),
     ...(what.unchecked ? ['The post could not be checked after it was sent, so look it over.'] : []),
   ]
 }
@@ -204,7 +203,11 @@ function toCheck(what: Record<string, unknown>): string[] {
 export function formatSend(p: Publication, attempt: SendAttempt): string {
   if (attempt.status === 'sent') {
     const when = p.post?.date ? `, scheduled for ${p.post.date} by the site's clock` : ''
-    return [`Sent to WordPress as ${attempt.post_status}${when}: ${attempt.link}`, ...toCheck(attempt.left_out)].join('\n')
+    const what = attempt.left_out
+    const said = what.older
+      ? 'This draft was NOT sent. An earlier try had reached WordPress after all, and the post is the draft as it was then, without the changes made since. Send again to update it. It is'
+      : what.adopted ? 'Nothing was sent this time: an earlier try had already put it in WordPress. Look it over. It is' : 'Sent to WordPress as'
+    return [`${said} ${attempt.post_status}${when}: ${attempt.link}`, ...toCheck(attempt.left_out)].join('\n')
   }
   if (attempt.status === 'conflict' && p.conflict) {
     const kept = p.conflict.keeps_versions ? 'WordPress keeps what an overwrite replaces.' : 'Overwriting loses what is there now.'
@@ -212,8 +215,7 @@ export function formatSend(p: Publication, attempt: SendAttempt): string {
     return [
       p.conflict.detail,
       ...(p.conflict.choices.some((c) => c.overwrite) ? [kept] : []),
-      'Ask the person which they want. Then call send_to_wordpress again with one of these added:',
-      ...choices,
+      ...(choices.length ? ['Ask the person which they want. Then call send_to_wordpress again with one of these added:', ...choices] : ['API tokens can\'t change what is live on this site, so someone has to do it on screen.']),
     ].join('\n')
   }
   return `Not sent. ${attempt.error}`

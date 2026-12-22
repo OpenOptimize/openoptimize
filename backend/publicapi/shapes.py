@@ -100,11 +100,14 @@ def _conflict(row: Publication) -> dict | None:
         return None
     why, version = row.asks["why"], row.asks.get("version", "")
     wanted = (default_settings() | row.settings)["status"]
-    live = {"live": True} if needs_leave(becomes(wanted, stands(row))) else {}
+    going = needs_leave(becomes(wanted, stands(row)))
+    live = {"live": True} if going else {}
+    # Only what a token could do here.
+    barred = going and not row.connection.tokens_publish_live
     if why == Why.LIVE:
-        choices = [{"live": True}]
+        choices = [] if barred else [{"live": True}]
     elif why in (Why.CHANGED, Why.UNSURE):
-        choices = [{"overwrite": version, **live}, {"as_new": True}]
+        choices = [*([] if barred else [{"overwrite": version, **live}]), {"as_new": True}]
     else:
         choices = [{"as_new": True}]
     return {
@@ -165,13 +168,16 @@ def publication_out(row: Publication) -> dict:
 def publication_event(attempt: PublishAttempt) -> dict:
     """What a webhook says about a send that is over."""
     row = attempt.publication
+    status = stands(row)
+    gone = status == Why.DELETED
     return {
         "id": str(row.id),
         "attempt_id": str(attempt.id),
         "brief_id": str(row.brief_id),
         "connection_id": str(row.connection_id),
         # The post as it now stands in WordPress: empty if there is none.
-        "status": row.post_status or "",
-        "link": row.post_link or "",
+        "status": "" if gone else status,
+        "link": "" if gone else row.post_link or "",
+        "left_out": attempt.left_out,
         "error": CONFLICTS[attempt.asked] if attempt.asked else attempt.error,
     }

@@ -18,6 +18,7 @@ import html
 import logging
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -127,6 +128,7 @@ NO_TOKENS = (
     "API tokens can't publish live on this site, or change what is live there. An owner or admin can "
     "allow it in Settings → Publishing."
 )
+NEEDS_LIVE = "This would publish, schedule or change a live post. Send `live` as true to go ahead."
 TOKEN_GONE = "The access token that sent this was revoked."
 ONLY_ADMINS = "Only owners and admins can publish live on this site, or change what is live there."
 
@@ -156,8 +158,9 @@ def check_live(saved: PublishConnection, manages: bool, post_type: str, *, by_to
         raise NotAllowed(ONLY_ADMINS)
     if not can_publish(saved, post_type):
         raise NotAllowed(
-            f"The WordPress user “{saved.login}” can't publish. Send it for review, or reconnect "
-            "as an Editor."
+            # A token isn't told who signs in there.
+            f"The WordPress user {'' if by_token else f'“{saved.login}” '}can't publish. Send it for "
+            "review, or reconnect as an Editor."
         )
 
 
@@ -189,12 +192,14 @@ def start(
     live: bool = False,
     as_new: bool = False,
     token_id: UUID | None = None,
+    settings: dict | None = None,
 ) -> Publication:
     """Queue a send: a new post the first time, then an update of it. Call it in a transaction,
     with the person's role held. Raises `Busy`, `NotAllowed`, `Brief.DoesNotExist` or
     `PublishConnection.DoesNotExist`. `manages` is whether they are an owner or admin.
     `token_id` is the access token they sent it with, if they did: nothing was confirmed on
-    screen then, so going live needs `live`.
+    screen then, so going live needs `live`. `settings` changes how it is filed first, and is kept
+    only if the send is taken.
 
     `shown` is how the person was told it would be filed, if they were: someone else may have
     changed that since. `revision` is the draft they had on screen. Both are needed for anything
@@ -223,13 +228,21 @@ def start(
     )
     if why := connect.stopped(saved, workspace):
         raise Busy(STOPPED[why])
+    if settings:
+        from . import choices  # it is built on this module
+
+        choices.keep(
+            workspace, brief_id, connection_id, settings, manages=manages, by_token=token_id is not None
+        )
     brief = Brief.objects.in_workspace(workspace).select_for_update().get(id=brief_id)
     draft = Draft.objects.in_workspace(workspace).filter(brief=brief).first()
     if draft is None or draft.revision == 0:
         raise Busy("There's nothing in this draft to send yet.")
     if revision is not None and revision != draft.revision:
         raise Busy(
-            "Someone has changed this draft since you opened it. Reload the page to see it, then send."
+            "Someone has changed this draft since that revision. Read it again, then send."
+            if token_id
+            else "Someone has changed this draft since you opened it. Reload the page to see it, then send."
         )
     rows = Publication.objects.in_workspace(workspace)
     found = rows.select_for_update().filter(brief=brief, connection=saved).first()
@@ -254,7 +267,7 @@ def start(
         kind = found.post_type if current else filing["post_type"]
         check_live(saved, manages, kind, by_token=token_id is not None)
         if token_id is not None and not live:
-            raise Busy("This would publish, schedule or change a live post. Send `live` as true to go ahead.")
+            raise Busy(NEEDS_LIVE)
         if token_id is None and (shown is None or revision is None):
             raise Busy("Reload the page to see what would go live, then send.")
     when = None
@@ -392,6 +405,9 @@ def _ready_for(sending: Sending, status: str) -> PublishConnection:
             raise Barred(ONLY_ADMINS)
         if sending.job.payload.get("token_id") and not saved.tokens_publish_live:
             raise Barred(NO_TOKENS)
+        # The post may turn out to be scheduled or private when a draft was expected.
+        if sending.job.payload.get("token_id") and not sending.job.payload.get("live"):
+            raise Barred(NEEDS_LIVE)
     return saved
 
 
@@ -731,9 +747,10 @@ def _found_earlier(sending: Sending, client: Client, saved: PublishConnection) -
         if by["id"] != saved.remote_user_id and "edit_others_posts" not in saved.capabilities:
             # Its list would leave the post out, which would read as "there is none".
             raise Refusal(
-                f"An earlier try as “{by['login']}” may have made this post, and “{saved.login}” can't "
-                f"see that user's posts. Reconnect the site as “{by['login']}” or as an Editor, "
-                "then try again."
+                # No names: this goes to webhooks too, and a login can be someone's email address.
+                "An earlier try, as another WordPress user, may have made this post, and the user "
+                "connected now can't see that user's posts. Reconnect the site as the earlier user or "
+                "as an Editor, then try again."
             )
         since = attempt.create_began
         if sent.get("date_gmt"):
@@ -1104,8 +1121,9 @@ def _mark_refused(sending: Sending) -> None:
         )
 
 
-def failed(job: Job) -> None:
-    """End the attempt with the job. Called holding the job, by whatever ends it."""
+def failed(job: Job) -> Callable[[], None] | None:
+    """End the attempt with the job. Called holding the job, by whatever ends it. Returns how to
+    tell its listeners, which is left out when they have failed for too long (0038, rule 5)."""
     publications, attempts = _rows(job)
     message = job.result["error"] if isinstance(job.result, dict) and "error" in job.result else BROKE
     publication_id = attempts.values_list("publication_id", flat=True).first()
@@ -1119,5 +1137,4 @@ def failed(job: Job) -> None:
         made.update(finished=now, left_out=left_out | {"unchecked": True})
     else:
         going.update(finished=now, error=message[:500])
-    if ending:
-        _settled(attempts)
+    return (lambda: _settled(attempts)) if ending else None

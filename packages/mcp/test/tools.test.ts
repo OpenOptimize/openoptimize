@@ -391,14 +391,14 @@ describe('WordPress', () => {
     expect(r.structuredContent).toMatchObject({ attempt: { status: 'sent' }, publication: { id: 'p1' } })
   })
 
-  it('files it first when it is told how, and passes live on only when given', async () => {
-    const { calls, call } = await connect([{ body: publication('sent') }, { status: 202, body: attempt('sending') }, { body: publication('sent') }])
-    await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', status: 'future', date: '2027-01-05T09:00', live: true })
-    expect(calls[0]).toMatchObject({ method: 'PUT', url: `${BASE}/api/v1/briefs/b1/publications/c1`, body: { status: 'future', date: '2027-01-05T09:00' } })
-    expect(calls[1]?.body).toEqual({ live: true })
+  it('says how it is filed with the send, and passes live and the revision on only when given', async () => {
+    const { calls, call } = await connect([{ status: 202, body: attempt('sending') }, { body: publication('sent') }])
+    await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', status: 'future', date: '2027-01-05T09:00', live: true, revision: 4 })
+    expect(calls[0]?.body).toEqual({ settings: { status: 'future', date: '2027-01-05T09:00' }, live: true, revision: 4 })
+    expect(calls).toHaveLength(2)
   })
 
-  it('sends nothing when the filing is refused', async () => {
+  it('says why it was refused', async () => {
     const { calls, call } = await connect([{ status: 403, body: { detail: 'API tokens can\'t publish live on this site.' } }])
     const r = await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', status: 'publish', live: true })
     expect(r.isError).toBe(true)
@@ -420,6 +420,20 @@ describe('WordPress', () => {
     const { calls, call } = await connect([{ status: 202, body: attempt('sending') }, { body: publication('sent') }])
     await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', overwrite: 'abc' })
     expect(calls[0]?.body).toEqual({ overwrite: 'abc' })
+  })
+
+  it('does not say it was sent when an earlier try had', async () => {
+    const sent = publication('sent')
+    const older = { ...sent, attempts: [{ ...sent.attempts[0]!, left_out: { adopted: true, older: true } }] }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: older }])
+    expect(text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))).toMatch(/^This draft was NOT sent/)
+  })
+
+  it('says a send carries on when its result can not be read', async () => {
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { status: 502, body: { detail: 'Bad gateway' } }])
+    const r = await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toContain('do not send it again now. Look at publication p1')
   })
 
   it('says why it failed, and stops waiting in time', async () => {

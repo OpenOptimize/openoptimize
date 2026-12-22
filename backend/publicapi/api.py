@@ -658,7 +658,10 @@ class ConflictOut(Schema):
     detail: str
     link: str
     keeps_versions: bool = Field(description="Whether WordPress keeps what an overwrite replaces.")
-    choices: list[dict] = Field(description="What can be done: send again with one of these as the body.")
+    choices: list[dict] = Field(
+        description="What can be done: send again with one of these as the body. Empty if a token "
+        "may do none."
+    )
 
 
 class PostOut(Schema):
@@ -689,7 +692,11 @@ class AttemptOut(Schema):
     post_status: str = Field(description="The status WordPress gave the post.")
     link: str
     error: str = Field(description="Why nothing was sent, if it wasn't.")
-    left_out: dict = Field(description="What couldn't go with a post that was sent, such as `seo` fields.")
+    left_out: dict = Field(
+        description="What to look over in a post that was sent. `seo` names fields the site didn't keep. "
+        "`adopted` means an earlier try had made the post, so nothing was written this time, and `older` "
+        "that it lacks changes made to the draft since."
+    )
     created: datetime
     finished: datetime | None
 
@@ -700,6 +707,18 @@ class PublicationWithAttempts(PublicationOut):
 
 class SendIn(Schema):
     """All optional. The first send makes a post, and later ones update it."""
+
+    settings: PublicationSettingsIn | None = Field(
+        default=None,
+        description="Changes how the post is filed before it is sent, as the PUT does. Kept only if the "
+        "send is accepted.",
+    )
+    revision: int | None = Field(
+        default=None,
+        ge=0,
+        description="The draft revision you read. A draft someone has changed since is refused with 409. "
+        "Give it with `live`, so nothing you haven't seen goes live.",
+    )
 
     live: bool = Field(
         default=False,
@@ -746,7 +765,9 @@ def list_connections(request: HttpRequest):
                 "reason": sending.STOPPED[why] if why else "",
                 "post_types": row.post_types,
                 "time_zone": row.time_zone,
-                "can_publish_live": row.tokens_publish_live and sending.may_go_live(row, manages),
+                "can_publish_live": row.tokens_publish_live
+                and sending.may_go_live(row, manages)
+                and sending.can_publish(row, "post"),
             }
         )
     return found
@@ -802,6 +823,9 @@ def send_publication(request: HttpRequest, brief_id: UUID, connection_id: UUID, 
     """
     _may(request, Action.CHANGE, brief_id)
     token = _token(request)
+    asked = payload.dict(exclude={"settings"})
+    if payload.settings is not None:
+        asked["settings"] = payload.settings.dict(exclude_unset=True, exclude_none=True)
     with transaction.atomic():
         _still(request, Action.CHANGE, brief_id)
         with said_plainly():
@@ -812,7 +836,7 @@ def send_publication(request: HttpRequest, brief_id: UUID, connection_id: UUID, 
                 connection_id,
                 manages=_manages(token),
                 token_id=token.id,
-                **payload.dict(),
+                **asked,
             )
         return Status(202, attempt_out(_attempts(row).first()))
 

@@ -143,7 +143,7 @@ export type PostStatus = 'draft' | 'pending' | 'future' | 'publish' | 'private'
 
 export type PublicationSettingsInput = { post_type?: string; status?: PostStatus; date?: string }
 
-export type SendInput = { live?: boolean; overwrite?: string; as_new?: boolean }
+export type SendInput = { settings?: PublicationSettingsInput; revision?: number; live?: boolean; overwrite?: string; as_new?: boolean }
 
 export type Conflict = {
   why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'
@@ -284,10 +284,6 @@ export class OpenOptimizeApi {
 
   listConnections(): Promise<Connection[]> {
     return this.#request('GET', '/connections')
-  }
-
-  setPublication(briefId: string, connectionId: string, input: PublicationSettingsInput): Promise<Omit<Publication, 'attempts'>> {
-    return this.#request('PUT', `/briefs/${encodeURIComponent(briefId)}/publications/${encodeURIComponent(connectionId)}`, input)
   }
 
   send(briefId: string, connectionId: string, input: SendInput): Promise<SendAttempt> {
