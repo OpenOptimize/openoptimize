@@ -511,7 +511,10 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
     wanted = [name for name in ("title", "description") if seo[name]]
     plugin = seo["plugin"]
     _say(sending, "Checking the post")
-    if wanted and plugin == SeoPlugin.RANK_MATH:
+    if wanted and plugin == SeoPlugin.RANK_MATH and "adopted" in left_out:
+        # Someone may have written their own in WordPress since the try that made it.
+        left_out["seo"] = wanted
+    elif wanted and plugin == SeoPlugin.RANK_MATH:
         try:
             with jobs.leased(sending.job):
                 _ready(sending)

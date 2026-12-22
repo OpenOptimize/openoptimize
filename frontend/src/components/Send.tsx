@@ -82,8 +82,11 @@ export function leftOut(what: LeftOut): string[] {
   const seo = what.seo ?? []
   const fields = seo.length === 2 ? 'SEO title and meta description' : seo[0] === 'title' ? 'SEO title' : 'meta description'
   return [
-    ...(what.older ? ['An earlier try had reached WordPress after all. The post is the draft as it was then, without the changes made since.'] : []),
-    ...(seo.length ? [`The site did not keep the ${fields}. Add ${seo.length === 2 ? 'them' : 'it'} in WordPress.`] : []),
+    ...(what.older
+      ? ['An earlier try had reached WordPress after all. The post is the draft as it was then, without the changes made since.']
+      : what.adopted ? ['The post was already in WordPress, so nothing was sent this time. Look it over there.'] : []),
+    ...(seo.length && what.adopted ? [`The ${fields} in WordPress may not match. Check ${seo.length === 2 ? 'them' : 'it'} there.`] : []),
+    ...(seo.length && !what.adopted ? [`The site did not keep the ${fields}. Add ${seo.length === 2 ? 'them' : 'it'} in WordPress.`] : []),
     ...(what.seo_unconfirmed ? ['The SEO title and meta description were sent, but this site can’t confirm them. Check them in WordPress.'] : []),
     ...(what.featured ? ['The featured image is on another website, so it was not set.'] : []),
     ...(what.unchecked ? ['The post could not be checked after it was sent. Look it over in WordPress.'] : []),

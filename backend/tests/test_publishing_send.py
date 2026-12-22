@@ -424,6 +424,14 @@ def test_a_lost_post_edited_in_wordpress_is_still_found(owner, wp, connected, br
     assert publication.post_modified is None and attempt.left_out == {"adopted": True}
 
 
+def test_adopting_a_post_writes_nothing_to_it(owner, wp, connected, brief):
+    PublishConnection.objects.update(seo_plugin="rank_math")
+    lose_one(owner, wp, brief, connected)
+    _, attempt = sent(owner, brief, connected)
+    assert attempt.left_out == {"adopted": True, "seo": ["title", "description"]}
+    assert not wp.rank_math and len(wp.posts) == 1
+
+
 def test_what_is_known_of_an_adopted_post_outlives_a_failure(owner, wp, connected, brief):
     lose_one(owner, wp, brief, connected)
     Draft.objects.update(revision=9)

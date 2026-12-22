@@ -109,7 +109,8 @@ edit, and never leaving them with two posts or a lost edit.
   WordPress within those minutes wouldn't be found.
 - **A post found that way holds the draft as it was then.** If the draft has changed since,
   that is said beside it. Someone may also have edited it in WordPress, so the time it was
-  last changed is kept as unknown, and an update asks before overwriting it.
+  last changed is kept as unknown, nothing is written to it, and an update asks before
+  overwriting it.
 - **Sends have worker threads of their own** (`WORKER_SEND_THREADS`, 2), so a slow site
   never holds up an import or a brief.
 - **An image is found again by its file name**, which ends in part of our own id for it.
