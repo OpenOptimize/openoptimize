@@ -2443,6 +2443,7 @@ def test_a_line_that_cannot_be_read_on_its_own_is_never_a_fact(text):
         "Flush with hot water.",
         "Place wheel chocks behind the wheels.",
         "Fully unscrew the lug nuts.",
+        "Tenants should notify their landlord promptly.",
         "Exercise regularly (but not close to bedtime).",
         "Getting rid of mould requires two steps: killing it and stopping it from coming back.",
         "Recoat time: 2 to 4 hours.",
@@ -2718,3 +2719,10 @@ def test_a_verb_in_brackets_does_not_stop_an_amount_getting_its_heading():
 def test_an_unreadable_line_is_left_out_and_the_rest_is_read(bad):
     text = f"{bad}\nOpen the window for an hour."
     assert _facts("home care", text, text) == ["Open the window for an hour."]
+
+
+def test_a_tick_is_a_list_mark():
+    assert answers.claims("✓ Use pots with drainage holes\n✔️ Water in the morning") == [
+        "Use pots with drainage holes.",
+        "Water in the morning.",
+    ]

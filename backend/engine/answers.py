@@ -599,12 +599,12 @@ _FILLER = re.compile(
 # A summing-up opener: the sentence after it is often the answer's main claim.
 _LEAD_IN = re.compile(r"^(in summary|in short|in conclusion|overall|to summarise|to summarize)\s*,?\s*", re.I)
 _EDGE_DASH = re.compile(r"^(?:[\s–—]|-(?![$€£¥]?\d))+|[\s\-–—]+$")
-_LIST_MARK = re.compile(r"^\s*(?:[-*•+]|\d{1,2}[.)])\s+")
+_LIST_MARK = re.compile(r"^\s*(?:[-*•+▪✓✔☑✅]\ufe0f?|\d{1,2}[.)])\s+")
 # A picture's caption is its page's title, never a claim.
-_IMAGE = re.compile(r"!\[[^\]]*\]\((?:[^()]|\([^)]*\))*\)")
+_IMAGE = re.compile(r"!\[[^\[\]]*\]\((?:[^()]|\([^)]*\))*\)")
 # Google's AI answers write a linked name twice: "the guide[the guide](https://...)".
 _NAMED_TWICE = re.compile(r"(.{4,120})\[\1\](?=\()")
-_LINK = re.compile(r"\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)")
+_LINK = re.compile(r"\[([^\[\]]*)\]\((?:[^()]|\([^)]*\))*\)")
 _CITE = re.compile(r"\[\d+(?:[,\s]+\d+)*\]|【[^】]*】|\[\^?\d+\]")
 _URL = re.compile(r"https?://\S+")
 # A decimal stays one number: "1.5 litres" is not "1" and "5".
@@ -978,11 +978,12 @@ def _stands(claim: _Claim) -> bool:
         return False
     text = _EXPLETIVE.sub("there", _PREAMBLE.sub("", claim.text.replace("\u2019", "'")))
     found = _tagged(text)
-    for i, (word, _, pos) in enumerate(found):
+    for i, (word, tag, pos) in enumerate(found):
         if word in _LEANING and pos in {"PRON", "DET"}:
             return False
-        # The first word is a verb more often than the model says.
-        if pos in {"NOUN", "PROPN"} and i > 0:
+        # The first word is a verb more often than the model says, unless it is
+        # a plural ("Tenants should tell their landlord").
+        if pos in {"NOUN", "PROPN"} and (i > 0 or tag == "NNS"):
             return True
         if word not in _CONDITION and i > 6:
             break
