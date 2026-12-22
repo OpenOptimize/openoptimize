@@ -666,7 +666,7 @@ dev = [
     { name = "moto", extras = ["s3"], specifier = ">=5.1" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-django", specifier = ">=4.14.0" },
-    { name = "pytest-timeout", specifier = ">=2.3" },
+    { name = "pytest-timeout", specifier = ">=2.4,<3" },
     { name = "ruff", specifier = ">=0.8" },
 ]
 

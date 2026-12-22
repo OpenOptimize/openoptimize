@@ -7,12 +7,16 @@ from django.conf import settings
 from django.test import Client
 
 from .helpers import OWNER, send
+from .timelimit import pytest_runtest_teardown, pytest_unconfigure  # noqa: F401 - hooks
 
 CHECKOUT = Path(__file__).resolve().parents[2]
 
 
-def checkout_id(root: Path = CHECKOUT) -> str:
-    return hashlib.sha256(str(root).encode()).hexdigest()[:8]
+def database_for(name: str, checkout: Path = CHECKOUT) -> str:
+    """`name` for this checkout alone. Postgres cuts a name at 63 bytes, so the end that tells
+    one from another is made from all of it and always fits."""
+    end = hashlib.sha256(f"{checkout} {name}".encode()).hexdigest()[:8]
+    return f"{name.encode()[:54].decode(errors='ignore')}_{end}"
 
 
 def pytest_configure() -> None:
@@ -39,9 +43,7 @@ def django_db_modify_db_settings(django_db_modify_db_settings_parallel_suffix) -
     from django.db import connection
 
     test = connection.settings_dict["TEST"]
-    name = test["NAME"] or f"test_{connection.settings_dict['NAME']}"
-    # Postgres cuts a name at 63 characters, which would lose what tells the checkouts apart.
-    test["NAME"] = f"{name[:54]}_{checkout_id()}"
+    test["NAME"] = database_for(test["NAME"] or f"test_{connection.settings_dict['NAME']}")
 
 
 class NetworkInTests(AssertionError):
