@@ -45,6 +45,12 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
   const row = info.publications.find((p) => p.connection === to?.id) ?? null
   const filing: Filing = { ...DEFAULTS, ...row?.settings, ...(ahead && ahead.connection === to?.id ? ahead.filing : {}) }
 
+  /** Show a publication as the server has just answered it. */
+  const place = (row: Publication, more: Partial<SendingInfo> = {}) => {
+    const was = latest.current
+    set({ ...was, ...more, publications: [...was.publications.filter((p) => p.connection !== row.connection), row] })
+  }
+
   const keep = (connection: string, filing: Partial<Filing>) => {
     if (!briefId) return
     setPicked(connection)
@@ -55,8 +61,7 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
     queue.current = queue.current.then(async () => {
       try {
         const kept = await api.put<Publication>(`/publishing/briefs/${briefId}/settings`, { connection, ...filing })
-        const now = latest.current
-        set({ ...now, chosen: connection, publications: [...now.publications.filter((p) => p.connection !== connection), kept] })
+        place(kept, { chosen: connection })
       } catch (e) {
         lost.current = true
         setProblem(words(e, 'Could not keep that choice. Try again.'))
@@ -107,7 +112,8 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
         setProblem('Your changes are not saved yet, so nothing was sent. Try again once they are.')
         return
       }
-      await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection, shown })
+      // Its answer says it is being sent, which is what starts following it.
+      place(await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection, shown }))
     } catch (e) {
       setProblem(words(e, 'Could not send that. Try again.'))
     } finally {

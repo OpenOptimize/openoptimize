@@ -186,6 +186,21 @@ test('a tag that could not be added is said, and Enter takes only what is typed 
   await expect(section.getByRole('alert')).toContainText('“Rain” was not added. Other people are waiting.')
 })
 
+test('a send is followed even when the first look at it fails', async ({ page, api }) => {
+  api.connections = [connection()]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  api.sends = [{ sending: false, progress: '', post: POST, sent_at: WHEN }]
+  let failed = false
+  await page.route(`**/api/publishing/briefs/${BRIEF_ID}`, (route) => {
+    if (failed || !api.publishing.length) return route.fallback()
+    failed = true
+    return route.fulfill({ status: 502, body: '' })
+  })
+  await pressSend(page)
+  await expect(page.getByRole('dialog')).toContainText('Sent as a draft')
+  expect(failed).toBe(true)
+})
+
 test('a send someone else has started is followed to its end', async ({ page, api }) => {
   api.connections = [connection(), connection({ id: 'c2', name: 'Staging' })]
   await page.goto(`/briefs/${BRIEF_ID}`)
