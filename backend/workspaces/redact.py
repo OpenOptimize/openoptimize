@@ -46,8 +46,8 @@ _LINK = re.compile(r"(/(?:s|api/shared|invite|reset|access/invite|access/reset)/
 # boundary before them: a token pasted straight after `_` or a letter is still a token.
 _KEY = re.compile(r"(oo_|whsec_)[A-Za-z0-9_-]{20,}")
 # A WordPress application password as WordPress shows it: six groups of four, perhaps wrapped
-# over a line. The lookahead finds one that starts part way through a run of four-letter words.
-_GROUPED = re.compile(r"(?<![A-Za-z0-9])(?=((?:[A-Za-z0-9]{4}\s{1,3}){5}[A-Za-z0-9]{4})(?![A-Za-z0-9]))")
+# over a line and indented. The lookahead finds one that starts part way through a run of four-letter words.
+_GROUPED = re.compile(r"(?<![A-Za-z0-9])(?=((?:[A-Za-z0-9]{4}\s{1,40}){5}[A-Za-z0-9]{4})(?![A-Za-z0-9]))")
 _GROUPED_LENGTH = 24
 _ORDINARY = re.compile(r"[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
 # Secrets the install holds in its environment. Someone may paste one into a note.
