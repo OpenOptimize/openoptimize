@@ -70,7 +70,8 @@ def _text(value: object) -> str:
 
 
 def _address(value: object) -> str:
-    return re.sub(r"[\t\r\n]", "", _text(value)).strip(_ENDS)
+    # A space is written as a browser sends it. `kept_doc` takes very long over a run of them.
+    return re.sub(r"[\t\r\n]", "", _text(value)).strip(_ENDS).replace(" ", "%20")
 
 
 def _shown(node: Any) -> Any:

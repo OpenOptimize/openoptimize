@@ -146,13 +146,18 @@ describe('an address that leads to an image on this install', () => {
   })
   it.each([
     `https://proxy.example/?url=https://${host}${tail}`, `https://proxy.example/?url=${encodeURIComponent(encodeURIComponent(`https://${host}${tail}`))}`, `https://archive.example/2026/https://${host}/api/shared/SECRET/uploads/${id}`,
-    `ftp://${host}${tail}`, `view-source:https://${host}${tail}`, `javascript:https://${host}${tail}`, `https://[::1/${host}${tail}`, `https://${host}/api/uploads/a/${id}/SECRET`,
+    `ftp://${host}${tail}`, `view-source:https://${host}${tail}`, `view-source:https:\\\\${host}${tail.replaceAll('/', '\\')}`, `javascript:https://${host}${tail}`, `https://[::1/${host}${tail}`, `https://${host}/api/uploads/a/${id}/SECRET`,
   ])('is left out when it is only named, with no key kept: %j', (address) => {
     const out = send(img({ src: address }), media)
     expect([out.content, out.left_out.images]).toEqual(['', [`/api/uploads/${id}`]])
     const link = send(p(t('x', a(address))), media)
     expect(link.content).toContain('<p>x</p>')
     expect(link.left_out.links).toEqual([`/api/uploads/${id}`])
+  })
+  it('is not a photo on a WordPress site beside this install', () => {
+    for (const address of [`https://www.example.test/wp-content/uploads/2026/12/${id}.png`, `https://example.test/wp-content/uploads/2026/photo.png?v=${id.replaceAll('-', '')}`]) {
+      expect(handle({ op: 'images', doc: titled(img({ src: address })), hosts: ['.example.test'] })).toMatchObject({ uploads: [], outside_images: [address] })
+    }
   })
   it('is found quickly however long the address', () => {
     const start = performance.now()

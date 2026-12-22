@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from briefs import render
+from briefs import render, uploads
 from briefs.models import Brief, Upload
 
 from .helpers import send
@@ -202,7 +202,12 @@ def test_something_that_is_not_a_draft_is_refused(doc):
     assert e.value.code in ("bad_request", "no_title")
 
 
-def test_a_long_run_of_spaces_in_an_address_is_quick():
+def test_a_long_run_of_spaces_in_an_address_is_quick(monkeypatch):
+    monkeypatch.setattr(uploads._Credentials, "_load", lambda self: (set(), set(), {}))
     start = time.monotonic()
-    assert render._address(f"\ufeff \u00a0a{' ' * 500_000}b\u2003\n") == f"a{' ' * 500_000}b"
+    assert render._address("\ufeff \u00a0a b\u2003\n") == "a%20b"
+    src = f"a{' ' * 500_000}b"
+    link = {"type": "link", "attrs": {"href": src}}
+    words = {"type": "paragraph", "content": [text("x", link)]}
+    render._sendable(draft(image(f"/api/uploads/{UPLOAD}{src}"), words), Brief(), HOST)
     assert time.monotonic() - start < 5

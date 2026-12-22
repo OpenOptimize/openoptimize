@@ -75,8 +75,10 @@ function names(text: string, name: string): boolean {
  * image proxy takes one, or in one that is broken. It may still carry the image's key.
  */
 export function uploadNamedIn(address: string, ours: string[]): string | null {
-  const text = decoded(address).toLowerCase()
-  const at = text.indexOf('/uploads/')
+  const text = decoded(address).toLowerCase().replace(/[/\\]+/g, '/')
+  // Both parts of the path: a WordPress site on the same domain has an /uploads/ of its own.
+  const api = text.indexOf('/api/')
+  const at = api < 0 ? -1 : text.indexOf('/uploads/', api + 4)
   const id = at < 0 ? undefined : ANY_ID.exec(text.slice(at))?.[0]
   return id && ours.some((name) => names(text, name)) ? canonical(id) : null
 }
