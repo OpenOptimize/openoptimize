@@ -22,7 +22,9 @@ import { useSignedIn } from '@/lib/session'
 import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
-import { SendButton, SendNote, useSend } from './Send'
+import { SendButton, SendDialog, SendNote } from './Send'
+import { WordPressSection } from './WordPressSection'
+import { useSend } from '@/lib/sending'
 import { DoneButton, DoneNote, useDone, type DoneControl } from './Done'
 import { useFactTicks, type TickFact } from './Facts'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
@@ -130,7 +132,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done, sendAs, keepAs }: {
+export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done, wordpress, keepAs }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -157,8 +159,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   tickFact?: TickFact
   /** Marks the draft done, or undoes it. Left out where this person may only see the status. */
   done?: DoneControl
-  /** The brief to send to WordPress. Set only for people who may. */
-  sendAs?: string
+  /** The brief's WordPress section: set for people who may see it. `manages` is whether they can connect a site. */
+  wordpress?: { briefId: string; manages: boolean }
   /** The brief's id, under which writing this tab could not save is kept in the browser. */
   keepAs?: string
 }) {
@@ -177,12 +179,15 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     return { doc, seo_title: meta.title, description: meta.description, ...(unusable(slug) ? {} : { slug: savedSlug(slug) }), properties: propertiesBody(props) }
   }
   const [panel, setPanel] = useState(true)
-  // Brief or Properties in the side panel, remembered per browser. A reader sees the switch only when a property is set,
+  // Brief or Properties in the side panel, remembered per browser. A reader sees the switch only when a property is set
+  // or a post was sent,
   // as with an empty writer's brief; the score chip, under 1024 px, always opens the brief: a tap on a score wants the score.
   const [wantsProperties, rememberProperties] = useRememberedOpen(SIDE_KEY, false)
   const [scoreFirst, setScoreFirst] = useState(false)
   const [, setSeoOpen] = useRememberedOpen(SEO_FIELDS_KEY)
-  const hasProperties = canEdit || anySet(props, slug)
+  const settle = useRef<() => Promise<boolean>>(async () => false)
+  const sendState = useSend(wordpress?.briefId, () => settle.current())
+  const hasProperties = canEdit || anySet(props, slug) || sendState.info.seen.length > 0
   const side: 'brief' | 'properties' = hasProperties && wantsProperties && !scoreFirst ? 'properties' : 'brief'
   const pickSide = (next: 'brief' | 'properties') => { setScoreFirst(false); rememberProperties(next === 'properties') }
   // Under 1024px there is no room for the brief beside the page: it slides over it instead, and starts closed.
@@ -290,7 +295,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     return saved
   })
   const doneState = useDone(draft.done, draft, canEdit ? done : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
-  const sendState = useSend(sendAs, async () => { await autosave.settle(); return autosave.saved() })
+  settle.current = async () => { await autosave.settle(); return autosave.saved() }
+  const [confirming, setConfirming] = useState(false)
   const doneNow = useRef(doneState)
   doneNow.current = doneState
   const addressesNow = useRef(addresses)
@@ -580,7 +586,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
                 <Minimize2 className="size-4" />Leave focus<kbd className="max-sm:hidden" aria-hidden>Esc</kbd>
               </button>
             )
-            : <FileText className={`size-4 flex-none text-muted-foreground ${sendState.choices.length ? 'max-sm:hidden' : ''}`} />}
+            : <FileText className={`size-4 flex-none text-muted-foreground ${sendState.info.can_send && sendState.to && !sendState.row?.post ? 'max-sm:hidden' : ''}`} />}
           {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
           {crumb && !focus && <span className="hidden md:contents">{crumb}</span>}
           <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1">{keyword}</span>
@@ -597,7 +603,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
               message there would be said again with every save. */}
           <span className="sr-only" role="status" data-testid="focus-said">{focusSaid}</span>
           {!focus && <DoneButton state={doneState} />}
-          {!focus && <SendButton state={sendState} />}
+          {!focus && <SendButton state={sendState} onOpen={() => setConfirming(true)} />}
           {!focus && <Popover>
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
@@ -614,7 +620,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
           {(narrow || !shown) && <ScoreChip ref={opener} plain={!narrow} score={result?.score ?? null} target={target} open={shown} onOpen={() => { if (shown) return closeDrawer(); if (narrow) setScoreFirst(true); show(true) }} />}
         </div>
         <DoneNote state={doneState} />
-        <SendNote state={sendState} />
+        <SendNote state={sendState} quiet={confirming} />
+        <SendDialog state={sendState} page={{ doc, meta, slug, keyword, props, addresses }} open={confirming} onOpenChange={setConfirming} onChange={() => { setConfirming(false); pickSide('properties'); show(true) }} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
           {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" />}
@@ -705,7 +712,9 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
             {actions}
           </div>
           {side === 'properties'
-            ? <PropertiesPane meta={meta} slug={slug} keyword={keyword} host={host} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields} />
+            ? <PropertiesPane meta={meta} slug={slug} keyword={keyword} host={host} doc={doc} addresses={addresses} value={props} editable={canEdit && !conflict && !importSaving} onChange={onProps} upload={uploads ?? undefined} onJump={toSeoFields}>
+                {wordpress && <WordPressSection state={sendState} manages={wordpress.manages} slug={slug} editable={canEdit && !conflict && !importSaving} onSlug={onSlug} />}
+              </PropertiesPane>
             : <>
           {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
           <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} facts={{ ...factTicks, canRebuild: Boolean(pages) }} />

@@ -112,8 +112,8 @@ def start(workspace: Workspace, user: User, brief_id: UUID, connection_id: UUID)
         action=PublishAttempt.Action.CREATE,
         status=status,
     )
-    found.sending, found.progress = True, "Waiting to start"
-    found.save(update_fields=["sending", "progress"])
+    found.sending, found.progress, found.chosen = True, "Waiting to start", timezone.now()
+    found.save(update_fields=["sending", "progress", "chosen"])
     return found
 
 
@@ -277,7 +277,7 @@ def _post_type(saved: PublishConnection, wanted: str) -> dict:
 
 def _terms(client: Client, kind: dict, choices: dict) -> dict:
     """The ids to file it under, all of which WordPress still has."""
-    found = {}
+    found: dict = {"term_names": {}}
     for name, taxonomy in (("categories", "category"), ("tags", "post_tag")):
         chosen = choices.get(name) or []
         if taxonomy not in kind["taxonomies"]:
@@ -286,6 +286,8 @@ def _terms(client: Client, kind: dict, choices: dict) -> dict:
             one = "category" if name == "categories" else "tag"
             raise Refusal(f"WordPress no longer has the {one} “{gone[0]}”. Choose another, then send again.")
         found[name] = [term["id"] for term in chosen]
+        # For the history: what they were called when it was sent.
+        found["term_names"][name] = [term["name"] for term in chosen]
     return found
 
 
@@ -569,13 +571,10 @@ def _later(sending: Sending, why: str) -> None:
 
 
 def _mark_refused(sending: Sending) -> None:
-    """Its password is no longer accepted: nothing is sent there until it is reconnected. Not if
-    it was reconnected while this ran."""
-    rows = PublishConnection.objects.in_workspace(sending.workspace)
     with jobs.leased(sending.job):
-        now = rows.select_for_update().filter(id=sending.publication.connection_id).first()
-        if now is not None and now.connected_at < sending.job.locked:
-            rows.filter(id=now.id).update(refused=True)
+        connect.mark_refused(
+            sending.workspace, sending.publication.connection_id, sending.job.locked or timezone.now()
+        )
 
 
 def failed(job: Job) -> None:

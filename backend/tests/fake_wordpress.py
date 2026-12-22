@@ -90,9 +90,19 @@ class FakeWordPress:
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         path, query = self.path(request), request.url.params
+
+        def body() -> dict:
+            return json.loads(request.content)
+
         routes: list[tuple[str, str, Callable]] = [
             ("GET", r"wp/v2/users/me", lambda: {"id": 2}),
             ("GET", r"wp/v2/(categories|tags)", lambda kind: self._terms(kind, query)),
+            (
+                "POST",
+                r"wp/v2/(categories|tags)",
+                lambda kind: self._add_term(kind, body()),
+            ),
+            ("GET", r"wp/v2/(categories|tags)/(\d+)", lambda kind, n: self._term(kind, int(n))),
             ("GET", r"wp/v2/media", lambda: self._media(query)),
             ("POST", r"wp/v2/media", lambda: self._upload(request)),
             ("POST", r"wp/v2/media/(\d+)", lambda n: self._describe(int(n), request)),
@@ -112,8 +122,28 @@ class FakeWordPress:
         return refused(404, "rest_no_route", "No route was found matching the URL and request method.")
 
     def _terms(self, kind: str, query) -> list[dict]:
+        if "include" not in query:
+            assert int(query["per_page"]) <= 100
+            words = query.get("search", "").lower()
+            rows = [self._term(kind, n) for n, name in self.terms[kind].items() if words in name.lower()]
+            return sorted(rows, key=lambda row: row["name"])
         wanted = [int(n) for n in query["include"].split(",")]
         return [{"id": n} for n in wanted if n in self.terms[kind]]
+
+    def _term(self, kind: str, term_id: int) -> dict:
+        # It gives names as HTML.
+        return {"id": term_id, "name": self.terms[kind][term_id].replace("&", "&amp;")}
+
+    def _add_term(self, kind: str, body: dict) -> Any:
+        name = body["name"].replace("&amp;", "&")
+        there = next((n for n, had in self.terms[kind].items() if had.lower() == name.lower()), None)
+        if there is not None:
+            answer = refused(400, "term_exists", "A term with the name provided already exists.")
+            data = {**answer.json(), "data": {"status": 400, "term_id": there}}
+            return httpx.Response(400, json=data)
+        self._next += 1
+        self.terms[kind][self._next] = name
+        return httpx.Response(201, json=self._term(kind, self._next))
 
     def _media(self, query) -> list[dict]:
         if "slug" in query:

@@ -130,6 +130,22 @@ edit, and never leaving them with two posts or a lost edit.
 - **The featured image's alt text goes to the media library**, which is where WordPress
   shows it from. The post's own blocks carry the alt text the draft gives.
 
+### Choosing where it goes
+
+- **Every choice is in the Properties pane**, and is kept on the publication as it is
+  made. The Send dialog only shows it, so nothing can be set there and nowhere else.
+- **The site chosen last is where the pane opens**, then the one tied to the brief's own
+  site, then the first by name.
+- **Categories and tags are asked of the site each time**, never copied here. A new one is
+  made in WordPress when it is added, so what the pane shows is always there. The names
+  are kept with the ids, for the pane to show without asking.
+- **The type can't change once the post is there**, because WordPress has no way to turn
+  a post into a page.
+- **A slug WordPress changed is offered, not taken**, and only while the draft's own
+  differs from it.
+- **A viewer is told the site, the status and the link**, in the pane and in the history.
+  Who sent it and what was sent are for the people who can send.
+
 ### The password
 
 - **Stored sealed, never readable**, exactly as webhook secrets are (0044): with the

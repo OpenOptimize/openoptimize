@@ -1,11 +1,14 @@
-"""Settings → Publishing: the websites drafts can be sent to. Owners and admins only. Then sending
-a draft to one, for anyone who may change a brief.
+"""Settings → Publishing: the websites drafts can be sent to. Owners and admins only. Then a
+brief's WordPress section: where its draft goes, how it is filed, sending it, and what was sent.
 
 No answer here holds a password, sealed or not. See docs/decisions/0068.
 """
 
 from __future__ import annotations
 
+import html
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -13,7 +16,7 @@ from uuid import UUID
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.utils import timezone
-from ninja import Router, Schema, Status
+from ninja import Query, Router, Schema, Status
 from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import Field
@@ -25,9 +28,18 @@ from accounts.models import Workspace
 from briefs.models import Brief
 from sites.models import Site
 
-from . import connect, wordpress
+from . import choices, connect, wordpress
 from . import send as sending
-from .models import NAME_MAX, Publication, PublishAttempt, PublishConnection, SeoPlugin
+from .models import (
+    NAME_MAX,
+    TERM_NAME_MAX,
+    Publication,
+    PublishAttempt,
+    PublishConnection,
+    SeoPlugin,
+    default_settings,
+)
+from .posts import Refusal, TryAgain
 from .requests import Refused, Unreachable
 
 router = Router(auth=django_auth)
@@ -268,7 +280,13 @@ def remove(request: HttpRequest, connection_id: UUID):
     return Status(204, None)
 
 
-# --- sending a draft ----------------------------------------------------------------------------
+# --- a brief's WordPress section ------------------------------------------------------------------
+
+
+class PostTypeOut(Schema):
+    type: str
+    name: str
+    taxonomies: list[str]
 
 
 class ChoiceOut(Schema):
@@ -278,6 +296,26 @@ class ChoiceOut(Schema):
     name: str
     address: str
     stopped: Literal["", "access", "refused", "unreadable"]
+    post_types: list[PostTypeOut]
+    can_add_categories: bool
+    # What becomes of the SEO title and meta description there: kept and read back, sent
+    # without the site confirming it, or not taken at all.
+    seo: Literal["yes", "unconfirmed", "no"]
+    description_as_excerpt: bool
+
+
+class TermOut(Schema):
+    id: int
+    name: str
+
+
+class FilingOut(Schema):
+    """How the post is filed when it is sent."""
+
+    post_type: str
+    status: str
+    categories: list[TermOut]
+    tags: list[TermOut]
 
 
 class PostOut(Schema):
@@ -286,10 +324,13 @@ class PostOut(Schema):
     edit_link: str
     status: str
     slug: str
+    # The one that was asked for, which WordPress may have changed.
+    asked_slug: str
 
 
 class PublicationOut(Schema):
     connection: UUID
+    settings: FilingOut
     sending: bool
     # What a send under way is doing now.
     progress: str
@@ -300,59 +341,172 @@ class PublicationOut(Schema):
     sent_at: datetime | None
 
 
-class SendingOut(Schema):
-    connections: list[ChoiceOut]
-    publications: list[PublicationOut]
+class SeenOut(Schema):
+    """All that someone who only reads is told: which site, how the post stands there, its link."""
+
+    site: str
+    status: str
+    link: str
+
+
+class SectionOut(Schema):
+    can_send: bool
+    # Where it goes unless another is picked.
+    chosen: UUID | None = None
+    connections: list[ChoiceOut] = []
+    publications: list[PublicationOut] = []
+    # For people who only read, in place of the two above.
+    seen: list[SeenOut] = []
+
+
+class TermIn(Schema):
+    id: int = Field(gt=0, lt=2**63)
+    name: str = Field(min_length=1, max_length=TERM_NAME_MAX)
+
+
+class SettingsIn(Schema):
+    """Only what is given is changed."""
+
+    connection: UUID
+    post_type: str | None = Field(default=None, max_length=60)
+    status: str | None = Field(default=None, max_length=20)
+    categories: list[TermIn] | None = Field(default=None, max_length=100)
+    tags: list[TermIn] | None = Field(default=None, max_length=100)
 
 
 class SendIn(Schema):
     connection: UUID
 
 
+class TermsOut(Schema):
+    terms: list[TermOut]
+
+
+class NewTermIn(Schema):
+    kind: Literal["categories", "tags"]
+    name: str = Field(min_length=1, max_length=TERM_NAME_MAX)
+
+
+class HistoryRow(Schema):
+    status: str
+    link: str
+    # Null for people who only read: they see the status and link.
+    id: UUID | None = None
+    at: datetime | None = None
+    by: str | None = None
+    site: str | None = None
+    action: Literal["create", "update"] | None = None
+    sending: bool = False
+    error: str = ""
+    left_out: dict = {}
+
+
+class HistoryOut(Schema):
+    attempts: list[HistoryRow]
+
+
+class SentOut(Schema):
+    """Exactly what one attempt sent."""
+
+    title: str
+    slug: str
+    status: str
+    excerpt: str
+    seo_title: str
+    description: str
+    categories: list[str]
+    tags: list[str]
+    featured: bool
+    images: int
+    content: str
+
+
 def _publication(row: Publication) -> dict:
-    last = PublishAttempt.objects.in_workspace(row.workspace).filter(publication=row).first()
+    attempts = PublishAttempt.objects.in_workspace(row.workspace).filter(publication=row)
+    last = attempts.order_by("-created", "-id").first()
     address = row.connection.address.rstrip("/")
-    return {
-        "connection": row.connection_id,
-        "sending": row.sending,
-        "progress": row.progress,
-        "error": last.error if last else "",
-        "left_out": last.left_out if last else {},
-        "post": {
+    post = None
+    if row.sent:
+        made = attempts.filter(post_id=row.post_id).order_by("-created", "-id").first()
+        post = {
             "link": row.post_link or "",
             "edit_link": f"{address}/wp-admin/post.php?post={row.post_id}&action=edit",
             "status": row.post_status or "",
             "slug": row.post_slug or "",
+            "asked_slug": made.sent.get("slug", "") if made else "",
         }
-        if row.sent
-        else None,
+    return {
+        "connection": row.connection_id,
+        "settings": default_settings() | row.settings,
+        "sending": row.sending,
+        "progress": row.progress,
+        "error": last.error if last else "",
+        "left_out": last.left_out if last else {},
+        "post": post,
         "sent_at": row.sent_at,
     }
 
 
-def _brief_or_404(workspace: Workspace, brief_id: UUID) -> None:
-    if not Brief.objects.in_workspace(workspace).filter(id=brief_id).exists():
+def _place(request: HttpRequest, brief_id: UUID) -> tuple[Workspace, UUID | None, bool]:
+    """The workspace, the brief's site and whether the person may send, for anyone who sees every
+    brief. A guest is refused: the section names the client's site."""
+    place = allowed(request, Action.SEE_ALL)
+    brief = Brief.objects.in_workspace(place.workspace).filter(id=brief_id).only("id", "site_id").first()
+    if brief is None:
         raise HttpError(404, "Brief not found")
+    return place.workspace, brief.site_id, place.allows(Action.CHANGE)
 
 
-@router.get("/briefs/{brief_id}", response=SendingOut)
-def sending_for(request: HttpRequest, brief_id: UUID):
+@router.get("/briefs/{brief_id}", response=SectionOut)
+def section(request: HttpRequest, brief_id: UUID):
     """Where this draft can be sent, and how each send stands. Read again while one is under way."""
-    workspace = allowed(request, Action.CHANGE).workspace
-    _brief_or_404(workspace, brief_id)
-    rows = Publication.objects.in_workspace(workspace).filter(brief_id=brief_id)
+    workspace, site_id, can_send = _place(request, brief_id)
+    rows = list(
+        Publication.objects.in_workspace(workspace)
+        .filter(brief_id=brief_id)
+        .select_related("connection")
+        .order_by("created", "id")
+    )
+    if not can_send:
+        return {
+            "can_send": False,
+            "seen": [
+                {"site": r.connection.name, "status": r.post_status or "", "link": r.post_link or ""}
+                for r in rows
+                if r.sent
+            ],
+        }
+    live = list(_live(workspace).order_by("name", "id"))
     return {
+        "can_send": True,
+        "chosen": choices.chosen(live, rows, site_id),
         "connections": [
             {
                 "id": row.id,
                 "name": row.name,
                 "address": row.address,
                 "stopped": connect.stopped(row, workspace),
+                "post_types": row.post_types,
+                "can_add_categories": choices.can_add(row, "categories"),
+                "seo": choices.seo_support(row),
+                "description_as_excerpt": row.description_as_excerpt,
             }
-            for row in _live(workspace).order_by("name", "id")
+            for row in live
         ],
-        "publications": [_publication(row) for row in rows.select_related("connection").order_by("created")],
+        "publications": [_publication(row) for row in rows],
     }
+
+
+@router.put("/briefs/{brief_id}/settings", response=PublicationOut)
+def keep_settings(request: HttpRequest, brief_id: UUID, payload: SettingsIn):
+    """Choose where the draft goes and how it is filed there. Nothing is sent."""
+    allowed(request, Action.CHANGE)
+    wanted = payload.dict(exclude_unset=True, exclude_none=True)
+    connection_id = wanted.pop("connection")
+    with transaction.atomic():
+        workspace = held(request, Action.CHANGE)
+        with _said_plainly():
+            return _publication(choices.keep(workspace, brief_id, connection_id, wanted))
 
 
 @router.post("/briefs/{brief_id}/send", response={202: PublicationOut})
@@ -361,12 +515,104 @@ def send_draft(request: HttpRequest, brief_id: UUID, payload: SendIn):
     allowed(request, Action.CHANGE)
     with transaction.atomic():
         workspace = held(request, Action.CHANGE)
-        try:
+        with _said_plainly():
             row = sending.start(workspace, request.user, brief_id, payload.connection)
-        except sending.Busy as e:
-            raise HttpError(409, str(e)) from e
-        except Brief.DoesNotExist as e:
-            raise HttpError(404, "Brief not found") from e
-        except PublishConnection.DoesNotExist as e:
-            raise HttpError(404, connect.PROBLEMS["gone"]) from e
         return Status(202, _publication(row))
+
+
+@contextmanager
+def _said_plainly() -> Iterator[None]:
+    """What went wrong, as an answer for the person."""
+    try:
+        yield
+    except (sending.Busy, choices.Refused, Refusal) as e:
+        raise HttpError(409, str(e)) from e
+    except TryAgain as e:
+        raise HttpError(502, f"{e} Try again.") from e
+    except Brief.DoesNotExist as e:
+        raise HttpError(404, "Brief not found") from e
+    except PublishConnection.DoesNotExist as e:
+        raise HttpError(404, connect.PROBLEMS["gone"]) from e
+
+
+@router.get("/connections/{connection_id}/terms", response=TermsOut)
+def list_terms(
+    request: HttpRequest,
+    connection_id: UUID,
+    kind: Literal["categories", "tags"] = "categories",
+    search: str = Query("", max_length=TERM_NAME_MAX),
+):
+    """The site's own categories or tags, asked for now."""
+    workspace = allowed(request, Action.CHANGE).workspace
+    with _said_plainly():
+        return {"terms": choices.terms(workspace, connection_id, kind, search.strip())}
+
+
+@router.post("/connections/{connection_id}/terms", response={201: TermOut})
+def add_term(request: HttpRequest, connection_id: UUID, payload: NewTermIn):
+    """Make a category or tag in WordPress straight away."""
+    workspace = allowed(request, Action.CHANGE).workspace
+    name = payload.name.strip()
+    if not name:
+        raise HttpError(400, "Give it a name.")
+    with _said_plainly():
+        return Status(201, choices.add_term(workspace, connection_id, payload.kind, name))
+
+
+HISTORY = 50
+
+
+@router.get("/briefs/{brief_id}/history", response=HistoryOut)
+def history(request: HttpRequest, brief_id: UUID):
+    """Every send of this brief, newest first."""
+    workspace, _, can_send = _place(request, brief_id)
+    rows = (
+        PublishAttempt.objects.in_workspace(workspace)
+        .filter(publication__brief_id=brief_id)
+        .select_related("connection", "user")
+        .defer("sent")
+        .order_by("-created", "-id")
+    )
+    if not can_send:
+        seen = rows.filter(post_id__isnull=False)[:HISTORY]
+        return {"attempts": [{"status": r.post_status, "link": r.post_link} for r in seen]}
+    return {
+        "attempts": [
+            {
+                "id": r.id,
+                "at": r.created,
+                "by": (r.user.name or r.user.email) if r.user else "",
+                "site": r.connection.name,
+                "action": r.action,
+                "status": r.post_status or r.status,
+                "link": r.post_link,
+                "sending": r.finished is None,
+                "error": r.error,
+                "left_out": r.left_out,
+            }
+            for r in rows[:HISTORY]
+        ]
+    }
+
+
+@router.get("/briefs/{brief_id}/history/{attempt_id}", response=SentOut)
+def what_was_sent(request: HttpRequest, brief_id: UUID, attempt_id: UUID):
+    workspace = allowed(request, Action.CHANGE).workspace
+    rows = PublishAttempt.objects.in_workspace(workspace).filter(publication__brief_id=brief_id)
+    row = rows.filter(id=attempt_id).first()
+    if row is None:
+        raise HttpError(404, "That send is no longer here.")
+    if not row.sent:
+        raise HttpError(409, "Nothing was sent: it stopped before then.")
+    sent = row.sent
+    names = sent.get("term_names", {})
+    return {
+        **{name: sent[name] for name in ("slug", "status", "excerpt", "content")},
+        "title": html.unescape(sent["title"]),
+        "seo_title": sent["seo"]["title"],
+        "description": sent["seo"]["description"],
+        "categories": names.get("categories", []),
+        "tags": names.get("tags", []),
+        "featured": bool(sent["featured_media"]),
+        "images": len(sent["media"]),
+    }

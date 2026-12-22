@@ -247,19 +247,49 @@ export type PublishConnection = {
   /** Why nothing can be sent until it is reconnected. Empty while it works. */
   stopped: '' | 'access' | 'refused' | 'unreadable'
 }
-/** A site a draft can be sent to, and how sending it there stands. */
-export type SendChoice = Pick<PublishConnection, 'id' | 'name' | 'address' | 'stopped'>
+/** A site a draft can be sent to, with what is needed to choose how it is filed there. */
+export type SendChoice = Pick<PublishConnection, 'id' | 'name' | 'address' | 'stopped'> & {
+  post_types: { type: string; name: string; taxonomies: string[] }[]
+  can_add_categories: boolean
+  /** Whether the site takes the SEO title and meta description, takes them without confirming it, or doesn't. */
+  seo: 'yes' | 'unconfirmed' | 'no'
+  description_as_excerpt: boolean
+}
+export type SiteTerm = { id: number; name: string }
+export type Filing = { post_type: string; status: string; categories: SiteTerm[]; tags: SiteTerm[] }
 export type LeftOut = { seo?: ('title' | 'description')[]; seo_unconfirmed?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean }
 export type Publication = {
   connection: string
+  settings: Filing
   sending: boolean
   progress: string
   error: string
   left_out: LeftOut
-  post: { link: string; edit_link: string; status: string; slug: string } | null
+  /** `asked_slug` is the one sent; WordPress may have given it another. */
+  post: { link: string; edit_link: string; status: string; slug: string; asked_slug: string } | null
   sent_at: string | null
 }
-export type SendingInfo = { connections: SendChoice[]; publications: Publication[] }
+/** A brief's WordPress section. People who only read get `seen` and nothing else. */
+export type SendingInfo = {
+  can_send: boolean
+  chosen: string | null
+  connections: SendChoice[]
+  publications: Publication[]
+  seen: { site: string; status: string; link: string }[]
+}
+export type SendAttempt = {
+  status: string
+  link: string
+  id: string | null
+  at: string | null
+  by: string | null
+  site: string | null
+  action: 'create' | 'update' | null
+  sending: boolean
+  error: string
+  left_out: LeftOut
+}
+export type SentPost = { title: string; slug: string; status: string; excerpt: string; seo_title: string; description: string; categories: string[]; tags: string[]; featured: boolean; images: number; content: string }
 
 export type PublishConnections = { connections: PublishConnection[]; problem: string | null }
 /** WordPress found at an address. Without `authorise_url`, a password is pasted instead. */
