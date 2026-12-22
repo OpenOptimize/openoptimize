@@ -112,6 +112,8 @@ class PublishConnection(WorkspaceOwned):
     connected_at = models.DateTimeField(default=timezone.now)
     # The person who connected it lost access. It sends nothing until someone reconnects it.
     suspended = models.BooleanField(default=False)
+    # WordPress stopped accepting its password. The same: nothing is sent until it is reconnected.
+    refused = models.BooleanField(default=False)
     # Disconnected. The row stays, without its password, so what was sent can still be read.
     removed = models.DateTimeField(null=True, blank=True)
 
@@ -162,7 +164,8 @@ class PublishConnection(WorkspaceOwned):
 
 
 def default_settings() -> dict:
-    """How a post is filed when it is sent. `None` means leave it to WordPress."""
+    """How a post is filed when it is sent. `None` means leave it to WordPress. A category or tag
+    is `{"id": 3, "name": "Gutters"}`: the name is for saying which one is gone."""
     return {
         "post_type": "post",
         "categories": [],
@@ -184,6 +187,10 @@ class Publication(WorkspaceOwned):
     page = models.ForeignKey(Page, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     settings = models.JSONField(default=default_settings)
     created = models.DateTimeField(auto_now_add=True)
+    # A send is under way: queued, running or waiting to try again. One at a time.
+    sending = models.BooleanField(default=False)
+    # What that send is doing now, in words for the person waiting.
+    progress = models.CharField(max_length=200, blank=True, default="")
 
     # The post as WordPress last reported it. All empty until the first send.
     post_id = models.BigIntegerField(null=True, blank=True)
@@ -223,12 +230,21 @@ class PublishAttempt(WorkspaceOwned):
     connection = models.ForeignKey(PublishConnection, on_delete=models.PROTECT, related_name="+")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     created = models.DateTimeField(auto_now_add=True)
+    # How many times the job has run for it, and when it ended, well or not.
+    tries = models.PositiveSmallIntegerField(default=0)
+    finished = models.DateTimeField(null=True, blank=True)
+    # Set, by WordPress's clock, just before it is asked for a new post, and cleared when it
+    # certainly made none. While it is set and the publication has no post, one may exist that
+    # nobody heard about, so it is looked for before another is asked for.
+    create_began = models.DateTimeField(null=True, blank=True)
     action = models.CharField(max_length=8, choices=Action.choices)
     # The status asked for. WordPress may give another (`post_status`).
     status = models.CharField(max_length=20)
     # Exactly what was sent: title, slug, terms, featured image, SEO fields, the rendered
     # content with its hash, and media ids.
     sent = models.JSONField(default=dict)
+    # What could not be sent, though the rest was: `seo` lists the fields to copy by hand.
+    left_out = models.JSONField(default=dict, blank=True)
     # What came back: the HTTP status, then the post as read back, or the error.
     response_code = models.PositiveSmallIntegerField(null=True, blank=True)
     post_id = models.BigIntegerField(null=True, blank=True)

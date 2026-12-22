@@ -40,7 +40,7 @@ STALE_AFTER = timedelta(minutes=15)
 IMPORT_STALE_AFTER = timedelta(minutes=2)
 # Jobs someone is waiting on in the editor. The worker keeps threads for these alone,
 # so they never wait behind a brief build (decision 0037).
-QUICK_KINDS = ("import_page",)
+QUICK_KINDS = ("import_page", "publish")
 # Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = ("index_site",)
