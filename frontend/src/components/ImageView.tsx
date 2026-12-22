@@ -85,7 +85,7 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
         {broken && <div className="image-broken"><span>This image could not be loaded</span>{attrs.alt && <span className="sr-only">: {attrs.alt}</span>}</div>}
         {attrs.caption && <figcaption>{attrs.caption}</figcaption>}
         {editor.isEditable && !attrs.alt?.trim() && <span className="image-flag" title="No description">No description</span>}
-        {editing && <button type="button" tabIndex={-1} aria-label="Drag to resize" title="Drag to resize" className="image-grip" onPointerDown={resize} />}
+        {editing && !broken && <button type="button" tabIndex={-1} aria-label="Drag to resize" title="Drag to resize" className="image-grip" onPointerDown={resize} />}
         {dragged !== null && <span className="image-size">{dragged}%</span>}
       </figure>
       {editing && (

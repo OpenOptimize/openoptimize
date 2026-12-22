@@ -61,6 +61,28 @@ test('in a narrow table cell the label stays in the cell', async ({ page, api })
   expect(l.height).toBeLessThanOrEqual(22)
 })
 
+test('in a narrow table cell the message stays in the box, and there is nothing to drag', async ({ page, api }) => {
+  api.blocks = [{ type: 'table', content: [{ type: 'tableRow', content: [cell([image(IMAGE_GONE)]), ...Array.from({ length: 5 }, () => cell([words]))] }] }]
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const message = figure(page).getByText(MESSAGE)
+  await expect(message).toBeAttached()
+  const [m, f] = [await box(message), await box(figure(page))]
+  expect(m.x).toBeGreaterThanOrEqual(f.x - 1)
+  expect(m.x + m.width, 'the message leaves the box').toBeLessThanOrEqual(f.x + f.width + 1)
+  await figure(page).locator('.image-broken').click()
+  await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeAttached()
+  await expect(page.getByRole('button', { name: 'Drag to resize' })).toHaveCount(0)
+})
+
+test('a small right-aligned picture without a description stays on the right', async ({ page, api }) => {
+  api.blocks = [image(IMAGE_ONE, { align: 'right' }), heading]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await expect(flag(page)).toBeVisible()
+  const [i, f] = [await box(figure(page).locator('img')), await box(figure(page))]
+  expect(i.x + i.width).toBeGreaterThanOrEqual(f.x + f.width - 1)
+})
+
 test('a picture sized to 10% is not stretched while it has no description', async ({ page, api }) => {
   api.blocks = [image(IMAGE_ONE, { width: 10 }), heading]
   await page.setViewportSize({ width: 390, height: 800 })
