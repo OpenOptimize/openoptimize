@@ -664,7 +664,7 @@ def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
         else:
             if made.status == "trash":
                 raise Ask(Why.TRASHED, made)
-            _record(sending, made, sent)
+            _record(sending, made, sent, now)
             # Until its old versions have been counted, below.
             attempt.left_out = attempt.left_out | {"unchecked": True}
             attempts.update(left_out=attempt.left_out)
@@ -694,7 +694,7 @@ def _written_anyway(sending: Sending, client: Client, rest_base: str, was: Post,
     if now == posts.as_it_is(was) or not posts.says(made, sent["title"], sent["content"]):
         raise refused
     with jobs.leased(sending.job):
-        _record(sending, made, sent)
+        _record(sending, made, sent, was)
         sending.attempt.left_out = sending.attempt.left_out | {"unchecked": True}
         _rows(sending)[1].update(left_out=sending.attempt.left_out)
     return made
@@ -775,11 +775,11 @@ def _stop(sending: Sending, ask: Ask) -> None:
         jobs.finish(sending.job)
 
 
-def _record(sending: Sending, post: Post, sent: dict) -> None:
-    """Write down the post, holding the job."""
+def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None) -> None:
+    """Write down the post, holding the job. `before` is what it was, if this updated it."""
     publications, attempts = _rows(sending)
     # Rank Math's are emptied after this, and may not be.
-    filled = {*_filled(sent), *posts.still_filled(post, sent, sending.publication.left)}
+    filled = {*_filled(sent), *(posts.still_filled(post, sent, before) if before else [])}
     if _by_rank_math(sent):
         filled |= {f"seo_{name}" for name in _seo_cleared(sent)}
     changed = publications.filter(id=sending.publication.id).update(

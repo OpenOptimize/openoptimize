@@ -540,16 +540,16 @@ def _seo_name(plugin: str, field: str) -> str:
     return names[("title", "description").index(field)] if names else f"{plugin}_{field}"
 
 
-def still_filled(post: Post, sent: dict, left: dict) -> list[str]:
+def still_filled(post: Post, sent: dict, before: Post) -> list[str]:
     """Which of the fields this send emptied hold what they did before."""
-    now, plugin = as_it_is(post), sent["seo"]["plugin"]
+    now, was, plugin = as_it_is(post), as_it_is(before), sent["seo"]["plugin"]
 
     def held(what: dict, name: str) -> Any:
         if name.startswith("seo_"):
             return what.get("seo", {}).get(_seo_name(plugin, name.removeprefix("seo_")))
         return what.get(name)
 
-    return [n for n in sent.get("cleared", []) if held(now, n) and held(now, n) == held(left, n)]
+    return [n for n in sent.get("cleared", []) if held(now, n) and held(now, n) == held(was, n)]
 
 
 def _given(title: str, description: str, cleared: Sequence[str]) -> dict[str, str]:

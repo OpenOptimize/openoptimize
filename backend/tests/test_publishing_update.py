@@ -529,10 +529,15 @@ def test_a_plugins_empty_fields_are_not_an_edit(owner, wp, connected, brief, plu
 
 
 @pytest.mark.parametrize("answer", [None, refused(403, "rest_cannot_update", "Sorry.")])
-def test_a_field_that_was_not_emptied_is_not_forgotten(owner, wp, connected, brief, answer):
+@pytest.mark.parametrize("theirs", [False, True])
+def test_a_field_that_was_not_emptied_is_not_forgotten(owner, wp, connected, brief, answer, theirs):
     sent(owner, brief, connected)
     write(brief, paragraph("New words."), seo_title="")
-    post, update = wp.posts[0], wp._update
+    post, update, choice = wp.posts[0], wp._update, {}
+    if theirs:
+        wp.edit(post, meta=post["meta"] | {"_yoast_wpseo_title": "Theirs"})
+        again(owner, brief, connected)
+        choice = {"overwrite": asks(owner, brief)["version"]}
 
     def ignored(post_id, body):
         meta = dict(post["meta"])
@@ -542,7 +547,7 @@ def test_a_field_that_was_not_emptied_is_not_forgotten(owner, wp, connected, bri
         return answer or wp._read(post_id)
 
     wp._update = ignored
-    _, attempt = again(owner, brief, connected)
+    _, attempt = again(owner, brief, connected, **choice)
     assert attempt.error == "" and attempt.left_out["seo_still"] == ["title"]
     _, attempt = again(owner, brief, connected)
     assert attempt.left_out == {} and post["meta"]["_yoast_wpseo_title"] == ""
