@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
+import type { FoundWordPress, PublishConnection, PublishConnections, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -167,6 +167,15 @@ export function usage(): Usage {
   }
 }
 
+/** A connected WordPress, as the server lists it. */
+export function connection(more: Partial<PublishConnection> = {}): PublishConnection {
+  return {
+    id: 'c1', name: 'Live site', site: { id: 's1', name: 'Example AU' }, address: 'https://example.com', site_title: 'Northern Rivers Plumbing',
+    login: 'sam-editor', role: 'editor', is_admin: false, time_zone: 'Australia/Sydney', seo_plugin_found: 'yoast', seo_plugin_override: '',
+    connected_by: 'Sam', connected_at: WHEN, needs_reconnect: false, ...more,
+  }
+}
+
 export class MockApi {
   /** The signed-in person's role in the workspace. */
   role: Role = 'owner'
@@ -244,6 +253,11 @@ export class MockApi {
   siteEdits: Record<string, unknown>[] = []
   /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
+  /** The WordPress sites connected, as Settings → Publishing lists them, and what was sent to change them. */
+  connections: PublishConnection[] = []
+  publishing: { method: string; path: string; body: Record<string, unknown> | null }[] = []
+  /** Whether the WordPress found has an approval screen to send people to. */
+  approves = true
   /** The workspace's score split, as Settings → Scoring saves it. */
   split = { ...split }
 
@@ -488,6 +502,26 @@ export class MockApi {
     }
     if (method === 'GET' && path === '/automation/') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', base_url: 'http://localhost:5173', ...this.automation } satisfies Automation)
+    }
+    if (method === 'GET' && path === '/publishing') {
+      return json({ connections: this.connections, problem: url.searchParams.has('problem') ? "Nothing was connected: OpenOptimize wasn't approved in WordPress." : null } satisfies PublishConnections)
+    }
+    if (path.startsWith('/publishing/')) {
+      const body = method === 'DELETE' ? null : request.postDataJSON() as Record<string, unknown>
+      this.publishing.push({ method, path, body })
+      if (path === '/publishing/start') {
+        if (body?.address === 'http://old.example.com') return json({ detail: "This site doesn't use https." }, 400)
+        return json({ state: 'a-state', address: 'https://example.com', site_title: 'Northern Rivers Plumbing', authorise_url: this.approves ? `${url.origin}/settings/publishing?connected=1` : null, profile_url: 'https://example.com/wp-admin/profile.php' } satisfies FoundWordPress)
+      }
+      if (path === '/publishing/finish') {
+        this.connections.push(connection())
+        return json(connection(), 201)
+      }
+      const row = this.connections.find((c) => path === `/publishing/connections/${c.id}`)
+      if (!row) return json({ detail: 'That connection no longer exists.' }, 404)
+      if (method === 'PATCH') return json(Object.assign(row, body))
+      this.connections = this.connections.filter((c) => c !== row)
+      return route.fulfill({ status: 204 })
     }
     if (method === 'GET' && path === '/settings') {
       // As the server: settings need see_all, which a guest lacks.

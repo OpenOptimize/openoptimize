@@ -30,6 +30,7 @@ from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
 from publicapi.models import ApiToken, Webhook
+from publishing.models import PublishConnection
 from sites.models import Site
 
 from .helpers import DOC, member_of, send
@@ -129,6 +130,9 @@ BODIES = {
     ("PATCH", "/api/people/{user_id}"): {"role": "member"},
     ("PATCH", "/api/folders/{folder_id}"): {"name": "mine now"},
     ("PATCH", "/api/tags/{tag_id}"): {"name": "mine now"},
+    ("POST", "/api/publishing/start"): {"address": "example.com"},
+    ("POST", "/api/publishing/finish"): {"state": "x", "login": "x", "password": "x"},
+    ("PATCH", "/api/publishing/connections/{connection_id}"): {"name": "test"},
     ("POST", "/api/automation/tokens"): {"name": "test"},
     ("POST", "/api/automation/webhooks"): {"url": "https://receiver.example/"},
     ("POST", "/api/v1/briefs"): {"keyword": "test"},
@@ -243,8 +247,17 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     site = Site.objects.create(
         workspace=other, name="Theirs", home="https://theirs.example/", is_default=True
     )
+    connected = PublishConnection.objects.create(
+        workspace=other,
+        site=site,
+        name="Theirs",
+        rest_root="https://theirs.example/wp-json/",
+        password="abcdEFGH1234ijklMNOP5678",
+        connected_by=stranger,
+    )
     address = fill(
         path,
+        connection_id=connected.id,
         brief_id=theirs.id,
         link_id=link.id,
         user_id=stranger.id,
@@ -272,6 +285,8 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert response.status_code == 404
     theirs.refresh_from_db()
     assert (theirs.keyword, theirs.title) == ("theirs", "")
+    connected.refresh_from_db()
+    assert (connected.name, connected.removed) == ("Theirs", None)
     assert Membership.objects.get(user=stranger).role == Membership.Role.MEMBER
     assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1

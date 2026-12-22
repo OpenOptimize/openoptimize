@@ -86,11 +86,16 @@ class PublishConnection(WorkspaceOwned):
     name = models.CharField(max_length=NAME_MAX)
     # The REST root as found when it was connected: not always `<address>/wp-json/`.
     rest_root = models.CharField(max_length=ADDRESS_MAX)
+    # Where WordPress is installed, which is where its admin area is, and what the site is called.
+    address = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
+    site_title = models.CharField(max_length=200, blank=True, default="")
     remote_user_id = models.BigIntegerField(null=True, blank=True)
     login = models.CharField(max_length=200, blank=True, default="")
     role = models.CharField(max_length=60, blank=True, default="")
     # The names of what that user may do, such as "publish_posts".
     capabilities = models.JSONField(default=list, blank=True)
+    # The types a draft can become: `type`, `rest_base`, `name` and `taxonomies` of each.
+    post_types = models.JSONField(default=list, blank=True)
     # A named zone ("Australia/Sydney") or, where the site has none, its offset ("+10:00").
     time_zone = models.CharField(max_length=60, blank=True, default="")
     seo_plugin = models.CharField(max_length=16, choices=SeoPlugin.choices, default=SeoPlugin.NONE)
@@ -103,6 +108,8 @@ class PublishConnection(WorkspaceOwned):
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )
     created = models.DateTimeField(auto_now_add=True)
+    # When its password was last set. `created` stays the first time.
+    connected_at = models.DateTimeField(default=timezone.now)
     # The person who connected it lost access. It sends nothing until someone reconnects it.
     suspended = models.BooleanField(default=False)
     # Disconnected. The row stays, without its password, so what was sent can still be read.

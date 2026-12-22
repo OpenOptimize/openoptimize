@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, useParams } from 'react-router'
-import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plus, Receipt, SlidersHorizontal, Users, Webhook } from 'lucide-react'
+import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plus, Receipt, Send, SlidersHorizontal, Users, Webhook } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
 import { Sites } from '@/components/Sites'
 import { WorkspaceData } from '@/components/WorkspaceData'
@@ -12,6 +12,7 @@ import { useNarrow } from '@/lib/page'
 import type { Action } from '@/lib/roles'
 import { People } from './People'
 import { Automation } from './Automation'
+import { Publishing } from './Publishing'
 import { Usage } from './Usage'
 import { DEFAULT_SPLIT, isDefaultSplit, matchingPreset, sameSplit, SCORE_PARTS, SCORE_PRESETS, shortSplit } from '@/lib/weights'
 
@@ -75,6 +76,7 @@ export const SECTIONS: { slug: string; label: string; icon: typeof Building2; ne
   { slug: 'scoring', label: 'Scoring', icon: SlidersHorizontal, need: 'manage' },
   { slug: 'sites', label: 'Sites', icon: Globe, need: 'manage' },
   { slug: 'people', label: 'People', icon: Users, need: 'manage' },
+  { slug: 'publishing', label: 'Publishing', icon: Send, need: 'manage' },
   { slug: 'api', label: 'API and webhooks', icon: Webhook, need: 'manage' },
   { slug: 'usage', label: 'Usage and budget', icon: Receipt, need: 'manage' },
 ]
@@ -277,6 +279,7 @@ const BODIES: Record<string, (d: Draft) => ReactNode> = {
   scoring: (d) => <ScoringSection {...d} />,
   sites: () => <SitesSection />,
   people: () => <People />,
+  publishing: () => <Publishing />,
   api: () => <Automation />,
   usage: () => <Usage />,
 }

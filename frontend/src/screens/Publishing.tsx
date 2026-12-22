@@ -1,0 +1,331 @@
+// The WordPress sites drafts can be sent to (issue #262, decision 0068). Owners and admins only.
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { ExternalLink, Pencil, Plug, RefreshCw, Trash2 } from 'lucide-react'
+import { Head, Notice } from '@/components/Head'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { api, ApiError } from '@/lib/api'
+import { shortDate } from '@/lib/format'
+import type { FoundWordPress, PublishConnection, PublishConnections, SeoPlugin, Site, Sites } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
+
+const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
+const danger = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-destructive px-3.5 font-semibold text-white hover:opacity-90 disabled:opacity-40'
+const select = 'h-9 w-full rounded-lg border bg-transparent px-2'
+const hint = 'text-[12.5px] text-muted-foreground'
+
+const problemOf = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+
+const SEO_PLUGINS: Record<SeoPlugin, string> = {
+  none: 'None',
+  yoast: 'Yoast SEO',
+  rank_math: 'Rank Math',
+  aioseo: 'All in One SEO',
+  seopress: 'SEOPress',
+  seo_framework: 'The SEO Framework',
+}
+
+const bare = (address: string) => address.replace(/^https?:\/\//, '').replace(/\/$/, '')
+/** WordPress's own names are lower case, and a site can make up more of them. */
+const roleName = (role: string) => (role ? role[0].toUpperCase() + role.slice(1).replace(/[_-]/g, ' ') : 'No role')
+
+function PasswordForm({ found, busy, onSubmit }: { found: FoundWordPress; busy: boolean; onSubmit: (login: string, password: string) => void }) {
+  const [login, setLogin] = useState('')
+  const [password, setPassword] = useState('')
+  return (
+    <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); onSubmit(login, password) }}>
+      <ol className="ml-4 list-decimal space-y-1 text-muted-foreground">
+        <li>
+          Open <a href={found.profile_url} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-2">your WordPress profile</a> and find Application Passwords.
+        </li>
+        <li>Name it OpenOptimize, add it, and copy the password it shows.</li>
+        <li>Paste it here. It isn't the password you log in with.</li>
+      </ol>
+      <label className="grid gap-1.5">
+        <span className="font-medium">WordPress user name</span>
+        <Input required maxLength={200} autoComplete="off" autoCapitalize="none" spellCheck={false} value={login} onChange={(e) => setLogin(e.target.value)} className="h-9" />
+      </label>
+      <label className="grid gap-1.5">
+        <span className="font-medium">Application password</span>
+        <Input required type="password" maxLength={200} autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} className="h-9" />
+      </label>
+      <button disabled={busy} className={`ml-auto ${primary}`}>{busy ? 'Checking…' : 'Connect'}</button>
+    </form>
+  )
+}
+
+/** Connect a site, or sign in again to one that is connected. */
+function ConnectDialog({ sites, again, onClose, onDone }: { sites: Site[]; again: PublishConnection | null; onClose: () => void; onDone: () => void }) {
+  const [address, setAddress] = useState(again?.address ?? '')
+  const [site, setSite] = useState((sites.find((s) => s.is_default) ?? sites[0])?.id ?? '')
+  const [name, setName] = useState('')
+  const [found, setFound] = useState<FoundWordPress | null>(null)
+  const [pasting, setPasting] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const run = async (work: () => Promise<void>) => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await work()
+    } catch (err) {
+      setError(problemOf(err))
+    }
+    setBusy(false)
+  }
+  const find = (e: FormEvent) => {
+    e.preventDefault()
+    void run(async () => {
+      const got = await api.post<FoundWordPress>('/publishing/start', again ? { address, connection: again.id } : { address, site, name })
+      setFound(got)
+      setPasting(!got.authorise_url)
+    })
+  }
+  const finish = (login: string, password: string) => run(async () => {
+    await api.post('/publishing/finish', { state: found?.state, login, password })
+    onDone()
+  })
+
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
+      <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle className="text-[16px] font-semibold">{again ? `Reconnect ${again.name}` : 'Connect a WordPress site'}</DialogTitle>
+          <DialogDescription className="text-[13.5px]">
+            {found
+              ? <>Found <span className="font-medium text-foreground wrap-anywhere">{found.site_title || bare(found.address)}</span> at <span className="wrap-anywhere">{bare(found.address)}</span>.</>
+              : 'It needs no plugin. Connect as a WordPress Editor: an Administrator can do far more than publishing needs.'}
+          </DialogDescription>
+        </DialogHeader>
+        {error && <Notice tone="over">{error}</Notice>}
+        {!found ? (
+          <form onSubmit={find} className="grid gap-3">
+            <label className="grid gap-1.5">
+              <span className="font-medium">WordPress address</span>
+              <Input required autoFocus maxLength={1000} inputMode="url" autoCapitalize="none" spellCheck={false} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="example.com" className="h-9" />
+            </label>
+            {!again && (
+              <>
+                <label className="grid gap-1.5">
+                  <span className="font-medium">Site</span>
+                  <select required value={site} onChange={(e) => setSite(e.target.value)} className={select}>
+                    {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </label>
+                <label className="grid gap-1.5">
+                  <span className="font-medium">Name <span className="font-normal text-muted-foreground">(optional)</span></span>
+                  <Input maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Live site" className="h-9" />
+                </label>
+              </>
+            )}
+            <button disabled={busy} className={`ml-auto ${primary}`}>{busy ? 'Looking for WordPress…' : 'Continue'}</button>
+          </form>
+        ) : (
+          <>
+            {again && (
+              <p className="text-muted-foreground">
+                When you're done, revoke the old OpenOptimize password in <a href={found.profile_url} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-2">the WordPress profile</a> it was made in. Reconnecting doesn't do that.
+              </p>
+            )}
+            {found.authorise_url && !pasting ? (
+              <div className="grid gap-3">
+                <p>WordPress will ask you to log in and approve OpenOptimize, then bring you back here.</p>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button type="button" className="btn" onClick={() => setPasting(true)}>Paste a password instead</button>
+                  <a href={found.authorise_url} className={primary}>Approve in WordPress<ExternalLink className="size-3.5" /></a>
+                </div>
+              </div>
+            ) : <PasswordForm found={found} busy={busy} onSubmit={(l, p) => void finish(l, p)} />}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function EditDialog({ row, onClose, onDone }: { row: PublishConnection; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState(row.name)
+  const [plugin, setPlugin] = useState(row.seo_plugin_override)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await api.patch(`/publishing/connections/${row.id}`, { name, seo_plugin_override: plugin })
+      onDone()
+    } catch (err) {
+      setError(problemOf(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
+      <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[440px]">
+        <DialogHeader>
+          <DialogTitle className="text-[16px] font-semibold">Edit {row.name}</DialogTitle>
+          <DialogDescription className="text-[13.5px]">The SEO plugin is where the SEO title and meta description go.</DialogDescription>
+        </DialogHeader>
+        {error && <Notice tone="over">{error}</Notice>}
+        <form onSubmit={(e) => void save(e)} className="grid gap-3">
+          <label className="grid gap-1.5">
+            <span className="font-medium">Name</span>
+            <Input required autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="h-9" />
+          </label>
+          <label className="grid gap-1.5">
+            <span className="font-medium">SEO plugin</span>
+            <select value={plugin} onChange={(e) => setPlugin(e.target.value as SeoPlugin | '')} className={select}>
+              <option value="">Found: {SEO_PLUGINS[row.seo_plugin_found]}</option>
+              {(Object.keys(SEO_PLUGINS) as SeoPlugin[]).map((p) => <option key={p} value={p}>{SEO_PLUGINS[p]}</option>)}
+            </select>
+          </label>
+          <button disabled={busy} className={`ml-auto ${primary}`}>{busy ? 'Saving…' : 'Save'}</button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function DisconnectDialog({ row, onClose, onDone }: { row: PublishConnection; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const remove = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.delete(`/publishing/connections/${row.id}`)
+      onDone()
+    } catch (err) {
+      setError(problemOf(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
+      <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[440px]">
+        <DialogHeader>
+          <DialogTitle className="text-[16px] font-semibold">Disconnect {row.name}?</DialogTitle>
+          <DialogDescription className="text-[13.5px]">
+            OpenOptimize deletes its copy of the password. Nothing changes in WordPress, so revoke the password there too, under Application Passwords in {row.login}'s profile.
+          </DialogDescription>
+        </DialogHeader>
+        {error && <Notice tone="over">{error}</Notice>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="button" className={danger} disabled={busy} onClick={() => void remove()}>
+            <Trash2 className="size-3.5" />{busy ? 'Disconnecting…' : 'Disconnect'}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return <><dt className="text-muted-foreground">{label}</dt><dd className="min-w-0 wrap-anywhere">{children}</dd></>
+}
+
+function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnection; onReconnect: () => void; onEdit: () => void; onRemove: () => void }) {
+  return (
+    <li className="grid gap-3 px-4 py-4 max-sm:px-3.5">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-[1_1_14rem]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="min-w-0 font-medium wrap-anywhere">{row.name}</h2>
+            <span className="tag h-[20px]! px-2! text-[11px]!" data-status={row.needs_reconnect ? 'over' : 'ok'}>{row.needs_reconnect ? 'Needs reconnecting' : 'Connected'}</span>
+          </div>
+          <a href={row.address} target="_blank" rel="noreferrer" className={`${hint} wrap-anywhere hover:text-foreground`}>{bare(row.address)}</a>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className="btn flex items-center gap-1.5" onClick={onReconnect} aria-label={`Reconnect ${row.name}`}><RefreshCw className="size-3.5" />Reconnect</button>
+          <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${row.name}`}><Pencil className="size-3.5" />Edit</button>
+          <button type="button" className="btn grid place-items-center" onClick={onRemove} aria-label={`Disconnect ${row.name}`}><Trash2 className="size-3.5" /></button>
+        </div>
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        <Fact label="Site">{row.site?.name ?? 'None'}</Fact>
+        <Fact label="WordPress user">{row.login} ({roleName(row.role)})</Fact>
+        <Fact label="SEO plugin">{SEO_PLUGINS[row.seo_plugin_override || row.seo_plugin_found]}{row.seo_plugin_override && ' (set by hand)'}</Fact>
+        <Fact label="Connected">{shortDate(row.connected_at)}{row.connected_by && ` by ${row.connected_by}`}</Fact>
+      </dl>
+      {row.needs_reconnect && (
+        <Notice tone="over">Nothing can be sent here until an owner or admin reconnects it: the person who connected it no longer has access to this workspace. Revoke the old password in WordPress as well.</Notice>
+      )}
+      {row.is_admin && (
+        <Notice>{row.login} is a WordPress administrator, which can do far more than publishing needs. Reconnect as an Editor to be safer.</Notice>
+      )}
+    </li>
+  )
+}
+
+export function Publishing() {
+  const [query, setQuery] = useSearchParams()
+  // How coming back from WordPress went, kept while the address is cleaned up.
+  const back = useRef({ problem: query.get('problem') ?? '', connected: query.has('connected') })
+  const [said, setSaid] = useState(back.current.connected ? 'Connected.' : '')
+  const [problem, setProblem] = useState('')
+  const { data, error, loading, reload } = useLoad(async () => {
+    const asked = back.current.problem
+    const got = await api.get<PublishConnections>(`/publishing${asked ? `?problem=${encodeURIComponent(asked)}` : ''}`)
+    if (asked && got.problem) setProblem(got.problem)
+    back.current.problem = ''
+    return got
+  }, [])
+  const sites = useLoad(() => api.get<Sites>('/sites'), [])
+  const [open, setOpen] = useState<{ what: 'connect' | 'edit' | 'remove'; row: PublishConnection | null } | null>(null)
+
+  // So a reload or a copied address doesn't say it again.
+  useEffect(() => {
+    if (query.has('problem') || query.has('connected')) setQuery({}, { replace: true })
+  }, [query, setQuery])
+
+  const show = (what: 'connect' | 'edit' | 'remove', row: PublishConnection | null = null) => {
+    setSaid('')
+    setProblem('')
+    setOpen({ what, row })
+  }
+  const close = () => setOpen(null)
+  const done = (text: string) => () => {
+    close()
+    setSaid(text)
+    void reload()
+  }
+
+  const list = sites.data?.sites ?? []
+  const failed = problem || error?.message || sites.error?.message
+  return (
+    <div className="card flex h-full flex-col overflow-hidden">
+      <Head title="Publishing" sub="Connect the WordPress sites this workspace publishes to.">
+        {list.length > 0 && <button type="button" className={primary} onClick={() => show('connect')}><Plug className="size-4" />Connect a site</button>}
+      </Head>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-10 max-sm:px-4 max-sm:pb-8">
+        <div className="grid max-w-[720px] gap-4">
+          {failed && <Notice tone="over">{failed}</Notice>}
+          {said && <Notice>{said}</Notice>}
+          {!data && loading && <p className="py-10 text-muted-foreground">Loading…</p>}
+          {data && data.connections.length > 0 && (
+            <ul className="box divide-y" aria-label="Connections">
+              {data.connections.map((row) => (
+                <Connection key={row.id} row={row} onReconnect={() => show('connect', row)} onEdit={() => show('edit', row)} onRemove={() => show('remove', row)} />
+              ))}
+            </ul>
+          )}
+          {data && data.connections.length === 0 && sites.data && (
+            <div className="box px-4 py-5 text-muted-foreground">
+              {list.length > 0
+                ? 'No WordPress site is connected yet.'
+                : <>Add the website under <Link to="/settings/sites" className="text-foreground underline underline-offset-2">Sites</Link> first, then connect its WordPress here.</>}
+            </div>
+          )}
+        </div>
+      </div>
+      {open?.what === 'connect' && <ConnectDialog sites={list} again={open.row} onClose={close} onDone={done(open.row ? 'Reconnected. Revoke the old password in WordPress if you haven\'t yet.' : 'Connected.')} />}
+      {open?.what === 'edit' && open.row && <EditDialog row={open.row} onClose={close} onDone={done('Saved.')} />}
+      {open?.what === 'remove' && open.row && <DisconnectDialog row={open.row} onClose={close} onDone={done('Disconnected. Revoke its password in WordPress as well.')} />}
+    </div>
+  )
+}

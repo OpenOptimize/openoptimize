@@ -1,0 +1,90 @@
+import { connection } from './mock-api.ts'
+import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+
+// Settings → Publishing: connecting, seeing and removing a WordPress site (#262).
+
+const site = { id: 's1', name: 'Example AU', home: 'https://example.com/', scopes: [], markets: [{ country: 'AU', language: 'en', is_primary: true }], is_default: true }
+
+for (const width of [390, 1366]) {
+  test.describe(`at ${width} px`, () => {
+    test.beforeEach(async ({ page, api }) => {
+      await page.setViewportSize({ width, height: 844 })
+      api.sites = [site as unknown as (typeof api.sites)[number]]
+    })
+
+    test('a site is connected by pasting a password, then edited and disconnected', async ({ page, api }) => {
+      api.approves = false
+      await page.goto('/settings/publishing')
+      await expect(page.getByText('No WordPress site is connected yet.')).toBeVisible()
+      await page.getByRole('button', { name: 'Connect a site' }).click()
+      const dialog = page.getByRole('dialog')
+
+      await dialog.getByLabel('WordPress address').fill('http://old.example.com')
+      await dialog.getByRole('button', { name: 'Continue' }).click()
+      await expect(dialog.getByRole('alert')).toContainText("doesn't use https")
+      await dialog.getByLabel('WordPress address').fill('example.com')
+      await dialog.getByRole('button', { name: 'Continue' }).click()
+      await expect(dialog.getByText('Found Northern Rivers Plumbing at example.com.')).toBeVisible()
+      await dialog.getByLabel('WordPress user name').fill('sam-editor')
+      await dialog.getByLabel('Application password').fill('abcd efgh')
+      await expectNoPageOverflow(page)
+      await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
+
+      await expect(page.getByText('sam-editor (Editor)')).toBeVisible()
+      await expect(page.getByText('Yoast SEO')).toBeVisible()
+      expect(api.publishing.at(-1)?.body).toEqual({ state: 'a-state', login: 'sam-editor', password: 'abcd efgh' })
+
+      await page.getByRole('button', { name: 'Edit Live site' }).click()
+      await dialog.getByLabel('SEO plugin').selectOption('rank_math')
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await expect(page.getByText('Rank Math (set by hand)')).toBeVisible()
+
+      await page.getByRole('button', { name: 'Disconnect Live site' }).click()
+      await expect(dialog).toContainText('Nothing changes in WordPress')
+      await dialog.getByRole('button', { name: 'Disconnect' }).click()
+      await expect(page.getByText('No WordPress site is connected yet.')).toBeVisible()
+      await expectNoPageOverflow(page)
+    })
+
+    test('WordPress approves it, and the address is clean afterwards', async ({ page }) => {
+      await page.goto('/settings/publishing')
+      await page.getByRole('button', { name: 'Connect a site' }).click()
+      await page.getByLabel('WordPress address').fill('example.com')
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await page.getByRole('link', { name: 'Approve in WordPress' }).click()
+      await expect(page.getByText('Connected.')).toBeVisible()
+      await expect(page).toHaveURL(/\/settings\/publishing$/)
+    })
+
+    test('what went wrong is said once', async ({ page }) => {
+      await page.goto('/settings/publishing?problem=cancelled')
+      await expect(page.getByRole('alert')).toContainText("wasn't approved in WordPress")
+      await expect(page).toHaveURL(/\/settings\/publishing$/)
+      await page.reload()
+      await expect(page.getByText('No WordPress site is connected yet.')).toBeVisible()
+      await expect(page.getByRole('alert')).toHaveCount(0)
+    })
+
+    test('an administrator and a connection that stopped are pointed out', async ({ page, api }) => {
+      api.connections = [
+        connection({ role: 'administrator', is_admin: true, login: 'admin' }),
+        connection({ id: 'c2', name: 'Staging', address: 'https://staging.a-very-long-subdomain-for-a-plumbing-business.example.com/wordpress', needs_reconnect: true }),
+      ]
+      await page.goto('/settings/publishing')
+      await expect(page.getByText('Reconnect as an Editor to be safer.')).toBeVisible()
+      await expect(page.getByText('Needs reconnecting')).toBeVisible()
+      await expectNoPageOverflow(page)
+      await page.getByRole('button', { name: 'Reconnect Staging' }).click()
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await expect(page.getByText('revoke the old OpenOptimize password')).toBeVisible()
+      expect(api.publishing.at(-1)?.body).toMatchObject({ connection: 'c2', address: 'https://staging.a-very-long-subdomain-for-a-plumbing-business.example.com/wordpress' })
+    })
+  })
+}
+
+test('with no site there is a way to add one first', async ({ page, api }) => {
+  api.sites = []
+  await page.goto('/settings/publishing')
+  await expect(page.getByRole('button', { name: 'Connect a site' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Sites' }).last()).toHaveAttribute('href', '/settings/sites')
+})

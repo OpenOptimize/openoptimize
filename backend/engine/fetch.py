@@ -115,11 +115,11 @@ def private_name(host: str) -> bool:
     return "." not in host or host.endswith(PRIVATE_SUFFIXES)
 
 
-def _is_public(address: str) -> bool:
+def is_public(address: str) -> bool:
     ip = ipaddress.ip_address(address)
     if isinstance(ip, ipaddress.IPv6Address):
         if ip.ipv4_mapped:
-            return _is_public(str(ip.ipv4_mapped))
+            return is_public(str(ip.ipv4_mapped))
         if ip.is_site_local or ip.scope_id:
             return False
     return ip.is_global and not ip.is_multicast and not ip.is_reserved and ip != _AZURE_WIRESERVER
@@ -151,7 +151,7 @@ def check_public(url: str, *, standard_ports: bool = False) -> list[str]:
         raise Blocked("Host does not resolve") from e
     addresses = list(dict.fromkeys(info[4][0] for info in infos))
     if standard_ports:
-        allowed = bool(addresses) and all(map(_is_public, addresses))
+        allowed = bool(addresses) and all(map(is_public, addresses))
     else:
         allowed = all(ipaddress.ip_address(address).is_global for address in addresses)
     if not allowed:

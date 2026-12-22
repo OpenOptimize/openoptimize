@@ -37,6 +37,29 @@ edit, and never leaving them with two posts or a lost edit.
 - **A connection is suspended when the person who connected it loses access**, until
   someone reconnects it, as tokens and webhooks stop (0033).
 
+### Connecting a site
+
+- **Settings → Publishing**, for owners and admins. A connection belongs to a site, and a
+  site can have several, such as live and staging.
+- **What was found is kept in the person's session** for 30 minutes under a random
+  `state`, which the return address carries. Only the browser that started can finish, and
+  coming back works once. A pasted password can be corrected without starting again.
+- **A site can't send people to another site's approval screen**, and a password that
+  comes back is used only at the site that was found. Otherwise a hostile address could
+  collect the password of a real site.
+- **The password arrives in the return address**, so everything after its `?` is hidden in
+  the app's log and the access log. The answer moves the browser to a clean address.
+  A reverse proxy in front keeps its own log, which this app can't clean.
+- **Requests follow the webhook rules (0033):** https only, every address the name gives
+  must be public, the connection goes to a checked address, and no proxy is used.
+  `OPENOPTIMIZE_PUBLISH_ALLOW_PRIVATE=1` lifts this for a site inside the network.
+  Redirects are followed only while finding the site, each one checked, and never with
+  a password.
+- **Connecting a removed site again brings its row back**, so a brief sent earlier updates
+  its post rather than making a second one.
+- **An administrator can be connected, with a warning.** Refusing would stop a one-person
+  site, where the administrator is the only user.
+
 ### What is sent
 
 - **One post per brief and connection**, kept as a `Publication`. It is made when a

@@ -1,0 +1,249 @@
+"""Settings → Publishing: the websites drafts can be sent to. Owners and admins only.
+
+No answer here holds a password, sealed or not. See docs/decisions/0068.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from django.db import transaction
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.utils import timezone
+from ninja import Router, Schema, Status
+from ninja.errors import HttpError
+from ninja.security import django_auth
+from pydantic import Field
+
+from accounts.access import Action
+from accounts.api import allowed, held
+from accounts.models import Workspace
+from sites.models import Site
+
+from . import connect, wordpress
+from .models import NAME_MAX, PublishConnection, SeoPlugin
+from .requests import Refused, Unreachable
+
+router = Router(auth=django_auth)
+
+SETTINGS_PAGE = "/settings/publishing"
+UNKNOWN = "Something went wrong. Connect the site again."
+
+
+class SiteRef(Schema):
+    id: UUID
+    name: str
+
+
+class ConnectionOut(Schema):
+    id: UUID
+    name: str
+    site: SiteRef | None
+    address: str
+    site_title: str
+    login: str
+    role: str
+    # The WordPress user is an administrator, which is more than publishing needs.
+    is_admin: bool
+    time_zone: str
+    seo_plugin_found: str
+    seo_plugin_override: str
+    connected_by: str
+    connected_at: datetime
+    # The person who connected it lost access, so it sends nothing until it is reconnected.
+    needs_reconnect: bool
+
+
+class ConnectionsOut(Schema):
+    connections: list[ConnectionOut]
+    # What the `problem` in the page's address means, after coming back from WordPress.
+    problem: str | None
+
+
+class StartIn(Schema):
+    address: str = Field(min_length=1, max_length=1000)
+    # Which site it belongs to, or which connection to reconnect.
+    site: UUID | None = None
+    connection: UUID | None = None
+    name: str = Field(default="", max_length=NAME_MAX)
+
+
+class StartOut(Schema):
+    state: str
+    address: str
+    site_title: str
+    # Send the person here to approve it in WordPress. Null: they paste a password instead.
+    authorise_url: str | None
+    # Where they make one by hand.
+    profile_url: str
+
+
+class FinishIn(Schema):
+    state: str = Field(max_length=100)
+    login: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
+class ConnectionPatch(Schema):
+    name: str | None = Field(default=None, max_length=NAME_MAX)
+    # Empty goes back to the plugin that was found.
+    seo_plugin_override: (
+        Literal["", "none", "yoast", "rank_math", "aioseo", "seopress", "seo_framework"] | None
+    ) = None
+
+
+def _out(row: PublishConnection, workspace: Workspace) -> dict:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "site": row.site,
+        "address": row.address,
+        "site_title": row.site_title,
+        "login": row.login,
+        "role": row.role,
+        "is_admin": wordpress.is_admin(row.role, row.capabilities),
+        "time_zone": row.time_zone,
+        "seo_plugin_found": row.seo_plugin,
+        "seo_plugin_override": row.seo_plugin_override,
+        "connected_by": (row.connected_by.name or row.connected_by.email) if row.connected_by else "",
+        "connected_at": row.connected_at,
+        "needs_reconnect": not connect.usable(row, workspace),
+    }
+
+
+def _live(workspace: Workspace):
+    return PublishConnection.objects.in_workspace(workspace).filter(removed__isnull=True)
+
+
+def _one(workspace: Workspace, connection_id: UUID) -> dict:
+    row = _live(workspace).select_related("site", "connected_by").filter(id=connection_id).first()
+    if row is None:
+        raise HttpError(404, connect.PROBLEMS["gone"])
+    return _out(row, workspace)
+
+
+@router.get("", response=ConnectionsOut)
+def list_connections(request: HttpRequest, problem: str = ""):
+    workspace = allowed(request, Action.MANAGE).workspace
+    rows = _live(workspace).select_related("site", "connected_by").order_by("site__name", "name", "id")
+    return {
+        "connections": [_out(row, workspace) for row in rows],
+        "problem": connect.PROBLEMS.get(problem, UNKNOWN) if problem else None,
+    }
+
+
+@router.post("/start", response=StartOut)
+def start(request: HttpRequest, payload: StartIn):
+    """Find WordPress at an address and say how to sign in to it. Saves nothing yet."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    if payload.connection is not None:
+        row = _live(workspace).filter(id=payload.connection).first()
+        if row is None:
+            raise HttpError(404, connect.PROBLEMS["gone"])
+        site_id, name = row.site_id, row.name
+    else:
+        row, site_id, name = None, payload.site, " ".join(payload.name.split())
+        if site_id is None or not Site.objects.in_workspace(workspace).filter(id=site_id).exists():
+            raise HttpError(400, "Choose which site this belongs to.")
+    try:
+        found = wordpress.find(payload.address)
+    except (Refused, Unreachable, wordpress.Fault) as e:
+        raise HttpError(400, str(e)) from e
+    if row is not None and row.rest_root != found.root:
+        raise HttpError(400, connect.PROBLEMS["different"])
+    state = connect.remember(request, workspace, site_id, name, found, row.id if row else None)
+    return {
+        "state": state,
+        "address": found.address,
+        "site_title": found.title,
+        "authorise_url": connect.authorise_url(request, found, state),
+        "profile_url": f"{found.address.rstrip('/')}/wp-admin/profile.php#application-passwords-section",
+    }
+
+
+@router.post("/finish", response={201: ConnectionOut})
+def finish(request: HttpRequest, payload: FinishIn):
+    """Connect with a pasted user name and application password."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    try:
+        waiting = connect.recall(request, payload.state, workspace)
+        sign_in = connect.credentials(payload.login, payload.password)
+        saved = connect.finish(request, waiting, sign_in, just_made=False)
+    except (Refused, Unreachable, wordpress.Fault, connect.Problem) as e:
+        # The attempt stays, so a mistyped password can be corrected.
+        raise HttpError(400, str(e)) from e
+    connect.forget(request, payload.state)
+    return Status(201, _one(workspace, saved.id))
+
+
+@router.get("/callback", include_in_schema=False)
+def callback(request: HttpRequest):
+    """Where WordPress sends the person back, with a new password in the address.
+
+    The address is hidden in the logs (`config.redact`), and this answers with a move to a clean
+    one straight away, whatever happened."""
+    workspace = allowed(request, Action.MANAGE).workspace
+    given = request.GET
+    state = given.get("state", "")
+    try:
+        waiting = connect.recall(request, state, workspace)
+        # Used up now, whatever comes of it: the address must not work twice.
+        connect.forget(request, state)
+        if given.get("success") == "false" or not given.get("password"):
+            raise connect.Problem("cancelled")
+        # The password is for the site that sent it, so it goes to no other.
+        if not wordpress.same_site(given.get("site_url", ""), waiting["root"]):
+            raise connect.Problem("different")
+        sign_in = connect.credentials(given.get("user_login", "")[:200], given["password"][:200])
+        connect.finish(request, waiting, sign_in, just_made=True)
+    except (Refused, wordpress.Fault, connect.Problem) as e:
+        return _back(f"?problem={e.code}")
+    except Unreachable:
+        return _back("?problem=unreachable")
+    except HttpError as e:
+        # Lost their role, or the site was deleted, while they were away.
+        return _back("?problem=" + ("gone" if e.status_code == 400 else "expired"))
+    return _back("?connected=1")
+
+
+def _back(query: str) -> HttpResponse:
+    response = HttpResponseRedirect(f"{SETTINGS_PAGE}{query}")
+    response["Cache-Control"] = "no-store"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@router.patch("/connections/{connection_id}", response=ConnectionOut)
+def change(request: HttpRequest, connection_id: UUID, payload: ConnectionPatch):
+    allowed(request, Action.MANAGE)
+    with transaction.atomic():
+        workspace = held(request, Action.MANAGE)
+        row = _live(workspace).select_for_update().filter(id=connection_id).first()
+        if row is None:
+            raise HttpError(404, connect.PROBLEMS["gone"])
+        if payload.name is not None:
+            row.name = " ".join(payload.name.split())
+            if not row.name:
+                raise HttpError(400, "Give the connection a name.")
+        if payload.seo_plugin_override is not None:
+            row.seo_plugin_override = (
+                SeoPlugin(payload.seo_plugin_override) if payload.seo_plugin_override else ""
+            )
+        row.save(update_fields=["name", "seo_plugin_override"])
+        return _one(workspace, row.id)
+
+
+@router.delete("/connections/{connection_id}", response={204: None})
+def remove(request: HttpRequest, connection_id: UUID):
+    """Forget the password. What was sent stays listed, and nothing changes in WordPress."""
+    allowed(request, Action.MANAGE)
+    with transaction.atomic():
+        workspace = held(request, Action.MANAGE)
+        row = _live(workspace).select_for_update().filter(id=connection_id).first()
+        if row is None:
+            raise HttpError(404, connect.PROBLEMS["gone"])
+        row.password_sealed, row.removed = "", timezone.now()
+        row.save(update_fields=["password_sealed", "removed"])
+    return Status(204, None)
