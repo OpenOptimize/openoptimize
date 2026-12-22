@@ -515,11 +515,17 @@ for (const width of [390, 1366]) {
 // Safari keeps ⌘⇧\ for its tab overview, so the button must do the whole job on its own, and a press
 // the browser never passes on must leave things as they were.
 test('focus mode works by button alone, and a shortcut the browser keeps changes nothing', async ({ page }) => {
+  // Stands in for a browser that takes the keys: added before the app's own listener, so it hears
+  // them first and the app never does.
+  await page.addInitScript(() => window.addEventListener('keydown', (e) => { if (e.shiftKey && (e.ctrlKey || e.metaKey)) e.stopImmediatePropagation() }, true))
   await openEditor(page, 1366)
-  // Stands in for a browser that takes the keys: the page never sees them.
-  await page.evaluate(() => document.addEventListener('keydown', (e) => { if (e.shiftKey && (e.ctrlKey || e.metaKey)) e.stopImmediatePropagation() }))
+  await page.keyboard.press(SHORTCUT)
+  await expect(leave(page)).toHaveCount(0)
+  await expect(focusButton(page)).toHaveAttribute('aria-pressed', 'false')
   await focusButton(page).click()
   await expectFocusMode(page, 1366)
+  await page.keyboard.press(SHORTCUT)
+  await expect(leave(page)).toBeVisible()
   await leave(page).click()
   await expect(focusButton(page)).toBeFocused()
 })
