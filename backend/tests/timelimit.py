@@ -1,21 +1,24 @@
-"""What `timeout` in pyproject.toml does not cover on its own: what a test that hung leaves
-behind (issue #321).
+"""What `timeout` in pyproject.toml does not cover on its own: a test that stays stuck after
+its limit has failed it, and what it leaves behind (issue #321).
 
 pytest-timeout gives a test one limit, spent once it fails the test, and pytest cancels its
-own watchdog then too. A thread the test left holding a database lock would then stall the
-clean-up, which empties every table, or keep Python from exiting, with no limit at all.
+own watchdog then too. A thread the test started, still waiting on the database, would then
+stall the end of a thread pool, the clean-up, which empties every table, or Python's own exit,
+with no limit at all.
 """
 
 import faulthandler
 import os
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
-from pytest_timeout import _get_item_settings
+from pytest_timeout import _get_item_settings, is_debugging
 
-# How much longer the clean-up may take once its own limit has passed, and how long Python may
-# take to exit once every test is done.
+# How much longer a test or its clean-up may take once its limit has passed, and how long
+# Python may take to exit once every test is done.
 GRACE_SECONDS = 60
 # pytest takes the real stderr over while tests run, so this keeps a copy.
 _stderr = pytest.StashKey[int]()
@@ -31,6 +34,54 @@ def pytest_configure(config) -> None:
     config.stash[_stderr] = os.dup(2)
 
 
+def _watch(why: str, config, after: float, unless=lambda: False) -> threading.Timer:
+    """End the run in `after` seconds, unless the timer returned is cancelled first."""
+
+    def end() -> None:
+        if not unless():
+            _give_up(why, config.stash[_stderr])
+
+    timer = threading.Timer(after, end)
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
+def _watch_item(item, why: str, settings) -> threading.Timer:
+    # As pytest-timeout does, leave someone stepping through a test in a debugger alone.
+    def debugging() -> bool:
+        return not settings.disable_debugger_detection and is_debugging()
+
+    return _watch(why, item.config, settings.timeout + GRACE_SECONDS, unless=debugging)
+
+
+@contextmanager
+def _limited(item) -> Iterator[None]:
+    """End the run if the test stays stuck once its limit has failed it, as it does when a
+    thread pool waits for a thread that never ends."""
+    settings = _get_item_settings(item)
+    if not settings.timeout:
+        yield
+        return
+    watchdog = _watch_item(item, f"{item.nodeid} hung", settings)
+    try:
+        yield
+    finally:
+        watchdog.cancel()
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_setup(item):
+    with _limited(item):
+        return (yield)
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_call(item):
+    with _limited(item):
+        return (yield)
+
+
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_runtest_teardown(item):
     """A limit of its own for the clean-up. One that reaches it ends the run: whatever holds
@@ -42,9 +93,7 @@ def pytest_runtest_teardown(item):
     hooks = item.config.pluginmanager.hook
     hooks.pytest_timeout_cancel_timer(item=item)
     # The limit interrupts one step of the clean-up. This ends it if a later step hangs too.
-    watchdog = threading.Timer(settings.timeout + GRACE_SECONDS, _give_up, (why, item.config.stash[_stderr]))
-    watchdog.daemon = True
-    watchdog.start()
+    watchdog = _watch_item(item, why, settings)
     began = time.monotonic()
     hooks.pytest_timeout_set_timer(item=item, settings=settings)
     try:
@@ -59,10 +108,5 @@ def pytest_runtest_teardown(item):
 
 
 def pytest_unconfigure(config) -> None:
-    def watch() -> None:
-        # Python counts the main thread as done once it starts to exit, then waits for the rest.
-        threading.main_thread().join()
-        time.sleep(GRACE_SECONDS)
-        _give_up("A thread a test left behind kept Python from exiting", config.stash[_stderr])
-
-    threading.Thread(target=watch, daemon=True).start()
+    # Started here, as Python waits for thread pools before anything can see it is exiting.
+    _watch("A thread a test left behind kept Python from exiting", config, GRACE_SECONDS)

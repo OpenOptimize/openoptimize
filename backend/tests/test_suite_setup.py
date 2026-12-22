@@ -20,7 +20,12 @@ def test_this_checkout_has_a_test_database_of_its_own(django_db_modify_db_settin
 
 def test_the_time_limits_tried_below_are_in_place_for_this_suite(pytestconfig):
     hooks = pytestconfig.pluginmanager.hook
-    for name in ("pytest_runtest_teardown", "pytest_unconfigure"):
+    for name in (
+        "pytest_runtest_setup",
+        "pytest_runtest_call",
+        "pytest_runtest_teardown",
+        "pytest_unconfigure",
+    ):
         placed = [impl.function for impl in getattr(hooks, name).get_hookimpls()]
         assert getattr(timelimit, name) in placed
 
@@ -109,13 +114,48 @@ def test_a_clean_up_that_hangs_twice_ends_the_run_and_names_the_test(run_suite):
     assert ran.ret == 1
 
 
-def test_a_thread_that_never_ends_cannot_keep_a_finished_run_going(run_suite):
+def test_a_thread_pool_that_never_finishes_ends_the_run_and_names_the_test(run_suite):
     ran = run_suite("""
         import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        def test_that_hangs():
+            with ThreadPoolExecutor() as pool:
+                pool.submit(threading.Event().wait).result()
+    """)
+    ran.stderr.fnmatch_lines(["*::test_that_hangs hung, so the run was ended.", "*in test_that_hangs"])
+    assert ran.ret == 1
+
+
+@pytest.mark.parametrize(
+    "leave",
+    [
+        "threading.Thread(target=threading.Event().wait).start()",
+        "ThreadPoolExecutor().submit(threading.Event().wait)",
+    ],
+    ids=["thread", "pool"],
+)
+def test_a_thread_that_never_ends_cannot_keep_a_finished_run_going(run_suite, leave):
+    ran = run_suite(f"""
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
 
         def test_that_leaves_a_thread():
-            threading.Thread(target=threading.Event().wait).start()
+            {leave}
     """)
     ran.assert_outcomes(passed=1)
     ran.stderr.fnmatch_lines(["A thread a test left behind kept Python from exiting, so the run was ended."])
     assert ran.ret == 1
+
+
+def test_a_debugger_is_left_alone_however_long_it_waits(run_suite):
+    ran = run_suite("""
+        import time
+        import pytest_timeout
+
+        def test_being_stepped_through():
+            pytest_timeout.pytest_enter_pdb()
+            time.sleep(4)
+    """)
+    ran.assert_outcomes(passed=1)
+    assert ran.ret == 0
