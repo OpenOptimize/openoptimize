@@ -318,53 +318,66 @@ class LockOrder:
             txn.rank = max(txn.rank, rank)
 
 
+# The checks in place now, the newest last.
+_watching: list[LockOrder] = []
+_real_enter = transaction.Atomic.__enter__
+
+
+def _enter(self):
+    for checker in reversed(_watching.copy()):
+        state = checker._state()
+        if len(transaction.get_connection(self.using).atomic_blocks) == state.base:
+            checker.started()
+    return _real_enter(self)
+
+
+# Put in once and left in, doing nothing while no check is in place. Were it put in for each
+# check and taken out after, a test's own patch over it, undone later than that, would put a
+# finished check back for the rest of the run (issue #314).
+transaction.Atomic.__enter__ = _enter
+
+
 @contextmanager
 def watching(checker: LockOrder):
     """Run `checker` on every statement on every thread's connection, starting afresh
     with each transaction opened at the level it watches. Atomic blocks are told apart
     as they open: one decorated function reuses a single block object for every call."""
-    real = transaction.Atomic.__enter__
-
-    def enter(self):
-        state = checker._state()
-        if len(transaction.get_connection(self.using).atomic_blocks) == state.base:
-            checker.started()
-        return real(self)
 
     def created(sender, connection, **kwargs):
         # A connection a test's thread opens, or the main one opened again.
         if checker not in connection.execute_wrappers:
             connection.execute_wrappers.append(checker)
 
-    transaction.Atomic.__enter__ = enter
+    _watching.append(checker)
     connection_created.connect(created, weak=False)
     try:
         with connection.execute_wrapper(checker):
             yield checker
     finally:
         connection_created.disconnect(created)
-        on_top = transaction.Atomic.__enter__
-        transaction.Atomic.__enter__ = real
+        _watching.remove(checker)
         for conn in connections.all(initialized_only=True):
             if checker in conn.execute_wrappers:
                 conn.execute_wrappers.remove(checker)
-    # A patch made while watching and undone later would put `enter` back for good.
-    assert on_top is enter, (
-        "Something patched over the lock order check is still in place as it ends. Patch"
-        " transaction.Atomic inside `pytest.MonkeyPatch.context()`, so it is undone first."
-    )
 
 
-def wrapped() -> tuple[int, int]:
-    """How many checks are in place now: on the start of every transaction, and on this
-    thread's connection. Looks under anything else patched over them."""
+@dataclass
+class Wrapped:
+    transactions: int  # how many times over the start of a transaction is wrapped
+    checks: int  # how many checks that runs
+    connection: int  # how many checks this thread's connection runs on each statement
+
+
+def wrapped() -> Wrapped:
+    """How far the lock order check is wrapped now, looking under any other patch over it."""
     layers, below = 0, [transaction.Atomic.__enter__]
     while below:
         function = below.pop()
-        layers += function.__qualname__ == "watching.<locals>.enter"
+        layers += function is _enter
         cells = [c.cell_contents for c in function.__closure__ or ()]
         below += [found for found in cells if isinstance(found, FunctionType)]
-    return layers, sum(isinstance(w, LockOrder) for w in connection.execute_wrappers)
+    on_connection = sum(isinstance(w, LockOrder) for w in connection.execute_wrappers)
+    return Wrapped(layers, len(_watching), on_connection)
 
 
 # --- rule 2: every statement names the workspace -------------------------------------
