@@ -75,12 +75,13 @@ edit, and never leaving them with two posts or a lost edit.
   The history of what was sent, and which post belongs to which brief, still reads
   properly. This is how a webhook is turned off (0033).
 - **Deleting a site disconnects its connections**, the same way. Refusing instead would
-  make someone find and disconnect each one first, for the same result.
+  make someone find and disconnect each one first, for the same result. The password goes
+  however the site is deleted, a shell included.
 - **Deleting a brief deletes its publications, attempts and image map.** Deleting
   anything here never changes a post in WordPress.
 - **Postgres keeps each row in its workspace.** `Publication` has the key 0060 asks
-  for on its brief. Publications, attempts and the image map have the same kind of
-  key on their connection, and attempts on their publication.
+  for on its brief. Every other link between these tables, and from them to a site, a
+  page or an upload, has the same kind of key.
 - **Exports hold all four tables** without the password: `password_sealed` is on the
   never-written list (0040).
 - **Lock order.** A connection comes after the site's rows (site, scopes, markets,

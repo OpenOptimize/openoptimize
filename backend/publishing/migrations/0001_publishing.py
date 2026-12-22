@@ -34,7 +34,16 @@ KEYS = (
         "publishing_publishconnection",
         "publishing_publishedmedia_connection_same_workspace",
     ),
+    ("publishing_publishconnection", "site_id", "sites_site", "publishing_connection_site_same_workspace"),
+    ("publishing_publication", "page_id", "sites_page", "publishing_publication_page_same_workspace"),
+    ("publishing_publishedmedia", "upload_id", "briefs_upload", "publishing_publishedmedia_upload_same_workspace"),
 )
+# What those keys point at, on tables that had no such pair until now.
+PAIRS = ("sites_site", "sites_page", "briefs_upload")
+ADD_PAIRS = "\n".join(
+    f'ALTER TABLE "{table}" ADD CONSTRAINT "{table}_workspace_id_id" UNIQUE ("workspace_id", "id");' for table in PAIRS
+)
+DROP_PAIRS = "\n".join(f'ALTER TABLE "{table}" DROP CONSTRAINT "{table}_workspace_id_id";' for table in PAIRS)
 ADD_KEYS = "\n".join(
     f'ALTER TABLE "{table}" ADD CONSTRAINT "{name}" FOREIGN KEY ("workspace_id", "{column}") '
     f'REFERENCES "{parent}" ("workspace_id", "id") DEFERRABLE INITIALLY DEFERRED;'
@@ -98,7 +107,7 @@ class Migration(migrations.Migration):
                 ('tokens_publish_live', models.BooleanField(default=False)),
                 ('description_as_excerpt', models.BooleanField(default=False)),
                 ('connected_by', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to=settings.AUTH_USER_MODEL)),
-                ('site', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='connections', to='sites.site')),
+                ('site', models.ForeignKey(null=True, on_delete=publishing.models.disconnect_with_its_site, related_name='connections', to='sites.site')),
                 ('workspace', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='+', to='accounts.workspace')),
             ],
         ),
@@ -166,5 +175,6 @@ class Migration(migrations.Migration):
             model_name='publishedmedia',
             constraint=models.UniqueConstraint(fields=('upload', 'connection'), name='publishing_one_media_each'),
         ),
+        migrations.RunSQL(ADD_PAIRS, DROP_PAIRS),
         migrations.RunSQL(ADD_KEYS, DROP_KEYS),
     ]

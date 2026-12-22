@@ -11,7 +11,8 @@ from __future__ import annotations
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
+from django.utils import timezone
 
 from briefs import linktokens
 from briefs.models import SLUG_MAX, Brief, Upload, WorkspaceOwned
@@ -54,6 +55,19 @@ class SeoPlugin(models.TextChoices):
     SEO_FRAMEWORK = "seo_framework"
 
 
+def disconnect_with_its_site(collector, field, sub_objs, using):
+    """A site's connections are removed with it, passwords and all, however it is deleted.
+    The app does this itself first (`holds.remove_for_site`)."""
+    # A list, not the query: once `site` is null the query would no longer find them.
+    if rows := list(sub_objs):
+        now = timezone.now()
+        collector.add_field_update(field, None, rows)
+        collector.add_field_update(field.model._meta.get_field("password_sealed"), "", rows)
+        live = [row for row in rows if row.removed is None]
+        if live:
+            collector.add_field_update(field.model._meta.get_field("removed"), now, live)
+
+
 class PublishConnection(WorkspaceOwned):
     """A site's CMS, signed in to as one of its users. A site can have several, such as a live
     copy and a staging one."""
@@ -66,7 +80,7 @@ class PublishConnection(WorkspaceOwned):
         ADMINS = "admins"  # owners and admins
 
     # Null once its site is deleted, which also removes the connection (`removed`).
-    site = models.ForeignKey(Site, null=True, on_delete=models.SET_NULL, related_name="connections")
+    site = models.ForeignKey(Site, null=True, on_delete=disconnect_with_its_site, related_name="connections")
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.WORDPRESS)
     name = models.CharField(max_length=NAME_MAX)
     # The REST root as found when it was connected: not always `<address>/wp-json/`.
@@ -215,10 +229,18 @@ class PublishAttempt(WorkspaceOwned):
 
 def with_its_upload(collector, field, sub_objs, using):
     """Cascade from an upload, taking the locks in order first: the uploads, then these rows
-    (decision 0066). Django's own cascade deletes the rows and only then the upload."""
+    (decision 0066). Django's own cascade deletes the rows and only then the upload.
+
+    Django looks for what to cascade to before it opens a transaction of its own, so a delete
+    made outside one, as from a shell, can hold nothing yet: it takes Django's order."""
+    locking = transaction.get_connection(using).in_atomic_block
     for model, ids in (
-        (Upload, {row.upload_id for row in sub_objs}),
-        (PublishedMedia, {row.pk for row in sub_objs}),
+        ()
+        if not locking
+        else (
+            (Upload, {row.upload_id for row in sub_objs}),
+            (PublishedMedia, {row.pk for row in sub_objs}),
+        )
     ):
         rows = model._base_manager.using(using).filter(id__in=ids).order_by("id")
         list(rows.select_for_update().values_list("id", flat=True))

@@ -2,6 +2,7 @@
 keys, and what deleting a brief or a site does to them. See docs/decisions/0066."""
 
 import json
+from datetime import timedelta
 
 import pytest
 from django.db import IntegrityError, connection, transaction
@@ -202,7 +203,9 @@ def full_set(workspace, site=None):
 
 # The row this test makes spans two workspaces on purpose, which the lock check flags too.
 @pytest.mark.no_lock_order_check
-@pytest.mark.parametrize("case", ["brief", "connection", "publication", "attempt", "media"])
+@pytest.mark.parametrize(
+    "case", ["brief", "connection", "publication", "attempt", "media", "upload", "site", "page"]
+)
 def test_postgres_refuses_a_row_that_points_into_another_workspace(workspace, other, case):
     brief, connected, publication, *_, upload, _ = full_set(other)
     mine, mine_connected, mine_publication, *_ = full_set(workspace)
@@ -227,6 +230,15 @@ def test_postgres_refuses_a_row_that_points_into_another_workspace(workspace, ot
             address="x",
             bytes_hash="",
         ),
+        "upload": lambda: PublishedMedia.objects.create(
+            workspace=workspace, upload=upload, connection=second, media_id=1, address="x", bytes_hash=""
+        ),
+        "site": lambda: connect(
+            workspace, site=Site.objects.create(workspace=other, name="Theirs", home="https://b.example/")
+        ),
+        "page": lambda: Publication.objects.filter(id=mine_publication.id).update(
+            page=Page.objects.create(workspace=other, first_seen=timezone.now(), last_seen=timezone.now())
+        ),
     }[case]
     with pytest.raises(IntegrityError, match="same_workspace"), transaction.atomic():
         make()
@@ -246,17 +258,29 @@ def test_deleting_a_brief_deletes_its_publications_and_keeps_the_connection(owne
     assert PublishConnection.objects.get(id=connected.id).password == PASSWORD
 
 
+# Django's own order, as from a shell, is not the app's.
 @pytest.mark.no_lock_order_check
-def test_a_brief_whose_image_another_workspace_sent_is_not_deleted(owner, workspace, other):
-    brief, *_, upload, media = full_set(workspace)
-    theirs = connect(other)
-    PublishedMedia.objects.filter(id=media.id).update(workspace=other, connection=theirs)
+def test_a_brief_deleted_outside_a_transaction_takes_its_images_with_it(workspace):
+    brief, *_ = full_set(workspace)
 
-    assert send(owner, "delete", f"/api/briefs/{brief.id}").status_code == 409
+    Brief.objects.in_workspace(workspace).filter(id=brief.id).delete()
 
-    assert (
-        PublishedMedia.objects.filter(id=media.id).exists() and Upload.objects.filter(id=upload.id).exists()
-    )
+    assert not PublishedMedia.objects.exists() and not Upload.objects.exists()
+
+
+@pytest.mark.no_lock_order_check
+@pytest.mark.parametrize("one_at_a_time", [True, False])
+def test_a_site_deleted_outside_the_app_leaves_no_password(workspace, one_at_a_time):
+    site = Site.objects.create(workspace=workspace, name="Main", home="https://www.example.com/")
+    earlier = timezone.now() - timedelta(days=3)
+    live, gone = connect(workspace, site=site), connect(workspace, site=site, removed=earlier)
+
+    site.delete() if one_at_a_time else Site.objects.filter(id=site.id).delete()
+
+    live.refresh_from_db()
+    gone.refresh_from_db()
+    assert (live.site_id, live.password_sealed, live.password) == (None, "", None)
+    assert live.removed is not None and gone.removed == earlier
 
 
 def test_deleting_a_site_disconnects_it_and_keeps_what_was_sent(owner, workspace):
