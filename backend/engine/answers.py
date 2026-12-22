@@ -1224,7 +1224,7 @@ def _quantity_marks(found: list[str]) -> set[str]:
 
 # "½" and "¼" are amounts too: as decimals they are compared like any other.
 _FRACTIONS = {"½": ".5", "¼": ".25", "¾": ".75", "⅓": ".33", "⅔": ".67", "⅛": ".125"}
-_FRACTION = re.compile(r"(-?)(\d*)\s?([½¼¾⅓⅔⅛])")
+_FRACTION = re.compile(r"(-?)(?<!\d)(\d*)\s?([½¼¾⅓⅔⅛])")
 
 
 def _decimal(match: re.Match[str]) -> str:

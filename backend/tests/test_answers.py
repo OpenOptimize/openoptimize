@@ -2728,3 +2728,9 @@ def test_a_tick_is_a_list_mark():
         "Use pots with drainage holes.",
         "Water in the morning.",
     ]
+
+
+def test_a_long_run_of_digits_is_read_in_one_pass():
+    started = time.monotonic()
+    answers._measures("Paint needs about " + "1" * 9_900 + " coats.")
+    assert time.monotonic() - started < 0.5
