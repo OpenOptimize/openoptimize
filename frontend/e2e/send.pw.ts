@@ -46,9 +46,10 @@ for (const width of [390, 1366]) {
       await expect(dialog.getByRole('link', { name: 'Open in WordPress' })).toHaveAttribute('href', POST.edit_link)
       await dialog.getByRole('button', { name: 'Done' }).click()
       await expect(page.getByTestId('send-status')).toContainText('Sent to Live site as a draft')
-      // Sending it again is not offered: it is there.
+      // From now on it is that post that is updated.
       await expect(page.getByRole('button', { name: 'Send to WordPress' })).toHaveCount(0)
-      expect(api.publishing).toEqual([{ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c1', shown: SHOWN } }])
+      await expect(page.getByRole('button', { name: 'Update in WordPress' })).toBeVisible()
+      expect(api.publishing).toEqual([{ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c1', shown: SHOWN, live: false } }])
       await expectNoPageOverflow(page)
     })
 
@@ -94,7 +95,7 @@ for (const width of [390, 1366]) {
 
     test('the history says who sent what', async ({ page, api }) => {
       api.publications = [publication('c1', { post: POST, sent_at: WHEN })]
-      const row = { status: 'draft', link: POST.link, id: 'a1', at: WHEN, by: 'Sam Owner', site: 'Live site', action: 'create' as const, sending: false, error: '', left_out: {} }
+      const row = { status: 'draft', link: POST.link, id: 'a1', at: WHEN, by: 'Sam Owner', site: 'Live site', action: 'create' as const, sending: false, error: '', left_out: {}, asked: '' as const }
       api.attempts = [row, { ...row, id: 'a2', link: '', error: 'The site says the image “a.png” is too big.' }]
       await page.goto(`/briefs/${BRIEF_ID}`)
       await (await openSection(page)).getByRole('button', { name: 'Publishing history' }).click()
@@ -232,13 +233,90 @@ test('nothing is sent when an earlier choice could not be kept', async ({ page, 
   expect(api.publishing.filter((p) => p.path.endsWith('/send'))).toEqual([])
 })
 
+const there = (more = {}) => publication('c1', { post: POST, sent_at: WHEN, ...more })
+const asks = (why: 'changed' | 'trashed' | 'deleted' | 'live', more = {}) => ({ sending: false, progress: '', asks: { why, modified: '2026-12-22T10:00:00+00:00', link: POST.link, keeps_versions: true, ...more } })
+const done = { sending: false, progress: '', asks: null, post: POST }
+const path = `/publishing/briefs/${BRIEF_ID}/send`
+
+for (const width of [390, 1366]) {
+  test(`an edit made in WordPress is overwritten only when chosen, at ${width} px`, async ({ page, api }) => {
+    await page.setViewportSize({ width, height: 844 })
+    api.connections = [connection()]
+    api.publications = [there()]
+    api.sends = [asks('changed')]
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await page.getByRole('button', { name: 'Update in WordPress' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toContainText('changed in WordPress after it was last sent')
+    await expect(dialog).toContainText('WordPress keeps the version there now')
+    await expectNoPageOverflow(page)
+    // Cancel leaves it, and the question stays in reach.
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByTestId('send-status')).toContainText('Not sent to Live site.')
+    expect(api.publishing).toEqual([{ method: 'POST', path, body: { connection: 'c1', shown: SHOWN, live: false } }])
+    await expectNoPageOverflow(page)
+    await page.getByRole('button', { name: 'Choose what to do' }).click()
+    api.sends = [done]
+    await dialog.getByRole('button', { name: 'Overwrite' }).click()
+    await expect(dialog).toContainText('Sent as a draft')
+    expect(api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, overwrite: '2026-12-22T10:00:00+00:00', live: false })
+  })
+}
+
+test('or it is left alone, and a new draft made', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.publications = [there(asks('changed', { keeps_versions: false }))]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByRole('button', { name: 'Choose what to do' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('what is there now would be lost')
+  // A failure keeps the choice for another try.
+  api.sends = [{ sending: false, progress: '', error: 'WordPress was busy.' }]
+  await dialog.getByRole('button', { name: 'Send as a new draft' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('WordPress was busy.')
+  api.sends = [done]
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog).toContainText('Sent as a draft')
+  expect(api.publishing.map((p) => p.body)).toEqual([{ connection: 'c1', shown: SHOWN, as_new: true }, { connection: 'c1', shown: SHOWN, as_new: true }])
+})
+
+for (const why of ['trashed', 'deleted'] as const) {
+  test(`a ${why} post leads to a new one`, async ({ page, api }) => {
+    api.connections = [connection()]
+    api.publications = [there()]
+    api.sends = [asks(why)]
+    await page.goto(`/briefs/${BRIEF_ID}`)
+    await page.getByRole('button', { name: 'Update in WordPress' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(dialog.getByRole('button', { name: 'Overwrite' })).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Send as a new post' }).click()
+    await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, as_new: true })
+  })
+}
+
+test('a live page is named before it is changed, and keeps its status', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.publications = [there({ post: { ...POST, status: 'publish', link: 'https://example.com/clean-gutters/' } })]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const section = await openSection(page)
+  await expect(section.getByLabel('Status')).toBeDisabled()
+  await page.getByRole('button', { name: 'Update in WordPress' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('This post is live at example.com/clean-gutters. Updating it changes that page at once.')
+  await expect(dialog).toContainText('Stays published')
+  await dialog.getByRole('button', { name: 'Update the live page' }).click()
+  await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, live: true })
+})
+
 test('with several sites, one is picked in the pane', async ({ page, api }) => {
   api.connections = [connection(), connection({ id: 'c2', name: 'Staging' })]
   await page.goto(`/briefs/${BRIEF_ID}`)
   await (await openSection(page)).getByLabel('Send to').selectOption('Staging')
   await pressSend(page)
   await expect(page.getByRole('dialog')).toContainText('Staging')
-  await expect.poll(() => api.publishing.at(-1)).toEqual({ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c2', shown: SHOWN } })
+  await expect.poll(() => api.publishing.at(-1)).toEqual({ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c2', shown: SHOWN, live: false } })
 })
 
 test('a slug WordPress changed is offered, and taken only when asked', async ({ page, api }) => {

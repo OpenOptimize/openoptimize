@@ -178,7 +178,7 @@ export function connection(more: Partial<PublishConnection> = {}): PublishConnec
 
 const POST_TYPES = [{ type: 'post', name: 'Posts', taxonomies: ['category', 'post_tag'] }, { type: 'page', name: 'Pages', taxonomies: [] }]
 export function publication(connection: string, more: Partial<Publication> = {}): Publication {
-  return { connection, settings: { post_type: 'post', status: 'draft', categories: [], tags: [] }, sending: false, progress: '', error: '', left_out: {}, post: null, sent_at: null, ...more }
+  return { connection, settings: { post_type: 'post', status: 'draft', categories: [], tags: [] }, sending: false, progress: '', error: '', left_out: {}, asks: null, post: null, sent_at: null, ...more }
 }
 
 export class MockApi {
@@ -560,7 +560,7 @@ export class MockApi {
       const body = method === 'DELETE' ? null : request.postDataJSON() as Record<string, unknown>
       this.publishing.push({ method, path, body })
       if (path === `/publishing/briefs/${BRIEF_ID}/send`) {
-        const row: Publication = { ...publication(String(body?.connection)), ...this.publications.find((p) => p.connection === body?.connection), sending: true, progress: 'Waiting to start', error: '' }
+        const row: Publication = { ...publication(String(body?.connection)), ...this.publications.find((p) => p.connection === body?.connection), sending: true, progress: 'Waiting to start', error: '', left_out: {} }
         this.publications = [...this.publications.filter((p) => p.connection !== row.connection), row]
         return json(row, 202)
       }

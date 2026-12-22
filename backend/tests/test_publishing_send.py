@@ -538,7 +538,6 @@ def test_two_presses_send_once(owner, wp, connected, brief):
     again = press(owner, brief, connected)
     assert again.status_code == 409 and "already being sent" in again.json()["detail"]
     work()
-    assert press(owner, brief, connected).status_code == 409
     assert len(wp.posts) == 1 and Job.objects.count() == 1
 
 

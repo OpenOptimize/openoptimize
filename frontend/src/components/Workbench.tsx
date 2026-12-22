@@ -296,7 +296,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   })
   const doneState = useDone(draft.done, draft, canEdit ? done : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
   settle.current = async () => { await autosave.settle(); return autosave.saved() }
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState<'' | 'new' | 'asked'>('')
   const doneNow = useRef(doneState)
   doneNow.current = doneState
   const addressesNow = useRef(addresses)
@@ -586,7 +586,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
                 <Minimize2 className="size-4" />Leave focus<kbd className="max-sm:hidden" aria-hidden>Esc</kbd>
               </button>
             )
-            : <FileText className={`size-4 flex-none text-muted-foreground ${sendState.info.can_send && sendState.to && !sendState.row?.post ? 'max-sm:hidden' : ''}`} />}
+            : <FileText className={`size-4 flex-none text-muted-foreground ${sendState.info.can_send && sendState.to ? 'max-sm:hidden' : ''}`} />}
           {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
           {crumb && !focus && <span className="hidden md:contents">{crumb}</span>}
           <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1">{keyword}</span>
@@ -603,7 +603,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
               message there would be said again with every save. */}
           <span className="sr-only" role="status" data-testid="focus-said">{focusSaid}</span>
           {!focus && <DoneButton state={doneState} />}
-          {!focus && <SendButton state={sendState} onOpen={() => setConfirming(true)} />}
+          {!focus && <SendButton state={sendState} onOpen={() => setConfirming('new')} />}
           {!focus && <Popover>
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
@@ -620,8 +620,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
           {(narrow || !shown) && <ScoreChip ref={opener} plain={!narrow} score={result?.score ?? null} target={target} open={shown} onOpen={() => { if (shown) return closeDrawer(); if (narrow) setScoreFirst(true); show(true) }} />}
         </div>
         <DoneNote state={doneState} />
-        <SendNote state={sendState} quiet={confirming} />
-        <SendDialog state={sendState} page={{ doc, meta, slug: unusable(slug) ? keptSlug.current : savedSlug(slug), keyword, props, addresses }} open={confirming} onOpenChange={setConfirming} onChange={() => { setConfirming(false); pickSide('properties'); show(true) }} />
+        <SendNote state={sendState} quiet={confirming !== ''} onChoose={(connection) => { sendState.clear(); sendState.pick(connection); setConfirming('asked') }} />
+        <SendDialog state={sendState} page={{ doc, meta, slug: unusable(slug) ? keptSlug.current : savedSlug(slug), keyword, props, addresses }} open={confirming !== ''} asked={confirming === 'asked'} onOpenChange={(open) => { if (!open) setConfirming('') }} onChange={() => { setConfirming(''); pickSide('properties'); show(true) }} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
           {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" />}

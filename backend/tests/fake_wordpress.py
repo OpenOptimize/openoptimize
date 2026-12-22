@@ -44,6 +44,7 @@ class FakeWordPress:
         self.seo = "yoast"
         self.rank_math: dict[int, dict] = {}
         self.contributor = False
+        self.keeps_versions = True
         self._next = 40
         self._faults: list[tuple[str, str, Any, bool]] = []
 
@@ -109,6 +110,8 @@ class FakeWordPress:
             ("GET", r"wp/v2/(posts|pages)", lambda kind: self._list(kind, query)),
             ("POST", r"wp/v2/(posts|pages)", lambda kind: self._create(kind, json.loads(request.content))),
             ("GET", r"wp/v2/(?:posts|pages)/(\d+)", lambda n: self._read(int(n))),
+            ("POST", r"wp/v2/(?:posts|pages)/(\d+)", lambda n: self._update(int(n), body())),
+            ("GET", r"wp/v2/(?:posts|pages)/(\d+)/revisions", lambda n: self._revisions(int(n))),
             ("POST", r"rankmath/v1/updateMeta", lambda: self._rank_math(json.loads(request.content))),
         ]
         for method, pattern, answer in routes:
@@ -186,6 +189,8 @@ class FakeWordPress:
             "title": {"raw": title},
             "author": 2,
             "meta": {"footnotes": ""},
+            "content": {"raw": more.get("body", {}).get("content", "")},
+            "revisions": [],
             **more,
         }
         self.posts.append(row)
@@ -224,7 +229,39 @@ class FakeWordPress:
 
     def _read(self, post_id: int) -> Any:
         row = next((p for p in self.posts if p["id"] == post_id), None)
-        return row or refused(404, "rest_post_invalid_id", "Invalid post ID.")
+        if row is None:
+            return refused(404, "rest_post_invalid_id", "Invalid post ID.")
+        old = row["revisions"]
+        links = {"version-history": [{"count": len(old)}]}
+        if old:
+            links["predecessor-version"] = [{"id": old[-1]}]
+        return {k: v for k, v in row.items() if k != "body"} | {"_links": links}
+
+    def edit(self, row: dict, **fields: Any) -> None:
+        """Someone, or a request, saves the post. It keeps the version it makes, if the text is new."""
+        content = fields.pop("content", row["content"]["raw"])
+        if content != row["content"]["raw"] and self.keeps_versions:
+            self._next += 1
+            row["revisions"].append(self._next)
+        at = self.now.strftime("%Y-%m-%dT%H:%M:%S")
+        row.update(fields, content={"raw": content}, modified_gmt=at)
+
+    def _update(self, post_id: int, body: dict) -> Any:
+        row = next((p for p in self.posts if p["id"] == post_id), None)
+        if row is None:
+            return self._read(post_id)
+        meta = row["meta"] | {k: v for k, v in body.get("meta", {}).items() if k in row["meta"]}
+        plain = {k: body[k] for k in ("slug", "status") if k in body}
+        self.edit(row, content=body["content"], title={"raw": body["title"]}, meta=meta, body=body, **plain)
+        return self._read(post_id)
+
+    def _revisions(self, post_id: int) -> Any:
+        return [
+            {"id": n, "slug": f"{post_id}-revision-v1"} for n in reversed(self._row(post_id)["revisions"])
+        ]
+
+    def _row(self, post_id: int) -> dict:
+        return next(p for p in self.posts if p["id"] == post_id)
 
     def _rank_math(self, body: dict) -> dict:
         self.rank_math[body["objectID"]] = body["meta"]

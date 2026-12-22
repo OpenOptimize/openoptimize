@@ -130,6 +130,29 @@ edit, and never leaving them with two posts or a lost edit.
 - **The featured image's alt text goes to the media library**, which is where WordPress
   shows it from. The post's own blocks carry the alt text the draft gives.
 
+### Sending again
+
+- **A later send updates the same post.** It reads the post first and writes only if its
+  modified time is the one our last write answered with. *Different* is what counts, not
+  *later*: a site's clock can be put back.
+- **Anything else is a question, and nothing is written.** Changed in WordPress, in the bin,
+  deleted, or live without that having been agreed. The attempt ends with `asked`, the
+  question stays on the publication as `asks`, and the answer comes with the next press.
+- **Overwriting covers only the version the person was shown.** The answer carries its
+  modified time, so an edit made after that is asked about again.
+- **A new post beside the old one is only for when that was asked.** Beside a changed post it
+  starts as a draft. The old one is left as it is, never deleted, never taken out of the bin.
+- **An update never changes the status of a published, private or scheduled post**, or asks
+  again for a slug WordPress had to change.
+- **An empty field is sent only if we filled it in before.** Otherwise it may have been filled
+  in by hand in WordPress, and is left alone. The same goes for a featured image's alt text.
+- **WordPress has no "only if unchanged".** The post is read again just before the write, and
+  its old versions are counted after it. An edit in the moment between is still written over,
+  but it is kept among the post's revisions and the person is told.
+- **An update whose answer was lost is not taken for someone's edit.** It is known by its
+  time, its title and body, and by there being one new version since. Unsure means asking.
+- **A site that keeps no revisions is said to**, before anyone overwrites.
+
 ### Choosing where it goes
 
 - **Every choice is in the Properties pane**, and is kept on the publication as it is

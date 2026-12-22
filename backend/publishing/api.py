@@ -328,6 +328,17 @@ class PostOut(Schema):
     asked_slug: str
 
 
+class AsksOut(Schema):
+    """Why the last send stopped to ask. Nothing was written."""
+
+    why: Literal["changed", "trashed", "deleted", "live"]
+    # When the post was last changed. Sent back as `overwrite` to write over that version.
+    modified: str = ""
+    link: str = ""
+    # Whether WordPress has old versions of it to go back to.
+    keeps_versions: bool = False
+
+
 class PublicationOut(Schema):
     connection: UUID
     settings: FilingOut
@@ -337,6 +348,7 @@ class PublicationOut(Schema):
     # Why the last one didn't work, and what couldn't go with one that did.
     error: str
     left_out: dict
+    asks: AsksOut | None
     post: PostOut | None
     sent_at: datetime | None
 
@@ -383,9 +395,14 @@ class ShownIn(Schema):
 
 
 class SendIn(Schema):
+    """The last three answer what a send stopped to ask."""
+
     connection: UUID
     # How the person was told it would be filed. If that has changed since, nothing is sent.
     shown: ShownIn | None = None
+    overwrite: str = Field(default="", max_length=40)
+    live: bool = False
+    as_new: bool = False
 
 
 class TermsOut(Schema):
@@ -409,6 +426,8 @@ class HistoryRow(Schema):
     sending: bool = False
     error: str = ""
     left_out: dict = {}
+    # Why it stopped to ask, having written nothing.
+    asked: str = ""
 
 
 class HistoryOut(Schema):
@@ -452,6 +471,7 @@ def _publication(row: Publication) -> dict:
         "progress": row.progress,
         "error": last.error if last else "",
         "left_out": last.left_out if last else {},
+        "asks": row.asks or None,
         "post": post,
         "sent_at": row.sent_at,
     }
@@ -526,8 +546,8 @@ def send_draft(request: HttpRequest, brief_id: UUID, payload: SendIn):
     with transaction.atomic():
         workspace = held(request, Action.CHANGE)
         with _said_plainly():
-            shown = payload.shown.dict() if payload.shown else None
-            row = sending.start(workspace, request.user, brief_id, payload.connection, shown)
+            answers = payload.dict(exclude={"connection"})
+            row = sending.start(workspace, request.user, brief_id, payload.connection, **answers)
         return Status(202, _publication(row))
 
 
@@ -602,6 +622,7 @@ def history(request: HttpRequest, brief_id: UUID):
                 "sending": r.finished is None,
                 "error": r.error,
                 "left_out": r.left_out,
+                "asked": r.asked,
             }
             for r in rows[:HISTORY]
         ]

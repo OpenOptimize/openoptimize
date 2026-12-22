@@ -5,7 +5,8 @@ import { Check, Copy, ExternalLink, Send as SendIcon, TriangleAlert } from 'luci
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { ImageAddresses } from '@/lib/image-address'
 import { draftImages, featuredOf, type Properties } from '@/lib/properties'
-import { AS, DEFAULTS, leftOut, STATUS, type SendState } from '@/lib/sending'
+import { AS, ASKED, DEFAULTS, keepsStatus, leftOut, STATUS, type SendState } from '@/lib/sending'
+import type { Asks, SendAnswers } from '@/lib/types'
 import { savedSlug, slugOf } from '@/lib/slug'
 
 /** The page as it is on the screen now. */
@@ -29,11 +30,12 @@ export function CopyText({ text, what }: { text: string; what: string }) {
 }
 
 export function SendButton({ state, onOpen }: { state: SendState; onOpen: () => void }) {
-  if (!state.info.can_send || !state.to || state.row?.post) return null
+  if (!state.info.can_send || !state.to) return null
+  const label = state.row?.post ? 'Update in WordPress' : 'Send to WordPress'
   return (
-    <button type="button" disabled={state.busy} title="Send to WordPress" onClick={() => { state.clear(); onOpen() }}
+    <button type="button" disabled={state.busy} title={label} onClick={() => { state.clear(); onOpen() }}
       className="flex h-8 flex-none items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-[13px] font-medium hover:bg-accent disabled:opacity-60 max-sm:px-2">
-      <SendIcon className="size-3.5" aria-hidden /><span className="max-xl:sr-only">Send to WordPress</span>
+      <SendIcon className="size-3.5" aria-hidden /><span className="max-xl:sr-only">{label}</span>
     </button>
   )
 }
@@ -49,12 +51,51 @@ function SeoByHand({ meta, fields }: { meta: PageMeta; fields: ('title' | 'descr
   )
 }
 
+const without = (address: string) => address.replace(/^https?:\/\//, '').replace(/\/$/, '')
+
+/** The send stopped before writing anything: what it found, and what can be done about it. */
+function Choose({ asks, live, busy, onSend, onCancel }: { asks: Asks; live: boolean; busy: boolean; onSend: (answers: SendAnswers) => void; onCancel: () => void }) {
+  return (
+    <>
+      <div className="grid gap-2" role="alert">
+        <p className="font-medium">{ASKED[asks.why]}</p>
+        {asks.why === 'changed' && (
+          <p className="text-muted-foreground">
+            {asks.keeps_versions
+              ? 'If you overwrite it, WordPress keeps the version there now among the post’s revisions.'
+              : 'This site keeps no old versions, so what is there now would be lost if you overwrite it.'}
+          </p>
+        )}
+        {live && <p className="text-muted-foreground">{asks.why === 'changed' ? 'It is live, so overwriting changes ' : 'Updating it changes '}{asks.link ? <OpenPost href={asks.link}><span className="break-all">{without(asks.link)}</span></OpenPost> : 'the live page'} at once.</p>}
+        {(asks.why === 'trashed' || asks.why === 'deleted') && <p className="text-muted-foreground">Nothing was sent. A new post can take its place{asks.why === 'trashed' ? ', and the one in the bin stays there' : ''}.</p>}
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" className="btn mr-auto" disabled={busy} onClick={onCancel}>Cancel</button>
+        {asks.why === 'changed' && <button type="button" className="btn" disabled={busy} onClick={() => onSend({ as_new: true })}>Send as a new draft</button>}
+        {asks.why === 'changed' && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ overwrite: asks.modified, live })}>Overwrite</button>}
+        {asks.why === 'live' && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ live: true })}>Update the live page</button>}
+        {(asks.why === 'trashed' || asks.why === 'deleted') && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ as_new: true })}>Send as a new post</button>}
+      </div>
+    </>
+  )
+}
+
 /** The confirm step: what will be sent, as the Properties pane and the draft hold it. No fields of its own. */
-export function SendDialog({ state, page, open, onOpenChange, onChange }: { state: SendState; page: SendPage; open: boolean; onOpenChange: (open: boolean) => void; onChange: () => void }) {
+/** `asked` opens it at the question the last send stopped to ask. */
+export function SendDialog({ state, page, open, asked, onOpenChange, onChange }: { state: SendState; page: SendPage; open: boolean; asked: boolean; onOpenChange: (open: boolean) => void; onChange: () => void }) {
   const { to, row, filing, busy, adding, problem, send } = state
   // Whether Send was pressed since it opened, so a failure from before is not shown as this one's.
-  const [sent, setSent] = useState(false)
+  const [pressed, setSent] = useState(false)
+  // The answers given with the last press, for trying the same again.
+  const [answers, setAnswers] = useState<SendAnswers>({})
   if (!to) return null
+  const sent = pressed || asked
+  const there = row?.post
+  const live = there?.status === 'publish'
+  const press = (given: SendAnswers) => { setSent(true); setAnswers(given); void send(to.id, filing, given) }
+  const close = () => { setSent(false); setAnswers({}); onOpenChange(false) }
+  const failed = busy ? '' : problem || (sent && row?.error)
+  const asks = !busy && sent && !failed ? row?.asks : null
   const type = to.post_types.find((t) => t.type === filing.post_type)
   const takes = (taxonomy: string) => type?.taxonomies.includes(taxonomy) ?? false
   const own = savedSlug(page.slug)
@@ -71,20 +112,20 @@ export function SendDialog({ state, page, open, onOpenChange, onChange }: { stat
   ]
   const facts: [string, ReactNode][] = [
     ['Type', type?.name ?? filing.post_type],
-    ['Status', STATUS[filing.status] ?? filing.status],
+    ['Status', there && keepsStatus(there.status) ? `Stays ${(STATUS[there.status] ?? there.status).toLowerCase()}` : STATUS[filing.status] ?? filing.status],
     ...(takes('category') ? [['Categories', filing.categories.map((c) => c.name).join(', ') || 'The site’s default'] as [string, ReactNode]] : []),
     ...(takes('post_tag') ? [['Tags', filing.tags.map((c) => c.name).join(', ') || 'None'] as [string, ReactNode]] : []),
     ['Slug', <span className="break-all">{own || slugOf(page.keyword) || 'Made by WordPress'}</span>],
     ['Featured image', featured ? <img src={featured.shown} alt={featured.alt || 'Featured image'} className="h-14 rounded-lg object-cover shadow-[inset_0_0_0_1px_var(--border)]" /> : 'None'],
     ['Excerpt', excerpt || 'None'],
   ]
-  const post = sent ? row?.post : null
+  const post = pressed && !busy && !failed && !asks ? there : null
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) setSent(false); onOpenChange(next) }}>
+    <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else close() }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{post ? 'Sent to WordPress' : 'Send to WordPress'}</DialogTitle>
-          <DialogDescription className="break-words">{to.name} · {to.address.replace(/^https?:\/\//, '').replace(/\/$/, '')}</DialogDescription>
+          <DialogTitle>{post ? 'Sent to WordPress' : there ? 'Update in WordPress' : 'Send to WordPress'}</DialogTitle>
+          <DialogDescription className="break-words">{to.name} · {without(to.address)}</DialogDescription>
         </DialogHeader>
         {post
           ? (
@@ -92,14 +133,15 @@ export function SendDialog({ state, page, open, onOpenChange, onChange }: { stat
               <p><span className="font-medium text-good">Sent</span> {AS[post.status] ?? ''}. <OpenPost href={post.edit_link}>Open in WordPress</OpenPost></p>
               {leftOut(row!.left_out).map((text) => <p key={text} className="text-muted-foreground">{text}</p>)}
               <SeoByHand meta={page.meta} fields={row!.left_out.seo ?? []} />
-              <button type="button" className={`ml-auto ${primary}`} onClick={() => { setSent(false); onOpenChange(false) }}>Done</button>
+              <button type="button" className={`ml-auto ${primary}`} onClick={close}>Done</button>
             </div>
           )
-          : (
+          : asks ? <Choose asks={asks} live={live} busy={busy} onSend={press} onCancel={close} /> : (
             <>
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
                 {facts.map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="line-clamp-3 break-words">{value}</dd></div>)}
               </dl>
+              {live && there.link && !failed && <p>This post is live at <OpenPost href={there.link}><span className="break-all">{without(there.link)}</span></OpenPost>. Updating it changes that page at once.</p>}
               {warnings.length > 0 && (
                 <ul className="grid gap-1.5 text-[13px] text-muted-foreground" aria-label="Before you send">
                   {warnings.map((text) => <li key={text} className="flex gap-2"><TriangleAlert className="mt-0.5 size-3.5 flex-none text-warn" aria-hidden /><span className="min-w-0 break-words">{text}</span></li>)}
@@ -112,10 +154,10 @@ export function SendDialog({ state, page, open, onOpenChange, onChange }: { stat
                 </div>
               )}
               {busy && sent && <p role="status">{row?.progress || 'Saving the draft'}…</p>}
-              {!busy && (problem || (sent && row?.error)) && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{problem || row?.error}</p>}
+              {failed && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{failed}</p>}
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="btn" disabled={busy} onClick={() => { setSent(false); onChange() }}>Change in Properties</button>
-                <button type="button" className={`ml-auto ${primary}`} disabled={busy || adding} onClick={() => { setSent(true); void send(to.id, filing) }}>{busy ? 'Sending…' : adding ? 'Adding…' : sent ? 'Try again' : 'Send'}</button>
+                <button type="button" className="btn" disabled={busy} onClick={() => { setSent(false); setAnswers({}); onChange() }}>Change in Properties</button>
+                <button type="button" className={`ml-auto ${primary}`} disabled={busy || adding} onClick={() => press(failed && sent ? answers : { live })}>{busy ? 'Sending…' : adding ? 'Adding…' : failed ? 'Try again' : live ? 'Update the live page' : there ? 'Update' : 'Send'}</button>
               </div>
             </>
           )}
@@ -125,9 +167,9 @@ export function SendDialog({ state, page, open, onOpenChange, onChange }: { stat
 }
 
 /** How each send stands, in a row under the header. */
-export function SendNote({ state, quiet }: { state: SendState; quiet: boolean }) {
+export function SendNote({ state, quiet, onChoose }: { state: SendState; quiet: boolean; onChoose: (connection: string) => void }) {
   const { info, problem, send, busy, adding } = state
-  const shown = info.publications.flatMap((p) => { const to = info.connections.find((c) => c.id === p.connection); return to && (p.sending || p.error || p.post) ? [{ ...p, to }] : [] })
+  const shown = info.publications.flatMap((p) => { const to = info.connections.find((c) => c.id === p.connection); return to && (p.sending || p.error || p.asks || p.post) ? [{ ...p, to }] : [] })
   if (!shown.length && (!problem || quiet)) return null
   return (
     <div className="grid flex-none gap-1 border-b px-4 py-1.5 text-[12.5px] text-muted-foreground max-sm:px-3" role="status" data-testid="send-status">
@@ -135,7 +177,12 @@ export function SendNote({ state, quiet }: { state: SendState; quiet: boolean })
         <div key={r.connection} className="flex flex-wrap items-center gap-x-2">
           {r.sending
             ? <span>Sending to {r.to.name} · {r.progress}</span>
-            : r.post
+            : r.asks && !r.error
+              ? <>
+                <span><span className="text-over">Not sent</span> to {r.to.name}. {ASKED[r.asks.why]}</span>
+                <button type="button" className="font-medium text-foreground underline underline-offset-2 disabled:opacity-60" disabled={busy} onClick={() => onChoose(r.connection)}>Choose what to do</button>
+              </>
+            : r.post && !r.error
               ? <>
                 <span><span className="font-medium text-good">Sent</span> to {r.to.name} {AS[r.post.status] ?? ''}</span>
                 <OpenPost href={r.post.edit_link}>Open in WordPress</OpenPost>
