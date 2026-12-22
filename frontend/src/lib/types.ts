@@ -249,7 +249,7 @@ export type PublishConnection = {
 }
 /** A site a draft can be sent to, and how sending it there stands. */
 export type SendChoice = Pick<PublishConnection, 'id' | 'name' | 'address' | 'stopped'>
-export type LeftOut = { seo?: ('title' | 'description')[]; seo_unconfirmed?: boolean; featured?: boolean; unchecked?: boolean }
+export type LeftOut = { seo?: ('title' | 'description')[]; seo_unconfirmed?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean }
 export type Publication = {
   connection: string
   sending: boolean

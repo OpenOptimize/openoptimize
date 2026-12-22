@@ -30,6 +30,25 @@ CREATE_SECONDS = 60
 POST_FIELDS = (
     "id,link,status,type,slug,generated_slug,date_gmt,modified_gmt,title.raw,author,meta,aioseo_meta_data"
 )
+# How much of WordPress's own message is looked at, tags and all.
+SAID_MAX = 4000
+# What WordPress says when it refuses a post before making anything. After any other refusal one
+# may be there: it stores the post first and its terms and fields after, and a firewall can
+# block the answer alone.
+MADE_NOTHING = frozenset(
+    {
+        "rest_cannot_create",
+        "rest_cannot_edit_others",
+        "rest_cannot_publish",
+        "rest_cannot_assign_term",
+        "rest_invalid_param",
+        "rest_missing_callback_param",
+        "rest_no_route",
+        "rest_not_logged_in",
+    }
+)
+# How the search for a lost post allows for a slow site finishing what it was asked.
+SLACK = timedelta(minutes=10)
 # How many of the user's newest posts are looked through for one whose answer was lost.
 LOOK_BACK = 100
 
@@ -46,7 +65,12 @@ NEEDS = {
 
 
 class Refusal(Exception):
-    """WordPress said no, and would again. The message is for the person."""
+    """WordPress said no, and would again. The message is for the person. `code` is WordPress's
+    own for it, if it gave one."""
+
+    def __init__(self, message: str, code: str = "") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class SignedOut(Refusal):
@@ -124,7 +148,8 @@ class Client:
     def _said(self, data: Any) -> str:
         """WordPress's own reason, as plain words, without anything it was sent in confidence."""
         said = data.get("message") if isinstance(data, dict) else None
-        text = _words(re.sub(r"<[^>]*>", " ", said)) if isinstance(said, str) else ""
+        # Cut first, and tags can't nest: a hostile site must not be able to make this slow.
+        text = _words(re.sub(r"<[^<>]*>", " ", said[:SAID_MAX])) if isinstance(said, str) else ""
         for secret in (self._sign_in.header().removeprefix("Basic "), self._sign_in.password):
             text = text.replace(secret, "…")
         return text[:200]
@@ -141,15 +166,18 @@ class Client:
                 raise TryAgain("WordPress sent an answer OpenOptimize couldn't read.")
             return data
         if status == 401:
-            raise SignedOut(SIGNED_OUT)
+            raise SignedOut(SIGNED_OUT, str(code or ""))
         if status == 403:
             if data is None:
                 raise Refusal(
                     f"The site blocked {what}. A security plugin or the web host usually does this."
                 )
+            if str(code) == "rest_cannot_update":
+                raise Refusal(f"WordPress wouldn't take {what}: {self._said(data)}", str(code))
             raise Refusal(
                 f"The WordPress user can't send {what}: it needs the “{needs}” permission. "
-                "Reconnect with an Editor, or change the user's role in WordPress."
+                "Reconnect with an Editor, or change the user's role in WordPress.",
+                str(code),
             )
         if status == 413:
             raise Refusal(
@@ -159,7 +187,7 @@ class Client:
         if status == 429 or status >= 500 and not str(code).startswith("rest_upload"):
             raise TryAgain(BUSY)
         said = self._said(data)
-        raise Refusal(f"WordPress wouldn't take {what}" + (f": {said}" if said else "."))
+        raise Refusal(f"WordPress wouldn't take {what}" + (f": {said}" if said else "."), str(code or ""))
 
     # --- before sending ------------------------------------------------------------------
 
@@ -242,10 +270,17 @@ class Client:
         return _post(self._checked(answer, "the post", NEEDS["posts"]), answer.status)
 
     def find(
-        self, rest_base: str, author: int | None, title: str, slug: str, since: datetime, known: set[int]
+        self,
+        rest_base: str,
+        author: int | None,
+        title: str,
+        slug: str,
+        since: datetime,
+        until: datetime | None,
+        known: set[int],
     ) -> Post | None:
         """A post made by a request whose answer never came: this user's, with this title and
-        slug, dated since the request was made, and not one another draft already has.
+        slug, dated between `since` and `until`, and not one another draft already has.
 
         `title` is as it was sent. The newest are read and compared here, because WordPress
         changes a slug that is taken, and gives none to a contributor's post."""
@@ -271,6 +306,7 @@ class Client:
                 row["id"] not in known
                 and made is not None
                 and made >= since
+                and (until is None or made <= until)
                 and same_title
                 and _same_slug(slug, row.get("slug"))
             ):

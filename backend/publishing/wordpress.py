@@ -178,7 +178,7 @@ def _root(url: str) -> str:
 
 def _advertised(home: Answer) -> str | None:
     link = home.headers.get("link", "")
-    found = re.search(r'<([^>]+)>\s*;\s*rel="?https://api\.w\.org/"?', link)
+    found = re.search(r'<([^<>]+)>\s*;\s*rel="?https://api\.w\.org/"?', link)
     return urljoin(home.url, found.group(1)) if found else None
 
 

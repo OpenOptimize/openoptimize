@@ -5,6 +5,7 @@ See docs/decisions/0068."""
 import base64
 import hashlib
 import json
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -114,7 +115,7 @@ def work(*, due: bool = True) -> None:
     while True:
         if due:
             Job.objects.filter(status="queued").update(run_after=timezone.now() - timedelta(seconds=1))
-        if not jobs.run_next(jobs.QUICK_KINDS):
+        if not jobs.run_next(jobs.SEND_KINDS):
             return
 
 
@@ -373,6 +374,59 @@ def test_sending_again_much_later_still_finds_the_lost_post(owner, wp, connected
     assert len(wp.posts) == 1 and publication.post_id == wp.posts[0]["id"]
     # What is there is what the lost request held, and it says so.
     assert publication.sent_revision == 3 and "New words" not in attempt.sent["content"]
+    assert attempt.left_out == {"older": True}
+
+
+def test_a_refusal_after_the_post_was_made_finds_it(owner, wp, connected, brief):
+    """WordPress stores the post before its fields, so it can make one and still say no."""
+    said = refused(403, "rest_cannot_update", "Sorry, you are not allowed to edit that custom field.")
+    wp.seo = "none"
+    wp.fails("POST", "wp/v2/posts", said, after=True)
+    publication, attempt = sent(owner, brief, connected)
+    assert len(wp.posts) == 1 and publication.post_id == wp.posts[0]["id"] and not attempt.error
+    assert attempt.left_out == {"seo": ["title", "description"]}
+
+
+def test_a_firewall_that_blocks_only_the_answer(owner, wp, connected, brief):
+    wp.fails("POST", "wp/v2/posts", web_page(403), after=True)
+    wp.fails("GET", "wp/v2/posts", web_page(403))
+    publication, attempt = sent(owner, brief, connected)
+    assert "blocked" in attempt.error and attempt.create_began is not None
+    assert sent(owner, brief, connected)[0].sent and len(wp.posts) == 1
+
+
+def lose_one(owner, wp, brief, connected):
+    wp.fails("POST", "wp/v2/posts", LOST, after=True)
+    wp.fails("GET", "wp/v2/posts", web_page(503), times=2)
+    sent(owner, brief, connected)
+    assert len(wp.posts) == 1 and not Publication.objects.get().sent
+
+
+def test_a_lost_post_is_found_after_reconnecting_as_someone_else(owner, wp, connected, brief):
+    lose_one(owner, wp, brief, connected)
+    PublishConnection.objects.update(remote_user_id=5, login="sam", capabilities=["edit_posts"])
+    _, attempt = sent(owner, brief, connected)
+    assert "“sam” can't see that user's posts" in attempt.error and len(wp.posts) == 1
+    PublishConnection.objects.update(capabilities=["edit_posts", "edit_others_posts"])
+    assert sent(owner, brief, connected)[0].sent and len(wp.posts) == 1
+
+
+def test_a_post_written_by_hand_long_after_is_not_adopted(owner, wp, connected, brief):
+    wp.fails("POST", "wp/v2/posts", LOST)
+    wp.fails("GET", "wp/v2/posts", web_page(503), times=2)
+    sent(owner, brief, connected)
+    wp.now += timedelta(hours=1)
+    by_hand = wp.add_post("Gutters & guards", "best-gutter-guards")
+    publication, _ = sent(owner, brief, connected)
+    assert publication.sent and publication.post_id != by_hand["id"]
+
+
+def test_a_hostile_message_is_not_slow():
+    from publishing.requests import SignIn
+
+    began = time.monotonic()
+    said = posts.Client(ROOT, SignIn("a", PASSWORD))._said({"message": "<" * 2_000_000})
+    assert len(said) <= 200 and time.monotonic() - began < 1
 
 
 def test_nothing_is_made_while_it_cant_look(owner, wp, connected, brief):
@@ -480,12 +534,12 @@ def test_what_may_work_later_is_tried_three_times(owner, wp, connected, brief, a
     press(owner, brief, connected)
     waits = []
     for _ in range(3):
-        assert jobs.run_next(jobs.QUICK_KINDS)
+        assert jobs.run_next(jobs.SEND_KINDS)
         waiting = Job.objects.filter(status="queued").first()
         if waiting:
             waits.append(round((waiting.run_after - timezone.now()).total_seconds()))
             assert "Trying again soon" in Publication.objects.get().progress
-            assert not jobs.run_next(jobs.QUICK_KINDS)  # not before its time
+            assert not jobs.run_next(jobs.SEND_KINDS)  # not before its time
             Job.objects.filter(id=waiting.id).update(run_after=timezone.now())
     assert waits == [30, 90] and not Job.objects.filter(status="queued").exists()
     attempt = PublishAttempt.objects.get()

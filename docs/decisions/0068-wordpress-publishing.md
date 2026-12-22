@@ -100,10 +100,17 @@ edit, and never leaving them with two posts or a lost edit.
   rejected value) is said at once. A refusal WordPress sends as a 500, such as a file type
   it won't take, is known by its code.
 - **A second post is never made because an answer was lost.** The time is written down
-  before the post is asked for and cleared only when WordPress says no or the post is
-  recorded. While it stands, any later send first looks through the user's 100 newest
-  posts for one made since with the same title and slug, and takes that one. If it can't
-  look, it doesn't send. A post retitled in WordPress within those minutes wouldn't be found.
+  before the post is asked for and cleared only when none was made or the post is
+  recorded. A "no" isn't proof: WordPress stores a post before its fields, so only the
+  refusals known to come first are taken at their word. While the time stands, any later
+  send first looks through that user's 100 newest posts for one made around then with the
+  same title and slug, and takes that one. If it can't look, or the site has been
+  reconnected as someone who can't see that user's posts, it doesn't send. A post retitled in
+  WordPress within those minutes wouldn't be found.
+- **A post found that way holds the draft as it was then.** If the draft has changed since,
+  that is said beside it.
+- **Sends have worker threads of their own** (`WORKER_SEND_THREADS`, 2), so a slow site
+  never holds up an import or a brief.
 - **An image is found again by its file name**, which ends in part of our own id for it.
 - **Every change to the site is made while the job's row is held**, and what came back is
   saved in the same transaction, so two workers can't send the same thing. A request can

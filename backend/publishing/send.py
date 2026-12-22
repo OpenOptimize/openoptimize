@@ -412,25 +412,43 @@ def _found_earlier(sending: Sending, client: Client, saved: PublishConnection) -
     )
     for attempt in unsure:
         sent = attempt.sent
+        by = sent["as_user"]
+        if by["id"] != saved.remote_user_id and "edit_others_posts" not in saved.capabilities:
+            # Its list would leave the post out, which would read as "there is none".
+            raise Refusal(
+                f"An earlier try as “{by['login']}” may have made this post, and “{saved.login}” can't "
+                f"see that user's posts. Reconnect the site as “{by['login']}” or as an Editor, "
+                "then try again."
+            )
+        until = None
+        if attempt.finished is not None:
+            # By the site's clock, so counted from when it began there.
+            until = attempt.create_began + (attempt.finished - attempt.created) + posts.SLACK
         found = client.find(
-            sent["rest_base"],
-            saved.remote_user_id,
-            sent["title"],
-            sent["slug"],
-            attempt.create_began,
-            known,
+            sent["rest_base"], by["id"], sent["title"], sent["slug"], attempt.create_began, until, known
         )
         if found is not None:
             with jobs.leased(sending.job):
                 # What reached the site is what that request held, whichever attempt finds it.
                 _record(sending, found, sent)
+                if attempt.id != sending.attempt.id and _moved_on(sending, sent):
+                    _, attempts = _rows(sending)
+                    attempts.update(left_out={"older": True})
+                    sending.attempt.left_out = {"older": True}
             return found
     return None
+
+
+def _moved_on(sending: Sending, sent: dict) -> bool:
+    """Whether the draft has been changed since this was sent."""
+    drafts = Draft.objects.in_workspace(sending.workspace).filter(brief_id=sending.publication.brief_id)
+    return not drafts.filter(revision=sent["revision"]).exists()
 
 
 def _create(sending: Sending, client: Client, saved: PublishConnection, sent: dict) -> Post:
     _say(sending, "Creating the draft" if sent["status"] == "draft" else "Creating the post")
     _, attempts = _rows(sending)
+    sent = sent | {"as_user": {"id": saved.remote_user_id, "login": saved.login}}
     began = sending.attempt.create_began or posts.since(client.clock)
     with jobs.leased(sending.job):
         # Written down before it is asked for, so a crash from here on is known about.
@@ -443,8 +461,10 @@ def _create(sending: Sending, client: Client, saved: PublishConnection, sent: di
             made = client.create(sent["rest_base"], _body(sent))
             _record(sending, made, sent)
         return made
-    except Refusal:
-        # It said no, so it made nothing.
+    except Refusal as e:
+        # It said no, but only some of its reasons come before it makes the post.
+        if e.code not in posts.MADE_NOTHING and (made := _found_earlier(sending, client, saved)):
+            return made
         with jobs.leased(sending.job):
             attempts.update(create_began=None)
         raise
@@ -489,7 +509,7 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
     """The post is there. Whatever goes wrong from here is said beside it, not instead of it."""
     sent = sending.attempt.sent
     seo = sent["seo"]
-    left_out: dict = {}
+    left_out: dict = dict(sending.attempt.left_out)
     wanted = [name for name in ("title", "description") if seo[name]]
     plugin = seo["plugin"]
     _say(sending, "Checking the post")
