@@ -2545,6 +2545,8 @@ def test_a_citation_title_that_is_not_text_does_not_stop_the_brief():
         ("Set aside $500–$700 for emergencies.", "Set aside $550 for emergencies."),
         ("Bake the loaf at 350°F until golden.", "Bake the loaf at 177°C until golden."),
         ("Keep indoor humidity less than 40%.", "Keep indoor humidity at 40%."),
+        ("Keep indoor humidity at or below 40%.", "Keep indoor humidity at least 40%."),
+        ("The basic subscription costs $12 per month.", "The basic subscription costs $120 per year."),
         ("Plastic lids are not safe in the oven.", "Plastic lids are unsafe in the oven."),
     ],
 )
@@ -2560,6 +2562,16 @@ def test_claims_that_only_look_like_a_disagreement_both_stay(a, b):
         ("Keep the storage room ≥ 20 °C.", "Keep the storage room ≤ 18 °C."),
         ("The annual subscription costs $120 per user.", "The annual subscription costs $90 per user."),
         ("Use 20 g of coffee and 300 g of water.", "Use 25 g of coffee and 300 g of water."),
+        (
+            "Apply 2 coats to the trim and 3 coats to the walls.",
+            "Apply 3 coats to the trim and 2 coats to the walls.",
+        ),
+        ("Add 1 litre of water to the tank.", "Add 2 litres of water to the tank."),
+        ("Keep the freezer below 0°F.", "Keep the freezer at least 0°F."),
+        (
+            "Fully charge the battery for long-term storage.",
+            "Do not fully charge the battery for long-term storage.",
+        ),
         ("Set the heater to exactly 18°C.", "Set the heater to exactly 19°C."),
         (
             "Apply wheel cleaner before rinsing the wheels.",
@@ -2662,6 +2674,28 @@ def test_the_latest_label_carries_past_a_semicolon():
     ]
 
 
-@pytest.mark.parametrize("amount", ["½ hour in warm weather", "At most 2 hours"])
+@pytest.mark.parametrize("amount", ["½ hour in warm weather", "At most 2 hours", "At most -18°C"])
 def test_any_way_of_starting_with_an_amount_gets_the_heading(amount):
     assert answers.claims(f"## Recoat time\n- {amount}") == [f"Recoat time: {amount}."]
+
+
+def test_a_list_item_all_in_bold_with_a_label_is_a_claim():
+    text = "## Water-based paint\n- **Touch dry: 1–2 hours**\n## Oil-based paint\n- **Touch dry: 6–8 hours**"
+    assert _facts("how long does paint take to dry", text, text) == [
+        "Water-based paint, touch dry: 1–2 hours.",
+        "Oil-based paint, touch dry: 6–8 hours.",
+    ]
+
+
+def test_a_short_part_after_a_dash_stays_in_a_heading():
+    text = "### Slow cooker – high\n- Cooking time: 4 hours\n### Slow cooker – low\n- Cooking time: 8 hours"
+    assert _facts("home care", text, text) == [
+        "Slow cooker – high, cooking time: 4 hours.",
+        "Slow cooker – low, cooking time: 8 hours.",
+    ]
+
+
+def test_amounts_given_in_another_order_do_not_disagree():
+    assert not answers._amounts_disagree(
+        "Use 5 g of salt and 20 g of sugar.", "Use 20 g of sugar and 5 g of salt."
+    )

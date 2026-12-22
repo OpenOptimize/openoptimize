@@ -57,6 +57,8 @@ builder threw headings away. The same eight answers gave both drying times.
   - A useful line that opens with "it" is dropped even where the topic makes it plain ("Store it in a dry place").
   - An amount with a label used once and no verb is kept as written, even when its heading would help ("Water-based
     paint: about 2–4 weeks").
+  - "It" is taken to mean a thing named earlier in its own sentence, right or wrong ("Check the forecast before
+    applying it").
   - A table is still not read, though it often holds the clearest amounts.
   - Two facts that disagree in different words are not seen as a pair.
 
