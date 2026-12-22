@@ -429,6 +429,15 @@ describe('WordPress', () => {
     expect(text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))).toMatch(/^This draft was NOT sent/)
   })
 
+  it('says when the site has nowhere for the SEO fields', async () => {
+    const sent = publication('sent')
+    const nowhere = { ...sent, attempts: [{ ...sent.attempts[0]!, left_out: { seo: ['title'], seo_nowhere: true } }] }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: nowhere }])
+    const said = text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))
+    expect(said).toContain('The SEO title could not be sent')
+    expect(said).not.toContain('did not confirm')
+  })
+
   it('says a send carries on when its result can not be read', async () => {
     const { call } = await connect([{ status: 202, body: attempt('sending') }, { status: 502, body: { detail: 'Bad gateway' } }])
     const r = await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' })

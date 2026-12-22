@@ -1064,7 +1064,7 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
         if missing := posts.seo_missing(plugin, made.data, seo["title"], seo["description"]):
             left_out["seo"] = missing
     elif wanted and plugin != SeoPlugin.RANK_MATH:
-        left_out["seo"] = wanted
+        left_out |= {"seo": wanted, "seo_nowhere": True}
     if still := [name for name in cleared if f"seo_{name}" in sending.publication.filled]:
         left_out["seo_still"] = still
     if sent["featured_outside"]:

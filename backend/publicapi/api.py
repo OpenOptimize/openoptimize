@@ -693,7 +693,8 @@ class AttemptOut(Schema):
     link: str
     error: str = Field(description="Why nothing was sent, if it wasn't.")
     left_out: dict = Field(
-        description="What to look over in a post that was sent. `seo` names fields the site didn't keep. "
+        description="What to look over in a post that was sent. `seo` names fields the site didn't keep, "
+        "or has no plugin for if `seo_nowhere` is there. "
         "`adopted` means an earlier try had made the post, so nothing was written this time, and `older` "
         "that it lacks changes made to the draft since."
     )

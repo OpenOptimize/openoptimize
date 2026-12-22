@@ -191,7 +191,7 @@ const named = (fields: unknown) => (Array.isArray(fields) ? fields.map((f) => (f
 /** What to look over after a post was sent, from the attempt's `left_out`. */
 function toCheck(what: Record<string, unknown>): string[] {
   return [
-    ...(what.seo ? [`Check the ${named(what.seo)} in WordPress: the site did not confirm it was kept.`] : []),
+    ...(what.seo_nowhere ? [`The ${named(what.seo)} could not be sent: the site has no SEO plugin that takes them.`] : what.seo ? [`Check the ${named(what.seo)} in WordPress: the site did not confirm it was kept.`] : []),
     ...(what.seo_still ? [`The ${named(what.seo_still)} may still be filled in there.`] : []),
     ...(what.seo_unconfirmed ? ['The SEO title and meta description were sent, but the site can\'t confirm them.'] : []),
     ...(what.featured ? ['The featured image is on another website, so it was not set.'] : []),

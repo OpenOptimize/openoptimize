@@ -134,7 +134,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
     ...(own ? [] : [`There is no slug, so the keyword’s is used: ${slugOf(page.keyword) || 'WordPress will make one'}.`]),
     ...(featured ? [] : ['There is no featured image.']),
     ...(featured && !featured.own ? ['The featured image is on another website, so it won’t be set.'] : []),
-    ...(outside ? [`${outside === 1 ? 'One image is' : `${outside} images are`} from other websites and will stay there.`] : []),
+    ...(outside ? [outside === 1 ? 'One image is from another website and will stay there.' : `${outside} images are from other websites and will stay there.`] : []),
     ...(to.seo === 'unconfirmed' && hasSeo ? ['This site can’t confirm the SEO title and meta description, so check them after sending.'] : []),
   ]
   const facts: [string, ReactNode][] = [
