@@ -63,7 +63,7 @@ function Choose({ asks, live, busy, onSend, onCancel }: { asks: Asks; live: bool
         {changed && (
           <p className="text-muted-foreground">
             {asks.keeps_versions
-              ? 'If you overwrite it, WordPress keeps the version there now among the post’s revisions.'
+              ? 'If you overwrite it, WordPress keeps the text there now among the post’s revisions.'
               : 'This site keeps no old versions, so what is there now would be lost if you overwrite it.'}
           </p>
         )}

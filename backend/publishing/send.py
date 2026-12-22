@@ -280,6 +280,10 @@ def _send(sending: Sending) -> None:
             made = _create(sending, client, saved, payload)
     else:
         made = client.read(sending.attempt.sent["rest_base"], sending.attempt.post_id)
+        if _by_rank_math(sending.attempt.sent):
+            # It stopped part way, and this plugin shows nothing of its fields: they may have been
+            # changed there since.
+            sending.attempt.left_out = sending.attempt.left_out | {"recovered": True}
     _finish(sending, client, made)
 
 
@@ -774,12 +778,14 @@ def _stop(sending: Sending, ask: Ask) -> None:
 def _record(sending: Sending, post: Post, sent: dict) -> None:
     """Write down the post, holding the job."""
     publications, attempts = _rows(sending)
+    # Rank Math's are emptied after this, and may not be.
+    filled = {*_filled(sent), *posts.still_filled(post, sent, sending.publication.left)}
+    if _by_rank_math(sent):
+        filled |= {f"seo_{name}" for name in _seo_cleared(sent)}
     changed = publications.filter(id=sending.publication.id).update(
         **_as_reported(post),
         left=posts.as_it_is(post),
-        # Rank Math's are emptied after this, and may not be.
-        filled=_filled(sent)
-        + ([f"seo_{name}" for name in _seo_cleared(sent)] if _by_rank_math(sent) else []),
+        filled=sorted(filled),
         asks={},
         sent_revision=sent["revision"],
         sent_hash=sent["content_hash"],
@@ -802,6 +808,7 @@ def _record(sending: Sending, post: Post, sent: dict) -> None:
     )
     sending.publication.post_id = sending.attempt.post_id = post.id
     sending.attempt.sent = sent
+    sending.publication.filled = [] if _by_rank_math(sent) else sorted(filled)
 
 
 def _by_rank_math(sent: dict) -> bool:
@@ -854,6 +861,8 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
             left_out["seo"] = missing
     elif wanted and plugin != SeoPlugin.RANK_MATH:
         left_out["seo"] = wanted
+    if still := [name for name in cleared if f"seo_{name}" in sending.publication.filled]:
+        left_out["seo_still"] = still
     if sent["featured_outside"]:
         left_out["featured"] = True
     with jobs.leased(sending.job):

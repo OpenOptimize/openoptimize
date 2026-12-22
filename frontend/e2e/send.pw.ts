@@ -249,7 +249,7 @@ for (const width of [390, 1366]) {
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: 'Update', exact: true }).click()
     await expect(dialog.getByRole('alert')).toContainText('changed in WordPress after it was last sent')
-    await expect(dialog).toContainText('WordPress keeps the version there now')
+    await expect(dialog).toContainText('WordPress keeps the text there now')
     await expectNoPageOverflow(page)
     // Cancel leaves it, and the question stays in reach.
     await dialog.getByRole('button', { name: 'Cancel' }).click()

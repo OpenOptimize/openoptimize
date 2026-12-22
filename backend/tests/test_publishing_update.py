@@ -5,8 +5,10 @@ chooses to. See docs/decisions/0068."""
 import httpx
 import pytest
 
+import publishing.send
 from briefs.models import Draft, Job
 from publishing.models import Publication, PublishAttempt, PublishConnection
+from publishing.posts import TryAgain
 
 from .fake_wordpress import elsewhere, refused, web_page
 from .helpers import send
@@ -511,6 +513,55 @@ def test_a_refusal_after_it_was_written_is_not_called_unsent(owner, wp, connecte
         assert publication.sent_revision == 4
     else:
         assert "blocked" in attempt.error and publication.sent_revision == 3
+
+
+@pytest.mark.parametrize("plugin", ["yoast", "aioseo", "none"])
+def test_a_plugins_empty_fields_are_not_an_edit(owner, wp, connected, brief, plugin):
+    """A plugin installed since gives every post its fields, with nothing in them."""
+    wp.seo = plugin
+    PublishConnection.objects.update(seo_plugin=plugin)
+    Draft.objects.update(seo_title="", description="")
+    sent(owner, brief, connected)
+    wp.posts[0]["meta"] |= {"_seopress_titles_title": "", "_seopress_titles_desc": ""}
+    wp.posts[0]["aioseo_meta_data"] = {"title": None, "description": ""}
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == ""
+
+
+@pytest.mark.parametrize("answer", [None, refused(403, "rest_cannot_update", "Sorry.")])
+def test_a_field_that_was_not_emptied_is_not_forgotten(owner, wp, connected, brief, answer):
+    sent(owner, brief, connected)
+    write(brief, paragraph("New words."), seo_title="")
+    post, update = wp.posts[0], wp._update
+
+    def ignored(post_id, body):
+        meta = dict(post["meta"])
+        update(post_id, body)
+        post["meta"] = meta
+        wp._update = update
+        return answer or wp._read(post_id)
+
+    wp._update = ignored
+    _, attempt = again(owner, brief, connected)
+    assert attempt.error == "" and attempt.left_out["seo_still"] == ["title"]
+    _, attempt = again(owner, brief, connected)
+    assert attempt.left_out == {} and post["meta"]["_yoast_wpseo_title"] == ""
+
+
+def test_rank_maths_fields_are_not_written_after_a_break(owner, wp, connected, brief, monkeypatch):
+    """The worker dies between the post and its SEO fields, and someone writes their own."""
+    wp.seo = "rank_math"
+    PublishConnection.objects.update(seo_plugin="rank_math")
+    finish = publishing.send._finish
+
+    def dies(*args):
+        monkeypatch.setattr("publishing.send._finish", finish)
+        raise TryAgain("Stopped.")
+
+    monkeypatch.setattr("publishing.send._finish", dies)
+    _, attempt = sent(owner, brief, connected)
+    assert attempt.error == "" and attempt.left_out["seo"] == ["title", "description"]
+    assert not wp.rank_math and len(wp.posts) == 1
 
 
 # --- the rest ---------------------------------------------------------------------------------------

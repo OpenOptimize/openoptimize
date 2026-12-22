@@ -480,9 +480,9 @@ def holds(post: Post, sent: dict, left: dict) -> bool:
     if not sent["slug_kept"] and _same_slug(sent["slug"], now["slug"]):
         wanted["slug"] = now["slug"]
     seo = sent["seo"]
-    names = [name.removeprefix("seo_") for name in cleared if name.startswith("seo_")]
-    written = _seo_held(seo_payload(seo["plugin"], seo["title"], seo["description"], names))
-    wanted["seo"] = left["seo"] | written
+    emptied = {_seo_name(seo["plugin"], n.removeprefix("seo_")) for n in cleared if n.startswith("seo_")}
+    kept = {name: value for name, value in left["seo"].items() if name not in emptied}
+    wanted["seo"] = kept | _seo_held(seo_payload(seo["plugin"], seo["title"], seo["description"]))
     return post.status == sent["status"] and all(
         now[name] == wanted[name] for name in now if name != "modified"
     )
@@ -525,12 +525,31 @@ _IN_META = {
 
 
 def _seo_held(data: dict) -> dict[str, str]:
-    """The SEO titles and descriptions a post holds, by the names the plugins give them."""
+    """The SEO titles and descriptions a post holds, by the names the plugins give them. An empty
+    one is left out: a plugin that was just installed adds them to every post."""
     meta, aioseo = data.get("meta"), data.get("aioseo_meta_data")
     meta, aioseo = (found if isinstance(found, dict) else {} for found in (meta, aioseo))
     held = {name: meta[name] for names in _IN_META.values() for name in names if name in meta}
     held |= {f"aioseo_{name}": aioseo[name] for name in ("title", "description") if name in aioseo}
-    return {name: _words(value) for name, value in held.items()}
+    return {name: words for name, value in held.items() if (words := _words(value))}
+
+
+def _seo_name(plugin: str, field: str) -> str:
+    """What `_seo_held` calls a plugin's title or description."""
+    names = _IN_META.get(plugin)
+    return names[("title", "description").index(field)] if names else f"{plugin}_{field}"
+
+
+def still_filled(post: Post, sent: dict, left: dict) -> list[str]:
+    """Which of the fields this send emptied hold what they did before."""
+    now, plugin = as_it_is(post), sent["seo"]["plugin"]
+
+    def held(what: dict, name: str) -> Any:
+        if name.startswith("seo_"):
+            return what.get("seo", {}).get(_seo_name(plugin, name.removeprefix("seo_")))
+        return what.get(name)
+
+    return [n for n in sent.get("cleared", []) if held(now, n) and held(now, n) == held(left, n)]
 
 
 def _given(title: str, description: str, cleared: Sequence[str]) -> dict[str, str]:
