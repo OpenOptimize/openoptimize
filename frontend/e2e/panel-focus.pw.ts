@@ -103,6 +103,21 @@ for (const [place, width, focus] of PLACES) {
       await expect(panel(page).getByRole('button', { name: 'Terms', exact: true })).toBeFocused()
     })
 
+    test('after tabbing away and back, a row that goes still leaves focus in the panel', async ({ page, api }) => {
+      api.termsDelay = 1500
+      await openPanel(page, width, focus)
+      const row = panel(page).locator('[data-opens="term:term-7"]')
+      await row.press('Enter')
+      await panel(page).getByRole('button', { name: 'Leave this term out' }).press('Enter')
+      await page.keyboard.press('Escape')
+      await expect(row).toBeFocused()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Shift+Tab')
+      await expect(row).toBeFocused()
+      await expect(row).toHaveCount(0)
+      await expect(panel(page).getByRole('button', { name: 'Terms', exact: true })).toBeFocused()
+    })
+
     test('a row that goes later does not take focus from somewhere else', async ({ page, api }) => {
       api.termsDelay = 1000
       await openPanel(page, width, focus)

@@ -46,13 +46,16 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     }
     setView(view)
   }
-  // The row focus was last handed back to. It can still go: a Do next row once the draft is scored
+  // The panel row that has focus. It can go from under it: a Do next row once the draft is scored
   // again, or a term whose removal is answered after its view has closed.
-  const returned = useRef<HTMLElement | null>(null)
+  const onRow = useRef<HTMLElement | null>(null)
   const listSwitch = () => panel.current?.querySelector<HTMLElement>('.brief-filter [aria-pressed="true"]')
   useEffect(() => {
-    // Once focus or the pointer has been anywhere else, a later removal is none of the panel's business.
-    const moved = (e: Event) => { if (e.target !== returned.current) returned.current = null }
+    // Once focus or the pointer is anywhere else, a later removal is none of the panel's business.
+    const moved = (e: Event) => {
+      const row = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-opens]') : null
+      onRow.current = row && panel.current?.contains(row) ? row : null
+    }
     document.addEventListener('focusin', moved)
     document.addEventListener('pointerdown', moved)
     return () => {
@@ -61,14 +64,13 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     }
   }, [])
   useEffect(() => {
-    if (!returned.current || returned.current.isConnected) return
-    returned.current = null
+    if (open !== null || !onRow.current || onRow.current.isConnected) return
+    onRow.current = null
     const active = document.activeElement
     if (!active || active === document.body) listSwitch()?.focus()
   })
   useEffect(() => {
     if (open !== null) {
-      returned.current = null
       if (opener.current !== null) backButton.current?.focus()
       return
     }
@@ -78,7 +80,6 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     if (key === null || (active && active !== document.body && !panel.current?.contains(active))) return
     // The opener can be gone (a term just left out), so fall back to the list's switch.
     const row = panel.current?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(key)}"]`)
-    returned.current = row ?? null
     ;(row ?? listSwitch())?.focus()
   }, [open])
   const [place, setPlace] = useState({ at: 0, of: 0 })
