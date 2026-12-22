@@ -446,7 +446,8 @@ From builder `0.10.0`, a fact must also read on its own. A bare list entry
 it moist") can back a fact but is never one. And no two facts contradict each
 other. When answers disagree on an amount or on whether to do something, the
 claim more answers back is kept, and neither is on a tie. When the same answer
-gives two amounts and does not say what each is for, neither is kept.
+gives two amounts and does not say what each is for, neither is kept, unless the
+answers that give only one of them outnumber all that give the other.
 
 **None of it is scored yet.** See decisions
 [0043](../decisions/0043-ai-answer-facts.md) and

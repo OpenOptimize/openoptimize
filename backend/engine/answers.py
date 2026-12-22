@@ -655,11 +655,14 @@ def _sentences(text: str) -> list[str]:
     out = []
     for part in parts:
         part = part.replace("\x00", ".")
-        label = _LABEL.match(part)
-        for i, piece in enumerate(p.strip() for p in part.split("; ")):
+        label = None
+        for piece in (p.strip() for p in part.split("; ")):
             if not piece:
                 continue
-            if i and label and _STARTS_WITH_AMOUNT.match(piece):
+            own = _LABEL.match(piece)
+            if own:
+                label = own
+            elif label and _STARTS_WITH_AMOUNT.match(piece):
                 # "Equifax: 661 to 734 is good; 735 to 852 is very good": the
                 # second band is Equifax's too.
                 piece = f"{label.group(1)}: {piece}"
@@ -670,8 +673,8 @@ def _sentences(text: str) -> list[str]:
 # "Touch dry: 1 to 2 hours": what the rest of the line is about.
 _LABEL = re.compile(r"^([^:.!?]{2,60}):\s+(?=\S)")
 _STARTS_WITH_AMOUNT = re.compile(
-    r"^(?:(?:about|around|roughly|approximately|up to|at least|over|under|less than|more than)\s+)?"
-    r"(?:[~<>≥≤]=?\s*)?(?:[$€£¥]?\d|(?:once|twice|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+    r"^(?:(?:about|around|roughly|approximately|up to|at least|at most|over|under|less than|more than)\s+)?"
+    r"(?:[~<>≥≤]=?\s*)?(?:[$€£¥]?[\d½¼¾⅓⅔⅛]|(?:once|twice|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
     r"|half)\b)",
     re.I,
 )
@@ -735,7 +738,8 @@ def _lines(text: str) -> list[_Line]:
 
     # Parent items still open: (indent, numbered, subject).
     open_items: list[tuple[int, bool, str]] = []
-    for raw in text.splitlines():
+    raws = [r for r in text.splitlines() if r.strip()]
+    for at, raw in enumerate(raws):
         if (
             not raw.strip()
             or raw.lstrip().startswith("|")
@@ -778,7 +782,17 @@ def _lines(text: str) -> list[_Line]:
             continue
         if not mark:
             open_items.clear()
-        parents = [s for _, _, s in reversed(open_items) if s]
+        above = tuple(open_items)
+        # "1. Water-based paint" over deeper items names them, bold or not.
+        below = raws[at + 1] if at + 1 < len(raws) else ""
+        if (
+            mark
+            and _LIST_MARK.match(below)
+            and len(below) - len(below.lstrip()) > indent
+            and not line.endswith((".", "!", "?"))
+        ):
+            open_items.append((indent, numbered, _subject(line)))
+        parents = [s for _, _, s in reversed(above) if s]
         for _, subject in reversed(sections):
             if not subject:
                 break  # a heading that names nothing hides what the ones above it name
@@ -797,11 +811,7 @@ def _read(text: str) -> list[_Claim]:
     # Where each label is used. One used under more than one heading does not
     # say what it is about. An amount alone never does.
     under: dict[str, set[tuple[str, ...]]] = {}
-    # A heading's name without its brackets, and every heading that shares it.
-    names: dict[str, set[str]] = {}
     for line, pieces in lines:
-        for name in line.parents:
-            names.setdefault(_unbracketed(name).lower(), set()).add(name.lower())
         for s in pieces if line.item else ():
             label = _LABEL.match(s)
             under.setdefault(label.group(1).lower() if label else "", set()).add(line.parents)
@@ -821,10 +831,7 @@ def _read(text: str) -> list[_Claim]:
             ):
                 needed = _telling(line.parents, places)
                 about, unclear = ", ".join(needed), not needed
-                # What is in brackets is left out of the text, unless it is all
-                # that tells two headings apart: "Drying times (oil-based)".
-                shown = [n if len(names[_unbracketed(n).lower()]) > 1 else _unbracketed(n) for n in needed]
-                name = ", ".join([shown[0], *map(_lower, shown[1:])]) if shown else ""
+                name = ", ".join([*needed[:1], *map(_lower, needed[1:])])
             if about:
                 s = f"{name}, {_lower(label.group(1))}: {s[label.end() :]}" if label else f"{name}: {s}"
             elif label and re.match(r"means?\b", s[label.end() :], re.I):
@@ -842,10 +849,6 @@ def _pieces(line: str) -> list[str]:
     # A dash left from a list is trimmed, but not a minus: "-5 degrees".
     found = (_ASIDE.sub("", _LEAD_IN.sub("", _EDGE_DASH.sub("", s.strip()))) for s in _sentences(line))
     return [s for s in found if s]
-
-
-def _unbracketed(name: str) -> str:
-    return re.sub(r"\s*\([^)]*\)", "", name).strip() or name
 
 
 def _telling(parents: tuple[str, ...], places: set[tuple[str, ...]]) -> list[str]:
@@ -923,9 +926,9 @@ def _has_verb(text: str) -> bool:
 
 # Words that point back at an earlier sentence.
 _LEANING = frozenset({"this", "that", "these", "those", "it", "its", "they", "them", "their"})
-# "It is important to ...", "it takes a week": this "it" points at nothing.
+# "It is important to ...", "it takes a week to cure": this "it" points at nothing.
 _EXPLETIVE = re.compile(
-    r"\b(?:it's|it is|it may be|it can be)\s+(?:\w+\s+){1,3}(?:to|that)\b|\bit takes\b", re.I
+    r"\b(?:it's|it is|it may be|it can be)\s+(?:\w+\s+){1,3}(?:to|that)\b|\bit takes\b.*\bto\b", re.I
 )
 # An opening that names nothing a later "it" could mean.
 _PREAMBLE = re.compile(
@@ -1196,7 +1199,7 @@ def _decimal(match: re.Match[str]) -> str:
 
 
 # "2–4 coats" is "2 to 4 coats". A minus after a space ("-4") is left alone.
-_DASHED_RANGE = re.compile(r"(\d)\s?[-\u2013\u2014]\s?(\d)")
+_DASHED_RANGE = re.compile(r"(\d)\s?[-\u2013\u2014]\s?([$€£¥]?\d)")
 
 
 _POWERS = str.maketrans({"²": "2", "³": "3"})
@@ -1400,9 +1403,13 @@ _ABOVE = frozenset({"more than", "over", "above"})
 _BELOW = frozenset({"less than", "fewer than", "under", "below"})
 
 
-def _measures(text: str) -> dict[str, list[tuple[float, float]]]:
-    """Each kind of amount a claim gives, as the ranges it allows:
-    {"time": [(60, 120)]}. "2 or 4 weeks" allows two amounts, not the 3 between."""
+_Span = tuple[float, float]
+
+
+def _measures(text: str) -> dict[str, list[list[_Span]]]:
+    """Each kind of amount a claim gives, in order, each as the ranges it
+    allows: {"time": [[(60, 120)]]}. "2 or 4 weeks" is one amount that allows
+    two values, not the 3 between."""
     text = _FRACTION.sub(_decimal, text.lower().replace("\u2212", "-")).translate(_POWERS)
     text = _DASHED_RANGE.sub(r"\1 to \2", text)
     text = _SYMBOL_BOUND.sub(lambda m: f" {_SYMBOL_BOUNDS[m.group(0)]} ", text)
@@ -1411,7 +1418,7 @@ def _measures(text: str) -> dict[str, list[tuple[float, float]]]:
     text = re.sub(r"\b(" + "|".join(_NUMBERS) + r")\b", lambda m: _NUMBERS[m.group(1)], text)
     text = re.sub(r"\s*°\s*([cf])\b", r" °\1", text)
 
-    out: dict[str, list[tuple[float, float]]] = {}
+    out: dict[str, list[list[_Span]]] = {}
     for m in _AMOUNT.finditer(text):
         # A currency is the kind of amount, whatever it buys.
         money = m["money"] or ""
@@ -1437,8 +1444,9 @@ def _measures(text: str) -> dict[str, list[tuple[float, float]]]:
                 spans = [(name, lo + hi, lo + hi)]  # "1 hour and 15 minutes" is one amount
             else:
                 spans.append((last, hi, hi))
+        given: dict[str, list[_Span]] = {}
         for kind, low, high in spans:
-            if kind == "temperature":
+            if "°f" in {m["lo_unit"], m["hi_unit"]}:
                 low, high = low - ROUNDED_DEGREES, high + ROUNDED_DEGREES
             # Only just past the number itself: "less than 40%" leaves out 40%.
             if m["bound"] in _AT_LEAST or m["plus"]:
@@ -1449,21 +1457,39 @@ def _measures(text: str) -> dict[str, list[tuple[float, float]]]:
                 low = -math.inf
             elif m["bound"] in _BELOW:
                 low, high = -math.inf, math.nextafter(high, -math.inf)
-            out.setdefault(kind, []).append((low, high))
+            if m["join"] == "or":
+                given.setdefault(kind, []).append((low, high))
+            else:
+                out.setdefault(kind, []).append([(low, high)])
+        for kind, choices in given.items():
+            out.setdefault(kind, []).append(choices)
     return out
 
 
-# The engines round when they turn one temperature scale into the other.
-ROUNDED_DEGREES = 0.75
+# The engines round when they turn Fahrenheit into Celsius.
+ROUNDED_DEGREES = 1.0
 
 
-def _overlap(a: tuple[float, float], b: tuple[float, float]) -> bool:
+def _overlap(a: _Span, b: _Span) -> bool:
     if a[0] <= b[1] and b[0] <= a[1]:
         return True
     # "Under 10 minutes" and "10 minutes" agree. "Under 40%" and "at least 40%" do not.
     return not (math.isinf(a[1] - a[0]) and math.isinf(b[1] - b[0])) and (
         math.isclose(a[0], b[1]) or math.isclose(b[0], a[1])
     )
+
+
+def _agree(a: list[list[_Span]], b: list[list[_Span]]) -> bool:
+    """Whether two claims' amounts of one kind can be the same ones."""
+
+    def meet(x: list[_Span], y: list[_Span]) -> bool:
+        return any(_overlap(p, q) for p in x for q in y)
+
+    if len(a) != len(b):
+        return any(meet(x, y) for x in a for y in b)
+    # "20 g of coffee and 300 g of water": each amount is compared with its own,
+    # in the order given or by size.
+    return any(all(map(meet, x, y)) for x, y in ((a, b), (sorted(a), sorted(b))))
 
 
 def _amounts_disagree(a: str, b: str) -> bool:
@@ -1473,14 +1499,13 @@ def _amounts_disagree(a: str, b: str) -> bool:
     ma, mb = _measures(a), _measures(b)
     if not ma or ma.keys() != mb.keys():
         return False
-    apart = [name for name in ma if not any(_overlap(x, y) for x in ma[name] for y in mb[name])]
-    return len(apart) == 1
+    return sum(not _agree(ma[name], mb[name]) for name in ma) == 1
 
 
 # Words that say nothing about which claim it is, when two are compared in full.
 _JOINING = frozenset(
     {"a", "an", "the", "to", "of", "for", "in", "at", "is", "are", "be", "and", "or", "it", "its", "about"}
-    | {"around", "roughly", "approximately", "take", "typically", "usually", "generally"}
+    | {"around", "roughly", "approximately", "take", "do", "does", "typically", "usually", "generally"}
 )
 
 
@@ -1531,8 +1556,12 @@ def _disagreement(a: tuple[str, frozenset[str]], b: tuple[str, frozenset[str]]) 
     if _amounts_disagree(text_a, text_b):
         # "Safe for 2 hours" and "unsafe for 6 hours" are both true.
         return "amount" if not against and (pa == pb or "" not in _measures(text_a)) else None
-    if len(pa & pb) < 2 or _NOT_YET.search(text_a) or _NOT_YET.search(text_b):
-        return None
+    if len(pa & pb) < 2 or any(_NOT_YET.search(t) for t in (text_a, text_b)):
+        # Unless the step it comes before is the same: "rinse before drying",
+        # "do not rinse before drying".
+        same_step = pa == pb and re.search(r"\bbefore\b", text_a, re.I) and len(pa) > 1
+        if not same_step:
+            return None
     return "advice" if against else None
 
 

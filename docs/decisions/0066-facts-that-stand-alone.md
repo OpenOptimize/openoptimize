@@ -34,7 +34,7 @@ builder threw headings away. The same eight answers gave both drying times.
 - **Contradicting facts are settled, not shown side by side.** Two facts contradict when one says nothing the other
   does not, less the amounts, and either exactly one kind of amount differs with no overlap, or one says to and the
   other says not to. Different currencies are different kinds of amount. "2 or 4 weeks" does not allow 3, and "less
-  than 40%" does not allow 40%.
+  than 40%" disagrees with "at least 40%". A plain "40%" is close enough to agree with either.
   - **Different answers disagree:** the fact more answers back stays. On a tie neither stays: the answers agree on
     nothing there.
   - **The same answer gives both amounts:** they are for two cases it did not name in the line, and no heading
