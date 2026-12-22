@@ -32,6 +32,7 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from briefs.models import Brief
 from engine.serp import LOCATIONS
+from publishing import holds as publish_holds
 from workspaces.delete import Mixed, check_constraints
 
 from . import addresses, finding, indexing
@@ -466,7 +467,8 @@ def update_site(request: HttpRequest, site_id: UUID, payload: SiteIn):
 @router.delete("/sites/{site_id}", response={204: None})
 def delete_site(request: HttpRequest, site_id: UUID):
     """Delete the site and keep every brief: they stop being written for it. If it was the
-    default, the oldest site left becomes the default."""
+    default, the oldest site left becomes the default. Its publishing connections are
+    disconnected: their history and the posts already sent stay."""
     workspace = _manage(request)
     with transaction.atomic():
         _begin(request, workspace)
@@ -479,6 +481,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
             held = list(rows.select_for_update().order_by("id").values_list("id", flat=True))
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
             gone._raw_delete(gone.db)
+        publish_holds.remove_for_site(workspace, site.id)
         briefs = Brief.objects.in_workspace(workspace)
         held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))
         # `updated` stays: a brief losing its site is not an edit to it.

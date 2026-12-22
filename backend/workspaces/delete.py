@@ -1,7 +1,8 @@
 """Permanently delete a workspace. See docs/decisions/0040.
 
 Everything that belongs to the workspace goes: briefs, drafts, folders, tags, sites, uploads, share links,
-invites, reset links, access tokens, webhooks and their log, queued jobs and exports.
+invites, reset links, access tokens, webhooks and their log, publishing connections and their
+history, queued jobs and exports. Posts already sent to a website stay there.
 Shared cache files under `.cache/` are not workspace data and stay.
 """
 
@@ -20,6 +21,7 @@ from django.db.models import F, Q
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 
 from .models import ExportPart, WorkspaceExport
@@ -40,11 +42,15 @@ LOCK_ORDER = (
     PageUrl,
     SitePage,
     PageLink,
+    PublishConnection,
     Brief,
     ShareLink,
     BriefTag,
     Draft,
     Upload,
+    Publication,
+    PublishAttempt,
+    PublishedMedia,
     Webhook,
     WebhookDelivery,
 )
@@ -58,6 +64,10 @@ ORDER = (
     ExportPart,
     WorkspaceExport,
     ShareLink,
+    PublishAttempt,
+    PublishedMedia,
+    Publication,
+    PublishConnection,
     # A draft's featured image points at an upload, so the draft goes first.
     Draft,
     Upload,

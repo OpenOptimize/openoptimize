@@ -22,6 +22,7 @@ from accounts import access
 from accounts.models import Workspace, hold_workspace
 from engine import scorer
 from engine.serp import LOCATIONS
+from publishing import holds as publish_holds
 
 from . import facts, uploads
 from .models import (
@@ -490,7 +491,7 @@ def _clear(workspace: Workspace, only: list[UUID] | None = None) -> int:
 
     Decision 0040 never lets a transaction go back to a table it has passed, so each table is
     locked for every brief at once, in decision 0038's order and in id order, before anything
-    is deleted: briefs, share links, brief tags, drafts, uploads. A draft save or rebuild
+    is deleted: briefs, share links, brief tags, drafts, uploads, publications. A draft save or rebuild
     either finishes first or waits and finds its brief gone.
     """
     # Imported here: the API module pulls in the whole app, which a plain seed read does not need.
@@ -514,7 +515,9 @@ def _clear(workspace: Workspace, only: list[UUID] | None = None) -> int:
     gone = BriefTag.objects.in_workspace(workspace).filter(id__in=tagged)
     gone._raw_delete(gone.db)
     _held(Draft, workspace, brief_id__in=ids)
-    _held(Upload, workspace, brief_id__in=ids)
+    images = Upload.objects.in_workspace(workspace).filter(brief_id__in=ids)
+    uploads = _held(Upload, workspace, id__in=list(images.values_list("id", flat=True)))
+    publish_holds.hold_for_briefs(workspace, ids, uploads)
     access.hold_assignments(workspace, ids)
     Brief.objects.in_workspace(workspace).filter(id__in=ids).delete()
     return len(ids)

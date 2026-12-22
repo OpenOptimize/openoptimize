@@ -59,6 +59,7 @@ from engine.fetch import Fetched
 from publicapi import api as publicapi_api
 from publicapi import webhooks
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import Page, SitePage
 from workspaces import api as workspaces_api
 from workspaces import delete as workspace_delete
@@ -84,11 +85,15 @@ ORDER = [
     "sites_pageurl",
     "sites_sitepage",
     "sites_pagelink",
+    "publishing_publishconnection",
     "briefs_brief",
     "briefs_sharelink",
     "briefs_brieftag",
     "briefs_draft",
     QUOTA,
+    "publishing_publication",
+    "publishing_publishattempt",
+    "publishing_publishedmedia",
     "publicapi_webhook",
     "publicapi_webhookdelivery",
 ]
@@ -1568,10 +1573,38 @@ def test_every_path_locks_in_one_order(owner, offline_builder, row_locks, monkey
     assert send(owner, "delete", f"/api/tags/{tags[1]['id']}").status_code == 204
     assert send(owner, "delete", f"/api/folders/{folder['id']}").status_code == 204
     # A site deleted: its briefs stay, written for no site; the other is the default.
+    # It has two connections, which are disconnected.
+    for name in ("Old", "Older"):
+        PublishConnection.objects.create(
+            workspace=workspace,
+            site_id=site["id"],
+            name=name,
+            rest_root="https://x.example.com/",
+            password="p",
+        )
     assert send(owner, "delete", f"/api/sites/{site['id']}").status_code == 204
     assert send(owner, "delete", f"/api/sites/{other_site['id']}").status_code == 204
 
-    # Turning the webhook off, then deleting a brief with its links, uploads, tags and draft.
+    # A brief sent to a website twice, with an image in its media library (decision 0066).
+    live = PublishConnection.objects.create(
+        workspace=workspace, name="Live", rest_root="https://a.example.com/wp-json/", password="p"
+    )
+    publication = Publication.objects.create(workspace=workspace, brief_id=brief_id, connection=live)
+    for _ in range(2):
+        PublishAttempt.objects.create(
+            workspace=workspace, publication=publication, connection=live, action="create", status="draft"
+        )
+    PublishedMedia.objects.create(
+        workspace=workspace,
+        upload=Upload.objects.filter(brief_id=brief_id).first(),
+        connection=live,
+        media_id=1,
+        address="https://a.example.com/a.png",
+        bytes_hash="0" * 64,
+    )
+
+    # Turning the webhook off, then deleting a brief with its links, uploads, tags and draft,
+    # and what was sent from it.
     assert send(owner, "delete", f"/api/automation/webhooks/{hook.id}").status_code == 204
     assert send(owner, "delete", f"/api/briefs/{brief_id}").status_code == 204
 

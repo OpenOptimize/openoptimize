@@ -132,6 +132,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "accounts",
     "briefs",
+    # Before publicapi: its rows are locked before webhooks (decision 0066).
+    "publishing",
     "publicapi",
     "workspaces",
     "usage",

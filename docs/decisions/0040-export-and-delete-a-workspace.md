@@ -76,8 +76,8 @@ someone remembering each table.
   Markdown follows the editor's own Markdown download, with uploaded images
   pointing at their copies in the archive.
 - **What it leaves out, and why.** Never written, on any model: a column
-  named `token`, `token_hash`, `token_sealed`, `secret`, `secret_sealed` or
-  `password`. Left out whole:
+  named `token`, `token_hash`, `token_sealed`, `secret`, `secret_sealed`,
+  `password` or `password_sealed`. Left out whole:
   - reset links (credentials, and only hashes are stored);
   - API tokens and webhooks with their delivery log (credentials and signing
     secrets; make new ones where the data goes);
@@ -194,7 +194,8 @@ someone remembering each table.
   4. the workspace's other rows (briefs, invites, reset links, jobs, exports,
      webhooks and so on), with the rows decision 0038 orders in its order:
      jobs, folders, tags, briefs, share links, brief tags, drafts, uploads,
-     webhooks, deliveries (decision 0046).
+     webhooks, deliveries (decision 0046). Sites and their pages (0053, 0059) and
+     publishing (0066) say where their rows go.
 
   A step can be left out, never reordered, and a step already passed is
   taken again only for rows the transaction already holds. Accounts are
