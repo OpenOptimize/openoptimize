@@ -48,7 +48,7 @@ held-out keywords were scored once. No second run was needed.
 - **The best method that is not a language model is right when it speaks, but misses most of what is there.** The trained
   mix of every score is right 92% of the time on the held-out drafts and finds 36% of the covered facts. The mark is 80%.
 - **The language-model judge also fails.** Claude Sonnet finds 95% of the covered facts, but is right 88% of the time,
-  under the 90% mark (95% range: 83% to 91%, so this is a narrow miss). It passed on the tuning keywords (92%) and did
+  under the 90% mark. This is a narrow miss (see [either-or facts](#how-far-the-labels-can-be-trusted)). It passed on the tuning keywords (92%) and did
   not hold on new ones.
 - **The largest open model we could run here fails by more.** Qwen 3.5 27B is right 80% of the time and finds 81%.
 - **No contradiction flag can be trusted without a language model.** The setting that was right 9 times in 10 on the tuning
@@ -92,8 +92,8 @@ Both labellers read every draft without seeing the other's labels. One was Codex
 
 - **The two labellers would not pass against each other.** Take Codex's labels as the truth on the held-out drafts, and
   Claude's "covered" is right 83% of the time (181 of 219). Two careful readers with the same written rule still disagree
-  on about one case in six. That suggests 90% is near the limit of what the question
-  itself allows, whichever method answers it.
+  on about one case in six. This is agreement between two
+  readers, not a proven ceiling, but it shows how much of the question is a matter of judgement.
 - **The differences were settled by the Claude session that ran this spike,** by the rule, before any held-out result was
   seen. On the held-out drafts it sided with the Claude labels 52 times and with the Codex labels 20 times. Codex then
   settled the same differences without seeing those answers, and agreed on 35 of 72 (14 of 43 on the tuning drafts).
@@ -103,6 +103,11 @@ Both labellers read every draft without seeing the other's labels. One was Codex
   94% / 40%. Nothing passes in any version.
 - **The judge has a head start.** It is from the same family as one labeller and as the settler. Against the Codex labels
   alone it is right 76% of the time on the held-out drafts.
+- **The rule did not say how to treat either-or facts,** such as "use steel wool or sandpaper". A draft with only one of
+  them was labelled missing, as if both were needed. A review found this after the held-out check, so the labels were left
+  as they were. Five of the judge's 30 wrong answers are of this kind. Counting all five as right would put it at 89.8% on
+  all held-out drafts (221 of 246) and 89.4% on the pages (177 of 198): still under the mark, by a hair. Whether the judge
+  is just over or just under 90% is more than this set can settle.
 - **Contradictions on published pages** went from 6 in the old set to 34 in this one: 16 tuning and 18 held-out.
 
 ## Contradiction flags
@@ -161,14 +166,21 @@ would see a coverage figure about 8 points out on average, and 25 at worst.
 
 **A free version is possible but thin.** The trained mix is wrong about once every three or four pages, but it suggests only
 three or four facts of the nine that are there. It also needs all of the models in this spike at once, which is too much to
-ship. The best single models find less: about three a page.
+ship. The two most accurate single models find
+fewer. Large zero-shot entailment finds more, about four a page, and is wrong nearly once a page.
 
 **Before building it:** test the exact model and prompt the app would use on this set. The judge here ran as Claude agents
 in a coding session, not through the app, so its cost and time were not measured.
 
 ## What was not checked, and other limits
 
-- **Seven held-out keywords** are few. The ranges in the full table show how much the figures could move.
+- **Seven held-out keywords** are few. The ranges in the full table treat every case as separate, but cases on one keyword
+  share their facts, so the real uncertainty is wider than the ranges say.
+- **Row 1 is the first spike's rule, not the whole first spike.** It reads this study's passages (up to 16 a fact), where
+  the first spike read only the three closest. Limited to the three closest, it gets 76% (90 of 119) / 40% (90 of 227) on
+  the held-out drafts and 26 of 91 flags right. It fails either way.
+- **One worked example in the labelling rule is arguable.** It treats "most paint is touch dry in an hour or two" as said of
+  oil-based paint too. The page is kept as the labellers read it.
 - **Memory, time and image size for the app were not measured,** because no method passed. The models ran in Python with
   PyTorch, not in the Node runtime the app would use, so small score differences are possible.
 - **Qwen 3.5 9B gave answers that could not be read** for 83 of 468 tuning cases and 89 of 448 held-out ones. They count
