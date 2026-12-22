@@ -45,6 +45,10 @@ _LINK = re.compile(r"(/(?:s|api/shared|invite|reset|access/invite|access/reset)/
 # Access tokens and webhook secrets have their own prefixes (decision 0033). No word
 # boundary before them: a token pasted straight after `_` or a letter is still a token.
 _KEY = re.compile(r"(oo_|whsec_)[A-Za-z0-9_-]{20,}")
+# A WordPress application password as WordPress shows it: six groups of four. The lookahead finds
+# one that starts part way through another run of four-letter words.
+_GROUPED = re.compile(r"(?<![A-Za-z0-9])(?=((?:[A-Za-z0-9]{4}[ \u00a0]){5}[A-Za-z0-9]{4})(?![A-Za-z0-9]))")
+_GROUPED_LENGTH = 24
 # Secrets the install holds in its environment. Someone may paste one into a note.
 # Left out on purpose: logins and names that are not secrets (DATAFORSEO_LOGIN, the mail
 # user, the bucket) and the database password's shipped default (decision 0040).
@@ -118,7 +122,8 @@ class Redactor:
     def __init__(self, share_token_hashes: Iterable[str] = (), secrets: Iterable[str] = ()) -> None:
         # Share tokens are found by hash: one lookup per place a token could start, so
         # the cost grows with the text, not with how many links a workspace has.
-        # `secrets` (image keys and link keys, decision 0041) are found the same way,
+        # `secrets` (image keys and link keys, decision 0041, and website passwords without their
+        # spaces, 0066) are found the same way,
         # by the hash of each in lower case, grouped by length.
         by_length: dict[int, set[str]] = {_SHARE_TOKEN_LENGTH: set(share_token_hashes)}
         for secret in secrets:
@@ -148,6 +153,10 @@ class Redactor:
                     piece = word[i : i + n]
                     if hash_share_token(piece.lower()) in hashes or hash_share_token(piece) in hashes:
                         found.append((start + i, start + i + n))
+        if hashes := self.hashed.get(_GROUPED_LENGTH):
+            for m in _GROUPED.finditer(text):
+                if hash_share_token(re.sub(r"\s", "", m.group(1)).lower()) in hashes:
+                    found.append(m.span(1))
         merged: list[tuple[int, int]] = []
         for start, end in sorted(found):
             if merged and start <= merged[-1][1]:

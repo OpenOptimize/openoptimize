@@ -66,8 +66,9 @@ edit, and never leaving them with two posts or a lost edit.
   password moved to another row, sealed with another key, or swapped for another
   kind of secret reads as unreadable, and the site has to be reconnected.
 - **It is set and read through one property**, `PublishConnection.password`, and read
-  only where the server signs in to the site. It is never in an API response, a log,
-  an error, an attempt or an export.
+  only where the server signs in to the site and where an export takes it out of text
+  people wrote (0040). It is never in an API response, a log, an error, an attempt or
+  an export.
 
 ### The rows
 
@@ -76,7 +77,8 @@ edit, and never leaving them with two posts or a lost edit.
   properly. This is how a webhook is turned off (0033).
 - **Deleting a site disconnects its connections**, the same way. Refusing instead would
   make someone find and disconnect each one first, for the same result. The password goes
-  however the site is deleted, a shell included.
+  however the site is deleted, a shell included, and Postgres refuses a removed
+  connection that still has one.
 - **Deleting a brief deletes its publications, attempts and image map.** Deleting
   anything here never changes a post in WordPress.
 - **Postgres keeps each row in its workspace.** `Publication` has the key 0060 asks

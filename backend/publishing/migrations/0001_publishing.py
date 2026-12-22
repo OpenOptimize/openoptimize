@@ -44,6 +44,18 @@ ADD_PAIRS = "\n".join(
     f'ALTER TABLE "{table}" ADD CONSTRAINT "{table}_workspace_id_id" UNIQUE ("workspace_id", "id");' for table in PAIRS
 )
 DROP_PAIRS = "\n".join(f'ALTER TABLE "{table}" DROP CONSTRAINT "{table}_workspace_id_id";' for table in PAIRS)
+# An attempt is on its publication's own connection, not another of the same workspace.
+SAME_CONNECTION = (
+    'ALTER TABLE "publishing_publication" ADD CONSTRAINT "publishing_publication_id_connection" '
+    'UNIQUE ("id", "connection_id");\n'
+    'ALTER TABLE "publishing_publishattempt" ADD CONSTRAINT "publishing_attempt_same_connection" '
+    'FOREIGN KEY ("publication_id", "connection_id") '
+    'REFERENCES "publishing_publication" ("id", "connection_id") DEFERRABLE INITIALLY DEFERRED;'
+)
+DROP_SAME_CONNECTION = (
+    'ALTER TABLE "publishing_publishattempt" DROP CONSTRAINT "publishing_attempt_same_connection";\n'
+    'ALTER TABLE "publishing_publication" DROP CONSTRAINT "publishing_publication_id_connection";'
+)
 ADD_KEYS = "\n".join(
     f'ALTER TABLE "{table}" ADD CONSTRAINT "{name}" FOREIGN KEY ("workspace_id", "{column}") '
     f'REFERENCES "{parent}" ("workspace_id", "id") DEFERRABLE INITIALLY DEFERRED;'
@@ -175,6 +187,11 @@ class Migration(migrations.Migration):
             model_name='publishedmedia',
             constraint=models.UniqueConstraint(fields=('upload', 'connection'), name='publishing_one_media_each'),
         ),
+        migrations.AddConstraint(
+            model_name='publishconnection',
+            constraint=models.CheckConstraint(condition=models.Q(('removed__isnull', True), ('password_sealed', ''), _connector='OR'), name='publishing_removed_has_no_password'),
+        ),
         migrations.RunSQL(ADD_PAIRS, DROP_PAIRS),
         migrations.RunSQL(ADD_KEYS, DROP_KEYS),
+        migrations.RunSQL(SAME_CONNECTION, DROP_SAME_CONNECTION),
     ]

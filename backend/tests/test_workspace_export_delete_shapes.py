@@ -392,3 +392,13 @@ def test_a_secret_with_spaces_around_it_in_the_environment_is_still_found(monkey
     # The settings strip these values, so the secret itself has no spaces.
     monkeypatch.setenv("OPENOPTIMIZE_MAIL_PASSWORD", "  mail-sentinel-padded-4e7a  ")
     assert Redactor().text("pw mail-sentinel-padded-4e7a.") == "pw redacted."
+
+
+def test_a_website_password_is_taken_out_of_text_however_it_is_written():
+    redactor = Redactor(secrets=["abcdEFGH1234ijklMNOP5678"])
+
+    assert redactor.text("It is abcd EFGH 1234 ijkl MNOP 5678.") == "It is redacted."
+    assert redactor.text("with that abcd\u00a0EFGH 1234 ijkl MNOP 5678 used") == "with that redacted used"
+    assert redactor.text("pw=abcdEFGH1234ijklMNOP5678") == "pw=redacted"
+    plain = "this text says what they need from each page then goes home"
+    assert redactor.text(plain) == plain

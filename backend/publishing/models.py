@@ -59,6 +59,7 @@ def disconnect_with_its_site(collector, field, sub_objs, using):
     """A site's connections are removed with it, passwords and all, however it is deleted.
     The app does this itself first (`holds.remove_for_site`)."""
     # A list, not the query: once `site` is null the query would no longer find them.
+    # The password goes before `removed` is set: Postgres refuses the two together.
     if rows := list(sub_objs):
         now = timezone.now()
         collector.add_field_update(field, None, rows)
@@ -117,6 +118,11 @@ class PublishConnection(WorkspaceOwned):
         constraints = [
             # What the workspace keys of publications, attempts and sent images point at.
             models.UniqueConstraint(fields=["workspace", "id"], name="publishing_connection_workspace_id"),
+            # Whatever saves it, a removed connection can't keep a password or be given one again.
+            models.CheckConstraint(
+                condition=models.Q(removed__isnull=True) | models.Q(password_sealed=""),
+                name="publishing_removed_has_no_password",
+            ),
         ]
         indexes = [models.Index(fields=["workspace", "site"], name="publishing_connection_site")]
 
@@ -125,9 +131,10 @@ class PublishConnection(WorkspaceOwned):
             raise ValueError("A connection needs a password")
         super().save(*args, **kwargs)
 
-    # Setting `password` seals it, so `objects.create(password=...)` works. Reading it unseals:
-    # do that only where the job that talks to the site signs in. The password is bound to the
-    # id the row has now: set `id` before `password`.
+    # Setting `password` seals it. Reading it unseals: do that only where the server signs in to
+    # the site, and where an export takes it out of what people wrote. It is bound to the id the
+    # row has now: set `id` before `password`. Outside tests, set it on the row rather than
+    # passing it to `create`, whose arguments a report of a failed insert can show.
     @property
     def password(self) -> str | None:
         """The application password, or None when it can't be read and the site has to be
@@ -231,16 +238,13 @@ def with_its_upload(collector, field, sub_objs, using):
     """Cascade from an upload, taking the locks in order first: the uploads, then these rows
     (decision 0066). Django's own cascade deletes the rows and only then the upload.
 
-    Django looks for what to cascade to before it opens a transaction of its own, so a delete
-    made outside one, as from a shell, can hold nothing yet: it takes Django's order."""
-    locking = transaction.get_connection(using).in_atomic_block
+    A brief's or an upload's delete opens its transaction before this looks. One made another
+    way outside a transaction can hold nothing yet, so it takes Django's order."""
+    if not transaction.get_connection(using).in_atomic_block:
+        return models.CASCADE(collector, field, sub_objs, using)
     for model, ids in (
-        ()
-        if not locking
-        else (
-            (Upload, {row.upload_id for row in sub_objs}),
-            (PublishedMedia, {row.pk for row in sub_objs}),
-        )
+        (Upload, {row.upload_id for row in sub_objs}),
+        (PublishedMedia, {row.pk for row in sub_objs}),
     ):
         rows = model._base_manager.using(using).filter(id__in=ids).order_by("id")
         list(rows.select_for_update().values_list("id", flat=True))

@@ -147,7 +147,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         },
     )
     link = ShareLink.objects.create(workspace=workspace, brief=brief, label=f"{tag} link", created_by=author)
-    app_password = f"{tag} abcd EFGH 1234 ijkl MNOP 5678"
+    app_password = f"{tag[:4]} abcd EFGH 1234 ijkl MNOP"
     connection_row = PublishConnection.objects.create(
         workspace=workspace,
         site=site,
@@ -232,6 +232,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
                         {"type": "text", "text": f" glued_{api_secret}"},
                         # The install's search key, which is shorter than any token.
                         {"type": "text", "text": f" and the search key {SEARCH_KEY}"},
+                        {"type": "text", "text": f" and the website's password {app_password}"},
                     ],
                 },
             ],

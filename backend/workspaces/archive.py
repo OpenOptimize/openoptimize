@@ -182,6 +182,13 @@ def image_secrets(workspace: Workspace) -> list[str]:
     return found
 
 
+def website_passwords(workspace: Workspace) -> list[str]:
+    """The application passwords of its connected websites (decision 0066), so one pasted into a
+    draft or a note is taken out too. The redactor keeps only a hash of each."""
+    rows = PublishConnection.objects.in_workspace(workspace).filter(removed__isnull=True)
+    return ["".join((row.password or "").split()) for row in rows]
+
+
 def _is_empty(doc) -> bool:
     return not doc or doc == empty_doc()
 
@@ -195,7 +202,9 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
     counts: dict[str, int] = {}
     # The workspace's share link tokens are never written, and are taken out of any
     # text that quotes them, along with anything else that looks like a credential.
-    redactor = Redactor(share_token_hashes(workspace), image_secrets(workspace))
+    redactor = Redactor(
+        share_token_hashes(workspace), image_secrets(workspace) + website_passwords(workspace)
+    )
     root = f"openoptimize-{_slug(redactor.text(workspace.name))}-{now:%Y-%m-%d}"
 
     def path(name: str) -> str:

@@ -198,6 +198,31 @@ def full_set(workspace, site=None):
     return brief, connected, publication, attempt, upload, media
 
 
+def test_postgres_refuses_a_removed_connection_with_a_password(workspace):
+    row = connect(workspace)
+    PublishConnection.objects.filter(id=row.id).update(password_sealed="", removed=timezone.now())
+
+    # A copy read before the removal, saved after it.
+    row.removed = timezone.now()
+    with pytest.raises(IntegrityError, match="removed_has_no_password"), transaction.atomic():
+        row.save(update_fields=["password_sealed"])
+
+    assert PublishConnection.objects.get(id=row.id).password is None
+
+
+def test_postgres_keeps_an_attempt_on_its_publications_connection(workspace):
+    *_, publication, _, _, _ = full_set(workspace)
+    staging = connect(workspace, name="Staging")
+    with pytest.raises(IntegrityError, match="same_connection"):
+        PublishAttempt.objects.create(
+            workspace=workspace,
+            publication=publication,
+            connection=staging,
+            action="create",
+            status="draft",
+        )
+
+
 # --- workspaces -------------------------------------------------------------------------------
 
 
@@ -273,7 +298,8 @@ def test_a_brief_deleted_outside_a_transaction_takes_its_images_with_it(workspac
 def test_a_site_deleted_outside_the_app_leaves_no_password(workspace, one_at_a_time):
     site = Site.objects.create(workspace=workspace, name="Main", home="https://www.example.com/")
     earlier = timezone.now() - timedelta(days=3)
-    live, gone = connect(workspace, site=site), connect(workspace, site=site, removed=earlier)
+    live, gone = connect(workspace, site=site), connect(workspace, site=site)
+    PublishConnection.objects.filter(id=gone.id).update(password_sealed="", removed=earlier)
 
     site.delete() if one_at_a_time else Site.objects.filter(id=site.id).delete()
 
