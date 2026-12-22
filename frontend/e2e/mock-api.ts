@@ -62,6 +62,8 @@ export const VIEW_TOKEN = 'view-only-token'
 export const IMAGE_ONE = '11111111-1111-4111-8111-111111111111'
 export const IMAGE_TWO = '22222222-2222-4222-8222-222222222222'
 export const IMAGE_NEW = '33333333-3333-4333-8333-333333333333'
+/** An upload that is no longer there, so its image cannot load. */
+export const IMAGE_GONE = '44444444-4444-4444-8444-444444444444'
 // A one-pixel PNG, so an image on the page loads from the test API.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 const picture = (id: string, alt: string) => ({ type: 'image', attrs: { src: `/api/uploads/${id}`, alt } })
@@ -202,6 +204,8 @@ export class MockApi {
   draftSaves = 0
   /** The draft shows two images, and a test may upload a third. */
   withImages = false
+  /** Blocks a test adds to the end of the draft. */
+  blocks: Record<string, unknown>[] = []
   /** The host of the site the brief is written for, if it has one. */
   siteHost: string | null = null
   /** What a view-only link shows of the page properties, as saved. */
@@ -308,6 +312,7 @@ export class MockApi {
       const full = fullBrief(this.ticked, this.shapeBrief)
       const draft = { ...full.draft, done: this.done }
       if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
+      if (this.blocks.length) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), ...this.blocks] }
       const sent = this.savedDraft?.properties
       const saved = this.savedDraft
         ? {
@@ -340,6 +345,7 @@ export class MockApi {
       const full = { ...fullBrief(this.ticked, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
       const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
+      if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
@@ -353,6 +359,8 @@ export class MockApi {
       this.savedDraft = { ...sent, ...(kept === undefined ? {} : { slug: kept }) }
       return json({ revision: sent.revision + 1, slug: kept ?? '', ...(refused ? { slug_note: this.slugRefusal } : {}), score: 20, words: 9, scorer: 'test', updated: WHEN })
     }
+    if (method === 'GET' && path === `/shared/${VIEW_TOKEN}/uploads/${IMAGE_GONE}`) return json({ detail: 'Not found.' }, 404)
+    if (method === 'GET' && path === `/uploads/${IMAGE_GONE}`) return json({ detail: 'Not found.' }, 404)
     if (method === 'GET' && /^\/uploads\/[0-9a-f-]{36}$/.test(path)) return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL })
     if (method === 'POST' && path === `/briefs/${BRIEF_ID}/uploads`) {
       return json({ id: IMAGE_NEW, url: `/api/uploads/${IMAGE_NEW}`, outside: `/api/uploads/${IMAGE_NEW}/key`, name: 'header.png', kind: 'image/png', size: PIXEL.length }, 201)

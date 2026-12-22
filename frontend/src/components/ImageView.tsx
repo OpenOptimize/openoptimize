@@ -32,6 +32,10 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
   const [dragged, setDragged] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const width = dragged ?? attrs.width
+  const shown = attrs.src ? options.shown()(attrs.src) : ''
+  // What could not be loaded, kept here and never in the draft: the address may answer another day.
+  const [failed, setFailed] = useState<string | null>(null)
+  const broken = !shown || failed === shown
 
   // Drag the corner to size the image against the text width. The side that is held in place depends on the alignment.
   const resize = (down: PointerEvent<HTMLButtonElement>) => {
@@ -76,8 +80,9 @@ export function ImageView({ node, selected, editor, updateAttributes, deleteNode
 
   return (
     <NodeViewWrapper className="image-block" data-align={attrs.align ?? undefined} data-selected={selected || undefined}>
-      <figure ref={figure} style={{ width: width ? `${width}%` : undefined }}>
-        <img src={attrs.src ? options.shown()(attrs.src) : ''} alt={attrs.alt ?? ''} title={attrs.title ?? undefined} draggable={false} />
+      <figure ref={figure} style={{ width: width ? `${width}%` : undefined }} data-broken={broken || undefined}>
+        <img src={shown} alt={attrs.alt ?? ''} title={attrs.title ?? undefined} draggable={false} hidden={broken} onError={() => setFailed(shown)} onLoad={() => setFailed(null)} />
+        {broken && <div className="image-broken"><span>This image could not be loaded</span>{attrs.alt && <span className="sr-only">: {attrs.alt}</span>}</div>}
         {attrs.caption && <figcaption>{attrs.caption}</figcaption>}
         {editor.isEditable && !attrs.alt?.trim() && <span className="image-flag">No description</span>}
         {editing && <button type="button" tabIndex={-1} aria-label="Drag to resize" title="Drag to resize" className="image-grip" onPointerDown={resize} />}

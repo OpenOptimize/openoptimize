@@ -21,8 +21,16 @@
 .image-block figure img { width: 100%; }
 .image-block[data-selected] figure img { outline: 2px solid var(--ring); outline-offset: 2px; }
 .image-block figcaption { margin-top: 0.5em; font-size: 0.85em; line-height: 1.45; color: var(--muted-foreground); text-align: center; }
-.image-flag, .image-size { position: absolute; top: 8px; left: 8px; padding: 1px 8px; border-radius: 999px; font-family: var(--font-ui); font-size: 12px; font-weight: 500; line-height: 20px; background: var(--low-bg); color: var(--low-fg); }
+.image-flag, .image-size { white-space: nowrap; position: absolute; top: 8px; left: 8px; padding: 1px 8px; border-radius: 999px; font-family: var(--font-ui); font-size: 12px; font-weight: 500; line-height: 20px; background: var(--low-bg); color: var(--low-fg); }
 .image-size { left: auto; right: 8px; background: var(--panel); color: var(--foreground); box-shadow: 0 0 0 1px var(--border); }
+/* The label needs room however small the picture is, so it never lands on the next block. An image at its own size is not stretched to fill that room. */
+.image-block figure:has(.image-flag) { min-width: min(100%, 120px); min-height: 38px; }
+.image-block figure:has(.image-flag):not([style]):not(:has(figcaption)) img:not([hidden]) { width: auto; }
+/* An image that cannot load keeps a place in the draft, wide enough to say so. */
+.image-block figure[data-broken] { width: 100%; min-width: min(100%, 14em); }
+.image-broken { padding: 18px; border-radius: var(--radius); border: 1px dashed var(--border); font-family: var(--font-ui); font-size: 13px; color: var(--muted-foreground); text-align: center; }
+.image-broken:has(~ .image-flag) { padding-top: 38px; }
+.image-block[data-selected] .image-broken { outline: 2px solid var(--ring); outline-offset: 2px; }
 .image-grip { position: absolute; z-index: 1; right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: 4px; background: var(--page-bg); box-shadow: 0 0 0 2px var(--ring); cursor: nwse-resize; touch-action: none; }
 /* Extend the hit area without enlarging the visual handle, so touch dragging stays easy to grab. */
 .image-grip::before { content: ''; position: absolute; inset: -15px; }
