@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from django.test import Client
 
+import publishing.send
 from briefs.models import Job, ShareLink
 from publishing import times
 from publishing.models import Publication, PublishAttempt, PublishConnection
@@ -97,6 +98,7 @@ def test_a_sites_time_wherever_it_is(zone, wall, utc):
         ("Mars/Olympus", "2027-01-05T09:00", "doesn't know"),
         ("../etc/passwd", "2027-01-05T09:00", "doesn't know"),
         ("", "2027-01-05T09:00", "doesn't know"),
+        ("+99:00", "2027-01-05T09:00", "doesn't know"),
     ],
 )
 def test_a_time_there_isnt(zone, wall, said):
@@ -104,7 +106,10 @@ def test_a_time_there_isnt(zone, wall, said):
         times.moment(wall, zone)
 
 
-@pytest.mark.parametrize(("date", "said"), [(None, "Choose when"), ("2026-12-22T21:59", "has passed")])
+@pytest.mark.parametrize(
+    ("date", "said"),
+    [(None, "Choose when"), ("2026-12-22T21:59", "has passed"), ("2026-12-22T22:01", "a minute")],
+)
 def test_a_schedule_needs_a_time_to_come(owner, wp, connected, brief, date, said):
     # 09:00 UTC is 22:00 in Auckland.
     keep(owner, brief, connected, status="future", **({"date": date} if date else {}))
@@ -298,6 +303,111 @@ def test_a_scheduled_post_that_has_gone_live_is_asked_about(owner, wp, connected
     assert asks(owner, brief)["why"] == "live" and "New words." not in wp.posts[0]["content"]["raw"]
 
 
+def test_nor_does_its_date_stop_it_once_that_has_passed(owner, wp, connected, brief, monkeypatch):
+    go(owner, brief, connected, "future")
+    sent(owner, brief, connected)
+    monkeypatch.setattr("publishing.send._now", lambda: datetime(2027, 1, 5, 9, tzinfo=UTC))
+    # WordPress tells nobody, so it is taken to be live.
+    post = section(owner, brief)["publications"][0]["post"]
+    assert (post["status"], post["date"]) == ("publish", None)
+    wp.posts[0]["status"], wp.now = "publish", datetime(2027, 1, 5, 9, tzinfo=wp.now.tzinfo)
+    write(brief, paragraph("New words."))
+    again(owner, brief, connected)
+    assert asks(owner, brief)["why"] == "live"
+    publication, attempt = again(owner, brief, connected, live=True)
+    assert not attempt.error and publication.post_status == "publish"
+    assert "New words." in wp.posts[0]["content"]["raw"] and "date_gmt" not in wp.posts[0]["body"]
+
+
+def test_one_taken_off_the_calendar_isnt_published_by_its_old_date(owner, wp, connected, brief, monkeypatch):
+    go(owner, brief, connected, "future")
+    sent(owner, brief, connected)
+    monkeypatch.setattr("publishing.send._now", lambda: datetime(2027, 1, 5, 9, tzinfo=UTC))
+    wp.posts[0]["status"] = "draft"
+    _, attempt = again(owner, brief, connected, live=True)
+    assert "has passed" in attempt.error and wp.posts[0]["status"] == "draft"
+
+
+@pytest.mark.parametrize("wanted", ["publish", "private"])
+def test_published_now_is_now_though_a_draft_was_dated_for_later(owner, wp, connected, brief, wanted):
+    sent(owner, brief, connected)
+    wp.edit(wp.posts[0], date_gmt="2027-03-01T09:00:00")
+    go(owner, brief, connected, wanted)
+    publication, attempt = again(owner, brief, connected)
+    if publication.asks:
+        publication, attempt = again(owner, brief, connected, overwrite=publication.asks["version"])
+    assert publication.post_status == wp.posts[0]["status"] == wanted and "raced" not in attempt.left_out
+
+
+# --- what was agreed to -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("status", LIVE)
+@pytest.mark.parametrize("existing", [False, True], ids=["new", "update"])
+def test_words_saved_after_it_was_pressed_do_not_go_live(owner, wp, connected, brief, status, existing):
+    if existing:
+        sent(owner, brief, connected)
+    go(owner, brief, connected, status)
+    assert press(owner, brief, connected).status_code == 202
+    write(brief, paragraph("Not agreed to."), revision=9)
+    work()
+    assert "nothing went live" in PublishAttempt.objects.first().error
+    assert [post["status"] for post in wp.posts] == (["draft"] if existing else [])
+    assert not wp.media and (not existing or "Not agreed" not in wp.posts[0]["content"]["raw"])
+    # Looked over, it goes.
+    again(owner, brief, connected)
+    assert wp.posts[0]["status"] == status and "Not agreed to." in wp.posts[0]["content"]["raw"]
+
+
+def test_nor_between_two_tries(owner, wp, connected, brief):
+    go(owner, brief, connected, "publish")
+    wp.fails("GET", "wp/v2/users/me", web_page(503))
+    press(owner, brief, connected)
+    work(due=False)
+    write(brief, paragraph("Not agreed to."), revision=9)
+    work()
+    assert "nothing went live" in PublishAttempt.objects.get().error and not wp.posts
+
+
+def test_a_draft_still_goes_as_it_is_when_it_is_sent(owner, wp, connected, brief):
+    press(owner, brief, connected)
+    write(brief, paragraph("Newer."), revision=9)
+    work()
+    assert "Newer." in wp.posts[0]["content"]["raw"]
+
+
+def test_what_was_not_on_screen_is_not_sent(owner, wp, connected, brief):
+    go(owner, brief, connected, "publish")
+    stale = press(owner, brief, connected, revision=1)
+    assert stale.status_code == 409 and "changed this draft" in stale.json()["detail"]
+    for missing in ("shown", "revision"):
+        assert press(owner, brief, connected, **{missing: None}).status_code == 409
+    assert not Job.objects.exists() and not PublishAttempt.objects.exists()
+
+
+@pytest.mark.parametrize("how", ["admins_only", "published"])
+def test_seo_fields_sent_apart_follow_the_rule_too(owner, wp, workspace, connected, brief, monkeypatch, how):
+    """Rank Math's go in a request of their own, after the post."""
+    PublishConnection.objects.update(seo_plugin="rank_math")
+    member = _client(owner, workspace, "member")
+    write(brief, paragraph("Hi."), seo_title="A title")
+    if how == "admins_only":
+        go(member, brief, connected, "publish")
+    else:
+        admins_only()
+
+    def meanwhile(sending, text, say=publishing.send._say):
+        if text == "Checking the post":
+            wp.posts[0]["status"] = "publish"
+            admins_only()
+        say(sending, text)
+
+    monkeypatch.setattr("publishing.send._say", meanwhile)
+    publication, attempt = sent(member, brief, connected)
+    assert not wp.rank_math and attempt.left_out["seo"] == ["title", "description"] and not attempt.error
+    assert publication.sent
+
+
 @pytest.mark.parametrize("how", ["changed", "trashed"])
 def test_a_new_post_beside_or_instead_starts_as_a_draft(owner, wp, connected, brief, how):
     go(owner, brief, connected, "publish")
@@ -368,6 +478,48 @@ def test_the_address_of_a_post_that_is_there(owner, wp, connected, brief):
     asked = PublishAttempt.objects.get().sent["slug"]
     assert address(owner, brief, connected, asked).json() == {"address": f"{SITE}/news/best-gutter-guards-2/"}
     assert address(owner, brief, connected, "other").json() == {"address": f"{SITE}/news/other/"}
+
+
+@pytest.mark.parametrize(
+    ("pattern", "then"),
+    [
+        ("/{category}/%postname%/", ""),
+        ("/{author}/%postname%/", ""),
+        ("/%postname%-{id}/", ""),
+        ("/{y}/{m}/{id}/%postname%/", ""),
+        ("/blog/%postname%.html", "/blog/gutter-guards.html"),
+        ("/%postname%/", "/gutter-guards/"),
+    ],
+)
+def test_an_address_with_anothers_words_in_it_is_not_told(owner, wp, connected, brief, pattern, then):
+    wp.address = f"{SITE}{pattern}"
+    wp.add_post("Another", "another", categories=[3])
+    assert address(owner, brief, connected).json() == {"address": f"{SITE}{then}" if then else ""}
+
+
+def test_a_new_page_is_not_put_under_another(owner, wp, connected, brief):
+    keep(owner, brief, connected, post_type="page")
+    wp.address = f"{SITE}/%postname%/"
+    wp.add_post("Top", "top", type="page")
+    wp.add_post("Team", "team", type="page", parent=wp.posts[0]["id"])
+    assert address(owner, brief, connected).json() == {"address": f"{SITE}/gutter-guards/"}
+    del wp.posts[0]
+    assert address(owner, brief, connected).json() == {"address": ""}
+
+
+def test_a_post_moved_to_another_category_or_kept_on_its_day(owner, wp, connected, brief):
+    wp.address = f"{SITE}/{{category}}/%postname%/"
+    sent(owner, brief, connected)
+    go(owner, brief, connected, "publish")
+    assert address(owner, brief, connected, "new").json() == {"address": f"{SITE}/uncategorised/new/"}
+    keep(owner, brief, connected, categories=[{"id": 3, "name": "Gutters"}])
+    assert address(owner, brief, connected, "new").json() == {"address": ""}
+    # Scheduled there, and kept so from here.
+    wp.address = f"{SITE}/{{y}}/{{m}}/%postname%/"
+    keep(owner, brief, connected, status="draft", categories=[])
+    wp.edit(wp.posts[0], status="future", date_gmt="2027-03-01T09:00:00")
+    Publication.objects.update(post_status="future", post_date=datetime(2027, 3, 1, 9, tzinfo=UTC))
+    assert address(owner, brief, connected, "new").json() == {"address": f"{SITE}/2027/03/new/"}
 
 
 def test_the_address_is_for_those_who_send(owner, wp, workspace, connected, brief):

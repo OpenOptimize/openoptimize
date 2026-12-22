@@ -20,7 +20,7 @@ from briefs import jobs, properties
 from briefs.models import Brief, Draft, Job, ShareLink, Upload
 from publishing import posts, requests
 from publishing import send as sending
-from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
+from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia, default_settings
 from publishing.wordpress import POST_TYPES
 from sites.models import Site
 
@@ -109,8 +109,16 @@ def write(brief: Brief, *nodes: dict, **fields) -> None:
     Draft.objects.filter(brief=brief).update(doc={"type": "doc", "content": content}, **fields)
 
 
-def press(client, brief, connected):
-    return send(client, "post", f"/api/publishing/briefs/{brief.id}/send", {"connection": str(connected.id)})
+def on_screen(brief, connected) -> dict:
+    """What the page says it showed: how the post is filed, and which draft."""
+    row = Publication.objects.filter(brief=brief, connection=connected).first()
+    filing = default_settings() | (row.settings if row else {})
+    return {"shown": filing, "revision": Draft.objects.get(brief=brief).revision}
+
+
+def press(client, brief, connected, **more):
+    body = {"connection": str(connected.id), **on_screen(brief, connected), **more}
+    return send(client, "post", f"/api/publishing/briefs/{brief.id}/send", body)
 
 
 def work(*, due: bool = True) -> None:

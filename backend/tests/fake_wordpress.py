@@ -197,6 +197,9 @@ class FakeWordPress:
             "tags": body.get("tags", []),
             "featured_media": body.get("featured_media", 0),
             "revisions": [],
+            # Whether someone chose its date. A draft's otherwise moves with each save.
+            "dated": "date_gmt" in more,
+            "parent": 0,
             **more,
         }
         self.posts.append(row)
@@ -239,6 +242,7 @@ class FakeWordPress:
         assert query["status"] == "any" and query["context"] == "edit"
         rows = [p for p in self.posts if p["type"] == kind.removesuffix("s")]
         rows = [p for p in rows if str(p["author"]) == query.get("author", str(p["author"]))]
+        rows = [p for p in rows if str(p["parent"]) == query.get("parent", str(p["parent"]))]
         rows = sorted(rows, key=lambda p: -p["id"])[: int(query["per_page"])]
         return [row | self._pattern(row) for row in rows]
 
@@ -254,8 +258,16 @@ class FakeWordPress:
 
     def _pattern(self, row: dict) -> dict:
         year, month, _ = row["date_gmt"][:10].split("-")
-        pattern = self.address.replace("{y}", year).replace("{m}", month)
-        return {"date": row["date_gmt"], "permalink_template": pattern}
+        pattern = self.address.replace("{y}", year).replace("{m}", month).replace("{id}", str(row["id"]))
+        slugs = [self.terms["categories"][n].lower() for n in row["categories"]]
+        pattern = pattern.replace("{category}", slugs[0]).replace("{author}", "sam-writes")
+        embedded = {"author": [{"slug": "sam-writes"}], "wp:term": [[{"slug": slug} for slug in slugs], []]}
+        return {
+            "date": row["date_gmt"],
+            "modified": row["modified_gmt"],
+            "permalink_template": pattern,
+            "_embedded": embedded,
+        }
 
     def edit(self, row: dict, **fields: Any) -> None:
         """Someone, or a request, saves the post. It keeps the version it makes, if the text is new."""
@@ -265,6 +277,10 @@ class FakeWordPress:
             row["revisions"].append(self._next)
         at = self.now.strftime("%Y-%m-%dT%H:%M:%S")
         row.update(fields, content={"raw": content}, modified_gmt=at)
+        if "date_gmt" in fields and fields["date_gmt"] != at:
+            row["dated"] = True
+        elif not row["dated"] and row["status"] in ("draft", "pending"):
+            row["date_gmt"] = at
 
     def _update(self, post_id: int, body: dict) -> Any:
         row = next((p for p in self.posts if p["id"] == post_id), None)
@@ -273,7 +289,8 @@ class FakeWordPress:
         meta = row["meta"] | {k: v for k, v in body.get("meta", {}).items() if k in row["meta"]}
         names = ("slug", "status", "date_gmt", "categories", "tags", "featured_media")
         plain = {k: body[k] for k in names if k in body}
-        plain |= self._dated(plain.get("status", row["status"]), plain.get("date_gmt", row["date_gmt"]))
+        dated = plain.get("date_gmt", row["date_gmt"])
+        plain |= {"status": self._dated(plain.get("status", row["status"]), dated)["status"]}
         if "excerpt" in body:
             plain["excerpt"] = {"raw": body["excerpt"]}
         self.edit(row, content=body["content"], title={"raw": body["title"]}, meta=meta, body=body, **plain)

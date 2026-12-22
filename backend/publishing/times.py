@@ -18,7 +18,7 @@ class NoSuchTime(ValueError):
 
 def zone(name: str) -> tzinfo:
     """A connection's `time_zone`: a named zone, or a fixed offset such as "+10:00"."""
-    if found := re.fullmatch(r"([+-])(\d\d):(\d\d)", name):
+    if found := re.fullmatch(r"([+-])([01]\d):([0-5]\d)", name):
         minutes = int(found[2]) * 60 + int(found[3])
         return timezone(timedelta(minutes=-minutes if found[1] == "-" else minutes))
     try:

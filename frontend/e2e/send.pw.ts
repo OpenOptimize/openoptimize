@@ -49,7 +49,7 @@ for (const width of [390, 1366]) {
       // From now on it is that post that is updated.
       await expect(page.getByRole('button', { name: 'Send to WordPress' })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Update in WordPress' })).toBeVisible()
-      expect(api.publishing).toEqual([{ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c1', shown: SHOWN, live: false } }])
+      expect(api.publishing).toEqual([{ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c1', shown: SHOWN, revision: 3, live: false } }])
       await expectNoPageOverflow(page)
     })
 
@@ -254,13 +254,13 @@ for (const width of [390, 1366]) {
     // Cancel leaves it, and the question stays in reach.
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByTestId('send-status')).toContainText('Not sent to Live site.')
-    expect(api.publishing).toEqual([{ method: 'POST', path, body: { connection: 'c1', shown: SHOWN, live: false } }])
+    expect(api.publishing).toEqual([{ method: 'POST', path, body: { connection: 'c1', shown: SHOWN, revision: 3, live: false } }])
     await expectNoPageOverflow(page)
     await page.getByRole('button', { name: 'Choose what to do' }).click()
     api.sends = [done]
     await dialog.getByRole('button', { name: 'Overwrite' }).click()
     await expect(dialog).toContainText('Sent as a draft')
-    expect(api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, overwrite: 'a1b2', live: false })
+    expect(api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, revision: 3, overwrite: 'a1b2', live: false })
   })
 }
 
@@ -278,7 +278,7 @@ test('or it is left alone, and a new draft made', async ({ page, api }) => {
   api.sends = [done]
   await dialog.getByRole('button', { name: 'Try again' }).click()
   await expect(dialog).toContainText('Sent as a draft')
-  expect(api.publishing.map((p) => p.body)).toEqual([{ connection: 'c1', shown: SHOWN, as_new: true }, { connection: 'c1', shown: SHOWN, as_new: true }])
+  expect(api.publishing.map((p) => p.body)).toEqual([{ connection: 'c1', shown: SHOWN, revision: 3, as_new: true }, { connection: 'c1', shown: SHOWN, revision: 3, as_new: true }])
 })
 
 for (const why of ['trashed', 'deleted'] as const) {
@@ -292,7 +292,7 @@ for (const why of ['trashed', 'deleted'] as const) {
     await dialog.getByRole('button', { name: 'Update', exact: true }).click()
     await expect(dialog.getByRole('button', { name: 'Overwrite' })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Send as a new post' }).click()
-    await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, as_new: true })
+    await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, revision: 3, as_new: true })
   })
 }
 
@@ -319,7 +319,7 @@ test('a live page is named before it is changed, and keeps its status', async ({
   await expect(dialog).toContainText('This post is live at example.com/clean-gutters. Updating it changes that page at once.')
   await expect(dialog).toContainText('Stays published')
   await dialog.getByRole('button', { name: 'Update the live page' }).click()
-  await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, live: true })
+  await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: SHOWN, revision: 3, live: true })
 })
 
 for (const width of [390, 1366]) {
@@ -342,7 +342,7 @@ for (const width of [390, 1366]) {
     api.sends = [{ sending: false, progress: '', post: { ...POST, status: 'future', date: '2027-01-05T09:00' } }]
     await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
     await expect(dialog).toContainText(/Sent, scheduled for Tuesday,? 5 January 2027/)
-    expect(api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: { ...SHOWN, status: 'future', date: '2027-01-05T09:00' }, live: false })
+    expect(api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: { ...SHOWN, status: 'future', date: '2027-01-05T09:00' }, revision: 3, live: false })
     await dialog.getByRole('button', { name: 'Done' }).click()
     await expect(page.getByTestId('send-status')).toContainText(/Sent to Live site, scheduled for Tuesday/)
     await expectNoPageOverflow(page)
@@ -359,7 +359,27 @@ test('publishing names the site and address first, even on another try', async (
   await expect(dialog.getByTestId('going-live')).toContainText('This publishes it on Live site at once, for anyone to see, at an address WordPress will choose.')
   expect(api.publishing).toEqual([])
   await dialog.getByRole('button', { name: 'Try again' }).click()
-  await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: { ...SHOWN, status: 'publish' } })
+  await expect.poll(() => api.publishing.at(-1)?.body).toEqual({ connection: 'c1', shown: { ...SHOWN, status: 'publish' }, revision: 3 })
+})
+
+test('overwriting says where and when it goes live, before it can be pressed', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.publications = [publication('c1', {
+    settings: { ...SHOWN, status: 'future', date: '2027-01-05T09:00' },
+    post: POST,
+    asks: { why: 'changed', version: 'a1b2', link: POST.link, keeps_versions: true },
+  })]
+  let answer = () => {}
+  const held = new Promise<void>((go) => { answer = go })
+  await page.route('**/address?*', async (route) => { await held; await route.fallback() })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.getByTestId('send-status').getByRole('button', { name: 'Choose what to do' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('changed in WordPress')
+  await expect(dialog.getByRole('button', { name: 'Overwrite' })).toBeDisabled()
+  answer()
+  await expect(dialog.getByTestId('going-live')).toHaveText(/WordPress will publish it on Live site on Tuesday,? 5 January 2027 at 9:00.am, Auckland time, at example\.com\//)
+  await expect(dialog.getByRole('button', { name: 'Overwrite' })).toBeEnabled()
 })
 
 test('a time has to be chosen before it can be scheduled', async ({ page, api }) => {
@@ -410,7 +430,7 @@ test('with several sites, one is picked in the pane', async ({ page, api }) => {
   await (await openSection(page)).getByLabel('Send to').selectOption('Staging')
   await pressSend(page)
   await expect(page.getByRole('dialog')).toContainText('Staging')
-  await expect.poll(() => api.publishing.at(-1)).toEqual({ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c2', shown: SHOWN, live: false } })
+  await expect.poll(() => api.publishing.at(-1)).toEqual({ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c2', shown: SHOWN, revision: 3, live: false } })
 })
 
 test('a slug WordPress changed is offered, and taken only when asked', async ({ page, api }) => {

@@ -109,6 +109,61 @@ class Post:
     date: datetime | None = None
 
 
+@dataclass
+class Pattern:
+    """A post's address with `%postname%` where the slug goes, and what else of that post it may
+    hold: WordPress has filled in everything but the slug."""
+
+    template: str
+    id: int
+    # By the site's clock, "2027-01-05T09:00:00", and as a moment.
+    date: str
+    moment: datetime | None
+    # Whether someone chose that date. A draft's otherwise moves until it is published.
+    dated: bool
+    parent: bool
+    categories: list[int]
+    # The slugs of its terms, and of its author. None if they weren't told.
+    terms: list[str] | None
+    author: list[str] | None
+
+
+def _pattern(row: dict) -> Pattern | None:
+    template = _web_address(row.get("permalink_template")).replace("%pagename%", "%postname%")
+    if not template or not _is_id(row):
+        return None
+
+    def text(name: str) -> str:
+        return row[name] if isinstance(row.get(name), str) else ""
+
+    def slugs(name: str) -> list[str] | None:
+        found = row.get("_embedded")
+        lists = found.get(name) if isinstance(found, dict) else None
+        if not isinstance(lists, list):
+            return None
+        # Terms come as a list for each taxonomy.
+        rows = [one for each in lists for one in (each if isinstance(each, list) else [each])]
+        if not all(isinstance(one, dict) and isinstance(one.get("slug"), str) for one in rows):
+            return None
+        return [unquote(one["slug"]).lower() for one in rows if one["slug"]]
+
+    moment, date = _moment(row.get("date_gmt")), text("date")
+    was, saved = _moment(date), _moment(text("modified"))
+    categories = row.get("categories")
+    return Pattern(
+        template=template,
+        id=row["id"],
+        date=date,
+        moment=moment,
+        # WordPress gives a draft nobody has dated the time it was last saved.
+        dated=was is not None and saved is not None and abs((saved - was).total_seconds()) > 2,
+        parent=bool(row.get("parent")),
+        categories=[n for n in categories if isinstance(n, int)] if isinstance(categories, list) else [],
+        terms=slugs("wp:term"),
+        author=slugs("author"),
+    )
+
+
 def _words(value: Any) -> str:
     """Text as it reads, however it was escaped on the way."""
     text = html.unescape(value).replace("\x00", "") if isinstance(value, str) else ""
@@ -320,21 +375,22 @@ class Client:
         needs = NEEDS.get(rest_base, NEEDS["posts"])
         return _post(self._checked(answer, "the post", needs), answer.status)
 
-    def address(self, rest_base: str, post_id: int | None, author: int | None) -> tuple[str, str]:
-        """The pattern of a post's address, with `%postname%` where the slug goes, and the date of
-        the post it was read from, as the site's clock shows it. From this post, or else from the
-        newest one there: WordPress tells an Editor its settings no other way."""
-        fields = "id,date,permalink_template"
-        query: dict = {"context": "edit", "_fields": fields}
+    def address(self, rest_base: str, post_id: int | None, author: int | None) -> Pattern | None:
+        """How a post's address is made. From this post, or else from the newest one there:
+        WordPress tells an Editor its settings no other way."""
+        fields = "id,date,date_gmt,modified,parent,categories,permalink_template,_links,_embedded"
+        query: dict = {"context": "edit", "_fields": fields, "_embed": "author,wp:term"}
         if post_id is not None:
             answer = self._ask("GET", f"wp/v2/{rest_base}/{post_id}", query=query)
             row = self._checked(answer, "the post", NEEDS["posts"])
         else:
             query |= {"status": "any", "per_page": 1} | ({"author": author} if author else {})
+            if rest_base == "pages":
+                # One under another page has that page's address in its own.
+                query["parent"] = 0
             answer = self._ask("GET", f"wp/v2/{rest_base}", query=query)
-            row = next(iter(_rows(self._checked(answer, "the post", NEEDS["posts"]))), {})
-        pattern = _web_address(row.get("permalink_template")) if isinstance(row, dict) else ""
-        return pattern.replace("%pagename%", "%postname%"), str(row.get("date") or "") if pattern else ""
+            row = next(iter(_rows(self._checked(answer, "the post", NEEDS["posts"]))), None)
+        return _pattern(row) if isinstance(row, dict) else None
 
     def versions_since(self, rest_base: str, post_id: int, revision: int) -> int:
         """How many old versions the post has gained since this one. An autosave is a copy for

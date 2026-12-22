@@ -425,6 +425,8 @@ class SendIn(Schema):
     connection: UUID
     # How the person was told it would be filed. If that has changed since, nothing is sent.
     shown: ShownIn | None = None
+    # The draft they had on screen, for the same reason.
+    revision: int | None = None
     overwrite: str = Field(default="", max_length=64)
     live: bool = False
     as_new: bool = False
@@ -490,9 +492,11 @@ def _publication(row: Publication) -> dict:
         post = {
             "link": row.post_link or "",
             "edit_link": f"{address}/wp-admin/post.php?post={row.post_id}&action=edit",
-            "status": row.post_status or "",
+            "status": (status := sending.stands(row)),
             "slug": row.post_slug or "",
-            "date": times.wall(row.post_date, row.connection.time_zone) if row.post_date else None,
+            "date": times.wall(row.post_date, row.connection.time_zone)
+            if row.post_date and status == sending.SCHEDULED
+            else None,
             "asked_slug": made.sent.get("slug", "") if made else "",
         }
     return {

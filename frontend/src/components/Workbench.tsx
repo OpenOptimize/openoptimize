@@ -185,7 +185,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const [wantsProperties, rememberProperties] = useRememberedOpen(SIDE_KEY, false)
   const [scoreFirst, setScoreFirst] = useState(false)
   const [, setSeoOpen] = useRememberedOpen(SEO_FIELDS_KEY)
-  const settle = useRef<() => Promise<boolean>>(async () => false)
+  const settle = useRef<() => Promise<number | null>>(async () => null)
   const sendState = useSend(wordpress?.briefId, () => settle.current())
   const hasProperties = canEdit || anySet(props, slug) || sendState.info.seen.length > 0
   const side: 'brief' | 'properties' = hasProperties && wantsProperties && !scoreFirst ? 'properties' : 'brief'
@@ -295,7 +295,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     return saved
   })
   const doneState = useDone(draft.done, draft, canEdit ? done : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
-  settle.current = async () => { await autosave.settle(); return autosave.saved() }
+  settle.current = async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null }
   const [confirming, setConfirming] = useState<'' | 'new' | 'asked'>('')
   const doneNow = useRef(doneState)
   doneNow.current = doneState

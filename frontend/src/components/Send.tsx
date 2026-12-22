@@ -55,9 +55,10 @@ function SeoByHand({ meta, fields }: { meta: PageMeta; fields: ('title' | 'descr
 
 const without = (address: string) => address.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
-/** The send stopped before writing anything: what it found, and what can be done about it. `will`
- *  is what going on does beside updating it, and `barred` why this person can't. */
-function Choose({ asks, live, will, barred, busy, onSend, onCancel }: { asks: Asks; live: boolean; will: string; barred: string; busy: boolean; onSend: (answers: SendAnswers) => void; onCancel: () => void }) {
+/** The send stopped before writing anything: what it found, and what can be done about it. `going`
+ *  is what overwriting it puts live, and where and when, which has to be `ready` to be read first.
+ *  `barred` is why this person can't. */
+function Choose({ asks, live, going, ready, barred, busy, onSend, onCancel }: { asks: Asks; live: boolean; going: ReactNode; ready: boolean; barred: string; busy: boolean; onSend: (answers: SendAnswers) => void; onCancel: () => void }) {
   const changed = asks.why === 'changed' || asks.why === 'unsure'
   return (
     <>
@@ -71,14 +72,14 @@ function Choose({ asks, live, will, barred, busy, onSend, onCancel }: { asks: As
           </p>
         )}
         {live && <p className="text-muted-foreground">{changed ? 'It is live, so overwriting changes ' : 'Updating it changes '}{asks.link ? <OpenPost href={asks.link}><span className="break-all">{without(asks.link)}</span></OpenPost> : 'the live page'} at once.</p>}
-        {will && changed && <p className="text-muted-foreground">{will}</p>}
+        {changed && going}
         {barred && (changed || asks.why === 'live') && <p>{barred}</p>}
-        {(asks.why === 'trashed' || asks.why === 'deleted') && <p className="text-muted-foreground">Nothing was sent. A new post can take its place{asks.why === 'trashed' ? ', and the one in the bin stays there' : ''}.{will && ' It starts as a draft, for you to publish once it is there.'}</p>}
+        {(asks.why === 'trashed' || asks.why === 'deleted') && <p className="text-muted-foreground">Nothing was sent. A new post can take its place{asks.why === 'trashed' ? ', and the one in the bin stays there' : ''}.{going && ' It starts as a draft, for you to publish once it is there.'}</p>}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button type="button" className="btn mr-auto" disabled={busy} onClick={onCancel}>Cancel</button>
         {changed && <button type="button" className="btn" disabled={busy} onClick={() => onSend({ as_new: true })}>Send as a new draft</button>}
-        {changed && !barred && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ overwrite: asks.version, live })}>Overwrite</button>}
+        {changed && !barred && <button type="button" className={primary} disabled={busy || !ready} onClick={() => onSend({ overwrite: asks.version, live })}>Overwrite</button>}
         {asks.why === 'live' && !barred && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ live: true })}>Update the live page</button>}
         {(asks.why === 'trashed' || asks.why === 'deleted') && <button type="button" className={primary} disabled={busy} onClick={() => onSend({ as_new: true })}>Send as a new post</button>}
       </div>
@@ -151,6 +152,16 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
   const undated = ends === 'future' && !date
   const doing = ends === 'publish' ? 'Publish now' : ends === 'private' ? 'Publish privately' : 'Schedule'
   const where = address === null ? 'an address that is being looked up' : address ? <span className="font-medium break-words [overflow-wrap:anywhere]">{without(address)}</span> : 'an address WordPress will choose'
+  // Said before anything goes live, whichever button does it.
+  const goingLive = !going || barred ? null : undated ? <p>Choose when it goes live in Properties first.</p> : (
+    <p data-testid="going-live">
+      {ends === 'publish' && <>This publishes it on <span className="font-medium">{to.name}</span> at once, for anyone to see, at {where}.</>}
+      {ends === 'private' && <>This publishes it on <span className="font-medium">{to.name}</span> at {where}. Only people who log in to WordPress and may see private posts will see it.</>}
+      {ends === 'future' && <>WordPress will publish it on <span className="font-medium">{to.name}</span> on <span className="font-medium">{siteTime(date!, to.time_zone)}</span>, at {where}.</>}
+      {address && !current.match(/^(future|publish|private)$/) && ' WordPress adds a number if another post has that address.'}
+    </p>
+  )
+  const ready = !undated && !(going && address === null)
   const post = pressed && !busy && !failed && !asks ? there : null
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else close() }}>
@@ -168,22 +179,14 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
               <button type="button" className={`ml-auto ${primary}`} onClick={close}>Done</button>
             </div>
           )
-          : asks ? <Choose asks={asks} live={live} barred={barred} will={going ? `Overwriting it also ${ends === 'future' ? 'schedules' : 'publishes'} it.` : ''} busy={busy} onSend={press} onCancel={close} /> : (
+          : asks ? <Choose asks={asks} live={live} barred={barred} going={goingLive} ready={ready} busy={busy} onSend={press} onCancel={close} /> : (
             <>
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
                 {facts.map(([name, value]) => <div key={name} className="contents"><dt className="text-muted-foreground">{name}</dt><dd className="line-clamp-3 break-words">{value}</dd></div>)}
               </dl>
               {live && there?.link && !failed && <p>This post is live at <OpenPost href={there.link}><span className="break-all">{without(there.link)}</span></OpenPost>. Updating it changes that page at once.</p>}
-              {going && !barred && !undated && (
-                <p data-testid="going-live">
-                  {ends === 'publish' && <>This publishes it on <span className="font-medium">{to.name}</span> at once, for anyone to see, at {where}.</>}
-                  {ends === 'private' && <>This publishes it on <span className="font-medium">{to.name}</span> at {where}. Only people who log in to WordPress and may see private posts will see it.</>}
-                  {ends === 'future' && <>WordPress will publish it on <span className="font-medium">{to.name}</span> on <span className="font-medium">{siteTime(date!, to.time_zone)}</span>, at {where}.</>}
-                  {address && !current.match(/^(future|publish|private)$/) && ' WordPress adds a number if another post has that address.'}
-                </p>
-              )}
+              {goingLive}
               {barred && <p>{barred}</p>}
-              {undated && !barred && <p>Choose when it goes live in Properties first.</p>}
               {warnings.length > 0 && (
                 <ul className="grid gap-1.5 text-[13px] text-muted-foreground" aria-label="Before you send">
                   {warnings.map((text) => <li key={text} className="flex gap-2"><TriangleAlert className="mt-0.5 size-3.5 flex-none text-warn" aria-hidden /><span className="min-w-0 break-words">{text}</span></li>)}
@@ -199,7 +202,7 @@ export function SendDialog({ state, page, open, asked, onOpenChange, onChange }:
               {failed && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{failed}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className="btn" disabled={busy} onClick={() => { setSent(false); setAnswers({}); onChange() }}>Change in Properties</button>
-                <button type="button" className={`ml-auto ${primary}`} disabled={busy || adding || barred !== '' || undated || (going && address === null)} onClick={() => press(failed && sent ? answers : { live })}>{busy ? 'Sending…' : adding ? 'Adding…' : failed ? 'Try again' : going ? doing : live ? 'Update the live page' : there ? 'Update' : 'Send'}</button>
+                <button type="button" className={`ml-auto ${primary}`} disabled={busy || adding || barred !== '' || !ready} onClick={() => press(failed && sent ? answers : { live })}>{busy ? 'Sending…' : adding ? 'Adding…' : failed ? 'Try again' : going ? doing : live ? 'Update the live page' : there ? 'Update' : 'Send'}</button>
               </div>
             </>
           )}

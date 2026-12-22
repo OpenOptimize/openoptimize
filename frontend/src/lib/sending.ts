@@ -28,8 +28,8 @@ const words = (e: unknown, otherwise: string) => (e instanceof ApiError ? e.mess
 
 /** A brief's WordPress section: where its draft goes, how it is filed there, and sending it.
  *  `briefId` is set only for people who may see the section. `settle` saves what is written and
- *  answers whether it is saved, so what is sent is what is on the screen. */
-export function useSend(briefId: string | undefined, settle: () => Promise<boolean>) {
+ *  answers which revision that is, or null if it isn't saved, so what is sent is what is on the screen. */
+export function useSend(briefId: string | undefined, settle: () => Promise<number | null>) {
   const [polling, setPolling] = useState(false)
   const { data, reload, set } = useLoad(async () => {
     if (!briefId) return NOTHING
@@ -121,12 +121,13 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
           return
         }
       }
-      if (!(await settle())) {
+      const revision = await settle()
+      if (revision === null) {
         setProblem('Your changes are not saved yet, so nothing was sent. Try again once they are.')
         return
       }
       // Its answer says it is being sent, which is what starts following it.
-      place(await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection, shown, ...answers }))
+      place(await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection, shown, revision, ...answers }))
     } catch (e) {
       setProblem(words(e, 'Could not send that. Try again.'))
     } finally {
