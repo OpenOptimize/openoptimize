@@ -49,6 +49,7 @@ _KEY = re.compile(r"(oo_|whsec_)[A-Za-z0-9_-]{20,}")
 # over a line. The lookahead finds one that starts part way through a run of four-letter words.
 _GROUPED = re.compile(r"(?<![A-Za-z0-9])(?=((?:[A-Za-z0-9]{4}\s{1,3}){5}[A-Za-z0-9]{4})(?![A-Za-z0-9]))")
 _GROUPED_LENGTH = 24
+_ORDINARY = re.compile(r"[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
 # Secrets the install holds in its environment. Someone may paste one into a note.
 # Left out on purpose: logins and names that are not secrets (DATAFORSEO_LOGIN, the mail
 # user, the bucket) and the database password's shipped default (decision 0040).
@@ -156,10 +157,11 @@ class Redactor:
         for m in _GROUPED.finditer(text):
             password = re.sub(r"\s", "", m.group(1))
             known = hash_share_token(password.lower()) in self.hashed.get(_GROUPED_LENGTH, ())
-            # One whose connection has gone may still work in WordPress. It is 24 random letters
-            # and digits, which no run of ordinary words looks like. A four-letter word right
-            # beside it goes too.
-            if known or all(any(map(test, password)) for test in (str.isdigit, str.islower, str.isupper)):
+            # One whose connection has gone may still work in WordPress. Its groups are random, so
+            # most of them mix letters and digits, or cases, as words and numbers don't. A
+            # four-letter word right beside it goes too.
+            mixed = sum(_ORDINARY.fullmatch(group) is None for group in m.group(1).split())
+            if known or mixed >= 3:
                 found.append(m.span(1))
         merged: list[tuple[int, int]] = []
         for start, end in sorted(found):
