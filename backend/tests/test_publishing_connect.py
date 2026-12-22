@@ -141,10 +141,10 @@ def test_pasting_a_password_connects_and_shows_who_as(owner, wp, site):
         "editor",
         False,
     )
-    assert (shown["time_zone"], shown["seo_plugin_found"], shown["needs_reconnect"]) == (
+    assert (shown["time_zone"], shown["seo_plugin_found"], shown["stopped"]) == (
         "+00:00",
         "none",
-        False,
+        "",
     )
     assert owner.get(API).json() == {"connections": [shown], "problem": None}
     row = PublishConnection.objects.get()
@@ -203,7 +203,9 @@ def test_the_address_shown_is_where_the_password_goes(owner, wp, site):
     root = load("connect", "rest-root")["response"]["json"] | {"url": "https://victim.example"}
     wp.answers[f"{ROOT}?{FIELDS}"] = httpx.Response(200, json=root)
     assert begin(owner, site).json()["address"] == f"{SITE}/"
-    assert connected(owner, site).address == f"{SITE}/"
+    row = connected(owner, site)
+    assert row.address == f"{SITE}/"
+    row.delete()
 
     # A home page that hands over to WordPress on another host.
     wp.page("https://front.example/", link=f'<{ROOT}>; rel="https://api.w.org/"')
@@ -381,10 +383,17 @@ def test_a_site_that_hides_its_api_from_strangers_can_still_be_connected(owner, 
     assert paste(owner, found["state"]).json()["site_title"] == "Spike"
 
 
+def test_a_typed_http_address_is_tried_over_https(owner, wp, site):
+    assert begin(owner, site, "http://wp.example.test").status_code == 200
+    assert not any(url.startswith("http://") for url in wp.addresses(signed_in=False))
+
+
 def test_an_http_only_site(owner, wp, site):
-    assert "doesn't use https" in begin(owner, site, "http://wp.example.test").json()["detail"]
     wp.page(f"{SITE}/", 301, location="http://wp.example.test/")
     assert "doesn't use https" in begin(owner, site).json()["detail"]
+    for typed in ("wp.example.test", "http://wp.example.test"):
+        wp.answers[f"{SITE}/"] = httpx.ConnectError("nothing on 443")
+        assert "Nothing answered at that address over https" in begin(owner, site, typed).json()["detail"]
     assert not any(url.startswith("http://") for url in wp.addresses(signed_in=False))
 
 
@@ -394,7 +403,7 @@ def test_not_wordpress_a_firewall_and_a_dead_site(owner, web, site):
     web.page(f"{SITE}/", text='<link href="/wp-content/themes/x.css">')
     assert "blocks WordPress's REST API" in begin(owner, site).json()["detail"]
     web.answers[f"{SITE}/"] = httpx.ConnectError("refused by 10.0.0.1")
-    assert begin(owner, site).json()["detail"] == connect.PROBLEMS["unreachable"]
+    assert begin(owner, site).json()["detail"] == wordpress.NO_HTTPS
 
 
 def test_a_user_who_cant_write_is_refused(owner, wp, site):
@@ -503,15 +512,17 @@ def test_removing_forgets_the_password_and_connecting_again_picks_the_row_up(own
 
 
 def test_the_same_wordpress_is_not_connected_twice(owner, wp, site):
-    connected(owner, site)
-    answer = paste(owner, begin(owner, site).json()["state"])
+    """Two attempts begun before either finished, such as in two tabs."""
+    first, second = (begin(owner, site).json()["state"] for _ in range(2))
+    assert paste(owner, first).status_code == 201
+    answer = paste(owner, second)
     assert answer.status_code == 400 and "already connected" in answer.json()["detail"]
 
 
 def test_reconnecting_sets_a_new_password_on_the_same_site_only(owner, wp, site):
     row = connected(owner, site)
     PublishConnection.objects.update(suspended=True, name="Live")
-    assert owner.get(API).json()["connections"][0]["needs_reconnect"] is True
+    assert owner.get(API).json()["connections"][0]["stopped"] == "access"
 
     found = send(owner, "post", f"{API}/start", {"address": SITE, "connection": str(row.id)}).json()
     assert paste(owner, found["state"], password="zzzz " * 6).status_code == 201
@@ -567,8 +578,8 @@ def test_access_that_ends_without_a_signal_stops_it_too(owner, wp, site, workspa
 def test_other_roles_reach_none_of_it(owner, wp, site, workspace, role):
     from django.test import Client
 
-    row = connected(owner, site)
     state = begin(owner, site).json()["state"]
+    row = connected(owner, site)
     user = User.objects.create_user("mel@example.com", "a-long-password", name="Mel")
     membership = Membership.objects.create(user=user, organisation=workspace.organisation, role="member")
     WorkspaceAccess.objects.create(workspace=workspace, membership=membership, role=role)
@@ -580,13 +591,83 @@ def test_other_roles_reach_none_of_it(owner, wp, site, workspace, role):
         them.get(API),
         begin(them, site),
         paste(them, state),
-        approve(them, state),
         send(them, "patch", f"{API}/connections/{row.id}", {"name": "Mine"}),
         send(them, "delete", f"{API}/connections/{row.id}"),
     ):
         assert answer.status_code == 403, answer.content
 
+    # The address with the password in it is always moved on from.
+    assert approve(them, state)["Location"].startswith("/settings/publishing?problem=")
     assert PublishConnection.objects.values().get() == before and len(wp.seen) == calls
+
+
+def test_coming_back_signed_out_or_with_a_lower_role_leaves_no_password_in_the_address(owner, wp, site):
+    from django.test import Client
+
+    state = begin(owner, site).json()["state"]
+    calls = len(wp.seen)
+    back = approve(Client(), state)
+    assert (back.status_code, back["Location"]) == (302, "/settings/publishing?problem=signed_out")
+
+    membership = Membership.objects.get()
+    membership.role = "member"
+    membership.save()
+    WorkspaceAccess.objects.create(workspace=site.workspace, membership=membership, role="member")
+    back = approve(owner, state)
+    assert (back.status_code, back["Location"]) == (302, "/settings/publishing?problem=workspace")
+    assert len(wp.seen) == calls and not PublishConnection.objects.exists()
+
+
+def test_a_password_that_cant_be_read_says_so(owner, wp, site):
+    row = connected(owner, site)
+    PublishConnection.objects.filter(id=row.id).update(password_sealed="v1:not-readable")
+    assert owner.get(API).json()["connections"][0]["stopped"] == "unreadable"
+
+
+def test_a_site_already_connected_is_caught_before_a_password_is_made(owner, wp, site):
+    connected(owner, site)
+    assert "already connected" in begin(owner, site).json()["detail"]
+
+
+def test_a_site_that_changed_its_links_can_be_reconnected(owner, wp, site):
+    row = connected(owner, site)
+    PublishConnection.objects.filter(id=row.id).update(
+        rest_root=f"{SITE.replace('://', '://www.')}/index.php?rest_route=/"
+    )
+    state = send(owner, "post", f"{API}/start", {"address": SITE, "connection": str(row.id)}).json()["state"]
+    assert paste(owner, state).status_code == 201
+    row.refresh_from_db()
+    assert row.rest_root == ROOT and PublishConnection.objects.count() == 1
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("https://a.example/wp-json/", "https://www.a.example/?rest_route=/", True),
+        ("https://a.example/blog/wp-json/", "https://a.example/blog/index.php?rest_route=/", True),
+        ("https://a.example/blog/wp-json/", "https://a.example/wp-json/", False),
+        ("https://a.example/wp-json/", "https://b.example/wp-json/", False),
+        ("https://a.example/wp-json/", "https://a.example:8443/wp-json/", False),
+    ],
+)
+def test_what_counts_as_one_wordpress(one, other, same):
+    assert wordpress.same_install(one, other) is same
+
+
+def test_a_slow_site_runs_out_of_time_as_a_whole(owner, wp, site, monkeypatch):
+    """Each answer comes in time, but there are too many of them."""
+    now = [0.0]
+    monkeypatch.setattr(wordpress.time, "monotonic", lambda: now[0])
+    sent = requests.send
+
+    def slow(*args, timeout, **kwargs):
+        now[0] += 19
+        return sent(*args, timeout=timeout, **kwargs)
+
+    monkeypatch.setattr(requests, "send", slow)
+    wp.page(f"{ROOT}?{FIELDS}")
+    assert "too long" in begin(owner, site).json()["detail"]
+    assert len(wp.seen) == 2
 
 
 def test_another_workspaces_site_and_connection_are_out_of_reach(owner, wp, site):
@@ -627,16 +708,16 @@ def test_the_password_is_in_no_answer_session_or_log(owner, wp, site, settings, 
     logging.getLogger().addHandler(handler)
     caplog.set_level(logging.DEBUG)
     try:
-        state = begin(owner, site).json()["state"]
+        state, *more = (begin(owner, site).json()["state"] for _ in range(3))
         shown = [approve(owner, state), owner.get(API)]
         shown += [
             send(owner, "patch", f"{API}/connections/{PublishConnection.objects.get().id}", {"name": "x"})
         ]
         # And when it fails.
         wp.recorded("connect", "users-me-wrong-password")
-        shown.append(paste(owner, begin(owner, site).json()["state"]))
+        shown.append(paste(owner, more[0]))
         wp.answers[f"{ROOT}wp/v2/users/me?context=edit"] = httpx.ReadError("broke")
-        shown.append(paste(owner, begin(owner, site).json()["state"]))
+        shown.append(paste(owner, more[1]))
     finally:
         logging.getLogger().removeHandler(handler)
 

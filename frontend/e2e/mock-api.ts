@@ -172,7 +172,7 @@ export function connection(more: Partial<PublishConnection> = {}): PublishConnec
   return {
     id: 'c1', name: 'Live site', site: { id: 's1', name: 'Example AU' }, address: 'https://example.com', site_title: 'Northern Rivers Plumbing',
     login: 'sam-editor', role: 'editor', is_admin: false, time_zone: 'Australia/Sydney', seo_plugin_found: 'yoast', seo_plugin_override: '',
-    connected_by: 'Sam', connected_at: WHEN, needs_reconnect: false, ...more,
+    connected_by: 'Sam', connected_at: WHEN, stopped: '', ...more,
   }
 }
 

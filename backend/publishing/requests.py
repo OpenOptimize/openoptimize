@@ -45,6 +45,10 @@ class Unreachable(Exception):
     """No usable answer came back. Its text is safe to show: never an address or a header."""
 
 
+class NotConnected(Unreachable):
+    """Nothing answered at the address at all."""
+
+
 @dataclass(frozen=True)
 class SignIn:
     """A user name and application password. Never printed."""
@@ -81,6 +85,7 @@ HTTP_ONLY = (
     "This site doesn't use https. WordPress only accepts application passwords over https, so "
     "turn on https for the site first."
 )
+OFFLINE = "OpenOptimize couldn't connect to the site. Check it's online, then try again."
 PRIVATE = "That address is inside a private network, so OpenOptimize can't connect to it."
 
 
@@ -153,11 +158,11 @@ def send(
         return asyncio.run(_exchange(method, url, deadline, sent, payload, content, max_bytes, truncate))
     except TimeoutError as e:
         raise Unreachable("The site took too long to answer. Try again.") from e
+    except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+        raise NotConnected(OFFLINE) from e
     except httpx.HTTPError as e:
         # The type only: what httpx says can name the address it was given.
-        raise Unreachable(
-            "OpenOptimize couldn't connect to the site. Check it's online, then try again."
-        ) from e
+        raise Unreachable(OFFLINE) from e
 
 
 async def _exchange(method, url, deadline, headers, payload, content, max_bytes, truncate) -> Answer:

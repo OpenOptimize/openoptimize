@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, Navigate, NavLink, useParams } from 'react-router'
+import { Link, Navigate, NavLink, useParams, useSearchParams } from 'react-router'
 import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plus, Receipt, Send, SlidersHorizontal, Users, Webhook } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
 import { Sites } from '@/components/Sites'
@@ -303,6 +303,7 @@ function focusLink(within: HTMLElement | null, slug: string | undefined) {
 
 export function Settings() {
   const { section } = useParams()
+  const [query] = useSearchParams()
   const sections = useSettingsSections()
   const phone = useNarrow(640)
   const seesAll = useCan()('see_all')
@@ -349,6 +350,14 @@ export function Settings() {
     }
   }, [section, phone])
 
+  // Back from approving a password in WordPress, with a role here that can't use it.
+  if (section === 'publishing' && query.has('problem') && !sections.some((s) => s.slug === section)) {
+    return (
+      <Panel title="Publishing">
+        <Notice tone="over">Nothing was connected: your role in this workspace can't connect websites. If you started from another workspace, switch back to it and connect the site again. Revoke the password WordPress just made.</Notice>
+      </Panel>
+    )
+  }
   // Nothing here this role can change: those who read every brief find the split on How scores work.
   if (sections.length === 0) return <Navigate to={section === 'scoring' && seesAll ? '/how-scores-work' : '/briefs'} replace />
   const open = sections.find((s) => s.slug === section)

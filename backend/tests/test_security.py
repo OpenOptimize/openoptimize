@@ -51,6 +51,8 @@ OPEN = {
     ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
     ("GET", "/api/shared/{token}/uploads/{upload_id}"),
+    # Checks who is asking itself: an error page would leave a new password in the address (0068)
+    ("GET", "/api/publishing/callback"),
     ("GET", "/api/access/invite/{token}"),  # opened before the person has an account
     ("POST", "/api/access/invite/{token}"),
     ("GET", "/api/access/reset/{token}"),

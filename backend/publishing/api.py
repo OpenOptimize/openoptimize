@@ -17,6 +17,7 @@ from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import Field
 
+from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, held
 from accounts.models import Workspace
@@ -52,8 +53,9 @@ class ConnectionOut(Schema):
     seo_plugin_override: str
     connected_by: str
     connected_at: datetime
-    # The person who connected it lost access, so it sends nothing until it is reconnected.
-    needs_reconnect: bool
+    # Why it sends nothing until it is reconnected: the person who connected it lost access, or
+    # its password can't be read with this install's link key. Empty while it works.
+    stopped: Literal["", "access", "unreadable"]
 
 
 class ConnectionsOut(Schema):
@@ -109,7 +111,7 @@ def _out(row: PublishConnection, workspace: Workspace) -> dict:
         "seo_plugin_override": row.seo_plugin_override,
         "connected_by": (row.connected_by.name or row.connected_by.email) if row.connected_by else "",
         "connected_at": row.connected_at,
-        "needs_reconnect": not connect.usable(row, workspace),
+        "stopped": connect.stopped(row, workspace),
     }
 
 
@@ -151,8 +153,15 @@ def start(request: HttpRequest, payload: StartIn):
         found = wordpress.find(payload.address)
     except (Refused, Unreachable, wordpress.Fault) as e:
         raise HttpError(400, str(e)) from e
-    if row is not None and row.rest_root != found.root:
-        raise HttpError(400, connect.PROBLEMS["different"])
+    if row is not None:
+        if not wordpress.same_install(row.rest_root, found.root):
+            raise HttpError(400, connect.PROBLEMS["different"])
+    elif any(
+        wordpress.same_install(root, found.root)
+        for root in _live(workspace).filter(site_id=site_id).values_list("rest_root", flat=True)
+    ):
+        # Before WordPress makes a password nobody will use. Checked again when it is saved.
+        raise HttpError(400, connect.PROBLEMS["already"])
     state = connect.remember(request, workspace, site_id, name, found, row.id if row else None)
     return {
         "state": state,
@@ -178,19 +187,25 @@ def finish(request: HttpRequest, payload: FinishIn):
     return Status(201, _one(workspace, saved.id))
 
 
-@router.get("/callback", include_in_schema=False)
+@router.get("/callback", auth=None, include_in_schema=False)
 def callback(request: HttpRequest):
     """Where WordPress sends the person back, with a new password in the address.
 
     The address is hidden in the logs (`config.redact`), and this answers with a move to a clean
-    one straight away, whatever happened."""
-    workspace = allowed(request, Action.MANAGE).workspace
+    one straight away, whatever happened. So it checks who is asking itself: an error page would
+    leave the password in the address bar."""
+    place = access.current(request)
+    if place is None:
+        return _back("?problem=signed_out")
+    workspace = place.workspace
     given = request.GET
     state = given.get("state", "")
     try:
         waiting = connect.recall(request, state, workspace)
         # Used up now, whatever comes of it: the address must not work twice.
         connect.forget(request, state)
+        if not place.allows(Action.MANAGE):
+            raise connect.Problem("workspace")
         if given.get("success") == "false" or not given.get("password"):
             raise connect.Problem("cancelled")
         # The password is for the site that sent it, so it goes to no other.

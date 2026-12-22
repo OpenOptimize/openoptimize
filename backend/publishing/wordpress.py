@@ -6,17 +6,21 @@ docs/decisions/0055; nothing is written to the site.
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, urljoin
 
 import httpx
+from django.conf import settings
 
 from . import requests
 from .models import SeoPlugin
 from .requests import Answer, SignIn
 
 MAX_REDIRECTS = 5
+# For finding a site, and again for signing in to it: several requests each, while someone waits.
+WHOLE_SECONDS = 30
 HOME_BYTES = 300_000
 ROOT_FIELDS = "name,description,url,home,gmt_offset,timezone_string,namespaces,authentication"
 TITLE_MAX = 200
@@ -34,6 +38,11 @@ POST_TYPES = [
     {"type": "post", "rest_base": "posts", "name": "Posts", "taxonomies": ["category", "post_tag"]},
     {"type": "page", "rest_base": "pages", "name": "Pages", "taxonomies": []},
 ]
+
+NO_HTTPS = (
+    "Nothing answered at that address over https. Check the address and that the site is online. "
+    "WordPress only accepts application passwords over https, so the site needs that too."
+)
 
 PROBLEMS = {
     "http_only": requests.HTTP_ONLY,
@@ -113,6 +122,21 @@ def is_admin(role: str, capabilities: list[str]) -> bool:
 # --- finding the site ------------------------------------------------------------------------
 
 
+class Clock:
+    """What is left of the time several requests share. A site that answers each one slowly would
+    otherwise hold a web worker for minutes."""
+
+    def __init__(self) -> None:
+        self._until = time.monotonic() + WHOLE_SECONDS
+
+    @property
+    def left(self) -> float:
+        left = self._until - time.monotonic()
+        if left <= 0:
+            raise requests.Unreachable("The site took too long to answer. Try again.")
+        return min(left, requests.TIMEOUT_SECONDS)
+
+
 def endpoint(root: str, path: str, **query: Any) -> str:
     """An address under the REST root, which is either `…/wp-json/` or `…?rest_route=/`."""
     params = "&".join(f"{name}={quote(str(value), safe=',')}" for name, value in query.items())
@@ -124,15 +148,18 @@ def home_address(typed: str) -> str:
     text = typed.strip()
     if "://" not in text:
         text = f"https://{text}"
+    elif text.lower().startswith("http://") and not settings.PUBLISH_ALLOW_PRIVATE:
+        # Most sites have both, and only https will do.
+        text = f"https://{text[7:]}"
     parsed = requests.check_url(text)
     path = re.split(r"/(?:wp-admin|wp-login\.php|wp-json|index\.php)(?:/|$)", parsed.path)[0]
     return str(parsed.copy_with(path=path if path.endswith("/") else f"{path}/", query=None, fragment=None))
 
 
-def _follow(url: str, **options: Any) -> Answer:
+def _follow(url: str, clock: Clock, **options: Any) -> Answer:
     """Read an address without signing in, checking every hop of a redirect like the first."""
     for _ in range(MAX_REDIRECTS + 1):
-        answer = requests.send("GET", url, **options)
+        answer = requests.send("GET", url, timeout=clock.left, **options)
         if answer.redirect is None:
             return answer
         try:
@@ -158,7 +185,11 @@ def _advertised(home: Answer) -> str | None:
 def find(typed: str) -> Site:
     """Find WordPress from a typed address: its REST root, and what it says to a stranger."""
     address = home_address(typed)
-    home = _follow(address, max_bytes=HOME_BYTES, truncate=True)
+    clock = Clock()
+    try:
+        home = _follow(address, clock, max_bytes=HOME_BYTES, truncate=True)
+    except requests.NotConnected as e:
+        raise requests.Unreachable(NO_HTTPS if address.startswith("https:") else str(e)) from e
     hint = SeoPlugin.SEO_FRAMEWORK if SEO_FRAMEWORK_MARK in home.body else SeoPlugin.NONE
     base = str(httpx.URL(home.url).copy_with(query=None, fragment=None))
     base = base if base.endswith("/") else f"{base}/"
@@ -166,7 +197,7 @@ def find(typed: str) -> Site:
     tries = [advertised, f"{base}wp-json/", f"{base}?rest_route=/"]
     seen_wordpress = advertised is not None or b"/wp-content/" in home.body
     for root in dict.fromkeys(filter(None, tries)):
-        answer = _follow(endpoint(_root(root), "", _fields=ROOT_FIELDS))
+        answer = _follow(endpoint(_root(root), "", _fields=ROOT_FIELDS), clock)
         data = answer.json()
         if not isinstance(data, dict):
             continue
@@ -217,12 +248,22 @@ def same_site(one: str, other: str) -> bool:
         return False
 
 
+def same_install(one: str, other: str) -> bool:
+    """Whether two REST roots are one WordPress: on one host, in one folder, however its links are
+    written. Turning on tidy links, or adding `www.`, changes the root and nothing else."""
+
+    def folder(root: str) -> str:
+        return re.sub(r"(?:wp-json/|index\.php)?$", "", httpx.URL(root).path)
+
+    return one == other or same_site(one, other) and folder(one) == folder(other)
+
+
 # --- signing in ------------------------------------------------------------------------------
 
 
-def _ask(root: str, path: str, sign_in: SignIn, **query: Any) -> Answer:
+def _ask(root: str, path: str, sign_in: SignIn, clock: Clock, **query: Any) -> Answer:
     """A signed-in read. Redirects are never followed: the password would go with them."""
-    answer = requests.send("GET", endpoint(root, path, **query), sign_in=sign_in)
+    answer = requests.send("GET", endpoint(root, path, **query), sign_in=sign_in, timeout=clock.left)
     if answer.redirect is not None:
         raise Fault("moved")
     return answer
@@ -233,7 +274,8 @@ def sign_in(site: Site, credentials: SignIn, *, just_made: bool) -> Account:
 
     `just_made` says WordPress handed the password over itself a moment ago. It can't be
     mistyped, so a refusal then points at the web host (decision 0055)."""
-    answer = _ask(site.root, "wp/v2/users/me", credentials, context="edit")
+    clock = Clock()
+    answer = _ask(site.root, "wp/v2/users/me", credentials, clock, context="edit")
     me = answer.json()
     if answer.status == 401:
         raise Fault("header_stripped" if just_made else "wrong_password")
@@ -246,7 +288,7 @@ def sign_in(site: Site, credentials: SignIn, *, just_made: bool) -> Account:
     if "edit_posts" not in capabilities:
         raise Fault("no_writing")
 
-    root = _ask(site.root, "", credentials, _fields=ROOT_FIELDS).json()
+    root = _ask(site.root, "", credentials, clock, _fields=ROOT_FIELDS).json()
     root = root if isinstance(root, dict) else {}
     roles = _strings(me.get("roles"))
     return Account(
@@ -258,7 +300,7 @@ def sign_in(site: Site, credentials: SignIn, *, just_made: bool) -> Account:
         title=_text(root.get("name")) or site.title,
         time_zone=_time_zone(root),
         seo_plugin=_seo_plugin(_strings(root.get("namespaces")), site.seo_hint),
-        post_types=_post_types(_ask(site.root, "wp/v2/types", credentials, context="edit").json()),
+        post_types=_post_types(_ask(site.root, "wp/v2/types", credentials, clock, context="edit").json()),
     )
 
 

@@ -27,7 +27,7 @@ from accounts.mail import install_address
 from accounts.models import Workspace
 from sites import api as sites_api
 
-from . import wordpress
+from . import requests, wordpress
 from .models import NAME_MAX, PublishConnection
 from .requests import SignIn
 
@@ -48,7 +48,11 @@ PROBLEMS = wordpress.PROBLEMS | {
     "already": "That WordPress site is already connected here. Reconnect it from the list instead.",
     "address": "OpenOptimize can't connect to that address.",
     "private": "That address is inside a private network, so OpenOptimize can't connect to it.",
-    "unreachable": "OpenOptimize couldn't connect to the site. Check it's online, then try again.",
+    "unreachable": requests.OFFLINE,
+    "signed_out": (
+        "You were signed out of OpenOptimize part way through, so nothing was connected. Connect the site "
+        "again, and revoke the password WordPress just made."
+    ),
 }
 
 
@@ -205,8 +209,10 @@ def _row(workspace: Workspace, row: dict) -> PublishConnection:
         saved = rows.filter(id=row["connection"], removed__isnull=True).first()
         if saved is None:
             raise Problem("gone")
-        if saved.rest_root != row["root"]:
+        if not wordpress.same_install(saved.rest_root, row["root"]):
             raise Problem("different")
+        # It can have changed since: `www.` added, or tidy links turned on.
+        saved.rest_root = row["root"]
         return saved
     with connection.cursor() as cursor:
         # One site is connected at a time, so the same WordPress is never added twice at once.
@@ -214,11 +220,14 @@ def _row(workspace: Workspace, row: dict) -> PublishConnection:
     sites_api.hold(workspace.id, UUID(row["site"]))
     # Connected before and removed: pick the same row up again. It knows which posts are whose, so
     # a brief sent earlier updates its post instead of making a second one.
-    same = list(rows.filter(site_id=row["site"], rest_root=row["root"]).order_by("id"))
+    held_rows = rows.filter(site_id=row["site"]).order_by("id")
+    same = [saved for saved in held_rows if wordpress.same_install(saved.rest_root, row["root"])]
     if any(saved.removed is None for saved in same):
         raise Problem("already")
     if same:
-        return max(same, key=lambda saved: saved.removed)
+        latest = max(same, key=lambda saved: saved.removed)
+        latest.rest_root = row["root"]
+        return latest
     return PublishConnection(
         id=UUID(row["connection"]), workspace=workspace, site_id=UUID(row["site"]), rest_root=row["root"]
     )
@@ -227,8 +236,15 @@ def _row(workspace: Workspace, row: dict) -> PublishConnection:
 # --- using it, once connected ------------------------------------------------------
 
 
+def stopped(saved: PublishConnection, workspace: Workspace) -> str:
+    """Why nothing can be sent to this connection until it is reconnected, or nothing if it can.
+    Asked each time: access can end, or the link key change, without a signal."""
+    if saved.suspended or not access.has_access(saved.connected_by_id, workspace):
+        return "access"
+    if saved.password is None:
+        return "unreadable"
+    return ""
+
+
 def usable(saved: PublishConnection, workspace: Workspace) -> bool:
-    """Whether the connection may be used now. Asked each time: access can end without a signal."""
-    return (
-        saved.removed is None and not saved.suspended and access.has_access(saved.connected_by_id, workspace)
-    )
+    return saved.removed is None and not stopped(saved, workspace)

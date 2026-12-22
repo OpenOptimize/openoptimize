@@ -65,10 +65,23 @@ for (const width of [390, 1366]) {
       await expect(page.getByRole('alert')).toHaveCount(0)
     })
 
+    test('a role that cannot connect sites is told, not left on an error', async ({ page, api }) => {
+      api.role = 'member'
+      await page.goto('/settings/publishing?problem=workspace')
+      await expect(page.getByRole('alert')).toContainText("your role in this workspace can't connect websites")
+    })
+
+    test('a password that cannot be read is explained', async ({ page, api }) => {
+      api.connections = [connection({ stopped: 'unreadable' })]
+      await page.goto('/settings/publishing')
+      await expect(page.getByText('Needs reconnecting')).toBeVisible()
+      await expect(page.getByText('Its link key has changed')).toBeVisible()
+    })
+
     test('an administrator and a connection that stopped are pointed out', async ({ page, api }) => {
       api.connections = [
         connection({ role: 'administrator', is_admin: true, login: 'admin' }),
-        connection({ id: 'c2', name: 'Staging', address: 'https://staging.a-very-long-subdomain-for-a-plumbing-business.example.com/wordpress', needs_reconnect: true }),
+        connection({ id: 'c2', name: 'Staging', address: 'https://staging.a-very-long-subdomain-for-a-plumbing-business.example.com/wordpress', stopped: 'access' }),
       ]
       await page.goto('/settings/publishing')
       await expect(page.getByText('Reconnect as an Editor to be safer.')).toBeVisible()

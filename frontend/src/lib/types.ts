@@ -227,7 +227,8 @@ export type PublishConnection = {
   seo_plugin_override: SeoPlugin | ''
   connected_by: string
   connected_at: string
-  needs_reconnect: boolean
+  /** Why nothing can be sent until it is reconnected. Empty while it works. */
+  stopped: '' | 'access' | 'unreadable'
 }
 export type PublishConnections = { connections: PublishConnection[]; problem: string | null }
 /** WordPress found at an address. Without `authorise_url`, a password is pasted instead. */

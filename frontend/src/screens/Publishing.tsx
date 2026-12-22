@@ -26,6 +26,11 @@ const SEO_PLUGINS: Record<SeoPlugin, string> = {
   seo_framework: 'The SEO Framework',
 }
 
+const STOPPED = {
+  access: 'Nothing can be sent here until an owner or admin reconnects it: the person who connected it no longer has access to this workspace. Revoke the old password in WordPress as well.',
+  unreadable: "Nothing can be sent here until it is reconnected: this install can't read the saved password. Its link key has changed since the site was connected.",
+}
+
 const bare = (address: string) => address.replace(/^https?:\/\//, '').replace(/\/$/, '')
 /** WordPress's own names are lower case, and a site can make up more of them. */
 const roleName = (role: string) => (role ? role[0].toUpperCase() + role.slice(1).replace(/[_-]/g, ' ') : 'No role')
@@ -236,7 +241,7 @@ function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnec
         <div className="min-w-0 flex-[1_1_14rem]">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h2 className="min-w-0 font-medium wrap-anywhere">{row.name}</h2>
-            <span className="tag h-[20px]! px-2! text-[11px]!" data-status={row.needs_reconnect ? 'over' : 'ok'}>{row.needs_reconnect ? 'Needs reconnecting' : 'Connected'}</span>
+            <span className="tag h-[20px]! px-2! text-[11px]!" data-status={row.stopped ? 'over' : 'ok'}>{row.stopped ? 'Needs reconnecting' : 'Connected'}</span>
           </div>
           <a href={row.address} target="_blank" rel="noreferrer" className={`${hint} wrap-anywhere hover:text-foreground`}>{bare(row.address)}</a>
         </div>
@@ -252,9 +257,7 @@ function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnec
         <Fact label="SEO plugin">{SEO_PLUGINS[row.seo_plugin_override || row.seo_plugin_found]}{row.seo_plugin_override && ' (set by hand)'}</Fact>
         <Fact label="Connected">{shortDate(row.connected_at)}{row.connected_by && ` by ${row.connected_by}`}</Fact>
       </dl>
-      {row.needs_reconnect && (
-        <Notice tone="over">Nothing can be sent here until an owner or admin reconnects it: the person who connected it no longer has access to this workspace. Revoke the old password in WordPress as well.</Notice>
-      )}
+      {row.stopped && <Notice tone="over">{STOPPED[row.stopped]}</Notice>}
       {row.is_admin && (
         <Notice>{row.login} is a WordPress administrator, which can do far more than publishing needs. Reconnect as an Editor to be safer.</Notice>
       )}
