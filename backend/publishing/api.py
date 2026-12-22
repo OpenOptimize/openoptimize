@@ -361,7 +361,8 @@ class SectionOut(Schema):
 
 class TermIn(Schema):
     id: int = Field(gt=0, lt=2**63)
-    name: str = Field(min_length=1, max_length=TERM_NAME_MAX)
+    # Postgres refuses a NUL in text.
+    name: str = Field(min_length=1, max_length=TERM_NAME_MAX, pattern=r"^[^\x00]*$")
 
 
 class SettingsIn(Schema):
@@ -374,8 +375,17 @@ class SettingsIn(Schema):
     tags: list[TermIn] | None = Field(default=None, max_length=100)
 
 
+class ShownIn(Schema):
+    post_type: str = Field(max_length=60)
+    status: str = Field(max_length=20)
+    categories: list[TermIn] = Field(max_length=100)
+    tags: list[TermIn] = Field(max_length=100)
+
+
 class SendIn(Schema):
     connection: UUID
+    # How the person was told it would be filed. If that has changed since, nothing is sent.
+    shown: ShownIn | None = None
 
 
 class TermsOut(Schema):
@@ -516,7 +526,8 @@ def send_draft(request: HttpRequest, brief_id: UUID, payload: SendIn):
     with transaction.atomic():
         workspace = held(request, Action.CHANGE)
         with _said_plainly():
-            row = sending.start(workspace, request.user, brief_id, payload.connection)
+            shown = payload.shown.dict() if payload.shown else None
+            row = sending.start(workspace, request.user, brief_id, payload.connection, shown)
         return Status(202, _publication(row))
 
 
@@ -527,6 +538,8 @@ def _said_plainly() -> Iterator[None]:
         yield
     except (sending.Busy, choices.Refused, Refusal) as e:
         raise HttpError(409, str(e)) from e
+    except choices.Crowded as e:
+        raise HttpError(429, str(e)) from e
     except TryAgain as e:
         raise HttpError(502, f"{e} Try again.") from e
     except Brief.DoesNotExist as e:

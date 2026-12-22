@@ -5,7 +5,7 @@ import { Check, Copy, ExternalLink, Send as SendIcon, TriangleAlert } from 'luci
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { ImageAddresses } from '@/lib/image-address'
 import { draftImages, featuredOf, type Properties } from '@/lib/properties'
-import { AS, leftOut, STATUS, type SendState } from '@/lib/sending'
+import { AS, DEFAULTS, leftOut, STATUS, type SendState } from '@/lib/sending'
 import { savedSlug, slugOf } from '@/lib/slug'
 
 /** The page as it is on the screen now. */
@@ -51,7 +51,7 @@ function SeoByHand({ meta, fields }: { meta: PageMeta; fields: ('title' | 'descr
 
 /** The confirm step: what will be sent, as the Properties pane and the draft hold it. No fields of its own. */
 export function SendDialog({ state, page, open, onOpenChange, onChange }: { state: SendState; page: SendPage; open: boolean; onOpenChange: (open: boolean) => void; onChange: () => void }) {
-  const { to, row, filing, busy, problem, send } = state
+  const { to, row, filing, busy, held, problem, send } = state
   // Whether Send was pressed since it opened, so a failure from before is not shown as this one's.
   const [sent, setSent] = useState(false)
   if (!to) return null
@@ -114,8 +114,8 @@ export function SendDialog({ state, page, open, onOpenChange, onChange }: { stat
               {busy && sent && <p role="status">{row?.progress || 'Saving the draft'}…</p>}
               {!busy && sent && (problem || row?.error) && <p role="alert" className="rounded-[10px] bg-(--over-bg) px-3 py-2 text-(--over-fg)">{problem || row?.error}</p>}
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="btn" disabled={busy} onClick={onChange}>Change in Properties</button>
-                <button type="button" className={`ml-auto ${primary}`} disabled={busy} onClick={() => { setSent(true); void send(to.id) }}>{busy ? 'Sending…' : sent ? 'Try again' : 'Send'}</button>
+                <button type="button" className="btn" disabled={busy} onClick={() => { setSent(false); onChange() }}>Change in Properties</button>
+                <button type="button" className={`ml-auto ${primary}`} disabled={busy || held} onClick={() => { setSent(true); void send(to.id, filing) }}>{busy ? 'Sending…' : held ? 'Adding…' : sent ? 'Try again' : 'Send'}</button>
               </div>
             </>
           )}
@@ -126,7 +126,7 @@ export function SendDialog({ state, page, open, onOpenChange, onChange }: { stat
 
 /** How each send stands, in a row under the header. */
 export function SendNote({ state, quiet }: { state: SendState; quiet: boolean }) {
-  const { info, problem, send, busy } = state
+  const { info, problem, send, busy, held } = state
   const shown = info.publications.flatMap((p) => { const to = info.connections.find((c) => c.id === p.connection); return to && (p.sending || p.error || p.post) ? [{ ...p, to }] : [] })
   if (!shown.length && (!problem || quiet)) return null
   return (
@@ -143,7 +143,7 @@ export function SendNote({ state, quiet }: { state: SendState; quiet: boolean })
               </>
               : <>
                 <span className="text-over">Not sent to {r.to.name}. {r.error}</span>
-                <button type="button" className="font-medium text-foreground underline underline-offset-2 disabled:opacity-60" disabled={busy} onClick={() => void send(r.connection)}>Try again</button>
+                <button type="button" className="font-medium text-foreground underline underline-offset-2 disabled:opacity-60" disabled={busy || held} onClick={() => void send(r.connection, { ...DEFAULTS, ...r.settings })}>Try again</button>
               </>}
         </div>
       ))}

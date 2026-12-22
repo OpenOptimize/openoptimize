@@ -130,6 +130,43 @@ def test_a_sent_post_keeps_its_type(owner, wp, connected, brief):
     assert keep(owner, brief, connected, status="pending").status_code == 200
 
 
+def test_what_was_agreed_to_is_what_goes(owner, wp, connected, brief):
+    """Someone changes the choices in another tab while the send waits its turn."""
+    leaves = [{"id": 7, "name": "Leaves"}]
+    keep(owner, brief, connected, tags=leaves)
+    press(owner, brief, connected)
+    assert keep(owner, brief, connected, tags=[]).status_code == 409
+    Publication.objects.update(settings={"post_type": "page", "status": "pending"})
+    work()
+    assert (wp.posts[0]["type"], wp.posts[0]["status"], wp.posts[0]["body"]["tags"]) == ("post", "draft", [7])
+
+
+def test_what_was_shown_has_to_be_what_is_there(owner, wp, connected, brief):
+    gutters, first = {"id": 3, "name": "Gutters"}, {"id": 1, "name": "Uncategorised"}
+    keep(owner, brief, connected, status="pending", categories=[gutters, first])
+    shown = {"post_type": "post", "status": "draft", "categories": [], "tags": []}
+    body = {"connection": str(connected.id), "shown": shown}
+    path = f"/api/publishing/briefs/{brief.id}/send"
+    stale = send(owner, "post", path, body)
+    assert stale.status_code == 409 and "changed how this is filed" in stale.json()["detail"]
+    assert not Job.objects.exists() and not Publication.objects.get().sending
+    shown |= {"status": "pending", "categories": [first, {**gutters, "name": "Renamed"}]}
+    assert send(owner, "post", path, body).status_code == 202
+
+
+def test_a_slow_site_cant_take_every_thread(owner, wp, connected):
+    from publishing import choices
+
+    with choices._in_turn(), choices._in_turn():
+        assert terms(owner, connected).status_code == 429
+        assert add(owner, connected, "tags", "New").status_code == 429
+    assert terms(owner, connected).status_code == 200 and len(wp.requests) == 1
+
+
+def test_a_null_in_a_name_is_refused(owner, connected, brief):
+    assert keep(owner, brief, connected, tags=[{"id": 7, "name": "a\x00b"}]).status_code == 422
+
+
 def test_a_disconnected_site_cant_be_chosen(owner, connected, brief):
     send(owner, "delete", f"/api/publishing/connections/{connected.id}")
     assert keep(owner, brief, connected).status_code == 404

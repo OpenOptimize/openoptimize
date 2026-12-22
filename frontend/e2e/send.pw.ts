@@ -20,6 +20,9 @@ const pressSend = async (page: Page) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Send', exact: true }).click()
 }
 
+/** How it is filed when nobody has chosen. */
+const SHOWN = { post_type: 'post', status: 'draft', categories: [], tags: [] }
+
 for (const width of [390, 1366]) {
   test.describe(`at ${width} px`, () => {
     test.beforeEach(async ({ page, api }) => {
@@ -45,7 +48,7 @@ for (const width of [390, 1366]) {
       await expect(page.getByTestId('send-status')).toContainText('Sent to Live site as a draft')
       // Sending it again is not offered: it is there.
       await expect(page.getByRole('button', { name: 'Send to WordPress' })).toHaveCount(0)
-      expect(api.publishing).toEqual([{ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c1' } }])
+      expect(api.publishing).toEqual([{ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c1', shown: SHOWN } }])
       await expectNoPageOverflow(page)
     })
 
@@ -69,13 +72,13 @@ for (const width of [390, 1366]) {
       const section = await openSection(page)
       await section.getByLabel('Status').selectOption('Pending review')
       await section.getByLabel('Categories').click()
-      await section.getByRole('button', { name: 'Gutters' }).click()
+      await section.getByRole('option', { name: 'Gutters' }).click()
       await section.getByLabel('Tags').fill('Rain')
-      await section.getByRole('button', { name: 'Add “Rain” in WordPress' }).click()
+      await section.getByRole('option', { name: 'Add “Rain” in WordPress' }).click()
       await expect(section.getByRole('button', { name: 'Remove Rain' })).toBeVisible()
       // This WordPress user may not make categories.
       await section.getByLabel('Categories').fill('Roofs')
-      await expect(section.getByText('No other category matches.')).toBeVisible()
+      await expect(section.getByRole('paragraph').filter({ hasText: 'No other category matches.' })).toBeVisible()
       await expectNoPageOverflow(page)
       expect(api.publications[0].settings).toEqual({ post_type: 'post', status: 'pending', categories: [{ id: 3, name: 'Gutters' }], tags: [{ id: 99, name: 'Rain' }] })
       await page.keyboard.press('Escape')
@@ -105,13 +108,86 @@ for (const width of [390, 1366]) {
   })
 }
 
+test('terms are picked by keyboard, the one typed first', async ({ page, api }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  api.connections = [connection()]
+  api.terms.tags = [{ id: 1, name: 'Latest news' }, { id: 2, name: 'News' }, { id: 3, name: 'Roofs' }]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const section = await openSection(page)
+  const tags = section.getByLabel('Tags', { exact: true })
+  await tags.fill('news')
+  await expect(section.getByRole('listbox').getByRole('option')).toHaveCount(2)
+  await tags.press('Enter')
+  await expect(section.getByRole('button', { name: 'Remove News' })).toBeVisible()
+  // The box keeps the focus throughout, and Escape closes the list alone, not the drawer.
+  await expect(tags).toBeFocused()
+  await tags.press('ArrowDown')
+  await expect(section.getByRole('listbox').getByRole('option')).toHaveCount(2)
+  await tags.press('ArrowDown')
+  await tags.press('ArrowDown')
+  await expect(section.getByRole('option', { name: 'Roofs' })).toHaveAttribute('aria-selected', 'true')
+  await tags.press('Enter')
+  await expect(section.getByRole('button', { name: 'Remove Roofs' })).toBeVisible()
+  await section.getByRole('button', { name: 'Remove News' }).click()
+  await expect(tags).toBeFocused()
+  await tags.press('ArrowDown')
+  await expect(section.getByRole('listbox')).toBeVisible()
+  await tags.press('Escape')
+  await expect(section.getByRole('listbox')).toHaveCount(0)
+  await expect(tags).toBeVisible()
+})
+
+test('a tag that is slow to be made joins what was picked since, and a send waits for it', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.terms.tags = [{ id: 3, name: 'Gutters' }]
+  let made = () => {}
+  const wait = new Promise<void>((resolve) => { made = resolve })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.route('**/api/publishing/connections/c1/terms', async (route) => { await wait; await route.fallback() })
+  const section = await openSection(page)
+  const tags = section.getByLabel('Tags', { exact: true })
+  await tags.fill('Rain')
+  await section.getByRole('option', { name: 'Add “Rain” in WordPress' }).click()
+  await tags.fill('Gutt')
+  await section.getByRole('option', { name: 'Gutters' }).click()
+  await page.getByRole('button', { name: 'Send to WordPress' }).click()
+  // Not until the dialog can show it.
+  const press = page.getByRole('dialog').getByRole('button', { name: /^(Send|Adding…)$/ })
+  await expect(press).toBeDisabled()
+  made()
+  await expect(page.getByRole('dialog')).toContainText('Gutters, Rain')
+  await press.click()
+  await expect.poll(() => api.publishing.at(-1)?.path).toBe(`/publishing/briefs/${BRIEF_ID}/send`)
+  expect((api.publishing.at(-1)?.body?.shown as { tags: { name: string }[] }).tags.map((t) => t.name)).toEqual(['Gutters', 'Rain'])
+})
+
+test('nothing is sent when an earlier choice could not be kept', async ({ page, api }) => {
+  api.connections = [connection()]
+  api.terms.tags = [{ id: 3, name: 'Gutters' }]
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await page.route('**/api/publishing/briefs/*/settings', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    if (route.request().postDataJSON().status) return route.fulfill({ status: 500, json: { detail: 'No.' } })
+    await route.fallback()
+  })
+  const section = await openSection(page)
+  await section.getByLabel('Status').selectOption('pending')
+  await section.getByLabel('Tags', { exact: true }).fill('Gutt')
+  await section.getByRole('option', { name: 'Gutters' }).click()
+  await page.getByRole('button', { name: 'Send to WordPress' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('nothing was sent')
+  expect(api.publishing.filter((p) => p.path.endsWith('/send'))).toEqual([])
+})
+
 test('with several sites, one is picked in the pane', async ({ page, api }) => {
   api.connections = [connection(), connection({ id: 'c2', name: 'Staging' })]
   await page.goto(`/briefs/${BRIEF_ID}`)
   await (await openSection(page)).getByLabel('Send to').selectOption('Staging')
   await pressSend(page)
   await expect(page.getByRole('dialog')).toContainText('Staging')
-  await expect.poll(() => api.publishing.at(-1)).toEqual({ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c2' } })
+  await expect.poll(() => api.publishing.at(-1)).toEqual({ method: 'POST', path: `/publishing/briefs/${BRIEF_ID}/send`, body: { connection: 'c2', shown: SHOWN } })
 })
 
 test('a slug WordPress changed is offered, and taken only when asked', async ({ page, api }) => {

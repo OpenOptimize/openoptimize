@@ -3,6 +3,9 @@ categories and tags to choose from. See docs/decisions/0068."""
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from uuid import UUID
 
 from django.utils import timezone
@@ -19,10 +22,27 @@ STATUSES = ("draft", "pending")
 TAXONOMIES = {"categories": "category", "tags": "post_tag"}
 # While someone waits at the screen.
 LIST_SECONDS = 10
+# Each of these holds one of the web server's few threads for as long as the site takes, so a
+# slow one must not be able to take them all.
+_ASKING = threading.BoundedSemaphore(2)
 
 
 class Refused(Exception):
     """It can't be kept or done. The message is for the person."""
+
+
+class Crowded(Exception):
+    """Too many are waiting on a site at once."""
+
+
+@contextmanager
+def _in_turn() -> Iterator[None]:
+    if not _ASKING.acquire(blocking=False):
+        raise Crowded("Other people are waiting for a site to answer. Try again in a moment.")
+    try:
+        yield
+    finally:
+        _ASKING.release()
 
 
 def seo_support(saved: PublishConnection) -> str:
@@ -57,6 +77,8 @@ def keep(workspace: Workspace, brief_id: UUID, connection_id: UUID, wanted: dict
     found = rows.select_for_update().filter(brief=brief, connection=saved).first()
     if found is None:
         found = Publication.objects.create(workspace=workspace, brief=brief, connection=saved)
+    if found.sending and wanted:
+        raise Refused("It is being sent now. Change this once that is done.")
     now = default_settings() | found.settings
     kind = wanted.get("post_type", now["post_type"])
     if "post_type" in wanted and kind not in {k["type"] for k in saved.post_types}:
@@ -99,7 +121,8 @@ def terms(workspace: Workspace, connection_id: UUID, kind: str, search: str) -> 
     saved, client = _client(workspace, connection_id)
     began = timezone.now()
     try:
-        return client.terms(kind, search)
+        with _in_turn():
+            return client.terms(kind, search)
     except SignedOut:
         connect.mark_refused(workspace, saved.id, began)
         raise
@@ -112,7 +135,8 @@ def add_term(workspace: Workspace, connection_id: UUID, kind: str, name: str) ->
         raise Refusal("The WordPress user can't add categories: it needs the “manage_categories” permission.")
     began = timezone.now()
     try:
-        return client.add_term(kind, name)
+        with _in_turn():
+            return client.add_term(kind, name)
     except SignedOut:
         connect.mark_refused(workspace, saved.id, began)
         raise

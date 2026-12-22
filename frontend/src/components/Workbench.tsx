@@ -621,7 +621,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
         </div>
         <DoneNote state={doneState} />
         <SendNote state={sendState} quiet={confirming} />
-        <SendDialog state={sendState} page={{ doc, meta, slug, keyword, props, addresses }} open={confirming} onOpenChange={setConfirming} onChange={() => { setConfirming(false); pickSide('properties'); show(true) }} />
+        <SendDialog state={sendState} page={{ doc, meta, slug: unusable(slug) ? keptSlug.current : savedSlug(slug), keyword, props, addresses }} open={confirming} onOpenChange={setConfirming} onChange={() => { setConfirming(false); pickSide('properties'); show(true) }} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
           {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" />}

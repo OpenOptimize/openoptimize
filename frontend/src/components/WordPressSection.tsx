@@ -21,77 +21,129 @@ const ago = (iso: string) => { const text = agoFrom(iso); return text === 'Just 
 const NEEDS_RECONNECTING = 'This site needs reconnecting before anything can be sent to it. An owner or admin can do that in Settings → Publishing.'
 
 /** Categories or tags, picked from the site's own list. A new one is made in WordPress straight away. */
-function Terms({ to, kind, value, canAdd, onChange }: { to: SendChoice; kind: 'categories' | 'tags'; value: SiteTerm[]; canAdd: boolean; onChange: (next: SiteTerm[]) => void }) {
+function Terms({ to, kind, value, canAdd, onChange, hold }: { to: SendChoice; kind: 'categories' | 'tags'; value: SiteTerm[]; canAdd: boolean; onChange: (next: SiteTerm[]) => void; hold: SendState['hold'] }) {
   const ids = useId()
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   const [found, setFound] = useState<{ search: string; terms: SiteTerm[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The option the arrow keys are on. The box keeps the focus.
+  const [at, setAt] = useState(-1)
   const area = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  // The latest, for an answer that comes after more was picked, and whether this is still here.
+  const now = useRef(value)
+  now.current = value
+  const here = useRef(true)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
+  // One request to the site at a time: a slow one is not joined by more.
+  const asking = useRef<Promise<void>>(Promise.resolve())
   const one = kind === 'categories' ? 'category' : 'tag'
   const search = text.trim()
 
   useEffect(() => {
     if (!open) return
     let gone = false
-    // Asked for once typing pauses: each ask is a request to the site.
-    const timer = window.setTimeout(async () => {
-      try {
-        const got = await api.get<{ terms: SiteTerm[] }>(`/publishing/connections/${to.id}/terms?kind=${kind}&search=${encodeURIComponent(search)}`)
-        if (!gone) { setFound({ search, terms: got.terms }); setError('') }
-      } catch (e) {
-        if (!gone) { setFound(null); setError(said(e)) }
-      }
+    // Asked for once typing pauses, and not at all if it has moved on by the time its turn comes.
+    const timer = window.setTimeout(() => {
+      asking.current = asking.current.then(async () => {
+        if (gone) return
+        try {
+          const got = await api.get<{ terms: SiteTerm[] }>(`/publishing/connections/${to.id}/terms?kind=${kind}&search=${encodeURIComponent(search)}`)
+          if (!gone) { setFound({ search, terms: got.terms }); setError(''); setAt(-1) }
+        } catch (e) {
+          if (!gone) { setFound(null); setError(said(e)) }
+        }
+      })
     }, search ? 300 : 0)
     return () => { gone = true; window.clearTimeout(timer) }
   }, [open, search, kind, to.id])
 
-  const chosen = new Set(value.map((t) => t.id))
-  const pick = (term: SiteTerm) => { if (!chosen.has(term.id)) onChange([...value, term]); setText(''); setOpen(false) }
-  const offered = (found?.terms ?? []).filter((t) => !chosen.has(t.id))
-  const exact = [...(found?.terms ?? []), ...value].some((t) => t.name.toLowerCase() === search.toLowerCase())
+  const same = (t: SiteTerm) => t.name.toLowerCase() === search.toLowerCase()
+  const pick = (term: SiteTerm) => {
+    if (!now.current.some((t) => t.id === term.id)) onChange([...now.current, term])
+    setText('')
+    setOpen(false)
+  }
   const add = async () => {
     setBusy(true)
     setError('')
     try {
-      pick(await api.post<SiteTerm>(`/publishing/connections/${to.id}/terms`, { kind, name: search }))
+      await hold(async () => {
+        const made = await api.post<SiteTerm>(`/publishing/connections/${to.id}/terms`, { kind, name: search })
+        // Not once another site is shown: it would bring this one back.
+        if (here.current) pick(made)
+      })
     } catch (e) {
       setError(said(e))
     }
     setBusy(false)
   }
+  const chosen = new Set(value.map((t) => t.id))
+  const offered = (found?.terms ?? []).filter((t) => !chosen.has(t.id))
+  const current = found?.search === search
+  const canMake = current && search !== '' && canAdd && ![...(found?.terms ?? []), ...value].some(same)
+  const options = [
+    ...offered.map((t) => ({ key: String(t.id), label: t.name, act: () => pick(t) })),
+    ...(canMake ? [{ key: 'new', label: busy ? 'Adding…' : `Add “${search}” in WordPress`, act: () => { if (!busy) void add() } }] : []),
+  ]
+  const none = found && !options.length ? (search ? `No other ${one} matches.` : `No ${kind} to add.`) : ''
+  const enter = () => {
+    if (at >= 0) return options[at]?.act()
+    // Without the arrows, the one that is typed, or the only one there is.
+    const typed = current && search ? offered.find(same) ?? (offered.length === 1 ? offered[0] : undefined) : undefined
+    if (typed) pick(typed)
+  }
 
   return (
-    <div ref={area} className="grid gap-1.5" onBlur={(e) => { if (!area.current?.contains(e.relatedTarget)) setOpen(false) }}>
+    <div
+      ref={area} className="grid gap-1.5"
+      onBlur={(e) => { if (!area.current?.contains(e.relatedTarget)) setOpen(false) }}
+      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); input.current?.focus() } }}
+    >
       <label htmlFor={`${ids}-box`} className={label}>{kind === 'categories' ? 'Categories' : 'Tags'}</label>
       {value.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {value.map((t) => (
             <li key={t.id} className="flex max-w-full items-center gap-1 rounded-lg bg-muted py-0.5 pl-2.5 pr-1 text-[13px]">
               <span className="truncate">{t.name}</span>
-              <button type="button" aria-label={`Remove ${t.name}`} className="grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:text-foreground" onClick={() => onChange(value.filter((v) => v.id !== t.id))}><X className="size-3.5" /></button>
+              <button
+                type="button" aria-label={`Remove ${t.name}`} className="grid size-6 flex-none place-items-center rounded-md text-muted-foreground hover:text-foreground"
+                onClick={() => { onChange(now.current.filter((v) => v.id !== t.id)); input.current?.focus(); setOpen(false) }}
+              ><X className="size-3.5" /></button>
             </li>
           ))}
         </ul>
       )}
       <input
-        id={`${ids}-box`} className={box} value={text} maxLength={200} autoComplete="off" placeholder={`Find a ${one}`}
-        aria-expanded={open} aria-controls={`${ids}-list`}
-        onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true) }}
+        ref={input} id={`${ids}-box`} className={box} value={text} maxLength={200} autoComplete="off" placeholder={`Find a ${one}`}
+        role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${ids}-list`} aria-activedescendant={open && options[at] ? `${ids}-${options[at].key}` : undefined}
+        onClick={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true); setAt(-1) }}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false) }
-          if (e.key === 'Enter') { e.preventDefault(); if (found?.search === search && offered.length && search) pick(offered[0]) }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            if (!open) return setOpen(true)
+            if (options.length) setAt((n) => (e.key === 'ArrowDown' ? (n + 1) % options.length : (n <= 0 ? options.length : n) - 1))
+          }
+          if (e.key === 'Enter') { e.preventDefault(); if (open) enter() }
         }}
       />
-      {open && (
-        <div id={`${ids}-list`} className="max-h-52 overflow-y-auto rounded-lg p-1 shadow-[inset_0_0_0_1px_var(--border)]">
-          {!found && !error && <p className={`px-2 py-1 ${quiet}`}>Asking {to.name}…</p>}
-          {offered.map((t) => <button key={t.id} type="button" className="nav-item" onClick={() => pick(t)}><span className="min-w-0 truncate">{t.name}</span></button>)}
-          {found && !offered.length && !(canAdd && search && !exact) && <p className={`px-2 py-1 ${quiet}`}>{search ? `No other ${one} matches.` : `No ${kind} to add.`}</p>}
-          {found?.search === search && search && !exact && canAdd && <button type="button" className="nav-item" disabled={busy} onClick={() => void add()}><span className="min-w-0 truncate">{busy ? 'Adding…' : `Add “${search}” in WordPress`}</span></button>}
+      {open && !error && (
+        // Pressing in the list must not take the focus from the box, or it closes before the click lands.
+        <div className="max-h-52 overflow-y-auto rounded-lg p-1 shadow-[inset_0_0_0_1px_var(--border)]" onMouseDown={(e) => e.preventDefault()}>
+          <div id={`${ids}-list`} role="listbox" aria-label={kind === 'categories' ? 'Categories on the site' : 'Tags on the site'}>
+            {options.map((o, n) => (
+              <div
+                key={o.key} id={`${ids}-${o.key}`} role="option" aria-selected={n === at} className="nav-item cursor-pointer aria-selected:bg-muted aria-selected:text-foreground" onClick={o.act}
+                ref={n === at ? (el) => { el?.scrollIntoView({ block: 'nearest' }) } : undefined}
+              ><span className="min-w-0 truncate">{o.label}</span></div>
+            ))}
+          </div>
+          {(!found || none) && <p className={`px-2 py-1 ${quiet}`}>{found ? none : `Asking ${to.name}…`}</p>}
         </div>
       )}
+      <span role="status" className="sr-only">{open && found && current ? none || `${options.length} to choose from` : ''}</span>
       {error && <p role="alert" className="text-[12.5px] text-destructive">{error}</p>}
     </div>
   )
@@ -155,7 +207,7 @@ function History({ briefId, onClose }: { briefId: string; onClose: () => void })
 export function WordPressSection({ state, manages, slug, editable, onSlug }: { state: SendState; manages: boolean; slug: string; editable: boolean; onSlug: (slug: string) => void }) {
   const ids = useId()
   const [history, setHistory] = useState(false)
-  const { info, to, row, filing, keep, busy, problem, briefId } = state
+  const { info, to, row, filing, keep, hold, busy, problem, briefId } = state
   if (!briefId) return null
   const past = (info.seen.length > 0 || info.publications.some((p) => p.post || p.error)) && (
     <button type="button" className="btn justify-center" onClick={() => setHistory(true)}>Publishing history</button>
@@ -189,7 +241,7 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
   }
   const type = to.post_types.find((t) => t.type === filing.post_type)
   const post = row?.post
-  // Only when WordPress changed it: a slug the writer has changed since is theirs, not WordPress's doing.
+  // Only when WordPress changed it: offered until the draft has it.
   const changed = post && post.slug && post.slug !== post.asked_slug && post.slug !== savedSlug(slug) ? post.slug : ''
   const off = !editable || busy
   return (
@@ -218,8 +270,8 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
         </div>
       </div>
       <fieldset disabled={off} className="grid min-w-0 gap-3">
-        {type?.taxonomies.includes('category') && <Terms key={`${to.id}-categories`} to={to} kind="categories" value={filing.categories} canAdd={to.can_add_categories} onChange={(categories) => keep(to.id, { categories })} />}
-        {type?.taxonomies.includes('post_tag') && <Terms key={`${to.id}-tags`} to={to} kind="tags" value={filing.tags} canAdd onChange={(tags) => keep(to.id, { tags })} />}
+        {type?.taxonomies.includes('category') && <Terms key={`${to.id}-categories`} to={to} kind="categories" value={filing.categories} canAdd={to.can_add_categories} hold={hold} onChange={(categories) => keep(to.id, { categories })} />}
+        {type?.taxonomies.includes('post_tag') && <Terms key={`${to.id}-tags`} to={to} kind="tags" value={filing.tags} canAdd hold={hold} onChange={(tags) => keep(to.id, { tags })} />}
       </fieldset>
       {problem && <p role="alert" className="text-[12.5px] text-destructive">{problem}</p>}
       {post && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>Sent {AS[post.status] ?? ''}{row?.sent_at && `, ${ago(row.sent_at)}`}</span><OpenPost href={post.edit_link}>Open in WordPress</OpenPost></p>}

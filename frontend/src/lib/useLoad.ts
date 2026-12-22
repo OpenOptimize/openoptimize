@@ -11,14 +11,20 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
   latest.current = load
   // Bumped when the deps change. An answer to an earlier request is dropped, so it never lands on top of a newer one.
   const asked = useRef(0)
+  // Each request's own number, and the newest whose answer is shown: with `every`, two can overlap.
+  const sent = useRef(0)
+  const shown = useRef(0)
 
   const reload = useCallback(async () => {
     const at = asked.current
+    const number = ++sent.current
     try {
       const data = await latest.current()
-      if (at === asked.current) setState((s) => ({ ...s, data, error: null, loading: false, asked: at }))
+      if (at !== asked.current || number < shown.current) return
+      shown.current = number
+      setState((s) => ({ ...s, data, error: null, loading: false, asked: at }))
     } catch (e) {
-      if (at !== asked.current) return
+      if (at !== asked.current || number < shown.current) return
       const error = e instanceof ApiError ? e : new ApiError(0, 'Something went wrong. Try again.')
       setState((s) => ({ ...s, error, loading: false }))
     }
@@ -37,7 +43,11 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
     return () => window.clearInterval(timer)
   }, [every, reload])
 
-  const set = useCallback((data: T) => setState((s) => ({ ...s, data, error: null, loading: false, asked: s.wanted })), [])
+  const set = useCallback((data: T) => {
+    // A request already on its way was asked before this, and would undo it.
+    shown.current = ++sent.current
+    setState((s) => ({ ...s, data, error: null, loading: false, asked: s.wanted }))
+  }, [])
   // Whether the data was loaded for the deps as they are now. Data kept from earlier deps can match
   // what is asked for now and still be out of date: a brief left and come back to, say.
   const { asked: answered, wanted, ...rest } = state

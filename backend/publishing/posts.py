@@ -100,7 +100,8 @@ class Post:
 
 def _words(value: Any) -> str:
     """Text as it reads, however it was escaped on the way."""
-    return " ".join(html.unescape(value).split()) if isinstance(value, str) else ""
+    text = html.unescape(value).replace("\x00", "") if isinstance(value, str) else ""
+    return " ".join(text.split())
 
 
 def _moment(value: Any) -> datetime | None:

@@ -35,8 +35,10 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
   // What was chosen here and is not yet kept by the server, over what it last said.
   const [ahead, setAhead] = useState<{ connection: string; filing: Partial<Filing> } | null>(null)
   // One change at a time, in the order they were made, so an older answer never lands on a newer one.
-  const queue = useRef<Promise<boolean>>(Promise.resolve(true))
+  const queue = useRef<Promise<void>>(Promise.resolve())
   const waiting = useRef(0)
+  // Whether one of those waiting could not be kept.
+  const lost = useRef(false)
 
   const to = info.connections.find((c) => c.id === (picked ?? info.chosen)) ?? info.connections[0] ?? null
   const row = info.publications.find((p) => p.connection === to?.id) ?? null
@@ -47,16 +49,16 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
     setPicked(connection)
     setProblem(null)
     setAhead((a) => ({ connection, filing: { ...(a?.connection === connection ? a.filing : {}), ...filing } }))
+    if (!waiting.current) lost.current = false
     waiting.current += 1
     queue.current = queue.current.then(async () => {
       try {
         const kept = await api.put<Publication>(`/publishing/briefs/${briefId}/settings`, { connection, ...filing })
         const now = latest.current
         set({ ...now, chosen: connection, publications: [...now.publications.filter((p) => p.connection !== connection), kept] })
-        return true
       } catch (e) {
+        lost.current = true
         setProblem(words(e, 'Could not keep that choice. Try again.'))
-        return false
       } finally {
         waiting.current -= 1
         if (!waiting.current) setAhead(null)
@@ -64,18 +66,36 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
     })
   }
 
-  const send = async (connection: string) => {
+  /** Something that ends in a choice, such as adding a tag in WordPress. Nothing can be sent
+   *  until it is there to be seen. */
+  const [held, setHeld] = useState(0)
+  const hold = async (work: () => Promise<void>) => {
+    setHeld((n) => n + 1)
+    try {
+      await work()
+    } finally {
+      setHeld((n) => n - 1)
+    }
+  }
+
+  const send = async (connection: string, shown?: Filing) => {
     if (starting || !briefId) return
     setStarting(true)
     setProblem(null)
     try {
-      // One still on its way goes first. If it can't be kept, that is said and nothing is sent.
-      if (waiting.current && !(await queue.current)) return
+      // Choices still on their way go first. If one can't be kept, nothing is sent.
+      if (waiting.current) {
+        while (waiting.current) await queue.current
+        if (lost.current) {
+          setProblem('A choice could not be kept, so nothing was sent. Check the choices, then send.')
+          return
+        }
+      }
       if (!(await settle())) {
         setProblem('Your changes are not saved yet, so nothing was sent. Try again once they are.')
         return
       }
-      await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection })
+      await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection, shown })
       setPolling(true)
     } catch (e) {
       setProblem(words(e, 'Could not send that. Try again.'))
@@ -93,6 +113,8 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
     row,
     filing,
     keep,
+    hold,
+    held: held > 0,
     send,
     busy: starting || info.publications.some((p) => p.sending),
     problem,

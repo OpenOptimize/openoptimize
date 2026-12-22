@@ -134,6 +134,10 @@ edit, and never leaving them with two posts or a lost edit.
 
 - **Every choice is in the Properties pane**, and is kept on the publication as it is
   made. The Send dialog only shows it, so nothing can be set there and nowhere else.
+- **What was shown is what goes.** The choices are copied when Send is pressed. If someone
+  else changed them after the dialog opened, nothing is sent and the person is told.
+- **Two people at a time, in each web process, can wait on a site for its lists.** Each holds
+  a thread, and a site that hangs must not take them all.
 - **The site chosen last is where the pane opens**, then the one tied to the brief's own
   site, then the first by name.
 - **Categories and tags are asked of the site each time**, never copied here. A new one is
