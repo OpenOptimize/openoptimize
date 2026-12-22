@@ -48,6 +48,29 @@ for (const width of [390, 1440]) {
   })
 }
 
+const cell = (content: unknown[]) => ({ type: 'tableCell', content })
+const words = { type: 'paragraph', content: [{ type: 'text', text: 'Downpipe' }] }
+
+test('in a narrow table cell the label stays in the cell', async ({ page, api }) => {
+  api.blocks = [{ type: 'table', content: [{ type: 'tableRow', content: [cell([image(IMAGE_GONE)]), ...Array.from({ length: 5 }, () => cell([words]))] }] }]
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await expect(figure(page).getByText(MESSAGE)).toBeAttached()
+  const [l, c] = [await box(flag(page)), await box(draft(page).getByRole('cell').first())]
+  expect(within(l, c), 'the label leaves the cell').toBe(true)
+  expect(l.height).toBeLessThanOrEqual(22)
+})
+
+test('a picture sized to 10% is not stretched while it has no description', async ({ page, api }) => {
+  api.blocks = [image(IMAGE_ONE, { width: 10 }), heading]
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await expect(flag(page)).toBeVisible()
+  const [i, d] = [await box(figure(page).locator('img')), await box(draft(page))]
+  expect(i.width).toBeLessThanOrEqual(d.width * 0.1 + 1)
+  await expectLabelContained(page)
+})
+
 test('a missing image can still be selected, described and removed', async ({ page, api }) => {
   api.blocks = [image(IMAGE_GONE), heading]
   await page.setViewportSize({ width: 390, height: 800 })
