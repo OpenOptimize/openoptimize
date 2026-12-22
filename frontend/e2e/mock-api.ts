@@ -202,6 +202,8 @@ export class MockApi {
   draftSaves = 0
   /** The draft shows two images, and a test may upload a third. */
   withImages = false
+  /** Held back this long before a change of terms is answered. */
+  termsDelay = 0
   /** The host of the site the brief is written for, if it has one. */
   siteHost: string | null = null
   /** What a view-only link shows of the page properties, as saved. */
@@ -330,6 +332,7 @@ export class MockApi {
         const was = shape(b)
         return { ...was, terms: was.terms.filter((t) => !off.includes(t.term)), off: was.terms.filter((t) => off.includes(t.term)).map((t) => ({ ...t, at: 0 })) }
       }
+      if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
       return json(fullBrief(this.ticked, this.shapeBrief))
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {

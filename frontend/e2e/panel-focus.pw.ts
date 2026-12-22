@@ -49,6 +49,8 @@ for (const [place, width, focus] of PLACES) {
         if (tab) await panel(page).getByRole('button', { name: tab }).press('Enter')
         const opener = row(page)
         for (const close of ['Back', 'Escape']) {
+          // In the Tab order, not only focusable from a script.
+          await expect(opener).not.toHaveAttribute('tabindex', '-1')
           await opener.focus()
           await page.keyboard.press('Enter')
           await expect(back(page)).toBeFocused()
@@ -76,6 +78,42 @@ for (const [place, width, focus] of PLACES) {
       await panel(page).getByRole('button', { name: 'Leave this term out' }).press('Enter')
       await expect(back(page)).toHaveCount(0)
       await expect(panel(page).getByRole('button', { name: 'Terms', exact: true })).toBeFocused()
+    })
+
+    // A Do next row goes only once the draft has been scored again, after the view has closed.
+    test('when a Do next row goes a moment later, focus stays in the panel', async ({ page }) => {
+      await openPanel(page, width, focus)
+      const row = panel(page).locator('[data-opens^="do:term"]').first()
+      const id = await row.getAttribute('data-opens')
+      await row.press('Enter')
+      await panel(page).getByRole('button', { name: 'Leave this term out' }).press('Enter')
+      await expect(panel(page).locator(`[data-opens="${id}"]`)).toHaveCount(0)
+      await expect(panel(page).getByRole('button', { name: 'Terms', exact: true })).toBeFocused()
+    })
+
+    test('when the view is closed before the row goes, focus stays in the panel', async ({ page, api }) => {
+      api.termsDelay = 1000
+      await openPanel(page, width, focus)
+      const row = panel(page).locator('[data-opens="term:term-7"]')
+      await row.press('Enter')
+      await panel(page).getByRole('button', { name: 'Leave this term out' }).press('Enter')
+      await page.keyboard.press('Escape')
+      await expect(row).toBeFocused()
+      await expect(row).toHaveCount(0)
+      await expect(panel(page).getByRole('button', { name: 'Terms', exact: true })).toBeFocused()
+    })
+
+    test('a row that goes later does not take focus from somewhere else', async ({ page, api }) => {
+      api.termsDelay = 1000
+      await openPanel(page, width, focus)
+      const row = panel(page).locator('[data-opens="term:term-7"]')
+      await row.press('Enter')
+      await panel(page).getByRole('button', { name: 'Leave this term out' }).press('Enter')
+      await page.keyboard.press('Escape')
+      const elsewhere = panel(page).locator('[data-opens="outline"]')
+      await elsewhere.focus()
+      await expect(row).toHaveCount(0)
+      await expect(elsewhere).toBeFocused()
     })
 
     test('Escape with nothing focused still hands focus back', async ({ page }) => {

@@ -46,8 +46,29 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     }
     setView(view)
   }
+  // The row focus was last handed back to. It can still go: a Do next row once the draft is scored
+  // again, or a term whose removal is answered after its view has closed.
+  const returned = useRef<HTMLElement | null>(null)
+  const listSwitch = () => panel.current?.querySelector<HTMLElement>('.brief-filter [aria-pressed="true"]')
+  useEffect(() => {
+    // Once focus or the pointer has been anywhere else, a later removal is none of the panel's business.
+    const moved = (e: Event) => { if (e.target !== returned.current) returned.current = null }
+    document.addEventListener('focusin', moved)
+    document.addEventListener('pointerdown', moved)
+    return () => {
+      document.removeEventListener('focusin', moved)
+      document.removeEventListener('pointerdown', moved)
+    }
+  }, [])
+  useEffect(() => {
+    if (!returned.current || returned.current.isConnected) return
+    returned.current = null
+    const active = document.activeElement
+    if (!active || active === document.body) listSwitch()?.focus()
+  })
   useEffect(() => {
     if (open !== null) {
+      returned.current = null
       if (opener.current !== null) backButton.current?.focus()
       return
     }
@@ -56,8 +77,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     const active = document.activeElement
     if (key === null || (active && active !== document.body && !panel.current?.contains(active))) return
     // The opener can be gone (a term just left out), so fall back to the list's switch.
-    const target = panel.current?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(key)}"]`) ?? panel.current?.querySelector<HTMLElement>('.brief-filter [aria-pressed="true"]')
-    target?.focus()
+    const row = panel.current?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(key)}"]`)
+    returned.current = row ?? null
+    ;(row ?? listSwitch())?.focus()
   }, [open])
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
