@@ -172,6 +172,8 @@ export class MockApi {
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
   failSaves = false
+  /** Held back this long before a change of terms is answered. */
+  termsDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
@@ -202,8 +204,6 @@ export class MockApi {
   draftSaves = 0
   /** The draft shows two images, and a test may upload a third. */
   withImages = false
-  /** Held back this long before a change of terms is answered. */
-  termsDelay = 0
   /** The host of the site the brief is written for, if it has one. */
   siteHost: string | null = null
   /** What a view-only link shows of the page properties, as saved. */
