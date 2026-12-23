@@ -3,7 +3,8 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody, UnmatchedAddresses } from '../src/lib/types.ts'
+import type { PropertiesBody } from '../src/lib/types.ts'
+import type { FoundWordPress, PublishConnection, PublishConnections, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'

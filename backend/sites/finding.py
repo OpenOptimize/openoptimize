@@ -29,6 +29,7 @@ from briefs import jobs
 from briefs.models import Job
 from engine import fetch, sitemaps
 from googledata import pages as search_pages
+from googledata import properties as search_properties
 
 from . import addresses
 from .models import Page, PageUrl, Site, SitePage, SiteScope, SiteSource
@@ -211,23 +212,26 @@ def run(job: Job) -> None:
 
     from_sitemaps = Rules(scopes, site.include, site.exclude, robots)
     by_hand = Rules(scopes, site.include, site.exclude, {})
-    # Pages with clicks in Search Console belong on the list too, in a sitemap or not.
-    clicked = search_pages.allowed(workspace_id, search_pages.clicked(workspace_id, site.id), by_hand)
-    kept = gather(
-        [
-            *((a, from_sitemaps) for a in found.addresses),
-            *((a, by_hand) for a in pasted),
-            *((a, by_hand) for a in clicked),
-        ]
-    )
-
     if not pasted and found.sitemaps_read == 0:
         # Not one sitemap could be read: say why, rather than report a site with no pages.
         raise jobs.JobFailed(_first(problems) or FAILED)
     complete = found.complete and not robots_missed
     if not complete:
         problems.insert(0, PARTIAL)
-    _write(job, site.id, kept, problems, complete=complete)
+    while True:
+        # Pages with clicks in Search Console belong on the list too, in a sitemap or not.
+        using = search_properties.using(search_properties.of_site(workspace_id, site.id))
+        clicked = search_pages.allowed(workspace_id, search_pages.clicked(workspace_id, site.id), by_hand)
+        kept = gather(
+            [
+                *((a, from_sitemaps) for a in found.addresses),
+                *((a, by_hand) for a in pasted),
+                *((a, by_hand) for a in clicked),
+            ]
+        )
+        # Not written when the site's properties changed meanwhile: those clicks may be from one it dropped.
+        if _write(job, site.id, kept, problems, complete=complete, using=using):
+            return
 
 
 def gather(found: Iterable[tuple[str, Rules]]) -> dict[str, tuple[str, str, str, str]]:
@@ -329,16 +333,20 @@ def list_pages(workspace_id, site_id, kept: dict, *, complete: bool) -> datetime
     return now
 
 
-def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool) -> None:
-    """Make the pages this run found the site's list, and say how it went."""
+def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool, using: set) -> bool:
+    """Make the pages this run found the site's list, and say how it went. False, with nothing
+    written, when the site's Search Console properties are no longer these."""
     with jobs.leased(job):
         workspace_id = job.workspace_id
+        search_properties.take_turns(workspace_id)
+        if search_properties.using(search_properties.of_site(workspace_id, site_id)) != using:
+            return False
         site = (
             Site.objects.in_workspace(workspace_id).select_for_update(no_key=True).filter(id=site_id).first()
         )
         if site is None:
             jobs.finish(job)
-            return
+            return True
         now = list_pages(workspace_id, site.id, kept, complete=complete)
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(
             find_status=Site.FindStatus.DONE,
@@ -347,6 +355,7 @@ def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool
             found_at=now,
         )
         jobs.finish(job)
+        return True
 
 
 def failed(job: Job) -> None:

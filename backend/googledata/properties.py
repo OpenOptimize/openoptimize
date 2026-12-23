@@ -117,6 +117,11 @@ def in_use(workspace) -> list[Property]:
     return list(Property.objects.in_workspace(workspace).filter(id__in=links.values("property_id")))
 
 
+def using(found: list[Property]) -> set:
+    """Which properties these are, to tell later whether they have changed."""
+    return {p.id for p in found}
+
+
 def users_of(workspace, property_ids) -> list:
     """The sites that use any of these properties."""
     links = SiteProperty.objects.in_workspace(workspace).filter(property_id__in=property_ids)
@@ -282,7 +287,8 @@ def _unlink(workspace: Workspace, link_ids: list, property_ids: list) -> None:
 
 
 def leave(workspace: Workspace, site: Site) -> None:
-    """Take a site that is being deleted off its properties. The caller holds the site."""
+    """Take a site that is being deleted off its properties. The caller holds the site,
+    and took its turn (`take_turns`) before that."""
     linked = _linked(workspace, site)
     _unlink(workspace, list(linked.values()), list(linked))
     if linked:

@@ -26,6 +26,8 @@ export function SiteSearchFigures({ siteId, held, joining }: { siteId: string; h
   const figures = useLoad(() => api.get<SearchFigures>(`/sites/${siteId}/search-console/figures`), [siteId, held])
   const unmatched = useLoad(() => api.get<UnmatchedAddresses>(`/sites/${siteId}/search-console/unmatched?offset=${offset}`), [siteId, held, offset])
   const found = unmatched.data
+  // Fewer than before, so this page of them is past the end.
+  if (found && !unmatched.loading && offset > 0 && found.rows.length === 0) setOffset(0)
   const problem = figures.error ?? unmatched.error
   return (
     <>

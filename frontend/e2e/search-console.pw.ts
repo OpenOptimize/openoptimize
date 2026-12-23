@@ -202,6 +202,10 @@ test('a site says how it did and which addresses match no page', async ({ page, 
   await expect(list.getByRole('listitem')).toHaveCount(10)
   await dialog.getByRole('button', { name: 'Previous' }).click()
   await expect(list.getByRole('listitem')).toHaveCount(50)
+  // Fewer are left by the time the next ones are asked for.
+  api.searchUnmatched = { ...api.searchUnmatched, total: 30, rows: api.searchUnmatched.rows.slice(0, 30) }
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(30)
 })
 
 for (const width of [390, 1440]) {

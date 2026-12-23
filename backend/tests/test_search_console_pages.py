@@ -399,6 +399,23 @@ def test_a_property_dropped_while_it_was_joined_leaves_nothing_behind(fixture_si
     assert client.get(f"/api/sites/{site['id']}/search-console").json()["joining"] is True
 
 
+def test_a_property_dropped_while_pages_were_found_adds_none_of_its_own(fixture_site, monkeypatch):  # noqa: F811
+    client, site, _, _ = fixture_site
+    new = "https://example.com/au/new"
+    hold(site, SITE, {NEWEST: [(new, "a", 5, 50, 2.0)]})
+    real = pages.clicked
+
+    def then_dropped(*args):
+        out = real(*args)
+        with transaction.atomic():
+            SiteProperty.objects.all().delete()
+        return out
+
+    monkeypatch.setattr(pages, "clicked", then_dropped)
+    assert find(client, site)["find_status"] == "done"
+    assert new not in addresses_found() and FLIGHTS in addresses_found()
+
+
 def test_properties_that_share_no_address_are_not_weighed_against_each_other():
     for narrower, broader, shared in (
         ("https://www.example.com/au/", "https://www.example.com/", True),
