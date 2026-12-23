@@ -2,10 +2,15 @@
 
 from gunicorn.glogging import Logger
 
-from config.redact import redact
+from config.redact import RedactTokens, redact
 
 
 class RedactingLogger(Logger):
+    def setup(self, cfg):
+        super().setup(cfg)
+        # A request it could not answer is named there, address and all.
+        self.error_log.addFilter(RedactTokens())
+
     def atoms(self, resp, req, environ, request_time):
         atoms = super().atoms(resp, req, environ, request_time)
         # The request line, the path, and the page the request came from.
