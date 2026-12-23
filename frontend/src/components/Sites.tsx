@@ -198,7 +198,7 @@ function SiteDialog({ site, first, markets, onClose, onSaved }: {
             <span className="text-[12.5px] text-muted-foreground">English only in this release. The main country is the one its searches use first.</span>
           </fieldset>
 
-          <Field label="Sitemaps" hint="One address per line, read by Find pages. Leave empty to use the ones named in robots.txt, or /sitemap.xml.">
+          <Field label="Sitemaps" hint="One address per line, read by Find pages. With this and Pages both empty, it looks in robots.txt, then at /sitemap.xml.">
             <textarea rows={2} className={area} value={d.sitemaps} onChange={(e) => set('sitemaps', e.target.value)} placeholder="https://example.com/sitemap.xml" />
           </Field>
           <Field label="Pages" hint="Page addresses to add by hand, one per line.">
