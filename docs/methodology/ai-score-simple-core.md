@@ -181,3 +181,44 @@ This finds what goes with being cited. It cannot show that changing a page would
 no more than two points less often.
 
 **Cost.** About US$1 more, inside the same US$8.
+
+## Result: the cited-pages test
+
+565 pages ranked in the top 30. 101 were left out (65 video or social pages, and 36 that could not be read). That leaves **464 pages, 159 of them cited**, so an
+effect that lifts the odds by about 30% for each standard deviation could be seen, and a smaller one could be missed.
+
+**Rank explains most of it.** The middle cited page ranks 7th and the middle uncited page 20th. Cited and uncited pages are about the same length
+(1,120 and 1,073 words).
+
+The odds column says how the odds of being cited change for one standard deviation more of the part, with rank allowed for. 1.00 means no
+difference, and an interval that includes 1.00 means none was shown.
+
+| Part | Cited pages | Uncited | Odds, rank allowed for | Pages that nearly pass | Earns points |
+|---|---|---|---|---|---|
+| **Citability** | | | | | |
+| Short passages | 74% | 74% | 1.00 (0.78 to 1.29) | 56% | No |
+| **Stands alone** | **87%** | **85%** | **1.38 (1.04 to 1.82)** | 87% | **Yes, just** |
+| Amounts | 24% | 24% | 1.11 (0.84 to 1.45) | 45% | No |
+| Named sources | 2% | 2% | 0.92 (0.72 to 1.19) | 22% | No |
+| Names the subject | 48% | 47% | 0.87 (0.63 to 1.20) | 36% | No |
+| **Structure** | | | | | |
+| Headings that match the keyword | 27% | 24% | 1.16 (0.89 to 1.51) | | Tip |
+| Headings that ask a question | 30% | 25% | 1.26 (0.99 to 1.61) | | Tip |
+| Sections of 300 words or fewer | 64% | 60% | 1.15 (0.90 to 1.48) | | Tip |
+| Words in lists | 19% | 19% | 1.07 (0.83 to 1.39) | | Tip |
+| **Opening** | | | | | |
+| By the small model | 46% | 51% | 0.89 (0.69 to 1.14) | | |
+| By rule | 55% | 50% | 1.18 (0.91 to 1.54) | | |
+
+**One rule of five passes: "stands alone".** It holds up when page length is allowed for (1.39, 1.05 to 1.85), but it is thin evidence:
+- The interval only just clears 1.00. Leaving out one keyword at a time, it stops clearing it for 3 of the 20.
+- With five rules tried, one passing by luck alone is about a one in eight chance.
+- It shows for the ChatGPT and Gemini websites (1.54, 1.12 to 2.13) and not clearly for Google (1.15, 0.83 to 1.60), or in the top ten alone (1.17,
+  0.75 to 1.84).
+- 87% of pages nearly pass it, against a limit of 90%.
+
+**As points, it hardly tells pages apart.** Cited pages would average 14.6 of the 15 points and uncited pages 14.4. Three-quarters of all pages would
+get 14.3 or more. An off-topic draft starts at about 15 out of 100 for the same reason. This was worked out after the test, so it changes no rule, but it bears on
+the recommendation.
+
+**Nothing here shows that changing a page would get it cited.**
