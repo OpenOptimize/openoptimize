@@ -53,6 +53,10 @@ class Replaced(Exception):
     """The connection is not the one the person was looking at."""
 
 
+class AlreadyGone(Exception):
+    """There is no connection to end. Whether Google was told isn't known here."""
+
+
 def _rows(level: str, workspace: Workspace):
     if level == ORGANISATION:
         return OrganisationConnection.objects.filter(organisation_id=workspace.organisation_id)
@@ -90,9 +94,14 @@ def _being_ended() -> bool:
 
 
 def save(
-    level: str, workspace: Workspace, user_id, token: str, still_here: Callable[[], bool] = lambda: True
+    level: str,
+    workspace: Workspace,
+    user_id,
+    token: str,
+    replaces: str = "",
+    still_here: Callable[[], bool] = lambda: True,
 ) -> None:
-    """Keep a new grant, in place of any the level had. `still_here` is asked last, once the
+    """Keep a new grant, in place of the one named by `replaces`. `still_here` is asked last, once the
     locks are held: whether the browser is still signed in to this workspace.
 
     The grant it replaces is not revoked: Google ends every grant the account has given this
@@ -105,6 +114,8 @@ def save(
         if _being_ended():
             raise Busy
         row = _rows(level, workspace).select_for_update().first()
+        if (revision(row) if row else "") != replaces:
+            raise Replaced
         if row is None:
             row = (
                 OrganisationConnection(organisation_id=workspace.organisation_id)
@@ -190,17 +201,16 @@ def disconnect(level: str, workspace: Workspace, user_id, seen: str) -> bool:
         _change(workspace, user_id)
         row = _rows(level, workspace).select_for_update().first()
         if row is None:
-            if _being_ended():
-                raise Busy
-            return True
+            raise Busy if _being_ended() else AlreadyGone
         if revision(row) != seen:
             raise Replaced
         _rows(level, workspace).filter(id=row.id).delete()
         now = timezone.now()
         Ending.objects.filter(started__lt=now - ENDING_FOR).delete()
         ending = Ending.objects.create(started=now)
-    try:
-        token = _token(row)
-        return token is not None and google.revoke(token)
-    finally:
+    token = _token(row)
+    ended = token is not None and google.revoke(token)
+    if ended or token is None:
         Ending.objects.filter(id=ending.id).delete()
+    # Otherwise it stays until it runs out: Google may have the request and act on it late.
+    return ended

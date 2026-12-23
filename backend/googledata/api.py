@@ -37,6 +37,10 @@ CALLBACK = "/api/google/callback"
 # Where everyone lands after Google. Never taken from the request.
 LANDING = "/settings/sites"
 REPLACED = "This connection was replaced since you opened the page. Reload it first."
+ALREADY_GONE = (
+    "This is already disconnected. If nobody saw that Google was told, remove OpenOptimize in the "
+    "Google account too."
+)
 NO_KEYS = "This install has no Google keys yet. The guide says how to add them."
 
 
@@ -146,6 +150,7 @@ def connect(request: HttpRequest, payload: LevelIn, response: HttpResponse):
     with transaction.atomic():
         if not access.allows(access.held_role(request.user.pk, workspace), Action.MANAGE):
             raise HttpError(403, refusal(Action.MANAGE))
+        row = connections.find(payload.level, workspace)
         attempts = ConnectAttempt.objects.in_workspace(workspace)
         attempts.filter(started__lt=now - PENDING_FOR).delete()
         ConnectAttempt.objects.create(
@@ -156,6 +161,7 @@ def connect(request: HttpRequest, payload: LevelIn, response: HttpResponse):
             verifier=verifier,
             redirect_uri=origin + CALLBACK,
             level=payload.level,
+            replaces=connections.revision(row) if row else "",
             started=now,
         )
     response["Cache-Control"] = "no-store"
@@ -227,7 +233,12 @@ def _finish(request: HttpRequest) -> str:
     try:
         token = google.trade_code(code, attempt.verifier, attempt.redirect_uri)
         connections.save(
-            attempt.level, workspace, request.user.pk, token, lambda: _still_here(request, workspace.id)
+            attempt.level,
+            workspace,
+            request.user.pk,
+            token,
+            attempt.replaces,
+            lambda: _still_here(request, workspace.id),
         )
     except google.ScopeMissing:
         return "scope"
@@ -241,6 +252,8 @@ def _finish(request: HttpRequest) -> str:
         return "moved"
     except connections.Busy:
         return "busy"
+    except connections.Replaced:
+        return "replaced"
     return "connected"
 
 
@@ -255,6 +268,8 @@ def disconnect(request: HttpRequest, payload: DisconnectIn):
         raise HttpError(
             409, "This connection was replaced since you opened the page. Reload it first."
         ) from None
+    except connections.AlreadyGone:
+        raise HttpError(409, ALREADY_GONE) from None
     except connections.Busy:
         raise HttpError(409, "It is being disconnected already. Reload in a moment.") from None
     return {**_status(request, workspace), "revoked": revoked}

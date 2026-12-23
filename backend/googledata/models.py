@@ -83,4 +83,7 @@ class ConnectAttempt(WorkspaceOwned):
     verifier = models.CharField(max_length=128)
     redirect_uri = models.CharField(max_length=500)
     level = models.CharField(max_length=12)
+    # The connection it was started to replace (`connections.revision`), or empty for none. If
+    # someone else has connected since, theirs stays.
+    replaces = models.CharField(max_length=64, blank=True, default="")
     started = models.DateTimeField()

@@ -97,7 +97,10 @@ frontend, the browser layout tests, then lint, format, migration and test
 checks for the backend, and last a few browser tests against the real backend
 ([decision 0062](docs/decisions/0062-browser-tests-against-the-backend.md)).
 Those make a fresh database of their own beside yours, named after it with
-`_e2e_` and the checkout on the end, so they never touch your data. The layout
+`_e2e_` and the checkout on the end, so they never touch your data. The backend
+tests also use a database named after the checkout, so two checkouts can run
+their checks at once; one checkout can only run them once at a time. A backend
+test that takes over two minutes fails with a traceback. The layout
 tests run the app in headless Chromium,
 which `npm run setup` downloads (see
 [decision 0045](docs/decisions/0045-browser-layout-tests.md)). On Linux
@@ -106,6 +109,21 @@ Install them once:
 
 ```bash
 sudo env "PATH=$PATH" npm exec --workspace @openoptimize/frontend -- playwright install-deps chromium-headless-shell
+```
+
+CI also runs the focus-mode tests in WebKit. To run them here, install it and
+its libraries, then set `E2E_WEBKIT=1`:
+
+```bash
+npm exec --workspace @openoptimize/frontend -- playwright install webkit
+```
+
+```bash
+sudo env "PATH=$PATH" npm exec --workspace @openoptimize/frontend -- playwright install-deps webkit
+```
+
+```bash
+E2E_WEBKIT=1 npm run test:browser --workspace @openoptimize/frontend
 ```
 
 Search results and fetched pages are cached under `.cache/`, so building the

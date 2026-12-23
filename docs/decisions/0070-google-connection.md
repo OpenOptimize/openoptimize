@@ -30,8 +30,9 @@ every client, or a client who will only share their own.
   within 15 minutes. It is not kept in the session: coming back from Google would
   then save an old copy of the session over a sign-out or a change of workspace
   made meanwhile. The answer counts only in the browser that started it, for the
-  same person, still in the same workspace and still allowed. The role and the
-  stored session are read again when the token is saved, with the role locked.
+  same person, still in the same workspace and still allowed. It never replaces a
+  connection someone else made since it was started. The role and the stored
+  session are read again when the token is saved, with the role locked.
 - **Google only returns to this install**, at the address the browser is on: the
   request's `Origin`, which the CSRF check has already matched to the install.
   Any other of its addresses would not have the session. After Google the browser
@@ -51,8 +52,8 @@ every client, or a client who will only share their own.
   Google is told outside it. If Google can't be told, the screen says to remove
   the access in the Google account. Until Google has answered, a row in `Ending`
   stops anything new being connected anywhere on the install, as the revocation
-  could end the new grant too. One left by a crash stops counting after two
-  minutes. A disconnect names the connection the person saw, so it never ends
+  could end the new grant too. When Google didn't answer it may still act
+  late, so the row then counts for two minutes, as one left by a crash does. A disconnect names the connection the person saw, so it never ends
   one made since.
 - **Reconnecting never revokes the old token.** Google's revocation ends every
   token the account has given the project, so it would end the new one too. For

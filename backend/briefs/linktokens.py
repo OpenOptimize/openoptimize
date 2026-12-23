@@ -1,8 +1,9 @@
 """Secrets at rest: share link tokens (a hash to find a link, and a sealed copy to show it again)
-and webhook secrets and Google tokens (sealed only).
+webhook secrets, publishing passwords and Google tokens (all sealed only).
 
-A copy of the database alone opens no shared brief and signs no webhook delivery. See
-docs/decisions/0042, 0044 and 0070. Each kind has its own key label, derived from the one link
+A copy of the database alone opens no shared brief, signs no webhook delivery, and signs in to
+no website or Google account. See docs/decisions/0042, 0044, 0068 and 0070. Each kind has its own
+key label, derived from the one link
 key. A label can't change: it would make everything sealed with it unreadable.
 """
 
@@ -24,6 +25,8 @@ _PURPOSE = b"openoptimize share link tokens"
 WEBHOOK_PURPOSE = b"openoptimize webhook secrets"
 # Google refresh tokens, likewise (decision 0070).
 GOOGLE_PURPOSE = b"openoptimize google tokens"
+# The application passwords of connected websites (decision 0068), for the same reason.
+PUBLISH_PURPOSE = b"openoptimize publishing passwords"
 
 
 def hash_token(token: str) -> str:

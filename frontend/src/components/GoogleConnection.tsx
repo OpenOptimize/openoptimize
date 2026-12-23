@@ -30,6 +30,7 @@ const OUTCOMES: Record<string, Said> = {
   expired: { tone: 'over', text: 'That trip to Google had run out or was already used. If Google isn’t shown as connected below, try again from here.' },
   moved: { tone: 'over', text: 'Not connected: you moved to another workspace or signed out part way. Try again from here.' },
   'not-allowed': { tone: 'over', text: 'Not connected: only an owner or admin can connect Google.' },
+  replaced: { tone: 'over', text: 'Not changed: someone else connected or disconnected Google while you were there. What stands now is below.' },
   busy: { tone: 'over', text: 'Not connected: another connection was just being ended at Google. Try again in a minute.' },
   keys: { tone: 'over', text: 'Not connected: Google refused this install’s keys. Check them against the guide.' },
   failed: { tone: 'over', text: 'Not connected: Google didn’t finish the connection. Try again in a minute.' },

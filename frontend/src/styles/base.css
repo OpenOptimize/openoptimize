@@ -21,8 +21,21 @@
 .image-block figure img { width: 100%; }
 .image-block[data-selected] figure img { outline: 2px solid var(--ring); outline-offset: 2px; }
 .image-block figcaption { margin-top: 0.5em; font-size: 0.85em; line-height: 1.45; color: var(--muted-foreground); text-align: center; }
-.image-flag, .image-size { position: absolute; top: 8px; left: 8px; padding: 1px 8px; border-radius: 999px; font-family: var(--font-ui); font-size: 12px; font-weight: 500; line-height: 20px; background: var(--low-bg); color: var(--low-fg); }
-.image-size { left: auto; right: 8px; background: var(--panel); color: var(--foreground); box-shadow: 0 0 0 1px var(--border); }
+.image-flag, .image-size { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; position: absolute; top: 8px; left: 8px; padding: 1px min(8px, 8%); border-radius: 999px; font-family: var(--font-ui); font-size: 12px; font-weight: 500; line-height: 20px; background: var(--low-bg); color: var(--low-fg); }
+.image-size { left: auto; right: max(0px, min(8px, 100% - 48px)); max-width: 100%; background: var(--panel); color: var(--foreground); box-shadow: 0 0 0 1px var(--border); }
+/* A label never leaves the image's box: it closes up to the edge, then ends in an ellipsis. */
+.image-flag { left: max(0px, min(8px, 100% - 104px)); max-width: 100%; }
+/* A picture at its own size gets room around it for the label, so it never lands on the next block. One sized by hand is never stretched. */
+.image-block figure:has(.image-flag) { min-height: 38px; }
+.image-block figure:has(.image-flag):not([data-sized]):not(:has(figcaption)) { min-width: min(100%, 120px); }
+.image-block figure:has(.image-flag):not([data-sized]):not(:has(figcaption)) img:not([hidden]) { width: auto; }
+.image-block[data-align='center'] figure:has(.image-flag) img { margin-inline: auto; }
+.image-block[data-align='right'] figure:has(.image-flag) img { margin-left: auto; }
+/* An image that cannot load keeps a place in the draft, wide enough to say so. */
+.image-block figure[data-broken] { width: 100%; min-width: min(100%, 14em); }
+.image-broken { overflow: hidden; overflow-wrap: anywhere; padding: 18px min(18px, 8%); border-radius: var(--radius); border: 1px dashed var(--border); font-family: var(--font-ui); font-size: 13px; color: var(--muted-foreground); text-align: center; }
+.image-broken:has(~ .image-flag) { padding-top: 38px; }
+.image-block[data-selected] .image-broken { outline: 2px solid var(--ring); outline-offset: 2px; }
 .image-grip { position: absolute; z-index: 1; right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: 4px; background: var(--page-bg); box-shadow: 0 0 0 2px var(--ring); cursor: nwse-resize; touch-action: none; }
 /* Extend the hit area without enlarging the visual handle, so touch dragging stays easy to grab. */
 .image-grip::before { content: ''; position: absolute; inset: -15px; }

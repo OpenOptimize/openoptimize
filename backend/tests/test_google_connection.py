@@ -151,9 +151,9 @@ def test_an_owner_connects_and_disconnects(owner, fake, level, model):
     gone = disconnect(owner, level).json()
     assert gone["revoked"] is True and gone[level] is None
     assert not model.objects.exists() and fake.calls[-1][0] == google.REVOKE_URL
-    # Again is fine, and asks Google nothing.
+    # Again asks Google nothing, and never claims to have told it.
     calls = len(fake.calls)
-    assert disconnect(owner, level).json()["revoked"] is True
+    assert disconnect(owner, level).status_code == 409
     assert len(fake.calls) == calls
 
 
@@ -440,7 +440,9 @@ def test_two_people_connecting_at_once_leave_one_connection(owner, fake):
     threads = [threading.Thread(target=go, args=(n,)) for n in range(2)]
     [t.start() for t in threads]
     [t.join(20) for t in threads]
-    assert not errors and OrganisationConnection.objects.count() == 1
+    # The second had set out to make the first one, so it changes nothing.
+    assert [type(e) for e in errors] == [connections.Replaced]
+    assert OrganisationConnection.objects.count() == 1
 
 
 def test_the_same_answer_twice_at_once_is_used_once(owner, fake):
@@ -609,3 +611,28 @@ def test_deleting_the_last_workspace_takes_an_account_only_the_connection_named(
     with transaction.atomic():
         delete_workspace(lock(Workspace.objects.get().id))
     assert not User.objects.filter(id=gone.id).exists()
+
+
+def test_an_old_consent_screen_never_replaces_a_connection_made_since(owner, fake):
+    connect(owner, fake)
+    old = fake.allow(start(owner), "code-old-0123456789012345")
+    connect(owner, fake)
+    kept = WorkspaceConnection.objects.get().token_sealed
+    assert outcome(owner.get(old)) == "replaced"
+    assert WorkspaceConnection.objects.get().token_sealed == kept
+
+
+def test_nothing_connects_for_a_while_after_google_did_not_answer_a_revocation(owner, fake):
+    connect(owner, fake)
+    seen = owner.get("/api/google").json()["workspace"]["revision"]
+    fake.down = True
+    assert disconnect(owner).json()["revoked"] is False
+    fake.down = False
+    assert outcome(owner.get(fake.allow(start(owner)))) == "busy"
+    # Asking again never says Google was told.
+    body = {"level": "workspace", "revision": seen}
+    assert send(owner, "post", "/api/google/disconnect", body).status_code == 409
+    Ending.objects.update(started=timezone.now() - connections.ENDING_FOR)
+    again = send(owner, "post", "/api/google/disconnect", body)
+    assert again.status_code == 409 and "already disconnected" in again.json()["detail"]
+    connect(owner, fake)
