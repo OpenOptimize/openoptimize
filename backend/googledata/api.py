@@ -15,6 +15,7 @@ from django.contrib.sessions.backends.db import SessionStore
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from ninja import Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
@@ -23,7 +24,7 @@ from pydantic import Field
 from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, refusal
-from accounts.models import Workspace
+from accounts.models import User, Workspace
 
 from . import connections, google
 from .models import ORGANISATION, WORKSPACE, ConnectAttempt, Connection
@@ -174,9 +175,12 @@ def _still_here(request: HttpRequest, workspace_id) -> bool:
     """Whether this browser is signed in as the same person to this workspace, by the session
     as it is stored now, not as it was when the request began."""
     now = SessionStore(session_key=request.session.session_key).load()
+    # The person too: a changed password signs out every other browser, by this hash.
+    person = User.objects.filter(pk=request.user.pk, is_active=True).first()
     return (
-        now.get(LOGIN_KEY) == str(request.user.pk)
-        and now.get(HASH_KEY) == request.session.get(HASH_KEY)
+        person is not None
+        and now.get(LOGIN_KEY) == str(person.pk)
+        and constant_time_compare(now.get(HASH_KEY, ""), person.get_session_auth_hash())
         and now.get(access.SESSION_KEY) == str(workspace_id)
     )
 
@@ -235,7 +239,7 @@ def _finish(request: HttpRequest) -> str:
         return "not-allowed"
     except connections.Moved:
         return "moved"
-    except connections.Ending:
+    except connections.Busy:
         return "busy"
     return "connected"
 
@@ -251,4 +255,6 @@ def disconnect(request: HttpRequest, payload: DisconnectIn):
         raise HttpError(
             409, "This connection was replaced since you opened the page. Reload it first."
         ) from None
+    except connections.Busy:
+        raise HttpError(409, "It is being disconnected already. Reload in a moment.") from None
     return {**_status(request, workspace), "revoked": revoked}

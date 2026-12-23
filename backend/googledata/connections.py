@@ -12,10 +12,11 @@ import hashlib
 import logging
 import uuid
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.db import connection as database
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts import access
@@ -24,7 +25,7 @@ from accounts.models import Workspace, hold_workspace
 from briefs import linktokens
 
 from . import google
-from .models import ORGANISATION, WORKSPACE, Connection, OrganisationConnection, WorkspaceConnection
+from .models import ORGANISATION, WORKSPACE, Connection, Ending, OrganisationConnection, WorkspaceConnection
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ class Moved(Exception):
     """The browser has signed out or gone to another workspace since."""
 
 
-class Ending(Exception):
+class Busy(Exception):
     """A connection is being ended at Google right now."""
 
 
@@ -84,8 +85,8 @@ def _change(workspace: Workspace, user_id) -> None:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"google {workspace.organisation_id}"])
 
 
-def _ending(row: Connection) -> bool:
-    return row.ending is not None and row.ending > timezone.now() - ENDING_FOR
+def _being_ended() -> bool:
+    return Ending.objects.filter(started__gt=timezone.now() - ENDING_FOR).exists()
 
 
 def save(
@@ -101,11 +102,9 @@ def save(
         _change(workspace, user_id)
         if not still_here():
             raise Moved
-        # Either level: the same Google account may be behind both.
-        rows = {each: _rows(each, workspace).select_for_update().first() for each in LEVELS}
-        if any(row is not None and _ending(row) for row in rows.values()):
-            raise Ending
-        row = rows[level]
+        if _being_ended():
+            raise Busy
+        row = _rows(level, workspace).select_for_update().first()
         if row is None:
             row = (
                 OrganisationConnection(organisation_id=workspace.organisation_id)
@@ -115,7 +114,6 @@ def save(
         now = timezone.now()
         row.token_sealed = _seal(row.id, token)
         row.connected, row.checked, row.connected_by_id, row.problem = now, now, user_id, Problem.NONE
-        row.ending = None
         row.save()
     # A grant ended at Google between its being given and being saved says so at once.
     with contextlib.suppress(google.GoogleError):
@@ -126,8 +124,7 @@ def access_token(row: Connection, workspace: Workspace, user_id=None) -> str:
     """A working access token for this connection. Raises `google.GoogleError`; when only
     the person can put it right, the connection says so from then on. Given a `user_id`, what
     Google said is written down only if they still manage the workspace."""
-    if row.ending is not None:
-        raise google.Withdrawn
+    asked = timezone.now()
     token = _token(row)
     if token is None:
         log.warning("A Google connection's token can't be read. Has the link key changed?")
@@ -141,23 +138,28 @@ def access_token(row: Connection, workspace: Workspace, user_id=None) -> str:
         _note(row, workspace, Problem.RECONNECT, user_id)
         raise
     except google.KeysRefused:
-        _note(row, workspace, Problem.KEYS, user_id)
+        _note(row, workspace, Problem.KEYS, user_id, asked)
         raise
-    _note(row, workspace, Problem.NONE, user_id)
+    _note(row, workspace, Problem.NONE, user_id, asked)
     return found
 
 
-def _note(row: Connection, workspace: Workspace, problem: str, user_id) -> None:
-    """Write how the connection stands, unless it was replaced since `row` was read."""
+def _note(
+    row: Connection, workspace: Workspace, problem: str, user_id, asked: datetime | None = None
+) -> None:
+    """Write how the connection stands, unless it was replaced since `row` was read. An answer
+    that may since have changed says when Google was `asked`, and gives way to a later one.
+    A withdrawn grant never comes back, so that is always written."""
     with transaction.atomic():
         if user_id is None:
             if not hold_workspace(workspace.id):
                 return
         elif not access.allows(access.held_role(user_id, workspace), Action.MANAGE):
             raise NotAllowed
-        _rows(row.level, workspace).filter(
-            id=row.id, token_sealed=row.token_sealed, ending__isnull=True
-        ).update(problem=problem, checked=timezone.now())
+        rows = _rows(row.level, workspace).filter(id=row.id, token_sealed=row.token_sealed)
+        if asked is not None:
+            rows = rows.filter(Q(checked=None) | Q(checked__lte=asked))
+        rows.update(problem=problem, checked=timezone.now())
 
 
 def check(workspace: Workspace, user_id) -> None:
@@ -170,6 +172,9 @@ def check(workspace: Workspace, user_id) -> None:
             # Noted on the row, or Google didn't answer and nothing new is known.
             with contextlib.suppress(google.GoogleError):
                 access_token(row, workspace, user_id)
+    # Google may have taken its time without anything being noted: what follows is for a manager.
+    if not access.can(user_id, Action.MANAGE, workspace):
+        raise NotAllowed
 
 
 def revision(row: Connection) -> str:
@@ -179,24 +184,23 @@ def revision(row: Connection) -> str:
 
 
 def disconnect(level: str, workspace: Workspace, user_id, seen: str) -> bool:
-    """End the grant at Google and forget the connection. False when Google could not be told,
-    so the person has to remove it in their Google account.
-
-    The row stays, marked as ending, until Google has answered: a new grant made meanwhile
-    would be ended with the old one. If this stops part way, the row shows Reconnect and can
-    be disconnected again.
-    """
+    """Forget the connection and end the grant at Google. False when Google could not be told,
+    so the person has to remove it in their Google account."""
     with transaction.atomic():
         _change(workspace, user_id)
         row = _rows(level, workspace).select_for_update().first()
         if row is None:
+            if _being_ended():
+                raise Busy
             return True
         if revision(row) != seen:
             raise Replaced
-        _rows(level, workspace).filter(id=row.id).update(ending=timezone.now(), problem=Problem.RECONNECT)
-    token = _token(row)
-    revoked = token is not None and google.revoke(token)
-    with transaction.atomic():
-        if hold_workspace(workspace.id):
-            _rows(level, workspace).filter(id=row.id, token_sealed=row.token_sealed).delete()
-    return revoked
+        _rows(level, workspace).filter(id=row.id).delete()
+        now = timezone.now()
+        Ending.objects.filter(started__lt=now - ENDING_FOR).delete()
+        ending = Ending.objects.create(started=now)
+    try:
+        token = _token(row)
+        return token is not None and google.revoke(token)
+    finally:
+        Ending.objects.filter(id=ending.id).delete()

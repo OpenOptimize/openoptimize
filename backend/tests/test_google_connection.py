@@ -21,7 +21,7 @@ from briefs import linktokens
 from config.redact import redact
 from googledata import api as google_api
 from googledata import connections, google
-from googledata.models import ConnectAttempt, OrganisationConnection, WorkspaceConnection
+from googledata.models import ConnectAttempt, Ending, OrganisationConnection, WorkspaceConnection
 from publicapi.models import read_secret
 from workspaces.delete import delete_workspace, lock
 
@@ -529,35 +529,77 @@ def test_disconnecting_never_reaches_a_connection_made_since(owner, fake):
     assert not [c for c in fake.calls if c[0] == google.REVOKE_URL]
 
 
-def test_nothing_connects_while_google_is_ending_a_grant(owner, fake):
+def test_nothing_connects_anywhere_while_google_is_ending_a_grant(owner, fake):
     connect(owner, fake)
-    back = fake.allow(start(owner, "organisation"))
+    seen = owner.get("/api/google").json()["workspace"]["revision"]
+    first = Workspace.objects.get()
+    second = Workspace.objects.create(organisation=first.organisation, name="Second")
     during = []
-    client = Client()
-    client.cookies = owner.cookies
 
     def reconnect() -> None:
         fake.before_answer = lambda: None
-        during.append(outcome(client.get(back)))
-        # Nor is the ending one used for anything.
-        with pytest.raises(google.Withdrawn):
-            connections.access_token(WorkspaceConnection.objects.get(), Workspace.objects.get())
+        # Another workspace of the organisation, whose connection may be the same account.
+        with pytest.raises(connections.Busy):
+            connections.save("workspace", second, User.objects.get().pk, "1//new")
+        again = send(owner, "post", "/api/google/disconnect", {"level": "workspace", "revision": seen})
+        during.append(again.status_code)
+        # The workspace it was started from can go meanwhile.
+        with transaction.atomic():
+            delete_workspace(lock(first.id))
 
     fake.before_answer = reconnect
-    assert disconnect(owner).json()["revoked"] is True
-    assert during == ["busy"]
-    assert not OrganisationConnection.objects.exists() and not WorkspaceConnection.objects.exists()
-    connect(owner, fake, "organisation")
+    assert connections.disconnect("workspace", first, User.objects.get().pk, seen) is True
+    assert during == [409]
+    assert not WorkspaceConnection.objects.exists() and not Ending.objects.exists()
+    connections.save("workspace", second, User.objects.get().pk, "1//new")
 
 
-def test_a_disconnect_that_died_part_way_can_be_done_again_or_replaced(owner, fake):
+def test_a_disconnect_that_died_part_way_stops_counting(owner, fake):
+    Ending.objects.create(started=timezone.now() - connections.ENDING_FOR)
     connect(owner, fake)
-    WorkspaceConnection.objects.update(ending=timezone.now() - connections.ENDING_FOR, problem="reconnect")
-    connect(owner, fake)
-    assert WorkspaceConnection.objects.get().ending is None
-    WorkspaceConnection.objects.update(ending=timezone.now())
     assert disconnect(owner).json()["revoked"] is True
+    assert not Ending.objects.exists()
+
+
+def test_a_password_changed_while_google_answers_ends_the_attempt(owner, fake):
+    back = fake.allow(start(owner))
+
+    def change() -> None:
+        fake.before_answer = lambda: None
+        user = User.objects.get()
+        user.set_password("another long passphrase")
+        user.save()
+
+    fake.before_answer = change
+    assert outcome(owner.get(back)) == "moved"
     assert not WorkspaceConnection.objects.exists()
+
+
+def test_a_late_answer_never_clears_a_newer_reconnect(owner, fake):
+    connect(owner, fake)
+    workspace = Workspace.objects.get()
+
+    def withdrawn() -> None:
+        fake.before_answer = lambda: None
+        live = set(fake.live)
+        fake.live.clear()
+        connections.check(workspace, User.objects.get().pk)
+        fake.live.update(live)  # The first answer was made before the grant ended.
+
+    fake.before_answer = withdrawn
+    connections.check(workspace, User.objects.get().pk)
+    assert WorkspaceConnection.objects.get().problem == "reconnect"
+
+
+def test_a_check_google_never_answers_shows_nothing_to_someone_demoted(owner, fake, monkeypatch):
+    connect(owner, fake)
+
+    def slow(token: str) -> str:
+        _role(owner, "member")
+        raise google.Unreachable
+
+    monkeypatch.setattr(google, "fresh_access", slow)
+    assert send(owner, "post", "/api/google/check", {}).status_code == 403
 
 
 def test_deleting_the_last_workspace_takes_an_account_only_the_connection_named(owner, fake):

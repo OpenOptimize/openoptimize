@@ -47,13 +47,13 @@ every client, or a client who will only share their own.
   Reconnect. Refused install keys are named as that. Google not answering
   changes nothing. The screen asks Google each time it is opened by someone who
   manages the workspace, as the app has no scheduler ([0005](0005-background-jobs-in-postgres.md)).
-- **Disconnecting marks, revokes, then deletes.** The row is marked as ending,
-  Google is told outside any transaction, then the row goes, whatever Google
-  said. If Google couldn't be told, the screen says to remove the access in the
-  Google account. While a connection is ending, neither it nor a new one in the
-  organisation can be used or made, as the revocation could end the new grant
-  too. A mark left by a crash stops counting after two minutes. A disconnect names
-  the connection the person saw, so it never ends one made since.
+- **Disconnecting deletes, then revokes.** The row goes in a transaction, then
+  Google is told outside it. If Google can't be told, the screen says to remove
+  the access in the Google account. Until Google has answered, a row in `Ending`
+  stops anything new being connected anywhere on the install, as the revocation
+  could end the new grant too. One left by a crash stops counting after two
+  minutes. A disconnect names the connection the person saw, so it never ends
+  one made since.
 - **Reconnecting never revokes the old token.** Google's revocation ends every
   token the account has given the project, so it would end the new one too. For
   the same reason, disconnecting stops any other connection made with the same

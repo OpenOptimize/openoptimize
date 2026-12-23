@@ -33,9 +33,6 @@ class Connection(models.Model):
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
     )
     problem = models.CharField(max_length=16, choices=Problem.choices, blank=True, default=Problem.NONE)
-    # A disconnect began and Google may not have ended the grant yet. Nothing may use the
-    # connection or replace it meanwhile: Google's answer would end the new grant too.
-    ending = models.DateTimeField(null=True, blank=True)
     # When Google last answered for this connection, whatever it said.
     checked = models.DateTimeField(null=True, blank=True)
 
@@ -64,6 +61,14 @@ class WorkspaceConnection(Connection, WorkspaceOwned):
         constraints = [
             models.UniqueConstraint(fields=["workspace"], name="one_google_connection_per_workspace")
         ]
+
+
+class Ending(models.Model):
+    """A grant this install is ending at Google right now. Google ends every grant of that
+    account at once, and which account it is isn't known, so nothing new is connected anywhere
+    on the install meanwhile. It says nothing about whose it is."""
+
+    started = models.DateTimeField()
 
 
 class ConnectAttempt(WorkspaceOwned):
