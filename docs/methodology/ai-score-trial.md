@@ -370,6 +370,12 @@ If a number is still wanted, fix the fact list first: merge repeats, settle fact
 details. Then run the test above on new keywords. A better test again is which pages AI answers cite, compared with pages that rank
 and are not cited.
 
+### What was decided
+
+The maintainer read this result and did not accept "no score". The product needs an AI score, so a simpler design will be tested
+on new keywords and new drafts, with its own marks set first. That was decided after seeing this failure. Nothing on this page is
+reinterpreted by it, and the new test will report page order against the same 75% mark as a second result.
+
 ## Limits
 
 - Five test keywords are too few to settle it, and their scores under spike 4's older formula had been seen.
