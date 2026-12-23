@@ -1,0 +1,86 @@
+{
+ "pilot-1-drafts": {
+  "A": "how-long-to-roast-a-leg-of-lamb/free",
+  "B": "how-long-to-roast-a-leg-of-lamb/wrong",
+  "C": "how-long-to-roast-a-leg-of-lamb/padded",
+  "D": "how-long-to-roast-a-leg-of-lamb/offtopic",
+  "E": "how-long-to-roast-a-leg-of-lamb/twice",
+  "F": "how-long-to-roast-a-leg-of-lamb/good",
+  "G": "how-long-to-roast-a-leg-of-lamb/once",
+  "H": "how-long-to-roast-a-leg-of-lamb/thin"
+ },
+ "pilot-1-pages": {
+  "A": "how-long-to-roast-a-leg-of-lamb/page-3",
+  "B": "how-long-to-roast-a-leg-of-lamb/page-4",
+  "C": "how-long-to-roast-a-leg-of-lamb/page-2",
+  "D": "how-long-to-roast-a-leg-of-lamb/page-1",
+  "E": "how-long-to-roast-a-leg-of-lamb/page-5"
+ },
+ "pilot-2-drafts": {
+  "A": "how-much-does-it-cost-to-paint-a-house-in-australia/good",
+  "B": "how-much-does-it-cost-to-paint-a-house-in-australia/free",
+  "C": "how-much-does-it-cost-to-paint-a-house-in-australia/offtopic",
+  "D": "how-much-does-it-cost-to-paint-a-house-in-australia/thin",
+  "E": "how-much-does-it-cost-to-paint-a-house-in-australia/padded",
+  "F": "how-much-does-it-cost-to-paint-a-house-in-australia/wrong",
+  "G": "how-much-does-it-cost-to-paint-a-house-in-australia/twice",
+  "H": "how-much-does-it-cost-to-paint-a-house-in-australia/once"
+ },
+ "pilot-2-pages": {
+  "A": "how-much-does-it-cost-to-paint-a-house-in-australia/page-2",
+  "B": "how-much-does-it-cost-to-paint-a-house-in-australia/page-4",
+  "C": "how-much-does-it-cost-to-paint-a-house-in-australia/page-1",
+  "D": "how-much-does-it-cost-to-paint-a-house-in-australia/page-5",
+  "E": "how-much-does-it-cost-to-paint-a-house-in-australia/page-3"
+ },
+ "pilot-3-drafts": {
+  "A": "how-to-remove-red-wine-stains-from-carpet/good",
+  "B": "how-to-remove-red-wine-stains-from-carpet/free",
+  "C": "how-to-remove-red-wine-stains-from-carpet/twice",
+  "D": "how-to-remove-red-wine-stains-from-carpet/offtopic",
+  "E": "how-to-remove-red-wine-stains-from-carpet/thin",
+  "F": "how-to-remove-red-wine-stains-from-carpet/wrong",
+  "G": "how-to-remove-red-wine-stains-from-carpet/once",
+  "H": "how-to-remove-red-wine-stains-from-carpet/padded"
+ },
+ "pilot-3-pages": {
+  "A": "how-to-remove-red-wine-stains-from-carpet/page-1",
+  "B": "how-to-remove-red-wine-stains-from-carpet/page-3",
+  "C": "how-to-remove-red-wine-stains-from-carpet/page-4",
+  "D": "how-to-remove-red-wine-stains-from-carpet/page-2"
+ },
+ "pilot-4-drafts": {
+  "A": "how-often-should-you-mow-your-lawn/free",
+  "B": "how-often-should-you-mow-your-lawn/twice",
+  "C": "how-often-should-you-mow-your-lawn/padded",
+  "D": "how-often-should-you-mow-your-lawn/once",
+  "E": "how-often-should-you-mow-your-lawn/thin",
+  "F": "how-often-should-you-mow-your-lawn/good",
+  "G": "how-often-should-you-mow-your-lawn/wrong",
+  "H": "how-often-should-you-mow-your-lawn/offtopic"
+ },
+ "pilot-4-pages": {
+  "A": "how-often-should-you-mow-your-lawn/page-2",
+  "B": "how-often-should-you-mow-your-lawn/page-5",
+  "C": "how-often-should-you-mow-your-lawn/page-1",
+  "D": "how-often-should-you-mow-your-lawn/page-3",
+  "E": "how-often-should-you-mow-your-lawn/page-4"
+ },
+ "pilot-5-drafts": {
+  "A": "when-to-plant-tomatoes-in-australia/wrong",
+  "B": "when-to-plant-tomatoes-in-australia/twice",
+  "C": "when-to-plant-tomatoes-in-australia/offtopic",
+  "D": "when-to-plant-tomatoes-in-australia/free",
+  "E": "when-to-plant-tomatoes-in-australia/good",
+  "F": "when-to-plant-tomatoes-in-australia/padded",
+  "G": "when-to-plant-tomatoes-in-australia/thin",
+  "H": "when-to-plant-tomatoes-in-australia/once"
+ },
+ "pilot-5-pages": {
+  "A": "when-to-plant-tomatoes-in-australia/page-2",
+  "B": "when-to-plant-tomatoes-in-australia/page-3",
+  "C": "when-to-plant-tomatoes-in-australia/page-5",
+  "D": "when-to-plant-tomatoes-in-australia/page-4",
+  "E": "when-to-plant-tomatoes-in-australia/page-1"
+ }
+}
