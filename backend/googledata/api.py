@@ -36,7 +36,7 @@ PENDING_FOR = timedelta(minutes=15)
 CALLBACK = "/api/google/callback"
 # Where everyone lands after Google. Never taken from the request.
 LANDING = "/settings/sites"
-REPLACED = "This connection was replaced since you opened the page. Reload it first."
+REPLACED = "Someone changed this connection since you opened the page. Reload it first."
 ALREADY_GONE = (
     "This is already disconnected. If nobody saw that Google was told, remove OpenOptimize in the "
     "Google account too."
@@ -46,6 +46,11 @@ NO_KEYS = "This install has no Google keys yet. The guide says how to add them."
 
 class LevelIn(Schema):
     level: Literal["organisation", "workspace"]
+
+
+class ConnectIn(LevelIn):
+    # The connection the person was looking at, empty for none: the only one theirs may replace.
+    revision: str = Field("", max_length=64)
 
 
 class DisconnectIn(LevelIn):
@@ -138,7 +143,7 @@ def _hash(text: str) -> str:
 
 
 @router.post("/google/connect", response=ConnectOut)
-def connect(request: HttpRequest, payload: LevelIn, response: HttpResponse):
+def connect(request: HttpRequest, payload: ConnectIn, response: HttpResponse):
     workspace = allowed(request, Action.MANAGE).workspace
     if not google.configured():
         raise HttpError(409, NO_KEYS)
@@ -151,6 +156,8 @@ def connect(request: HttpRequest, payload: LevelIn, response: HttpResponse):
         if not access.allows(access.held_role(request.user.pk, workspace), Action.MANAGE):
             raise HttpError(403, refusal(Action.MANAGE))
         row = connections.find(payload.level, workspace)
+        if (connections.revision(row) if row else "") != payload.revision:
+            raise HttpError(409, REPLACED)
         attempts = ConnectAttempt.objects.in_workspace(workspace)
         attempts.filter(started__lt=now - PENDING_FOR).delete()
         ConnectAttempt.objects.create(
@@ -161,7 +168,7 @@ def connect(request: HttpRequest, payload: LevelIn, response: HttpResponse):
             verifier=verifier,
             redirect_uri=origin + CALLBACK,
             level=payload.level,
-            replaces=connections.revision(row) if row else "",
+            replaces=payload.revision,
             started=now,
         )
     response["Cache-Control"] = "no-store"

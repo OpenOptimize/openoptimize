@@ -1,8 +1,8 @@
 """Making, using and ending a Google connection. See docs/decisions/0070.
 
 Locks follow docs/decisions/0040: the workspace, the person's membership, then the
-connection. An advisory lock for the organisation makes changes to its connections, and its
-workspaces' connections, take turns. No request to Google is made inside a transaction.
+connection. One advisory lock for the install makes changes take turns, since the same Google
+account may be behind any two connections. No request to Google is made inside a transaction.
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ def _change(workspace: Workspace, user_id) -> None:
     if not access.allows(access.held_role(user_id, workspace), Action.MANAGE):
         raise NotAllowed
     with database.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"google {workspace.organisation_id}"])
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ["google grants"])
 
 
 def _being_ended() -> bool:
@@ -212,5 +212,7 @@ def disconnect(level: str, workspace: Workspace, user_id, seen: str) -> bool:
     ended = token is not None and google.revoke(token)
     if ended or token is None:
         Ending.objects.filter(id=ending.id).delete()
-    # Otherwise it stays until it runs out: Google may have the request and act on it late.
+    else:
+        # Google may have the request and act on it late, so the wait starts from now.
+        Ending.objects.filter(id=ending.id).update(started=timezone.now())
     return ended

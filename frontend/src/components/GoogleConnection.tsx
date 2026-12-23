@@ -48,7 +48,7 @@ function ConnectDialog({ status, free, onClose }: { status: GoogleStatus; free: 
     setBusy(true)
     setError('')
     try {
-      const { url } = await api.post<{ url: string }>('/google/connect', { level })
+      const { url } = await api.post<{ url: string }>('/google/connect', { level, revision: status[level]?.revision ?? '' })
       window.location.assign(url)
     } catch (e) {
       setError(failed(e))

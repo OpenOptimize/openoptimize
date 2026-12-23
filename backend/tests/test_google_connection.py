@@ -93,7 +93,9 @@ def fake(monkeypatch, settings) -> FakeGoogle:
 
 
 def start(client: Client, level: str = "workspace") -> str:
-    response = send(client, "post", "/api/google/connect", {"level": level})
+    row = client.get("/api/google").json()[level]
+    body = {"level": level, "revision": row["revision"] if row else ""}
+    response = send(client, "post", "/api/google/connect", body)
     assert response.status_code == 200, response.content
     return response.json()["url"]
 
@@ -636,3 +638,23 @@ def test_nothing_connects_for_a_while_after_google_did_not_answer_a_revocation(o
     again = send(owner, "post", "/api/google/disconnect", body)
     assert again.status_code == 409 and "already disconnected" in again.json()["detail"]
     connect(owner, fake)
+
+
+def test_a_stale_page_never_sets_out_to_replace_a_connection_it_did_not_show(owner, fake):
+    connect(owner, fake)
+    stale = send(owner, "post", "/api/google/connect", {"level": "workspace", "revision": ""})
+    assert stale.status_code == 409 and not ConnectAttempt.objects.exists()
+
+
+def test_the_wait_after_an_unanswered_revocation_starts_when_it_failed(owner, fake, monkeypatch):
+    connect(owner, fake)
+    seen: list = []
+
+    def slow(token: str) -> bool:
+        Ending.objects.update(started=timezone.now() - connections.ENDING_FOR)
+        seen.append(timezone.now())
+        return False
+
+    monkeypatch.setattr(google, "revoke", slow)
+    disconnect(owner)
+    assert Ending.objects.get().started >= seen[0]
