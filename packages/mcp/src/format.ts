@@ -138,7 +138,8 @@ export function formatBrief(d: BriefDigest): string {
     out.push('', 'What AI answers say: no facts. Briefs built before AI answers were collected have none, nor do ones where no two answers agreed. Rebuilding the brief collects them.')
   }
   const missing = d.unanswered_engines
-  if (missing.length && d.status === 'ready') {
+  // Beside the facts from the last build too, which are still listed while it is rebuilding.
+  if (missing.length && (d.status === 'ready' || d.facts.length)) {
     const names = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`
     out.push(`${names} gave no usable answer when this brief was built, so no facts come from ${missing.length === 1 ? 'it' : 'them'}.`)
   }

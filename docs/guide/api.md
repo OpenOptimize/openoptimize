@@ -151,7 +151,9 @@ the editor shows. They are not part of the score.
 
 `unanswered_engines` lists the engines that gave no usable answer when the
 brief was built, so no facts come from them. They are named as in `sources`:
-`chat_gpt`, `gemini`, `ai_overview` and `ai_mode`. The list is usually empty.
+`chat_gpt`, `gemini`, `ai_overview` and `ai_mode`, and in briefs built before
+Perplexity and Claude were dropped, `perplexity` and `claude` too. The list is
+usually empty.
 
 ### Send a draft to WordPress
 
