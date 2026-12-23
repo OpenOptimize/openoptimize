@@ -10,7 +10,7 @@ import { Settings } from '../src/screens/Settings'
 // The Sites section has its own browser tests (e2e/sites.pw.ts); these cover the score split.
 vi.mock('../src/components/Sites', () => ({ Sites: () => null }))
 
-const sections = ['Workspace', 'Scoring', 'Sites', 'People', 'API and webhooks', 'Usage and budget']
+const sections = ['Workspace', 'Scoring', 'Sites', 'People', 'Publishing', 'API and webhooks', 'Usage and budget']
 
 const ownerDefault: WorkspaceSettings = {
   can_manage: true,
@@ -121,7 +121,7 @@ it('lists every section beside the open one, each at its own address', async () 
   try {
     const nav = host.querySelector('nav[aria-label="Settings"]')!
     expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(sections)
-    expect([...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/settings/workspace', '/settings/scoring', '/settings/sites', '/settings/people', '/settings/api', '/settings/usage'])
+    expect([...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/settings/workspace', '/settings/scoring', '/settings/sites', '/settings/people', '/settings/publishing', '/settings/api', '/settings/usage'])
     expect(nav.querySelector('a[aria-current="page"]')?.textContent).toBe('Scoring')
     expect(host.querySelector('h1')?.textContent).toBe('Scoring')
   } finally {

@@ -267,6 +267,8 @@ MAX_BRIEFS_IN_FLIGHT = 5
 # Let webhooks reach plain http and addresses inside private networks, for a receiver on
 # the same network as the server. Off unless set, or in development (docs/decisions/0033).
 WEBHOOKS_ALLOW_PRIVATE = _flag("OPENOPTIMIZE_WEBHOOKS_ALLOW_PRIVATE", DEBUG)
+# The same for connecting a WordPress site (docs/decisions/0068).
+PUBLISH_ALLOW_PRIVATE = _flag("OPENOPTIMIZE_PUBLISH_ALLOW_PRIVATE", DEBUG)
 
 _LOG_LEVEL = os.environ.get("OPENOPTIMIZE_LOG_LEVEL", "INFO")
 LOGGING = {
