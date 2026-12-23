@@ -40,9 +40,9 @@ def work(run: Callable[[], Any]) -> tuple[int, Any]:
     meanwhile, and Python's own pauses to clear memory (issue 353). Those pauses are off
     while this counts, as they can run code of their own.
 
-    A built-in function is one step however much it handles, so a compiled pattern's
-    searches are only seen once `count_searches` has been called. Copying a list, or cutting
-    a piece out of a text, is not seen."""
+    A built-in function is one step however much it handles, except that a text's own
+    methods count the text, and a compiled pattern's searches do once `count_searches` has
+    been called. Copying a list, cutting a piece out of a text and `in` are not seen."""
     done = 0
     thread = threading.get_ident()
     watch = sys.monitoring
@@ -60,19 +60,27 @@ def work(run: Callable[[], Any]) -> tuple[int, Any]:
             given = sys._getframe(1).f_locals.values()
             done += sum(len(value) for value in given if isinstance(value, str))
 
+    def asked(_code: object, _where: int, _function: object, first: object) -> None:
+        nonlocal done
+        # For a method such as `text.index(...)`, the first argument is the text itself.
+        if isinstance(first, str) and threading.get_ident() == thread:
+            done += len(first)
+
     clearing = gc.isenabled()
     gc.disable()
     watch.use_tool_id(tool, "work")
     try:
         watch.register_callback(tool, watch.events.INSTRUCTION, step)
         watch.register_callback(tool, watch.events.PY_START, called)
-        watch.set_events(tool, watch.events.INSTRUCTION | watch.events.PY_START)
+        watch.register_callback(tool, watch.events.CALL, asked)
+        watch.set_events(tool, watch.events.INSTRUCTION | watch.events.PY_START | watch.events.CALL)
         result = run()
     finally:
         watch.set_events(tool, 0)
         # Python keeps these for whoever has the place next unless they are taken off.
         watch.register_callback(tool, watch.events.INSTRUCTION, None)
         watch.register_callback(tool, watch.events.PY_START, None)
+        watch.register_callback(tool, watch.events.CALL, None)
         watch.free_tool_id(tool)
         if clearing:
             gc.enable()
