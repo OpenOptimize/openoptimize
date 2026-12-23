@@ -79,8 +79,7 @@ def named(text: str, country: str, *, typed: bool = False) -> frozenset[frozense
     pattern, of = _names(country, typed)
     if pattern is None:
         return frozenset()
-    if not typed:
-        text = _things().sub("", text)
+    text = _things().sub("", text)
     found = set()
     for m in pattern.finditer(text):
         name = m.group(0)

@@ -345,7 +345,7 @@ def test_an_odd_reply_is_listed_and_the_brief_is_still_built(keys, from_urls, mo
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
     errors = {f["id"]: f["error"] for f in ai["failed"]}
     assert errors["chat_gpt-1"] == "DataForSEO sent a reply that could not be read"
-    assert errors["gemini-1"] == "Unreadable answer: ValueError"
+    assert errors["gemini-1"] == "Gave no answer"
     assert {s["source"] for s in ai["samples"]} == {"ai_mode"}
 
 
@@ -455,6 +455,9 @@ def test_a_reply_with_no_text_is_listed_and_asked_again_after_a_day(keys, monkey
         assert len(fake_calls) == 2 * answers.SAMPLES
     later = time.time() + answers.FAILURE_KEPT_FOR + 1
     monkeypatch.setattr(answers.time, "time", lambda: later)
+    # Files are still dated by the real clock, so another thread would clear a
+    # new note away as a day old.
+    monkeypatch.setattr(answers, "REQUESTS_AT_ONCE", 1)
     answers.ask(KEYWORD, "AU")
     assert len(fake_calls) == 3 * answers.SAMPLES
 
@@ -818,7 +821,7 @@ def test_a_reply_without_items_is_listed_as_a_failure(keys, monkeypatch):
 
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(reply=reply))
     result = answers.ask(KEYWORD, "AU")
-    assert {f["error"] for f in result.failed if f["id"] != "ai_mode"} == {"Unreadable answer: ValueError"}
+    assert {f["error"] for f in result.failed if f["id"] != "ai_mode"} == {"Gave no answer"}
     assert result.cost > 0
 
 
@@ -955,7 +958,7 @@ def test_a_reply_whose_items_are_null_is_listed(keys, monkeypatch):
 
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(reply=reply))
     result = answers.ask(KEYWORD, "AU")
-    assert {f["error"] for f in result.failed if f["id"] != "ai_mode"} == {"Unreadable answer: ValueError"}
+    assert {f["error"] for f in result.failed if f["id"] != "ai_mode"} == {"Gave no answer"}
 
 
 def test_any_search_error_stops_the_answers_at_once(keys, monkeypatch):
@@ -3163,3 +3166,141 @@ def test_a_very_long_line_does_not_slow_the_reader(line):
     started = time.monotonic()
     assert answers._answer_only(f"{line}\nSand it.") == "Sand it."
     assert time.monotonic() - started < 1
+
+
+@pytest.mark.parametrize("piece", ["?", "[a.co](", "$1^", "$", "^2", "\\frac{", "**a", "(", "[a.co](b) "])
+def test_a_long_line_that_is_read_is_quick(piece):
+    line = "# " + (piece * 10_000)[: answers.MAX_LINE - 3]
+    started = time.monotonic()
+    answers._answer_only(line)
+    assert time.monotonic() - started < 1
+
+
+@pytest.mark.parametrize("mark", ["1. ", "2\\. ", "- ", "3) "])
+def test_a_site_that_opens_a_list_item_keeps_its_name(mark):
+    for link in (f"[Booking.com]{LINK}", f"**[Booking.com]{LINK}**"):
+        text = f"{mark}{link}: compares prices for hotels in most big cities."
+        assert _website_claims(text) == ["Booking.com: compares prices for hotels in most big cities."]
+
+
+def test_a_site_in_a_numbered_heading_keeps_its_name():
+    assert "Booking.com" in answers._answer_only(f"### 1. [Booking.com]{LINK}\n\nIt is large.")
+
+
+@pytest.mark.parametrize("before", ["Popular sites to compare rooms include", "Compare the room rates using"])
+def test_a_site_that_ends_its_sentence_stays(before):
+    assert _website_claims(f"{before} [Booking.com]{LINK}.") == [f"{before} Booking.com."]
+
+
+def test_a_source_after_an_amount_goes_before_a_comma():
+    text = f"Rooms cost $200 [Booking.com]{LINK}, but beds cost less."
+    assert _website_claims(text) == ["Rooms cost $200, but beds cost less."]
+
+
+@pytest.mark.parametrize(
+    ("written", "shown"),
+    [
+        ("Expect to pay $50/m^2–$80/m^2 for new tiles.", "Expect to pay $50/m²–$80/m² for new tiles."),
+        (r"Tiles cost $\$50\text{ per m}^2$ to lay.", "Tiles cost $50 per m² to lay."),
+        (r"Then add $\frac{1}{2}$ cup of sugar.", "Then add 1/2 cup of sugar."),
+        (r"Then add $1\frac{1}{2}$ cups of sugar.", "Then add 1 1/2 cups of sugar."),
+        ("The bucket holds $5$ litres of water.", "The bucket holds 5 litres of water."),
+        (r"The tank holds $$1{,}000\text{ L}$$ of water.", "The tank holds 1,000 L of water."),
+        ("Pay $50 for one, or about $90 for two.", "Pay $50 for one, or about $90 for two."),
+    ],
+)
+def test_measures_written_as_latex_are_read_as_shown(written, shown):
+    assert _website_claims(written) == [shown]
+
+
+def test_a_formula_that_cannot_be_read_is_not_a_claim():
+    assert _website_claims(r"The flow rate is $\sqrt{\frac{a}{b}}$ litres a minute.") == []
+
+
+def test_a_form_of_tick_boxes_is_left_out_with_the_parts_after_it():
+    text = (
+        "Rinse the panels twice a year.\n\nHow many panels do you have?\n\n**Number of panels**\n\n"
+        "- [ ] 10\n- [x] 20\n- [ ] 30\n\n---\n\n**Panel condition**\n\nHeavy bird droppings or grime"
+        "\n\nNot sure\n\n**Work out my cost**"
+    )
+    assert _website_claims(text) == ["Rinse the panels twice a year."]
+
+
+def test_a_checklist_of_tick_boxes_is_not_a_form():
+    text = "**Before you start**\n\n- [ ] Turn off the inverter first\n- [ ] Put on some rubber gloves"
+    assert len(_website_claims(text)) == 2
+
+
+def test_a_form_with_an_offer_after_it_is_left_out():
+    text = (
+        "Rinse them twice a year.\n\n**How big is your home?**\n\nTwo or three small bedrooms\n\n"
+        "Four or more large bedrooms\n\n"
+        "Tell me your answers and I will tailor the plan."
+    )
+    assert _website_claims(text) == ["Rinse them twice a year."]
+
+
+def test_a_line_of_sources_with_a_count_is_left_out():
+    assert _website_claims(f"Rinse them twice a year.\n\nSources: [One page]{LINK}, [Two]{LINK} +3") == [
+        "Rinse them twice a year."
+    ]
+
+
+@pytest.mark.parametrize("result", [None, [], [{"items": None}]])
+def test_a_reply_with_no_list_of_items_is_asked_again_after_a_day(keys, monkeypatch, result):
+    calls = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        calls.append(url)
+        task = {"status_code": 20000, "cost": 0.004, "result": result}
+        body = {"status_code": 20000, "cost": 0.004, "tasks": [task]}
+        return httpx.Response(200, json=body, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    job = answers._Job("gemini-1", "ai-answer", "k", "gemini", {}, "x", lambda: None)
+    assert [answers._one(job).error for _ in range(2)] == [answers.NO_ANSWER] * 2
+    assert len(calls) == 1
+    later = time.time() + answers.FAILURE_KEPT_FOR + 1
+    monkeypatch.setattr(answers.time, "time", lambda: later)
+    answers._one(job)
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("top", "inside", "calls_made"), [(0, 0, 2), (None, 0.004, 1), (None, 0, 1), (0.004, 0.004, 1)]
+)
+def test_only_a_failure_that_says_it_was_free_is_tried_again(keys, monkeypatch, top, inside, calls_made):
+    monkeypatch.setattr(answers, "RETRY_AFTER", 0)
+    calls = []
+
+    def post(url, json=None, auth=None, timeout=None):
+        calls.append(url)
+        body = {"status_code": 20000, "cost": top, "tasks": [{"status_code": 50000, "cost": inside}]}
+        return httpx.Response(200, json=body, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    job = answers._Job("gemini-1", "ai-answer", "k", "gemini", {}, "x", lambda: None)
+    assert answers._one(job).cost == pytest.approx(inside)
+    assert len(calls) == calls_made
+
+
+def test_la_is_a_place_in_capitals_or_in_a_keyword():
+    from engine import areas
+
+    california = areas.named("In Los Angeles", "US")
+    assert areas.named("In LA, most homes pay more.", "US") == california
+    assert areas.named("gutter cleaning la", "US", typed=True) == california
+    assert not areas.named("Try a La Niña forecast.", "US")
+
+
+def test_a_thing_named_after_a_place_is_not_the_keywords_place():
+    from engine import areas
+
+    assert not areas.named("victoria sponge recipe", "AU", typed=True)
+
+
+@pytest.mark.parametrize("offer", ["I can help you work out", "I’ll put together", "I can then suggest"])
+def test_an_offer_to_the_reader_is_not_a_claim(offer):
+    assert _website_claims(f"Rinse them twice a year.\n\n{offer} a cleaning plan for your home.") == [
+        "Rinse them twice a year."
+    ]

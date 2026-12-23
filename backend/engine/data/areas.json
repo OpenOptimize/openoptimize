@@ -111,7 +111,7 @@
       ["Alaska", "Anchorage"],
       ["Arizona", "Phoenix", "Tucson", "Scottsdale"],
       ["Arkansas", "Little Rock"],
-      ["California", "Californian", "Los Angeles", "San Francisco", "San Diego", "San Jose", "Sacramento", "Oakland", "Fresno", "Bay Area", "Californians"],
+      ["California", "Californian", "Los Angeles", "LA", "San Francisco", "San Diego", "San Jose", "Sacramento", "Oakland", "Fresno", "Bay Area", "Californians"],
       ["Colorado", "Denver", "Boulder", "Colorado Springs"],
       ["Connecticut", "Hartford"],
       ["Delaware", "Wilmington"],
@@ -196,10 +196,10 @@
       ["Chhattisgarh", "Raipur"]
     ]
   },
-  "words": ["ACT", "Bath", "Bolton", "Boulder", "Bray", "Buffalo", "Charlotte", "Clare", "Cork", "Darwin", "Derby", "Durham", "Eugene", "George", "Georgia", "Hastings", "Hull", "Jackson", "Kent", "Kerry", "Labrador", "Lincoln", "Madison", "Mayo", "Montgomery", "NT", "Nelson", "North West", "Orange", "Phoenix", "Preston", "Providence", "Queens", "Reading", "Regina", "SA", "Savannah", "Surat", "TAS", "Victoria", "Virginia", "WA", "Washington", "Wellington", "Windsor", "York"],
+  "words": ["LA", "ACT", "Bath", "Bolton", "Boulder", "Bray", "Buffalo", "Charlotte", "Clare", "Cork", "Darwin", "Derby", "Durham", "Eugene", "George", "Georgia", "Hastings", "Hull", "Jackson", "Kent", "Kerry", "Labrador", "Lincoln", "Madison", "Mayo", "Montgomery", "NT", "Nelson", "North West", "Orange", "Phoenix", "Preston", "Providence", "Queens", "Reading", "Regina", "SA", "Savannah", "Surat", "TAS", "Victoria", "Virginia", "WA", "Washington", "Wellington", "Windsor", "York"],
   "always": {"AU": ["Victoria"], "NZ": ["Wellington"], "US": ["Georgia", "Virginia", "Washington"]},
   "typed": {
-    "US": {"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado", "CT": "Connecticut", "FL": "Florida", "GA": "Georgia", "IL": "Illinois", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming", "DC": "Washington DC"},
+    "US": {"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado", "CT": "Connecticut", "FL": "Florida", "GA": "Georgia", "IL": "Illinois", "IA": "Iowa", "KS": "Kansas", "LA": "Los Angeles", "KY": "Kentucky", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming", "DC": "Washington DC"},
     "CA": {"BC": "British Columbia", "AB": "Alberta", "QC": "Quebec", "SK": "Saskatchewan", "MB": "Manitoba", "NS": "Nova Scotia", "NB": "New Brunswick", "NL": "Newfoundland", "PEI": "Prince Edward Island"},
     "ZA": {"KZN": "KwaZulu-Natal", "Joburg": "Johannesburg"}
   },

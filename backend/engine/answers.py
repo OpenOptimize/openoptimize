@@ -130,7 +130,12 @@ def _post(source: str, body: dict, what: str) -> dict:
         # Not DataForSEO's own reply (a gateway's, say): the request may
         # have run and been charged for.
         raise AnswerError("DataForSEO sent a reply that could not be read", maybe_charged=True)
-    cost = reply.cost or 0.0
+    tasks = data.get("tasks")
+    task = tasks[0] if isinstance(tasks, list) and tasks and isinstance(tasks[0], dict) else None
+    in_task = _money(task.get("cost")) if task else 0.0
+    cost = in_task if reply.cost is None else reply.cost
+    # Only a reply that says it cost nothing did.
+    free = reply.cost == 0 and in_task == 0
     # DataForSEO charges for a task that ran even when the answer is no use.
     try:
         cache.record_spend(provider.name, cost, what, kind=meter.ANSWERS)
@@ -139,15 +144,13 @@ def _post(source: str, body: dict, what: str) -> dict:
         log.warning("Could not record AI answer spend: %s", type(e).__name__)
     code = data.get("status_code")
     if code != 20000:
-        raise AnswerError(_refused(code), cost, lasting=_lasting(code), passing=_passing(code))
-    tasks = data.get("tasks")
-    task = tasks[0] if isinstance(tasks, list) and tasks and isinstance(tasks[0], dict) else None
+        raise AnswerError(_refused(code), cost, lasting=_lasting(code), passing=free and _passing(code))
     if task is None or not isinstance(task.get("status_code"), int):
         # Accepted, but without the task: it may have run and been charged.
         raise AnswerError("DataForSEO sent a reply that could not be read", cost, maybe_charged=True)
     code = task.get("status_code")
     if code != 20000:
-        raise AnswerError(_refused(code), cost, lasting=_lasting(code), passing=_passing(code))
+        raise AnswerError(_refused(code), cost, lasting=_lasting(code), passing=free and _passing(code))
     return task
 
 
@@ -378,9 +381,9 @@ def _asked(job: _Job) -> dict:
 
 
 def _empty(job: _Job, task: dict) -> bool:
-    """A reply in the right shape that holds no answer."""
+    """A reply that holds no answer: no text, or no list of items at all."""
     try:
-        return _well_formed(task) and sample_from_task(job.id, task) is None
+        return not _well_formed(task) or sample_from_task(job.id, task) is None
     except Exception:  # noqa: BLE001 - an odd reply is kept and named by `ask`
         return False
 
@@ -511,8 +514,10 @@ _ONLY_SOURCES = re.compile(rf"\s*\(\s*(?:{_SITE_LINK.pattern}[\s,;]*)+\)", re.I)
 _SOURCES_LINE = re.compile(r"\W*(?:sources?|references?)\W*:(.*)", re.I)
 # Before a site's name, these make it part of the sentence: "compare them at example.com".
 _LEADS_TO = frozenset(
-    {"a", "an", "and", "as", "at", "by", "called", "check", "from", "in", "into", "is", "like", "named",
-     "of", "on", "or", "see", "than", "the", "through", "to", "try", "use", "via", "visit", "with"}
+    {"a", "an", "and", "app", "are", "as", "at", "browse", "by", "called", "check", "contact", "from", "in",
+     "include", "includes", "including", "into", "is", "like", "named", "of", "on", "or", "platform",
+     "portal", "search", "see", "site", "than", "the", "through", "to", "try", "use", "using", "via", "visit",
+     "was", "website", "were", "with"}
 )  # fmt: skip
 
 
@@ -522,6 +527,8 @@ def _is_source(before: str, after: str) -> bool:
     The websites put a source right against what it backs, or after its full
     stop. "Compare rooms on [Booking.com](...)" names the site, and keeps it.
     """
+    # The full stop of "1." ends no sentence.
+    before = _LIST_MARK.sub("", re.sub(r"^\s*#+\s+", "", before))
     # Bold and quotes that open just before the link belong to it.
     text = before.rstrip("*_\"'“‘")
     if text and not text[-1].isspace() and text[-1] not in "/([-–—":
@@ -532,9 +539,9 @@ def _is_source(before: str, after: str) -> bool:
     rest = _SITE_LINK.sub("", after).lstrip()
     if text.endswith((".", "!", "?")):
         return not rest[:1].islower()
-    ends = not rest.strip("*_ ") or rest[0] in ".!?"
     last = re.search(r"([\w'’]+)[%)]?$", text)
-    return ends and last is not None and last.group(1).lower() not in _LEADS_TO
+    ends = not rest.strip("*_ ") or rest[0] in ".!?" or (rest[0] in ",;" and re.search(r"\d[%)]?$", text))
+    return bool(ends) and last is not None and last.group(1).lower() not in _LEADS_TO
 
 
 def _without_sources(line: str) -> str:
@@ -551,8 +558,12 @@ def _without_sources(line: str) -> str:
 
 
 # ChatGPT's page can end with a form about the reader: a question in bold or as a
-# heading, then its options, ticked or not ("- [x] 3 to 4 people").
+# heading, then its options, ticked or not ("- [x] 3 to 4 people"). More parts can
+# follow with only a label ("**Roof height**"), or the form can start with one.
 _QUESTION = re.compile(r"\s*(?:#+\s.*\?\W*|\*\*.*\?\s*\*\*\s*)")
+_BOLD_LABEL = re.compile(r"\s*\*\*[^*]+\*\*\s*")
+_RULE = re.compile(r"\s*[-=*_]{3,}\s*")
+_OFFER = re.compile(r"\b(?:tell me|let me|i['’]ll|i will|i can)\b", re.I)
 _TICK_BOX = re.compile(r"\s*[-*+]\s+\[[ xX]\]\s")
 _MARKED = re.compile(r"\s*(?:[-*•+#|>]|\d+\\?[.)]\s)")
 _NEXT_PART = re.compile(r"\s*(?:#|\*\*|[-=*_]{3,}\s*$)")
@@ -567,37 +578,67 @@ def _is_option(line: str) -> bool:
     return not _MARKED.match(line) and not line.rstrip("\"'”’)]*_ \t").endswith((".", "!", ":"))
 
 
+def _is_form(label: str, below: list[str], in_form: bool) -> bool:
+    """Whether a heading and the lines below it ask the reader to pick an option."""
+    options = [line for line in below if line.strip()]
+    if len(options) > 2 and _OFFER.search(options[-1]) and not _is_option(options[-1]):
+        options.pop()  # "Tell me your answers and I will tailor the plan."
+    if len(options) < 2 or not all(map(_is_option, options)):
+        return False
+    if _QUESTION.fullmatch(label):
+        return True
+    if not _BOLD_LABEL.fullmatch(label):
+        return False
+    # A checklist has tick boxes too, but none ticked for the reader.
+    ticked = [bool(re.search(r"\[[xX]\]", line)) for line in options if _TICK_BOX.match(line)]
+    return in_form or (len(ticked) == len(options) and any(ticked) and not all(ticked))
+
+
 def _without_forms(lines: list[str]) -> list[str]:
-    """The lines less any question followed only by short options to pick from."""
+    """The lines less any form about the reader."""
     kept: list[str] = []
-    at = 0
+    at, in_form = 0, False
     while at < len(lines):
         end = at + 1
-        if _QUESTION.fullmatch(lines[at]):
+        if _QUESTION.fullmatch(lines[at]) or _BOLD_LABEL.fullmatch(lines[at]):
             while end < len(lines) and not _NEXT_PART.match(lines[end]):
                 end += 1
-            options = [line for line in lines[at + 1 : end] if line.strip()]
-            if len(options) > 1 and all(map(_is_option, options)):
-                at = end
+            if _is_form(lines[at], lines[at + 1 : end], in_form):
+                at, in_form = end, True
                 continue
+        if any(line.strip() and not _RULE.fullmatch(line) for line in lines[at:end]):
+            in_form = False
         kept.extend(lines[at:end])
         at = end
     return kept
 
 
 # Gemini writes a measure as LaTeX, "$25\text{ m}^2$", which its page shows as 25 m².
-_MATHS = re.compile(r"(?<!\\)\$(?=[^\s$])([^$]*(?:\\[a-z]+|\^)[^$]*)(?<=\S)\$")
+# A dollar sign before a word or number opens a price, so it does not close one.
+_MATHS = re.compile(r"(?<!\\)(\$\$?)(?=\S)((?:\\.|[^$\\]){1,200})(?<=\S)\1(?!\w)")
 _SYMBOLS = {
-    "times": "×", "approx": "≈", "le": "≤", "leq": "≤", "ge": "≥", "geq": "≥", "pm": "±", "circ": "°",
-    "div": "÷", "rightarrow": "→", "to": "→", "cdot": "·",
+    "times": "×", "approx": "≈", "sim": "~", "le": "≤", "leq": "≤", "ge": "≥", "geq": "≥", "pm": "±",
+    "circ": "°", "div": "÷", "rightarrow": "→", "to": "→", "cdot": "·", "quad": " ",
 }  # fmt: skip
+_POWER = re.compile(r"(?<=[a-z])\^(?:\{([23])\}|([23])(?!\d))")
+# What is left when a formula could not be read.
+_LATEX_LEFT = re.compile(r"\\[a-z]+\{|\\(?:frac|left|right|sqrt|sum)\b|\^\{")
+
+
+def _power(m: re.Match[str]) -> str:
+    return "²" if "2" in m.groups() else "³"
 
 
 def _as_shown(maths: re.Match[str]) -> str:
-    text = re.sub(r"\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}", r"\1", maths.group(1))
+    text = maths.group(2)
+    if re.search(r"\s", text) and not re.search(r"\\[a-z]|\^", text):
+        return maths.group(0)  # two prices in a sentence, not a formula
+    text = re.sub(r"\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}", r"\1", text)
+    text = re.sub(r"(?<=\d)(?=\\[dt]?frac)", " ", text)
+    text = re.sub(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"\1/\2", text)
     text = re.sub(r"\\([a-z]+)", lambda m: _SYMBOLS.get(m.group(1), m.group(0)), text)
-    text = re.sub(r"\^\{?([23])\}?", lambda m: "²" if m.group(1) == "2" else "³", text)
-    return re.sub(r"\^\{?°\}?", "°", text).replace("\\,", " ").replace("\\ ", " ")
+    text = re.sub(r"\^\{?°\}?", "°", _POWER.sub(_power, text))
+    return text.replace("{,}", ",").replace("\\,", " ").replace("\\ ", " ")
 
 
 def _answer_only(text: str) -> str:
@@ -608,9 +649,9 @@ def _answer_only(text: str) -> str:
     for line in _without_forms(lines):
         sources = _SOURCES_LINE.match(line)
         # "Sources: [One](...) and [Two](...)", but not "Source: rust starts under paint".
-        if sources and not re.search(r"\w", re.sub(r"\band\b", "", _LINK.sub("", sources.group(1)))):
+        if sources and not re.search(r"\w", re.sub(r"\band\b|\+\d+", "", _LINK.sub("", sources.group(1)))):
             continue
-        kept.append(_MATHS.sub(_as_shown, _without_sources(line)))
+        kept.append(_POWER.sub(_power, _MATHS.sub(_as_shown, _without_sources(line))))
     return "\n".join(kept).strip()
 
 
@@ -730,8 +771,8 @@ SAME_FACT = 0.5
 _ABBREVIATIONS = ("e.g.", "i.e.", "vs.", "dr.", "mr.", "mrs.", "u.s.")
 # Chat around the answer, never a claim.
 _FILLER = re.compile(
-    r"^(sure|certainly|of course|great question|i hope|i'm|i am|let me|here are|here's|here is|"
-    r"feel free|if you have any|these steps|this guide|following these)\b",
+    r"^(sure|certainly|of course|great question|i hope|i['’]m|i am|i can|i could|i will|i['’]ll|let me|"
+    r"here are|here's|here is|feel free|if you have any|these steps|this guide|following these)\b",
     re.I,
 )
 # A summing-up opener: the sentence after it is often the answer's main claim.
@@ -971,7 +1012,7 @@ def _read(text: str) -> list[_Claim]:
     out: list[_Claim] = []
     for line, pieces in lines:
         for s in pieces:
-            if s.endswith(("?", ":")) or _FILLER.match(s):
+            if s.endswith(("?", ":")) or _FILLER.match(s) or _LATEX_LEFT.search(s):
                 continue
             label = _LABEL.match(s)
             about, unclear = "", False

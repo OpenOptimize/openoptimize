@@ -54,36 +54,49 @@ time, so one answer per engine is not enough to tell the two apart.
     So these are the websites as DataForSEO sees them. We do not claim they are
     exactly what a free user sees.
   - *Time limit.* 150 seconds. DataForSEO says a live request can take up to 120; the
-    rest lets its own reply arrive when it gives up. The slowest of ten took 26 seconds
-    from ChatGPT and 43 from Gemini, and the median was 15 for both.
+    rest lets its own reply arrive when it gives up. In 50 live requests to each, ChatGPT took
+    17 seconds at the median and 36 at the slowest, and Gemini 21 and 75.
   - *Trying again.* A request that failed on DataForSEO's side at no cost, or never
     reached it, is made once more after two seconds. One that timed out is not, as it may have
     been charged for. A reply with no answer in it was charged for, so it is
-    remembered for a day and then asked again.
+    remembered for a day and then asked again. So is one that is not in the expected shape.
   - *When a website still gives nothing.* The brief is built without it and the
     facts panel names it. There is no fallback to `gpt-6-luna` or a Gemini model:
     that would put two different sources under one name, and only one of them is what people see.
-    None of the 45 unforced requests to each website made for the comparison failed.
+    None of the unforced requests made for the comparison, 85 to each website, failed.
   - *Reading the page.* Only its text and tables are read; adverts, products,
     pictures and local businesses are not. Links that only show where the words
     came from, lines that only list sources, Markdown's backslashes and Gemini's
     LaTeX measures are taken out. A site that is part of its sentence ("compare rooms on
     Booking.com") stays. So that a form about the reader is not read as advice,
     a question followed only by short options ("How many people live in your home?", "3 to 4
-    people") is left out. A real question whose answers are all short and
-    have neither a full stop nor a source would be lost with them. The reply has no field for
+    people") is left out, and so are a label over tick boxes with one already ticked and the parts of
+    the form after it. A real question whose answers are all short and
+    have neither a full stop nor a source would be lost with them. A table's rows are kept with the
+    answer but still make no facts ([issue 366](https://github.com/OpenOptimize/openoptimize/issues/366)). The reply has no field for
     searching, so an answer counts as searched when it comes with sources,
     results or search queries.
 - **What the change does to the facts** (measured 2026-12-23 on ten Australian
   keywords, three asks each, with AI Overview and AI Mode in both sets). Facts
-  fall from 248 to 112, a mean of 24.8 a brief to 11.2, and the shortest list from 9
-  to 3. Facts from only one engine are 77% before and 78% after; facts from two or more
+  fall from 248 to 108, a mean of 24.8 a brief to 10.8, and the shortest list from 9
+  to 3. Facts from only one engine are 77% both before and after; facts from two or more
   fall from 57 to 25. There are fewer because there are fewer answers: up to 8 a brief instead of up
   to 14. A shorter list is accepted for the sake of the principle above.
   - *The agreement rule stays.* A fact still needs 2 answers, and no rule counts engines. Two of 8
     is a stricter test than two of 14, and letting one answer make a fact would keep the noisy edge described
-    above. Asking each website 4 times instead of 3 gave 152 facts for US$0.036 a brief. That is the
-    way to longer lists if they are wanted; it has not been adopted.
+    above.
+  - *Asking more often* makes longer lists, and has not been adopted. With eight answers collected from each
+    website, averaged over different picks of them:
+
+    | Asks each | Answers | Facts a brief | Shortest list | From one engine | Cost |
+    | --- | --- | --- | --- | --- | --- |
+    | 3 (now) | 8 | 11.0 | 1.5 | 74% | US$0.028 |
+    | 4 | 10 | 15.6 | 3.4 | 78% | US$0.036 |
+    | 6 | 14 | 24.4 | 8.4 | 83% | US$0.052 |
+    | 8 | 18 | 33.7 | 14.0 | 85% | US$0.068 |
+
+    A rule that a fifth of the answers must agree keeps the lists at 9 to 11 facts from 6 asks up, and a quarter at about 6.
+    A separate set of answers said a fact again 75% of the time when two answers backed it and 90% when three did.
 - **Places the websites guess** (added 2026-12-23). A website can answer as if it
   knew where the reader is: for keywords that name no place, 6 of 18 ChatGPT answers
   named an Australian city or state ("In Melbourne, ..."). A sentence from
@@ -106,7 +119,8 @@ time, so one answer per engine is not enough to tell the two apart.
     that are everyday words ("Reading", "Orange") count only after a word
     such as "in", and a short list of things named after places ("Portland cement") is passed over.
   - *What it misses.* A suburb or small town not on the list, and advice that
-    rests on the guess without naming it ("before the summer storms").
+    rests on the guess without naming it ("before the summer storms"). In a keyword every listed
+    name counts, so an everyday word can hide a guess: "orange cake recipe" keeps what is said of New South Wales.
 - **Answers and briefs already saved.** Answers from the APIs stay in the cache but are not used again,
   as the whole request is in the key: the first rebuild of an older brief asks both websites
   (US$0.024). Briefs already built keep the answers they have, Claude's and Perplexity's
