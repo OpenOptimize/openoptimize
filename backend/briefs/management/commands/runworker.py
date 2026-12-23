@@ -77,6 +77,12 @@ class Command(BaseCommand):
             help="Threads that run only page imports, so an import never waits behind a brief build",
         )
         parser.add_argument(
+            "--send-threads",
+            type=int,
+            default=int(os.environ.get("WORKER_SEND_THREADS", "2")),
+            help="Threads that run only sends to a website, so nothing else waits behind a slow one",
+        )
+        parser.add_argument(
             "--site-threads",
             type=int,
             default=int(os.environ.get("WORKER_SITE_THREADS", "1")),
@@ -91,15 +97,17 @@ class Command(BaseCommand):
         if not options["once"]:
             for n in range(max(options["import_threads"], 0)):
                 threading.Thread(target=work_on_imports, name=f"imports-{n + 1}", daemon=True).start()
-            for n in range(max(options["site_threads"], 0)):
-                threading.Thread(
-                    target=work_on_imports,
-                    kwargs={"kinds": jobs.LONG_KINDS},
-                    name=f"sites-{n + 1}",
-                    daemon=True,
-                ).start()
-            # A site read can take an hour: with a thread of its own it never holds up a build.
-            if options["site_threads"] > 0:
-                skip = jobs.LONG_KINDS
+            # A site read can take an hour, and a send many minutes: with threads of their own they
+            # never hold up a build.
+            for name, kinds, threads in (
+                ("sites", jobs.LONG_KINDS, options["site_threads"]),
+                ("sends", jobs.SEND_KINDS, options["send_threads"]),
+            ):
+                for n in range(max(threads, 0)):
+                    threading.Thread(
+                        target=work_on_imports, kwargs={"kinds": kinds}, name=f"{name}-{n + 1}", daemon=True
+                    ).start()
+                if threads > 0:
+                    skip += kinds
         # The main thread takes any other job, imports included, and puts back lost ones.
         work(None, options["once"], skip)

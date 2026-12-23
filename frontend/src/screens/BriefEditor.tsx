@@ -147,6 +147,7 @@ export function BriefEditor() {
       writerBrief={{ ...brief.writer_brief, canEdit: writes, save: saveWriterBrief }}
       tickFact={writes ? tickFact : undefined}
       done={writes ? { set: setDone } : undefined}
+      sendAs={changes ? brief.id : undefined}
       pages={changes ? { error: brief.error, rebuild: async (urls) => { set(await api.post<BriefFull>(`/briefs/${id}/pages`, { urls })); setWaiting(true) } } : undefined}
       edit={changes ? {
         added: brief.terms_added,

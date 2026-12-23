@@ -245,8 +245,22 @@ export type PublishConnection = {
   connected_by: string
   connected_at: string
   /** Why nothing can be sent until it is reconnected. Empty while it works. */
-  stopped: '' | 'access' | 'unreadable'
+  stopped: '' | 'access' | 'refused' | 'unreadable'
 }
+/** A site a draft can be sent to, and how sending it there stands. */
+export type SendChoice = Pick<PublishConnection, 'id' | 'name' | 'address' | 'stopped'>
+export type LeftOut = { seo?: ('title' | 'description')[]; seo_unconfirmed?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean }
+export type Publication = {
+  connection: string
+  sending: boolean
+  progress: string
+  error: string
+  left_out: LeftOut
+  post: { link: string; edit_link: string; status: string; slug: string } | null
+  sent_at: string | null
+}
+export type SendingInfo = { connections: SendChoice[]; publications: Publication[] }
+
 export type PublishConnections = { connections: PublishConnection[]; problem: string | null }
 /** WordPress found at an address. Without `authorise_url`, a password is pasted instead. */
 export type FoundWordPress = { state: string; address: string; site_title: string; authorise_url: string | null; profile_url: string }
