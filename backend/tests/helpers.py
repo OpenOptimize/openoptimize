@@ -1,9 +1,10 @@
+import gc
 import json
 import sys
+import threading
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from types import FrameType
 from typing import Any
 from unittest.mock import patch
 
@@ -34,30 +35,39 @@ def work(run: Callable[[], Any]) -> tuple[int, Any]:
     through text is a single step to Python however long the text is.
 
     For tests of how work grows. A stopwatch also counts whatever else the machine does
-    meanwhile, and Python's own pauses to clear memory (issue 353); this is the same
-    every time. `run` is called twice and the second call counted, as Python misses a few
-    steps the first time it traces some code. Work inside built-in functions given anything
-    but text is not seen."""
+    meanwhile, and Python's own pauses to clear memory (issue 353). Those pauses are off
+    while this counts, as they can run code of their own. A built-in function that copies
+    or searches anything but text is one step, however much it handles."""
     done = 0
+    thread = threading.get_ident()
+    watch = sys.monitoring
+    # Not the debugger's place or a coverage tool's, so either can be in use as well.
+    tool = next(n for n in (3, 4) if watch.get_tool(n) is None)
 
-    def trace(frame: FrameType, event: str, _arg: object) -> Callable:
+    def step(*_where: object) -> None:
         nonlocal done
-        if event == "call":
-            frame.f_trace_opcodes = True
-            frame.f_trace_lines = False
-            done += sum(len(value) for value in frame.f_locals.values() if isinstance(value, str))
-        elif event == "opcode":
+        if threading.get_ident() == thread:
             done += 1
-        return trace
 
-    before = sys.gettrace()
-    sys.settrace(trace)
+    def called(*_where: object) -> None:
+        nonlocal done
+        if threading.get_ident() == thread:
+            given = sys._getframe(1).f_locals.values()
+            done += sum(len(value) for value in given if isinstance(value, str))
+
+    clearing = gc.isenabled()
+    gc.disable()
+    watch.use_tool_id(tool, "work")
     try:
-        run()
-        done = 0
+        watch.register_callback(tool, watch.events.INSTRUCTION, step)
+        watch.register_callback(tool, watch.events.PY_START, called)
+        watch.set_events(tool, watch.events.INSTRUCTION | watch.events.PY_START)
         result = run()
     finally:
-        sys.settrace(before)
+        watch.set_events(tool, 0)
+        watch.free_tool_id(tool)
+        if clearing:
+            gc.enable()
     return done, result
 
 
