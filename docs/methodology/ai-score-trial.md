@@ -105,8 +105,9 @@ So the points inside the groups are: Structure 10, 6 and 4 as before; Citability
 specifics.
 
 **These fixes were picked from about 30 variants on 21 pages, so the practice figures flatter them.** With the fixes the score
-agrees with the judges on 11 of 14 pairs, the same as before them, and the correlation goes from 0.46 to 0.51. Against the
-written drafts the fixes made things worse: 23 of 35 pairs, from 27.5.
+agrees with the judges on 11 of 14 pairs, the same as before them, and the correlation goes from 0.46 to 0.51. With the
+written drafts included the fixes made things worse: 23 of 35 pairs, from 27.5. On pairs of a page and a written draft alone
+that is 12 of 21, from 16.5.
 
 ## Results on the test drafts
 
@@ -122,10 +123,12 @@ they are a steady yardstick here.
 | Word count alone | 6 of 12 (50%) | 0.03 |
 | The score from settled labels, not the model's ticks | 5 of 12 (42%) | -0.04 |
 
-- **Better ticks would not fix it.** With the settled labels the score does no better.
+- **Better ticks are not shown to fix it.** With the settled labels the score does worse here (5 of 12) and slightly better in
+  practice (12 of 14, from 11). Over both that is 17 of 26, against 18 with the model's ticks.
 - **Structure and Citability are not shown to help.** Coverage alone matched the judges better than the full score.
+  That lead is fragile: one of its pairs is a tie counted as half, and with the settled labels Coverage gets only 6 of 12.
 - **The practice fixes did not carry over.** The first rules got 8 of 12 on these pages. Over practice and test together the
-  first rules, which were fitted to neither, got 19 of 26 (73%) and Coverage alone 18 of 26 (69%). That is the fairest single
+  first rules, which were fitted to neither (though spike 4's results on the test drafts had been read), got 19 of 26 (73%) and Coverage alone 18 of 26 (69%). That is the fairest single
   figure here, and it is still under the mark.
 - **Twelve pairs is few.** A true rate anywhere from about 30% to 85% could give 7 of 12. This does not prove the score is
   useless. It fails to show that it works.
@@ -134,32 +137,40 @@ they are a steady yardstick here.
 
 ### How each part spread
 
-| Part | Average | At least 90% | At most 10% | Pairs in the judges' order | Correlation with judges |
-|---|---|---|---|---|---|
-| Facts covered | 52% | 0% | 0% | 8.5 of 12 | 0.26 |
-| Answer up front | 41% | 7% | 20% | 5 of 12 | -0.31 |
-| Headings match | 54% | 47% | 40% | 6.5 of 12 | 0.03 |
-| Clear sections | 57% | 47% | 27% | 5.5 of 12 | 0.05 |
-| Makes sense on its own | 72% | 20% | 0% | 7 of 12 | -0.06 |
-| Specifics | 68% | 60% | 20% | 6 of 12 | -0.06 |
-| Short passages (dropped) | 79% | 40% | 7% | 9.5 of 12 | 0.62 |
+Shares are of ticked facts, without the floor of half the brief's facts, as the spread test asks. The floor changes two rows
+most: as scored, "makes sense on its own" gets 8 of 12 (correlation 0.19) and "answer up front" 6.5 of 12 (-0.27).
 
-Every scored part spreads, so the "nearly everyone gets the same marks" problem is gone. Spreading is not the same as being
-right: only Coverage leans the judges' way. Short passages, dropped after practice, did best here. In practice it did nothing
-(7.5 of 14 pairs, correlation -0.02), so this may be luck, and putting it back now would be tuning on the test.
+| Part | Average | At least 90% | At most 10% | Pairs in the judges' order | Correlation with judges | With Coverage |
+|---|---|---|---|---|---|---|
+| Facts covered | 52% | 0% | 0% | 8.5 of 12 | 0.26 | |
+| Answer up front | 41% | 7% | 20% | 5 of 12 | -0.31 | 0.04 |
+| Headings match | 54% | 47% | 40% | 6.5 of 12 | 0.03 | -0.30 |
+| Clear sections | 57% | 47% | 27% | 5.5 of 12 | 0.05 | -0.20 |
+| Makes sense on its own | 72% | 20% | 0% | 7 of 12 | -0.06 | -0.20 |
+| Specifics | 68% | 60% | 20% | 6 of 12 | -0.06 | -0.51 |
+| Short passages (dropped) | 79% | 40% | 7% | 9.5 of 12 | 0.62 | 0.06 |
+
+Every scored part spreads on these pages, but so did every part under the first rules, so the fixes can't take the credit.
+Spreading is not the same as being right: no part of Structure or Citability clearly leans the judges' way. Short passages,
+dropped after practice, did best here. In practice it did nothing (7.5 of 14 pairs, correlation -0.02), and part of its result
+comes from table lines and headings counted as short passages: without them it gets 8 of 12 and 0.42. Putting it back now would
+be tuning on the test.
 
 ### Wrong advice slips through
 
 The five written drafts hold wrong advice on purpose. The judges graded them 2 to 3.5. The score gave them **38, 48, 62, 64 and
-69**. The published pages got 41 to 68. A mistake only loses the points for that one fact, and a short draft that gets to the
-point collects the rest.
+69**. The published pages got 41 to 68. On one keyword the score put the published page above
+the written draft in only **7 of 15** pairs (6.5 by the first rules). A mistake only loses the points for that one fact, and a
+short draft that gets to the point collects the rest.
 
-The ticks saw most of it. Of the 19 facts these drafts contradict, the model marked all 19 as contradicted. In practice it caught
+The ticks saw most of it. The model marked all 19 of the listed facts that these drafts contradict. (One mistake can
+contradict several facts.) In practice it caught
 32 of 44. Wrong advice that no fact covers can't be seen at all, as [the look back](#looking-back-why-it-failed) shows.
 
 An automatic penalty is not a safe fix. The model also raised 18 such flags on 9 of the 15 published pages, and by the settled
-labels some are wrong. Others are right but not the page's fault. The page both judges liked best gives different daily water
-amounts from the AI answers, and the judges called it accurate. A flag means "check this", not "this is wrong".
+labels 9 of the 18 are wrong. Others are right but not the page's fault, because **the fact list can contradict itself.** For
+water it holds both 3.7 and 2.6 litres a day for men, each from 2 of the 14 answers. The page both judges liked best was ticked for
+one and flagged for the other. No page can be right on both. A flag means "check this", not "this is wrong".
 
 ## Other weights
 
@@ -170,7 +181,7 @@ amounts from the AI answers, and the judges called it accurate. A flag means "ch
 | 50/25/25 | 0 of 15 | 2.2 | 5 | 7 of 12 |
 | 40/30/30 | 1 of 15 | 3.9 | 9 | 6 of 12 |
 
-On the 21 practice pages no split changed any order. Letting a workspace change the weights is safe, and it makes little
+The one change at 70/15/15 is a near tie becoming a tie. On the 21 practice pages no split changed any order. Letting a workspace change the weights is safe, and it makes little
 difference. It would not rescue the score.
 
 **A group with a weight of 0** is still worked out and shown as advice, adds nothing, and the other two add up to 100 as
@@ -206,25 +217,27 @@ and the wrong egg advice, graded 3, scored 69.
 | Judges' grade | 9 | 8 | 5.5 |
 | **Score** | **62** | **48** | **43** |
 | Coverage | 36 of 60 | 38 of 60 | 27 of 60 |
-| Structure | 11 of 20 | 1 of 20 | 2 of 20 |
+| Structure | 11 of 20 | 1 of 20 | 3 of 20 |
 | Citability | 15 of 20 | 9 of 20 | 13 of 20 |
 
 What the writer would see:
 
 - **Good.**
-  1. "Check these against your sources. AI answers say about 3.7 litres a day for men and 2.7 for women. Your page says
-     something else." (24 points are in facts not ticked.)
-  2. "Say more of the main facts early. Only some of them are in the first third of the page." (7 points)
+  1. "Check your daily amounts. Some AI answers say 3.7 litres for men and 2.7 for women. Others agree with you." (24 points are in
+     all the facts not ticked.)
+  2. "Give more of the facts you cover early. Most come after the first 30% of the page." (7 points)
 - **Middling.**
-  1. "Cover what most AI answers mention: ant bait stations near trails, essential oils such as peppermint, and food-grade
-     diatomaceous earth at entry points." (22 points)
-  2. "Move the main facts up. Almost all of them come after the first third of the page." (9 points)
+  1. "Add what several AI answers mention: ant bait stations near trails, essential oils such as peppermint, and food-grade
+     diatomaceous earth at entry points." (22 points in all the facts not ticked, about 14 in these three)
+  2. "Move your facts up. Almost all of them come after the first 30% of the page." (9 points)
 - **Weak.**
-  1. "Cover what most AI answers mention: ant bait stations near trails, and that ants carry the bait back to the colony."
-     (33 points)
-  2. "Say more of the main facts early. Only a few are in the first third of the page." (8 points)
+  1. "Add what several AI answers mention: ant bait stations near trails, and that ants carry the bait back to the colony."
+     (33 points in all the facts not ticked, about 9 in these two)
+  2. "Give more of the facts you cover early. Most come after the first 30% of the page." (8 points)
 
-The first tip on the good page shows the risk. A writer chasing points could swap accurate figures for the ones AI answers give.
+These tips show two risks. On the good page, a writer chasing points could swap sound figures for others. On the weak page the
+model also flagged essential oils as contradicted, and the settled label says the page covers it. So a "check this" can be a false
+alarm.
 
 ## Looking back: why it failed
 
@@ -282,8 +295,8 @@ result above.** Any new design needs new drafts.
 | **Page above the written draft, of 15** | | | 7 | 9 | 6 | 9 | 9 |
 
 **None of them works.** Taking points away or holding the score back puts two more pages above the written drafts, 9 of 15, but
-pulls down the page both judges liked best, from 62 to 44 or 40. It gives different daily amounts from the AI answers and is not
-wrong. The wrong ants draft barely moves under any of them. So a contradiction is worth a clear warning, not a sum.
+pulls down the page both judges liked best, from 62 to 44 or 40. Its amounts match some
+AI answers and contradict others in the same list. The wrong ants draft barely moves under any of them. So a contradiction is worth a clear warning, not a sum.
 
 ### The pairs in the wrong order
 
@@ -302,7 +315,8 @@ Four of the five involve just two pages, eggs 1 and hair 1. Both answer the ques
 
 **The egg facts are a poor list for the question.** It asks how long. Only 4 of the 16 facts give a time. Ice water is there three
 times, covering with water twice and bringing to the boil twice. Eggs 1 gives the times and little method, so the judges put it
-first and the list gave it 38%. Facts are weighed by how often AI answers repeat them, not by whether they answer the question.
+first and the list gave it 38%. Facts are weighed by how often AI answers repeat them, not by whether they answer the question. The water list has the other
+fault: it contradicts itself.
 
 **How sure are the judges?** They put 12 of the 15 test pairs in the same order (80%), and 14 of 21 in practice (67%): 26 of 36
 together (72%). The three test pairs they split on were left out, as planned. They agreed on all five pairs above, so none of the
@@ -348,10 +362,11 @@ The maintainer decides. From this trial:
 
 - "9 of 16 facts covered", and what is missing, most repeated first. The ticks are the part that has been tested and passed
   ([spike 4](ai-match-spike-4.md)).
-- Contradictions at the top as "check this", with the AI answers' wording beside the draft's. Never "wrong", and never points off.
+- Contradictions as "check this", with the AI answers' wording beside the draft's. Never "wrong", and never points off. On
+  published pages half of these flags were false alarms, and wrong advice that no fact covers is never flagged. The screen must say so.
 - Structure and Citability as tips, with no points.
 
-If a number is still wanted, fix the fact list first: merge repeats, and put facts that answer the question ahead of side
+If a number is still wanted, fix the fact list first: merge repeats, settle facts that contradict each other, and put facts that answer the question ahead of side
 details. Then run the test above on new keywords. A better test again is which pages AI answers cite, compared with pages that rank
 and are not cited.
 
@@ -360,6 +375,10 @@ and are not cited.
 - Five test keywords are too few to settle it, and their scores under spike 4's older formula had been seen.
 - Both judges are language models. A person has not graded these pages.
 - The written drafts have no headings and are about 150 words.
+- **The code differs from the written rules in small ways,** found in review and left as they were scored. A passage can sit in a
+  heading or a table line. Specifics also uses the floor of half the facts. A share of subheadings is rounded up to a whole
+  one. "Pointing back" also covers openings such as "But" and "So". A tied pair counts as half. Each was tested alone, and none
+  changes the 7 of 12. The largest change to any test draft's total is 3 points.
 - Months are not read as amounts, so "prune in June" earns nothing under Specifics.
 - Facts came from an earlier mix of AI answers, not the sources now planned.
 - Nothing was spent. Every page, search and tick came from the cache.
