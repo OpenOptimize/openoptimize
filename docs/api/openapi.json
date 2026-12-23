@@ -383,7 +383,7 @@
             "type": "string"
           },
           "unanswered_engines": {
-            "description": "The engines that gave no usable answer when the brief was built, so no facts come from them. Named as in a fact's `sources`.",
+            "description": "The engines that gave no usable answer when the brief was built, so no facts come from them. Google having no AI Mode answer for a search is not counted. Named as in a fact's `sources`.",
             "items": {
               "type": "string"
             },

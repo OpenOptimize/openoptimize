@@ -209,7 +209,8 @@ class BriefOut(BriefSummary):
     unanswered_engines: list[str] = Field(
         description=(
             "The engines that gave no usable answer when the brief was built, so no facts come from "
-            "them. Named as in a fact's `sources`."
+            "them. Google having no AI Mode answer for a search is not counted. Named as in a fact's "
+            "`sources`."
         )
     )
     data: dict | None = Field(description="The whole brief as it was built, as the scorer reads it.")
