@@ -416,6 +416,26 @@ def test_a_property_dropped_while_pages_were_found_adds_none_of_its_own(fixture_
     assert new not in addresses_found() and FLIGHTS in addresses_found()
 
 
+def test_a_day_imported_while_a_page_is_read_counts_for_neither_its_totals_nor_its_searches(
+    fixture_site,  # noqa: F811
+    monkeypatch,
+):
+    client, site, _, _ = fixture_site
+    read(client, site)
+    hold(site, SITE, {NEWEST: [(FLIGHTS, None, 1, 10, 2.0), (FLIGHTS, "flight sale", 1, 10, 2.0)]})
+    real = figures.workspace_days
+
+    def then_imported(model, *args):
+        if model is QueryDay:
+            hold(site, SITE, {NEWEST - timedelta(days=1): [(FLIGHTS, "flight sale", 5, 50, 2.0)]})
+        return real(model, *args)
+
+    monkeypatch.setattr(figures, "workspace_days", then_imported)
+    row = by_path("/au/flights")
+    got = pages.of_pages(row.workspace_id, [row.id])[row.id]
+    assert (got.clicks, [s.clicks for s in got.searches]) == (2, [1])
+
+
 def test_properties_that_share_no_address_are_not_weighed_against_each_other():
     for narrower, broader, shared in (
         ("https://www.example.com/au/", "https://www.example.com/", True),

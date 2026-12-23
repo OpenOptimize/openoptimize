@@ -48,6 +48,8 @@ much it is seen. A site's owner also needs to see what joined nothing.
   reads a profile yet.
 - After an import every profile in the workspace is looked at again. Only those
   that differ are written.
+- An address whose clicks are replaced or grow too old in the moment between
+  reading them and listing the page may still be listed. The next find corrects it.
 - A page that only ever gets impressions stays off the list until its sitemap,
   or a person, adds it.
 - A site's totals and a page's profile can differ: the first uses that site's own

@@ -258,14 +258,14 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   )
 }
 
-export function SiteSearchConsole({ site }: { site: { id: string; name: string } }) {
+export function SiteSearchConsole({ site, onClosed }: { site: { id: string; name: string }; onClosed: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <button type="button" className="btn flex items-center gap-1.5" onClick={() => setOpen(true)} aria-label={`Search Console for ${site.name}`}>
         <ChartLine className="size-3.5" /> Search Console
       </button>
-      {open && <SearchConsoleDialog site={site} onClose={() => setOpen(false)} />}
+      {open && <SearchConsoleDialog site={site} onClose={() => { setOpen(false); onClosed() }} />}
     </>
   )
 }

@@ -4,7 +4,9 @@ that shows or ranks by Search Console reads it here. See docs/decisions/0071.
 
 from __future__ import annotations
 
+from datetime import date
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from django.db.models import Q, QuerySet
 
@@ -53,18 +55,29 @@ def _overlap(narrower: str, broader: str) -> bool:
     return host == domain or host.endswith("." + domain)
 
 
-def _of(model: type[PageDay] | type[QueryDay], workspace, properties: list[Property]) -> QuerySet:
+def _of(
+    model: type[PageDay] | type[QueryDay],
+    workspace,
+    properties: list[Property],
+    held: dict[UUID, list[date]] | None = None,
+) -> QuerySet:
     """An address's day is taken from the most specific of the properties that holds the
-    address and has that day imported. A broader one fills in the days it hasn't."""
+    address and has that day imported. A broader one fills in the days it hasn't. With `held`,
+    each property has only those days, whatever is imported meanwhile."""
     properties = sorted(properties, key=lambda p: narrowness(p.site_url), reverse=True)
     counted = Q(pk__in=[])
     for n, prop in enumerate(properties):
         mine = Q(property_id=prop.id)
+        if held is not None:
+            mine &= Q(day__in=held.get(prop.id, []))
         for narrower in properties[:n]:
             if not _overlap(narrower.site_url, prop.site_url):
                 continue
-            days = SearchDay.objects.in_workspace(workspace).filter(property_id=narrower.id)
-            mine &= ~(_held_by(narrower.site_url) & Q(day__in=days.values("day")))
+            if held is None:
+                days = SearchDay.objects.in_workspace(workspace).filter(property_id=narrower.id).values("day")
+            else:
+                days = held.get(narrower.id, [])
+            mine &= ~(_held_by(narrower.site_url) & Q(day__in=days))
         counted |= mine
     # The foreign keys don't hold a figure's address and query to its workspace: this does.
     own = Q(address__workspace=workspace)
@@ -92,7 +105,9 @@ def property_days(workspace, site_id) -> QuerySet[PageDay]:
     return _of(PageDay, workspace, of_site(workspace, site_id))
 
 
-def workspace_days(model: type[PageDay] | type[QueryDay], workspace) -> QuerySet:
-    """The figures of every property the workspace's sites use. For what belongs to a page and
-    not to one site, as a page can be in several."""
-    return _of(model, workspace, in_use(workspace))
+def workspace_days(
+    model: type[PageDay] | type[QueryDay], workspace, held: dict[UUID, list[date]]
+) -> QuerySet:
+    """The figures of every property the workspace's sites use, from the days `held`. For what
+    belongs to a page and not to one site, as a page can be in several."""
+    return _of(model, workspace, in_use(workspace), held)

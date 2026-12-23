@@ -183,6 +183,18 @@ test('after a disconnect the figures stay and nothing can be imported', async ({
   await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
 })
 
+test('pages the figures added show on the site once the dialog is closed', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  await page.goto('/settings/sites')
+  await expect(page.getByRole('button', { name: 'Read pages of Example AU' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  Object.assign(api.sites.find((s) => s.id === 'au')!, { page_count: 3 })
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('3 pages from Search Console')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Read pages of Example AU' })).toBeEnabled()
+})
+
 test('the addresses are looked up again once figures are matched to pages', async ({ page, api }) => {
   api.searchConsole.au = [property()]
   api.searchJoining = true

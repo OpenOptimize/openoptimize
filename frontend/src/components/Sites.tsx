@@ -315,11 +315,13 @@ function reading(site: Site): string {
 
 function found(site: Site): string {
   if (BUSY.has(site.find_status)) return 'Finding pages…'
+  // Search Console adds pages before anyone has looked for them.
+  if (site.find_status === 'idle' && site.page_count > 0) return `${pages(site.page_count)} from Search Console`
   if (site.find_status === 'idle') return 'Pages not found yet'
   return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, searchConsole }: {
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onSearchConsoleClosed, searchConsole }: {
   site: Site
   manage: boolean
   searchConsole: boolean
@@ -328,6 +330,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
   onDelete: () => void
   onFind: () => void
   onRead: () => void
+  onSearchConsoleClosed: () => void
 }) {
   const busy = BUSY.has(site.find_status) || BUSY.has(site.index_status)
   const read = reading(site)
@@ -417,7 +420,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
           >
             <BookOpen className="size-3.5" /> Read pages
           </button>
-          {searchConsole && <SiteSearchConsole site={site} />}
+          {searchConsole && <SiteSearchConsole site={site} onClosed={onSearchConsoleClosed} />}
           <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${site.name}`}>
             <Pencil className="size-3.5" /> Edit
           </button>
@@ -503,7 +506,7 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} searchConsole={google.data?.configured ?? false} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} />
+              <SiteRow key={site.id} site={site} manage={manage} searchConsole={google.data?.configured ?? false} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onSearchConsoleClosed={() => void reload()} />
             ))}
           </div>
         )
