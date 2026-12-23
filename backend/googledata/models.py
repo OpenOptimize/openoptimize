@@ -64,11 +64,13 @@ class WorkspaceConnection(Connection, WorkspaceOwned):
 
 
 class Ending(models.Model):
-    """A grant this install is ending at Google right now. Google ends every grant of that
+    """A grant this install is ending at Google, or has just ended. Google ends every grant of that
     account at once, and which account it is isn't known, so nothing new is connected anywhere
     on the install meanwhile. It says nothing about whose it is."""
 
     started = models.DateTimeField()
+    # When Google said it was done. A grant given before then may have ended with it.
+    finished = models.DateTimeField(null=True, blank=True)
 
 
 class ConnectAttempt(WorkspaceOwned):

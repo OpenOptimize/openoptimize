@@ -41,6 +41,8 @@ const levelName = (level: GoogleLevel, status: GoogleStatus) =>
 
 function ConnectDialog({ status, free, onClose }: { status: GoogleStatus; free: GoogleLevel[]; onClose: () => void }) {
   const [level, setLevel] = useState<GoogleLevel>(free[0])
+  // As it stood when this opened: a check that ends meanwhile may bring in someone else’s connection.
+  const [seen] = useState(status)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const name = useId()
@@ -48,7 +50,7 @@ function ConnectDialog({ status, free, onClose }: { status: GoogleStatus; free: 
     setBusy(true)
     setError('')
     try {
-      const { url } = await api.post<{ url: string }>('/google/connect', { level, revision: status[level]?.revision ?? '' })
+      const { url } = await api.post<{ url: string }>('/google/connect', { level, revision: seen[level]?.revision ?? '' })
       window.location.assign(url)
     } catch (e) {
       setError(failed(e))

@@ -89,8 +89,10 @@ def _change(workspace: Workspace, user_id) -> None:
         cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ["google grants"])
 
 
-def _being_ended() -> bool:
-    return Ending.objects.filter(started__gt=timezone.now() - ENDING_FOR).exists()
+def _being_ended(given: datetime | None = None) -> bool:
+    """Whether a grant is being ended now, or was since this one was `given`."""
+    running = Q(finished=None, started__gt=timezone.now() - ENDING_FOR)
+    return Ending.objects.filter(running | Q(finished__gte=given) if given else running).exists()
 
 
 def save(
@@ -99,10 +101,12 @@ def save(
     user_id,
     token: str,
     replaces: str = "",
+    given: datetime | None = None,
     still_here: Callable[[], bool] = lambda: True,
 ) -> None:
-    """Keep a new grant, in place of the one named by `replaces`. `still_here` is asked last, once the
-    locks are held: whether the browser is still signed in to this workspace.
+    """Keep a new grant, in place of the one named by `replaces`. `given` is a
+    moment before Google gave it. `still_here` is asked last, once the locks are held: whether
+    the browser is still signed in to this workspace.
 
     The grant it replaces is not revoked: Google ends every grant the account has given this
     install at once, so revoking the old one would end the new one with it.
@@ -111,7 +115,7 @@ def save(
         _change(workspace, user_id)
         if not still_here():
             raise Moved
-        if _being_ended():
+        if _being_ended(given):
             raise Busy
         row = _rows(level, workspace).select_for_update().first()
         if (revision(row) if row else "") != replaces:
@@ -206,12 +210,15 @@ def disconnect(level: str, workspace: Workspace, user_id, seen: str) -> bool:
             raise Replaced
         _rows(level, workspace).filter(id=row.id).delete()
         now = timezone.now()
-        Ending.objects.filter(started__lt=now - ENDING_FOR).delete()
+        # Kept well past the time a trade can take, for one that began before it finished.
+        Ending.objects.filter(started__lt=now - 5 * ENDING_FOR).delete()
         ending = Ending.objects.create(started=now)
     token = _token(row)
     ended = token is not None and google.revoke(token)
-    if ended or token is None:
+    if token is None:
         Ending.objects.filter(id=ending.id).delete()
+    elif ended:
+        Ending.objects.filter(id=ending.id).update(finished=timezone.now())
     else:
         # Google may have the request and act on it late, so the wait starts from now.
         Ending.objects.filter(id=ending.id).update(started=timezone.now())

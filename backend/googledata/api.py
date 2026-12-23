@@ -238,6 +238,7 @@ def _finish(request: HttpRequest) -> str:
     if not code:
         return "failed"
     try:
+        given = timezone.now()
         token = google.trade_code(code, attempt.verifier, attempt.redirect_uri)
         connections.save(
             attempt.level,
@@ -245,6 +246,7 @@ def _finish(request: HttpRequest) -> str:
             request.user.pk,
             token,
             attempt.replaces,
+            given,
             lambda: _still_here(request, workspace.id),
         )
     except google.ScopeMissing:

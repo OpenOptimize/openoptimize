@@ -46,6 +46,25 @@ test('connecting goes to Google for the level chosen, and coming back says how i
   await expect(dialog.getByRole('radio')).toHaveCount(1)
 })
 
+test('connecting names the connection that stood when the dialog opened', async ({ page, api }) => {
+  api.google.configured = true
+  api.google.organisation = live()
+  // The check that runs on opening the page brings in a connection made by someone else.
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route('**/api/google/check', async (route) => {
+    await held
+    await route.fulfill({ json: { ...api.google, workspace: live('Ash Admin') } })
+  })
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Connect Google' }).click()
+  answer()
+  await expect(page.getByText('Connected by Ash Admin on 20 Dec 2026')).toBeVisible()
+  const sent = page.waitForRequest('**/api/google/connect')
+  await page.getByRole('dialog').getByRole('button', { name: 'Continue to Google' }).click()
+  expect((await sent).postDataJSON()).toEqual({ level: 'workspace', revision: '' })
+})
+
 test('a made-up outcome says nothing', async ({ page }) => {
   await page.goto('/settings/sites?google=%3Cb%3Ehello')
   await expect(page).toHaveURL(/\/settings\/sites$/)

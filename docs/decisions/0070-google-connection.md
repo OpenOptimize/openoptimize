@@ -53,7 +53,8 @@ every client, or a client who will only share their own.
   the access in the Google account. Until Google has answered, a row in `Ending`
   stops anything new being connected anywhere on the install, as the revocation
   could end the new grant too. When Google didn't answer it may still act
-  late, so the row then counts for two minutes, as one left by a crash does. A disconnect names the connection the person saw, so it never ends
+  late, so the row then counts for two minutes, as one left by a crash does. A
+  grant given before an ending finished may have ended with it, so it isn't kept. A disconnect names the connection the person saw, so it never ends
   one made since.
 - **Reconnecting never revokes the old token.** Google's revocation ends every
   token the account has given the project, so it would end the new one too. For

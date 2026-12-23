@@ -554,7 +554,7 @@ def test_nothing_connects_anywhere_while_google_is_ending_a_grant(owner, fake):
     fake.before_answer = reconnect
     assert connections.disconnect("workspace", first, User.objects.get().pk, seen) is True
     assert during == [409]
-    assert not WorkspaceConnection.objects.exists() and not Ending.objects.exists()
+    assert not WorkspaceConnection.objects.exists() and not connections._being_ended()
     connections.save("workspace", second, User.objects.get().pk, "1//new")
 
 
@@ -562,7 +562,8 @@ def test_a_disconnect_that_died_part_way_stops_counting(owner, fake):
     Ending.objects.create(started=timezone.now() - connections.ENDING_FOR)
     connect(owner, fake)
     assert disconnect(owner).json()["revoked"] is True
-    assert not Ending.objects.exists()
+    assert not connections._being_ended()
+    connect(owner, fake)
 
 
 def test_a_password_changed_while_google_answers_ends_the_attempt(owner, fake):
@@ -658,3 +659,20 @@ def test_the_wait_after_an_unanswered_revocation_starts_when_it_failed(owner, fa
     monkeypatch.setattr(google, "revoke", slow)
     disconnect(owner)
     assert Ending.objects.get().started >= seen[0]
+
+
+def test_a_grant_given_before_another_ending_finished_is_not_kept(owner, fake, monkeypatch):
+    connect(owner, fake)
+    trade = google.trade_code
+
+    def slow(*args) -> str:
+        token = trade(*args)
+        # Elsewhere on the install, the same account is disconnected from start to finish.
+        disconnect(owner)
+        return token
+
+    monkeypatch.setattr(google, "trade_code", slow)
+    assert outcome(owner.get(fake.allow(start(owner, "organisation"), "code-b-012345678901234567"))) == "busy"
+    assert not OrganisationConnection.objects.exists()
+    monkeypatch.setattr(google, "trade_code", trade)
+    connect(owner, fake)
