@@ -192,7 +192,8 @@ time, so one answer per engine is not enough to tell the two apart.
   split into its sentences and list items. Headings, questions, lead-ins
   ending in a colon, table rows, chat filler ("I hope this helps"), and
   sentences under 4 or over 40 words are left out.
-- **A fact is something two answers say.** Two sentences say the same thing
+- **A fact is something two answers say.** (Close amounts can match, and a table's amounts are read,
+  since [0073](0073-close-amounts-and-tables.md).) Two sentences say the same thing
   when their content words, less stop words, a few words found in nearly any
   advice ("need", "use") and the keyword's own words, overlap by at least half
   (Dice coefficient). One word in common counts only when a sentence has only

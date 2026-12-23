@@ -2585,7 +2585,7 @@ def test_opposite_advice_from_different_answers_keeps_the_better_backed():
         ("Water the ferns every 7 days in summer.", "Water the ferns every 21 days in winter."),
         ("Roast for 20 minutes per pound at 350°F.", "Roast for 13 minutes per pound at 425°F."),
         # The same time in other units, and ranges that meet.
-        ("Let the solution sit for 1 hour.", "Let the solution sit for 30–60 minutes."),
+        ("Let the solution sit for 4 hours.", "Let the solution sit for 1–6 hours."),
         # Two bands of one scale.
         ("Equifax: 661–734 is good.", "Equifax: 735–852 is very good."),
         ("Good: 625–699 on the scale.", "Very good: 700–799 on the scale."),
@@ -2621,8 +2621,7 @@ def test_a_citation_title_that_is_not_text_does_not_stop_the_brief():
         ("Mix in 1 cup and 2 tablespoons of vinegar.", "Mix in 3 tablespoons of vinegar."),
         ("Let the solution sit for under 10 minutes.", "Let the solution sit for 10 minutes."),
         ("Cooked rice is safe for 2 hours outside.", "Cooked rice is unsafe for 6 hours outside."),
-        ("Set aside $500–$700 for emergencies.", "Set aside $550 for emergencies."),
-        ("Bake the loaf at 350°F until golden.", "Bake the loaf at 177°C until golden."),
+        ("Set aside $500–$1,500 for emergencies.", "Set aside $550 for emergencies."),
         ("Keep indoor humidity less than 40%.", "Keep indoor humidity at 40%."),
         ("Keep indoor humidity at or below 40%.", "Keep indoor humidity at least 40%."),
         ("The basic subscription costs $12 per month.", "The basic subscription costs $120 per year."),
@@ -3318,3 +3317,136 @@ def test_an_offer_to_the_reader_is_not_a_claim(offer):
     assert _website_claims(f"Rinse them twice a year.\n\n{offer} a cleaning plan for your home.") == [
         "Rinse them twice a year."
     ]
+
+
+# Close amounts, tables and amount headings (decision 0073).
+@pytest.mark.parametrize(
+    ("a", "b", "shown"),
+    [
+        ("Roast the potatoes for 40 to 50 minutes.", "Roast the potatoes for 45 to 50 minutes.", 0),
+        ("Repairing a timber fence costs $300 to $900.", "Repairing a timber fence costs $350 to $900.", 0),
+        # One number fits a range, and a range does not say one number, so the range is shown.
+        ("Let the solution sit for 1 hour.", "Let the solution sit for 30–60 minutes.", 1),
+        ("Set aside $550 for emergencies.", "Set aside $500–$700 for emergencies.", 1),
+        ("Bake the loaf at 177°C until golden.", "Bake the loaf at 350°F until golden.", 1),
+        ("Rest the loaf on a rack for 5 minutes.", "Rest the loaf on a rack for at least 5 minutes.", None),
+    ],
+)
+def test_close_amounts_are_one_fact(a, b, shown):
+    found = _facts("home care", a, b)
+    assert len(found) == 1
+    assert found[0] in ((a, b) if shown is None else ((a, b)[shown],))
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Cooked rice is safe for 2 hours outside.", "Cooked rice is safe for 6 hours outside."),
+        # Ranges that only touch, and one number in a very wide range.
+        ("Boil the pasta for 4 to 5 minutes.", "Boil the pasta for 5 to 6 minutes."),
+        ("Let the solution sit for 4 hours.", "Let the solution sit for 1 to 6 hours."),
+        # Ranges whose ends are far apart.
+        ("Painting a house costs $4,000 to $25,000.", "Painting a house costs $12,000 to $25,000."),
+        # Two things that share only the unit.
+        ("Runny yolk, soft white: 6 minutes.", "Jammy yolk: 6 to 7 minutes."),
+        # A place on a scale, with no unit.
+        ("A good score is 661 to 734 points here.", "A good score is 625 to 699 points there today."),
+        ("The course lasts 2 or 4 weeks.", "The course lasts 2 or 3 weeks."),
+        ("Keep the humidity over 40% indoors.", "Keep the humidity over 45% indoors."),
+        # Two cases, each with its own amount.
+        (
+            "Painting inside a house costs $8,000 to $20,000.",
+            "Painting outside a house costs $8,000 to $25,000.",
+        ),
+        (
+            "Full exterior repaint: $8,000 to $25,000.",
+            "Full interior and exterior repaint: $15,000 to $25,000.",
+        ),
+        (
+            "Roast small potatoes in the oven for 30 to 40 minutes.",
+            "Roast large potatoes in the oven for 35 to 45 minutes.",
+        ),
+        ("A single-storey house costs $5,000 to $10,000.", "A double-storey house costs $6,000 to $10,000."),
+    ],
+)
+def test_amounts_that_are_not_close_do_not_back_each_other(a, b):
+    assert _facts("home care", a, b) == []
+
+
+def test_one_answers_two_close_amounts_do_not_become_one_fact():
+    both = "Bake the thin loaf for 30 to 40 minutes. Bake the thick loaf for 35 to 40 minutes."
+    assert len(_facts("home care", both, both)) == 2
+
+
+def test_a_fact_never_shows_a_range_no_answer_gave():
+    texts = [f"Roast the potatoes for {r} minutes." for r in ("40 to 50", "45 to 55", "42 to 52")]
+    assert set(_facts("dinner", *texts)) <= set(texts)
+
+
+TABLE = "| Size | Time |\n|---|---|\n| Small potatoes | 35 minutes |\n| Large potatoes | 60 minutes |"
+
+
+def test_a_tables_amounts_are_read():
+    assert answers.claims(TABLE) == ["Small potatoes: 35 minutes.", "Large potatoes: 60 minutes."]
+    assert set(_facts("roast dinner", TABLE, TABLE)) == set(answers.claims(TABLE))
+    assert _facts("roast dinner", TABLE, "- **Small potatoes:** 35 minutes") == [
+        "Small potatoes: 35 minutes."
+    ]
+
+
+def test_a_wide_tables_amounts_name_their_column():
+    text = (
+        "| Job | Labour | Paint | Notes |\n|:--|--:|---|---|\n"
+        "| **One room** | \\$300–\\$600 | $80 | Two coats is best |"
+    )
+    assert answers.claims(text) == ["One room, labour: $300–$600.", "One room, paint: $80."]
+
+
+def test_a_table_with_the_amount_first_is_turned_round():
+    text = "| Time | Result |\n|---|---|\n| 4–5 minutes | Runny yolk |"
+    assert answers.claims(text) == ["Runny yolk: 4–5 minutes."]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Here is an example:\n\n| Item | Amount |\n|---|---|\n| Rental income | $30,000 |",
+        "## Worked example\n\n| Item | Amount |\n|---|---|\n| Rental income | $30,000 |",
+        "| Type | Approval |\n|---|---|\n| Small deck | Not needed in most areas |",
+        "| Rental income | $30,000 |",  # no header, so not a table
+        "| A | B | C |\n|---|---|---|\n| One room | $300 |",  # a broken row
+    ],
+)
+def test_table_rows_that_are_not_claims(text):
+    assert answers.claims(text) == []
+
+
+@pytest.mark.parametrize(
+    ("heading", "claim"),
+    [
+        ("**35 minutes – Small potatoes**", "Small potatoes: 35 minutes."),
+        ("### Small potatoes – 35 to 40 minutes", "Small potatoes: 35 to 40 minutes."),
+        ("**2\\. Interior walls: $400–$900**", "Interior walls: $400–$900."),
+    ],
+)
+def test_an_amount_in_a_heading_is_read(heading, claim):
+    assert answers.claims(f"{heading}\n\nCrisp edges and a soft middle.")[0] == claim
+    assert _facts("roast dinner", *[f"{heading}\n\nCrisp edges and a soft middle."] * 2) == [claim]
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "### 1. Equifax (Scale: 0 to 1,200)",
+        "**2 – Remove leaves**",
+        "**Step 1: 5 minutes**",
+        "## Best for 2 people",
+    ],
+)
+def test_other_headings_with_numbers_are_not_claims(heading):
+    assert answers.claims(heading) == []
+
+
+def test_a_fact_said_again_with_a_close_amount_is_shown_once():
+    a, b = "Hard-boiled (firm yolk): 10 to 12 minutes.", "Fully hard-boiled: 10 to 12 minutes."
+    assert len(_facts("cook an egg", a, a, a, b, b)) == 1
