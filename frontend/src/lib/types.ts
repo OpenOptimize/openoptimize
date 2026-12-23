@@ -61,6 +61,29 @@ export type GoogleStatus = {
   organisation: GoogleConnection | null
   workspace: GoogleConnection | null
 }
+/** A Search Console property a site takes figures from, and how its import stands (decision 0071). */
+export type SearchProperty = {
+  id: string
+  level: GoogleLevel
+  site_url: string
+  status: 'idle' | 'queued' | 'importing' | 'waiting' | 'done' | 'stopped' | 'failed'
+  error: string
+  days_total: number
+  days_done: number
+  waiting_until: string | null
+  final_until: string | null
+  imported_at: string | null
+  /** What is held: how many days, the first and last, and how many Google cut short. */
+  days: number
+  first: string | null
+  last: string | null
+  capped: number
+}
+export type SiteSearchConsole = { connected: boolean; properties: SearchProperty[] }
+export type SearchProperties = {
+  properties: { level: GoogleLevel; site_url: string; covers: boolean }[]
+  problems: Partial<Record<GoogleLevel, 'reconnect' | 'keys' | 'api-off' | 'unreachable'>>
+}
 export type WorkspaceExport = {
   id: string
   status: 'queued' | 'building' | 'ready' | 'failed'

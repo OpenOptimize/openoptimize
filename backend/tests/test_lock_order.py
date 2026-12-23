@@ -4,8 +4,8 @@ The order, outermost first. A transaction may skip any step, but never goes back
 earlier one once it holds a later one:
 
     workspace -> job -> folder -> tag -> site -> site scopes -> site markets -> site sources
-        -> pages -> page addresses -> brief -> share links -> brief tags -> draft -> upload quota
-        -> webhooks -> deliveries
+        -> pages -> page addresses -> search console properties -> brief
+        -> share links -> brief tags -> draft -> upload quota -> webhooks -> deliveries
 
 The check watches the SQL each transaction sends and works out which rows it locks. A row is
 locked by SELECT ... FOR UPDATE (with or without NO KEY / OF), by UPDATE and by DELETE, and the
@@ -86,6 +86,8 @@ ORDER = [
     "sites_sitepage",
     "sites_pagelink",
     "publishing_publishconnection",
+    "googledata_siteproperty",
+    "googledata_property",
     "briefs_brief",
     "briefs_sharelink",
     "briefs_brieftag",

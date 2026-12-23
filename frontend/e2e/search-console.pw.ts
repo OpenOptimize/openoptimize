@@ -1,0 +1,205 @@
+import type { SearchProperty, Site } from '../src/lib/types.ts'
+import { expect, expectNoPageOverflow, test } from './fixtures.ts'
+
+// Choosing a site's Search Console properties and importing them (decision 0071).
+
+const site: Site = {
+  id: 'au', name: 'Example AU', home: 'https://example.com/au/', is_default: true,
+  scopes: [{ host: 'example.com', path: '/au/', kind: 'include' }],
+  markets: [{ country: 'AU', language: 'en', is_primary: true }],
+  sitemaps: [], pages: [], respect_robots: true, rate: 2, include: [], exclude: [], briefs: 0, created: '2026-12-01T00:00:00Z',
+  page_count: 0, read_cost_max: 0, find_status: 'idle', find_error: '', find_problems: [], found_at: null,
+  index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
+}
+const property = (over: Partial<SearchProperty> = {}): SearchProperty => ({
+  id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', days_total: 480, days_done: 480, waiting_until: null,
+  final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, ...over,
+})
+const live = { connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '' as const, checked: null, revision: 'r1' }
+
+test.beforeEach(({ api }) => {
+  api.sites = [structuredClone(site)]
+  api.google.configured = true
+  api.google.workspace = live
+})
+
+test('without Google keys a site offers no Search Console', async ({ page, api }) => {
+  api.google.configured = false
+  api.google.workspace = null
+  const asked = page.waitForResponse('**/api/google')
+  await page.goto('/settings/sites')
+  await asked
+  await expect(page.getByRole('button', { name: 'Edit Example AU' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Search Console for Example AU' })).toHaveCount(0)
+})
+
+test('choosing a property, importing it and stopping', async ({ page, api }) => {
+  api.searchAvailable.properties = [
+    { level: 'workspace', site_url: 'sc-domain:example.com', covers: true },
+    { level: 'workspace', site_url: 'https://other.example/', covers: false },
+  ]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('No properties chosen yet.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Choose properties' }).click()
+  await expect(dialog.getByText('Doesn’t look like part of this site')).toHaveCount(1)
+  await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).check()
+  const saved = page.waitForRequest((r) => r.method() === 'PUT')
+  await dialog.getByRole('button', { name: 'Save properties' }).click()
+  expect((await saved).postDataJSON()).toEqual({ properties: [{ level: 'workspace', site_url: 'sc-domain:example.com' }], seen: [] })
+  await expect(dialog.getByText('No figures yet')).toBeVisible()
+
+  const sent = page.waitForRequest('**/search-console/import')
+  await dialog.getByLabel('Go back').selectOption('3')
+  await dialog.getByRole('button', { name: 'Import' }).click()
+  expect((await sent).postDataJSON()).toEqual({ months: 3 })
+  await expect(dialog.getByText('Waiting to import…')).toBeVisible()
+  // It checks back by itself while the import runs.
+  Object.assign(api.searchConsole.au[0], { status: 'importing', days_total: 90, days_done: 12, days: 12, first: '2026-12-09', last: '2026-12-20' })
+  await expect(dialog.getByText('Importing… 12 of 90 days')).toBeVisible()
+  await expect(dialog.getByText('12 days of figures, 9 Dec 2026 to 20 Dec 2026')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Stop' }).click()
+  await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Import' })).toBeVisible()
+})
+
+test('a look answered after Stop does not bring the import back', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing', days_done: 12 })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Importing… 12 of 480 days')).toBeVisible()
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  const old = structuredClone(api.searchConsole.au)
+  let asked = false
+  await page.route('**/api/sites/au/search-console', async (route) => {
+    // Only the look sent before Stop is slow.
+    if (asked) return route.fallback()
+    asked = true
+    await held
+    await route.fulfill({ json: { connected: true, properties: old } })
+  })
+  await page.waitForRequest('**/api/sites/au/search-console')
+  await dialog.getByRole('button', { name: 'Stop' }).click()
+  await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
+  const late = page.waitForResponse('**/api/sites/au/search-console')
+  answer()
+  await late
+  await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+})
+
+test('a late answer to Stop does not hide an import started since', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing', days_done: 12 })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  const stopped = [property({ status: 'stopped', days_done: 12 })]
+  await page.route('**/search-console/stop', async (route) => {
+    // Stopped at the server, then started again from another tab before the answer gets back.
+    api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
+    await held
+    await route.fulfill({ json: { connected: true, properties: stopped } })
+  })
+  await dialog.getByRole('button', { name: 'Stop' }).click()
+  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+  const late = page.waitForResponse('**/search-console/stop')
+  answer()
+  await late
+  await expect(dialog.getByRole('button', { name: 'Stop' })).toBeEnabled()
+  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+})
+
+test('an import started elsewhere shows even when Stop is answered first', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing', days_done: 12 })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await page.route('**/search-console/stop', async (route) => {
+    api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
+    await route.fulfill({ json: { connected: true, properties: [property({ status: 'stopped', days_done: 12 })] } })
+  })
+  await dialog.getByRole('button', { name: 'Stop' }).click()
+  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+})
+
+test('an import whose answer was lost still shows', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await page.route('**/search-console/import', (route) => {
+    api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
+    return route.abort()
+  })
+  await dialog.getByRole('button', { name: 'Import' }).click()
+  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+})
+
+test('an import whose answer was lost still shows once the connection is back', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  const importing = dialog.getByRole('button', { name: 'Import' })
+  await expect(importing).toBeVisible()
+  let looks = 0
+  await page.route('**/api/sites/au/search-console', (route) => (++looks === 1 ? route.abort() : route.fallback()))
+  await page.route('**/search-console/import', (route) => {
+    api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
+    return route.abort()
+  })
+  await importing.click()
+  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+  expect(looks).toBeGreaterThan(1)
+})
+
+test('what is wrong is said, and a chosen property stays listed while Google can’t be asked', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'failed', error: 'Google no longer accepts the connection.' })]
+  api.searchAvailable = { properties: [], problems: { workspace: 'reconnect' } }
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Google no longer accepts the connection.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Choose properties' }).click()
+  await expect(dialog.getByText(/Reconnect it under Google Search Console/)).toBeVisible()
+  await expect(dialog.getByRole('checkbox', { name: 'example.com (whole domain)' })).toBeChecked()
+  await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).uncheck()
+  await expect(dialog.getByText('Figures are deleted for a property that no site uses any more.')).toBeVisible()
+})
+
+test('after a disconnect the figures stay and nothing can be imported', async ({ page, api }) => {
+  api.google.workspace = null
+  api.searchConsole.au = [property()]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('No Google account is connected, so nothing new can be imported.')).toBeVisible()
+  await expect(dialog.getByText('480 days of figures, 23 Aug 2025 to 20 Dec 2026')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
+})
+
+for (const width of [390, 1440]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`it fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
+      api.searchConsole.au = [
+        property({ status: 'waiting', waiting_until: '2026-12-22T04:15:00Z', days_done: 200, days: 200, first: '2026-06-04' }),
+        property({ id: 'p2', site_url: 'https://www.example.com/a-long-section-name/another-long-section-name/', capped: 3 }),
+      ]
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/settings/sites')
+      await expectNoPageOverflow(page)
+      await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.getByText(/Google asked for a pause/)).toBeVisible()
+      await expectNoPageOverflow(page)
+      expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/import-${width}-${colorScheme}.png` })
+    })
+  }
+}

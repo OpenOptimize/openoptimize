@@ -1,0 +1,305 @@
+"""Which properties a site takes its figures from, and starting and stopping their import.
+See docs/decisions/0071.
+
+Locks: the workspace, the person's membership, the site, its `SiteProperty` rows, then the
+properties in id order. A job is only ever added here, never locked.
+"""
+
+from __future__ import annotations
+
+import calendar
+import uuid
+from collections.abc import Iterable
+from datetime import date, datetime
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+from django.db import connection, transaction
+from django.db.models import Count, Max, Min, Q
+
+from accounts import access
+from accounts.access import Action
+from accounts.models import Workspace
+from briefs import jobs
+from sites.models import Site, SiteScope
+
+from . import connections, console, google
+from .connections import NotAllowed
+from .models import Property, SearchDay, SiteProperty
+
+IMPORT_JOB = "import_search_console"
+REMOVE_JOB = "remove_search_console"
+# Google keeps about this many months.
+MONTHS_MAX = 16
+# Google's days are Pacific time.
+GOOGLE_ZONE = ZoneInfo("America/Los_Angeles")
+Status = Property.Status
+BUSY = (Status.QUEUED, Status.IMPORTING, Status.WAITING)
+
+
+class Gone(Exception):
+    """The site no longer exists."""
+
+
+class NotReadable(Exception):
+    """No connected account can read a property that was asked for."""
+
+
+class Changed(Exception):
+    """The site's properties are not the ones the person was looking at."""
+
+
+def google_today() -> date:
+    return datetime.now(GOOGLE_ZONE).date()
+
+
+def first_day(today: date, months: int) -> date:
+    month = today.year * 12 + today.month - 1 - months
+    year, month = divmod(month, 12)
+    return date(year, month + 1, min(today.day, calendar.monthrange(year, month + 1)[1]))
+
+
+# --- what a property covers --------------------------------------------------------------
+
+
+def domain_of(site_url: str) -> str | None:
+    """The domain of a domain property; None for one that is an address."""
+    return site_url.removeprefix("sc-domain:").lower() if site_url.startswith("sc-domain:") else None
+
+
+def narrowness(site_url: str) -> tuple[int, int, str]:
+    """Sorts properties from the broadest to the most specific: any address is narrower than
+    any domain, and the longer of two is the narrower."""
+    domain = domain_of(site_url)
+    return (0, len(domain), domain) if domain is not None else (1, len(site_url), site_url)
+
+
+def covers(site_url: str, scopes: Iterable[SiteScope]) -> bool:
+    """Whether the property could hold a page of these scopes: for putting the likely ones
+    first, never for deciding what counts."""
+    domain = domain_of(site_url)
+    parts = urlsplit(site_url)
+    for scope in scopes:
+        if scope.kind != SiteScope.Kind.INCLUDE:
+            continue
+        if domain is not None:
+            if scope.host == domain or scope.host.endswith("." + domain):
+                return True
+        elif parts.hostname == scope.host:
+            path = parts.path or "/"
+            if path.startswith(scope.path) or scope.path.startswith(path):
+                return True
+    return False
+
+
+# --- reading -----------------------------------------------------------------------------
+
+
+def _site(workspace: Workspace, site_id) -> Site:
+    site = Site.objects.in_workspace(workspace).filter(id=site_id).first()
+    if site is None:
+        raise Gone
+    return site
+
+
+def of_site(workspace, site_id) -> list[Property]:
+    """The site's properties, the most specific first."""
+    links = SiteProperty.objects.in_workspace(workspace).filter(site_id=site_id)
+    rows = Property.objects.in_workspace(workspace).filter(id__in=links.values("property_id"))
+    return sorted(rows, key=lambda p: narrowness(p.site_url), reverse=True)
+
+
+def stored(workspace, ids) -> dict:
+    """Per property: how many days are held, the first and last, and how many Google cut short."""
+    rows = (
+        SearchDay.objects.in_workspace(workspace)
+        .filter(property_id__in=ids)
+        .values("property_id")
+        .annotate(n=Count("id"), first=Min("day"), last=Max("day"), capped=Count("id", filter=Q(capped=True)))
+        .order_by()
+    )
+    return {row["property_id"]: row for row in rows}
+
+
+def available(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[str, str]]:
+    """The properties each connected account can read, those that cover the site first, and
+    what is wrong with a connection that couldn't be asked. Asks Google."""
+    found, problems, _asked = _ask_google(workspace, user_id, site_id)
+    return found, problems
+
+
+def _ask_google(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[str, str], dict[str, str]]:
+    """What `available` gives, and which grant was asked at each level."""
+    site = _site(workspace, site_id)
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site=site))
+    found: dict[str, dict] = {}
+    problems: dict[str, str] = {}
+    asked: dict[str, str] = {}
+    # The workspace's own account wins a property both can read: it was connected for this.
+    for level in (connections.WORKSPACE, connections.ORGANISATION):
+        row = connections.find(level, workspace)
+        if row is None:
+            continue
+        asked[level] = connections.revision(row)
+        try:
+            for site_url, _permission in console.properties(connections.access_token(row, workspace)):
+                found.setdefault(
+                    site_url, {"level": level, "site_url": site_url, "covers": covers(site_url, scopes)}
+                )
+        except (google.Withdrawn, console.TokenRefused):
+            problems[level] = "reconnect"
+        except google.KeysRefused:
+            problems[level] = "keys"
+        except console.ApiOff:
+            problems[level] = "api-off"
+        except google.GoogleError:
+            problems[level] = "unreachable"
+
+    # Google may have taken its time, and the list names what the account can see.
+    if not access.can(user_id, Action.MANAGE, workspace):
+        raise NotAllowed
+
+    def rank(p: dict) -> tuple:
+        kind, length, _name = narrowness(p["site_url"])
+        return not p["covers"], -kind, -length, p["site_url"]
+
+    return sorted(found.values(), key=rank), problems, asked
+
+
+# --- changing ----------------------------------------------------------------------------
+
+
+def _begin(workspace: Workspace, user_id, site_id) -> Site:
+    """Inside the write's transaction: the workspace and the person's role held, one change to
+    the workspace's properties at a time, then the site held so it can't be deleted."""
+    if not access.allows(access.held_role(user_id, workspace), Action.MANAGE):
+        raise NotAllowed
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"search console {workspace.id}"])
+    site = Site.objects.in_workspace(workspace).select_for_update(no_key=True).filter(id=site_id).first()
+    if site is None:
+        raise Gone
+    return site
+
+
+def _linked(workspace: Workspace, site: Site) -> dict:
+    """The site's links, locked, by property."""
+    rows = SiteProperty.objects.in_workspace(workspace).filter(site=site)
+    return dict(rows.select_for_update().order_by("id").values_list("property_id", "id"))
+
+
+def choose(
+    workspace: Workspace, user_id, site_id, wanted: list[tuple[str, str]], seen: list[tuple[uuid.UUID, str]]
+) -> None:
+    """Make these the site's properties, each a level and an address as Google names it, in
+    place of the ones the person saw (`seen`, each an id and its level). One the site doesn't
+    have yet has to be readable now by the account it names."""
+    names = {site_url: level for level, site_url in wanted}
+    have = {p.site_url: p.level for p in of_site(workspace, _site(workspace, site_id).id)}
+    checked = {level for site_url, level in names.items() if have.get(site_url) != level}
+    asked: dict[str, str] = {}
+    if checked:
+        found, _problems, asked = _ask_google(workspace, user_id, site_id)
+        readable = {p["site_url"]: p["level"] for p in found}
+        for site_url, level in names.items():
+            if have.get(site_url) != level and readable.get(site_url) != level:
+                raise NotReadable
+    with transaction.atomic():
+        site = _begin(workspace, user_id, site_id)
+        linked = _linked(workspace, site)
+        rows_now = of_site(workspace, site.id)
+        now = {p.site_url: p.level for p in rows_now}
+        # Leaving one out deletes its figures, so never one someone else chose meanwhile. And
+        # one taken as already the site's, so not checked with Google, has to be so still.
+        if {(p.id, p.level) for p in rows_now} != set(seen) or any(
+            have.get(site_url) == level and now.get(site_url) != level for site_url, level in names.items()
+        ):
+            raise Changed
+        rows = {
+            p.site_url: p
+            for p in Property.objects.in_workspace(workspace)
+            .select_for_update()
+            .filter(Q(site_url__in=names) | Q(id__in=linked))
+            .order_by("id")
+        }
+        # What Google said was about that grant, not one that has replaced it. Asked once the
+        # properties are held, as an import can keep this waiting for them.
+        for level in checked:
+            row = connections.find(level, workspace)
+            if row is None or connections.revision(row) != asked.get(level):
+                raise Changed
+        for site_url, level in names.items():
+            row = rows.get(site_url)
+            if row is None:
+                row = Property.objects.create(workspace=workspace, site_url=site_url, level=level)
+            elif row.level != level:
+                Property.objects.in_workspace(workspace).filter(id=row.id).update(level=level)
+            if row.id not in linked:
+                SiteProperty.objects.create(workspace=workspace, site=site, property=row)
+        dropped = [p.id for p in rows.values() if p.id in linked and p.site_url not in names]
+        _unlink(workspace, [linked[p] for p in dropped], dropped)
+
+
+def _unlink(workspace: Workspace, link_ids: list, property_ids: list) -> None:
+    gone = SiteProperty._base_manager.filter(workspace_id=workspace.id, id__in=link_ids)
+    gone._raw_delete(gone.db)
+    for property_id in property_ids:
+        # Whether another site still uses it is decided by the job, once this has committed.
+        jobs.enqueue(workspace, REMOVE_JOB, {"property_id": str(property_id)})
+
+
+def leave(workspace: Workspace, site: Site) -> None:
+    """Take a site that is being deleted off its properties. The caller holds the site."""
+    linked = _linked(workspace, site)
+    _unlink(workspace, list(linked.values()), list(linked))
+
+
+def start(workspace: Workspace, user_id, site_id, months: int) -> None:
+    """Import the site's properties, going back this many months. One already importing is left
+    to carry on."""
+    with transaction.atomic():
+        site = _begin(workspace, user_id, site_id)
+        for row in _lock_properties(workspace, site):
+            if row.status in BUSY:
+                continue
+            run = uuid.uuid4()
+            Property.objects.in_workspace(workspace).filter(id=row.id).update(
+                status=Status.QUEUED,
+                run=run,
+                error="",
+                days_total=0,
+                days_done=0,
+                pauses=0,
+                misses=0,
+                waiting_until=None,
+            )
+            jobs.enqueue(
+                workspace,
+                IMPORT_JOB,
+                {
+                    "property_id": str(row.id),
+                    "run": str(run),
+                    # Fixed now, so an import that runs past midnight still covers all of it.
+                    "since": first_day(google_today(), months).isoformat(),
+                    "requested_by": str(user_id),
+                },
+            )
+
+
+def stop(workspace: Workspace, user_id, site_id) -> None:
+    """Stop the site's imports. Every day already finished stays."""
+    with transaction.atomic():
+        site = _begin(workspace, user_id, site_id)
+        ids = [row.id for row in _lock_properties(workspace, site) if row.status in BUSY]
+        Property.objects.in_workspace(workspace).filter(id__in=ids).update(
+            status=Status.STOPPED, run=None, waiting_until=None
+        )
+
+
+def _lock_properties(workspace: Workspace, site: Site) -> list[Property]:
+    return list(
+        Property.objects.in_workspace(workspace)
+        .select_for_update()
+        .filter(id__in=list(_linked(workspace, site)))
+        .order_by("id")
+    )

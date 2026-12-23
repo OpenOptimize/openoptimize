@@ -32,6 +32,7 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace, hold_workspace
 from briefs.models import Brief
 from engine.serp import LOCATIONS
+from googledata import properties as search_console
 from publishing import holds as publish_holds
 from workspaces.delete import Mixed, check_constraints
 
@@ -482,6 +483,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
             gone = model._base_manager.filter(workspace=workspace, id__in=held)
             gone._raw_delete(gone.db)
         publish_holds.remove_for_site(workspace, site.id)
+        search_console.leave(workspace, site)
         briefs = Brief.objects.in_workspace(workspace)
         held = list(briefs.select_for_update().filter(site=site).order_by("id").values_list("id", flat=True))
         # `updated` stays: a brief losing its site is not an edit to it.

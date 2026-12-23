@@ -34,7 +34,18 @@ from accounts.models import (
 from briefs import jobs
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from googledata import connections
-from googledata.models import ConnectAttempt, OrganisationConnection, WorkspaceConnection
+from googledata.models import (
+    ConnectAttempt,
+    OrganisationConnection,
+    PageDay,
+    Property,
+    QueryDay,
+    SearchAddress,
+    SearchDay,
+    SearchQuery,
+    SiteProperty,
+    WorkspaceConnection,
+)
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
@@ -292,6 +303,27 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         started=when,
     )
     google.append(f"{tag}-google-verifier")
+    prop = Property.objects.create(
+        workspace=workspace, site_url=f"https://{tag}.example/", level="workspace", status="done"
+    )
+    SiteProperty.objects.create(workspace=workspace, site=site, property=prop)
+    of_property = {"workspace": workspace, "property": prop}
+    SearchDay.objects.create(**of_property, day=when.date(), imported=when)
+    address = SearchAddress.objects.create(
+        **of_property, digest=f"{tag}-address", address=f"https://{tag}.example/searched"
+    )
+    query = SearchQuery.objects.create(**of_property, digest=f"{tag}-query", query=f"{tag} searched for")
+    figures = {
+        **of_property,
+        "address": address,
+        "day": when.date(),
+        "country": "aus",
+        "clicks": 3,
+        "impressions": 40,
+        "position": 4.5,
+    }
+    PageDay.objects.create(**figures)
+    QueryDay.objects.create(**figures, query=query)
     return {
         "brief": brief,
         "upload": upload,

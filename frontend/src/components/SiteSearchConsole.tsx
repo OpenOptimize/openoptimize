@@ -1,0 +1,268 @@
+// Which Search Console properties a site takes its figures from, and importing them (decision
+// 0071). For owners and admins, from the site's row in Settings → Sites. An install without
+// Google keys never shows it.
+import { useRef, useState } from 'react'
+import { ChartLine, Download, ListChecks, Square } from 'lucide-react'
+import { GOOGLE_GUIDE } from '@/components/GoogleConnection'
+import { Notice } from '@/components/Head'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { api, ApiError } from '@/lib/api'
+import type { GoogleLevel, SearchProperties, SearchProperty, SiteSearchConsole as State } from '@/lib/types'
+import { useLoad } from '@/lib/useLoad'
+
+const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
+const link = 'underline underline-offset-2'
+const MONTHS = [3, 6, 12, 16]
+const BUSY = new Set<SearchProperty['status']>(['queued', 'importing', 'waiting'])
+
+const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.')
+const number = (n: number) => n.toLocaleString('en-AU')
+const days = (n: number) => (n === 1 ? '1 day' : `${number(n)} days`)
+/** A day as Google names it, which has no time or zone to shift it. */
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const on = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
+const at = (iso: string) => new Date(iso).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+
+/** `sc-domain:example.com` as people know it. */
+const named = (siteUrl: string) => (siteUrl.startsWith('sc-domain:') ? `${siteUrl.slice(10)} (whole domain)` : siteUrl)
+
+const PROBLEMS: Record<string, string> = {
+  reconnect: 'Google no longer accepts the connection. Reconnect it under Google Search Console, then come back.',
+  keys: 'Google refused this install’s keys. Check them against the guide.',
+  'api-off': 'The Search Console API isn’t turned on in this install’s Google project. The guide says how.',
+  unreachable: 'Google didn’t answer. Try again in a minute.',
+}
+
+function progress(p: SearchProperty): string {
+  const done = `${number(p.days_done)} of ${days(p.days_total)}`
+  if (p.status === 'queued') return p.days_total > 0 ? `Waiting for its turn… ${done}` : 'Waiting to import…'
+  if (p.status === 'importing') return p.days_total > 0 ? `Importing… ${done}` : 'Asking Google which days it has…'
+  if (p.status === 'waiting') return `Google asked for a pause. It carries on by itself${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}. ${done}`
+  if (p.status === 'stopped') return 'Stopped. Import again to carry on from here.'
+  return ''
+}
+
+function PropertyRow({ property: p }: { property: SearchProperty }) {
+  const now = progress(p)
+  return (
+    <div className="px-3 py-2.5">
+      <div className="font-medium wrap-anywhere">{named(p.site_url)}</div>
+      <p className="text-[12.5px] text-muted-foreground">
+        {p.first && p.last ? `${days(p.days)} of figures, ${day(p.first)} to ${day(p.last)}` : 'No figures yet'}
+        {p.imported_at && ` · last imported on ${on(p.imported_at)}`}
+      </p>
+      {now && <p className="text-[12.5px] text-muted-foreground" aria-live="polite">{now}</p>}
+      {p.status === 'failed' && <p className="text-[12.5px] text-(--over-fg)">{p.error}</p>}
+      {p.capped > 0 && (
+        <p className="text-[12.5px] text-muted-foreground">
+          On {days(p.capped)} Google had more rows than it gives out, so the smallest are missing. Adding a property for just a section of the site gets more of them.
+        </p>
+      )}
+    </div>
+  )
+}
+
+function Choose({ siteId, chosen, onCancel, change, onSaved }: {
+  siteId: string
+  chosen: SearchProperty[]
+  onCancel: () => void
+  /** Sends a change and shows what it answers. */
+  change: (ask: () => Promise<State>) => Promise<void>
+  onSaved: () => void
+}) {
+  const { data, error, loading } = useLoad(() => api.get<SearchProperties>(`/sites/${siteId}/search-console/available`), [siteId])
+  const [picked, setPicked] = useState<Map<string, GoogleLevel>>(() => new Map(chosen.map((p) => [p.site_url, p.level])))
+  // As it stood when this opened, which is what the ticks started from.
+  const [seen] = useState(chosen)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const offered = data?.properties ?? []
+  // One chosen earlier stays on the list when Google can't be asked, so saving never drops it unseen.
+  const kept = chosen.filter((p) => !offered.some((o) => o.site_url === p.site_url)).map((p) => ({ level: p.level, site_url: p.site_url, covers: true }))
+  const rows = [...kept, ...offered]
+  const drops = chosen.some((p) => !picked.has(p.site_url))
+
+  const flip = (siteUrl: string, level: GoogleLevel) => setPicked((prev) => {
+    const next = new Map(prev)
+    if (!next.delete(siteUrl)) next.set(siteUrl, level)
+    return next
+  })
+  const save = async () => {
+    setBusy(true)
+    setProblem('')
+    try {
+      await change(() => api.put<State>(`/sites/${siteId}/search-console`, {
+        properties: [...picked].map(([site_url, level]) => ({ site_url, level })),
+        seen: seen.map((p) => ({ id: p.id, level: p.level })),
+      }))
+      onSaved()
+    } catch (e) {
+      setProblem(failed(e))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <p className="text-muted-foreground">
+        Tick every property that holds this site’s pages. A whole domain is cut down to what the site covers, and pages in two properties are counted once.
+      </p>
+      {error && <Notice tone="over">{error.message}</Notice>}
+      {data && Object.values(data.problems).map((p) => <Notice key={p} tone="over">{PROBLEMS[p] ?? PROBLEMS.unreachable}</Notice>)}
+      {loading && !data && <p className="py-3 text-muted-foreground">Asking Google…</p>}
+      {data && rows.length === 0 && Object.keys(data.problems).length === 0 && (
+        <p className="py-3 text-muted-foreground">The connected Google account has no properties. Add the site in Search Console, or connect an account that can see it.</p>
+      )}
+      {(data || error) && rows.length > 0 && (
+        <fieldset>
+          <legend className="sr-only">Properties</legend>
+          <div className="box max-h-[40vh] divide-y overflow-y-auto">
+            {rows.map((p) => (
+              <label key={p.site_url} className="flex items-start gap-2.5 px-3 py-2.5">
+                <input type="checkbox" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={picked.has(p.site_url)} onChange={() => flip(p.site_url, picked.get(p.site_url) ?? p.level)} />
+                <span className="min-w-0 wrap-anywhere">
+                  {named(p.site_url)}
+                  {!p.covers && <span className="block text-[12.5px] text-muted-foreground">Doesn’t look like part of this site</span>}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {drops && <p className="text-[12.5px] text-muted-foreground">Figures are deleted for a property that no site uses any more.</p>}
+      {problem && <Notice tone="over">{problem}</Notice>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel</button>
+        <button type="button" className={primary} disabled={busy || (!data && !error)} onClick={() => void save()}>{busy ? 'Saving…' : 'Save properties'}</button>
+      </div>
+    </>
+  )
+}
+
+function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: string }; onClose: () => void }) {
+  const [working, setWorking] = useState(false)
+  // When a change's answer was lost: it looks again until a look sent after that is answered.
+  const [unsure, setUnsure] = useState(0)
+  // The latest answer, and when it was asked for: an earlier look, answered late, says what is no longer so.
+  const sent = useRef(0)
+  const latest = useRef<{ at: number; state: State } | null>(null)
+  const { data, error, loading, set, reload } = useLoad(async () => {
+    const at = ++sent.current
+    const state = await api.get<State>(`/sites/${site.id}/search-console`)
+    if (!latest.current || latest.current.at < at) latest.current = { at, state }
+    setUnsure((since) => (at > since ? 0 : since))
+    return latest.current.state
+  }, [site.id], working || unsure > 0 ? 3000 : null)
+  const change = async (ask: () => Promise<State>) => {
+    const at = ++sent.current
+    try {
+      const state = await ask()
+      // It was cut off on the way back.
+      if (!state) throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
+      if (!latest.current || latest.current.at < at) {
+        latest.current = { at: ++sent.current, state }
+        set(state)
+      }
+    } catch (e) {
+      // A refusal is an answer: nothing changed.
+      if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) setUnsure(sent.current)
+      throw e
+    } finally {
+      // Looks sent before this answer say what was so before, or may already know more, and an answer
+      // that was lost may still have changed something. So one is always sent after it.
+      void reload()
+    }
+  }
+  const [choosing, setChoosing] = useState(false)
+  const [months, setMonths] = useState(16)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const properties = data?.properties ?? []
+  const running = properties.some((p) => BUSY.has(p.status))
+  if (running !== working) setWorking(running)
+
+  const send = async (path: string, body: object) => {
+    setBusy(true)
+    setProblem('')
+    try {
+      await change(() => api.post<State>(`/sites/${site.id}/search-console/${path}`, body))
+    } catch (e) {
+      setProblem(failed(e))
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[560px]">
+        <DialogHeader>
+          <DialogTitle className="text-[16px] font-semibold wrap-anywhere">Search Console for {site.name}</DialogTitle>
+          <DialogDescription className="text-[13.5px]">
+            The searches that show this site’s pages in Google, with clicks, impressions and position. Google’s figures run two or three days behind.
+          </DialogDescription>
+        </DialogHeader>
+        {error && !data && <Notice tone="over">{error.message}</Notice>}
+        {loading && !data && <p className="py-3 text-muted-foreground">Loading…</p>}
+        {data && choosing && (
+          <Choose siteId={site.id} chosen={properties} onCancel={() => setChoosing(false)} change={change} onSaved={() => setChoosing(false)} />
+        )}
+        {data && !choosing && (
+          <>
+            {!data.connected && (
+              <Notice tone="over">
+                No Google account is connected{properties.length > 0 ? ', so nothing new can be imported' : ''}. Connect one under Google Search Console on this page.{' '}
+                <a className={link} href={GOOGLE_GUIDE} target="_blank" rel="noreferrer">How it works</a>
+              </Notice>
+            )}
+            {properties.length > 0
+              ? <div className="box divide-y">{properties.map((p) => <PropertyRow key={p.id} property={p} />)}</div>
+              : data.connected && <div className="box px-3 py-4 text-muted-foreground">No properties chosen yet.</div>}
+            {problem && <Notice tone="over">{problem}</Notice>}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {(data.connected || properties.length > 0) && (
+                <button type="button" className={properties.length > 0 ? 'btn mr-auto flex items-center gap-1.5' : primary} disabled={busy} onClick={() => setChoosing(true)}>
+                  <ListChecks className="size-3.5" /> Choose properties
+                </button>
+              )}
+              {running && (
+                <button type="button" className="btn flex items-center gap-1.5" disabled={busy} onClick={() => void send('stop', {})}>
+                  <Square className="size-3.5" /> Stop
+                </button>
+              )}
+              {properties.length > 0 && data.connected && !running && (
+                <>
+                  <label className="flex items-center gap-2">
+                    <span className="text-muted-foreground">Go back</span>
+                    <select className="h-8 rounded-lg border border-input bg-transparent px-2" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+                      {MONTHS.map((m) => <option key={m} value={m}>{m === 16 ? '16 months (all)' : `${m} months`}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" className={primary} disabled={busy} onClick={() => void send('import', { months })}>
+                    <Download className="size-3.5" /> Import
+                  </button>
+                </>
+              )}
+            </div>
+            {properties.length > 0 && data.connected && (
+              <p className="text-[12.5px] text-muted-foreground">
+                Only days not imported yet are fetched. You can close this: it carries on. Nothing is imported on a schedule, so come back here for newer days.
+              </p>
+            )}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function SiteSearchConsole({ site }: { site: { id: string; name: string } }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" className="btn flex items-center gap-1.5" onClick={() => setOpen(true)} aria-label={`Search Console for ${site.name}`}>
+        <ChartLine className="size-3.5" /> Search Console
+      </button>
+      {open && <SearchConsoleDialog site={site} onClose={() => setOpen(false)} />}
+    </>
+  )
+}

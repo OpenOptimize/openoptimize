@@ -7,8 +7,8 @@ OpenOptimize can read a Google account's Search Console data. It asks for
 read-only access to Search Console and nothing else: it can't change
 anything there, and can't see your email, files or Google Analytics.
 
-This release makes the connection. Importing figures for your sites comes
-next.
+Connect an account first, then choose which properties each of your sites uses
+and import their figures.
 
 ## Connect Google
 
@@ -28,6 +28,40 @@ install uses, not about your data. If you or your team made them, choose
 
 Google doesn't tell OpenOptimize which account you chose, so the screen shows
 who connected and when.
+
+## Import figures for a site
+
+1. In **Settings → Sites**, press **Search Console** on the site's row, then
+   **Choose properties**.
+2. Tick every property that holds the site's pages. Those that look like part of
+   the site come first.
+3. Choose how far back to go, up to the 16 months Google keeps, and press
+   **Import**.
+
+The import runs in the background, newest day first. You can close the window,
+or press **Stop** and carry on later: finished days are kept, and only missing
+days are fetched. A big site can take hours, because Google limits how much can
+be read at once. When it asks for a pause, the import waits and carries on by
+itself.
+
+There is no schedule. Press **Import** again when you want newer days. The window
+says which days you have. Google's final figures run two or three days behind.
+
+### What is counted
+
+- For each page, day and country: clicks, impressions and average position. The
+  same again for each search.
+- A **whole-domain** property is cut down to what the site covers, so one can feed
+  several sites. It is imported once.
+- A page in two of the site's properties is counted once, from the narrower one.
+- Google leaves out searches that very few people make. Page totals still
+  include them, so a page's searches add up to less than its total.
+- Google gives out up to 50,000 rows a day for a property. On a bigger site the
+  smallest rows are missing, and the window says on how many days. Adding a
+  property for just a section in Search Console gets more of them.
+
+Taking a property off the last site that uses it, or deleting that site, deletes
+its figures. Disconnecting Google keeps them.
 
 ## When it says Reconnect
 

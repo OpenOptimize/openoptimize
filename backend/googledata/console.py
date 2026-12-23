@@ -1,0 +1,199 @@
+"""The Search Console API: which properties an account can read, and a property's figures for
+one day. Reads only. Checked against Google's reference in December 2026.
+
+Like `google`, no error carries what was sent or what came back.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import date
+from urllib.parse import quote
+
+import httpx
+
+from .google import GoogleError, Unreachable
+
+BASE = "https://www.googleapis.com/webmasters/v3/sites"
+TIMEOUT = 60
+# The most rows Google returns at once, and the most it has for one day of one property.
+PAGE_ROWS = 25_000
+DAY_ROWS = 50_000
+# How often a day is read when its pages repeat a row.
+DAY_READS = 3
+# Waits before asking again after no answer or a server error.
+RETRIES = (2, 5)
+QUOTA_REASONS = {"quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"}
+
+
+class QuotaUsed(GoogleError):
+    """Google wants a pause before the next request."""
+
+
+class TokenRefused(GoogleError):
+    """The access token no longer works. A fresh one may."""
+
+
+class NoAccess(GoogleError):
+    """The account can't read this property."""
+
+
+class ApiOff(GoogleError):
+    """The Search Console API is not turned on in the install's Google project."""
+
+
+class BadRequest(GoogleError):
+    """Google didn't accept the request."""
+
+
+@dataclass(frozen=True)
+class Row:
+    keys: tuple[str, ...]
+    clicks: int
+    impressions: int
+    position: float
+
+
+def _ask(
+    token: str, method: str, url: str, body: dict | None = None, alive: Callable[[], None] | None = None
+) -> dict:
+    for wait in (*RETRIES, None):
+        try:
+            with httpx.Client(timeout=TIMEOUT, follow_redirects=False) as client:
+                response = client.request(
+                    method, url, json=body, headers={"Authorization": f"Bearer {token}"}
+                )
+        except httpx.HTTPError:
+            response = None
+        if response is not None and response.status_code < 500:
+            break
+        if wait is None:
+            raise Unreachable
+        time.sleep(wait)
+        if alive is not None:
+            alive()
+    try:
+        found = response.json()
+    except ValueError:
+        found = None
+    if response.status_code == 200:
+        if not isinstance(found, dict):
+            raise Unreachable
+        return found
+    reasons = _reasons(found)
+    if response.status_code == 429 or reasons & QUOTA_REASONS:
+        raise QuotaUsed
+    if response.status_code == 401:
+        raise TokenRefused
+    if reasons & {"accessNotConfigured", "SERVICE_DISABLED"}:
+        raise ApiOff
+    if response.status_code in (403, 404):
+        raise NoAccess
+    raise BadRequest
+
+
+def _reasons(found: object) -> set[str]:
+    """Google's own words for what went wrong, from either shape of its errors."""
+    error = found.get("error") if isinstance(found, dict) else None
+    if not isinstance(error, dict):
+        return set()
+    items = [*(error.get("errors") or []), *(error.get("details") or [])]
+    return {i["reason"] for i in items if isinstance(i, dict) and isinstance(i.get("reason"), str)}
+
+
+def properties(token: str) -> list[tuple[str, str]]:
+    """Each web property the account can read, with its permission level."""
+    entries = _ask(token, "GET", BASE).get("siteEntry") or []
+    return [
+        (e["siteUrl"], e.get("permissionLevel", ""))
+        for e in entries
+        if isinstance(e, dict)
+        and str(e.get("siteUrl", "")).startswith(("http://", "https://", "sc-domain:"))
+        and e.get("permissionLevel") != "siteUnverifiedUser"
+    ]
+
+
+def _query(
+    token: str,
+    site_url: str,
+    start: date,
+    end: date,
+    dimensions: list[str],
+    row: int,
+    alive: Callable[[], None],
+) -> list[Row]:
+    found = _ask(
+        token,
+        "POST",
+        f"{BASE}/{quote(site_url, safe='')}/searchAnalytics/query",
+        {
+            "startDate": start.isoformat(),
+            "endDate": end.isoformat(),
+            "dimensions": dimensions,
+            "type": "web",
+            # Figures Google may still change are never asked for.
+            "dataState": "final",
+            "rowLimit": PAGE_ROWS,
+            "startRow": row,
+        },
+        alive,
+    )
+    try:
+        rows = [
+            Row(
+                tuple(str(k) for k in r["keys"]),
+                int(r["clicks"]),
+                int(r["impressions"]),
+                float(r["position"]),
+            )
+            for r in found.get("rows") or []
+        ]
+    except (KeyError, TypeError, ValueError):
+        raise Unreachable from None
+    if any(len(r.keys) != len(dimensions) for r in rows):
+        raise Unreachable
+    return rows
+
+
+def days(token: str, site_url: str, start: date, end: date, alive: Callable[[], None]) -> list[date]:
+    """The days in the range Google has final figures for. It leaves out a day with none."""
+    try:
+        rows = _query(token, site_url, start, end, ["date"], 0, alive)
+        return sorted(date.fromisoformat(r.keys[0]) for r in rows)
+    except ValueError:
+        raise Unreachable from None
+
+
+def day_rows(
+    token: str, site_url: str, day: date, dimensions: list[str], alive: Callable[[], None]
+) -> tuple[list[Row], bool]:
+    """Every row Google gives for the day, and whether some are missing: it had more than it
+    gives, or its pages never added up.
+
+    Rows with equal clicks come in no fixed order, so one can turn up on two pages and push
+    another off both. A repeat gives that away, and the day is read again to find the rest."""
+    found: dict[tuple[str, ...], Row] = {}
+    total = 0
+    for _attempt in range(DAY_READS):
+        for start, rows in _pages(token, site_url, day, dimensions, alive):
+            for row in rows:
+                found.setdefault(row.keys, row)
+            total = start + len(rows)
+        if len(found) >= total:
+            break
+    return list(found.values()), total >= DAY_ROWS or len(found) < total
+
+
+def _pages(
+    token: str, site_url: str, day: date, dimensions: list[str], alive: Callable[[], None]
+) -> Iterator[tuple[int, list[Row]]]:
+    start = 0
+    while True:
+        rows = _query(token, site_url, day, day, dimensions, start, alive)
+        alive()
+        yield start, rows
+        start += len(rows)
+        if len(rows) < PAGE_ROWS:
+            return

@@ -29,6 +29,9 @@ The download is a zip file. It holds:
   `pages.json`), and the links on each page (`page-links.json`);
 - the websites drafts are sent to, each brief's post there and every send
   (`publish-connections.json`, `publications.json`, `publish-attempts.json`);
+- the Search Console figures imported for its sites (the files that start with
+  `search-`). Each figure gives its page's address and its search by number, and
+  `search-addresses.json` and `search-queries.json` say what each number is;
 - what every paid call cost (`usage.json`) and the monthly budget
   (`budget.json`).
 
@@ -53,8 +56,9 @@ anything back.
 3. Choose **Delete workspace for good**.
 
 This deletes every brief, draft, image, share link, invite, access token,
-webhook, Google connection, website connection and queued job in the workspace,
-and any exports of it. Posts already sent to a website stay there. Every share
+webhook, Google connection, imported Search Console figure, website connection
+and queued job in the workspace, and any exports of it. Posts already sent to a
+website stay there. Every share
 link and token stops working at once. Anyone signed in who has no other
 workspace is signed out; someone with another workspace, you included, moves
 to it.
