@@ -693,7 +693,8 @@
   "rank": 26,
   "url": "https://britex.com/articles/how-to-get-red-wine-out-of-carpet/",
   "by": {},
-  "left_out": "video or social"
+  "words": 741,
+  "sha256": "e2f84cc8f6826515757d8c42653906c9e0362c03949bda4d92bbaee9a6ae2b2b"
  },
  {
   "keyword": "how to remove red wine stains from carpet",
@@ -1213,7 +1214,8 @@
    "ai_mode": 1,
    "ai_overview": 1
   },
-  "left_out": "video or social"
+  "words": 629,
+  "sha256": "7edfb559764a871d04adb674993b0866e94381a35b478df1f7c1ed549ce2bdc8"
  },
  {
   "keyword": "how long does concrete take to cure",
@@ -1283,7 +1285,8 @@
   "rank": 9,
   "url": "https://www.vicmix.com.au/latest-news/how-long-does-concrete-dry",
   "by": {},
-  "left_out": "video or social"
+  "words": 882,
+  "sha256": "0d92fab3761878036e929e0d90acf7f8ed405de8e6e9599d8345d8cfaa31cef0"
  },
  {
   "keyword": "how long does concrete take to cure",
@@ -1705,7 +1708,8 @@
   "by": {
    "ai_overview": 1
   },
-  "left_out": "video or social"
+  "words": 601,
+  "sha256": "0c64662b684e84378f008235b90ebd7e93ac043b569b71035056d1354f3c6907"
  },
  {
   "keyword": "how to sharpen a kitchen knife",
@@ -2560,7 +2564,8 @@
   "by": {
    "gemini": 2
   },
-  "left_out": "video or social"
+  "words": 2573,
+  "sha256": "65f888d956afb54fbaa19e1c473cd0a1c8227bcd6af5519aa188fad2598bf982"
  },
  {
   "keyword": "how to stop condensation on windows",

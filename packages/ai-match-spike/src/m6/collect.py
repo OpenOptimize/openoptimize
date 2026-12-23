@@ -29,7 +29,7 @@ from engine.fetch import fetch  # noqa: E402
 ASKS = 6
 PAGES = 5
 NOT_PAGES = re.compile(
-    r"(youtube|youtu\.be|facebook|instagram|tiktok|reddit|pinterest|quora|twitter|x\.com|linkedin|vimeo)\b",
+    r"(youtube|youtu\.be|facebook|instagram|tiktok|reddit|pinterest|quora|twitter|(?<![\w-])x\.com|linkedin|vimeo)\b",
     re.I,
 )
 
