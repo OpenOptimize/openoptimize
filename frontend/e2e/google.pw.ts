@@ -60,9 +60,11 @@ test('connecting names the connection that stood when the dialog opened', async 
   await page.getByRole('button', { name: 'Connect Google' }).click()
   answer()
   await expect(page.getByText('Connected by Ash Admin on 20 Dec 2026')).toBeVisible()
+  await page.route('https://accounts.google.com/**', (route) => route.fulfill({ contentType: 'text/html', body: 'Google' }))
   const sent = page.waitForRequest('**/api/google/connect')
   await page.getByRole('dialog').getByRole('button', { name: 'Continue to Google' }).click()
   expect((await sent).postDataJSON()).toEqual({ level: 'workspace', revision: '' })
+  await page.waitForURL('https://accounts.google.com/**')
 })
 
 test('coming back from Google with the Back button leaves the dialog usable', async ({ page, api }) => {
