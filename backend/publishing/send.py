@@ -28,7 +28,14 @@ from briefs import jobs, properties, render, uploads
 from briefs.models import FEATURED_NONE, Brief, Draft, Job, Upload
 
 from . import connect, posts
-from .models import Publication, PublishAttempt, PublishConnection, PublishedMedia, SeoPlugin
+from .models import (
+    Publication,
+    PublishAttempt,
+    PublishConnection,
+    PublishedMedia,
+    SeoPlugin,
+    default_settings,
+)
 from .posts import Client, Media, Post, Refusal, SignedOut, TryAgain
 from .requests import SignIn
 
@@ -38,6 +45,9 @@ JOB_KIND = "publish"
 # Three tries over about two minutes.
 WAITS = (timedelta(seconds=30), timedelta(seconds=90))
 TRIES = len(WAITS) + 1
+
+# The choices made in the pane.
+FILING = ("post_type", "status", "categories", "tags")
 
 STOPPED = {
     "access": "This site needs reconnecting: the person who connected it no longer has access.",
@@ -71,12 +81,15 @@ class Busy(Exception):
     """It can't be sent now. The message is for the person."""
 
 
-def start(workspace: Workspace, user: User, brief_id: UUID, connection_id: UUID) -> Publication:
+def start(
+    workspace: Workspace, user: User, brief_id: UUID, connection_id: UUID, shown: dict | None = None
+) -> Publication:
     """Queue a first send. Call it in a transaction, with the person's role held. Raises `Busy`,
-    or `Brief.DoesNotExist` or `PublishConnection.DoesNotExist`."""
+    or `Brief.DoesNotExist` or `PublishConnection.DoesNotExist`. `shown` is how the person was
+    told it would be filed, if they were: someone else may have changed that since."""
     attempt_id = uuid4()
     # First, as a job comes before the rest in the lock order. Undone with the transaction if not.
-    jobs.enqueue(
+    job = jobs.enqueue(
         workspace,
         JOB_KIND,
         {"attempt_id": str(attempt_id), "brief_id": str(brief_id), "user_id": str(user.pk)},
@@ -100,7 +113,13 @@ def start(workspace: Workspace, user: User, brief_id: UUID, connection_id: UUID)
         raise Busy("This draft is already being sent.")
     if found.sent:
         raise Busy("This draft has already been sent to that site.")
-    status = found.settings.get("status", "draft")
+    filing = {name: (default_settings() | found.settings)[name] for name in FILING}
+    if shown is not None and _plainly(shown) != _plainly(filing):
+        raise Busy("Someone has changed how this is filed. Check the choices, then send.")
+    # What was agreed to is what goes, whatever is chosen while it waits its turn.
+    job.payload = job.payload | {"filing": filing}
+    job.save(update_fields=["payload"])
+    status = filing["status"]
     if status not in ("draft", "pending"):
         raise Busy("Drafts can only be sent as a draft or for review for now.")
     PublishAttempt.objects.create(
@@ -112,9 +131,17 @@ def start(workspace: Workspace, user: User, brief_id: UUID, connection_id: UUID)
         action=PublishAttempt.Action.CREATE,
         status=status,
     )
-    found.sending, found.progress = True, "Waiting to start"
-    found.save(update_fields=["sending", "progress"])
+    found.sending, found.progress, found.chosen = True, "Waiting to start", timezone.now()
+    found.save(update_fields=["sending", "progress", "chosen"])
     return found
+
+
+def _plainly(filing: dict) -> dict:
+    """How a post is filed, without what the terms are called or the order they are in."""
+    return {
+        name: sorted(term["id"] for term in filing[name]) if name in ("categories", "tags") else filing[name]
+        for name in FILING
+    }
 
 
 # --- the job ----------------------------------------------------------------------------------
@@ -216,7 +243,7 @@ def _prepare(sending: Sending, client: Client, saved: PublishConnection) -> dict
     )
     if brief is None:
         raise jobs.Gone
-    draft, choices = brief.draft, sending.publication.settings
+    draft, choices = brief.draft, sending.job.payload["filing"]
     kind = _post_type(saved, choices.get("post_type", "post"))
     terms = _terms(client, kind, choices)
 
@@ -277,7 +304,7 @@ def _post_type(saved: PublishConnection, wanted: str) -> dict:
 
 def _terms(client: Client, kind: dict, choices: dict) -> dict:
     """The ids to file it under, all of which WordPress still has."""
-    found = {}
+    found: dict = {"term_names": {}}
     for name, taxonomy in (("categories", "category"), ("tags", "post_tag")):
         chosen = choices.get(name) or []
         if taxonomy not in kind["taxonomies"]:
@@ -286,6 +313,8 @@ def _terms(client: Client, kind: dict, choices: dict) -> dict:
             one = "category" if name == "categories" else "tag"
             raise Refusal(f"WordPress no longer has the {one} “{gone[0]}”. Choose another, then send again.")
         found[name] = [term["id"] for term in chosen]
+        # For the history: what they were called when it was sent.
+        found["term_names"][name] = [term["name"] for term in chosen]
     return found
 
 
@@ -569,13 +598,10 @@ def _later(sending: Sending, why: str) -> None:
 
 
 def _mark_refused(sending: Sending) -> None:
-    """Its password is no longer accepted: nothing is sent there until it is reconnected. Not if
-    it was reconnected while this ran."""
-    rows = PublishConnection.objects.in_workspace(sending.workspace)
     with jobs.leased(sending.job):
-        now = rows.select_for_update().filter(id=sending.publication.connection_id).first()
-        if now is not None and now.connected_at < sending.job.locked:
-            rows.filter(id=now.id).update(refused=True)
+        connect.mark_refused(
+            sending.workspace, sending.publication.connection_id, sending.job.locked or timezone.now()
+        )
 
 
 def failed(job: Job) -> None:

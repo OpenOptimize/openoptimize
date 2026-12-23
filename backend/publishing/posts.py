@@ -20,7 +20,7 @@ from django.utils.dateparse import parse_datetime
 from briefs.models import SLUG_MAX
 
 from . import requests, wordpress
-from .models import ADDRESS_MAX, SeoPlugin
+from .models import ADDRESS_MAX, TERM_NAME_MAX, SeoPlugin
 from .requests import Answer, SignIn
 
 # An image can take a slow site a while to store and resize.
@@ -100,7 +100,8 @@ class Post:
 
 def _words(value: Any) -> str:
     """Text as it reads, however it was escaped on the way."""
-    return " ".join(html.unescape(value).split()) if isinstance(value, str) else ""
+    text = html.unescape(value).replace("\x00", "") if isinstance(value, str) else ""
+    return " ".join(text.split())
 
 
 def _moment(value: Any) -> datetime | None:
@@ -122,8 +123,8 @@ def _web_address(value: Any) -> str:
 class Client:
     """One site, signed in to. It never follows a redirect: the password would go with it."""
 
-    def __init__(self, root: str, sign_in: SignIn) -> None:
-        self.root, self._sign_in = root, sign_in
+    def __init__(self, root: str, sign_in: SignIn, seconds: float = requests.TIMEOUT_SECONDS) -> None:
+        self.root, self._sign_in, self._seconds = root, sign_in, seconds
         # The site's own clock when it last answered. Posts are dated by it.
         self.clock: datetime | None = None
 
@@ -131,6 +132,7 @@ class Client:
 
     def _ask(self, method: str, path: str, *, query: dict | None = None, **options: Any) -> Answer:
         url = wordpress.endpoint(self.root, path, **(query or {}))
+        options.setdefault("timeout", self._seconds)
         try:
             answer = requests.send(method, url, sign_in=self._sign_in, **options)
         except requests.Refused as e:
@@ -205,6 +207,30 @@ class Client:
             )
             found |= {row["id"] for row in _rows(rows)}
         return [term["name"] for term in wanted if term["id"] not in found]
+
+    def terms(self, rest_base: str, search: str) -> list[dict]:
+        """Up to a hundred categories or tags by name, as `{"id", "name"}`."""
+        query = {"per_page": 100, "orderby": "name", "_fields": "id,name"}
+        if search:
+            query["search"] = search
+        answer = self._ask("GET", f"wp/v2/{rest_base}", query=query)
+        return [_term(row) for row in _rows(self._checked(answer, rest_base, "edit_posts"))]
+
+    def add_term(self, rest_base: str, name: str) -> dict:
+        """A new category or tag, or the one already there: WordPress names it when it refuses."""
+        path, fields = f"wp/v2/{rest_base}", {"_fields": "id,name"}
+        answer = self._ask("POST", path, query=fields, payload={"name": html.escape(name, quote=False)})
+        data = answer.json()
+        if isinstance(data, dict) and data.get("code") == "term_exists":
+            more = data.get("data")
+            there = {"id": more.get("term_id")} if isinstance(more, dict) else None
+            if _is_id(there):
+                answer = self._ask("GET", f"{path}/{there['id']}", query=fields)
+        needs = "manage_categories" if rest_base == "categories" else "edit_posts"
+        row = self._checked(answer, "a new category" if rest_base == "categories" else "a new tag", needs)
+        if not _is_id(row):
+            raise TryAgain("WordPress sent an answer OpenOptimize couldn't read.")
+        return _term(row)
 
     # --- images --------------------------------------------------------------------------
 
@@ -331,6 +357,10 @@ def _is_id(row: Any) -> bool:
 
 def _rows(data: Any) -> list[dict]:
     return [row for row in data if _is_id(row)] if isinstance(data, list) else []
+
+
+def _term(row: dict) -> dict:
+    return {"id": row["id"], "name": _words(row.get("name"))[:TERM_NAME_MAX] or f"Number {row['id']}"}
 
 
 def _media(row: dict) -> Media:

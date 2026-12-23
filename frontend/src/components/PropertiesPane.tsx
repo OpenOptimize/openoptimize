@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import { ImagePlus } from 'lucide-react'
 import type { PageMeta } from '@openoptimize/scorer'
@@ -145,7 +145,7 @@ function Excerpt({ value, editable, onChange }: { value: string; editable: boole
  * The page's own fields that are not part of the search result: the featured image with its alt
  * text, and the excerpt. One scrolling card, so a short screen reaches all of it. None of it is scored.
  */
-export function PropertiesPane({ meta, slug, keyword, host, doc, addresses, value, editable, onChange, upload, onJump }: {
+export function PropertiesPane({ meta, slug, keyword, host, doc, addresses, value, editable, onChange, upload, onJump, children }: {
   meta: PageMeta
   slug: string
   keyword: string
@@ -157,12 +157,15 @@ export function PropertiesPane({ meta, slug, keyword, host, doc, addresses, valu
   onChange: (next: Properties) => void
   upload?: { send: (file: File) => Promise<string>; maxBytes: number }
   onJump: () => void
+  /** The WordPress section, where the person may see it. */
+  children?: ReactNode
 }) {
   return (
     <div className="card flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" data-testid="properties-pane">
       <Preview meta={meta} slug={slug} keyword={keyword} host={host} onJump={onJump} />
       <Featured value={value} doc={doc} addresses={addresses} editable={editable} onChange={onChange} upload={upload} />
       <Excerpt value={value.excerpt} editable={editable} onChange={(excerpt) => onChange({ ...value, excerpt })} />
+      {children}
       <p className="text-[12.5px] text-muted-foreground">None of this is scored.</p>
     </div>
   )

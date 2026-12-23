@@ -1,0 +1,157 @@
+import { useEffect, useRef, useState } from 'react'
+import { api, ApiError } from './api'
+import type { Filing, LeftOut, Publication, SendChoice, SendingInfo, SiteTerm } from './types'
+import { useLoad } from './useLoad'
+
+const NOTHING: SendingInfo = { can_send: false, chosen: null, connections: [], publications: [], seen: [] }
+const POLL_MS = 1500
+export const DEFAULTS: Filing = { post_type: 'post', status: 'draft', categories: [], tags: [] }
+
+/** A post's status in WordPress's words, and in the middle of a sentence. */
+export const STATUS: Record<string, string> = { draft: 'Draft', pending: 'Pending review', publish: 'Published', private: 'Private', future: 'Scheduled', trash: 'In the bin' }
+export const AS: Record<string, string> = { draft: 'as a draft', pending: 'for review', publish: 'as published', private: 'as private', future: 'as scheduled' }
+
+const words = (e: unknown, otherwise: string) => (e instanceof ApiError ? e.message : otherwise)
+
+/** A brief's WordPress section: where its draft goes, how it is filed there, and sending it.
+ *  `briefId` is set only for people who may see the section. `settle` saves what is written and
+ *  answers whether it is saved, so what is sent is what is on the screen. */
+export function useSend(briefId: string | undefined, settle: () => Promise<boolean>) {
+  const [polling, setPolling] = useState(false)
+  const { data, reload, set } = useLoad(async () => {
+    if (!briefId) return NOTHING
+    const got = await api.get<SendingInfo>(`/publishing/briefs/${briefId}`)
+    // A server older than this page answers with something else, and has nowhere to send to.
+    if (!Array.isArray(got?.connections) || !Array.isArray(got.publications) || !Array.isArray(got.seen)) return NOTHING
+    return got
+  }, [briefId], polling ? POLL_MS : null)
+  const info = data ?? NOTHING
+  const sending = info.publications.some((p) => p.sending)
+  useEffect(() => setPolling(sending), [sending])
+  const latest = useRef(info)
+  latest.current = info
+  const [picked, setPicked] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  // What was chosen here and is not yet kept by the server, over what it last said.
+  const [ahead, setAhead] = useState<{ connection: string; filing: Partial<Filing> } | null>(null)
+  // One change at a time, in the order they were made, so an older answer never lands on a newer one.
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  const waiting = useRef(0)
+  // Whether one of those waiting could not be kept.
+  const lost = useRef(false)
+
+  const to = info.connections.find((c) => c.id === (picked ?? info.chosen)) ?? info.connections[0] ?? null
+  const row = info.publications.find((p) => p.connection === to?.id) ?? null
+  const filing: Filing = { ...DEFAULTS, ...row?.settings, ...(ahead && ahead.connection === to?.id ? ahead.filing : {}) }
+
+  /** Show a publication as the server has just answered it. */
+  const place = (row: Publication, more: Partial<SendingInfo> = {}) => {
+    const was = latest.current
+    set({ ...was, ...more, publications: [...was.publications.filter((p) => p.connection !== row.connection), row] })
+  }
+
+  const keep = (connection: string, filing: Partial<Filing>) => {
+    if (!briefId) return
+    setPicked(connection)
+    setProblem(null)
+    setAhead((a) => ({ connection, filing: { ...(a?.connection === connection ? a.filing : {}), ...filing } }))
+    if (!waiting.current) lost.current = false
+    waiting.current += 1
+    queue.current = queue.current.then(async () => {
+      try {
+        const kept = await api.put<Publication>(`/publishing/briefs/${briefId}/settings`, { connection, ...filing })
+        place(kept, { chosen: connection })
+      } catch (e) {
+        lost.current = true
+        setProblem(words(e, 'Could not keep that choice. Try again.'))
+        // It may have been refused for something this page has not heard of, such as a send.
+        void reload()
+      } finally {
+        waiting.current -= 1
+        if (!waiting.current) setAhead(null)
+      }
+    })
+  }
+
+  // As they are now, for an answer that comes later.
+  const now = useRef({ to, filing })
+  now.current = { to, filing }
+  const [adding, setAdding] = useState(false)
+  /** Make a category or tag in WordPress and choose it. It carries on if the pane is closed, and
+   *  nothing can be sent until it is there to be seen. */
+  const add = async (site: SendChoice, kind: 'categories' | 'tags', name: string) => {
+    setAdding(true)
+    setProblem(null)
+    try {
+      const made = await api.post<SiteTerm>(`/publishing/connections/${site.id}/terms`, { kind, name })
+      if (now.current.to?.id !== site.id) return setProblem(`“${made.name}” was added to ${site.name}, but is not chosen for this draft.`)
+      const chosen = now.current.filing[kind]
+      if (!chosen.some((t) => t.id === made.id)) keep(site.id, { [kind]: [...chosen, made] })
+    } catch (e) {
+      setProblem(`“${name}” was not added. ${words(e, 'Try again.')}`)
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  const send = async (connection: string, shown?: Filing) => {
+    if (starting || !briefId) return
+    setStarting(true)
+    setProblem(null)
+    try {
+      // Choices still on their way go first. If one can't be kept, nothing is sent.
+      if (waiting.current) {
+        while (waiting.current) await queue.current
+        if (lost.current) {
+          setProblem('A choice could not be kept, so nothing was sent. Check the choices, then send.')
+          return
+        }
+      }
+      if (!(await settle())) {
+        setProblem('Your changes are not saved yet, so nothing was sent. Try again once they are.')
+        return
+      }
+      // Its answer says it is being sent, which is what starts following it.
+      place(await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection, shown }))
+    } catch (e) {
+      setProblem(words(e, 'Could not send that. Try again.'))
+    } finally {
+      await reload()
+      setStarting(false)
+    }
+  }
+
+  return {
+    briefId,
+    info,
+    /** The connection the section shows, how it is filed there, and how its send stands. */
+    to,
+    row,
+    filing,
+    keep,
+    add,
+    adding,
+    send,
+    busy: starting || sending,
+    problem,
+    clear: () => setProblem(null),
+  }
+}
+export type SendState = ReturnType<typeof useSend>
+
+/** What did not go with the post, in words. */
+export function leftOut(what: LeftOut): string[] {
+  const seo = what.seo ?? []
+  const fields = seo.length === 2 ? 'SEO title and meta description' : seo[0] === 'title' ? 'SEO title' : 'meta description'
+  return [
+    ...(what.older
+      ? ['An earlier try had reached WordPress after all. The post is the draft as it was then, without the changes made since.']
+      : what.adopted ? ['The post was already in WordPress, so nothing was sent this time. Look it over there.'] : []),
+    ...(seo.length && what.adopted ? [`The ${fields} in WordPress may not match. Check ${seo.length === 2 ? 'them' : 'it'} there.`] : []),
+    ...(seo.length && !what.adopted ? [`The site did not keep the ${fields}. Add ${seo.length === 2 ? 'them' : 'it'} in WordPress.`] : []),
+    ...(what.seo_unconfirmed ? ['The SEO title and meta description were sent, but this site can’t confirm them. Check them in WordPress.'] : []),
+    ...(what.featured ? ['The featured image is on another website, so it was not set.'] : []),
+    ...(what.unchecked ? ['The post could not be checked after it was sent. Look it over in WordPress.'] : []),
+  ]
+}

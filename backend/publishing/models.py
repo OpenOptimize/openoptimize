@@ -18,6 +18,7 @@ from briefs import linktokens
 from briefs.models import SLUG_MAX, Brief, Upload, WorkspaceOwned
 from sites.models import ADDRESS_MAX, Page, Site
 
+TERM_NAME_MAX = 200
 NAME_MAX = 120
 
 
@@ -187,6 +188,8 @@ class Publication(WorkspaceOwned):
     page = models.ForeignKey(Page, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     settings = models.JSONField(default=default_settings)
     created = models.DateTimeField(auto_now_add=True)
+    # When it was last the connection picked for the brief. The latest is the one shown.
+    chosen = models.DateTimeField(default=timezone.now)
     # A send is under way: queued, running or waiting to try again. One at a time.
     sending = models.BooleanField(default=False)
     # What that send is doing now, in words for the person waiting.
