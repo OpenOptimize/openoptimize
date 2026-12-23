@@ -14,7 +14,8 @@ import re
 import socket
 import unicodedata
 from collections.abc import Callable
-from urllib.parse import SplitResult, unquote, urlsplit
+from functools import lru_cache
+from urllib.parse import unquote
 from uuid import UUID
 
 from django.conf import settings
@@ -77,9 +78,24 @@ _ID = r"(?:urn:uuid:)?\{?[0-9a-f](?:-*[0-9a-f]){31}\}?"
 _CARRIED = re.compile(
     rf"^/api/(?:(?:v1/)?uploads/({_ID})(?:/.*)?|shared/[^/]+/uploads/({_ID}))$", re.IGNORECASE | re.DOTALL
 )
+# The fewest characters an address with an upload's id in it can have: "/uploads/" and 32 digits.
+_SHORTEST = 41
 # A browser drops these from an address before it follows it: tabs and line breaks anywhere,
 # and control characters and spaces at either end.
-_IGNORED = re.compile(r"[\t\n\r]|^[\x00-\x20]+|[\x00-\x20]+$")
+_LINE_BREAKS = str.maketrans("", "", "\t\n\r")
+_AT_ENDS = "".join(map(chr, range(0x21)))
+# Characters with no shape of their own, which a browser drops from a host name.
+_UNSEEN = dict.fromkeys(
+    [0xAD, 0x34F, 0x1806, *range(0x180B, 0x1810), *range(0x200B, 0x200E), 0x2060, 0x2064, 0xFEFF]
+    + [*range(0xFE00, 0xFE10), *range(0x1BCA0, 0x1BCA4), *range(0xE0100, 0xE01F0)]
+)
+# Longer than any host name that resolves, whatever its letters fold to. Folding takes time that
+# grows with the square of a run of accents, so nothing longer is folded.
+_HOST_MAX = 1_000
+# The longest a host name and each part of one can be.
+_NAME_MAX = 253
+_LABEL_MAX = 63
+_IN_SCHEME = str.maketrans("", "", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-.")
 
 
 def _id_of(text: str) -> UUID:
@@ -97,67 +113,139 @@ def _decoded(text: str) -> str:
 
 
 def _as_followed(src: str) -> str:
-    """An address as a browser reads it: tabs and line breaks dropped, backslashes as slashes."""
-    return _IGNORED.sub("", src.strip()).replace("\\", "/")
+    """An address as a browser reads it: tabs and line breaks dropped, backslashes as slashes.
+
+    An address can be as long as a draft, so this and all that reads one takes time in step
+    with its length: no pattern here looks for a run that ends the text."""
+    return src.strip().translate(_LINE_BREAKS).strip(_AT_ENDS).replace("\\", "/")
+
+
+def _folded(name: str) -> str:
+    """Letters that a browser takes for the same, made the same. Lower case last, as Django compares
+    names in it and case folding leaves Cherokee in capitals."""
+    folded = unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", name).casefold())
+    return folded.lower().translate(_UNSEEN)
+
+
+def _label(label: str) -> str:
+    """One part of a host name in the letters it stands for: `xn--strae-oqa` is `straße`."""
+    if not label.startswith("xn--"):
+        return label
+    try:
+        return _folded(label[4:].encode("ascii").decode("punycode"))
+    except UnicodeError:
+        return label
 
 
 def _host_name(name: str) -> str:
-    """A host name as a browser resolves it: percent-encoding undone, full-width and other
-    look-alike letters folded, Unicode as its ASCII form, an IPv4 address in short or hex
-    form written out (127.1 is 127.0.0.1), and an IPv6 address in one spelling."""
-    name = unicodedata.normalize("NFKC", unquote(name)).strip("[]").rstrip(".").lower()
-    if not name:
+    """A host name as a browser resolves it, or "" for one that can't be: percent-encoding undone,
+    full-width and other look-alike letters folded, its ASCII form (`xn--`) as the letters it
+    stands for, an IPv4 address in short or hex form written out (127.1 is 127.0.0.1), and an
+    IPv6 address in one spelling.
+
+    Names are compared as letters, never turned into their ASCII form: that takes time that grows
+    with the square of a part's length, and a draft can hold thousands of names."""
+    name = unquote(name).translate(_UNSEEN)
+    if len(name) > _HOST_MAX:
         return ""
-    try:
-        return ipaddress.ip_address(name).compressed
-    except ValueError:
-        pass
-    if re.fullmatch(r"[0-9a-fx.]+", name) and name[0].isdigit():
+    name = _folded(name).replace("\u3002", ".").strip("[]").rstrip(".")
+    if not name or len(name) > _NAME_MAX:
+        return ""
+    if name[0].isdigit() or ":" in name:
         try:
-            return socket.inet_ntoa(socket.inet_aton(name))
-        except OSError:
+            return ipaddress.ip_address(name).compressed
+        except ValueError:
             pass
-    try:
-        return name.encode("idna").decode()
-    except UnicodeError:
-        return name
+        if re.fullmatch(r"[0-9a-fx.]+", name):
+            try:
+                return socket.inet_ntoa(socket.inet_aton(name))
+            except OSError:
+                pass
+    labels = name.split(".")
+    if any(len(label) > _LABEL_MAX for label in labels):
+        return ""
+    return ".".join(map(_label, labels))
 
 
+# Host names in the settings, and the one a request came to: a few, asked for with every address.
+@lru_cache(maxsize=64)
 def _allowed(pattern: str) -> str:
     return "." + _host_name(pattern[1:]) if pattern.startswith(".") else _host_name(pattern)
 
 
-def _this_install(parts: SplitResult, host: str) -> bool:
-    """Whether an address, by its scheme and host, is one this install serves. The port is not
-    compared: an address on this install's host name is treated as this install's either way.
-    Host names are compared as a browser resolves them, so no spelling of one gets past."""
-    if parts.scheme.lower() not in ("", "http", "https"):
-        return False
-    if not parts.netloc:
-        return True
-    hostname = _host_name(parts.hostname or "")
+def _this_install(name: str, host: str) -> bool:
+    """Whether a host name in an address is one this install serves. The port is not compared: an
+    address on this install's host name is treated as this install's either way. Host names are
+    compared as a browser resolves them, so no spelling of one gets past."""
+    hostname = _host_name(name)
     domain, _ = split_domain_port(host)
     allowed = [domain, *(h for h in settings.ALLOWED_HOSTS if h != "*")]
-    return bool(hostname) and validate_host(hostname, [_allowed(h) for h in allowed if h])
+    return bool(hostname) and validate_host(
+        hostname, [a for h in allowed if h and (a := _allowed(h)).strip(".")]
+    )
+
+
+def _split(rest: str) -> tuple[str, str]:
+    """The host name and the path of what follows an address's `//`, as a browser splits them:
+    a name and password before an `@`, and a port, are not the host's, whatever is in them."""
+    ends = [at for at in map(rest.find, "/?#") if at >= 0]
+    end = min(ends, default=len(rest))
+    name = rest[:end].rpartition("@")[2]
+    before, colon, _ = name.rpartition(":")
+    if colon and (":" not in before or before.endswith("]")):
+        name = before
+    return name, rest[end:]
+
+
+def _paths(address: str, host: str) -> list[str]:
+    """The paths on this install an address can lead to, or none when it leads elsewhere.
+
+    `https:/x` is a path on a page read over https and a host on any other, so it is read as both.
+    """
+    scheme, colon, rest = address.partition(":")
+    if not colon or scheme.lower() not in ("http", "https"):
+        # Another scheme leads elsewhere. Anything else before a colon is part of a path.
+        if colon and scheme[:1].isalpha() and scheme.isascii() and scheme.translate(_IN_SCHEME) == "":
+            return []
+        rest = address
+        if not rest.startswith("//"):
+            return [rest]
+        paths = []
+    else:
+        paths = [] if rest.startswith("//") else [rest]
+    if rest.startswith("///") and rest.lstrip("/")[:4].lower() == "api/":
+        # A host left out, not one called "api".
+        paths.append("/" + rest.lstrip("/"))
+    name, path = _split(rest.lstrip("/"))
+    return [*paths, path] if _this_install(name, host) else paths
+
+
+def _dots_followed(path: str) -> str:
+    """A path with its `.` and `..` parts followed as a browser follows them: before any other
+    percent-encoding is undone, and with an empty part counted as a part."""
+    out: list[str] = []
+    for part in path.split("/"):
+        plain = part.lower().replace("%2e", ".") if len(part) <= 6 else part
+        if plain == "..":
+            if len(out) > 1:
+                out.pop()
+        elif plain != ".":
+            out.append(part)
+    return "/".join(out)
 
 
 def upload_of(src: object, host: str) -> UUID | None:
     """The upload an image address on this install points to, by any of its addresses, or None."""
-    if not isinstance(src, str):
+    if not isinstance(src, str) or len(src) < _SHORTEST:
         return None
-    try:
-        parts = urlsplit(_as_followed(src))
-    except ValueError:
-        return None
-    if not _this_install(parts, host):
-        return None
-    path = _decoded(parts.path)
-    if not path.startswith("/"):
-        return None
-    found = _CARRIED.match(posixpath.normpath(path))
-    if not found:
-        return None
-    return _id_of(found.group(1) or found.group(2))
+    for whole in _paths(_as_followed(src), host):
+        path = "/" + whole.partition("#")[0].partition("?")[0].removeprefix("/")
+        # Read as a browser follows it, and with everything undone first, as a proxy may.
+        for read in (_dots_followed(path), path):
+            plain = posixpath.normpath("/" + _decoded(read).replace("\\", "/").lstrip("/"))
+            if found := _CARRIED.match(plain):
+                return _id_of(found.group(1) or found.group(2))
+    return None
 
 
 # A share link's token: 32 URL-safe characters (decision 0042).
@@ -173,6 +261,17 @@ def _token_places(run: str) -> set[str]:
     return {run[:_TOKEN_LENGTH], run[-_TOKEN_LENGTH:]}
 
 
+def _holds_one_of(text: str, secrets: set[str], lengths: set[int]) -> bool:
+    """Whether any of these image keys, of these lengths, is anywhere in the text. Each place one
+    could start is looked up, so the time taken does not grow with how many there are."""
+    return any(
+        run[at : at + length] in secrets
+        for run in _TOKEN_RUN.findall(text)
+        for length in lengths
+        for at in range(len(run) - length + 1)
+    )
+
+
 class _Credentials:
     """A brief's link tokens and image keys, read only when an image address needs checking.
 
@@ -183,6 +282,7 @@ class _Credentials:
     def __init__(self, brief: Brief) -> None:
         self.brief = brief
         self._read: tuple[set[str], set[str], dict[str, UUID]] | None = None
+        self._lengths: set[int] | None = None
 
     def _load(self) -> tuple[set[str], set[str], dict[str, UUID]]:
         if self._read is None:
@@ -204,9 +304,14 @@ class _Credentials:
 
     def carried_by(self, src: str) -> tuple[bool, UUID | None]:
         """Whether an address carries one of them, and which of the brief's images it names."""
+        if len(src) < _TOKEN_LENGTH:
+            # Shorter than any key or token, as most words are.
+            return False, None
         held, hashes, images = self._load()
+        if self._lengths is None:
+            self._lengths = {len(key) for key in held}
         plain = _decoded(_as_followed(src))
-        carries = any(secret in plain or secret in src for secret in held) or any(
+        carries = any(_holds_one_of(text, held, self._lengths) for text in {plain, src}) or any(
             hash_token(place) in hashes
             for place in {
                 place
@@ -218,7 +323,8 @@ class _Credentials:
         if not carries:
             return False, None
         digits = re.sub(r"[^0-9a-f]", "", plain.lower())
-        return True, next((upload_id for hex_id, upload_id in images.items() if hex_id in digits), None)
+        places = (digits[at : at + 32] for at in range(len(digits) - 31))
+        return True, next((images[place] for place in places if place in images), None)
 
 
 def kept_doc(doc: object, host: str, brief: Brief | None = None) -> object:
