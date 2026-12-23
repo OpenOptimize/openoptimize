@@ -357,7 +357,7 @@ def test_two_servers_asking_for_a_free_lock_at_once_never_both_get_it(shared, mo
     got = {}
     second = threading.Thread(target=lambda: got.update(two=two.try_acquire()))
     asked = threading.Event()
-    # Runs as the second server's request reaches the storage, before it is answered.
+    # Runs as the second server's request sets off, just before the storage gets it.
     two.store.client.meta.events.register_first("before-send.s3.PutObject", lambda **_: asked.set())
     write = S3Backend.put_object
 
@@ -374,11 +374,13 @@ def test_two_servers_asking_for_a_free_lock_at_once_never_both_get_it(shared, mo
     monkeypatch.setattr(S3Backend, "put_object", write_late)
     try:
         got["one"] = one.try_acquire()
-        second.join(20)
+        second.join()
         assert got == {"one": True, "two": False}
         assert one.still_held()
     finally:
-        second.join(20)
+        # Never left running: it would carry on into the next test's storage.
+        if second.ident is not None:
+            second.join()
         one.release()
         two.release()
 
