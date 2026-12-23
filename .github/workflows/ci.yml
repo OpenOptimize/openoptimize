@@ -59,7 +59,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The browser is about 100 MB, so it is kept between runs, keyed by the Playwright version.
+      # The browsers are kept between runs, keyed by the Playwright version. This job's key is its
+      # own: the backend job caches Chromium alone.
       - name: Playwright version
         id: playwright
         run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -67,13 +68,13 @@ jobs:
         id: browser
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - name: Install the browser
+          key: playwright-webkit-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install the browsers
         if: steps.browser.outputs.cache-hit != 'true'
-        run: npm exec --workspace @openoptimize/frontend -- playwright install --with-deps --only-shell chromium
-      - name: Install the browser's system libraries
+        run: npm exec --workspace @openoptimize/frontend -- playwright install --with-deps --only-shell chromium webkit
+      - name: Install the browsers' system libraries
         if: steps.browser.outputs.cache-hit == 'true'
-        run: npm exec --workspace @openoptimize/frontend -- playwright install-deps chromium-headless-shell
+        run: npm exec --workspace @openoptimize/frontend -- playwright install-deps chromium-headless-shell webkit
       - run: npm run test:browser --workspace @openoptimize/frontend
       - name: Keep the report and traces
         if: failure()

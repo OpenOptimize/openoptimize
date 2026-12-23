@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// Browser tests: the real app in headless Chromium, with the API answered by e2e/mock-api.ts.
+// Browser tests: the real app in headless Chromium (focus mode in WebKit too), with the API answered by e2e/mock-api.ts.
 // They check what jsdom cannot: layout, clipping, scrolling and keyboard reach.
 const port = Number(process.env.E2E_PORT ?? 5181)
 
@@ -19,7 +19,12 @@ export default defineConfig({
     // The score counts up when it changes; with motion off it is drawn at once, so it holds still to be measured.
     reducedMotion: 'reduce',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // Safari's engine, for focus mode alone (#316). In CI, and on request here: it needs more
+    // system libraries than Chromium, and a machine without them should still pass its checks.
+    ...(process.env.CI || process.env.E2E_WEBKIT ? [{ name: 'webkit', testMatch: '**/focus-mode.pw.ts', use: { ...devices['Desktop Safari'] } }] : []),
+  ],
   webServer: {
     // No API behind it: every /api request is answered in the browser by the test.
     command: `npx vite --port ${port} --strictPort --host 127.0.0.1`,

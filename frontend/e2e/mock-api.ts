@@ -224,6 +224,10 @@ export class MockApi {
   shapeBrief: (b: Brief) => Brief = (b) => b
   /** When set, the first brief is waiting for its pages to be chosen from these results. */
   choosing: FoundPage[] | null = null
+  /** While true the first brief, and its share link, are still being built. */
+  building = false
+  /** When true the first brief, and its share link, are gone. */
+  missing = false
   /** The signed-in workspace's name. */
   workspaceName = 'Test workspace'
   /** The workspace's sites, as the server keeps them. */
@@ -311,6 +315,9 @@ export class MockApi {
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
+      if (this.missing) return json({ detail: 'Not found.' }, 404)
+      // Not built yet, so there is no data.
+      if (this.building) return json({ ...fullBrief(this.ticked), status: 'building', progress: 'Reading the ranking pages', data: null })
       const full = fullBrief(this.ticked, this.shapeBrief)
       const draft = { ...full.draft, done: this.done }
       if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
@@ -354,6 +361,11 @@ export class MockApi {
       return json({ facts_ticked: this.ticked })
     }
     if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
+      if (this.missing) return json({ detail: 'Not found.' }, 404)
+      if (this.building) {
+        const { keyword, target, draft, writer_brief, max_upload_bytes } = fullBrief(this.ticked)
+        return json({ keyword, country: 'AU', status: 'building', target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {} } satisfies SharedBrief)
+      }
       const full = { ...fullBrief(this.ticked, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
       const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
