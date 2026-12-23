@@ -10,7 +10,6 @@ import asyncio
 import contextlib
 import json
 import threading
-import time
 from datetime import timedelta
 
 import httpx
@@ -32,7 +31,7 @@ from workspaces.delete import delete_workspace, lock
 from workspaces.redact import Redactor
 
 from .helpers import remove as remove_from
-from .helpers import send
+from .helpers import send, work
 from .sqlguard import LockOrder, Scope, watching
 from .test_url_import import ORIGINAL, PAGE
 from .test_workspace_export_delete import PASSWORD, _export, _sign_in
@@ -132,10 +131,10 @@ def test_short_install_keys_never_change_paths_or_node_types(owner, two_workspac
     assert "Plain words in a paragraph." in _markdown(files, brief)
 
 
-# --- 7. redaction takes time in proportion to the document -------------------------
+# --- 7. redaction takes work in proportion to the document -------------------------
 
 
-def test_redaction_time_grows_with_the_document_not_its_square():
+def test_redaction_work_grows_with_the_document_not_its_square():
     def doc(count: int) -> dict:
         nodes = []
         for n in range(count):
@@ -144,18 +143,15 @@ def test_redaction_time_grows_with_the_document_not_its_square():
 
     redactor = Redactor()
 
-    def timed(count: int) -> float:
+    def steps(count: int) -> int:
         value = doc(count)
-        start = time.perf_counter()
-        out = redactor.deep(value)
-        took = time.perf_counter() - start
+        done, out = work(lambda: redactor.deep(value))
         assert "oo_0" not in json.dumps(out)
-        return took
+        return done
 
-    timed(500)  # warm up
-    small, large = timed(1000), timed(8000)
-    # Eight times the nodes: linear is about eight times as long, quadratic sixty-four.
-    assert large < small * 20 + 0.05, (small, large)
+    small, large = steps(250), steps(2000)
+    # Eight times the nodes is eight times the work, not sixty-four.
+    assert large < small * 10, (small, large)
 
 
 # --- 3. two owners making reset links for each other at once -----------------------

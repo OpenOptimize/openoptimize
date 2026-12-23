@@ -1,7 +1,10 @@
 import json
-from collections.abc import Iterator
+import sys
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from types import FrameType
+from typing import Any
 from unittest.mock import patch
 
 from django.test import Client
@@ -23,6 +26,39 @@ DOC = {
         },
     ],
 }
+
+
+def work(run: Callable[[], Any]) -> tuple[int, Any]:
+    """How much work `run` does, and what it returns: one for each step Python takes in
+    this thread, and one for each character of text handed to a function, since a search
+    through text is a single step to Python however long the text is.
+
+    For tests of how work grows. A stopwatch also counts whatever else the machine does
+    meanwhile, and Python's own pauses to clear memory (issue 353); this is the same
+    every time. `run` is called twice and the second call counted, as Python misses a few
+    steps the first time it traces some code. Work inside built-in functions given anything
+    but text is not seen."""
+    done = 0
+
+    def trace(frame: FrameType, event: str, _arg: object) -> Callable:
+        nonlocal done
+        if event == "call":
+            frame.f_trace_opcodes = True
+            frame.f_trace_lines = False
+            done += sum(len(value) for value in frame.f_locals.values() if isinstance(value, str))
+        elif event == "opcode":
+            done += 1
+        return trace
+
+    before = sys.gettrace()
+    sys.settrace(trace)
+    try:
+        run()
+        done = 0
+        result = run()
+    finally:
+        sys.settrace(before)
+    return done, result
 
 
 def send(client: Client, method: str, path: str, body: dict | None = None):
