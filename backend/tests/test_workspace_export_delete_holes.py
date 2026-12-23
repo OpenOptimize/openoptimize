@@ -27,11 +27,12 @@ from briefs.models import Brief, Draft, Job, ShareLink, Upload
 from briefs.uploads import link_key
 from engine import fetch
 from publicapi.models import ApiToken
+from workspaces import redact
 from workspaces.delete import delete_workspace, lock
 from workspaces.redact import Redactor
 
+from .helpers import count_searches, send, work
 from .helpers import remove as remove_from
-from .helpers import send, work
 from .sqlguard import LockOrder, Scope, watching
 from .test_url_import import ORIGINAL, PAGE
 from .test_workspace_export_delete import PASSWORD, _export, _sign_in
@@ -134,7 +135,7 @@ def test_short_install_keys_never_change_paths_or_node_types(owner, two_workspac
 # --- 7. redaction takes work in proportion to the document -------------------------
 
 
-def test_redaction_work_grows_with_the_document_not_its_square():
+def test_redaction_work_grows_with_the_document_not_its_square(monkeypatch):
     def doc(count: int) -> dict:
         nodes = []
         for n in range(count):
@@ -142,6 +143,7 @@ def test_redaction_work_grows_with_the_document_not_its_square():
         return _paragraph(*nodes)
 
     redactor = Redactor()
+    count_searches(monkeypatch, redact, redactor)
 
     def steps(count: int) -> int:
         value = doc(count)

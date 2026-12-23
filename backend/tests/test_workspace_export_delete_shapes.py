@@ -23,10 +23,11 @@ from accounts.models import User
 from briefs.models import Brief, Draft, ShareLink
 from engine import cache, fetch
 from publicapi.models import ApiToken
+from workspaces import redact
 from workspaces.delete import delete_workspace, lock
 from workspaces.redact import Redactor
 
-from .helpers import send, work
+from .helpers import count_searches, send, work
 from .sqlguard import Scope
 from .test_url_import import ORIGINAL, PAGE, run_import
 from .test_workspace_export_delete import PASSWORD, _export, _sign_in
@@ -108,11 +109,12 @@ def test_markdown_is_checked_once_more_with_its_escapes_undone():
 # --- many keys that each held a secret ----------------------------------------------
 
 
-def test_many_keys_that_held_secrets_take_work_in_proportion_to_their_number():
+def test_many_keys_that_held_secrets_take_work_in_proportion_to_their_number(monkeypatch):
     def doc(count: int) -> dict:
         return {"type": "doc", "attrs": {f"oo_{n:030d}": n for n in range(count)}}
 
     redactor = Redactor()
+    count_searches(monkeypatch, redact, redactor)
 
     def steps(count: int) -> int:
         value = doc(count)

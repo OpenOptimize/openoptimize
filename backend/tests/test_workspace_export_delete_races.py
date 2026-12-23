@@ -28,12 +28,12 @@ from accounts.models import Membership, User, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Draft, Job, ShareLink, new_token
 from engine import fetch
-from workspaces import exports
+from workspaces import exports, redact
 from workspaces.delete import delete_workspace, lock
 from workspaces.models import WorkspaceExport
 from workspaces.redact import Redactor
 
-from .helpers import send, work
+from .helpers import count_searches, send, work
 from .sqlguard import LockOrder, Scope, watching
 from .test_url_import import ORIGINAL, PAGE
 from .test_url_import import web as _web
@@ -316,21 +316,25 @@ class _Compared(str):
         return str.__eq__(self, other)
 
 
-def test_redaction_work_does_not_grow_with_the_number_of_share_links():
+def test_redaction_work_does_not_grow_with_the_number_of_share_links(monkeypatch):
     text = ("A sentence about sourdough starters and flour. " * 6000)[:250_000]
     token = new_token()
     text = text[:1000] + token + text[1000:]
+
+    count_searches(monkeypatch, redact)
 
     def steps(count: int) -> int:
         hashes = [_Compared(hash_share_token(new_token().lower())) for _ in range(count)]
         hashes.append(_Compared(hash_share_token(token.lower())))
         redactor = Redactor(hashes)
+        count_searches(monkeypatch, redactor)
         done, out = work(lambda: redactor.text(text))
         assert token not in out
         return done
 
     few, many = steps(10), steps(3000)
-    # The same text is the same work, give or take two hashes that happen to share a slot.
+    # The same text is the same work. Two links could need one comparison more, if Python
+    # happened to give their hashes the same number.
     assert many < few * 1.01, (few, many)
 
 

@@ -1,5 +1,6 @@
 import gc
 import json
+import re
 import sys
 import threading
 from collections.abc import Callable, Iterator
@@ -9,6 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 from django.test import Client
+from pytest import MonkeyPatch
 
 from engine import build
 
@@ -36,8 +38,11 @@ def work(run: Callable[[], Any]) -> tuple[int, Any]:
 
     For tests of how work grows. A stopwatch also counts whatever else the machine does
     meanwhile, and Python's own pauses to clear memory (issue 353). Those pauses are off
-    while this counts, as they can run code of their own. A built-in function that copies
-    or searches anything but text is one step, however much it handles."""
+    while this counts, as they can run code of their own.
+
+    A built-in function is one step however much it handles, so a compiled pattern's
+    searches are only seen once `count_searches` has been called. Copying a list, or cutting
+    a piece out of a text, is not seen."""
     done = 0
     thread = threading.get_ident()
     watch = sys.monitoring
@@ -65,10 +70,41 @@ def work(run: Callable[[], Any]) -> tuple[int, Any]:
         result = run()
     finally:
         watch.set_events(tool, 0)
+        # Python keeps these for whoever has the place next unless they are taken off.
+        watch.register_callback(tool, watch.events.INSTRUCTION, None)
+        watch.register_callback(tool, watch.events.PY_START, None)
         watch.free_tool_id(tool)
         if clearing:
             gc.enable()
     return done, result
+
+
+class _Searched:
+    """A compiled pattern whose methods are Python functions, so `work` sees the text each
+    is handed."""
+
+    def __init__(self, pattern: re.Pattern) -> None:
+        self.pattern = pattern
+
+    def __getattr__(self, name: str) -> Any:
+        found = getattr(self.pattern, name)
+        if not callable(found):
+            return found
+
+        # Named, not `*args`: `work` looks for text among the arguments themselves.
+        def search(first: Any, second: Any = None, *rest: Any) -> Any:
+            return found(first) if second is None else found(first, second, *rest)
+
+        return search
+
+
+def count_searches(monkeypatch: MonkeyPatch, *holders: object) -> None:
+    """Let `work` see the searches made with every compiled pattern these modules or
+    objects hold."""
+    for holder in holders:
+        for name, value in list(vars(holder).items()):
+            if isinstance(value, re.Pattern):
+                monkeypatch.setattr(holder, name, _Searched(value))
 
 
 def send(client: Client, method: str, path: str, body: dict | None = None):
