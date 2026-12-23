@@ -14,6 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **More prices and times in the facts from AI answers** (builder 0.13.0). Answers that
+  give nearly the same amount ("$300 to $900" and "$350 to $900") now back each other, and
+  amounts in tables and headings are read. On ten test keywords the shortest list went from
+  about 2 facts to about 6. Rebuild a brief to get them. See decision 0073.
 - **AI answers are collected as people see them** (builder 0.12.0). ChatGPT and
   Gemini are now asked on their own websites, through DataForSEO, instead of through their
   models' APIs. Claude and Perplexity are no longer asked, as they can only be reached

@@ -33,7 +33,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.12.0`.
+`backend/engine`, in Python. Builder version `0.13.0`.
 
 ### 1. Find the pages
 
@@ -449,6 +449,17 @@ the brief lists which answers and engines did. An engine that gave no usable ans
 named beside the facts, and the brief is built without it. The answers themselves are kept
 too, with their citations and whether the engine searched the web.
 
+From builder `0.13.0`, amounts that are close count as the same: two ranges that share at
+least half of what they cover together, with neither end more than 1.5 times the other's (except
+for temperatures);
+one number inside a range whose top is at most twice its bottom, or no more than 10
+degrees above it for a temperature; or a number and "at
+least", "at most" or "up to" that number. Numbers with no unit must still be the same, and so must amounts
+for different things or cases, such as a deck and a fence, or inside and outside. The fact shows an amount that one
+of the answers gave. Amounts in a table ("Small potatoes" and "35 minutes" in one row)
+or in a heading are read as claims, unless its heading, the line above it or its column calls it an example. A fact
+that gives a better-backed one again, with the same or a close amount, is left out.
+
 From builder `0.12.0`, a sentence from ChatGPT or Gemini that names a state, region
 or larger city of the brief's country is left out when the keyword does not name that
 place, as a website can guess where its reader is ("In Melbourne, ..."). It is kept when
@@ -466,8 +477,9 @@ gives two amounts and does not say what each is for, neither is kept, unless the
 answers that give only one of them outnumber all that give the other.
 
 **None of it is scored yet.** See decisions
-[0043](../decisions/0043-ai-answer-facts.md) and
-[0067](../decisions/0067-facts-that-stand-alone.md).
+[0043](../decisions/0043-ai-answer-facts.md),
+[0067](../decisions/0067-facts-that-stand-alone.md) and
+[0073](../decisions/0073-close-amounts-and-tables.md).
 
 ### 10. Measure the pages' sentences
 
