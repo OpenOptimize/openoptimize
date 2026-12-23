@@ -253,7 +253,8 @@ def test_fields_the_site_did_not_keep_are_listed(owner, wp, connected, brief, pl
     PublishConnection.objects.update(seo_plugin=plugin)
     wp.seo = "none"
     publication, attempt = sent(owner, brief, connected)
-    assert attempt.left_out == {"seo": ["title", "description"]}
+    nowhere = {"seo_nowhere": True} if plugin in ("seo_framework", "none") else {}
+    assert attempt.left_out == {"seo": ["title", "description"]} | nowhere
     assert publication.sent and attempt.error == ""
 
 

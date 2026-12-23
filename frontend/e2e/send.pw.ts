@@ -53,6 +53,15 @@ for (const width of [390, 1366]) {
       await expectNoPageOverflow(page)
     })
 
+    test('a site with no SEO plugin is not said to have dropped the fields', async ({ page, api }) => {
+      api.sends = [{ sending: false, progress: '', post: POST, left_out: { seo: ['title', 'description'], seo_nowhere: true } }]
+      await page.goto(`/briefs/${BRIEF_ID}`)
+      await pressSend(page)
+      const dialog = page.getByRole('dialog')
+      await expect(dialog).toContainText('no SEO plugin that takes the SEO title and meta description, so they were not sent')
+      await expect(dialog).not.toContainText('did not keep')
+    })
+
     test('what went wrong is shown, and can be tried again', async ({ page, api }) => {
       api.sends = [{ sending: false, progress: '', error: 'WordPress was busy. OpenOptimize tried 3 times. Try again later.' }]
       await page.goto(`/briefs/${BRIEF_ID}`)

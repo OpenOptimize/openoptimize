@@ -267,7 +267,7 @@ export type SendChoice = Pick<PublishConnection, 'id' | 'name' | 'address' | 'st
 export type SiteTerm = { id: number; name: string }
 /** `date` is when to publish it if it is scheduled, by the site's clock: "2027-01-05T09:00". */
 export type Filing = { post_type: string; status: string; date: string | null; categories: SiteTerm[]; tags: SiteTerm[] }
-export type LeftOut = { seo?: ('title' | 'description')[]; seo_still?: ('title' | 'description')[]; seo_unconfirmed?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean; recovered?: boolean; raced?: boolean }
+export type LeftOut = { seo?: ('title' | 'description')[]; seo_still?: ('title' | 'description')[]; seo_unconfirmed?: boolean; seo_nowhere?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean; recovered?: boolean; raced?: boolean }
 /** Why the last send stopped to ask, having written nothing. `version` goes back as `overwrite`. */
 export type Asks = { why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'; version: string; link: string; keeps_versions: boolean }
 /** The person's answers to that. */
