@@ -38,3 +38,20 @@ checked again, and how often the same text gets the same answer twice.
 - **Facts:** at most 16 a keyword, chosen as in spike 3, after the ones too vague to check are dropped.
 - **Labels:** by the new rule. Codex and Claude label every case without seeing each other's labels, and differences are
   settled before any model's answers are seen.
+
+## Frozen before the final check
+
+Chosen on the practice keywords and committed before any model saw the new ones.
+
+- **How a check works.** For each fact, the draft's 10 closest sentences are found by shared words and amounts, with no
+  model. Four facts at a time go to the model with their sentences. It answers covered, contradicted or missing for each,
+  with sentence numbers. A fact it skips is asked about once more, alone. Everything after that is counting, in
+  TypeScript (`packages/ai-match-spike/src/m4/`).
+- **Wording:** the third version in `src/m4/pack.ts`. Three were tried on practice keywords. It is the same for every
+  model.
+- **Models:** GPT-5.4 nano, GPT-6 Luna and Gemini 3.5 Flash-Lite through DataForSEO; Gemma 4 E4B (four facts at a time)
+  and Qwen 3.5 4B (one at a time) on our own hardware. Spike 3's trained mix, unchanged, for comparison. Claude Sonnet,
+  reading whole drafts as in spike 3, as a reference only.
+- **Dropped on practice:** Claude Haiku 5.5 (78% precision, 16 of 74 contradicted facts ticked) and Gemini 3.1
+  Flash-Lite (80% precision, 11 of 74), both on the second wording and half the practice keywords.
+- **The score's two structure parts:** the rules in `src/m4/structure.ts`.

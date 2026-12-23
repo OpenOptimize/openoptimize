@@ -1,15 +1,16 @@
 // Every fact against its closest passages, for the local models (score.py). Holds page text,
 // so it is written outside the repository. Throwaway spike code (#206).
-//   passages.ts tune|held-out FILE
+//   passages.ts tune|held-out|final FILE
 import fs from 'node:fs'
 import { checkOutputPath } from '../m2/cases.ts'
 import { prepare } from '../m2/lexical.ts'
 import { agrees, allStems, contentStems, hasNegation, oppositeIn, quantities } from '../m2/text.ts'
+import { drafts } from '../m4/cases.ts'
 import { loadSet, type Half } from './cases.ts'
 
-const [half, file] = process.argv.slice(2) as [Half, string]
-if (!['tune', 'held-out'].includes(half) || !file) throw new Error('usage: passages.ts tune|held-out FILE')
-const out = loadSet(half).map((d) => {
+const [half, file] = process.argv.slice(2) as [Half | 'final', string]
+if (!['tune', 'held-out', 'final'].includes(half) || !file) throw new Error('usage: passages.ts tune|held-out|final FILE')
+const out = (half === 'final' ? drafts('final') : loadSet(half)).map((d) => {
   const p = prepare(d.text)
   return {
     draft: d.id,

@@ -68,7 +68,15 @@ def body_of(request: dict, model: str) -> dict:
 
 def paid(request: dict, model: str, n: int) -> dict:
     engine, body = MODELS[model][0], body_of(request, model)
-    job = answers._Job(f"check-{n}", "ai-answer", answers._key(engine, n, body), engine, body, f"fact check: {model}", lambda: None)
+    job = answers._Job(
+        f"check-{n}",
+        "ai-answer",
+        answers._key(engine, n, body),
+        engine,
+        body,
+        f"fact check: {model}",
+        lambda: None,
+    )
     start = time.monotonic()
     got = answers._one(job)
     took = time.monotonic() - start
@@ -86,13 +94,80 @@ def paid(request: dict, model: str, n: int) -> dict:
     }
 
 
+def one_fact(request: dict, i: int) -> dict:
+    """The same lines with only one of the facts."""
+    start = next(k for k, m in enumerate(request["chain"]) if m.startswith("FACTS"))
+    lines = "\n".join(request["chain"][start:]).split("\n")[1:]
+    return request | {
+        "facts": [request["facts"][i]],
+        "chain": [*request["chain"][:start], "FACTS\nA: " + lines[i].split(": ", 1)[1]],
+    }
+
+
+def asked(request: dict, model: str, n: int) -> dict:
+    """One answer, then each fact it left out asked about alone.
+
+    Gemini charges for a blank answer to some requests, and gives a blank one again to the same request.
+    """
+    out = paid(request, model, n)
+    out["labels"] = read(out.pop("text"), request)
+    out["asked"] = 1
+    for i, fact in enumerate(request["facts"]):
+        if "unread" not in out["labels"][fact]:
+            continue
+        alone = one_fact(request, i)
+        again = paid(alone, model, n)
+        out["labels"] |= read(again["text"], alone)
+        out["error"] = again["error"]
+        out["asked"] += 1
+        for k in ("cost", "seconds"):
+            out[k] += again[k]
+    return out
+
+
+def shape(request: dict) -> dict:
+    """The only answer Ollama may give: a label and line numbers for every fact. Small models drift without it."""
+    one = {
+        "type": "object",
+        "properties": {
+            "label": {"enum": ["C", "X", "M"]},
+            "lines": {"type": "array", "items": {"type": "integer"}, "maxItems": 4},
+        },
+        "required": ["label", "lines"],
+    }
+    names = [chr(65 + i) for i in range(len(request["facts"]))]
+    return {"type": "object", "properties": dict.fromkeys(names, one), "required": names}
+
+
 def local(request: dict, tag: str, url: str) -> dict:
-    messages = [{"role": "system", "content": request["system"]}, {"role": "user", "content": "\n".join(request["chain"]) + "\n\n" + request["prompt"]}]
-    body = {"model": tag, "messages": messages, "stream": False, "think": False, "options": {"temperature": 0, "seed": 1, "num_predict": 200, "num_ctx": 4096}}
+    body = {
+        "model": tag,
+        "messages": [
+            {"role": "system", "content": request["system"]},
+            {"role": "user", "content": "\n".join(request["chain"]) + "\n\n" + request["prompt"]},
+        ],
+        "stream": False,
+        "think": False,
+        "format": shape(request),
+        "options": {"temperature": 0, "seed": 1, "num_predict": 300, "num_ctx": 4096},
+    }
+    ask = urllib.request.Request(
+        url + "/api/chat", json.dumps(body).encode(), {"content-type": "application/json"}
+    )
     start = time.monotonic()
-    with urllib.request.urlopen(urllib.request.Request(url + "/api/chat", json.dumps(body).encode(), {"content-type": "application/json"}), timeout=1800) as r:
+    with urllib.request.urlopen(ask, timeout=1800) as r:
         got = json.load(r)
-    return {"error": None, "cost": 0, "seconds": time.monotonic() - start, "text": got["message"]["content"], "model": tag, "tokens": [got.get("prompt_eval_count"), got.get("eval_count")]}
+    took = time.monotonic() - start
+    text = got["message"]["content"]
+    try:
+        found = json.loads(text)
+        text = "\n".join(f"{k} {v['label']} {','.join(map(str, v['lines']))}" for k, v in found.items())
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass  # Qwen 3.5 answers in plain lines whatever shape it is given, and those can be read as they are.
+    if len(request["facts"]) == 1 and re.match(r"\s*[CXM]\b", text):
+        text = "A " + text.strip()  # Qwen 3.5 4B often leaves the letter out; with one fact it can only be A.
+    tokens = [got.get("prompt_eval_count"), got.get("eval_count")]
+    return {"error": None, "cost": 0, "seconds": took, "text": text, "model": tag, "tokens": tokens}
 
 
 def main(requests: str, out: str, model: str, n: str = "1", limit: str = "0") -> None:
@@ -103,18 +178,33 @@ def main(requests: str, out: str, model: str, n: str = "1", limit: str = "0") ->
         done = [local(r, tag, url) for r in todo]
     else:
         with ThreadPoolExecutor(answers.REQUESTS_AT_ONCE) as pool:
-            done = list(pool.map(lambda r: paid(r, model, int(n)), todo))
+            done = list(pool.map(lambda r: asked(r, model, int(n)), todo))
     saved = []
     for r, d in zip(todo, done, strict=True):
-        text = d.pop("text")
-        saved.append({"draft": r["draft"], **d, "labels": read(text, r)})
+        if "text" in d:
+            d["labels"] = read(d.pop("text"), r)
+        saved.append({"draft": r["draft"], **d})
         if int(limit):
             print(repr(text[:200]), d)
     Path(out).write_text(json.dumps(saved, indent=1) + "\n")
     unread = sum("unread" in x for s in saved for x in s["labels"].values())
     failed = sorted({s["error"] for s in saved if s["error"]})
     secs = sorted(s["seconds"] for s in saved)
-    print(model, len(saved), "requests, US$", round(sum(s["cost"] for s in saved), 4), "unread", unread, "failed", sum(bool(s["error"]) for s in saved), failed, "median s", round(secs[len(secs) // 2], 1))
+    print(
+        model,
+        len(saved),
+        "requests,",
+        sum(s.get("asked", 1) - 1 for s in saved),
+        "asked again, US$",
+        round(sum(s["cost"] for s in saved), 4),
+        "unread",
+        unread,
+        "failed",
+        sum(bool(s["error"]) for s in saved),
+        failed,
+        "median s",
+        round(secs[len(secs) // 2], 1),
+    )
 
 
 if __name__ == "__main__":

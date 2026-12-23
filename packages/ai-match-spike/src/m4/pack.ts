@@ -1,10 +1,10 @@
 // The requests one full check of a draft makes (#206): facts, a few at a time, with the sentences of the draft
-// closest to them. DataForSEO takes at most 500 characters a message, 10 earlier messages, one system message and
+// closest to them. DataForSEO takes fewer than 500 characters a message (exactly 500 is refused), 10 earlier messages, one system message and
 // one prompt, so a draft is never sent whole unless it is short. Throwaway spike code.
 import type { Draft, Fact } from '../m2/cases.ts'
 import { prepare, ranked } from './closest.ts'
 
-export const MESSAGE = 500
+export const MESSAGE = 499
 /** Of the 10 earlier messages, how many hold sentences; the rest hold facts. */
 const LINES = 7
 const FACTS = 3
@@ -27,15 +27,16 @@ export interface Request {
 }
 
 export const SYSTEM =
-  'You check which facts a draft states. Use only the numbered draft lines, never what you know. ' +
-  'C (covered): a reader of the lines learns the fact\'s main point. Any wording is fine; reasons, examples and one item of a list of 3+ may be missing. ' +
-  'X (contradicted): the lines say the opposite, or an amount for the same thing that does not overlap. ' +
-  'M (missing): anything else, such as only half the fact, only the topic, or a guess.'
+  'You check which facts a draft already tells its reader. Use only the numbered draft lines, never what you know. ' +
+  'C (covered): someone who read the lines would know the fact\'s main point. Any wording counts, and so does a point spread over several lines. ' +
+  'Reasons, examples, side details and one item of a longer list may be missing. ' +
+  'X (contradicted): the lines say the opposite, or give an amount for the same thing that does not overlap. ' +
+  'M (missing): the main point is not there.'
 
 export const PROMPT =
-  'Rules: amounts must be the same, in other units, or one range inside the other. "A or B" needs only one of them; "A and B" needs both. ' +
-  'A condition on who or when must be there. It must be about the same thing. If unsure between C and M, answer M. ' +
-  'Reply with one line per fact and nothing else: the fact letter, C, X or M, then the numbers of the lines that decide it. Example:\nA C 3,4\nB M'
+  'Rules: amounts must agree: the same, in other units, or one range inside the other. "A or B" needs one of them; "A and B" needs both. A limit on who or when must be there. ' +
+  'The lines must be about the same thing. If the main point is there in other words, answer C. ' +
+  'If only the topic is there, answer M. Give every fact exactly one line and write nothing else: its letter, then C, X or M, then the numbers of the lines that decide it. Example:\nA C 3,4\nB M'
 
 const letter = (i: number) => String.fromCharCode(65 + i)
 
