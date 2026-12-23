@@ -18,6 +18,7 @@ from briefs import linktokens
 from briefs.models import SLUG_MAX, Brief, Upload, WorkspaceOwned
 from sites.models import ADDRESS_MAX, Page, Site
 
+TERM_NAME_MAX = 200
 NAME_MAX = 120
 
 
@@ -112,6 +113,8 @@ class PublishConnection(WorkspaceOwned):
     connected_at = models.DateTimeField(default=timezone.now)
     # The person who connected it lost access. It sends nothing until someone reconnects it.
     suspended = models.BooleanField(default=False)
+    # WordPress stopped accepting its password. The same: nothing is sent until it is reconnected.
+    refused = models.BooleanField(default=False)
     # Disconnected. The row stays, without its password, so what was sent can still be read.
     removed = models.DateTimeField(null=True, blank=True)
 
@@ -162,13 +165,15 @@ class PublishConnection(WorkspaceOwned):
 
 
 def default_settings() -> dict:
-    """How a post is filed when it is sent. `None` means leave it to WordPress."""
+    """How a post is filed when it is sent. `None` means leave it to WordPress. A category or tag
+    is `{"id": 3, "name": "Gutters"}`: the name is for saying which one is gone."""
     return {
         "post_type": "post",
         "categories": [],
         "tags": [],
         "author": None,
         "status": "draft",
+        # By the site's own clock: "2027-01-05T09:00". Used only when the status is "future".
         "date": None,
     }
 
@@ -184,6 +189,12 @@ class Publication(WorkspaceOwned):
     page = models.ForeignKey(Page, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     settings = models.JSONField(default=default_settings)
     created = models.DateTimeField(auto_now_add=True)
+    # When it was last the connection picked for the brief. The latest is the one shown.
+    chosen = models.DateTimeField(default=timezone.now)
+    # A send is under way: queued, running or waiting to try again. One at a time.
+    sending = models.BooleanField(default=False)
+    # What that send is doing now, in words for the person waiting.
+    progress = models.CharField(max_length=200, blank=True, default="")
 
     # The post as WordPress last reported it. All empty until the first send.
     post_id = models.BigIntegerField(null=True, blank=True)
@@ -192,8 +203,20 @@ class Publication(WorkspaceOwned):
     post_status = models.CharField(max_length=20, null=True, blank=True)
     # The slug WordPress gave it, which can differ from the one asked for.
     post_slug = models.CharField(max_length=SLUG_MAX * 2, null=True, blank=True)
-    # `modified_gmt`, in whole seconds: a later one means someone edited the post there.
+    # When it goes live, if it is scheduled.
+    post_date = models.DateTimeField(null=True, blank=True)
+    # `modified_gmt`, in whole seconds: a later one means someone edited the post there. None if unknown.
     post_modified = models.DateTimeField(null=True, blank=True)
+
+    # What the post held when a send last wrote to it (`posts.as_it_is`). If it holds anything else,
+    # someone has edited it. Empty when that isn't known, and then an update has to ask.
+    left = models.JSONField(default=dict, blank=True)
+    # The fields we have filled in there. One of these that is emptied here is emptied there too.
+    filled = models.JSONField(default=list, blank=True)
+
+    # What the last send stopped to ask, if it did: `why`, and the post as it was found. Kept
+    # until something is sent, so a choice that then fails can be made again.
+    asks = models.JSONField(default=dict, blank=True)
 
     # What was last sent, to tell whether the draft has moved on since.
     sent_revision = models.IntegerField(null=True, blank=True)
@@ -223,18 +246,31 @@ class PublishAttempt(WorkspaceOwned):
     connection = models.ForeignKey(PublishConnection, on_delete=models.PROTECT, related_name="+")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     created = models.DateTimeField(auto_now_add=True)
+    # How many times the job has run for it, and when it ended, well or not.
+    tries = models.PositiveSmallIntegerField(default=0)
+    finished = models.DateTimeField(null=True, blank=True)
+    # Set, by WordPress's clock, just before it is asked for a new post, and cleared when it
+    # certainly made none. While it is set and the publication has no post, one may exist that
+    # nobody heard about, so it is looked for before another is asked for.
+    create_began = models.DateTimeField(null=True, blank=True)
+    # The same for an update: a post that then holds what was sent is as we left it, not edited.
+    update_began = models.DateTimeField(null=True, blank=True)
     action = models.CharField(max_length=8, choices=Action.choices)
     # The status asked for. WordPress may give another (`post_status`).
     status = models.CharField(max_length=20)
     # Exactly what was sent: title, slug, terms, featured image, SEO fields, the rendered
     # content with its hash, and media ids.
     sent = models.JSONField(default=dict)
+    # What could not be sent, though the rest was: `seo` lists the fields to copy by hand.
+    left_out = models.JSONField(default=dict, blank=True)
     # What came back: the HTTP status, then the post as read back, or the error.
     response_code = models.PositiveSmallIntegerField(null=True, blank=True)
     post_id = models.BigIntegerField(null=True, blank=True)
     post_link = models.CharField(max_length=ADDRESS_MAX, blank=True, default="")
     post_status = models.CharField(max_length=20, blank=True, default="")
     error = models.CharField(max_length=500, blank=True, default="")
+    # Why it stopped to ask the person, having written nothing. See `send.Ask`.
+    asked = models.CharField(max_length=10, blank=True, default="")
 
     class Meta:
         ordering = ["-created"]
@@ -267,6 +303,9 @@ class PublishedMedia(WorkspaceOwned):
     address = models.CharField(max_length=ADDRESS_MAX)
     # SHA-256 of the bytes sent.
     bytes_hash = models.CharField(max_length=64)
+    # The `alt` text and `caption` last sent. Only a change to one is sent again, so words
+    # written in the library stay.
+    words = models.JSONField(default=dict, blank=True)
     created = models.DateTimeField(auto_now_add=True)
 
     class Meta:

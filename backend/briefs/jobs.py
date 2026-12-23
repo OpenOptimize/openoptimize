@@ -41,6 +41,9 @@ IMPORT_STALE_AFTER = timedelta(minutes=2)
 # Jobs someone is waiting on in the editor. The worker keeps threads for these alone,
 # so they never wait behind a brief build (decision 0037).
 QUICK_KINDS = ("import_page",)
+# Sends to a website. Threads of their own: a slow site can hold one for minutes, and neither an
+# import nor a brief build should wait for that.
+SEND_KINDS = ("publish",)
 # Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
 # alone, so a brief build never waits behind one (issue #259).
 LONG_KINDS = ("index_site", "import_search_console", "remove_search_console", "join_search_console")
@@ -104,7 +107,8 @@ def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
     moved = 0
     now = timezone.now()
     stale = Job.objects.filter(
-        Q(locked__lt=now - STALE_AFTER) | Q(kind__in=QUICK_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
+        Q(locked__lt=now - STALE_AFTER)
+        | Q(kind__in=QUICK_KINDS + SEND_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
         status=Job.Status.RUNNING,
     )
     if kinds is not None:
@@ -278,8 +282,7 @@ def _fail(job: Job, message: str, *, shown: bool = False, settle: bool = True) -
             fields = ("status", "error", "finished", "progress", "result")
             _current(job).update(**{field: getattr(job, field) for field in fields})
             handler = FAILURE_HANDLERS.get(job.kind)
-            if handler is not None:
-                handler(job)
+            tell = handler(job) if handler is not None else None
             if job.kind in ("build_brief", "find_pages"):
                 waiting = Brief.objects.in_workspace(job.workspace).filter(
                     id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
@@ -292,6 +295,8 @@ def _fail(job: Job, message: str, *, shown: bool = False, settle: bool = True) -
                 _keep_or_fail(waiting, job, error)
             if settle:
                 _settled(job)
+                if tell is not None:
+                    tell()
     except LeaseLost:
         return
 
@@ -624,4 +629,5 @@ HANDLERS: dict[str, Callable[[Job], None]] = {
 # Tidying the worker does every few minutes, such as deleting expired exports.
 HOUSEKEEPING: list[Callable[[], object]] = []
 HOUSEKEEPING_EVERY = timedelta(minutes=5)
-FAILURE_HANDLERS: dict[str, Callable[[Job], None]] = {}
+# Each can return how to tell its own listeners how the job ended.
+FAILURE_HANDLERS: dict[str, Callable[[Job], Callable[[], None] | None]] = {}

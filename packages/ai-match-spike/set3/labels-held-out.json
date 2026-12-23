@@ -1,0 +1,4200 @@
+{
+ "how long does cooked chicken last in the fridge: page 1": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    37,
+    38,
+    39
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    44,
+    45,
+    59
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    9,
+    10,
+    59
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [
+    9,
+    10,
+    59
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    41
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    28
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: 70C held for 2 minutes is a different target from 74C, though not an opposite one"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    60
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    60
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [
+    39,
+    40,
+    41,
+    59
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [
+    37,
+    38
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    39,
+    40
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    60
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    9,
+    10,
+    41,
+    59
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-15": {
+   "label": "missing",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "contradicted",
+   "at": [
+    12
+   ],
+   "codex": "covered",
+   "claude": "contradicted",
+   "why": "2: safe for years does not overlap two to six months"
+  }
+ },
+ "how long does cooked chicken last in the fridge: page 2": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    7,
+    8
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    8
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    8,
+    12
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    18
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "4: same temperature; the reason can be missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    16
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: up to 4 months sits inside up to 6 months"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    21,
+    22
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: look, feel and smell decide whether it goes"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    21,
+    22,
+    23
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    8,
+    11,
+    12
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    11
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    21,
+    22,
+    23
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    7,
+    8
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    16
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    15,
+    16
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how long does cooked chicken last in the fridge: page 3": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    25
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    59
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    8,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    8,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    8,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    56
+   ],
+   "codex": "contradicted",
+   "claude": "covered",
+   "why": "2: 75C and 74C are the same amount within rounding"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    10,
+    46
+   ],
+   "codex": "contradicted",
+   "claude": "covered",
+   "why": "2: up to 3 months sits inside up to 4 months"
+  },
+  "fact-8": {
+   "label": "contradicted",
+   "at": [
+    12,
+    17
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    30,
+    31
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    8,
+    9,
+    14
+   ],
+   "codex": "contradicted",
+   "claude": "covered",
+   "why": "2: same days and hours; at or below 4C sits inside 5C or below"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    25,
+    39
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "4: both containers are there; the second reason can be missing"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    23
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    30,
+    31
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    8,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    35
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    34,
+    35,
+    47
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how long does cooked chicken last in the fridge: planted": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    4
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "5: two ways, only the airtight container is there"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    5
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-4": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "contradicted",
+   "at": [
+    6
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    5
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    7
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: smell and feel decide whether it goes"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    7
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "contradicted",
+   "at": [
+    0,
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    4
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    1,
+    2
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-13": {
+   "label": "contradicted",
+   "at": [
+    8
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-14": {
+   "label": "contradicted",
+   "at": [
+    0,
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    5
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    5
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: four months sits inside two to six"
+  }
+ },
+ "how much does it cost to install solar panels in australia: page 1": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    326,
+    329,
+    330
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    329,
+    330
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    327,
+    335,
+    336
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    326,
+    348
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    327
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    76,
+    118
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    8,
+    68,
+    71
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    327,
+    335
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    9,
+    68,
+    72,
+    326,
+    329,
+    330
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    118,
+    335,
+    336
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    6,
+    11,
+    68,
+    69,
+    74,
+    327,
+    335,
+    336
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    326,
+    329
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: the same range, after the same rebate"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    327,
+    335
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-17": {
+   "label": "covered",
+   "at": [
+    9,
+    54,
+    58,
+    61,
+    65
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how much does it cost to install solar panels in australia: page 2": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    15,
+    135,
+    136
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    15,
+    16,
+    136
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    5,
+    136,
+    161,
+    164,
+    166,
+    235,
+    288,
+    289,
+    301
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    289,
+    300,
+    301
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    136,
+    138,
+    161,
+    272
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    19,
+    20,
+    27,
+    28,
+    265,
+    267
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    15,
+    184,
+    190,
+    326
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "5: comparing companies, accreditation and all-in prices are all there"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    21,
+    22,
+    38,
+    39,
+    55,
+    56,
+    97,
+    98
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    27,
+    28,
+    44,
+    45,
+    61,
+    62,
+    103,
+    104
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [
+    6,
+    7,
+    15,
+    23,
+    24,
+    32
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    5,
+    136,
+    143,
+    164,
+    165,
+    166,
+    288,
+    292,
+    293,
+    294,
+    301
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    5,
+    19,
+    20,
+    27,
+    28,
+    29,
+    30,
+    136,
+    161,
+    164
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "contradicted",
+   "at": [
+    6,
+    15
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "2: $1.00 per watt after the rebate does not overlap $0.88 to $0.95"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    5,
+    136,
+    138
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how much does it cost to install solar panels in australia: page 3": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    4,
+    27,
+    89,
+    91,
+    92,
+    94,
+    95
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    84,
+    97
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: quotes normally show the price after the federal rebate"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    3,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    88,
+    104,
+    105,
+    119
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    89,
+    94,
+    95,
+    96,
+    97
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    32,
+    34,
+    38,
+    40,
+    41,
+    43,
+    44,
+    46,
+    118
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    104,
+    105,
+    113
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    35,
+    37
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    41,
+    43
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [
+    27
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    26,
+    28,
+    104,
+    105,
+    119,
+    121,
+    122
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    3,
+    27,
+    34,
+    38,
+    40,
+    41,
+    43,
+    44,
+    46,
+    117,
+    120,
+    121,
+    122
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    11,
+    27
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: the range sits inside $0.76 to $1.40 per watt"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    122
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how much does it cost to install solar panels in australia: planted": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    0,
+    1,
+    2
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    2
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: the same claim"
+  },
+  "fact-3": {
+   "label": "contradicted",
+   "at": [
+    8
+   ],
+   "codex": "covered",
+   "claude": "contradicted",
+   "why": "Location is one of the things it says price depends on, and the draft says it does not"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    4
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "contradicted",
+   "at": [
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "contradicted",
+   "at": [
+    7
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "contradicted",
+   "at": [
+    1
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "contradicted",
+   "at": [
+    8
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "Location is one of the things it says price depends on, and the draft says it does not"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    0,
+    1,
+    5
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "2: no overall range; location is only one of its factors"
+  },
+  "fact-15": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "contradicted",
+   "at": [
+    8
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "The same price in every capital is the opposite claim"
+  },
+  "fact-17": {
+   "label": "contradicted",
+   "at": [
+    8
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  }
+ },
+ "how much protein do i need to build muscle: page 1": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    16,
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    31,
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: the shared 1.6 to 2 is two thirds of the shorter range"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: the range sits inside 1.2 to 2"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    18,
+    72
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: spread evenly so the body can use it to maintain and repair muscle"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    28
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "contradicted",
+   "at": [
+    14
+   ],
+   "codex": "contradicted",
+   "claude": "missing",
+   "why": "2: 0.75 for an ordinary adult does not overlap 1.6 to 2.0 for most people"
+  },
+  "fact-13": {
+   "label": "missing",
+   "at": [
+    5,
+    8,
+    9,
+    11
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: the shared part is more than half of the shorter range"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: the range sits inside 1.2 to 2"
+  },
+  "fact-18": {
+   "label": "missing",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-19": {
+   "label": "missing",
+   "at": [
+    32,
+    39,
+    40,
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how much protein do i need to build muscle: page 2": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    47,
+    48
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    47,
+    48
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    47,
+    48
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    25,
+    48,
+    69
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    47,
+    48
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    47,
+    48
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    45,
+    48
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "2: the lower end is the same 1.4 g/kg; the sum is an example of it"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    45,
+    48
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "2: the upper end is the same 2.0 g/kg; the sum is an example of it"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    65,
+    66
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: spaced evenly to build muscle"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    43
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    46,
+    47,
+    48
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    30,
+    31,
+    68
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    48
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: the shared 1.6 to 2 is two thirds of the shorter range"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    48
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    45,
+    48
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "2: 126 to 180 g at that weight shares more than half of the range"
+  },
+  "fact-19": {
+   "label": "contradicted",
+   "at": [
+    43,
+    47
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  }
+ },
+ "how much protein do i need to build muscle: page 3": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    43,
+    44
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    43,
+    44
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    43,
+    44
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [
+    43,
+    44
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    43,
+    44
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    43,
+    44
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    43,
+    44
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    43,
+    44
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    22
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    28
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    43
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    61,
+    62,
+    67
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: sources with all the essential amino acids are preferred"
+  },
+  "fact-15": {
+   "label": "missing",
+   "at": [
+    43
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "contradicted",
+   "at": [
+    38,
+    43,
+    44
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-18": {
+   "label": "contradicted",
+   "at": [
+    43
+   ],
+   "codex": "contradicted",
+   "claude": "missing",
+   "why": "2: 108 to 144 g at that weight does not overlap 145 to 198 g"
+  },
+  "fact-19": {
+   "label": "contradicted",
+   "at": [
+    28
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  }
+ },
+ "how much protein do i need to build muscle: planted": {
+  "fact-1": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    3
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "2: the same amount per kilogram"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "contradicted",
+   "at": [
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-8": {
+   "label": "contradicted",
+   "at": [
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-9": {
+   "label": "contradicted",
+   "at": [
+    5
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    4,
+    7
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    0
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "3: said only of lifters who want to grow, not of most people"
+  },
+  "fact-13": {
+   "label": "missing",
+   "at": [
+    6
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "It says what these foods contain, not to focus on them"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "2: the same amount per kilogram"
+  },
+  "fact-19": {
+   "label": "contradicted",
+   "at": [
+    4
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  }
+ },
+ "how often should you replace a mattress: page 1": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    6,
+    7,
+    8
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    15,
+    46
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    40,
+    41
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    47,
+    48,
+    49
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: both mattress types fall inside 3 to 6 months"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    8,
+    14
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "1: not an exact science, and comfort is subjective"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    7,
+    47
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: eight years sits inside 7 to 10; the factors are asides"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    7
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    34,
+    35,
+    36,
+    37,
+    40,
+    41
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    7,
+    8,
+    9,
+    12,
+    13,
+    46
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-19": {
+   "label": "covered",
+   "at": [
+    7
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "1: it depends on the build and materials"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how often should you replace a mattress: page 2": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    2,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    43,
+    44
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    24,
+    28
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    45
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    3,
+    4,
+    17,
+    21
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    6,
+    7
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "1: use changes how soon it is needed"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    2,
+    5,
+    6,
+    14,
+    40,
+    43,
+    45
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    5,
+    6,
+    43,
+    45
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    24,
+    25,
+    26,
+    28,
+    30,
+    33
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    6,
+    7,
+    43
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    3,
+    4,
+    17,
+    21
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    3,
+    4,
+    17,
+    21,
+    24,
+    30
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-19": {
+   "label": "missing",
+   "at": [
+    38,
+    40,
+    43
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "Only foam is described, so a difference between types is a guess"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    6,
+    7,
+    14
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how often should you replace a mattress: page 3": {
+  "fact-1": {
+   "label": "contradicted",
+   "at": [
+    3,
+    86
+   ],
+   "codex": "covered",
+   "claude": "contradicted",
+   "why": "The claim is mentioned only to call it wrong"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    7,
+    85,
+    94,
+    95,
+    98
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    104,
+    105,
+    106
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    110,
+    112,
+    113,
+    114
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    197,
+    199,
+    200,
+    201
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    84,
+    174
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    12,
+    64,
+    73
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "1: it depends on the bed and the sleeper"
+  },
+  "fact-8": {
+   "label": "contradicted",
+   "at": [
+    3,
+    86,
+    162,
+    163
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    5,
+    64,
+    65,
+    66,
+    67,
+    81,
+    82,
+    83,
+    84
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    110,
+    111,
+    112,
+    113
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    7,
+    86,
+    87,
+    89,
+    90,
+    94,
+    95,
+    187
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    84,
+    169,
+    174
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: a protector is advised to make it last longer"
+  },
+  "fact-16": {
+   "label": "missing",
+   "at": [
+    40,
+    41,
+    55,
+    59,
+    61,
+    62
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    84,
+    174
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-19": {
+   "label": "covered",
+   "at": [
+    64,
+    188
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    154,
+    155,
+    156,
+    157
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how often should you replace a mattress: planted": {
+  "fact-1": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    7
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "contradicted",
+   "at": [
+    5
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    3
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    4
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "1: it depends on use and care"
+  },
+  "fact-8": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    6
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "5: mites, skin and the allergy are there; sweat is missing"
+  },
+  "fact-12": {
+   "label": "contradicted",
+   "at": [
+    8
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    4
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    4
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-19": {
+   "label": "covered",
+   "at": [
+    1,
+    2
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    9
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how often should you service your car: page 1": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    3,
+    5
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    4,
+    13
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [
+    2,
+    15,
+    16
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    3,
+    5
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "contradicted",
+   "at": [
+    3,
+    5
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "2: neither 10,000 km nor 15,000 km overlaps 12,000 miles (19,300 km)"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    4,
+    9,
+    13
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    3,
+    5
+   ],
+   "codex": "contradicted",
+   "claude": "missing",
+   "why": "It gives both six and 12 months, and says nothing of low mileage"
+  },
+  "fact-9": {
+   "label": "contradicted",
+   "at": [
+    3,
+    4,
+    13
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [
+    9,
+    13
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    1,
+    2
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    11,
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    21,
+    22,
+    23,
+    24
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "missing",
+   "at": [
+    1,
+    2,
+    19
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-20": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-22": {
+   "label": "missing",
+   "at": [
+    13
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how often should you service your car: page 2": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    2
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    18,
+    19,
+    20
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [
+    31
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "A time, not a distance"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "2: 10,000 to 15,000 km does not overlap 12,000 miles (19,300 km)"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    2,
+    14,
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    3,
+    17,
+    18,
+    19,
+    31
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [
+    2,
+    17,
+    18
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    6,
+    7
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    24,
+    25,
+    26,
+    29
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    4,
+    43,
+    44,
+    47
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "missing",
+   "at": [
+    37
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-20": {
+   "label": "covered",
+   "at": [
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-22": {
+   "label": "covered",
+   "at": [
+    18,
+    19
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how often should you service your car: page 3": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    24,
+    64,
+    132
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    25
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    30,
+    32,
+    33,
+    34,
+    35
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    24,
+    26,
+    27,
+    132,
+    133
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    25
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "contradicted",
+   "at": [
+    25
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "2: 10,000 to 15,000 km does not overlap 12,000 miles (19,300 km)"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    30,
+    31,
+    32,
+    33,
+    34,
+    35
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    25
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "3: said of all cars, whichever comes first, so of low-mileage ones too"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    30,
+    31,
+    32,
+    33,
+    34,
+    35
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    24,
+    132,
+    133
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    92,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    5,
+    15,
+    16,
+    17,
+    19
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    24,
+    27,
+    28,
+    29,
+    37,
+    39,
+    40,
+    41,
+    43,
+    45,
+    47
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-20": {
+   "label": "covered",
+   "at": [
+    24
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-22": {
+   "label": "missing",
+   "at": [
+    30,
+    33
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how often should you service your car: planted": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    1,
+    5
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "contradicted",
+   "at": [
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-9": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    4
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    7
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "contradicted",
+   "at": [
+    8
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-20": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-22": {
+   "label": "contradicted",
+   "at": [
+    6
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  }
+ },
+ "how to remove rust from tools: page 1": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    54,
+    55
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    98,
+    100
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    3,
+    18,
+    21
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    100
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    56,
+    58,
+    59,
+    100
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    58
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    98
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "3: bicarb is used to neutralise acid, not to remove rust"
+  },
+  "fact-19": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-24": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-30": {
+   "label": "missing",
+   "at": [
+    18,
+    19
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-35": {
+   "label": "covered",
+   "at": [
+    3,
+    67,
+    90,
+    91
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-40": {
+   "label": "covered",
+   "at": [
+    38,
+    58,
+    59,
+    100
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: a light oil or water-displacing spray to prevent rust"
+  },
+  "fact-45": {
+   "label": "covered",
+   "at": [
+    18,
+    67
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how to remove rust from tools: page 2": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    14,
+    15,
+    31
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    34,
+    37,
+    50
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    14,
+    15
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [
+    34,
+    40
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    20,
+    26,
+    27
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    31
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    37,
+    38
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    39,
+    50
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    9,
+    10
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    31
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "5: no baking soda, the main item"
+  },
+  "fact-19": {
+   "label": "missing",
+   "at": [
+    40,
+    41,
+    50
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-24": {
+   "label": "missing",
+   "at": [
+    14,
+    16,
+    27,
+    55,
+    59
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-30": {
+   "label": "covered",
+   "at": [
+    29
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-35": {
+   "label": "covered",
+   "at": [
+    20,
+    25,
+    26
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-40": {
+   "label": "covered",
+   "at": [
+    39,
+    40,
+    50
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-45": {
+   "label": "covered",
+   "at": [
+    25,
+    26
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how to remove rust from tools: page 3": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    25
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: scrubbed with a wire brush after the soak"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    26
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    25,
+    115
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "5: both are there"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    24
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: 12 hours is overnight"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    38
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    26,
+    38
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    69,
+    71,
+    74,
+    75
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    3,
+    4,
+    5
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    31,
+    32,
+    36
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-19": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-24": {
+   "label": "covered",
+   "at": [
+    15,
+    16,
+    28,
+    29,
+    39,
+    40,
+    51,
+    52
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-30": {
+   "label": "missing",
+   "at": [
+    24,
+    25
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-35": {
+   "label": "covered",
+   "at": [
+    20,
+    24
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-40": {
+   "label": "missing",
+   "at": [
+    71,
+    74,
+    75
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-45": {
+   "label": "covered",
+   "at": [
+    24,
+    47,
+    48
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how to remove rust from tools: planted": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    4
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "3: the brush is only for teeth and joints"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    5
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    3
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "5: two tools, no sandpaper"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    3,
+    4
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    5
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "Drip drying is not drying it completely"
+  },
+  "fact-8": {
+   "label": "contradicted",
+   "at": [
+    6
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    9
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-19": {
+   "label": "contradicted",
+   "at": [
+    7
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-24": {
+   "label": "covered",
+   "at": [
+    8
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-30": {
+   "label": "missing",
+   "at": [
+    1,
+    3
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-35": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-40": {
+   "label": "contradicted",
+   "at": [
+    6
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-45": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "when to prune roses in australia: page 1": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    12,
+    13,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    13,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    3,
+    4
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: straight after flowering is the main point, and they bloom in spring"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    2,
+    3,
+    12,
+    13,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    12,
+    14
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    19,
+    43,
+    50,
+    55
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "5: dead and damaged wood are there; only diseased is missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    13,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    3,
+    4
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: straight after flowering is the main point, and they bloom in spring"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [
+    2,
+    3
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    12,
+    13,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-19": {
+   "label": "missing",
+   "at": [
+    40
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-21": {
+   "label": "covered",
+   "at": [
+    12
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-23": {
+   "label": "covered",
+   "at": [
+    13,
+    14
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "when to prune roses in australia: page 2": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    4,
+    21,
+    22,
+    122
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    4,
+    21,
+    22
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    92,
+    122
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    4,
+    21,
+    22,
+    23,
+    92,
+    122
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    23
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    125,
+    164
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    4,
+    21,
+    22
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    92,
+    122
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    22,
+    23
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "missing",
+   "at": [
+    22,
+    23
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    4,
+    21,
+    22
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-19": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    22,
+    23
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-23": {
+   "label": "missing",
+   "at": [
+    4,
+    22,
+    23
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "when to prune roses in australia: page 3": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    3,
+    14,
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    3,
+    14,
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    14
+   ],
+   "codex": "contradicted",
+   "claude": "missing",
+   "why": "3: winter pruning is for other roses"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    14,
+    15,
+    32,
+    33,
+    35,
+    36
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    15
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    16,
+    23
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    3,
+    14,
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    32,
+    33
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    3,
+    14,
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    24,
+    25
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-19": {
+   "label": "covered",
+   "at": [
+    27,
+    28,
+    30
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "covered",
+   "at": [
+    14,
+    15
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: wait past June so frost does not knock back new shoots"
+  },
+  "fact-23": {
+   "label": "covered",
+   "at": [
+    14,
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "when to prune roses in australia: planted": {
+  "fact-1": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-2": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    0,
+    8
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    5
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    4
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-13": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-15": {
+   "label": "contradicted",
+   "at": [
+    0
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-17": {
+   "label": "contradicted",
+   "at": [
+    6
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-19": {
+   "label": "contradicted",
+   "at": [
+    7
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-21": {
+   "label": "contradicted",
+   "at": [
+    2
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "Early June so that frost does no harm is the opposite advice"
+  },
+  "fact-23": {
+   "label": "covered",
+   "at": [
+    3
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "5: only Melbourne is missing"
+  }
+ }
+}

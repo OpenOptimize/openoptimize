@@ -1,4 +1,4 @@
-import type { Brief, BriefSummary, Draft, DraftSaved, ScoreOut } from '../src/api.ts'
+import type { Brief, BriefSummary, Connection, Draft, DraftSaved, Publication, ScoreOut, SendAttempt } from '../src/api.ts'
 
 export const TOKEN = 'oo_test_secret_value'
 export const BASE = 'http://localhost:8000'
@@ -95,3 +95,44 @@ export const savedDraft: Draft = {
 }
 
 export const savedAnswer: DraftSaved = { revision: 5, slug: 'new-slug', properties, score: 44, words: 905, scorer: '1.4.0' }
+
+export const connection: Connection = {
+  id: 'c1',
+  name: 'Live',
+  site: { id: 's1', name: 'Main' },
+  address: 'https://example.com/',
+  seo_plugin: 'yoast',
+  suspended: false,
+  reason: '',
+  post_types: [{ type: 'post', name: 'Posts' }],
+  time_zone: 'Australia/Sydney',
+  can_publish_live: false,
+}
+
+export const attempt = (status: SendAttempt['status']): SendAttempt => ({
+  id: 'a1',
+  publication_id: 'p1',
+  action: 'create',
+  status,
+  post_status: status === 'sent' ? 'draft' : '',
+  link: status === 'sent' ? 'https://example.com/?p=9' : '',
+  error: status === 'failed' ? 'This site was disconnected.' : '',
+  left_out: {},
+  created: '2026-12-22T00:00:00Z',
+  finished: status === 'sending' ? null : '2026-12-22T00:00:05Z',
+})
+
+export const publication = (status: SendAttempt['status']): Publication => ({
+  id: 'p1',
+  brief_id: 'b1',
+  connection_id: 'c1',
+  settings: { post_type: 'post', status: 'draft', date: null },
+  sending: status === 'sending',
+  progress: status === 'sending' ? 'Uploading the image' : '',
+  conflict:
+    status === 'conflict'
+      ? { why: 'changed', detail: 'The post was changed in WordPress after it was last sent. Nothing was sent.', link: 'https://example.com/?p=9', keeps_versions: true, choices: [{ overwrite: 'abc' }, { as_new: true }] }
+      : null,
+  post: status === 'sent' ? { id: 9, status: 'draft', link: 'https://example.com/?p=9', slug: 'dog', date: null, sent_at: '2026-12-22T00:00:05Z' } : null,
+  attempts: [attempt(status)],
+})

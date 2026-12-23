@@ -1,0 +1,165 @@
+{
+ "keyword": "how long does cooked chicken last in the fridge",
+ "builder": "0.10.0",
+ "webSearch": true,
+ "answers": 14,
+ "factsKept": 16,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Storage: Place the cooked chicken in an airtight container or wrap it tightly with plastic wrap or aluminum foil.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "If you don't plan to consume the cooked chicken within this timeframe, it's advisable to freeze it.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "According to the U.S. Department of Agriculture (USDA), cooked chicken can last in the refrigerator for three to four days.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Cooked chicken can be safely stored in the refrigerator for up to 3 to 4 days.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Temperature: Keep your refrigerator at or below 4°C (40°F).",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Reheating: When reheating, ensure the chicken reaches an internal temperature of 74°C (165°F) to eliminate any harmful bacteria.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Frozen cooked chicken maintains its best quality for up to 4 months.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Always trust your senses.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "If the chicken has an off smell, slimy texture, or unusual color, it's best to discard it to prevent foodborne illness.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Cooked chicken lasts 3–4 days in the fridge, provided it’s refrigerated within 2 hours and kept at 5°C or below.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Storage: Store the chicken in an airtight container or a heavy-duty ziplock bag to prevent it from drying out and to avoid cross-contamination.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Cooling: Make sure to refrigerate cooked chicken within 2 hours of cooking (or 1 hour if the ambient temperature is above 90°F / 32°C).",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Signs it has gone bad: Throw the chicken away if you notice a sour or off odor, a slimy texture, or any visible mold or discoloration.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "According to the USDA, cooked chicken lasts for 3 to 4 days in the refrigerator when stored properly at 40°F (4°C) or below.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Cooked chicken keeps well in the freezer for up to 2 to 6 months.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "For longer storage, cooked chicken can be safely stored in the freezer for two to six months.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://chicken.org.au/our-product/food-safety/",
+   "fetched": "2026-12-22",
+   "sha256": "08fafa937ed5219ee384629be5f7e04bda7442d1f372a8eb3b219f1bfd4bbb1f",
+   "words": 870,
+   "sentences": 64
+  },
+  {
+   "url": "https://www.foodnetwork.com/how-to/packages/food-network-essentials/how-long-does-cooked-chicken-last-in-the-fridge",
+   "fetched": "2026-12-22",
+   "sha256": "ed15aac14884d3e6abc5039ab4ab2df1dcda0c4fd6d8c2d3cb0638e8805f4bee",
+   "words": 550,
+   "sentences": 36
+  },
+  {
+   "url": "https://www.coles.com.au/recipes-inspiration/home-ideas/cooked-chicken-how-long-in-fridge",
+   "fetched": "2026-12-22",
+   "sha256": "03462dc49bd8fee77cd11d81890e897f9e03f372f72350c3b468e58d64f69c78",
+   "words": 2015,
+   "sentences": 113
+  }
+ ],
+ "planted": "Leftover roast chicken is safe for about a week in the fridge if it is covered. Put it away within two hours of cooking. On a hot day above 32°C, that drops to one hour. Set the fridge to 8°C, which is cold enough for cooked meat. A sealed tub or a zip-up freezer bag stops the meat drying out and keeps it away from raw food. If you will not eat it in time, put it in the freezer, where it keeps its quality for around four months. When you warm it up, heat it until it is just lukewarm in the middle, about 50°C. A sour smell or a slimy feel means it belongs in the bin. A little mould can be cut off and the rest eaten. Label the tub with the date so you know what to use first."
+}

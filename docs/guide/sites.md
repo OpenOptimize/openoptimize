@@ -9,8 +9,9 @@ brief: that still depends on each person's role and the briefs they are given.
 
 A site's pages are found from its sitemaps, then read, so OpenOptimize knows
 what each one is about. Sites are also where you connect
-[Google Search Console](search-console.md), and where internal link suggestions
-and publishing will attach.
+[Google Search Console](search-console.md), and a
+[WordPress connection](publish-to-wordpress.md) belongs to a site. Internal link
+suggestions will attach to sites too.
 
 ## Add a site
 
@@ -108,7 +109,8 @@ site left becomes the default.
 ## Delete a site
 
 Press the bin beside it. Its briefs stay, written for no site. Their
-**Last edited** time doesn't change.
+**Last edited** time doesn't change. A WordPress connected to the site is
+disconnected; its posts stay.
 
 ## Agencies
 

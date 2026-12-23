@@ -19,7 +19,14 @@ from briefs.models import WorkspaceOwned
 TOKEN_START = "oo_"
 SECRET_START = "whsec_"
 
-EVENTS = ("brief.ready", "brief.failed", "brief.choosing", "draft.done")
+EVENTS = (
+    "brief.ready",
+    "brief.failed",
+    "brief.choosing",
+    "draft.done",
+    "publication.sent",
+    "publication.failed",
+)
 
 
 def hash_token(token: str) -> str:

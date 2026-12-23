@@ -125,6 +125,60 @@ export type ScoreInput = { doc?: unknown; blocks?: Block[]; seo_title?: string; 
 
 export type ListBriefsInput = { q?: string; state?: string; page?: number; page_size?: number }
 
+export type Connection = {
+  id: string
+  name: string
+  site: { id: string; name: string } | null
+  address: string
+  seo_plugin: string
+  suspended: boolean
+  reason: string
+  post_types: { type: string; name: string }[]
+  time_zone: string
+  can_publish_live: boolean
+}
+
+/** WordPress's own names: `future` is scheduled. */
+export type PostStatus = 'draft' | 'pending' | 'future' | 'publish' | 'private'
+
+export type PublicationSettingsInput = { post_type?: string; status?: PostStatus; date?: string }
+
+export type SendInput = { settings?: PublicationSettingsInput; revision?: number; live?: boolean; overwrite?: string; as_new?: boolean }
+
+export type Conflict = {
+  why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'
+  detail: string
+  link: string
+  keeps_versions: boolean
+  /** Each is the body to send again with. */
+  choices: SendInput[]
+}
+
+export type SendAttempt = {
+  id: string
+  publication_id: string
+  action: 'create' | 'update'
+  status: 'sending' | 'sent' | 'failed' | 'conflict'
+  post_status: string
+  link: string
+  error: string
+  left_out: Record<string, unknown>
+  created: string
+  finished: string | null
+}
+
+export type Publication = {
+  id: string
+  brief_id: string
+  connection_id: string
+  settings: { post_type: string; status: string; date: string | null }
+  sending: boolean
+  progress: string
+  conflict: Conflict | null
+  post: { id: number; status: string; link: string; slug: string; date: string | null; sent_at: string | null } | null
+  attempts: SendAttempt[]
+}
+
 /** The API answered with an error. `detail` is the server's own plain message. */
 export class ApiError extends Error {
   readonly status: number
@@ -226,6 +280,18 @@ export class OpenOptimizeApi {
 
   setDone(id: string, done: boolean): Promise<BriefSummary> {
     return this.#request('PUT', `/briefs/${encodeURIComponent(id)}/done`, { done })
+  }
+
+  listConnections(): Promise<Connection[]> {
+    return this.#request('GET', '/connections')
+  }
+
+  send(briefId: string, connectionId: string, input: SendInput): Promise<SendAttempt> {
+    return this.#request('POST', `/briefs/${encodeURIComponent(briefId)}/publications/${encodeURIComponent(connectionId)}/send`, input)
+  }
+
+  getPublication(id: string): Promise<Publication> {
+    return this.#request('GET', `/publications/${encodeURIComponent(id)}`)
   }
 
   async #request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {

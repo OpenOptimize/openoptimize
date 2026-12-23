@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "spike": "node --expose-gc src/run.mjs",
-    "test": "node --test src/spike.test.mjs && node --experimental-strip-types --no-warnings --test src/m2/m2.test.ts",
+    "test": "node --test src/spike.test.mjs && node --experimental-strip-types --no-warnings --test src/m2/m2.test.ts src/m4/m4.test.ts src/m5/m5.test.ts",
     "real": "node src/real.mjs",
     "m2:pairs": "node --experimental-strip-types --no-warnings src/m2/pairs.ts",
     "m2": "node --experimental-strip-types --no-warnings src/m2/compare.ts",

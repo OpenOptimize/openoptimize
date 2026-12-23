@@ -58,3 +58,70 @@ npm run m2:pairs -- <NLI model id>   # runs a local model once and caches its sc
   outside the repository, since they hold page text.
 - Model scores and candidates are cached by hash under `.cache/ai-match-spike/`.
 - `stemmer` (MIT) is the one new dependency.
+
+## Spike 3
+
+The third test set, two independent labellers and every method again. The write-up is in
+[`docs/methodology/ai-match-spike-3.md`](../../docs/methodology/ai-match-spike-3.md), and the labelling rule in
+[`docs/methodology/ai-match-labels.md`](../../docs/methodology/ai-match-labels.md).
+
+- `set3/tune/` and `set3/held-out/`: facts, page addresses with hashes, and planted drafts. No page text.
+- `set3/labels-*.json`: the settled label, each labeller's own label, and the reason where they differed.
+- `set3/second-*.json`: the other model's own settling of the cases where the labellers differed.
+- `set3/settings.json`: each method's setting, frozen on the tuning keywords before the held-out ones were scored.
+- `src/m3/`: run in this order, with `DIR` outside any git repository, as its files hold page text.
+
+```bash
+node --experimental-strip-types src/m3/build.ts tune          # facts and pages, from the cache
+node --experimental-strip-types src/m3/labels.ts prep tune DIR   # then label, then: labels.ts merge tune DIR
+node --experimental-strip-types src/m3/passages.ts tune DIR/passages-tune.json
+python src/m3/score.py DIR/passages-tune.json DIR/scores-tune.json   # torch and transformers, revisions pinned
+python src/m3/combine.py DIR set3
+node --experimental-strip-types src/m3/compare.ts tune DIR    # and: compare.ts test DIR
+node --experimental-strip-types src/m3/suggest.ts DIR        # the same answers as suggestions, page by page
+node --experimental-strip-types src/m3/sheet.ts make DIR     # 100 cases for a person to check, under .cache/
+```
+
+## Spike 4
+
+Automatic ticks from a small, cheap language model, and the score worked out from them. The write-up is in
+[`docs/methodology/ai-match-spike-4.md`](../../docs/methodology/ai-match-spike-4.md), and the labelling rule in
+[`docs/methodology/ai-match-labels-2.md`](../../docs/methodology/ai-match-labels-2.md).
+
+- `set4/held-out/`: facts, page addresses with hashes, and planted drafts for five new keywords. No page text.
+- `set4/vague.json`: facts dropped as too vague. `labels-practice-changes.json`: spike 3 labels the new rule changes.
+- `set4/labels-held-out.json`: the settled labels. `settling-held-out.json`: the three readings of each disputed one.
+- `set4/answers/`: every model's ticks, sentence numbers, cost and time on the final check. No text.
+- `src/m4/`: `REQUESTS` holds page text, so it goes outside any git repository. `ask.py` spends money for a request that
+  is not in the cache.
+
+```bash
+node --experimental-strip-types src/m4/build.ts                  # facts and pages for the new keywords
+node --experimental-strip-types src/m3/labels.ts prep final DIR  # then label, then: labels.ts merge final DIR
+node --experimental-strip-types src/m4/requests.ts final REQUESTS
+(cd ../../backend && uv run python ../packages/ai-match-spike/src/m4/ask.py REQUESTS OUT gemini-3.5-flash-lite)
+node --experimental-strip-types src/m4/score.ts final set4/answers/gemini-3.5-flash-lite.json
+node --experimental-strip-types src/m4/examples.ts final set4/answers/gemini-3.5-flash-lite.json
+node --experimental-strip-types src/m4/recheck.ts final          # how much one edit asks again
+```
+
+## Trial of the three-group score
+
+Coverage, Structure and Citability scored on spike 4's drafts and compared with two blind judges. It did not pass. The
+write-up is in [`docs/methodology/ai-score-trial.md`](../../docs/methodology/ai-score-trial.md).
+
+- `set5/judge.md`: what the judges were asked. `judges-*.json`: their grades and orders. `judge-key-*.json`: which letter was
+  which draft.
+- `set5/practice-ticks.json`: the model's saved ticks on spike 3's drafts, as `[label, sentence numbers]`.
+- `BLOCKS` and the judges' files hold page text, so they go outside any git repository.
+
+```bash
+(cd ../../backend && uv run python ../packages/ai-match-spike/src/m5/blocks.py BLOCKS)   # headings, from the cache
+export BLOCKS
+node --experimental-strip-types src/m5/judge.ts final DIR        # the blind files
+node --experimental-strip-types src/m5/compare.ts final          # add "first" for the rules before the fixes
+node --experimental-strip-types src/m5/lists.ts final            # 3 to 12 facts
+node --experimental-strip-types src/m5/examples.ts
+node --experimental-strip-types src/m5/lookback.ts             # why it failed, worked out afterwards
+(cd ../../backend && uv run --with numpy python ../packages/ai-match-spike/src/m5/power.py)   # how big a fair test is
+```

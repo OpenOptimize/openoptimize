@@ -39,7 +39,7 @@ from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
-from publishing.models import PublishConnection
+from publishing.models import Publication, PublishAttempt, PublishConnection
 from sites.models import Site
 from usage.models import Budget
 from workspaces import exports
@@ -209,7 +209,12 @@ def _ids(place) -> dict:
         password="abcdEFGH1234ijklMNOP5678",
         connected_by=place["people"]["owner"],
     )
+    publication = Publication.objects.create(workspace=a, brief=brief, connection=connected)
+    attempt = PublishAttempt.objects.create(
+        workspace=a, publication=publication, connection=connected, action="create", status="draft"
+    )
     return {
+        "attempt_id": attempt.id,
         "connection_id": connected.id,
         "brief_id": brief.id,
         "link_id": link.id,
@@ -243,6 +248,8 @@ def _unchanged(place, ids) -> None:
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
     connected = PublishConnection.objects.get()
+    assert Publication.objects.get().settings["status"] == "draft"
+    assert not Job.objects.filter(kind="publish").exists()
     assert (connected.id, connected.name, connected.removed) == (ids["connection_id"], "A connection", None)
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
     assert not Budget.objects.exists()
@@ -280,9 +287,16 @@ OWN_BODIES = {
 }
 
 
+SEND = ("POST", "/api/publishing/briefs/{brief_id}/send")
+FILE = ("PUT", "/api/publishing/briefs/{brief_id}/settings")
+
+
 def _body(place, method: str, path: str):
     if method == "POST" and path in ("/api/workspace/delete", "/api/workspace/exports"):
         return {"workspace": str(place["a"].id), "name": "My workspace"}
+    if (method, path) in (SEND, FILE):
+        chosen = {"connection": str(PublishConnection.objects.get(workspace=place["a"]).id)}
+        return chosen | ({"status": "pending"} if (method, path) == FILE else {})
     if (method, path) == ("PUT", "/api/usage/budget"):
         return {"workspace": str(place["a"].id), "usd": 5}
     return OWN_BODIES.get((method, path))
@@ -332,6 +346,11 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
+    SEND: 409,  # nothing is written yet
+    ("GET", "/api/publishing/briefs/{brief_id}/history/{attempt_id}"): 409,  # it sent nothing
+    # Nothing answers at the site's address.
+    ("GET", "/api/publishing/connections/{connection_id}/terms"): 502,
+    ("POST", "/api/publishing/connections/{connection_id}/terms"): 502,
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/done"): 409,  # and only a ready brief is marked done

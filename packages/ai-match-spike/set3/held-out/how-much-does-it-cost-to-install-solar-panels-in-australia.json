@@ -1,0 +1,171 @@
+{
+ "keyword": "how much does it cost to install solar panels in australia",
+ "builder": "0.10.0",
+ "webSearch": true,
+ "answers": 14,
+ "factsKept": 18,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Prices shown are after federal Small-scale Technology Certificate (STC) rebates.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Almost all advertised prices in Australia automatically factor in the federal government’s Small-scale Technology Certificates (STCs) rebate.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "The cost of installing solar panels in Australia varies based on system size, location, equipment quality, and installation complexity.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Approximate quarterly electricity bill or daily usage.",
+   "samples": [
+    "ai_overview",
+    "ai_mode"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Standard single-storey tin or tile roofs are the cheapest and easiest to install on.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "The STC rebate can significantly reduce upfront costs, with amounts varying based on system size and location.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "It's important to note that while larger systems have higher upfront costs, they can offer greater energy savings over time.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "When considering solar panel installation, it's advisable to obtain multiple quotes from accredited installers, ensuring that the total cost includes all necessary components and services.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "5 kW system: roughly $4,000–$6,000.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "10 kW system: roughly $8,000–$12,000.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "A national average for a standard 6 kW system is about $6,330 installed, including GST and the STC discount.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "The final quote depends on your location, panel and inverter quality, roof access, switchboard condition, electrical upgrades, and whether the system includes a battery.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "In Australia, the cost of installing a residential solar panel system typically ranges from $4,000 to $10,000+, depending heavily on the system size, the quality of components, and your location.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "In 2026, most solar installations sit between $0.88 – $0.95 per watt after rebates.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Costs vary by location.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "In Perth a 6kW system costs around $5,230, while in Sydney it's about $5,800.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://www.solarchoice.net.au/solar-panels/solar-power-system-prices/",
+   "fetched": "2026-12-22",
+   "sha256": "b69d5c793adec3608f364331391896f260277876b312a38b1ab809484d82493d",
+   "words": 1079,
+   "sentences": 350
+  },
+  {
+   "url": "https://solarcalculator.com.au/solar-panel-cost/",
+   "fetched": "2026-12-22",
+   "sha256": "de1d8fea8220c6b4642f733fc6b51cce8c0ffeffdef886a9b689ccf3688fd6ee",
+   "words": 2008,
+   "sentences": 327
+  },
+  {
+   "url": "https://solarnerds.com.au/your-solar-journey/how-much-do-solar-and-batteries-cost",
+   "fetched": "2026-12-22",
+   "sha256": "0bd72b864e31065a10bae88476996cf47d20e9e168bc5be5196553a77a4df06b",
+   "words": 1601,
+   "sentences": 145
+  }
+ ],
+ "passedOver": [
+  "www.highflowenergy.com.au: 3828 words",
+  "www.canstar.com.au: 3900 words"
+ ],
+ "planted": "A 5 kW system costs about $4,000 to $6,000 fully installed. A 10 kW system is much dearer, at $20,000 to $25,000. Most advertised prices already have the federal STC rebate taken off. The rebate is the same amount for every home, whatever the size of the system or where it is. A single-storey house with a tin roof is the hardest and most expensive to fit panels on. Your final price also depends on the panels and inverter you choose, how easy the roof is to reach and whether the switchboard needs work. Bigger systems cost more at the start but save more on power bills over the years. One quote is enough, as installers all charge much the same. Prices are the same in every capital city. A battery adds several thousand dollars. Ask how long the installer has been in business."
+}

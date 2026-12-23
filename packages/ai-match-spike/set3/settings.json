@@ -1,0 +1,16 @@
+{
+ "1. Spike 1 rule": "fixed",
+ "2. Words": "{\"cover\":0.6,\"coverWithNumbers\":0.35,\"numbers\":\"none\",\"opposites\":false}",
+ "3. Words, amounts and opposites": "{\"cover\":0.5,\"coverWithNumbers\":0.2,\"numbers\":\"all\",\"opposites\":false}",
+ "4. Embedding similarity": "{\"line\":0.8,\"amounts\":\"all\"}",
+ "5. Words or base entailment": "{\"entail\":0.95,\"cover\":\"never\",\"coverWithNumbers\":0.2,\"veto\":0.1,\"numbers\":false}",
+ "6. Words or large entailment": "{\"entail\":0.99,\"cover\":\"never\",\"coverWithNumbers\":0.2,\"veto\":0.1,\"numbers\":false}",
+ "8. Words or large zero-shot entailment": "{\"entail\":0.5,\"cover\":\"never\",\"coverWithNumbers\":0.2,\"veto\":0.1,\"numbers\":false}",
+ "9. Reranker (bge-reranker-v2-m3)": "{\"line\":0.8,\"amounts\":\"units\"}",
+ "10. Fact checker (MiniCheck RoBERTa)": "{\"line\":0.7,\"amounts\":\"units\",\"reads\":\"300 words at a time\"}",
+ "11. Fact checker (MiniCheck DeBERTa)": "{\"line\":0.7,\"amounts\":\"none\",\"reads\":\"300 words at a time\"}",
+ "12. Fact checker (MiniCheck Flan-T5)": "{\"line\":0.7,\"amounts\":\"units\",\"reads\":\"300 words at a time\"}",
+ "13. Vote of four checkers": "{\"line\":0.5,\"votes\":3,\"amounts\":\"none\"}",
+ "14. Trained mix of every score": "{\"line\":0.78}",
+ "Contradiction flags": "{\"model\":\"nli-large\",\"line\":0.8,\"sim\":0.8,\"share\":0,\"clash\":true,\"noCover\":0.5}"
+}

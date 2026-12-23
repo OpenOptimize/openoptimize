@@ -1,0 +1,202 @@
+{
+ "keyword": "how to remove rust from tools",
+ "builder": "0.10.0",
+ "webSearch": true,
+ "answers": 14,
+ "factsKept": 50,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Remove and scrub with a wire brush.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Rinse and dry the tool thoroughly.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "perplexity-2",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "claude-1"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Use steel wool or sandpaper to scrub the rusted areas.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "perplexity-1",
+    "perplexity-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Clean the tool with soap and water to remove dirt.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "perplexity-3",
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Submerge the rusted tool in white vinegar for several hours or overnight.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Scrub the rusted areas with a scouring pad.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Dry the tool completely.",
+   "samples": [
+    "gemini-1",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "After removing rust, apply a light coat of oil to prevent future rust.",
+   "samples": [
+    "gemini-3",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Removing rust from your tools not only restores their appearance but also ensures they function effectively.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Materials Needed: Baking soda, water, and a scouring pad.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Storage Tip: Store your tools in a dry place.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-24",
+   "text": "Depending on how severe the rust is, you can use several methods ranging from household items to chemical treatments.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-30",
+   "text": "After 12 to 24 hours, the worst of the rust will have fallen off and the rest of it will be loose and easy to remove by hand.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-35",
+   "text": "Soak: Submerge the rusty tool in a container filled with plain white vinegar.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-40",
+   "text": "Protect the metal with a thin coat of machine oil, tool oil, or a water-displacing spray before storage.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-45",
+   "text": "Soak: Submerge the tool in the solution.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://www.workshop.bunnings.com.au/discussion/9425/best-way-to-clean-up-rusty-tools",
+   "fetched": "2026-12-22",
+   "sha256": "16b8f3faef1ec7ad51747fc0eb7573eb4554535c6a2ce0f4bd290becbf4d2523",
+   "words": 1215,
+   "sentences": 102
+  },
+  {
+   "url": "https://gardenbetty.com/remove-rust-without-scrubbing/",
+   "fetched": "2026-12-22",
+   "sha256": "96cabc4f995fa94e9ad244e5f3615cc149185cb9588cae16d11177953ee68d2f",
+   "words": 1206,
+   "sentences": 75
+  },
+  {
+   "url": "https://www.crcindustries.com/blog/how-to-remove-rust-from-tools/",
+   "fetched": "2026-12-22",
+   "sha256": "2924f581734f52b09b0905bea541428eadf800c77d5a24c2a037314f2f5cc24b",
+   "words": 1507,
+   "sentences": 144
+  }
+ ],
+ "planted": "Start by washing off the dirt with warm soapy water. Then leave the tool in white vinegar overnight. Do not leave it for longer than ten minutes if it is badly rusted, as vinegar will ruin the steel. Go over what is left with steel wool. A wire brush gets into the teeth and joints. Let the tool drip dry on the bench, as wiping it is not needed. Never put oil on a clean tool, because oil attracts rust. Keep your tools somewhere damp so the metal does not dry out and crack. Light rust comes off with things from the kitchen, while heavy rust may need a chemical remover. A paste of baking soda and water also works on light spots. Sharpen the blades before you put them away."
+}
