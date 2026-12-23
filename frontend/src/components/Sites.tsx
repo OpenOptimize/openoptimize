@@ -2,7 +2,7 @@
 // members and viewers see them. A site is a name, the parts of the web it covers and the
 // countries it is written for. Its pages are found from its sitemaps, then read and profiled
 // (issue #259).
-import { cloneElement, useEffect, useId, useState, type FormEvent, type ReactElement } from 'react'
+import { useCallback, cloneElement, useEffect, useId, useState, type FormEvent, type ReactElement } from 'react'
 import { BookOpen, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Notice } from '@/components/Head'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -315,13 +315,13 @@ function reading(site: Site): string {
 
 function found(site: Site): string {
   if (BUSY.has(site.find_status)) return 'Finding pages…'
-  // Search Console adds pages before anyone has looked for them.
-  if (site.find_status === 'idle' && site.page_count > 0) return `${pages(site.page_count)} from Search Console`
+  // Pages with clicks are listed before anyone has looked for the rest.
+  if (site.find_status === 'idle' && site.page_count > 0) return `${pages(site.page_count)} listed so far`
   if (site.find_status === 'idle') return 'Pages not found yet'
   return `${pages(site.page_count)} found${site.found_at ? ` on ${day(site.found_at)}` : ''}`
 }
 
-function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onSearchConsoleClosed, searchConsole }: {
+function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, onChanged, searchConsole }: {
   site: Site
   manage: boolean
   searchConsole: boolean
@@ -330,7 +330,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
   onDelete: () => void
   onFind: () => void
   onRead: () => void
-  onSearchConsoleClosed: () => void
+  onChanged: () => void
 }) {
   const busy = BUSY.has(site.find_status) || BUSY.has(site.index_status)
   const read = reading(site)
@@ -420,7 +420,7 @@ function SiteRow({ site, manage, countryName, onEdit, onDelete, onFind, onRead, 
           >
             <BookOpen className="size-3.5" /> Read pages
           </button>
-          {searchConsole && <SiteSearchConsole site={site} onClosed={onSearchConsoleClosed} />}
+          {searchConsole && <SiteSearchConsole site={site} onChanged={onChanged} />}
           <button type="button" className="btn flex items-center gap-1.5" onClick={onEdit} aria-label={`Edit ${site.name}`}>
             <Pencil className="size-3.5" /> Edit
           </button>
@@ -453,6 +453,8 @@ export function Sites() {
     const timer = window.setInterval(() => void reload(), 3000)
     return () => window.clearInterval(timer)
   }, [working, reload])
+
+  const reloadRow = useCallback(() => void reload(), [reload])
 
   const findPages = async (site: Site) => {
     setFindError('')
@@ -506,7 +508,7 @@ export function Sites() {
         ) : (
           <div className="box mt-4 divide-y">
             {sites.map((site) => (
-              <SiteRow key={site.id} site={site} manage={manage} searchConsole={google.data?.configured ?? false} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onSearchConsoleClosed={() => void reload()} />
+              <SiteRow key={site.id} site={site} manage={manage} searchConsole={google.data?.configured ?? false} countryName={countryName} onEdit={() => setEditing(site)} onDelete={() => setDeleting(site)} onFind={() => void findPages(site)} onRead={() => void readPages(site)} onChanged={reloadRow} />
             ))}
           </div>
         )

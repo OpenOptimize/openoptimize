@@ -13,10 +13,10 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import Count, DecimalField, F, Max, QuerySet, Sum
+from django.db.models import Count, DecimalField, F, Max, Q, QuerySet, Sum
 from django.db.models.functions import Cast
 
-from engine.profile import Search, top_searches
+from engine.profile import MIN_SEARCH_IMPRESSIONS, Search, top_searches
 from sites import addresses
 from sites.models import Page, PageUrl, SitePage
 
@@ -32,8 +32,6 @@ if TYPE_CHECKING:
 SHOWN_DAYS = 28
 RANKED_DAYS = 90
 BATCH = 1000
-# A busy page has a great many searches, and only its top ones are kept.
-PAGES_AT_ONCE = 20
 
 # As exact numbers, so a total never depends on the order the rows were added up in.
 _WEIGHED = Sum(
@@ -222,9 +220,7 @@ def of_pages(workspace, page_ids: list) -> dict:
         those = [page for page in ids if last[page] == day]
         # Read once, so a page's totals and its searches are of the same days while an import runs.
         held = _held(workspace, list(newest), day)
-        for n in range(0, len(those), PAGES_AT_ONCE):
-            some = [a for page in those[n : n + PAGES_AT_ONCE] for a in ids[page]]
-            found.update(_figures(workspace, page_of, some, day, held))
+        found.update(_figures(workspace, page_of, {page: ids[page] for page in those}, day, held))
     return found
 
 
@@ -239,31 +235,30 @@ def _held(workspace, property_ids: list, last: date) -> dict:
     return days
 
 
-def _figures(workspace, page_of: dict, address_ids: list, last: date, held: dict) -> dict:
+def _figures(workspace, page_of: dict, ids: dict, last: date, held: dict) -> dict:
     first = last - timedelta(days=RANKED_DAYS - 1)
 
-    def rows(model, *by: str) -> QuerySet:
+    def rows(model, address_ids: list, by: str) -> QuerySet:
         days = figures.workspace_days(model, workspace, held).filter(address_id__in=address_ids)
-        return days.values(*by).annotate(**_TOTALS).order_by()
+        return days.values(by).annotate(**_TOTALS).order_by()
 
     found: dict = {}
-    for row in rows(PageDay, "address__key"):
+    for row in rows(PageDay, [a for those in ids.values() for a in those], "address__key"):
         page = found.setdefault(page_of[row["address__key"]], Found(first, last))
         page.clicks += row["c"]
         page.impressions += row["i"]
         page.weighed += row["w"]
-    searches: dict = defaultdict(lambda: [0, 0, Decimal(0)])
-    for row in rows(QueryDay, "address__key", "query__query").iterator():
-        total = searches[page_of[row["address__key"]], row["query__query"]]
-        total[0] += row["c"]
-        total[1] += row["i"]
-        total[2] += row["w"]
-    by_page: dict = defaultdict(list)
-    for (page, text), (clicks, impressions, weighed) in searches.items():
-        by_page[page].append(Search(text, clicks, impressions, _average(weighed, impressions)))
-    for page, those in by_page.items():
-        # Google names no search without counting it for the page, but a day cut short may.
-        found.setdefault(page, Found(first, last)).searches = top_searches(those)
+    # A page at a time, without the rare searches: a busy one has a great many, nearly all rare.
+    for page_id, address_ids in ids.items():
+        asked = rows(QueryDay, address_ids, "query__query").filter(
+            Q(c__gt=0) | Q(i__gte=MIN_SEARCH_IMPRESSIONS)
+        )
+        searches = [
+            Search(r["query__query"], r["c"], r["i"], _average(r["w"], r["i"])) for r in asked.iterator()
+        ]
+        if searches:
+            # Google names no search without counting it for the page, but a day cut short may.
+            found.setdefault(page_id, Found(first, last)).searches = top_searches(searches)
     return found
 
 
