@@ -91,16 +91,21 @@ It is a pass, but not a wide one.
   Claude agent that was not told who had said what. The fresh agent agreed with mine on 35 of 43 and with Codex on 14. The
   majority changed six of mine. Two of the three readers were Claude models, so this leans towards Claude's reading.
   `set4/settling-held-out.json` has every vote. This was done before any model was run on the new keywords.
-- **Five keywords are few.** Drawing the drafts again at random 2,000 times, Gemini passes 86% of the time on all drafts
-  and 51% of the time on pages alone. The likely range for precision is 78% to 89%, and for recall 84% to 93%.
+- **Five keywords are few.** This shows Gemini passing on these five, and is weaker evidence about the next one. Taken one
+  at a time, hair washing fails on all its drafts (76% right), and three of the five fail on pages alone. Drawing the five
+  keywords again at random 5,000 times, Gemini passes 94% of the time on all drafts and 55% on pages. Drawing drafts
+  instead gives 86% and 51%. On pages, one more contradicted fact ticked would fail it (2 of 14).
 - **On the 17 practice keywords** the same settings gave 81% / 84% and 9 of 128 contradicted facts ticked. Those keywords
   chose the settings, so this is a check that the new ones were not a fluke, not extra proof.
 - **The wording of the request matters a lot.** The first, stricter wording found only 65% to 76% of covered facts
-  (a few points of that were requests refused for being one character too long). A change of model or wording needs this test run again.
+  (a few points of that were requests
+  refused for being one character too long). A change of model or wording needs this test run again.
 
 ## Cost, time and repeatability
 
-One full check is one draft against 16 facts, four requests. Time is with the requests sent together, as the app would.
+One full check is one draft against 16 facts, four requests. For the paid models, time is the slowest of a draft's four
+requests, which is how long a check would take with all four sent at once. It leaves out any wait for a free slot, and it
+was not measured in the app.
 
 | model | cost of a full check | typical time | slowest | same ticks when asked twice |
 |---|---|---|---|---|
@@ -111,8 +116,9 @@ One full check is one draft against 16 facts, four requests. Time is with the re
 | Gemma 4 E4B, processor only | none | about 1.5 minutes, see below | | not asked twice |
 
 - **About 230 full checks cost US$1** with Gemini.
-- **Checking only what changed costs about half.** A request is paid for again only when something in it changed. Rewording
-  one sentence asks 48% of the requests again, about US$0.002. Adding one asks 34%. It is not less because each request
+- **Checking only what changed should cost about half.** A request is paid for again only when something in it changed.
+  Rewording one sentence changes 48% of the requests, and adding one changes 34%. That was counted, not bought: about
+  US$0.002 assumes those requests cost the same as the rest, blank answers included. It is not less because each request
   shows up to 10 sentences for each of four facts.
 - **The same text gives the same answer in practice, because answers are kept.** The same request is read from the cache,
   so a tick does not move until its sentences do. Asked afresh, Gemini moved the share covered by 0.9 points on average
@@ -141,9 +147,10 @@ Coverage 70, the answer up front 15, easy to quote 15. A model only says which s
 counting:
 
 - **Coverage:** the share of facts ticked. A contradicted fact earns nothing.
-- **The answer up front:** how many of the three facts that most AI answers agree on are stated in the first 100 words.
-- **Easy to quote:** of the facts ticked, how many have a sentence of 40 words or fewer that does not open by pointing back
-  ("It", "This", "They").
+- **The answer up front:** of the three facts that most AI answers agree on, how many are ticked with at least one of their
+  sentences starting in the first 100 words.
+- **Easy to quote:** of the facts ticked, how many have a closest sentence of 40 words or fewer that does not open by
+  pointing back ("It", "This", "They"). The closest is the one sharing most words with the fact, of those the model named.
 
 | draft | score | coverage | up front | easy to quote | with Gemini's ticks |
 |---|---|---|---|---|---|
@@ -162,6 +169,9 @@ on 15 drafts, and more than 10 out on three. The worst is the last row, 23 point
 
 - **Easy to quote hardly separates drafts.** It averages 13 of 15, so nearly every draft gets it. A draft with one ticked
   fact could earn all 15. It should either be stricter or carry less weight.
+- **Both structure parts are rough when a fact takes several sentences.** One early sentence earns the answer up front even
+  if the rest comes later. One short sentence earns easy to quote even if it holds only part of the fact. Either can be
+  generous, and a good second sentence is not looked at.
 - **Published pages rarely earn the answer up front.** The page text we keep often starts with menus,
   bylines and introductions, so this is harsher on pages than it would be on a draft in the editor.
 - **A draft with wrong advice can still score well.** The eggs draft scores 68 with four facts contradicted. The app should
@@ -176,6 +186,7 @@ on 15 drafts, and more than 10 out on three. The worst is the last row, 23 point
    be quick, and needs its own check.
 3. **Have the builder drop facts that are too vague,** before or with this.
 4. **Show contradicted facts as "check this", never as an error.** Gemini's flags were right 28 times out of 40.
+   One flag named no sentence. The app should drop any tick or flag that cannot show its sentence.
 5. **Rework "easy to quote" before the score is shown.**
 
 **Rules this would change, for the maintainer to decide:**
@@ -187,13 +198,16 @@ on 15 drafts, and more than 10 out on three. The worst is the last row, 23 point
 
 ## Limits
 
-- The practice keywords were seen before. Three wordings were tried on them, and the first choice looked better on the
-  half it was tuned on (87%) than on the other half (75%).
+- The practice keywords were seen before, and three wordings were tried on them. With the second, Gemini was right 88% of the
+  time on the half it was tuned on and 75% on the other half. The third, used here, was written after seeing both halves.
 - The planted drafts were written by the same Claude session that built the test.
 - Sonnet ran as an agent on whole drafts, not through the app, so it has no cost or time here.
-- Facts for the new keywords were bought without web search, to save money, as were ten of the 17 practice
-  keywords.
+- For the new keywords, and ten of the 17 practice ones, the language models answered with their web search switched off, to
+  save money. Google's own AI answers were still used, and those do draw on the web.
 - Local models used Ollama. Qwen 3.5 4B left out fact letters when given four facts at a time, so it was asked one at a time.
 - Spent: US$2.83 of the US$3 allowed. Facts and pages for the new keywords US$0.21, choosing settings US$2.12, the final
   check twice US$0.50.
 - **Licences:** Gemma 4 and Qwen 3.5 are Apache-2.0.
+- **After the check,** a review found three bugs in the scripts: a range such as "1-3" was read as its two ends, a repeat
+  request could run over the length limit, and part of a run could be marked a pass. With them fixed, the saved answers were
+  read again at no cost, and no tick changed.

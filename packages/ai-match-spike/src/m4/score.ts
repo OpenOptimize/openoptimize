@@ -57,11 +57,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const file of files) {
     const answers: Answer[] = JSON.parse(fs.readFileSync(file, 'utf8'))
     const all = casesOf(part, answers)
-    console.log(file.split('/').pop())
+    // Part of a run can pass by luck, so it gets no verdict.
+    const answered = new Set(answers.map((a) => a.draft))
+    const absent = drafts(part).filter((d) => !answered.has(d.id)).length
+    console.log(file.split('/').pop() + (absent ? `: INCOMPLETE, ${absent} drafts not asked about` : ''))
     const slices: [string, Case[]][] = [['all', all], ['pages', all.filter((c) => c.kind === 'page')], ['planted', all.filter((c) => c.kind === 'planted')]]
     for (const [name, cases] of slices) {
       const s = summary(cases)
-      const verdict = name === 'planted' ? '' : s.passes ? 'PASS' : 'fail'
+      const verdict = name === 'planted' || absent ? '' : s.passes ? 'PASS' : 'fail'
       console.log(`  ${name.padEnd(8)}${s.n} facts, precision ${pct(s.precision)} (${s.tp}/${s.tp + s.fp}), recall ${pct(s.recall)} (${s.tp}/${s.tp + s.fn}), miss ${s.miss.toFixed(1)} (lean ${s.bias.toFixed(1)}), contradicted as covered ${s.asCovered}/${s.contradicted}, flags right ${s.flagsRight}/${s.flags} ${verdict}`)
     }
     const paid = answers.reduce((n, a) => n + a.cost, 0)

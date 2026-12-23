@@ -1,10 +1,10 @@
-"""Sends pack.ts's requests to a model, through the app's own DataForSEO code and cache, or to a private Ollama.
+"""Sends pack.ts's requests to a model, through the app's DataForSEO code and cache, or to a private Ollama.
 
     cd backend && uv run python ../packages/ai-match-spike/src/m4/ask.py REQUESTS OUT MODEL [TIME] [LIMIT]
 
-MODEL is one of MODELS, or ollama:TAG@URL. TIME (1 or 2) is part of the cache key, so asking a second time buys a
-second answer. REQUESTS and the cache hold page text and stay outside the repository; OUT holds only labels, line
-numbers, cost and time. Throwaway spike code (#206).
+MODEL is one of MODELS, or ollama:TAG@URL. TIME (1 or 2) is part of the cache key, so asking a second time
+buys a second answer. REQUESTS and the cache hold page text and stay outside the repository; OUT holds only
+labels, line numbers, cost and time. Throwaway spike code (#206).
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ MODELS = {
     "claude-haiku-5-5": ("claude", {"temperature": 0, "max_output_tokens": 200}),
     "claude-sonnet-5-5": ("claude", {"max_output_tokens": 400}),
 }
+# The same limit as MESSAGE in pack.ts: DataForSEO refuses a message of 500 characters.
+MESSAGE = 499
 LABEL = {"C": "covered", "X": "contradicted", "M": "missing"}
 LINE = re.compile(r"^\W*([A-Z])\W+([CXM])\b[^\d\n]*([\d,\s and-]*)", re.M)
 
@@ -46,7 +48,10 @@ def read(text: str, request: dict) -> dict:
     for name, label, lines in LINE.findall(text):
         i = ord(name) - 65
         if i < len(request["facts"]) and i not in found:
-            at = [int(n) for n in re.findall(r"\d+", lines)]
+            at = []
+            for first, last in re.findall(r"(\d+)(?:\s*-\s*(\d+))?", lines):
+                end = min(int(last or first), len(request["shown"]))
+                at += [n for n in range(int(first), end + 1) if n not in at]
             found[i] = (LABEL[label], [request["shown"][n - 1] for n in at if 0 < n <= len(request["shown"])])
     out = {}
     for i, fact in enumerate(request["facts"]):
@@ -98,10 +103,10 @@ def one_fact(request: dict, i: int) -> dict:
     """The same lines with only one of the facts."""
     start = next(k for k, m in enumerate(request["chain"]) if m.startswith("FACTS"))
     lines = "\n".join(request["chain"][start:]).split("\n")[1:]
-    return request | {
-        "facts": [request["facts"][i]],
-        "chain": [*request["chain"][:start], "FACTS\nA: " + lines[i].split(": ", 1)[1]],
-    }
+    message = "FACTS\nA: " + lines[i].split(": ", 1)[1]
+    if len(message) > MESSAGE:
+        message = message[: MESSAGE - 1] + "…"
+    return request | {"facts": [request["facts"][i]], "chain": [*request["chain"][:start], message]}
 
 
 def asked(request: dict, model: str, n: int) -> dict:
@@ -118,7 +123,7 @@ def asked(request: dict, model: str, n: int) -> dict:
         alone = one_fact(request, i)
         again = paid(alone, model, n)
         out["labels"] |= read(again["text"], alone)
-        out["error"] = again["error"]
+        out["error"] = out["error"] or again["error"]
         out["asked"] += 1
         for k in ("cost", "seconds"):
             out[k] += again[k]
@@ -126,7 +131,7 @@ def asked(request: dict, model: str, n: int) -> dict:
 
 
 def shape(request: dict) -> dict:
-    """The only answer Ollama may give: a label and line numbers for every fact. Small ones drift without it."""
+    """The only answer Ollama may give: a label and line numbers for every fact. Small ones drift."""
     one = {
         "type": "object",
         "properties": {
