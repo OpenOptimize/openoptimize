@@ -125,3 +125,28 @@ node --experimental-strip-types src/m5/examples.ts
 node --experimental-strip-types src/m5/lookback.ts             # why it failed, worked out afterwards
 (cd ../../backend && uv run --with numpy python ../packages/ai-match-spike/src/m5/power.py)   # how big a fair test is
 ```
+
+## Trial 2: the simpler score
+
+Coverage 80 and Answer up front 20, tested on twenty new keywords by improving drafts with the app's own tips. The rules,
+marks and results are in [`docs/methodology/ai-score-simple-core.md`](../../docs/methodology/ai-score-simple-core.md).
+
+**The drafts named `wrong` and `contradictions`, and the lines in `lines.json`, are false on purpose. Never use them as advice.**
+
+- `set6/keywords.json`: the keywords, chosen before anything was bought. `facts/`: each one's facts and its ranking pages'
+  addresses and hashes. No page text.
+- `set6/drafts/KEYWORD/VERSION.txt`: every draft, written for this test. `changed-*.json`: the sentences made wrong.
+- `set6/checks/`: the model's ticks and opening answers, as labels and sentence numbers. `rubric-*.json`: the compared grader's marks.
+- `set6/judge.md`, `judge-key-*.json`, `judges-*.json`: what the judges were asked, which letter was which, and what they said.
+- `PAGES` and the judges' files hold page text, so they go outside any git repository.
+
+```bash
+(cd ../../backend && uv run python ../packages/ai-match-spike/src/m6/collect.py full PAGES)   # spends money
+export PAGES WORK                                                # WORK: a folder outside the repository
+node --experimental-strip-types src/m6/run.ts check thin --part full      # spends money if not saved yet
+node --experimental-strip-types src/m6/run.ts tips thin --part full
+node --experimental-strip-types src/m6/gamed.ts full
+node --experimental-strip-types src/m6/rubric.ts full                     # spends money if not cached
+node --experimental-strip-types src/m6/judge.ts full DIR
+node --experimental-strip-types src/m6/compare.ts all                     # every figure, free
+```

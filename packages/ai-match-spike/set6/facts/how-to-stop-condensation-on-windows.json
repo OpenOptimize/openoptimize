@@ -1,0 +1,413 @@
+{
+ "keyword": "how to stop condensation on windows",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Condensation on windows happens when warm, moist indoor air touches a cold window surface.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6",
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Condensation on windows happens when warm, moist air inside your home meets cold glass.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "The key to stopping it is to reduce indoor humidity and keep the glass warmer.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Use a window vacuum or microfibre cloth.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Avoid drying clothes indoors where possible.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "chat_gpt-6",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Use exhaust fans when showering and cooking.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Use exhaust fans in bathrooms and kitchens.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-2",
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Aim for indoor humidity around 40–55%.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Dry clothes outdoors whenever possible.",
+   "samples": [
+    "ai_overview",
+    "ai_mode",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "If moisture appears between the panes of double-glazed windows, it may indicate a failed window seal.",
+   "samples": [
+    "ai_overview",
+    "ai_mode",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Run bathroom fans during showers and afterwards.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Use the kitchen rangehood when cooking.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Usually excess indoor humidity or cold glass.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Usually means the window seal has failed.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Wipe windows dry each morning.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Dry window sills to prevent mould.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Use thermal curtains or blinds.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "Put lids on pots when cooking.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "A small digital humidity meter (hygrometer) can help you monitor it.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-20",
+   "text": "Install window insulation film: Applying a clear plastic shrink-film kit over your windows creates a trapped air barrier that keeps the interior glass pane warmer.",
+   "samples": [
+    "gemini-1",
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "If drying clothes inside, use a dehumidifier.",
+   "samples": [
+    "ai_overview",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-22",
+   "text": "Cover & cap: Put lids on boiling pots and keep covers on aquariums.",
+   "samples": [
+    "ai_overview",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "Use a ceiling or pedestal fan to circulate air.",
+   "samples": [
+    "ai_overview",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-24",
+   "text": "Open window coverings: Heavy curtains or closed blinds trap cold air against the glass, making the surface even colder and more prone to condensation.",
+   "samples": [
+    "gemini-2",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-25",
+   "text": "Use a dehumidifier, particularly in bedrooms and living areas.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-26",
+   "text": "Open windows for 10–15 minutes when outdoor conditions are suitable.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-27",
+   "text": "Double-glazed windows keep the inside glass warmer and significantly reduce condensation.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-28",
+   "text": "Keep bedroom doors open when practical.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-29",
+   "text": "Don't push furniture directly against cold external walls.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-30",
+   "text": "The glazing unit may need replacing.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-31",
+   "text": "Consider secondary glazing or double glazing.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-32",
+   "text": "Keep curtains open during the day to allow air circulation.",
+   "samples": [
+    "chat_gpt-3",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-33",
+   "text": "Check window frames and seals for mould or water damage.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-34",
+   "text": "Keep indoor temperatures consistent.",
+   "samples": [
+    "chat_gpt-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-35",
+   "text": "Apply window insulation film as a cheaper temporary solution.",
+   "samples": [
+    "chat_gpt-5",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-36",
+   "text": "Condensation between panes -> The condensation is trapped inside the double-pane glass.",
+   "samples": [
+    "gemini-3",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-37",
+   "text": "Wipe the glass daily: Use a microfiber cloth or squeegee every morning to remove existing moisture.",
+   "samples": [
+    "gemini-1",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-38",
+   "text": "Increase Air Circulation - Throughout the House.",
+   "samples": [
+    "gemini-1",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-39",
+   "text": "Use a dehumidifier: Place a dehumidifier in rooms prone to high humidity (like basements or bedrooms) to keep indoor humidity levels between 30% and 50%.",
+   "samples": [
+    "gemini-1",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-40",
+   "text": "Cover pans while cooking: Use lids when boiling water or cooking to prevent steam from escaping into the room.",
+   "samples": [
+    "gemini-2",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-41",
+   "text": "Condensation on windows happens when warm, humid air inside your home hits a cold glass surface, turning moisture vapor back into liquid water.",
+   "samples": [
+    "gemini-4",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-42",
+   "text": "Vent appliances to the outside: Ensure clothes dryers are properly vented outdoors.",
+   "samples": [
+    "gemini-4",
+    "gemini-6"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://jasonwindows.com.au/tips/get-the-drop-on-window-condensation/",
+   "sha256": "3359775011aabaa77ffc1ddb44c1cbf99c94a6a6aa187fc12de40ed3ef452f8f",
+   "words": 953
+  },
+  {
+   "rank": 2,
+   "url": "https://www.workshop.bunnings.com.au/discussion/106433/how-to-stop-window-condensation",
+   "sha256": "434fac87c50dba03b5b3944644a059459e3873183089c6443b42185eebb68420",
+   "words": 740
+  },
+  {
+   "rank": 4,
+   "url": "https://www.magnetite.com.au/window-condensation-adelaide-winter/",
+   "sha256": "531f90acbc4430af3f34c69120ffa6abac1e7bef813324edd5266b6ac7c98f40",
+   "words": 975
+  },
+  {
+   "rank": 5,
+   "url": "https://www.alwindows.com.au/blog/how-to-control-condensation-in-your-home/",
+   "sha256": "0dd457be59e08e684fc2b60e9d86ad1863ce7974ad6a44a2d19b1f84a423a57c",
+   "words": 736
+  },
+  {
+   "rank": 7,
+   "url": "https://www.appliancesonline.com.au/article/winter-window-woes-how-to-prevent-condensation-in-cold-weather/",
+   "sha256": "066645b09b2850cdd1ca5a81c8ea17bc4ee53e529579510862989dfa4d2303bf",
+   "words": 983
+  }
+ ],
+ "passedOver": []
+}

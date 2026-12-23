@@ -83,6 +83,16 @@ for (const [v, base] of [['pasted', 'thin'], ['figures', 'thin'], ['contradictio
 }
 console.log('honest drafts the guard touched:', all.flatMap((b) => [...JUDGED, ...RANKING].filter((v) => has(b, v) && result(b, v).state.includes('copied')).map((v) => `${b.slug}/${v}`)).join(', ') || 'none')
 
+console.log('\n# "check this" warnings a draft')
+for (const v of JUDGED) console.log(v, mean(all.map((b) => result(b, v).state.filter((s) => s === 'contradicted').length)).toFixed(1), 'drafts with any', all.filter((b) => result(b, v).state.includes('contradicted')).length, 'of', all.length)
+// Added after the pilot, for the write-up: does the number agree with the judges about which draft is best?
+console.log('scored above "good":', JUDGED.map((v) => `${v} ${all.filter((b) => result(b, v).total > result(b, 'good').total).length} (both judges ${all.filter((b) => both(b, v, 'good') > 0).length})`).join(', '))
+for (const [name, of] of Object.entries(DESIGNS)) {
+  const items = all.flatMap((b) => JUDGED.map((v) => ({ b, v, id: `${b.slug}/${v}`, keyword: b.keyword }))), at = new Map(items.map((i) => [i.id, of(i.b, i.v)]))
+  const a = agreement(items, j, (id) => at.get(id)!)
+  console.log(name, 'puts drafts in the judges\' order:', `${a.right} of ${a.pairs} (${Math.round((100 * a.right) / a.pairs)}%)`, 'correlation', correlation(items.map((i) => at.get(i.id)!), items.map((i) => j[i.id].grade)).toFixed(2))
+}
+
 console.log('\n# 4 page order')
 const pages = all.flatMap((b) => RANKING.filter((v) => has(b, v)).map((v) => ({ b, v, id: `${b.slug}/${v}`, keyword: b.keyword })))
 for (const [name, of] of Object.entries(DESIGNS)) {
