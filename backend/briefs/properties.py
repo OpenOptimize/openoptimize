@@ -92,6 +92,27 @@ def check_slug(slug: str) -> str:
     return slug
 
 
+def slug_of(keyword: str) -> str:
+    """The slug a keyword makes, for a page sent with none of its own. The same as the editor
+    offers (`slugOf` in frontend/src/lib/slug.ts): both are tested on one table."""
+
+    def kept(ch: str) -> bool:
+        kind = unicodedata.category(ch)
+        return kind[0] in "LM" or kind == "Nd"
+
+    text = unicodedata.normalize("NFC", keyword).lower()
+    text = "".join(ch if kept(ch) else "-" for ch in text)
+    text = "-".join(part for part in text.split("-") if part)[:SLUG_MAX]
+    # A part can't start with a mark that belonged to a letter before it.
+    parts = []
+    for part in text.split("-"):
+        while part and unicodedata.category(part[0])[0] == "M":
+            part = part[1:]
+        if part:
+            parts.append(part)
+    return "-".join(parts)
+
+
 def named(slug: str | None, properties: PropertiesIn | None) -> list[str]:
     """The page fields a save carries, by the name a person gives them."""
     found = ["slug"] if slug is not None else []
@@ -180,7 +201,7 @@ def _apply_properties(brief: Brief, draft: Draft, properties: PropertiesIn | Non
         draft.featured_alt = _text(featured.alt, "featured image alt text")
 
 
-def _images(doc: object):
+def images_in(doc: object):
     """Each image node's attributes, in document order."""
     stack = [doc]
     while stack:
@@ -238,10 +259,10 @@ def _resolved(brief: Brief, draft: Draft, mode: str, host: str) -> dict | None:
         alt = draft.featured_alt
         if not alt:
             alt = next(
-                (_described(a) for a in _images(doc) if uploads.upload_of(a["src"], host) == upload_id), ""
+                (_described(a) for a in images_in(doc) if uploads.upload_of(a["src"], host) == upload_id), ""
             )
         return {"id": upload_id, "url": uploads.address(upload_id), "alt": alt}
-    images = [(a, uploads.upload_of(a["src"], host)) for a in _images(doc)]
+    images = [(a, uploads.upload_of(a["src"], host)) for a in images_in(doc)]
     local = {u for _, u in images if u is not None}
     own = (
         set(

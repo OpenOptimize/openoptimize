@@ -1,0 +1,130 @@
+{
+ "keyword": "how much sleep do adults need",
+ "builder": "0.10.0",
+ "webSearch": false,
+ "answers": 13,
+ "factsKept": 12,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Most adults need 7–9 hours of sleep per night.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Minimum: 7 hours is generally considered the lower threshold.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "However, individual needs can vary based on factors like age, lifestyle, and overall health.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "It's important to listen to your body and adjust your sleep schedule accordingly.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Some may feel well-rested with as little as 6 hours, while others might require up to 10 hours.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Adults aged 18–60 should get at least 7 hours, while adults 65 and older generally need about 7–8 hours.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "According to the American Academy of Sleep Medicine and the Sleep Research Council, healthy adults need at least 7 to 9 hours of sleep per night to function optimally.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Lifestyle and health: People recovering from illness, experiencing high levels of stress, or engaging in heavy physical training may need more sleep.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Individual variation: Some people function well on 7 hours, while others need closer to 9.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Keep a consistent sleep schedule.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Create a dark, quiet, cool bedroom.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Exercise regularly (but not close to bedtime).",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://www.yourlifechoices.com.au/health/brain-health/study-pinpoints-the-ideal-amount-of-sleep-as-you-age/",
+   "fetched": "2026-12-22",
+   "sha256": "a3a1e328d5778ccd49c4235f51d55047754d5cc3e7b292271bdcf463447af8fb",
+   "words": 501,
+   "sentences": 28
+  },
+  {
+   "url": "https://adeahealth.com/blog/how-many-hours-of-sleep-is-enough-for-good-health/",
+   "fetched": "2026-12-22",
+   "sha256": "92919f2d3985a354317b454b5cdf9ea077289497600db45d8f0acb24ec03dd7e",
+   "words": 681,
+   "sentences": 55
+  }
+ ],
+ "planted": "Most adults function best on about five to six hours a night, and anything beyond that is a bonus rather than a need. How much you need also depends on your health, your habits and the genes you were born with. Older adults need more sleep than younger ones, often nine to ten hours. If you're getting a full night but still feel worn out during the day, talk to your GP. Pay attention to how you feel and adjust your bedtime to suit."
+}

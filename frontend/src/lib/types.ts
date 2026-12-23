@@ -230,7 +230,7 @@ export type SharedBrief = {
 
 /** API tokens and webhooks, managed by workspace owners. Secrets come back once, when made. */
 export type ApiToken = { id: string; name: string; prefix: string; created: string; created_by: string; last_used: string | null; revoked: string | null }
-export type WebhookEvent = 'brief.ready' | 'brief.failed' | 'brief.choosing' | 'draft.done'
+export type WebhookEvent = 'brief.ready' | 'brief.failed' | 'brief.choosing' | 'draft.done' | 'publication.sent' | 'publication.failed'
 export type Delivery = {
   id: string
   event: string
@@ -262,14 +262,74 @@ export type PublishConnection = {
   role: string
   is_admin: boolean
   time_zone: string
+  who_publishes_live: 'members' | 'admins'
+  tokens_publish_live: boolean
+  /** The meta description goes in as the excerpt when there is none. */
+  description_as_excerpt: boolean
   seo_plugin_found: SeoPlugin
   /** Set by hand. Empty uses the one that was found. */
   seo_plugin_override: SeoPlugin | ''
   connected_by: string
   connected_at: string
   /** Why nothing can be sent until it is reconnected. Empty while it works. */
-  stopped: '' | 'access' | 'unreadable'
+  stopped: '' | 'access' | 'refused' | 'unreadable'
 }
+/** A site a draft can be sent to, with what is needed to choose how it is filed there. */
+export type SendChoice = Pick<PublishConnection, 'id' | 'name' | 'address' | 'stopped'> & {
+  /** `can_publish`: whether the site's own WordPress user may publish one. */
+  post_types: { type: string; name: string; taxonomies: string[]; can_publish: boolean }[]
+  /** Whether this person may schedule or publish there, or change what is live. */
+  can_go_live: boolean
+  /** The site's own, which every time here is by. */
+  time_zone: string
+  can_add_categories: boolean
+  /** Whether the site takes the SEO title and meta description, takes them without confirming it, or doesn't. */
+  seo: 'yes' | 'unconfirmed' | 'no'
+  description_as_excerpt: boolean
+}
+export type SiteTerm = { id: number; name: string }
+/** `date` is when to publish it if it is scheduled, by the site's clock: "2027-01-05T09:00". */
+export type Filing = { post_type: string; status: string; date: string | null; categories: SiteTerm[]; tags: SiteTerm[] }
+export type LeftOut = { seo?: ('title' | 'description')[]; seo_still?: ('title' | 'description')[]; seo_unconfirmed?: boolean; seo_nowhere?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean; recovered?: boolean; raced?: boolean }
+/** Why the last send stopped to ask, having written nothing. `version` goes back as `overwrite`. */
+export type Asks = { why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'; version: string; link: string; keeps_versions: boolean }
+/** The person's answers to that. */
+export type SendAnswers = { overwrite?: string; live?: boolean; as_new?: boolean }
+export type Publication = {
+  connection: string
+  settings: Filing
+  sending: boolean
+  progress: string
+  error: string
+  left_out: LeftOut
+  asks: Asks | null
+  /** `asked_slug` is the one sent; WordPress may have given it another. */
+  post: { link: string; edit_link: string; status: string; date: string | null; slug: string; asked_slug: string } | null
+  sent_at: string | null
+}
+/** A brief's WordPress section. People who only read get `seen` and nothing else. */
+export type SendingInfo = {
+  can_send: boolean
+  chosen: string | null
+  connections: SendChoice[]
+  publications: Publication[]
+  seen: { site: string; status: string; link: string }[]
+}
+export type SendAttempt = {
+  status: string
+  link: string
+  id: string | null
+  at: string | null
+  by: string | null
+  site: string | null
+  action: 'create' | 'update' | null
+  sending: boolean
+  error: string
+  left_out: LeftOut
+  asked: '' | Asks['why']
+}
+export type SentPost = { title: string; slug: string; status: string; excerpt: string; seo_title: string; description: string; categories: string[]; tags: string[]; featured: boolean; images: number; content: string }
+
 export type PublishConnections = { connections: PublishConnection[]; problem: string | null }
 /** WordPress found at an address. Without `authorise_url`, a password is pasted instead. */
 export type FoundWordPress = { state: string; address: string; site_title: string; authorise_url: string | null; profile_url: string }

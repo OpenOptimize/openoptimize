@@ -1,4 +1,6 @@
 import json
+import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
@@ -852,3 +854,232 @@ def test_a_draft_made_of_many_short_runs_costs_at_most_a_few_hashes_a_run(owner,
     assert send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": doc, "revision": 0}).status_code == 200
     # Two places a run, in each of the two forms an address is read in.
     assert len(calls) <= 4 * runs
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        # Part of a scheme, or more slashes than one needs.
+        "https:/{host}{path}",
+        "https:{host}{path}",
+        "https:///{host}{path}",
+        "///{host}{path}",
+        "///api/uploads/{tail}",
+        "https:///api/uploads/{tail}",
+        "https://{host}:x{path}",
+        "/\\/{host}{path}",
+        "/\t//{host}{path}",
+        # `.` and `..` beside parts that are empty or encoded, and in a relative address.
+        "https://{host}/api//../uploads/{tail}",
+        "https://{host}/api/x//../../uploads/{tail}",
+        "https://{host}/api/a%2Fb/../uploads/{tail}",
+        "https://{host}/api/%252e%252e/../uploads/{tail}",
+        "https://{host}/api/x/.%2E/uploads/{tail}",
+        "https://{host}//..{path}",
+        "../..{path}",
+        "x/..{path}",
+        # Anything before an @, and a port.
+        "https://[@{host}{path}",
+        "https://a:[x]@{host}{path}",
+        "https://\u2100@{host}{path}",
+        "https://a@b@{host}:8443{path}",
+        # A host name a browser folds.
+        "https://{host}\u3002{path}",
+        "https://{host}\uff61{path}",
+        "https://{host}%E3%80%82{path}",
+        "https://app\u2064.example.test{path}",
+        "https://app\U000e0100.example.test{path}",
+        "https://app" + "\u00ad" * 2_000 + ".example.test{path}",
+        "https://app" + "\u200b\ufe0f" * 2_000 + ".example.test{path}",
+    ],
+)
+def test_an_address_is_read_as_a_browser_reads_it(settings, form):
+    settings.ALLOWED_HOSTS = ["app.example.test"]
+    image = "0b9c5c0e-6a8e-4d0c-9f53-0d8f1f6f2a10"
+    tail = f"{image}/a-key"
+    src = form.format(host="app.example.test", path=f"/api/uploads/{tail}", tail=tail)
+    assert str(uploads.upload_of(src, "app.example.test")) == image
+    assert srcs_of(uploads.kept_doc(draft_with(src), "app.example.test")) == [f"/api/uploads/{image}"]
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "https://other.example/api/uploads/{tail}",
+        "https://app.example.test@other.example/api/uploads/{tail}",
+        "https://notapp.example.test/api/uploads/{tail}",
+        "https://app.example.test.other.example/api/uploads/{tail}",
+        "https://app.example.test/wp-content/uploads/{tail}",
+        "https://app.example.test/docs/api/uploads/{tail}",
+        "https://app.example.test/?next=/api/uploads/{tail}",
+        "https://app.example.test/#/api/uploads/{tail}",
+        "ftp://app.example.test/api/uploads/{tail}",
+        "mailto:/api/uploads/{tail}",
+        "https://app.example.test/api/uploads/not-an-id/of-any-kind/at-all/really",
+        "https://[::1/api/uploads/{tail}",
+        "https://" + "a" * 5_000 + "/api/uploads/{tail}",
+        "https://" + "\u4e2d" * 64 + ".example/api/uploads/{tail}",
+        "https://xn--\u00e9.example/api/uploads/{tail}",
+    ],
+)
+def test_an_address_that_leads_elsewhere_is_left_as_it_is(settings, src):
+    settings.ALLOWED_HOSTS = ["app.example.test"]
+    src = src.format(tail="0b9c5c0e-6a8e-4d0c-9f53-0d8f1f6f2a10/a-key")
+    assert srcs_of(uploads.kept_doc(draft_with(src), "app.example.test")) == [src]
+
+
+def test_a_draft_saved_before_this_opens_without_another_briefs_key(owner, brief_id):
+    other = send(owner, "post", "/api/briefs", {"keyword": "rye starter"}).json()["id"]
+    made = put(owner, f"/api/briefs/{other}/uploads").json()
+    key = made["outside"].rsplit("/", 1)[1]
+    old = draft_with(f"///testserver{made['outside']}", f"http://testserver/api//..{made['outside'][4:]}")
+    Draft.objects.filter(brief_id=brief_id).update(doc=old)
+    Brief.objects.filter(id=brief_id).update(writer_brief=old)
+    view = shared_link(owner, brief_id, can_edit=False)
+    seen = Client().get(f"/api/shared/{view}")
+    assert key not in seen.content.decode()
+    assert srcs_of(seen.json()["draft"]["doc"]) == [made["url"]] * 2
+    # Another brief's image still does not open through this brief's link.
+    assert Client().get(f"/api/shared/{view}/uploads/{made['id']}").status_code == 404
+
+
+def _run_to_an_end(parsed) -> bool:
+    """Whether a pattern can look for a run of any length that must finish the text. It is tried
+    again from every place in the run, so its time grows with the square of the run."""
+    from re import _constants as op
+
+    def walk(items, anchored: bool) -> bool:
+        run = False
+        for kind, value in items:
+            if kind is op.AT:
+                if value in (op.AT_END, op.AT_END_STRING) and run and not anchored:
+                    return True
+                anchored = anchored or value in (op.AT_BEGINNING, op.AT_BEGINNING_STRING)
+            elif kind in (op.MAX_REPEAT, op.MIN_REPEAT):
+                run = run or value[1] is op.MAXREPEAT
+            else:
+                inner = [value[3]] if kind is op.SUBPATTERN else value[1] if kind is op.BRANCH else []
+                if any(walk(part, anchored) for part in inner):
+                    return True
+        return False
+
+    return walk(parsed, False)
+
+
+def test_no_pattern_that_reads_a_draft_looks_for_a_run_that_ends_it():
+    from re import _parser
+
+    assert _run_to_an_end(_parser.parse(r"[\t]|^[\x00-\x20]+|[\x00-\x20]+$"))
+    patterns = {name: p for name, p in vars(uploads).items() if isinstance(p, re.Pattern)}
+    assert patterns
+    for name, pattern in patterns.items():
+        if isinstance(pattern.pattern, str):
+            assert not _run_to_an_end(_parser.parse(pattern.pattern, pattern.flags)), name
+
+
+def test_only_a_short_host_name_is_folded(monkeypatch, settings):
+    """Folding takes time that grows with the square of a run of accents. What it is given is
+    counted here, not timed: never a long run, however long the address."""
+    settings.ALLOWED_HOSTS = ["app.example.test"]
+    folded = []
+
+    class Counting:
+        def __getattr__(self, name):
+            return getattr(unicodedata, name)
+
+        def normalize(self, form, text):
+            folded.append(len(text))
+            return unicodedata.normalize(form, text)
+
+    monkeypatch.setattr(uploads, "unicodedata", Counting())
+    accents = "\u0301\u0316" * 50_000
+    image = "0b9c5c0e-6a8e-4d0c-9f53-0d8f1f6f2a10"
+    for src in (
+        f"https://a{accents}/api/uploads/{image}/k",
+        f"https://app.example.test/{accents}",
+        f"https://app.example.test/api/uploads/{image}/{accents}",
+        "https://" + "%CC%81%CC%96" * 20_000 + f"/api/uploads/{image}",
+    ):
+        uploads.kept_doc(draft_with(src), "app.example.test")
+    assert folded and max(folded) <= uploads._HOST_MAX
+
+
+def test_a_key_is_looked_up_once_however_many_images_a_brief_has():
+    """The work is counted, not timed: a set that is asked about, never gone through."""
+
+    class Asked(set):
+        asked = 0
+
+        def __contains__(self, item):
+            type(self).asked += 1
+            return super().__contains__(item)
+
+    keys = Asked(f"{n:032d}" for n in range(5_000))
+    text = "x" * 20 + f"{4_999:032d}" + "y"
+    assert uploads._holds_one_of(text, keys, {32})
+    assert uploads._holds_one_of(f"https://a.example/?k={text}&z=1", keys, {32})
+    Asked.asked = 0
+    assert not uploads._holds_one_of("/" + "x" * 1_000, keys, {32})
+    assert Asked.asked <= 1_000
+
+
+def test_a_briefs_keys_are_gone_through_once_for_a_whole_draft(monkeypatch):
+    class Gone(set):
+        times = 0
+
+        def __iter__(self):
+            type(self).times += 1
+            return super().__iter__()
+
+    keys = Gone(f"{n:032d}" for n in range(100))
+    monkeypatch.setattr(uploads._Credentials, "_load", lambda self: (keys, set(), {}))
+    uploads.kept_doc(draft_with(*(f"https://a.example/{'b' * 40}{n}" for n in range(500))), "", Brief())
+    assert Gone.times <= 1
+
+
+@pytest.mark.parametrize("name", ["xn--strae-oqa.test", "straße.test"])
+def test_an_install_with_other_letters_in_its_name_knows_it_in_either_form(settings, name):
+    settings.ALLOWED_HOSTS = [name]
+    image = "0b9c5c0e-6a8e-4d0c-9f53-0d8f1f6f2a10"
+    for host in ("xn--strae-oqa.test", "straße.test", "STRAßE.test", "XN--STRAE-OQA.test."):
+        assert str(uploads.upload_of(f"https://{host}/api/uploads/{image}/k", name)) == image
+    assert uploads.upload_of(f"https://strase.test/api/uploads/{image}/k", name) is None
+
+
+def test_no_long_part_of_a_host_name_is_read_as_another_alphabet(monkeypatch, settings):
+    """Reading one takes time that grows with the square of its length, so what is read is measured."""
+    settings.ALLOWED_HOSTS = ["app.example.test"]
+    read = []
+    real = uploads._label
+    monkeypatch.setattr(uploads, "_label", lambda label: read.append(len(label)) or real(label))
+    image = "0b9c5c0e-6a8e-4d0c-9f53-0d8f1f6f2a10"
+    letters = "".join(chr(0x4E00 + n) for n in range(990))
+    for host in (letters, "\ufdfa" * 990, "xn--" + "a" * 990, ".".join([letters[:60]] * 4), "a." * 120 + "b"):
+        uploads.kept_doc(draft_with(f"https://{host}/api/uploads/{image}"), "app.example.test")
+    assert read and max(read) <= 63
+
+
+def test_an_image_is_named_from_a_set_however_many_a_brief_has(monkeypatch):
+    class Images(dict):
+        def items(self):
+            raise AssertionError("gone through one by one")
+
+    image = Upload(id="0b9c5c0e-6a8e-4d0c-9f53-0d8f1f6f2a10")
+    key = "k" * 32
+    images = Images({"0b9c5c0e6a8e4d0c9f530d8f1f6f2a10": image.id})
+    monkeypatch.setattr(uploads._Credentials, "_load", lambda self: ({key}, set(), images))
+    doc = uploads.kept_doc(draft_with(f"https://a.example/?k={key}&i={image.id}"), "", Brief())
+    assert srcs_of(doc) == [f"/api/uploads/{image.id}"]
+
+
+@pytest.mark.parametrize(
+    "letters", ["\u13e3\u13b3", "\uab73\uab83", "\u0646\u0627\u0645\u0647\u200c\u0627\u06cc"]
+)
+def test_an_install_named_in_any_alphabet_knows_its_own_addresses(settings, letters):
+    # Cherokee, whose capitals are what case folding keeps, and Persian with a joiner inside a word.
+    coded = "xn--" + letters.lower().encode("punycode").decode() + ".test"
+    image = "0b9c5c0e-6a8e-4d0c-9f53-0d8f1f6f2a10"
+    for name in (coded, f"{letters}.test"):
+        settings.ALLOWED_HOSTS = [name]
+        for host in (coded, f"{letters}.test"):
+            assert str(uploads.upload_of(f"https://{host}/api/uploads/{image}/k", name)) == image

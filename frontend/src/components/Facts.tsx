@@ -100,7 +100,7 @@ export function FactsEvidence({ brief, control }: { brief: Brief; control: Facts
       </ul>
       {note && <p className="ev-note">{note}</p>}
       <p className="ev-note">
-        Facts are sentences that at least two answers from ChatGPT, Perplexity, Gemini, Claude and Google’s AI Overview and AI Mode said when the brief was built. Answers vary, so a fact can be worded loosely. Ticks are kept with the draft.
+        Facts are sentences that at least two AI answers gave when the brief was built, from the engines named beside each. Answers vary, so a fact can be worded loosely. Ticks are kept with the draft.
       </p>
     </div>
   )

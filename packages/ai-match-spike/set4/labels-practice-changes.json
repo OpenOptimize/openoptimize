@@ -1,0 +1,56 @@
+{
+ "how long does cooked chicken last in the fridge: page 2": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing",
+   "why": "second version of the rule: one of the choices is enough"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing",
+   "why": "second version of the rule: one of the choices is enough"
+  }
+ },
+ "how long does cooked chicken last in the fridge: page 3": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    14,
+    25
+   ],
+   "codex": "missing",
+   "claude": "missing",
+   "why": "second version of the rule: one of the choices is enough"
+  }
+ },
+ "how long does cooked chicken last in the fridge: planted": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    4
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "second version of the rule: one of the choices is enough"
+  }
+ },
+ "how to remove rust from tools: planted": {
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    3
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "second version of the rule: one of the choices is enough"
+  }
+ }
+}

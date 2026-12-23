@@ -87,6 +87,159 @@ edit, and never leaving them with two posts or a lost edit.
 - **Every send is an attempt**, kept as history: who, when, what exactly was sent and
   what WordPress answered. It never holds a credential.
 
+### How a send runs
+
+- **The worker sends**, as a `publish` job, never a web request. It works through the
+  images, then makes the post, then checks what WordPress kept. The rows say what it is
+  doing, and the editor asks for them while it does.
+- **A press of Send is one attempt.** What is sent is fixed once its images are up and
+  written on the attempt before the post is asked for, so a try after a lost answer asks
+  for the same thing.
+- **Three tries**, 30 and 90 seconds apart, when the site is silent, busy or answers with
+  something that isn't WordPress. What WordPress refuses (a permission, a file too big, a
+  rejected value) is said at once. A refusal WordPress sends as a 500, such as a file type
+  it won't take, is known by its code.
+- **A second post is never made because an answer was lost.** The time is written down
+  before the post is asked for and cleared only when none was made or the post is
+  recorded. A "no" isn't proof: WordPress stores a post before its fields, so only the
+  refusals known to come first are taken at their word. While the time stands, any later
+  send first looks through that user's 100 newest posts for one made since with the
+  same title and slug, and takes that one. If it can't look, or the site has been
+  reconnected as someone who can't see that user's posts, it doesn't send. A post retitled in
+  WordPress within those minutes wouldn't be found.
+- **A post found that way holds the draft as it was then.** If the draft has changed since,
+  that is said beside it. Someone may also have edited it in WordPress, so the time it was
+  last changed is kept as unknown, nothing is written to it, and an update asks before
+  overwriting it.
+- **Sends have worker threads of their own** (`WORKER_SEND_THREADS`, 2), so a slow site
+  never holds up an import or a brief.
+- **An image is found again by its file name**, which ends in part of our own id for it.
+- **Every change to the site is made while the job's row is held**, and what came back is
+  saved in the same transaction, so two workers can't send the same thing. A request can
+  hold that row, and the workspace's shared lock, for as long as the site may take to answer.
+- **Access and the connection are checked before every change**, so losing access or
+  disconnecting stops a send part way. Images already sent stay in the media library.
+- **Once the post exists the send has worked.** What didn't go with it is listed beside it:
+  SEO fields are read back, since a 200 proves nothing (0055). Rank Math's can't be, so they are
+  reported as sent but not confirmed.
+- **A refused password marks the connection** and nothing more is sent there until it is
+  reconnected.
+- **An empty slug uses the keyword's**, made by the same rules as the editor's offer. The
+  two are tested on one table. What WordPress made of it is kept on the publication, and
+  the draft's own is left alone.
+- **The featured image's alt text goes to the media library**, which is where WordPress
+  shows it from. The post's own blocks carry the alt text the draft gives.
+
+### Sending again
+
+- **A later send updates the same post.** It reads the post first and writes only if it holds
+  what our last write left there: the text, slug, excerpt, terms, featured image and SEO fields
+  (`left`), as well as the modified time. The time alone is in whole seconds, so an edit in the
+  same second would be missed.
+- **Anything else is a question, and nothing is written.** Changed in WordPress, in the bin,
+  deleted, or live without that having been agreed. The attempt ends with `asked`, the
+  question stays on the publication as `asks`, and the answer comes with the next press.
+- **A post found after its answer was lost is `unsure`.** Someone may have edited it before it
+  was found, and nothing there tells, so its first update asks.
+- **Overwriting covers only the version the person was shown.** The answer carries a hash of
+  that version, so an edit made after that is asked about again.
+- **A new post beside the old one is only for when that was asked.** Beside a changed post it
+  starts as a draft. The old one is left as it is, never deleted, never taken out of the bin.
+- **An update never takes a post down.** Published and private stay so. A scheduled one can be
+  moved or published now, not made a draft again. Nor is a slug WordPress had to change asked
+  for again. A status is sent only when it is a new one: said
+  again, it could take a post someone is publishing at that moment back to a draft.
+- **An empty field is sent only if we filled it in before** (`filled`). Otherwise it may have
+  been filled in by hand in WordPress, and is left alone. The same goes for the words of an
+  image in the media library, each on its own.
+- **WordPress has no "only if unchanged".** The post is read again just before the write, and
+  its old versions are counted after it. An edit in the moment between is still written over,
+  but it is kept among the post's revisions and the person is told. On a site that keeps no
+  revisions it can't be told, and is lost.
+- **An update whose answer was lost is not taken for someone's edit** if the post holds what
+  was sent, over what was left there before, and has one new version at most. Unsure means
+  asking.
+- **An update WordPress refused may still be there**, because it stores a post before its terms
+  and fields. The post is read back, and one that holds the new text counts as sent.
+- **A site that keeps no revisions is said to**, before anyone overwrites.
+
+### Publishing live
+
+- **Live is published, scheduled or private**, and any status a plugin made up. The rule covers
+  giving a post one of these and changing a post that has one.
+- **Owners and admins always may. Members may unless the connection says admins only**
+  (`who_publishes_live`). Guests, viewers and share links can't send at all. A token goes by
+  `tokens_publish_live`, off to begin with.
+- **The rule is asked when a status is chosen, when Send is pressed and again just before each
+  write**, with the status the post has in WordPress at that moment. A role or a setting can
+  change while a send waits, and someone can publish a draft there.
+- **What the site's own WordPress user can't do is not offered**, from the permissions read when it
+  was connected. Reconnecting reads them again.
+- **Times are by the site's clock, everywhere.** The box, the confirmation and the pane show what
+  WordPress shows, and name the zone. What is sent is the moment itself (`date_gmt`), so nothing
+  depends on this server's zone. A time the site's clock skips is refused, and of one that comes
+  twice the first is meant.
+- **What was on screen is what goes live.** Send says which revision of the draft it showed, and
+  is refused if there is a newer one. If the draft is saved again before the worker has read it,
+  nothing goes live and the attempt says so: a guest or someone with an editing link may have
+  written that. A draft or pending post still goes as it is when it is sent, as no one sees it
+  until somebody publishes it.
+- **A time that has passed is refused**, because WordPress would publish at once. So is one less
+  than a minute away, and no time at all.
+- **A scheduled post whose time has come is taken to be live.** WordPress publishes it by itself
+  and tells nobody. It is shown as published, and updating it says it changes the live page.
+- **Publishing a post with a date to come sends the time now with it.** WordPress would keep it
+  scheduled. A draft can have such a date too.
+- **The confirmation names the site and the address.** WordPress doesn't tell an Editor how
+  addresses are made, but each post says its own pattern, so it is read from this post or the
+  newest one there. Another post's pattern has its own category, author or number filled in. If
+  any of those may be in the address, or it can't tell, the confirmation says WordPress will
+  choose. Overwriting an edit shows the same confirmation when it would also go live.
+- **A new post that takes another's place starts as a draft** when it would have gone live: its
+  address is not the one that was confirmed.
+
+### Through the API
+
+- **A send is answered at once with its attempt.** The worker does it, so what it finds in
+  WordPress comes later, on the attempt and the publication. An edit made there ends it as a
+  `conflict`, and the publication lists the choices as bodies to send again with.
+- **`overwrite` is the version that was found, not a yes.** A yes would cover edits the caller
+  never heard about.
+- **Going live has to be said with `live`**, whatever status is chosen, since no one confirms it
+  on a screen. Without that, a script that sends drafts would publish once someone picks
+  Published in the pane. The worker asks for it again before each write, as a post can turn out
+  to be scheduled when a draft was expected.
+- **How it is filed can come with the send**, and is kept only if the send is taken. Set apart
+  from it, a refused send would leave Published chosen for whoever comes next.
+- **A send can name the draft `revision` it is for**, as the screen always does. It is optional,
+  since a script may mean whatever is saved.
+- **WordPress logins are left out** of answers, errors and webhooks. One can be an email address.
+- **A token goes by its maker's role as well as `tokens_publish_live`** (0051). Both are asked
+  again before each write, and so is whether the token still works.
+- **A webhook tells of each send once**, when it is over and whoever began it, in the
+  transaction that ends it. A conflict is told as `publication.failed`: nothing was sent.
+- **Connecting a site stays on screen.**
+
+### Choosing where it goes
+
+- **Every choice is in the Properties pane**, and is kept on the publication as it is
+  made. The Send dialog only shows it, so nothing can be set there and nowhere else.
+- **What was shown is what goes.** The choices are copied when Send is pressed. If someone
+  else changed them after the dialog opened, nothing is sent and the person is told.
+- **Two people at a time, in each web process, can wait on a site for its lists.** Each holds
+  a thread, and a site that hangs must not take them all.
+- **The site chosen last is where the pane opens**, then the one tied to the brief's own
+  site, then the first by name.
+- **Categories and tags are asked of the site each time**, never copied here. A new one is
+  made in WordPress when it is added, so what the pane shows is always there. The names
+  are kept with the ids, for the pane to show without asking.
+- **The type can't change once the post is there**, because WordPress has no way to turn
+  a post into a page.
+- **A slug WordPress changed is offered, not taken**, and only while the draft's own
+  differs from it.
+- **A viewer is told the site, the status and the link**, in the pane and in the history.
+  Who sent it and what was sent are for the people who can send.
+
 ### The password
 
 - **Stored sealed, never readable**, exactly as webhook secrets are (0044): with the

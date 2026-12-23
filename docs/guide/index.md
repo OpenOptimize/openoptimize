@@ -23,6 +23,9 @@ server, and your briefs and drafts stay there.
   every number comes with its evidence. See [How the score works](score.md).
 - **Ways in and out.** Paste from a word processor, copy the draft out, or
   download Markdown, HTML or Word. See [Paste and export](paste-and-export.md).
+- **Publishing to WordPress.** Send a draft to your site with its images and SEO
+  fields, and update the same post later. See
+  [Publish to WordPress](publish-to-wordpress.md).
 - **Shared links.** Send a writer a link. They need no account. See
   [Share a draft](share.md).
 - **A team on one install.** Invite colleagues as owners or members. See

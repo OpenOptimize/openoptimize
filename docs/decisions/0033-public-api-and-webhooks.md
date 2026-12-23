@@ -11,6 +11,10 @@
 > suspends the membership, which revokes tokens and turns off webhooks as
 > deleting it did.
 
+> Added to by [0068](0068-wordpress-publishing.md) (2026-12-22): the API lists
+> WordPress connections and sends drafts to them, with two events,
+> `publication.sent` and `publication.failed`.
+
 ## Context
 
 Teams want to create briefs, read scores and be told when a brief is ready

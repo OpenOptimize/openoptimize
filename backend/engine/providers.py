@@ -86,7 +86,8 @@ PAID_PAGES = ("page-paid",)
 
 DATAFORSEO_SERP = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
 DATAFORSEO_CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
-DATAFORSEO_LLM = "https://api.dataforseo.com/v3/ai_optimization/{engine}/llm_responses/live"
+# An AI engine's own website, not its API (decision 0043).
+DATAFORSEO_WEBSITE = "https://api.dataforseo.com/v3/ai_optimization/{engine}/llm_scraper/live/advanced"
 DATAFORSEO_AI_MODE = "https://api.dataforseo.com/v3/serp/google/ai_mode/live/advanced"
 
 
@@ -125,10 +126,10 @@ class DataForSEO(Provider):
         return self._post(DATAFORSEO_CONVERTER, {"goto_urls": urls}, timeout=300, kinds=LINKS)
 
     def ask(self, source: str, task: dict, timeout: float) -> Reply:
-        """`source` is an engine id (chat_gpt, perplexity...) or "ai_mode"."""
+        """`source` is an engine id (chat_gpt, gemini) or "ai_mode"."""
         if source == "ai_mode":
             return self._post(DATAFORSEO_AI_MODE, task, timeout=timeout, kinds=AI_MODE)
-        return self._post(DATAFORSEO_LLM.format(engine=source), task, timeout=timeout, kinds=ANSWERS)
+        return self._post(DATAFORSEO_WEBSITE.format(engine=source), task, timeout=timeout, kinds=ANSWERS)
 
 
 ROLES = ("search", "answers", "page", "page_fallback")

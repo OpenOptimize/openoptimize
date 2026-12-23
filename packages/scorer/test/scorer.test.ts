@@ -14,6 +14,24 @@ describe('tokenize', () => {
   it('breaks phrases at sentence punctuation', () => {
     expect(tokenize('flour, water. Done')).toEqual(['flour', BREAK, 'water', BREAK, 'done'])
   })
+  it('never normalises a long run of accents at once, and reads it the same', () => {
+    // Normalising takes time that grows with the square of a run of accents. The runs it is given are measured, not timed.
+    const real = String.prototype.normalize
+    let longest = 0
+    String.prototype.normalize = function (this: string, form?: string) {
+      for (const run of this.match(/(?:(?!\u034F)[\p{M}\uFF9E\uFF9F])+/gu) ?? []) longest = Math.max(longest, run.length)
+      return real.call(this, form)
+    }
+    try {
+      const accents = '\u0301\u0316'.repeat(50_000)
+      expect(tokenize(`cre${accents}me brule${'\u0301'.repeat(31)}e`)).toEqual(['creme', 'brulee'])
+      expect(tokenizeSpans(`a${accents} b`).tokens).toEqual(['a', 'b'])
+      tokenize('\uFF9E\u0316'.repeat(50_000))
+    } finally {
+      String.prototype.normalize = real
+    }
+    expect(longest).toBe(30)
+  })
   it('stems plurals only', () => {
     expect(['starters', 'berries', 'glass', 'bus', 'feeding', 'boxes'].map(stem)).toEqual(['starter', 'berry', 'glass', 'bus', 'feeding', 'boxe'])
   })

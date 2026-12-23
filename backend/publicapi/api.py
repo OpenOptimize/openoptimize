@@ -56,6 +56,10 @@ from briefs.models import Brief, Draft, Folder, Tag
 from briefs.properties import PropertiesOut
 from engine import BUILDER_VERSION, scorer
 from engine.serp import LOCATIONS
+from publishing import choices, connect, times
+from publishing import send as sending
+from publishing.api import TermIn, said_plainly
+from publishing.models import Publication, PublishAttempt, PublishConnection
 from sites import api as sites_api
 from usage import access as usage_access
 from usage import budget
@@ -63,7 +67,7 @@ from usage.api import CostOut, brief_cost
 
 from . import webhooks
 from .models import EVENTS, TOKEN_START, ApiToken, Webhook, WebhookDelivery, hash_token
-from .shapes import bearer_properties, full, summary
+from .shapes import attempt_out, bearer_properties, full, publication_out, summary
 
 MAX_PAGE_SIZE = 200
 BLOCK_TYPES = Literal["h1", "h2", "h3", "p", "li", "quote", "other", "image"]
@@ -91,9 +95,9 @@ v1 = NinjaAPI(
     title="OpenOptimize API",
     version="1",
     description=(
-        "Create briefs, read them and score drafts against them. Every request carries an access "
-        "token made by a workspace owner or admin. A token acts inside its workspace only, and can do "
-        "only what the person who made it can do there now."
+        "Create briefs, read them, score drafts against them and send drafts to WordPress. Every "
+        "request carries an access token made by a workspace owner or admin. A token acts inside its "
+        "workspace only, and can do only what the person who made it can do there now."
     ),
     auth=TokenAuth(),
     urls_namespace="api_v1",
@@ -593,6 +597,269 @@ def score_draft(request: HttpRequest, brief_id: UUID, payload: ScoreIn):
         "checks": result["checks"],
         "actions": result["actions"],
     }
+
+
+# --- WordPress --------------------------------------------------------------
+
+
+class ConnectionSite(Schema):
+    id: UUID
+    name: str
+
+
+class ConnectionType(Schema):
+    type: str
+    name: str
+
+
+class ConnectionOut(Schema):
+    id: UUID
+    name: str
+    site: ConnectionSite | None = Field(description="The site it belongs to in OpenOptimize.")
+    address: str = Field(description="Where WordPress is.")
+    seo_plugin: str = Field(description="Where the SEO title and meta description go. `none` if nowhere.")
+    suspended: bool = Field(description="Nothing can be sent until someone reconnects it.")
+    reason: str = Field(description="Why it is suspended. Empty if it isn't.")
+    post_types: list[ConnectionType] = Field(description="What a draft can be sent as.")
+    time_zone: str = Field(description="The site's own. Every `date` is by its clock.")
+    can_publish_live: bool = Field(description="Whether this token may publish, or change a live post.")
+
+
+class PublicationSettings(Schema):
+    post_type: str
+    status: str
+    date: str | None = Field(description="When it goes live, if the status is `future`, by the site's clock.")
+    categories: list[TermIn]
+    tags: list[TermIn]
+
+
+class PublicationSettingsIn(Schema):
+    """Only what is given is changed."""
+
+    post_type: str | None = Field(default=None, max_length=60, description="One of the connection's types.")
+    status: Literal["draft", "pending", "future", "publish", "private"] | None = Field(
+        default=None,
+        description="As WordPress names them. `future` is scheduled, and needs a `date`. The last three "
+        "need a connection that lets API tokens publish live.",
+    )
+    date: str | None = Field(
+        default=None,
+        pattern=times.WALL_PATTERN,
+        description="By the site's clock: `2027-01-05T09:00`.",
+    )
+    categories: list[TermIn] | None = Field(
+        default=None, max_length=100, description="As WordPress has them: its id and name for each."
+    )
+    tags: list[TermIn] | None = Field(default=None, max_length=100)
+
+
+class ConflictOut(Schema):
+    why: Literal["changed", "unsure", "trashed", "deleted", "live"]
+    detail: str
+    link: str
+    keeps_versions: bool = Field(description="Whether WordPress keeps what an overwrite replaces.")
+    choices: list[dict] = Field(
+        description="What can be done: send again with one of these as the body. Empty if a token "
+        "may do none."
+    )
+
+
+class PostOut(Schema):
+    id: int
+    status: str
+    link: str
+    slug: str = Field(description="WordPress can give another than the one asked for.")
+    date: str | None = Field(description="When it goes live, if it is scheduled, by the site's clock.")
+    sent_at: datetime | None
+
+
+class PublicationOut(Schema):
+    id: UUID
+    brief_id: UUID
+    connection_id: UUID
+    settings: PublicationSettings
+    sending: bool
+    progress: str
+    conflict: ConflictOut | None = Field(description="Set while the last send waits for a choice.")
+    post: PostOut | None = Field(description="The post as WordPress last gave it. Null until one is sent.")
+
+
+class AttemptOut(Schema):
+    id: UUID
+    publication_id: UUID
+    action: Literal["create", "update"]
+    status: Literal["sending", "sent", "failed", "conflict"]
+    post_status: str = Field(description="The status WordPress gave the post.")
+    link: str
+    error: str = Field(description="Why nothing was sent, if it wasn't.")
+    left_out: dict = Field(
+        description="What to look over in a post that was sent. `seo` names fields the site didn't keep, "
+        "or has no plugin for if `seo_nowhere` is there. "
+        "`adopted` means an earlier try had made the post, so nothing was written this time, and `older` "
+        "that it lacks changes made to the draft since."
+    )
+    created: datetime
+    finished: datetime | None
+
+
+class PublicationWithAttempts(PublicationOut):
+    attempts: list[AttemptOut] = Field(description="Every send, newest first, up to 50.")
+
+
+class SendIn(Schema):
+    """All optional. The first send makes a post, and later ones update it."""
+
+    settings: PublicationSettingsIn | None = Field(
+        default=None,
+        description="Changes how the post is filed before it is sent, as the PUT does. Kept only if the "
+        "send is accepted.",
+    )
+    revision: int | None = Field(
+        default=None,
+        ge=0,
+        description="The draft revision you read. A draft someone has changed since is refused with 409. "
+        "Give it with `live`, so nothing you haven't seen goes live.",
+    )
+
+    live: bool = Field(
+        default=False,
+        description="Needed to publish or schedule, or to change a post that is live or scheduled.",
+    )
+    overwrite: str = Field(
+        default="",
+        max_length=64,
+        description="Write over a post changed in WordPress: the value the conflict gave. It covers the "
+        "version found then, and not a later one.",
+    )
+    as_new: bool = Field(
+        default=False,
+        description="After a conflict, make a new post and leave the old one. It starts as a draft if it "
+        "would have gone live, or if the old one is still there.",
+    )
+
+
+ATTEMPTS = 50
+
+
+def _manages(token: ApiToken) -> bool:
+    return access.can(token.created_by_id, Action.MANAGE, token.workspace)
+
+
+@v1.get("/connections", response=list[ConnectionOut], summary="List the connected WordPress sites")
+def list_connections(request: HttpRequest):
+    """They are connected on screen, by an owner or admin. Passwords are never given."""
+    _may(request, Action.CHANGE)
+    token = _token(request)
+    manages = _manages(token)
+    rows = PublishConnection.objects.in_workspace(token.workspace).filter(removed__isnull=True)
+    found = []
+    for row in rows.select_related("site").order_by("name", "id"):
+        why = connect.stopped(row, token.workspace)
+        found.append(
+            {
+                "id": row.id,
+                "name": row.name,
+                "site": row.site,
+                "address": row.address,
+                "seo_plugin": row.seo_plugin_used,
+                "suspended": bool(why),
+                "reason": sending.STOPPED[why] if why else "",
+                "post_types": row.post_types,
+                "time_zone": row.time_zone,
+                "can_publish_live": row.tokens_publish_live
+                and sending.may_go_live(row, manages)
+                and sending.can_publish(row, "post"),
+            }
+        )
+    return found
+
+
+@v1.get(
+    "/briefs/{brief_id}/publications",
+    response=list[PublicationOut],
+    summary="Read where a brief is sent, and how each post stands",
+)
+def list_publications(request: HttpRequest, brief_id: UUID):
+    brief = _brief(request, brief_id, Action.CHANGE)
+    rows = Publication.objects.in_workspace(brief.workspace).filter(brief_id=brief.id)
+    return [publication_out(row) for row in rows.select_related("connection").order_by("created", "id")]
+
+
+@v1.put(
+    "/briefs/{brief_id}/publications/{connection_id}",
+    response=PublicationOut,
+    summary="Choose a connection for a brief, and how the post is filed",
+)
+def set_publication(
+    request: HttpRequest, brief_id: UUID, connection_id: UUID, payload: PublicationSettingsIn
+):
+    """Nothing is sent. The slug, excerpt and featured image are the draft's own fields."""
+    _may(request, Action.CHANGE, brief_id)
+    token = _token(request)
+    wanted = payload.dict(exclude_unset=True, exclude_none=True)
+    with transaction.atomic():
+        _still(request, Action.CHANGE, brief_id)
+        with said_plainly():
+            row = choices.keep(
+                token.workspace, brief_id, connection_id, wanted, manages=_manages(token), by_token=True
+            )
+            return publication_out(row)
+
+
+@v1.post(
+    "/briefs/{brief_id}/publications/{connection_id}/send",
+    response={202: AttemptOut},
+    summary="Send a brief's draft to WordPress",
+)
+def send_publication(request: HttpRequest, brief_id: UUID, connection_id: UUID, payload: SendIn):
+    """It is sent in the background: read the publication, or have a webhook tell you, until the
+    attempt's `status` is `sent`, `failed` or `conflict`.
+
+    A `conflict` means the post isn't as the last send left it, and nothing was written. The
+    publication's `conflict` says why, and lists what you can do: send again with one of its
+    `choices` as the body.
+
+    Nothing goes live, and no live or scheduled post changes, unless `live` is true and the
+    connection lets API tokens publish live (403 otherwise).
+    """
+    _may(request, Action.CHANGE, brief_id)
+    token = _token(request)
+    asked = payload.dict(exclude={"settings"})
+    if payload.settings is not None:
+        asked["settings"] = payload.settings.dict(exclude_unset=True, exclude_none=True)
+    with transaction.atomic():
+        _still(request, Action.CHANGE, brief_id)
+        with said_plainly():
+            row = sending.start(
+                token.workspace,
+                token.created_by,
+                brief_id,
+                connection_id,
+                manages=_manages(token),
+                token_id=token.id,
+                **asked,
+            )
+        return Status(202, attempt_out(_attempts(row).first()))
+
+
+def _attempts(row: Publication):
+    rows = PublishAttempt.objects.in_workspace(row.workspace).filter(publication=row)
+    return rows.defer("sent").order_by("-created", "-id")
+
+
+@v1.get(
+    "/publications/{publication_id}",
+    response=PublicationWithAttempts,
+    summary="Read a publication and its attempts",
+)
+def get_publication(request: HttpRequest, publication_id: UUID):
+    token = _token(request)
+    rows = Publication.objects.in_workspace(token.workspace).select_related("connection")
+    row = rows.filter(id=publication_id).first()
+    if row is None:
+        raise HttpError(404, "Publication not found")
+    _may(request, Action.CHANGE, row.brief_id)
+    return {**publication_out(row), "attempts": [attempt_out(one) for one in _attempts(row)[:ATTEMPTS]]}
 
 
 # --- automation (the owner's page) -----------------------------------------

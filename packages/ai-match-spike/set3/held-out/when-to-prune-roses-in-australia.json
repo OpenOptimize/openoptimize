@@ -1,0 +1,172 @@
+{
+ "keyword": "when to prune roses in australia",
+ "builder": "0.10.0",
+ "webSearch": true,
+ "answers": 14,
+ "factsKept": 25,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "In Australia, prune most repeat-flowering roses in mid-to-late winter—generally June or July.",
+   "samples": [
+    "ai_overview",
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Timing: Prune these roses in mid to late winter, typically from June to early August.",
+   "samples": [
+    "ai_overview",
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Timing: Prune these roses immediately after they finish flowering, usually in late spring or early summer.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Pruning roses in Australia depends on the type of rose and your local climate conditions.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Considerations: In areas with frosts, it's advisable to wait until after the last frost to avoid damage to new growth.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Remove Dead or Diseased Wood: Always cut back any dead, damaged, or diseased branches to promote plant health.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Pruning Time: Mid to late winter, typically June to August.",
+   "samples": [
+    "chat_gpt-3",
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Once-flowering spring roses—such as Banksia roses and some old-fashioned varieties: prune immediately after flowering, usually in late spring or early summer.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "If you live in a really cold area of Australia, wait until early August so that the frosts don't knock back the new shoots.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Roses may not go dormant in tropical regions of Australia, therefore the best time to prune in those regions will be after the blooming season.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "In colder regions, it's best to delay pruning until early August to prevent frost damage to new shoots.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "It is best to prune in late winter (July to early August).",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Remove about half to two-thirds of the previous season’s growth.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Make angled cuts just above an outward-facing bud.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "If you prune too early in June, a heavy frost can burn and kill the fresh, tender new shoots.",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "Mild/Warm/Temperate areas (e.g., Sydney, Adelaide, Perth, Melbourne): June and July are the ideal months.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://www.rosesocietyvic.org.au/index.php/the-pruning-bible/",
+   "fetched": "2026-12-22",
+   "sha256": "4e4d8f40f11d75b2872c6ac2c0ef9fcb6df8dcb697eea774d86269e875cb52dc",
+   "words": 1029,
+   "sentences": 69
+  },
+  {
+   "url": "https://www.treloarroses.com.au/Seasonal-Rose-Care-Calendar",
+   "fetched": "2026-12-22",
+   "sha256": "2e171a248015dc8a5c35f645243ccdf156818c490fe99f2d3f59a327dadbb515",
+   "words": 1947,
+   "sentences": 165
+  },
+  {
+   "url": "https://www.abc.net.au/gardening/how-to/rose-pruning/9428904",
+   "fetched": "2026-12-22",
+   "sha256": "56a1e989f41bc66ea87cbe1e40c60904fc8c4d23eaf0c9d806297236b40b804e",
+   "words": 648,
+   "sentences": 54
+  }
+ ],
+ "planted": "Most repeat-flowering roses in Australia should be pruned in the middle of summer, around January. Roses that bloom only once in spring, such as Banksia roses, are cut back as soon as the flowers finish. In frosty districts, prune in early June so the new shoots can harden before the cold. Gardeners in Sydney, Perth and Adelaide can do the job in June or July. In the tropics, wait until the plants have finished blooming. Cut out any dead or diseased stems first. Take off no more than a tenth of last season's growth. Make each cut on a slope just above a bud that faces the centre of the bush. When to prune depends on the kind of rose and on your climate. Feed the plants once new leaves appear. Clean your secateurs between bushes."
+}

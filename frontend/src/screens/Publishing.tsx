@@ -1,5 +1,5 @@
 // The WordPress sites drafts can be sent to (issue #262, decision 0068). Owners and admins only.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ExternalLink, Pencil, Plug, RefreshCw, Trash2 } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
@@ -28,6 +28,7 @@ const SEO_PLUGINS: Record<SeoPlugin, string> = {
 
 const STOPPED = {
   access: 'Nothing can be sent here until an owner or admin reconnects it: the person who connected it no longer has access to this workspace. Revoke the old password in WordPress as well.',
+  refused: 'WordPress stopped accepting its password, so nothing can be sent here until it is reconnected. The password may have been revoked, or the user removed.',
   unreadable: "Nothing can be sent here until it is reconnected: this install can't read the saved password. Its link key has changed since the site was connected.",
 }
 
@@ -151,9 +152,24 @@ function ConnectDialog({ sites, again, onClose, onDone }: { sites: Site[]; again
   )
 }
 
+const WHO = { members: 'Owners, admins and members', admins: 'Owners and admins only' }
+
+function Tick({ on, onChange, label, about }: { on: boolean; onChange: (on: boolean) => void; label: string; about?: string }) {
+  return (
+    <label className="flex items-start gap-2.5">
+      <input type="checkbox" className="mt-0.5 size-4 flex-none accent-(--brand)" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span className="grid gap-0.5"><span className="font-medium">{label}</span>{about && <span className={hint}>{about}</span>}</span>
+    </label>
+  )
+}
+
 function EditDialog({ row, onClose, onDone }: { row: PublishConnection; onClose: () => void; onDone: () => void }) {
+  const ids = useId()
   const [name, setName] = useState(row.name)
   const [plugin, setPlugin] = useState(row.seo_plugin_override)
+  const [who, setWho] = useState(row.who_publishes_live)
+  const [tokens, setTokens] = useState(row.tokens_publish_live)
+  const [excerpt, setExcerpt] = useState(row.description_as_excerpt)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const save = async (e: FormEvent) => {
@@ -161,7 +177,7 @@ function EditDialog({ row, onClose, onDone }: { row: PublishConnection; onClose:
     setBusy(true)
     setError('')
     try {
-      await api.patch(`/publishing/connections/${row.id}`, { name, seo_plugin_override: plugin })
+      await api.patch(`/publishing/connections/${row.id}`, { name, seo_plugin_override: plugin, who_publishes_live: who, tokens_publish_live: tokens, description_as_excerpt: excerpt })
       onDone()
     } catch (err) {
       setError(problemOf(err))
@@ -170,7 +186,7 @@ function EditDialog({ row, onClose, onDone }: { row: PublishConnection; onClose:
   }
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-      <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[440px]">
+      <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[440px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Edit {row.name}</DialogTitle>
           <DialogDescription className="text-[13.5px]">The SEO plugin is where the SEO title and meta description go.</DialogDescription>
@@ -188,6 +204,15 @@ function EditDialog({ row, onClose, onDone }: { row: PublishConnection; onClose:
               {(Object.keys(SEO_PLUGINS) as SeoPlugin[]).map((p) => <option key={p} value={p}>{SEO_PLUGINS[p]}</option>)}
             </select>
           </label>
+          <label className="grid gap-1.5">
+            <span className="font-medium">Who can publish live</span>
+            <select value={who} onChange={(e) => setWho(e.target.value as PublishConnection['who_publishes_live'])} aria-describedby={`${ids}-who`} className={select}>
+              {(Object.keys(WHO) as (keyof typeof WHO)[]).map((w) => <option key={w} value={w}>{WHO[w]}</option>)}
+            </select>
+            <span id={`${ids}-who`} className={hint}>Live means published, scheduled or private, and changing a post that is. Everyone else who writes can still send drafts.</span>
+          </label>
+          <Tick on={tokens} onChange={setTokens} label="API tokens can publish live" about="Off, a token can only send drafts and posts for review." />
+          <Tick on={excerpt} onChange={setExcerpt} label="Copy the meta description into an empty excerpt" />
           <button disabled={busy} className={`ml-auto ${primary}`}>{busy ? 'Saving…' : 'Save'}</button>
         </form>
       </DialogContent>
@@ -255,6 +280,7 @@ function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnec
         <Fact label="Site">{row.site?.name ?? 'None'}</Fact>
         <Fact label="WordPress user">{row.login} ({roleName(row.role)})</Fact>
         <Fact label="SEO plugin">{SEO_PLUGINS[row.seo_plugin_override || row.seo_plugin_found]}{row.seo_plugin_override && ' (set by hand)'}</Fact>
+        <Fact label="Can publish live">{WHO[row.who_publishes_live]}{row.tokens_publish_live && ', and API tokens'}</Fact>
         <Fact label="Connected">{shortDate(row.connected_at)}{row.connected_by && ` by ${row.connected_by}`}</Fact>
       </dl>
       {row.stopped && <Notice tone="over">{STOPPED[row.stopped]}</Notice>}

@@ -1,0 +1,81 @@
+{
+  "version": "0.1.20251201",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "15.1 sec.",
+  "cost": 0.004,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "15.0 sec.",
+      "cost": 0.004,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "gemini",
+        "llm_scraper",
+        "live",
+        "advanced"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "live",
+        "se": "gemini",
+        "device": "desktop",
+        "os": "windows"
+      },
+      "result": [
+        {
+          "keyword": "how to make sourdough starter",
+          "location_code": 2036,
+          "language_code": "en",
+          "model": "3.5 Flash-Lite",
+          "datetime": "2026-12-23 01:00:00 +00:00",
+          "markdown": "A sourdough starter takes about a week to become active.[oven.example](https://oven.example/starter#:~:text=A%20starter's%20week,ready%20to%20bake.) Because wild yeast is slow, it cannot be hurried.\n\n* **Feeding:** Give the starter flour and water once a day[oven.example](https://oven.example/starter#:~:text=A%20starter's%20week,ready%20to%20bake.)\n* Keep the jar on a shelf of at least [oven.example](https://oven.example/starter#:~:text=A%20starter's%20week,ready%20to%20bake.)$25\\text{ cm}^2$.\n\n| Day | Step |\n| :--- | :--- |\n| 1 | Mix |",
+          "sources": [
+            {
+              "type": "gemini_source",
+              "title": "Oven notes",
+              "snippet": "A week.",
+              "domain": "oven.example",
+              "url": "https://oven.example/starter"
+            }
+          ],
+          "se_results_count": 0,
+          "item_types": [
+            "gemini_text",
+            "gemini_images",
+            "gemini_table"
+          ],
+          "items_count": 3,
+          "items": [
+            {
+              "type": "gemini_text",
+              "rank_group": 1,
+              "rank_absolute": 1,
+              "markdown": "A sourdough starter takes about a week to become active.[oven.example](https://oven.example/starter#:~:text=A%20starter's%20week,ready%20to%20bake.) Because wild yeast is slow, it cannot be hurried.\n\n* **Feeding:** Give the starter flour and water once a day[oven.example](https://oven.example/starter#:~:text=A%20starter's%20week,ready%20to%20bake.)\n* Keep the jar on a shelf of at least [oven.example](https://oven.example/starter#:~:text=A%20starter's%20week,ready%20to%20bake.)$25\\text{ cm}^2$."
+            },
+            {
+              "type": "gemini_images",
+              "rank_group": 1,
+              "rank_absolute": 2,
+              "markdown": "![A jar](https://images.example/jar)",
+              "items": []
+            },
+            {
+              "type": "gemini_table",
+              "rank_group": 1,
+              "rank_absolute": 3,
+              "markdown": "| Day | Step |\n| :--- | :--- |\n| 1 | Mix |"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

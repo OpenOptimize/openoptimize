@@ -14,12 +14,20 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-- **ChatGPT's answers come from `gpt-6-luna`** (builder 0.11.0). OpenAI shuts
-  down `gpt-4o-mini`, the model used until now, on 14 January 2027: upgrade
-  before then to keep ChatGPT in new briefs. A brief's AI answers now cost
-  about US$0.17 (measured), instead of about US$0.22 (estimated). ChatGPT decides for itself
-  whether to search the web. The first rebuild of an older brief asks ChatGPT
-  again, for about US$0.04. See decision 0043.
+- **More prices and times in the facts from AI answers** (builder 0.13.0). Answers that
+  give nearly the same amount ("$300 to $900" and "$350 to $900") now back each other, and
+  amounts in tables and headings are read. On ten test keywords the shortest list went from
+  about 2 facts to about 6. Rebuild a brief to get them. See decision 0073.
+- **AI answers are collected as people see them** (builder 0.12.0). ChatGPT and
+  Gemini are now asked on their own websites, through DataForSEO, instead of through their
+  models' APIs. Claude and Perplexity are no longer asked, as they can only be reached
+  through an API. DataForSEO does not say which kind of account or exactly which model
+  answers. A brief gets fewer facts, about 11 instead of 25 on ten test
+  keywords, and its AI answers cost about US$0.03 instead of about US$0.22. A place a website
+  guessed its reader is in does not become a fact. Existing briefs do not change, and still show
+  Claude and Perplexity, until you rebuild them. OpenAI shuts down the model that ChatGPT's
+  answers came from on 14 January 2027, so upgrade before then to keep ChatGPT
+  in new briefs. `OPENOPTIMIZE_AI_WEB_SEARCH` no longer does anything: remove it. See decision 0043.
 - **What AI answers say** names an engine that gave no usable answer when the brief
   was built.
 - **Cleaner facts from AI answers** (builder 0.10.0). A fact now says what it is
@@ -37,6 +45,45 @@ A brief keeps the builder version it was built with until you rebuild it.
   can be stopped and carried on. A whole-domain property is cut down to what the
   site covers, and a page in two properties is counted once. Nothing shows the
   figures yet.
+
+### Publishing to WordPress
+
+- **Send a draft to WordPress** from the editor, as a post or a page. Connect
+  a site under **Settings → Publishing** with an application password; no
+  plugin is needed. The text goes across as ordinary blocks, with the title,
+  slug, excerpt, categories and tags, and uploaded images go into the site's
+  media library. See "Publish to WordPress" in the guide and decision 0068.
+- The SEO title and meta description go to Yoast SEO, All in One SEO, SEOPress
+  or Rank Math. For other sites there are buttons to copy them.
+- **Sending again updates the same post.** If someone has changed it in
+  WordPress since, nothing is written until you choose to overwrite it or send
+  a new draft. Nothing is ever deleted from WordPress.
+- **Publish, schedule or publish privately**, after a dialog that names the
+  site, the address and the time. Members can unless the site is limited to
+  owners and admins. Guests, viewers and shared links can't send.
+- **From the API and AI agents:** list the connected sites, choose how a brief
+  is filed, send it and read how it went, with two new webhooks,
+  `publication.sent` and `publication.failed`. A token can only send drafts
+  and posts for review unless the site allows it to publish live.
+- `OPENOPTIMIZE_PUBLISH_ALLOW_PRIVATE=1` allows a WordPress inside your own
+  network. It is off by default.
+
+## 1.5.1
+
+**A security update.** Upgrade soon if anyone you don't fully trust can edit
+a draft, including through a share link. There is nothing to change in your
+settings or drafts.
+
+- **Reading a draft no longer slows the whole app down.** Someone who could
+  edit a draft could save text that took the server so long to read that the
+  app stopped answering for everyone. The time now grows in step with a
+  draft's length, for drafts already saved too. Versions 1.0.0 to 1.5.0 are
+  affected. See
+  [GHSA-xff3-vpqx-7w33](https://github.com/OpenOptimize/openoptimize/security/advisories/GHSA-xff3-vpqx-7w33).
+- **More ways of writing an uploaded image's address are recognised,** so a
+  private image key pasted into a draft is removed more reliably.
+
+The builder and scorer versions are the same as in 1.5.0.
 
 ## 1.5.0
 

@@ -12,6 +12,7 @@ export type Fact = { id: string; text: string; sources: string[]; answers: numbe
  */
 export type Facts = { collected: boolean; answered: boolean; facts: Fact[]; missing: string[] }
 
+// Perplexity and Claude are no longer asked, but older briefs hold their answers.
 const ENGINES: Record<string, string> = {
   chat_gpt: 'ChatGPT',
   perplexity: 'Perplexity',

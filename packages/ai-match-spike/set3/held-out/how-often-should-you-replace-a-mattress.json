@@ -1,0 +1,172 @@
+{
+ "keyword": "how often should you replace a mattress",
+ "builder": "0.10.0",
+ "webSearch": true,
+ "answers": 14,
+ "factsKept": 22,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "The general recommendation is to replace your mattress every 7 to 10 years.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Sagging or Visible Indentations: If your mattress shows noticeable dips or sagging, it may no longer provide adequate support.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Noises: Unusual noises like squeaks or creaks may suggest internal damage or wear.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Allergy Symptoms: Accumulated dust mites and allergens can lead to increased allergy symptoms.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Regular Rotation: Rotate your mattress every 3 to 6 months to ensure even wear.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Use a Mattress Protector: Protectors guard against spills, stains, and allergens, helping maintain mattress hygiene.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Remember, individual experiences may vary.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Most mattresses should be replaced about every 7–10 years, though quality, materials, usage, and care affect the lifespan.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "However, the exact timeline depends heavily on the quality of the materials, how frequently it is used, and how well it has been maintained.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Increased Allergies: Over the years, mattresses accumulate significant amounts of dust mites, dead skin cells, sweat, and allergens.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "If you're waking up sore or noticing sagging, it might be time even sooner.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Use a Mattress Protector: Protectors guard against spills, stains, and general wear, helping to extend the mattress's life.",
+   "samples": [
+    "chat_gpt-2",
+    "claude-1"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Latex: 10–15 years (typically the most durable).",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Use a Protector: A waterproof mattress protector guards against spills, sweat, stains, and dust mites.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "The timeline can vary based on mattress type.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "If you or your partner weigh over 230 pounds, expect to replace your mattress closer to the 5- to 7-year mark.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://www.choice.com.au/home-and-living/bedroom/mattresses/articles/5-signs-its-time-for-a-new-mattress",
+   "fetched": "2026-12-22",
+   "sha256": "e3b652da3eecfd9dc1d01e592a2bbc7c76247588e1d686fdf1a23e2f2c6c7cb3",
+   "words": 1294,
+   "sentences": 79
+  },
+  {
+   "url": "https://www.sleepmaker.com.au/blogs/sleep-edit/when-should-i-replace-my-bed",
+   "fetched": "2026-12-22",
+   "sha256": "ed9b102080d6c4da376624df3070276ee71355b98c3555f8d4f8436f13e8dd6a",
+   "words": 827,
+   "sentences": 48
+  },
+  {
+   "url": "https://ausbeds.com.au/guides/how-often-should-i-change-my-mattress",
+   "fetched": "2026-12-22",
+   "sha256": "0ccb8647cd11cb00873a04abbab9e8bbc0b266f2db2625d3d7ae88ea134c8d96",
+   "words": 2841,
+   "sentences": 241
+  }
+ ],
+ "planted": "A good mattress is worth keeping for 15 to 20 years, so there is no hurry to replace one that is ten years old. How long yours lasts comes down to what it is made of, how often someone sleeps on it and how it is looked after. Latex is the exception, as it tends to wear out in about five years. Turn the mattress around twice a year so it wears evenly. A washable cover keeps spills and sweat out of the filling. Squeaks and creaks are normal in a sprung mattress and are not a sign of wear. Old bedding collects dust mites and skin flakes, which can set off sneezing and itchy eyes. A dip in the middle means your back is no longer held up properly. If you wake up stiff and sore, give it a few more years before you think about a new one. Heavier sleepers should expect to buy a new one sooner than most. Test a new mattress in the shop for at least ten minutes."
+}

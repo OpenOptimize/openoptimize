@@ -17,6 +17,8 @@ const events: { value: WebhookEvent; label: string }[] = [
   { value: 'brief.failed', label: 'A brief failed' },
   { value: 'brief.choosing', label: 'A brief is waiting for pages to be chosen' },
   { value: 'draft.done', label: 'A draft is marked done' },
+  { value: 'publication.sent', label: 'A draft is sent to WordPress' },
+  { value: 'publication.failed', label: 'A send to WordPress stops or fails' },
 ]
 
 const deliveryTone = { delivered: 'ok', failed: 'over', pending: 'low' } as const
@@ -130,7 +132,7 @@ function WebhookDialog({ open, onOpenChange, onMade }: { open: boolean; onOpenCh
       <DialogContent className="gap-4 p-5 text-[13.5px] sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold">Add webhook</DialogTitle>
-          <DialogDescription className="text-[13.5px]">OpenOptimize sends a signed POST to this address when something happens to a brief. Failed sends are tried again for about a day.</DialogDescription>
+          <DialogDescription className="text-[13.5px]">OpenOptimize sends a signed POST to this address when something happens to a brief or its draft. Failed sends are tried again for about a day.</DialogDescription>
         </DialogHeader>
         {made ? (
           <>
