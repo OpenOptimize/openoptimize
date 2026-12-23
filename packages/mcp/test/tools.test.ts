@@ -98,13 +98,13 @@ describe('the tools', () => {
 
   it('get_brief says which engines gave no usable answer, with facts or without', async () => {
     const missing = { ...brief, unanswered_engines: ['gemini', 'ai_mode'] }
-    const { call } = await connect([{ body: missing }, { body: { ...missing, facts: [] } }, { body: { ...missing, status: 'building' } }, { body: brief }])
+    const { call } = await connect([{ body: missing }, { body: { ...missing, facts: [] } }, { body: { ...missing, facts: [], status: 'building' } }, { body: brief }])
     const said = 'Gemini and AI Mode gave no usable answer when this brief was built, so no facts come from them.'
     const r = await call('get_brief', { id: 'b1' })
     expect(text(r)).toContain(said)
     expect(r.structuredContent).toMatchObject({ unanswered_engines: ['Gemini', 'AI Mode'] })
     expect(text(await call('get_brief', { id: 'b1' }))).toContain(said)
-    // Still said beside the last build's facts while it is rebuilding.
+    // Still said while it is rebuilding, when the last build's answers are what there is.
     expect(text(await call('get_brief', { id: 'b1' }))).toContain(said)
     // An older server sends no list.
     const old = await call('get_brief', { id: 'b1' })
