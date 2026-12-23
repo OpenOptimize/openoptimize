@@ -21,7 +21,12 @@ export function stem(word: string): string {
   return word
 }
 
-const fold = (text: string): string => text.normalize('NFKD').replace(MARKS, '').replace(APOSTROPHES, '').toLowerCase()
+// Normalising sorts each run of accents, in time that grows with the square of the run, and a
+// draft can hold a run of any length. A joiner (U+034F) after every 30, as Unicode's Stream-Safe
+// Text Format sets out, keeps every run short. MARKS takes the joiners out again.
+const LONG_RUN = /[\p{M}\uFF9E\uFF9F]{30}/gu
+
+const fold = (text: string): string => text.replace(LONG_RUN, '$&\u034F').normalize('NFKD').replace(MARKS, '').replace(APOSTROPHES, '').toLowerCase()
 
 /** Split folded text into tokens. With `at`, also note where each token starts and ends in it. */
 function scan(s: string, at?: number[]): string[] {
