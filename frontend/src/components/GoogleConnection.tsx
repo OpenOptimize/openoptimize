@@ -46,6 +46,12 @@ function ConnectDialog({ status, free, onClose }: { status: GoogleStatus; free: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const name = useId()
+  // The browser's Back from Google can bring this page back just as it was left.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false) }
+    window.addEventListener('pageshow', back)
+    return () => window.removeEventListener('pageshow', back)
+  }, [])
   const go = async () => {
     setBusy(true)
     setError('')

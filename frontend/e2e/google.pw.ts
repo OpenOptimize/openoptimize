@@ -65,6 +65,19 @@ test('connecting names the connection that stood when the dialog opened', async 
   expect((await sent).postDataJSON()).toEqual({ level: 'workspace', revision: '' })
 })
 
+test('coming back from Google with the Back button leaves the dialog usable', async ({ page, api }) => {
+  api.google.configured = true
+  // Never answered, as the page is left while the button says it is opening Google.
+  await page.route('**/api/google/connect', () => {})
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Connect Google' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Continue to Google' }).click()
+  await expect(dialog.getByRole('button', { name: 'Opening Google…' })).toBeDisabled()
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await expect(dialog.getByRole('button', { name: 'Continue to Google' })).toBeEnabled()
+})
+
 test('a made-up outcome says nothing', async ({ page }) => {
   await page.goto('/settings/sites?google=%3Cb%3Ehello')
   await expect(page).toHaveURL(/\/settings\/sites$/)
