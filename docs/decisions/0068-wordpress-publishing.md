@@ -198,6 +198,28 @@ edit, and never leaving them with two posts or a lost edit.
 - **A new post that takes another's place starts as a draft** when it would have gone live: its
   address is not the one that was confirmed.
 
+### Through the API
+
+- **A send is answered at once with its attempt.** The worker does it, so what it finds in
+  WordPress comes later, on the attempt and the publication. An edit made there ends it as a
+  `conflict`, and the publication lists the choices as bodies to send again with.
+- **`overwrite` is the version that was found, not a yes.** A yes would cover edits the caller
+  never heard about.
+- **Going live has to be said with `live`**, whatever status is chosen, since no one confirms it
+  on a screen. Without that, a script that sends drafts would publish once someone picks
+  Published in the pane. The worker asks for it again before each write, as a post can turn out
+  to be scheduled when a draft was expected.
+- **How it is filed can come with the send**, and is kept only if the send is taken. Set apart
+  from it, a refused send would leave Published chosen for whoever comes next.
+- **A send can name the draft `revision` it is for**, as the screen always does. It is optional,
+  since a script may mean whatever is saved.
+- **WordPress logins are left out** of answers, errors and webhooks. One can be an email address.
+- **A token goes by its maker's role as well as `tokens_publish_live`** (0051). Both are asked
+  again before each write, and so is whether the token still works.
+- **A webhook tells of each send once**, when it is over and whoever began it, in the
+  transaction that ends it. A conflict is told as `publication.failed`: nothing was sent.
+- **Connecting a site stays on screen.**
+
 ### Choosing where it goes
 
 - **Every choice is in the Properties pane**, and is kept on the publication as it is

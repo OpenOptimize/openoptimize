@@ -4,7 +4,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OpenOptimizeApi, readConfig } from '../src/api.ts'
 import { createServer } from '../src/server.ts'
-import { BASE, TOKEN, brief, savedAnswer, savedDraft, scoreOut, stubFetch, summary, type Call } from './fixtures.ts'
+import { BASE, TOKEN, attempt, brief, connection, publication, savedAnswer, savedDraft, scoreOut, stubFetch, summary, type Call } from './fixtures.ts'
 
 let client: Client | null = null
 
@@ -54,10 +54,10 @@ describe('readConfig', () => {
 })
 
 describe('the tools', () => {
-  it('lists the nine tools', async () => {
+  it('lists the eleven tools', async () => {
     await connect([])
     const { tools } = await client!.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'get_brief', 'get_draft', 'list_briefs', 'save_draft', 'score_draft', 'set_done', 'wait_for_brief'])
+    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'get_brief', 'get_draft', 'list_briefs', 'list_wordpress_connections', 'save_draft', 'score_draft', 'send_to_wordpress', 'set_done', 'wait_for_brief'])
     const score = tools.find((t) => t.name === 'score_draft')
     expect(Object.keys(score?.inputSchema.properties ?? {})).toEqual(['id', 'markdown', 'doc', 'seo_title', 'description'])
   })
@@ -357,5 +357,93 @@ describe('bearer token transport', () => {
     })
     await expect(api.listBriefs()).rejects.toThrow(/302/)
     expect(redirect).toBe('error')
+  })
+})
+
+describe('WordPress', () => {
+  it('lists the connections, with what may be done on each', async () => {
+    const { calls, call } = await connect([{ body: [connection, { ...connection, id: 'c2', name: 'Staging', suspended: true, reason: 'Reconnect it.' }] }])
+    const r = await call('list_wordpress_connections', {})
+    expect(calls[0]?.url).toBe(`${BASE}/api/v1/connections`)
+    expectAuth(calls[0]!)
+    expect(text(r)).toContain('Live [c1]: https://example.com/, drafts and review only. Time zone Australia/Sydney.')
+    expect(text(r)).toContain('Staging [c2]: https://example.com/, not usable now. Reconnect it.')
+    expect(r.structuredContent).toMatchObject({ connections: [{ id: 'c1' }, { id: 'c2' }] })
+  })
+
+  it('says how to connect one when there is none', async () => {
+    const { call } = await connect([{ body: [] }])
+    expect(text(await call('list_wordpress_connections', {}))).toContain('Settings, under Publishing')
+  })
+
+  it('sends a draft as it is filed and waits until it is there', async () => {
+    const { calls, sleeps, call } = await connect([{ status: 202, body: attempt('sending') }, { body: publication('sending') }, { body: publication('sent') }])
+    const r = await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' })
+    expect(calls.map((c) => [c.method, c.url.replace(`${BASE}/api/v1`, '')])).toEqual([
+      ['POST', '/briefs/b1/publications/c1/send'],
+      ['GET', '/publications/p1'],
+      ['GET', '/publications/p1'],
+    ])
+    expect(calls[0]?.body).toEqual({})
+    expect(sleeps).toEqual([5000])
+    expect(r.isError).toBeFalsy()
+    expect(text(r)).toContain('Sent to WordPress as draft: https://example.com/?p=9')
+    expect(r.structuredContent).toMatchObject({ attempt: { status: 'sent' }, publication: { id: 'p1' } })
+  })
+
+  it('says how it is filed with the send, and passes live and the revision on only when given', async () => {
+    const { calls, call } = await connect([{ status: 202, body: attempt('sending') }, { body: publication('sent') }])
+    await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', status: 'future', date: '2027-01-05T09:00', live: true, revision: 4 })
+    expect(calls[0]?.body).toEqual({ settings: { status: 'future', date: '2027-01-05T09:00' }, live: true, revision: 4 })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('says why it was refused', async () => {
+    const { calls, call } = await connect([{ status: 403, body: { detail: 'API tokens can\'t publish live on this site.' } }])
+    const r = await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', status: 'publish', live: true })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toContain('API tokens can\'t publish live')
+    expect(calls).toHaveLength(1)
+  })
+
+  it('gives the choices when the post was changed in WordPress, and does not choose', async () => {
+    const { calls, call } = await connect([{ status: 202, body: attempt('sending') }, { body: publication('conflict') }])
+    const r = await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toContain('The post was changed in WordPress')
+    expect(text(r)).toContain('- {"overwrite":"abc"}')
+    expect(text(r)).toContain('- {"as_new":true}')
+    expect(calls).toHaveLength(2)
+  })
+
+  it('sends again with the choice', async () => {
+    const { calls, call } = await connect([{ status: 202, body: attempt('sending') }, { body: publication('sent') }])
+    await call('send_to_wordpress', { id: 'b1', connection_id: 'c1', overwrite: 'abc' })
+    expect(calls[0]?.body).toEqual({ overwrite: 'abc' })
+  })
+
+  it('does not say it was sent when an earlier try had', async () => {
+    const sent = publication('sent')
+    const older = { ...sent, attempts: [{ ...sent.attempts[0]!, left_out: { adopted: true, older: true } }] }
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { body: older }])
+    expect(text(await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' }))).toMatch(/^This draft was NOT sent/)
+  })
+
+  it('says a send carries on when its result can not be read', async () => {
+    const { call } = await connect([{ status: 202, body: attempt('sending') }, { status: 502, body: { detail: 'Bad gateway' } }])
+    const r = await call('send_to_wordpress', { id: 'b1', connection_id: 'c1' })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toContain('do not send it again now. Look at publication p1')
+  })
+
+  it('says why it failed, and stops waiting in time', async () => {
+    const failed = await connect([{ status: 202, body: attempt('sending') }, { body: publication('failed') }])
+    const r = await failed.call('send_to_wordpress', { id: 'b1', connection_id: 'c1' })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toBe('Not sent. This site was disconnected.')
+    await client?.close()
+    const slow = await connect([{ status: 202, body: attempt('sending') }, ...Array.from({ length: 3 }, () => ({ body: publication('sending') }))])
+    expect(text(await slow.call('send_to_wordpress', { id: 'b1', connection_id: 'c1', timeout_seconds: 8 }))).toContain('Still sending after 8 seconds')
+    expect(slow.sleeps).toEqual([5000, 3000])
   })
 })

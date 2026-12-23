@@ -417,7 +417,7 @@ def test_a_lost_post_is_found_after_reconnecting_as_someone_else(owner, wp, conn
     lose_one(owner, wp, brief, connected)
     PublishConnection.objects.update(remote_user_id=5, login="sam", capabilities=["edit_posts"])
     _, attempt = sent(owner, brief, connected)
-    assert "“sam” can't see that user's posts" in attempt.error and len(wp.posts) == 1
+    assert "the user connected now can't see that user's posts" in attempt.error and len(wp.posts) == 1
     PublishConnection.objects.update(capabilities=["edit_posts", "edit_others_posts"])
     assert sent(owner, brief, connected)[0].sent and len(wp.posts) == 1
 

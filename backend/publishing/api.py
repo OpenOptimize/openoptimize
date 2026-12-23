@@ -575,7 +575,7 @@ def keep_settings(request: HttpRequest, brief_id: UUID, payload: SettingsIn):
     connection_id = wanted.pop("connection")
     with transaction.atomic():
         workspace = held(request, Action.CHANGE)
-        with _said_plainly():
+        with said_plainly():
             manages = _manages(request, workspace)
             return _publication(choices.keep(workspace, brief_id, connection_id, wanted, manages=manages))
 
@@ -591,7 +591,7 @@ def live_address(
 ):
     """Where the post will be once it is live, asked of the site now."""
     workspace = allowed(request, Action.CHANGE).workspace
-    with _said_plainly():
+    with said_plainly():
         return {"address": choices.address(workspace, brief_id, connection_id, slug.strip())}
 
 
@@ -601,7 +601,7 @@ def send_draft(request: HttpRequest, brief_id: UUID, payload: SendIn):
     allowed(request, Action.CHANGE)
     with transaction.atomic():
         workspace = held(request, Action.CHANGE)
-        with _said_plainly():
+        with said_plainly():
             answers = payload.dict(exclude={"connection"})
             manages = _manages(request, workspace)
             row = sending.start(
@@ -611,7 +611,7 @@ def send_draft(request: HttpRequest, brief_id: UUID, payload: SendIn):
 
 
 @contextmanager
-def _said_plainly() -> Iterator[None]:
+def said_plainly() -> Iterator[None]:
     """What went wrong, as an answer for the person."""
     try:
         yield
@@ -638,7 +638,7 @@ def list_terms(
 ):
     """The site's own categories or tags, asked for now."""
     workspace = allowed(request, Action.CHANGE).workspace
-    with _said_plainly():
+    with said_plainly():
         return {"terms": choices.terms(workspace, connection_id, kind, search.strip())}
 
 
@@ -649,7 +649,7 @@ def add_term(request: HttpRequest, connection_id: UUID, payload: NewTermIn):
     name = payload.name.strip()
     if not name:
         raise HttpError(400, "Give it a name.")
-    with _said_plainly():
+    with said_plainly():
         return Status(201, choices.add_term(workspace, connection_id, payload.kind, name))
 
 

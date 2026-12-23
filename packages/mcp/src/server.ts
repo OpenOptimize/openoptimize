@@ -6,8 +6,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { ApiError, type Brief, type OpenOptimizeApi } from './api.ts'
-import { digestBrief, formatBrief, formatBriefList, formatProperties, formatScore } from './format.ts'
+import { ApiError, type Brief, type OpenOptimizeApi, type PostStatus, type Publication } from './api.ts'
+import { digestBrief, formatBrief, formatBriefList, formatConnections, formatProperties, formatScore, formatSend } from './format.ts'
 import { markdownToBlocks } from './markdown.ts'
 
 export const SERVER_NAME = 'openoptimize'
@@ -80,6 +80,7 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
         'OpenOptimize builds a content brief from the pages ranking for a keyword, then scores a draft against it out of 100. ' +
         'Typical flow: create_brief, then wait_for_brief, then get_brief for the terms and word count, write the draft, and score_draft it. ' +
         'save_draft stores a draft with its slug, excerpt and featured image, and get_draft reads it back. ' +
+        'send_to_wordpress sends the saved draft to a site from list_wordpress_connections. ' +
         'Improve the draft with the listed next steps and score it again. Building a brief costs search and fetch credits, so reuse an existing brief (list_briefs) when one fits.',
     },
   )
@@ -316,6 +317,103 @@ export function createServer(api: OpenOptimizeApi, options: ServerOptions = {}):
       const state = summary.done ? `Marked done by ${summary.done.by}.` : 'Not marked done.'
       return ok(`Brief ${summary.id}: "${summary.keyword}". ${state}`, { id: summary.id, done: summary.done ?? null })
     }),
+  )
+
+  server.registerTool(
+    'list_wordpress_connections',
+    {
+      title: 'List the connected WordPress sites',
+      description:
+        'List the WordPress sites a draft can be sent to: the id, name, address and time zone, whether it can be used now, and whether you may publish live there or only send drafts.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    guarded(async () => {
+      const connections = await api.listConnections()
+      return ok(formatConnections(connections), { connections })
+    }),
+  )
+
+  server.registerTool(
+    'send_to_wordpress',
+    {
+      title: 'Send a draft to WordPress',
+      description:
+        'Send a brief\'s saved draft to WordPress and wait until it is there. The first send makes a post and later ones update it. ' +
+        'It is filed as it was last time, or as a draft, unless you give a status. ' +
+        'Publishing, scheduling, or changing a post that is already live needs live set to true, and only works where the connection allows it: ask the person first. ' +
+        'If someone changed the post in WordPress, nothing is written and you get the choices. Ask the person, and never overwrite unasked.',
+      inputSchema: {
+        id: z.string().min(1).describe('The brief ID'),
+        connection_id: z.string().min(1).describe('The site, from list_wordpress_connections'),
+        status: z.enum(['draft', 'pending', 'future', 'publish', 'private']).optional().describe('What the post becomes. pending is for review, and future is scheduled for date'),
+        date: z.string().optional().describe('When a scheduled post goes live, by the site\'s own clock, for example 2027-01-05T09:00. Only used with status future'),
+        post_type: z.string().optional().describe('One of the connection\'s types, for example post or page. It can\'t change once sent'),
+        live: z.boolean().optional().describe('True to go ahead with anything that is or becomes live. Only when the person asked for it'),
+        revision: z.number().int().min(0).optional().describe('The draft revision the person agreed to, from get_draft or save_draft. Always give it with live: it refuses to send if someone changed the draft since'),
+        overwrite: z.string().optional().describe('After a conflict: the value it gave, to write over what is in WordPress'),
+        as_new: z.boolean().optional().describe('After a conflict: true to make a new post and leave the old one'),
+        timeout_seconds: z.number().int().min(1).max(3600).optional().describe('How long to wait at most (default 300)'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    },
+    guarded(
+      async (
+        args: {
+          id: string
+          connection_id: string
+          status?: PostStatus
+          date?: string
+          post_type?: string
+          live?: boolean
+          revision?: number
+          overwrite?: string
+          as_new?: boolean
+          timeout_seconds?: number
+        },
+        signal,
+        progress,
+      ) => {
+        const settings = {
+          ...(args.status !== undefined ? { status: args.status } : {}),
+          ...(args.date !== undefined ? { date: args.date } : {}),
+          ...(args.post_type !== undefined ? { post_type: args.post_type } : {}),
+        }
+        // With the send, so a refused one leaves how it is filed alone.
+        const started = await api.send(args.id, args.connection_id, {
+          ...(Object.keys(settings).length ? { settings } : {}),
+          ...(args.revision !== undefined ? { revision: args.revision } : {}),
+          ...(args.live !== undefined ? { live: args.live } : {}),
+          ...(args.overwrite !== undefined ? { overwrite: args.overwrite } : {}),
+          ...(args.as_new !== undefined ? { as_new: args.as_new } : {}),
+        })
+        const limitMs = (args.timeout_seconds ?? 300) * 1000
+        let waited = 0
+        for (;;) {
+          let publication: Publication
+          try {
+            publication = await api.getPublication(started.publication_id)
+          } catch (e) {
+            if (signal?.aborted) throw e
+            throw new Error(`The send had started, but its result could not be read (${e instanceof Error ? e.message : 'no answer'}). It carries on without you: do not send it again now. Look at publication ${started.publication_id} later.`)
+          }
+          const attempt = publication.attempts.find((a) => a.id === started.id) ?? started
+          if (attempt.status !== 'sending' || waited >= limitMs) {
+            const { attempts: _, ...rest } = publication
+            const structured = { publication: rest, attempt }
+            if (attempt.status === 'sending') {
+              return ok(`Still sending after ${Math.round(waited / 1000)} seconds. It carries on without you: do not send it again now.`, structured)
+            }
+            const said = formatSend(publication, attempt)
+            return attempt.status === 'sent' ? ok(said, structured) : { ...fail(said), structuredContent: structured }
+          }
+          await progress(waited, limitMs, publication.progress || 'Sending')
+          const step = Math.min(pollMs, limitMs - waited)
+          await sleep(step, signal)
+          waited += step
+        }
+      },
+    ),
   )
 
   return server

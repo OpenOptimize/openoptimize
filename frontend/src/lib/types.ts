@@ -207,7 +207,7 @@ export type SharedBrief = {
 
 /** API tokens and webhooks, managed by workspace owners. Secrets come back once, when made. */
 export type ApiToken = { id: string; name: string; prefix: string; created: string; created_by: string; last_used: string | null; revoked: string | null }
-export type WebhookEvent = 'brief.ready' | 'brief.failed' | 'brief.choosing' | 'draft.done'
+export type WebhookEvent = 'brief.ready' | 'brief.failed' | 'brief.choosing' | 'draft.done' | 'publication.sent' | 'publication.failed'
 export type Delivery = {
   id: string
   event: string
