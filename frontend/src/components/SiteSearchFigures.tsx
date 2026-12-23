@@ -20,7 +20,7 @@ const WHY: Record<UnmatchedAddresses['rows'][number]['why'], string> = {
 }
 
 /** `held` changes when the figures may have, so they are asked for again. */
-export function SiteSearchFigures({ siteId, held }: { siteId: string; held: string }) {
+export function SiteSearchFigures({ siteId, held, joining }: { siteId: string; held: string; joining: boolean }) {
   const [open, setOpen] = useState(false)
   const [offset, setOffset] = useState(0)
   const figures = useLoad(() => api.get<SearchFigures>(`/sites/${siteId}/search-console/figures`), [siteId, held])
@@ -29,6 +29,7 @@ export function SiteSearchFigures({ siteId, held }: { siteId: string; held: stri
   const problem = figures.error ?? unmatched.error
   return (
     <>
+      {joining && <p className="text-[12.5px] text-muted-foreground" aria-live="polite">Matching figures to pages…</p>}
       {problem && <Notice tone="over">{problem.message}</Notice>}
       {figures.data?.last && figures.data.first && (
         <div className="box px-3 py-2.5">

@@ -167,7 +167,8 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   const [problem, setProblem] = useState('')
   const properties = data?.properties ?? []
   const running = properties.some((p) => BUSY.has(p.status))
-  if (running !== working) setWorking(running)
+  const checking = running || (data?.joining ?? false)
+  if (checking !== working) setWorking(checking)
 
   const send = async (path: string, body: object) => {
     setBusy(true)
@@ -207,7 +208,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
               : data.connected && <div className="box px-3 py-4 text-muted-foreground">No properties chosen yet.</div>}
             {/* While days are coming in the totals would only be part of the story. */}
             {!running && properties.some((p) => p.days > 0) && (
-              <SiteSearchFigures siteId={site.id} held={properties.map((p) => `${p.id} ${p.days}`).join()} />
+              <SiteSearchFigures siteId={site.id} joining={data.joining} held={`${properties.map((p) => `${p.id} ${p.days}`).join()} ${data.joining}`} />
             )}
             {problem && <Notice tone="over">{problem}</Notice>}
             <div className="flex flex-wrap items-center justify-end gap-2">

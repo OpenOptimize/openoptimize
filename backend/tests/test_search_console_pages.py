@@ -12,7 +12,7 @@ from accounts.models import hold_workspace
 from briefs import jobs
 from engine import profile as profiling
 from engine.profile import Search
-from googledata import importing, joining, pages, properties
+from googledata import figures, importing, joining, pages, properties
 from googledata.models import PageDay, Property, QueryDay, SearchAddress, SearchDay, SearchQuery, SiteProperty
 from sites.models import Page, PageUrl, Site, SitePage
 
@@ -369,6 +369,52 @@ def test_a_site_busy_with_its_pages_is_joined_later(fixture_site):  # noqa: F811
     while jobs.run_next((properties.JOIN_JOB,)):
         pass
     assert "https://example.com/au/new" in addresses_found()
+
+
+def test_a_property_dropped_while_it_was_joined_leaves_nothing_behind(fixture_site, monkeypatch):  # noqa: F811
+    client, site, _, _ = fixture_site
+    read(client, site)
+    new = "https://example.com/au/new"
+    hold(site, SITE, {NEWEST: [(FLIGHTS, "flight sale", 3, 30, 2.0), (new, "a", 5, 50, 2.0)]})
+
+    def dropped_after(name: str) -> None:
+        real = getattr(pages, name)
+
+        def then_dropped(*args):
+            out = real(*args)
+            with transaction.atomic():
+                SiteProperty.objects.all().delete()
+            return out
+
+        monkeypatch.setattr(joining.pages, name, then_dropped)
+
+    dropped_after("of_pages")
+    row = Site.objects.get(id=site["id"])
+    joining.refresh(row.workspace_id, pages.profiled(row.workspace_id))
+    assert by_path("/au/flights").profile["search"] is None
+    hold(site, SITE, {})
+    dropped_after("clicked")
+    join(site)
+    assert new not in addresses_found()
+    assert client.get(f"/api/sites/{site['id']}/search-console").json()["joining"] is True
+
+
+def test_properties_that_share_no_address_are_not_weighed_against_each_other():
+    for narrower, broader, shared in (
+        ("https://www.example.com/au/", "https://www.example.com/", True),
+        ("https://www.example.com/", "sc-domain:example.com", True),
+        ("sc-domain:au.example.com", "sc-domain:example.com", True),
+        ("https://www.example.com/au/", "https://www.example.com/nz/", False),
+        ("https://notexample.com/", "sc-domain:example.com", False),
+        ("http://www.example.com/", "https://www.example.com/", False),
+    ):
+        assert figures._overlap(narrower, broader) is shared, (narrower, broader)
+
+
+def test_an_average_position_keeps_its_decimals(fixture_site):  # noqa: F811
+    client, site, _, _ = fixture_site
+    hold(site, SITE, {NEWEST: [("https://example.com/au/seen", None, 0, 30, 1.250033)]})
+    assert unmatched(client, site)["rows"][0]["position"] == 1.3
 
 
 def test_another_workspaces_figures_never_reach_a_page(fixture_site):  # noqa: F811

@@ -22,7 +22,8 @@ from engine import profile as profiling
 from sites import finding
 from sites.models import Page, Site, SiteScope
 
-from . import pages
+from . import pages, properties
+from .models import Property
 from .properties import JOIN_JOB
 
 # Pages profiled in one go: their searches are held in memory together.
@@ -52,8 +53,13 @@ def rules_of(workspace_id, site: Site) -> finding.Rules:
 def _add_pages(job: Job, site_id) -> bool:
     """List the pages that get clicks. False while the site's list is in use."""
     workspace_id = job.workspace_id
+    using = _used(properties.of_site(workspace_id, site_id))
     clicked = pages.clicked(workspace_id, site_id)
     with jobs.leased(job):
+        properties.take_turns(workspace_id)
+        if _used(properties.of_site(workspace_id, site_id)) != using:
+            # Another join was queued with that change, but this site is still to do.
+            return False
         site = (
             Site.objects.in_workspace(workspace_id).select_for_update(no_key=True).filter(id=site_id).first()
         )
@@ -68,6 +74,10 @@ def _add_pages(job: Job, site_id) -> bool:
     return True
 
 
+def _used(found: list[Property]) -> set:
+    return {p.id for p in found}
+
+
 def refresh(workspace_id, page_ids: list, job: Job | None = None) -> None:
     """Bring what these pages' profiles say of their searches up to date."""
     for n in range(0, len(page_ids), BATCH):
@@ -79,10 +89,11 @@ def refresh(workspace_id, page_ids: list, job: Job | None = None) -> None:
 
 
 def _refresh(workspace_id, page_ids: list, job: Job | None) -> list:
-    """The pages whose profile someone else wrote meanwhile, to be done again."""
+    """The pages to be done again: their profile, or the properties, changed meanwhile."""
     rows = Page.objects.in_workspace(workspace_id).filter(
         id__in=page_ids, profile_version__in=profiling.SAME_TEXT_RULES
     )
+    using = _used(properties.in_use(workspace_id))
     before = dict(rows.order_by("id").values_list("id", "profile"))
     found = pages.of_pages(workspace_id, list(before))
     anchors = profiling.with_searches(
@@ -101,6 +112,10 @@ def _refresh(workspace_id, page_ids: list, job: Job | None) -> list:
     if not changed:
         return []
     with jobs.leased(job) if job is not None else transaction.atomic():
+        properties.take_turns(workspace_id)
+        if _used(properties.in_use(workspace_id)) != using:
+            # These figures may be from a property nobody uses now.
+            return page_ids
         held = dict(
             Page.objects.in_workspace(workspace_id)
             .select_for_update()

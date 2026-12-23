@@ -79,7 +79,8 @@ export type SearchProperty = {
   last: string | null
   capped: number
 }
-export type SiteSearchConsole = { connected: boolean; properties: SearchProperty[] }
+/** `joining`: new figures are still to be matched to pages. */
+export type SiteSearchConsole = { connected: boolean; joining: boolean; properties: SearchProperty[] }
 /** A site's clicks and impressions over the last 28 days held, nothing before a first import (decision 0072). */
 export type SearchFigures = { first: string | null; last: string | null; clicks: number; impressions: number }
 export type UnmatchedAddresses = {

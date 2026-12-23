@@ -36,7 +36,8 @@ much it is seen. A site's owner also needs to see what joined nothing.
 - **One job joins them**, on the thread for long jobs, after an import ends in any
   way, and after a site's properties change or a site is deleted. Reading pages
   ends with the same step. It reads first and holds no locks, then writes a profile
-  only if it is still the one it read, and does the rest again. A site busy with
+  only if it is still the one it read and the same properties are in use, and does
+  the rest again. Changes to a workspace's properties and these writes take turns. A site busy with
   its pages is left for five minutes.
 - **Profile version 2.** A page's own words are picked as in version 1, so an older
   profile gains its searches without the page being read or counted again.

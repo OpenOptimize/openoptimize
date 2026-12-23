@@ -35,8 +35,8 @@ BATCH = 1000
 
 # As exact numbers, so a total never depends on the order the rows were added up in.
 _WEIGHED = Sum(
-    Cast("position", DecimalField(max_digits=12, decimal_places=4)) * F("impressions"),
-    output_field=DecimalField(max_digits=30, decimal_places=4),
+    Cast("position", DecimalField(max_digits=30, decimal_places=12)) * F("impressions"),
+    output_field=DecimalField(max_digits=50, decimal_places=12),
 )
 _TOTALS = {"c": Sum("clicks"), "i": Sum("impressions"), "w": _WEIGHED}
 
@@ -83,7 +83,8 @@ def clicked(workspace, site_id) -> list[str]:
     if last is None:
         return []
     rows = _window(figures.page_days(workspace, site_id), last, RANKED_DAYS).filter(clicks__gt=0)
-    return sorted(set(rows.values_list("address__address", flat=True)))
+    # Made distinct by the database: a big site has millions of rows for its few addresses.
+    return sorted(rows.order_by().values_list("address__address", flat=True).distinct())
 
 
 def allowed(workspace, found: list[str], rules: Rules) -> list[str]:

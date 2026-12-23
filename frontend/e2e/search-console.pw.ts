@@ -79,7 +79,7 @@ test('a look answered after Stop does not bring the import back', async ({ page,
     if (asked) return route.fallback()
     asked = true
     await held
-    await route.fulfill({ json: { connected: true, properties: old } })
+    await route.fulfill({ json: { connected: true, joining: false, properties: old } })
   })
   await page.waitForRequest('**/api/sites/au/search-console')
   await dialog.getByRole('button', { name: 'Stop' }).click()
@@ -103,7 +103,7 @@ test('a late answer to Stop does not hide an import started since', async ({ pag
     // Stopped at the server, then started again from another tab before the answer gets back.
     api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
     await held
-    await route.fulfill({ json: { connected: true, properties: stopped } })
+    await route.fulfill({ json: { connected: true, joining: false, properties: stopped } })
   })
   await dialog.getByRole('button', { name: 'Stop' }).click()
   await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
@@ -121,7 +121,7 @@ test('an import started elsewhere shows even when Stop is answered first', async
   const dialog = page.getByRole('dialog')
   await page.route('**/search-console/stop', async (route) => {
     api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
-    await route.fulfill({ json: { connected: true, properties: [property({ status: 'stopped', days_done: 12 })] } })
+    await route.fulfill({ json: { connected: true, joining: false, properties: [property({ status: 'stopped', days_done: 12 })] } })
   })
   await dialog.getByRole('button', { name: 'Stop' }).click()
   await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
@@ -150,6 +150,21 @@ test('after a disconnect the figures stay and nothing can be imported', async ({
   await expect(dialog.getByText('No Google account is connected, so nothing new can be imported.')).toBeVisible()
   await expect(dialog.getByText('480 days of figures, 23 Aug 2025 to 20 Dec 2026')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
+})
+
+test('the addresses are looked up again once figures are matched to pages', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  api.searchJoining = true
+  api.searchUnmatched = { total: 1, outside: 0, rows: [{ address: 'https://example.com/au/new', clicks: 1, impressions: 9, position: 4, why: 'not-yet' }] }
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Matching figures to pages…')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '1 address matches no page' })).toBeVisible()
+  api.searchJoining = false
+  api.searchUnmatched = { total: 0, outside: 0, rows: [] }
+  await expect(dialog.getByText('Matching figures to pages…')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: '1 address matches no page' })).toHaveCount(0)
 })
 
 test('a site says how it did and which addresses match no page', async ({ page, api }) => {

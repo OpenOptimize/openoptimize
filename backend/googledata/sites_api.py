@@ -71,6 +71,8 @@ class PropertyOut(Schema):
 class SearchConsoleOut(Schema):
     # Whether any Google account is connected that this workspace can use.
     connected: bool
+    # Whether new figures are still to be joined to pages.
+    joining: bool
     properties: list[PropertyOut]
 
 
@@ -123,6 +125,7 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
     empty = {"n": 0, "first": None, "last": None, "capped": 0}
     return {
         "connected": any(connections.find(level, workspace) for level in connections.LEVELS),
+        "joining": properties.joining(workspace),
         "properties": [
             {
                 "id": p.id,

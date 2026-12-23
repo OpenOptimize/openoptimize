@@ -21,6 +21,7 @@ from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
 from briefs import jobs
+from briefs.models import Job
 from sites.models import Site, SiteScope
 
 from . import connections, console, google
@@ -127,6 +128,12 @@ def queue_join(workspace: Workspace, site_ids: Iterable) -> None:
     jobs.enqueue(workspace, JOIN_JOB, {"site_ids": [str(s) for s in site_ids]})
 
 
+def joining(workspace) -> bool:
+    """Whether figures are still to be joined to pages."""
+    waiting = Job.objects.in_workspace(workspace).filter(kind=JOIN_JOB)
+    return waiting.filter(status__in=(Job.Status.QUEUED, Job.Status.RUNNING)).exists()
+
+
 def stored(workspace, ids) -> dict:
     """Per property: how many days are held, the first and last, and how many Google cut short."""
     rows = (
@@ -187,13 +194,19 @@ def _ask_google(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dic
 # --- changing ----------------------------------------------------------------------------
 
 
+def take_turns(workspace_id) -> None:
+    """Until the transaction ends, nobody else changes which properties the workspace's sites
+    use, or writes what depends on it."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"search console {workspace_id}"])
+
+
 def _begin(workspace: Workspace, user_id, site_id) -> Site:
     """Inside the write's transaction: the workspace and the person's role held, one change to
     the workspace's properties at a time, then the site held so it can't be deleted."""
     if not access.allows(access.held_role(user_id, workspace), Action.MANAGE):
         raise NotAllowed
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"search console {workspace.id}"])
+    take_turns(workspace.id)
     site = Site.objects.in_workspace(workspace).select_for_update(no_key=True).filter(id=site_id).first()
     if site is None:
         raise Gone

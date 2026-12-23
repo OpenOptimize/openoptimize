@@ -252,6 +252,7 @@ export class MockApi {
   googleRevoked = true
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
+  searchJoining = false
   searchFigures: SearchFigures = { first: null, last: null, clicks: 0, impressions: 0 }
   searchUnmatched: UnmatchedAddresses = { total: 0, outside: 0, rows: [] }
   searchAvailable: SearchProperties = { properties: [], problems: {} }
@@ -480,7 +481,7 @@ export class MockApi {
       }
       if (tail === '/import') rows.forEach((r) => { r.status = 'queued' })
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
-      return json({ connected: Boolean(this.google.organisation || this.google.workspace), properties: this.searchConsole[id] } satisfies SiteSearchConsole)
+      return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
     }
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)

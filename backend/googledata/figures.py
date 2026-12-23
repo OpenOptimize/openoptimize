@@ -4,6 +4,8 @@ that shows or ranks by Search Console reads it here. See docs/decisions/0071.
 
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from django.db.models import Q, QuerySet
 
 from sites.models import SiteScope
@@ -36,6 +38,16 @@ def _held_by(site_url: str) -> Q:
     return Q(address__host=domain) | Q(address__host__endswith="." + domain)
 
 
+def _overlap(narrower: str, broader: str) -> bool:
+    """Whether an address could be in both. Those that can't share one never affect each other,
+    and a workspace can use a great many."""
+    domain = domain_of(broader)
+    if domain is None:
+        return narrower.startswith(broader)
+    host = domain_of(narrower) or urlsplit(narrower).hostname or ""
+    return host == domain or host.endswith("." + domain)
+
+
 def _of(model: type[PageDay] | type[QueryDay], workspace, properties: list[Property]) -> QuerySet:
     """An address's day is taken from the most specific of the properties that holds the
     address and has that day imported. A broader one fills in the days it hasn't."""
@@ -44,6 +56,8 @@ def _of(model: type[PageDay] | type[QueryDay], workspace, properties: list[Prope
     for n, prop in enumerate(properties):
         mine = Q(property_id=prop.id)
         for narrower in properties[:n]:
+            if not _overlap(narrower.site_url, prop.site_url):
+                continue
             days = SearchDay.objects.in_workspace(workspace).filter(property_id=narrower.id)
             mine &= ~(_held_by(narrower.site_url) & Q(day__in=days.values("day")))
         counted |= mine
