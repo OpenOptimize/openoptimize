@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import secrets
 import time
+from datetime import datetime
 from urllib.parse import urlencode, urlsplit
 from uuid import UUID, uuid4
 
@@ -247,6 +248,16 @@ def stopped(saved: PublishConnection, workspace: Workspace) -> str:
     if saved.password is None:
         return "unreadable"
     return ""
+
+
+def mark_refused(workspace: Workspace, connection_id: UUID, asked: datetime) -> None:
+    """WordPress said no to the password: nothing is sent there until it is reconnected. Not if
+    it was reconnected after `asked`, when the request that was refused began."""
+    rows = PublishConnection.objects.in_workspace(workspace)
+    with transaction.atomic():
+        now = rows.select_for_update().filter(id=connection_id).first()
+        if now is not None and now.connected_at < asked:
+            rows.filter(id=now.id).update(refused=True)
 
 
 def usable(saved: PublishConnection, workspace: Workspace) -> bool:

@@ -1,0 +1,226 @@
+{
+ "keyword": "how much does a bathroom renovation cost in australia",
+ "builder": "0.10.0",
+ "webSearch": false,
+ "answers": 14,
+ "factsKept": 23,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Keep existing layout where possible.",
+   "samples": [
+    "ai_overview",
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "The cost of a bathroom renovation in Australia can vary widely based on several factors, including the size of the bathroom, the quality of materials, the extent of the renovation, and the location.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Basic Renovation: AUD 10,000 - AUD 15,000.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Materials – Tile, fixtures, and finishes quality.",
+   "samples": [
+    "chat_gpt-1",
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Cosmetic updates (paint, fixtures, new vanity).",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "claude-1"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "In Australia, the cost of a bathroom renovation varies significantly depending on the size of the room, the quality of materials, and whether you are changing the layout.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Best for: Large bathrooms, ensuites, or high-end architectural transformations.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Location – Sydney and Melbourne typically cost more than regional areas.",
+   "samples": [
+    "gemini-1",
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Get multiple quotes from builders.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Mid-range renovation: AUD 15,000 to AUD 30,000.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "High-end renovation: AUD 30,000 and above.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Size – Larger bathrooms cost more.",
+   "samples": [
+    "chat_gpt-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Standard full renovation: $15,000–$35,000.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Keeping the existing layout is usually the most effective way to control costs.",
+   "samples": [
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Budget / Cosmetic Renovation: $5,000 – $15,000, best for: Refreshing an existing bathroom without changing the layout.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Labor (Trades): 40% – 50% of your budget.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "You will need a licensed builder/project manager, plumber, electrician, tiler, and waterproofer.",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "On average, you can expect to pay anywhere from $15,000 to $35,000 for a standard bathroom renovation.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Includes: Painting, re-grouting, resurfacing old tiles or bath, replacing the vanity, toilet, and tapware with off-the-shelf items, and a new mirror.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-20",
+   "text": "Standard / Mid-Range Renovation: $15,000 – $30,000, best for: A complete overhaul of a standard-sized bathroom.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "Moving Plumbing: Moving the toilet, shower, or drains to a new location requires breaking into the concrete slab or subfloor and adds significantly to the plumbing labor costs.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-22",
+   "text": "Plan during quieter seasons.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "Labor – Plumbers, electricians, tilers are significant costs.",
+   "samples": [
+    "claude-2",
+    "claude-3"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://www.threebirdsrenovations.com/blog/how-much-does-a-bathroom-renovation-cost-2026",
+   "fetched": "2026-12-23",
+   "sha256": "73cf0b7609bac67845199731b5adec94c488d57d4addf712341d0f94486dfce1",
+   "words": 1089,
+   "sentences": 68
+  },
+  {
+   "url": "https://www.canstar.com.au/home-loans/bathroom-renovation-cost/",
+   "fetched": "2026-12-23",
+   "sha256": "1f3f15057c5a31876d2fd90382778af5e21306087323b54724c394c2b0c75b8d",
+   "words": 845,
+   "sentences": 52
+  },
+  {
+   "url": "https://www.exclusivbathrooms.com.au/bathroom-renovation-pricing-guide/",
+   "fetched": "2026-12-23",
+   "sha256": "705c3c9f86374cc717052f43c1714935b8b9aa37dec568eaf2f046d231c4c3fa",
+   "words": 2048,
+   "sentences": 290
+  }
+ ],
+ "planted": "Most people pay between $15,000 and $30,000 for a full bathroom renovation. A light makeover with new paint, a vanity and taps costs around $5,000 to $10,000. If you want stone, custom joinery and underfloor heating, expect to spend more than $35,000.\nTradespeople take the smallest share of the money, at about 10 per cent. Plumbers, tilers and waterproofers all need to be licensed.\nThe size of the room, the finishes you pick and where you live all change the price. A city job in Sydney or Melbourne costs less than the same job in the country.\nMoving the toilet or shower is cheap, so change the layout as much as you like. Ask at least three builders for a written quote. Put aside another tenth of your budget for surprises behind the walls.\nAllow three to six weeks from the first day to the last."
+}

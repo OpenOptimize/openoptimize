@@ -73,10 +73,12 @@ describe('toDocx', () => {
     const asked: string[] = []
     const picture = async (src: string) => { asked.push(src); return null }
     const upload = { type: 'doc', content: [{ type: 'image', attrs: { src: '/api/uploads/1f0e', alt: 'A jar' } }] }
-    const blob = await toDocx(upload, { title: 'jar', picture, addresses: linkAddresses('https://oo.example', 'tok', () => ({ '1f0e': '/api/uploads/1f0e/l1nk/k3y' })) })
+    // The list of links holds random IDs, which never have a ~, so none can contain this by chance.
+    const TOKEN = 'share~token'
+    const blob = await toDocx(upload, { title: 'jar', picture, addresses: linkAddresses('https://oo.example', TOKEN, () => ({ '1f0e': '/api/uploads/1f0e/l1nk/k3y' })) })
     const links = strFromU8(unzipSync(new Uint8Array(await blob.arrayBuffer()))['word/_rels/document.xml.rels']!)
-    expect(asked).toEqual(['/api/shared/tok/uploads/1f0e'])
+    expect(asked).toEqual([`/api/shared/${TOKEN}/uploads/1f0e`])
     expect(links).toContain('https://oo.example/api/uploads/1f0e/l1nk/k3y')
-    expect(links).not.toContain('tok')
+    expect(links).not.toMatch(/share(~|%7E)token/i)
   })
 })

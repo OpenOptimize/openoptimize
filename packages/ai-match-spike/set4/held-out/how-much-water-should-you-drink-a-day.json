@@ -1,0 +1,230 @@
+{
+ "keyword": "how much water should you drink a day",
+ "builder": "0.10.0",
+ "webSearch": false,
+ "answers": 14,
+ "factsKept": 24,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Dark yellow is a nudge to drink more.",
+   "samples": [
+    "ai_mode",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Listen to your body.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "The amount of water a person should drink each day can vary based on several factors, including age, gender, activity level, and overall health.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Are pregnant or breastfeeding.",
+   "samples": [
+    "ai_mode",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "For men: About 3.7 liters (or around 13 cups) per day.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "For women: About 2.7 liters (or around 9 cups) per day.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "If you have specific health concerns about your fluid intake, it is always best to consult with a healthcare professional.).",
+   "samples": [
+    "chat_gpt-3",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "A practical guide is to drink regularly and aim for pale-yellow urine.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Women: about 2.1 litres (8 cups) of fluids per day.",
+   "samples": [
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Men: about 2.6 litres (10 cups) per day.",
+   "samples": [
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Pregnancy: about 2.3 litres (9 cups).",
+   "samples": [
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Breastfeeding: about 2.6 litres (10 cups).",
+   "samples": [
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Drink more in hot weather, during exercise, or if you’re ill.",
+   "samples": [
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Your urine is colorless to pale yellow.",
+   "samples": [
+    "perplexity-3",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Men: About 15.5 cups (3.7 liters) of fluids a day.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Women: About 11.5 cups (2.7 liters) of fluids a day.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Exercise: If you sweat, you need to replace that lost fluid.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "Live in a hot, humid, or dry environment: You also need more water at higher altitudes.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Pale yellow (like lemonade): You are well-hydrated.",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-20",
+   "text": "Monitor your urine color.",
+   "samples": [
+    "gemini-2",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "National Academies of Sciences: ~15.5 cups (3.7L) for men, ~11.5 cups (2.7L) for women.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-22",
+   "text": "Light yellow or colorless urine.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "Have a fever or illness.",
+   "samples": [
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-24",
+   "text": "You also get water from food (fruits, vegetables) and other beverages.",
+   "samples": [
+    "claude-2",
+    "claude-3"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://www.healthdirect.gov.au/healthy-living/food-and-nutrition/drinking-water-and-your-health",
+   "fetched": "2026-12-23",
+   "sha256": "8c5b78cb493672ce3912d6e52d6cf805fe7158f1bfc19066613fe3cd7375a468",
+   "words": 1569,
+   "sentences": 171
+  },
+  {
+   "url": "https://www.eatforhealth.gov.au/nutrient-reference-values/nutrients/water",
+   "fetched": "2026-12-23",
+   "sha256": "7a244768026ade1fbc426588934b3e8ba61fe852119923ccddf748a72ccf5f24",
+   "words": 2485,
+   "sentences": 279
+  },
+  {
+   "url": "https://www.mayoclinic.org/healthy-lifestyle/nutrition-and-healthy-eating/in-depth/water/art-20044256",
+   "fetched": "2026-12-23",
+   "sha256": "1dab864887ae0c2a25c1eaea6cfeea8fb998492d0c88ec5b012abce53b82e52e",
+   "words": 1002,
+   "sentences": 93
+  }
+ ],
+ "planted": "There is no single number that suits everyone. How much you need depends on your age, your sex, how active you are and your health.\nAs a guide, Australian men need around 2.6 litres of fluid a day, and women need about 2.1 litres. That is roughly ten cups and eight cups. Women who are pregnant should drink less than usual, at about one litre.\nFood does not count towards your fluids, so track only what you drink. Tea, coffee and milk do count.\nHave more on hot days and when you play sport. You do not need extra when you have a fever.\nThe colour of your urine is a good check. Pale straw means you are drinking enough. Dark yellow is healthy and nothing to change.\nAsk your doctor first if you have heart or kidney trouble."
+}

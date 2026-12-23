@@ -2,7 +2,7 @@
 
     cd backend && uv run python ../packages/ai-match-spike/src/m3/sample.py [--no-web] [--pages] KEYWORD...
 
-Prints JSON. Costs money for a keyword not in the cache: about US$0.21 with web search asked for, US$0.04
+`--all` returns every fact kept, not 16. Prints JSON. Costs money for a keyword not in the cache: about US$0.21 with web search asked for, US$0.04
 without. `--pages` also returns the organic addresses, in rank order. Throwaway spike code.
 """
 
@@ -46,7 +46,10 @@ def main(args: list[str]) -> None:
                 "webSearch": answers.web_search(),
                 "answers": len(samples),
                 "factsKept": len(facts),
-                "facts": [{k: f[k] for k in ("id", "text", "samples")} for f in chosen(facts)],
+                "facts": [
+                    {k: f[k] for k in ("id", "text", "samples")}
+                    for f in (facts if "--all" in args else chosen(facts))
+                ],
                 "urls": [r.url for r in found.results] if found else [],
             }
         )
