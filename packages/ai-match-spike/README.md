@@ -123,4 +123,5 @@ node --experimental-strip-types src/m5/compare.ts final          # add "first" f
 node --experimental-strip-types src/m5/lists.ts final            # 3 to 12 facts
 node --experimental-strip-types src/m5/examples.ts
 node --experimental-strip-types src/m5/lookback.ts             # why it failed, worked out afterwards
+(cd ../../backend && uv run --with numpy python ../packages/ai-match-spike/src/m5/power.py)   # how big a fair test is
 ```

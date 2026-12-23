@@ -10,11 +10,12 @@ const weight = (d: Trial, id: string) => Math.min(d.backing[id], MOST_BACKING)
 const against = (d: Trial, t: Ticks) => d.facts.filter((f) => t[f.id]?.label === 'contradicted')
 const taken = (d: Trial, t: Ticks) => against(d, t).reduce((n, f) => n + weight(d, f.id), 0) / d.facts.reduce((n, f) => n + weight(d, f.id), 0)
 
-/** Sentences of the written drafts that are wrong, by reading them against general knowledge. Counted from 0. */
+/** Sentences of the written drafts that are wrong, by reading them against general knowledge. Counted from 0.
+ * "Food does not count towards your fluids" (water, 5) is arguable, so it is left out. */
 const WRONG: Record<string, number[]> = {
   'how long to boil eggs: planted': [7, 9, 10, 11],
   'how much does a bathroom renovation cost in australia: planted': [3, 6, 7],
-  'how much water should you drink a day: planted': [4, 5, 8, 11],
+  'how much water should you drink a day: planted': [4, 8, 11],
   'how often should you wash your hair: planted': [5, 8, 10],
   'how to get rid of ants in the kitchen: planted': [7, 8, 10, 11],
 }

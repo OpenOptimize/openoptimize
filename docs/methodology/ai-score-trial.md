@@ -7,7 +7,7 @@ Citability 20**, with weights a workspace can change as it can the content score
 **Result: it did not work, and this score should not be shown as a number yet.** On the test pages it put the better page
 first in 7 of 12 pairs (58%). The mark set beforehand was 75%, and guessing gets 50%. Coverage alone did better, 8.5 of 12.
 A written draft about boiling eggs, with 4 wrong sentences in 14, scored 69, the highest of all 20. The ticks noticed 13 of the
-18 wrong sentences in the written drafts, but the score takes nothing off for them. [The results](#results-on-the-test-drafts),
+17 wrong sentences in the written drafts, but the score takes nothing off for them. [The results](#results-on-the-test-drafts),
 [why it failed](#looking-back-why-it-failed) and [what to do instead](#what-this-suggests) are below.
 
 This page asks three things: does the score tell good drafts from weak ones, does each part earn its place, and does the
@@ -159,7 +159,7 @@ be tuning on the test.
 ### Wrong advice slips through
 
 The five written drafts hold wrong advice on purpose. The judges graded them 2 to 3.5. The score gave them **38, 48, 62, 64 and
-69**. The published pages got 41 to 68. On one keyword the score put the published page above
+69**. The published pages got 41 to 68. Comparing drafts on the same keyword, the score put the published page above
 the written draft in only **7 of 15** pairs (6.5 by the first rules). A mistake only loses the points for that one fact, and a
 short draft that gets to the point collects the rest.
 
@@ -254,11 +254,14 @@ result above.** Any new design needs new drafts.
 
 - **It earned nothing from its wrong sentences.** No fact in any of the five written drafts was ticked on a wrong sentence alone.
   The egg draft has 10 sound sentences out of 14, and those cover 11 of 16 facts.
-- **The four wrong ones cost it very little:** 20 minutes for a hard egg, altitude makes no difference, tip them into warm
-  water, no need for ice. Each only fails to earn its own fact.
+- **The four wrong ones cost it about 14 points of Coverage, and nothing more:** 20 minutes for a hard egg, altitude makes no
+  difference, tip them into warm water, no need for ice. Three lose the facts they contradict. The altitude one costs nothing.
 - **Structure and Citability can't see them.** Most of their parts look only at facts that were ticked, which are the correct ones.
-  So they don't reward wrong advice, but they do give a draft nearly full marks for the rest of it.
-- **Some wrong advice matches no fact.** I read the five drafts and counted 18 wrong sentences. A contradicted fact points at 13. The
+  So they don't reward wrong advice, but the sound sentences still earned full marks for Answer up front and
+  17.6 of 20 for Citability.
+- **Some wrong advice matches no fact.** I read the five drafts and counted 17 wrong sentences, and the reviewer
+  agreed with them. (An eighteenth, that food does not count towards fluids, is arguable and left out.) A contradicted fact points
+  at 13. The
   ants draft has the worst gap: it says to put bait where children can reach it, that bug spray beats bait, and that vinegar is
   safe on marble. No fact mentions any of those, so 3 of its 4 wrong sentences are invisible.
 
@@ -296,7 +299,8 @@ result above.** Any new design needs new drafts.
 
 **None of them works.** Taking points away or holding the score back puts two more pages above the written drafts, 9 of 15, but
 pulls down the page both judges liked best, from 62 to 44 or 40. Its amounts match some
-AI answers and contradict others in the same list. The wrong ants draft barely moves under any of them. So a contradiction is worth a clear warning, not a sum.
+AI answers and contradict others in the same list. The wrong ants draft still beats all three ants pages under every one of them. With the
+settled labels no option does better than 5.5 of 12 on the pages. So a contradiction is worth a clear warning, not a sum.
 
 ### The pairs in the wrong order
 
@@ -307,7 +311,7 @@ Near 50% means the pair hangs on which facts happened to be listed.
 |---|---|---|---|
 | Eggs 1 over eggs 2 | 43 v 58 | 11% | **Fact list, and the score.** The gap is mostly Structure (7) and Citability (5) |
 | Eggs 1 over eggs 3 | 43 v 65 | 10% | **Fact list.** 14 of the 22 points are Coverage |
-| Hair 1 over hair 2 | 52 v 66 | 11% | **The score.** Hair 1 has no subheadings and loses 11 points in Structure |
+| Hair 1 over hair 2 | 52 v 66 | 11% | **The score.** Hair 1 has no subheadings and loses 11 points in Structure. Coverage adds 8 |
 | Hair 1 over hair 3 | 52 v 57 | 30% | **The score.** Coverage is level, and Structure takes 10. Also the closest call: each judge put one grade between them |
 | Ants 3 over ants 1 | 41 v 43 | 53% | **A toss-up.** Two points apart, and either order comes out |
 
@@ -347,7 +351,7 @@ pairs of pages that both judges agree on. If the score is really right 75% of th
 be above 60% about nine times in ten. That was worked out by simulation, with judges who agree about as often as these do. Ten
 keywords would manage it about half the time. Proving that Structure or Citability adds to Coverage would need more again.
 
-**Cost: about US$4, and US$6 at most.** Per keyword: a search (US$0.02), AI answers (US$0.03 as the app asks now, US$0.07 for the
+**Cost: about US$3 to US$4.** Per keyword: a search (US$0.02), AI answers (US$0.03 as the app asks now, US$0.07 for the
 longer list), five checks of the ticks (US$0.02) and paid page fetches where a plain one fails (up to US$0.02). The judges cost
 nothing extra. The slow part is settling labels, and it can be skipped, as the test is of the score the app would show.
 
@@ -384,7 +388,8 @@ reinterpreted by it, and the new test will report page order against the same 75
 - **The code differs from the written rules in small ways,** found in review and left as they were scored. A passage can sit in a
   heading or a table line. Specifics also uses the floor of half the facts. A share of subheadings is rounded up to a whole
   one. "Pointing back" also covers openings such as "But" and "So". A tied pair counts as half. Each was tested alone, and none
-  changes the 7 of 12. The largest change to any test draft's total is 3 points.
+  changes the 7 of 12. Most move a draft's total by 3 points or
+  fewer. The exception is taking passages only from paragraphs and list items, which drops water page 2 from 47 to 32.
 - Months are not read as amounts, so "prune in June" earns nothing under Specifics.
 - Facts came from an earlier mix of AI answers, not the sources now planned.
 - Nothing was spent. Every page, search and tick came from the cache.
