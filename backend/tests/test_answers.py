@@ -3204,6 +3204,10 @@ def test_a_source_after_an_amount_goes_before_a_comma():
         (r"Tiles cost $\$50\text{ per m}^2$ to lay.", "Tiles cost $50 per m² to lay."),
         (r"Then add $\frac{1}{2}$ cup of sugar.", "Then add 1/2 cup of sugar."),
         (r"Then add $1\frac{1}{2}$ cups of sugar.", "Then add 1 1/2 cups of sugar."),
+        (r"Roast it at $180^\circ$C for an hour.", "Roast it at 180°C for an hour."),
+        ("Leave a gap of $5$cm at each end.", "Leave a gap of 5cm at each end."),
+        ("Tiles cost $50/m^2 (in AU$) to lay.", "Tiles cost $50/m² (in AU$) to lay."),
+        ("It takes $5 + 5$ minutes in all.", "It takes 5 + 5 minutes in all."),
         ("The bucket holds $5$ litres of water.", "The bucket holds 5 litres of water."),
         (r"The tank holds $$1{,}000\text{ L}$$ of water.", "The tank holds 1,000 L of water."),
         ("Pay $50 for one, or about $90 for two.", "Pay $50 for one, or about $90 for two."),
@@ -3267,7 +3271,8 @@ def test_a_reply_with_no_list_of_items_is_asked_again_after_a_day(keys, monkeypa
 
 
 @pytest.mark.parametrize(
-    ("top", "inside", "calls_made"), [(0, 0, 2), (None, 0.004, 1), (None, 0, 1), (0.004, 0.004, 1)]
+    ("top", "inside", "calls_made"),
+    [(0, 0, 2), (None, 0.004, 1), (None, 0, 1), (0, 0.004, 1), (0.004, 0.004, 1)],
 )
 def test_only_a_failure_that_says_it_was_free_is_tried_again(keys, monkeypatch, top, inside, calls_made):
     monkeypatch.setattr(answers, "RETRY_AFTER", 0)
@@ -3297,6 +3302,15 @@ def test_a_thing_named_after_a_place_is_not_the_keywords_place():
     from engine import areas
 
     assert not areas.named("victoria sponge recipe", "AU", typed=True)
+    assert not areas.named("la nina effects", "US", typed=True)
+
+
+def test_prices_after_a_form_are_not_part_of_it():
+    text = (
+        "**How big is it?**\n\nSmall\n\nLarge\n\n**Typical costs**\n\nA small roof costs about $400\n\n"
+        "A large roof costs about $900"
+    )
+    assert len(_website_claims(text)) == 2
 
 
 @pytest.mark.parametrize("offer", ["I can help you work out", "I’ll put together", "I can then suggest"])

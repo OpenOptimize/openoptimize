@@ -133,7 +133,7 @@ def _post(source: str, body: dict, what: str) -> dict:
     tasks = data.get("tasks")
     task = tasks[0] if isinstance(tasks, list) and tasks and isinstance(tasks[0], dict) else None
     in_task = _money(task.get("cost")) if task else 0.0
-    cost = in_task if reply.cost is None else reply.cost
+    cost = max(reply.cost or 0.0, in_task)
     # Only a reply that says it cost nothing did.
     free = reply.cost == 0 and in_task == 0
     # DataForSEO charges for a task that ran even when the answer is no use.
@@ -591,7 +591,9 @@ def _is_form(label: str, below: list[str], in_form: bool) -> bool:
         return False
     # A checklist has tick boxes too, but none ticked for the reader.
     ticked = [bool(re.search(r"\[[xX]\]", line)) for line in options if _TICK_BOX.match(line)]
-    return in_form or (len(ticked) == len(options) and any(ticked) and not all(ticked))
+    if in_form and not any(re.search(r"[$€£¥]", line) for line in options):
+        return True  # with prices it is the answer again: "Typical costs"
+    return len(ticked) == len(options) and any(ticked) and not all(ticked)
 
 
 def _without_forms(lines: list[str]) -> list[str]:
@@ -614,15 +616,16 @@ def _without_forms(lines: list[str]) -> list[str]:
 
 
 # Gemini writes a measure as LaTeX, "$25\text{ m}^2$", which its page shows as 25 m².
-# A dollar sign before a word or number opens a price, so it does not close one.
-_MATHS = re.compile(r"(?<!\\)(\$\$?)(?=\S)((?:\\.|[^$\\]){1,200})(?<=\S)\1(?!\w)")
+# A dollar sign before a number opens a price, and one after "AU" is a currency's:
+# neither closes a formula.
+_MATHS = re.compile(r"(?<!\\)(\$\$?)(?=\S)((?:\\.|[^$\\]){1,200})(?<=\S)(?<!AU)(?<!US)(?<!NZ)(?<!CA)\1(?!\d)")
 _SYMBOLS = {
     "times": "×", "approx": "≈", "sim": "~", "le": "≤", "leq": "≤", "ge": "≥", "geq": "≥", "pm": "±",
     "circ": "°", "div": "÷", "rightarrow": "→", "to": "→", "cdot": "·", "quad": " ",
 }  # fmt: skip
 _POWER = re.compile(r"(?<=[a-z])\^(?:\{([23])\}|([23])(?!\d))")
 # What is left when a formula could not be read.
-_LATEX_LEFT = re.compile(r"\\[a-z]+\{|\\(?:frac|left|right|sqrt|sum)\b|\^\{")
+_LATEX_LEFT = re.compile(r"\\[a-z]+\{|\\(?:frac|left|right|sqrt|sum|circ|times|approx)\b|\^\{")
 
 
 def _power(m: re.Match[str]) -> str:
@@ -631,7 +634,8 @@ def _power(m: re.Match[str]) -> str:
 
 def _as_shown(maths: re.Match[str]) -> str:
     text = maths.group(2)
-    if re.search(r"\s", text) and not re.search(r"\\[a-z]|\^", text):
+    sum_ = re.fullmatch(r"[\w\s.,+=*/-]*[+=][\w\s.,+=*/-]*", text)
+    if re.search(r"\s", text) and not sum_ and not re.search(r"\\[a-z]|\^", text):
         return maths.group(0)  # two prices in a sentence, not a formula
     text = re.sub(r"\\(?:text|mathrm|textbf|mathbf)\s*\{([^{}]*)\}", r"\1", text)
     text = re.sub(r"(?<=\d)(?=\\[dt]?frac)", " ", text)

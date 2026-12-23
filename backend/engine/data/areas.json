@@ -203,5 +203,5 @@
     "CA": {"BC": "British Columbia", "AB": "Alberta", "QC": "Quebec", "SK": "Saskatchewan", "MB": "Manitoba", "NS": "Nova Scotia", "NB": "New Brunswick", "NL": "Newfoundland", "PEI": "Prince Edward Island"},
     "ZA": {"KZN": "KwaZulu-Natal", "Joburg": "Johannesburg"}
   },
-  "things": ["Boston fern", "Boston ivy", "Boston lettuce", "California king", "Canterbury bells", "Idaho potato", "Idaho potatoes", "Kentucky bluegrass", "London plane", "Philadelphia cream cheese", "Portland cement", "Sydney rock oysters", "Tasmanian blue gum", "Tasmanian oak", "Tennessee whiskey", "Texas toast", "Victoria plum", "Victoria plums", "Victoria sponge", "Virginia creeper"]
+  "things": ["Boston fern", "Boston ivy", "Boston lettuce", "California king", "Canterbury bells", "Idaho potato", "Idaho potatoes", "Kentucky bluegrass", "La Nina", "La Niña", "London plane", "Philadelphia cream cheese", "Portland cement", "Sydney rock oysters", "Tasmanian blue gum", "Tasmanian oak", "Tennessee whiskey", "Texas toast", "Victoria plum", "Victoria plums", "Victoria sponge", "Virginia creeper"]
 }
