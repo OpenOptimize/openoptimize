@@ -1,6 +1,6 @@
 # 0043: Facts from AI answers, split locally
 
-**Status:** accepted (2026-12-19)
+**Status:** accepted (2026-12-19), amended 2026-12-23: ChatGPT's model is `gpt-6-luna` (see "ChatGPT's model" below)
 
 ## Context
 
@@ -19,7 +19,7 @@ time, so one answer per engine is not enough to tell the two apart.
 - **Answers.** Each of ChatGPT, Perplexity, Gemini and Claude is asked the
   main keyword 3 times through DataForSEO's LLM responses endpoint, using the
   DataForSEO account that already pays for searches, so nobody needs a key for
-  an AI service. The models are small ones: `gpt-4o-mini`, `sonar`,
+  an AI service. The models are small ones: `gpt-6-luna`, `sonar`,
   `gemini-3.5-flash-lite` and `claude-haiku-4-5`. Web search is asked for wherever
   DataForSEO offers it, and pointed at the brief's country where the engine
   allows it: the engines people use answer from the web, and the maintainer
@@ -44,13 +44,49 @@ time, so one answer per engine is not enough to tell the two apart.
   answer. The AI Overview's surcharge on the main search ($0.002, refunded when there is none, or when Google's overview did not load late) is counted with the search, not in `ai.cost`. DataForSEO charges $0.0006 a request plus what the engine charges,
   and web search is charged on top at the engine's own rate, so the cost
   depends mostly on web search. Measured on 19 December 2026 with web search
-  asked for, one answer cost US$0.027 from ChatGPT, US$0.026 from Claude and
+  asked for, one answer cost US$0.027 from ChatGPT (then `gpt-4o-mini`), US$0.026 from Claude and
   US$0.006 from Perplexity, which all searched, and US$0.003 from Gemini,
   which chose not to; AI Mode, a separate request, cost US$0.004:
-  about US$0.19 a brief for three of each. Gemini decides for itself whether
+  about US$0.19 a brief for three of each. That was low, since Gemini costs
+  more when it searches; the measured cost is below. Gemini decides for itself whether
   to search (DataForSEO does not accept `force_web_search` for it) and did
   not that time, so its cost can rise. Each sample records whether its
   engine searched.
+- **ChatGPT's model** (amended 2026-12-23). OpenAI shuts `gpt-4o-mini` down
+  on 14 January 2027 and names `gpt-6-luna` as its replacement. DataForSEO
+  lists it with web search. It is also the cheapest small model with no
+  shutdown date: `gpt-4.1` and `gpt-4.1-mini` go the same day, `gpt-5.4-nano` on 1 April
+  2027, and `gpt-5.6-luna` and `gpt-5.4-mini` charge more for each token.
+  It is a reasoning model, and DataForSEO does not support `force_web_search`
+  on those, so ChatGPT now decides for itself whether to search, as Gemini
+  does. Every other ChatGPT model DataForSEO will still list is one too, so
+  keeping the forced search was not an option. Measured on 23 December 2026,
+  one ask each of five keywords: four searched and cost US$0.012 each, and one
+  ("sourdough starter") answered from memory for US$0.001. Those asks did not
+  set a country. One more, for "how to clean gutters" with Australia set, was
+  accepted, searched for Australian pages and cost US$0.012.
+- **What a brief's answers cost** (measured 2026-12-23). All 13 requests for
+  each of ten keywords, with Australia set, cost US$0.17 a brief on average,
+  from US$0.11 to US$0.24. An answer averaged US$0.025 from Claude, US$0.014
+  from Gemini, US$0.011 from ChatGPT and US$0.006 from Perplexity. Gemini
+  searched for 19 of its 30 answers and cost US$0.020 when it did, against
+  US$0.002 when it did not. With `gpt-4o-mini` the same briefs would have cost
+  about US$0.22 (estimated from its price above). The budget's estimate stays
+  at US$0.25, above the dearest of the ten.
+- **Answers already saved.** Those from `gpt-4o-mini` stay in the cache but are not used again,
+  as the model is in the key: the first rebuild of an older brief asks ChatGPT
+  three more times (about US$0.04) and reads the other engines' answers from
+  the cache. Briefs already built keep the answers they have.
+- **A model that is gone.** DataForSEO refuses a model it no longer lists with
+  status 40501, at no charge (seen with `gpt-4.1-nano`, which OpenAI has
+  retired). That is a refusal of what was asked, so it is remembered for a day
+  and the brief is built without that engine. What DataForSEO does between
+  OpenAI's shutdown and taking the model off its list is not known; any
+  refusal is handled as below. The facts panel names an engine
+  that gave no usable answer, whatever the reason: a reply with no text is
+  listed as a failure too, which matters more now that ChatGPT's model can
+  spend its limit thinking. AI Mode having no answer is normal for some
+  searches, so that is not listed.
 - **Failures.** A failed request is listed in the brief with DataForSEO's
   status code only: its own message can speak of the account, and briefs are
   shared with writers. One DataForSEO
@@ -172,7 +208,7 @@ time, so one answer per engine is not enough to tell the two apart.
 
 ## Consequences
 
-- Facts cost about US$0.19 a brief with web search on (measured above). A
+- Facts cost about US$0.17 a brief with web search on (measured above). A
   rebuild with the same settings pays nothing more for answers already
   saved.
 - Splitting is free, fast and repeatable, but rougher than a model's

@@ -21,8 +21,8 @@ const base: Brief = {
   weights: { coverage: 0.65, usage: 0.1, structure: 0.25 }, terms: [], checks: [],
   words: { min: 100, max: 200, median: 150 }, competitors: [], questions: [],
 }
-const withFacts = { ...base, ai: { facts: FACTS, samples: [], cost: 0 } } as Brief
-const noneAgreed = { ...base, ai: { facts: [], samples: [], cost: 0 } } as Brief
+const withFacts = { ...base, ai: { facts: FACTS, samples: [{ id: 'chat_gpt-1' }], cost: 0 } } as Brief
+const noneAgreed = { ...base, ai: { facts: [], samples: [{ id: 'chat_gpt-1' }], cost: 0 } } as Brief
 const blocks: Block[] = [{ type: 'p', text: 'Clean the gutters twice a year.' }]
 const control = (extra: Partial<FactsControl> = {}): FactsControl => ({ ticked: [], error: '', canRebuild: true, tick: () => {}, ...extra })
 
@@ -30,6 +30,8 @@ describe('the facts checklist', () => {
   it('reads the facts with who said them and how often', () => {
     expect(factsOf(withFacts)).toEqual({
       collected: true,
+      answered: true,
+      missing: [],
       facts: [
         { id: 'fact-1', text: FACTS[0].text, sources: ['chat_gpt', 'perplexity', 'ai_overview'], answers: 3 },
         { id: 'fact-2', text: FACTS[1].text, sources: ['claude', 'ai_mode'], answers: 2 },
@@ -56,6 +58,23 @@ describe('the facts checklist', () => {
     const shared = renderToStaticMarkup(<FactsEvidence brief={base} control={control({ canRebuild: false, tick: undefined })} />)
     expect(shared).toContain('Ask the person who shared this brief to rebuild it')
     expect(renderToStaticMarkup(<FactsEvidence brief={noneAgreed} control={control()} />)).toContain('No two AI answers said the same thing')
+  })
+
+  it('names an engine that gave no answer, and not one that gave some', () => {
+    const failed = ['chat_gpt-1', 'chat_gpt-2', 'chat_gpt-3', 'claude-1'].map((id) => ({ id, error: 'DataForSEO refused the request (status 40501)' }))
+    const ai = { facts: FACTS, samples: [{ id: 'claude-2' }, { id: 'perplexity-1' }], failed, cost: 0 }
+    const note = 'ChatGPT gave no usable answer when this brief was built, so no facts come from it.'
+    expect(renderToStaticMarkup(<FactsEvidence brief={{ ...base, ai } as Brief} control={control()} />)).toContain(note)
+    expect(renderToStaticMarkup(<FactsEvidence brief={{ ...base, ai: { ...ai, facts: [] } } as Brief} control={control()} />)).toContain(note)
+    expect(renderToStaticMarkup(<FactsEvidence brief={withFacts} control={control()} />)).not.toContain('no usable answer')
+    const two = [...failed, { id: 'ai_mode', error: 'x' }]
+    expect(renderToStaticMarkup(<FactsEvidence brief={{ ...base, ai: { ...ai, failed: two } } as Brief} control={control()} />)).toContain('ChatGPT and AI Mode gave no usable answer')
+    // With no answers at all, it does not say that answers disagreed.
+    for (const none of [failed, []]) {
+      const html = renderToStaticMarkup(<FactsEvidence brief={{ ...base, ai: { facts: [], samples: [], failed: none, cost: 0 } } as Brief} control={control()} />)
+      expect(html).toContain('No AI answers came back')
+      expect(html).not.toContain('No two AI answers')
+    }
   })
 
   it('shows the ticks but no way to change them where it can only see', () => {
