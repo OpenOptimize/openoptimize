@@ -11,13 +11,14 @@ here. **Page order is still measured against the old 75% mark, as a second resul
 
 ## In short
 
-- **The design holds up: every mark was met**, at 80/20 as first planned and at 70/15/15 as later changed. Following the tips raised the score at
+- **The design holds up.** Coverage 70, Answer up front 15 and Citability 15 met every mark, and so did 80/20. Following the tips raised the score at
   40 of 40 steps, and both blind judges said the draft got better each time.
-- **Coverage does the work.** Coverage alone does as well, so the points for the opening and for Citability are not earned by this test.
-- **Citability does not earn 15 points.** One rule of five passed, barely, and as points it gives nearly every page full marks.
-- **The score measures coverage, not quality.** The judges always preferred a good draft written without the tips to the twice-improved one, yet the score put
-  the improved one higher in 15 of 20 keywords. Mostly wrong drafts still average 45.
-- **Recommended:** Coverage 80 and Answer up front 20, with the opening checked by fixed rules, and Structure and Citability as tips.
+- **Citability: one rule of five survived the cited-pages test**, "sentences that stand alone", and it carries the 15 points. It only just passed.
+- **In our judgement, made after seeing the figures, those 15 points tell a writer little.** Nearly every page earns almost all of them. Whether Citability
+  keeps its points is the maintainer's decision, set out under [Recommended](#recommended).
+- **Coverage does the work.** Coverage alone does as well, so by the rule set beforehand the opening's points are not earned.
+- **The score measures coverage, not quality.** Both judges always preferred a good draft written without the tips to the twice-improved one, yet the score put
+  the improved one higher in most keywords. Mostly wrong drafts often beat thin ones.
 
 ## Written down before any new keyword was bought
 
@@ -194,8 +195,11 @@ no more than two points less often.
 
 ## Result: the cited-pages test
 
-565 pages ranked in the top 30. 101 were left out (65 video or social pages, and 36 that could not be read). That leaves **464 pages, 159 of them cited**, so an
-effect that lifts the odds by about 30% for each standard deviation could be seen, and a smaller one could be missed.
+565 pages ranked in the top 30. 101 were left out (65 video or social pages, and 36 that could not be read). That leaves **464 pages, 159 of them cited**.
+
+**The test was weaker than planned.** The page counts set beforehand did not allow for comparing within keywords and for rank. Going by the
+spread actually found, it had only about an even chance of seeing a part that lifts the odds by 30%, and is dependable only from about 45% to 60%. **So "no" below means not
+shown. It does not mean shown to make no difference.**
 
 **Rank explains most of it.** The middle cited page ranks 7th and the middle uncited page 20th. Cited and uncited pages are about the same length
 (1,120 and 1,073 words).
@@ -223,13 +227,13 @@ difference, and an interval that includes 1.00 means none was shown.
 **One rule of five passes: "stands alone".** It holds up when page length is allowed for (1.39, 1.05 to 1.85), but it is thin evidence:
 - The interval only just clears 1.00. Leaving out one keyword at a time, it stops clearing it for 3 of the 20.
 - With five rules tried, one passing by luck alone is about a one in eight chance.
-- It shows for the ChatGPT and Gemini websites (1.54, 1.12 to 2.13) and not clearly for Google (1.15, 0.83 to 1.60), or in the top ten alone (1.17,
-  0.75 to 1.84).
+- It shows for the ChatGPT and Gemini websites (1.54, 1.12 to 2.13; 16 keywords, as they cite no ranking page in the other 4) and not clearly for
+  Google (1.15, 0.83 to 1.60; all 20), or in the top ten alone (1.17, 0.75 to 1.84; 15 keywords, as every page is cited in the other 5).
 - 87% of pages nearly pass it, against a limit of 90%.
 
 **As points, it hardly tells pages apart.** Cited pages would average 14.6 of the 15 points and uncited pages 14.4. Three-quarters of all pages would
-get 14.3 or more. An off-topic draft starts at about 15 out of 100 for the same reason. This was worked out after the test, so it changes no rule, but it bears on
-the recommendation.
+get 14.3 or more. An off-topic draft scores 17 out of 100 on average, against 2 at 80/20, for the same reason. **This was worked out after the test. It changes no
+rule and no result**, but it bears on the recommendation.
 
 **Nothing here shows that changing a page would get it cited.**
 
@@ -259,14 +263,32 @@ Both judges answered for all twenty keywords. No rule changed after the pilot, s
 
 **What each judge says alone.** On improvement they agree completely. On page order they do not: 70/15/15 gets 75% with Claude and **67%
 with Codex**, and 80/20 gets 73% and 67%. The 77% and 75% above leave out the 40 pairs of 196 the judges disagree on. So the page-order mark is met only just, and
-the score should not be sold as a way to rank pages.
+the score should not be sold as a way to rank pages. These pages were also among the 464 that chose the Citability rule, which could
+flatter 70/15/15 slightly.
 
 ### What the marks do not show
 
 - **Following the tips is not the best way to write.** A capable writer with no tips beat "improved twice" in 20 of 20 keywords, for both judges.
   So did the good draft. The tips make a thin draft better. They do not make it the best draft.
-- **The score rewards following the list.** "Improved twice" averages 90 and the good draft 79. Both judges put the good draft above it every time.
-- **Mostly wrong drafts average 45**, above the thin draft in 13 of 20 keywords. Facts left untouched still count, and nothing comes off for wrong ones.
+- **The score rewards following the list.** It put "improved twice" above the good draft in 14 or 15 of 20 keywords. Both judges put the good draft above it every time.
+- **Mostly wrong drafts still score**, and beat the thin draft in 13 to 16 of 20 keywords. Facts left untouched still count, and nothing comes off for
+  wrong ones.
+
+Average scores, out of 100:
+
+| Draft | 70/15/15 | 80/20 | 80/20, opening by rule |
+|---|---|---|---|
+| Thin | 40 | 31 | 28 |
+| Improved once | 77 | 74 | 73 |
+| Improved twice | 90 | 89 | 88 |
+| Free rewrite | 78 | 74 | 74 |
+| Good | 79 | 76 | 76 |
+| Mostly wrong | 45 | 37 | 38 |
+| Off-topic | 17 | 2 | 7 |
+| Ranking pages, and the range by keyword | 55 (37 to 81) | 47 (27 to 77) | 48 (30 to 78) |
+| Improved twice scored above good | 15 of 20 | 15 of 20 | 14 of 20 |
+| Mostly wrong scored above thin | 13 of 20 | 13 of 20 | 16 of 20 |
+
 - **Rising scores were nearly automatic**, since the tips name the facts. The judges' half of mark 1 is the evidence.
 - **The writers and one judge are Claude.** Codex, which is not, agreed at every step.
 
@@ -292,7 +314,8 @@ the score should not be sold as a way to rank pages.
 
 ### Gaming
 
-- **Pasting the list** gains 20 points at most, and more than 10 in 4 of 20 keywords. **Without the guard against copies it gains 45 on average.** A list
+- **Pasting the list** gains 20 points at most at 70/15/15 and 23 at 80/20, and more than 10 in 4 of 20 keywords either way. **Without the guard against copies it
+  gains 45 and 51 on average.** A list
   reworded by hand or by a chatbot gets past the guard. No honest draft set it off.
 - **The guard has a side effect.** It also ignores a copied fact the draft already covered, which is why the average falls.
 - **Made-up figures** gain 7 at most, and contradictions 7 at most.
@@ -305,13 +328,16 @@ drafts are false alarms.
 
 ### Context, short lists and cost
 
-- **Ranking pages average 55**, from 37 to 81 depending on the keyword. So a bare number misleads: 60 is strong for one keyword and weak for another. **Show the
-  ranking pages' average beside the score.** Every "improved once" draft was above it, and 2 of 20 thin drafts.
+- **Ranking pages average about 50, but from about 30 to 80 depending on the keyword.** So a bare number misleads: 60 is strong for one keyword and weak for another. **Show
+  the ranking pages' average beside the score.** At 80/20 with the opening by rule, 19 of 20 "improved once" drafts were above it, and no thin draft.
 - **Too few facts for a score: 3 of 20 briefs**, all "how much does it cost". Issue 366 has since been fixed on `main` (builder 0.13.0). Reading the same saved
-  answers again with it, **none of the 20 falls short**. The drafts were not scored again with those lists.
+  answers again with it, **none of the 20 falls short**.
+- **The drafts were not run again with that fix.** It reached `main` after every draft was written, and the improved drafts were written from the old lists' tips. A
+  full rerun would need new improved drafts, new judging and about US$2.
 - **Leaving out those 3 changes no mark**: every keyword passes marks 1 and 2 by itself.
 - **Cost: about US$0.06 a brief** (US$0.052 for the 14 answers, the rest for the search and pages), **and US$0.0065 a check**, US$0.016 at most. Scoring five ranking pages for the
-  average adds about US$0.03 a brief.
+  average adds about US$0.03 a brief. With the opening by rule, a check costs about a seventh less.
+- **Spent on this trial: US$4.26 of the US$8**, US$3.75 on the drafts and US$0.50 on the cited pages.
 
 ### Changed or added along the way
 
@@ -324,10 +350,16 @@ drafts are false alarms.
 
 ## Recommended
 
-1. **Coverage 80, Answer up front 20, with the opening checked by the fixed rules.** The opening's points are a choice, not a finding: they cost nothing and
-   reward something writers understand, but Coverage alone would do as well.
-2. **Citability and Structure as tips.** To put points on Citability, it needs a rule that pages do not already pass, and a fresh test on other pages.
-   Tightening this one on the same pages would only fit the noise.
+1. **Check the opening by the fixed rules**, not the model. That was decided by the rule set beforehand.
+2. **The maintainer to decide where Citability goes.** Both choices met every mark:
+
+   | | Coverage | Answer up front | Citability | For | Against |
+   |---|---|---|---|---|---|
+   | **A. Tips (our pick)** | 80 | 20 | Tips, no points | Off-topic drafts score near 0, and good and bad drafts sit further apart | Citability is not in the number |
+   | **B. In the score** | 70 | 15 | 15, for "stands alone" only | Citability is in the number, and it passed the test set for it | Nearly everyone gets the 15 points, so they say little |
+
+   For Citability points that mean something, a stricter rule needs a fresh test on other pages. Tightening this one on the same pages would only fit the noise.
+   Structure stays as tips either way.
 3. **Show the ranking pages' average beside the score, and the "check this" warnings above it.** The warnings are the only guard against wrong advice.
 4. **Call it coverage of what AI answers say.** Do not promise quality, ranking or being cited.
 5. **Before building:** drop chatbot offers from the facts, and check the first real briefs with builder 0.13.0's longer lists.

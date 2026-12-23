@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from statsmodels.discrete.conditional_models import ConditionalLogit
 
-warnings.filterwarnings("ignore")  # says which keywords had no contrast; the counts are in the write-up
+warnings.filterwarnings("ignore")  # keywords with no contrast drop out; the write-up counts them
 rows = json.loads((Path(__file__).resolve().parents[2] / "set6" / "cited-parts.json").read_text())
 CITABILITY = {"short": 0.85, "standsAlone": 0.85, "amounts": 0.25, "sources": 0.03, "subject": 0.6}
 STRUCTURE = ["matching", "questions", "sections", "lists"]

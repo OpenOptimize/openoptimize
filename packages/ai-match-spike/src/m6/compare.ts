@@ -51,9 +51,10 @@ function mixed(b: Brief, v: string, w: [number, number, number], rules: boolean,
   return Math.round((100 * (w[0] * r.coverage + w[1] * (rules ? byRule(b, v) : r.upFront) + cite * citability(b.keyword, blocksOf(b, v)!, KEPT))) / (w[0] + w[1] + cite))
 }
 type Design = (b: Brief, v: string, guard?: boolean) => number
-const MAIN = '70/15/15'
+/** Which design the score tables show: DESIGN='80/20, opening by rule' for another. */
+const MAIN = process.env.DESIGN ?? '70/15/15'
 const DESIGNS: Record<string, Design> = {
-  [MAIN]: (b, v, g) => mixed(b, v, [70, 15, 15], false, g),
+  '70/15/15': (b, v, g) => mixed(b, v, [70, 15, 15], false, g),
   '70/15/15, opening by rule': (b, v, g) => mixed(b, v, [70, 15, 15], true, g),
   '80/20': (b, v, g) => mixed(b, v, [80, 20, 0], false, g),
   '80/20, opening by rule': (b, v, g) => mixed(b, v, [80, 20, 0], true, g),
