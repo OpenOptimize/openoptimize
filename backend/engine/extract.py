@@ -251,6 +251,11 @@ def extract(doc_html: str, url: str | None = None) -> Page:
     return Page(title=title, blocks=blocks, visible_words=visible)
 
 
+# Marks for `extract_draft_html`: an element to take out whole, and one to leave the words of.
+_DROPPED = "oo-dropped"
+_UNWRAPPED = "oo-unwrapped"
+
+
 def _draft_address(base: str, value: str) -> str | None:
     if not value:
         return None
@@ -272,18 +277,21 @@ def extract_draft_html(doc_html: str, url: str) -> str | None:
     body = lxml_html.document_fromstring(html).find("body")
     if body is None:
         return None
-    # The paste parser receives only supported structure and inert attributes.
+    # The paste parser receives only supported structure and inert attributes. What goes is marked
+    # here and taken out in one pass: taken out one at a time, the text left behind is copied each
+    # time, and a page of many such elements would hold the worker for minutes.
+    etree.strip_tags(body, etree.Comment, etree.ProcessingInstruction)
     for el in list(body.iterdescendants()):
         attrs = dict(el.attrib)
         el.attrib.clear()
         if el.tag not in _DRAFT_TAGS:
-            el.drop_tree()
+            el.tag = _DROPPED
         elif el.tag == "a":
             href = _draft_address(url, attrs.get("href", ""))
             if href:
                 el.set("href", href)
             else:
-                el.drop_tag()
+                el.tag = _UNWRAPPED
         elif el.tag == "img":
             src = _draft_address(url, attrs.get("src", ""))
             if src:
@@ -292,7 +300,9 @@ def extract_draft_html(doc_html: str, url: str) -> str | None:
                     if attr in attrs:
                         el.set(attr, attrs[attr])
             else:
-                el.drop_tree()
+                el.tag = _DROPPED
+    etree.strip_elements(body, _DROPPED, with_tail=False)
+    etree.strip_tags(body, _UNWRAPPED)
     if not _clean(body.text_content()):
         return None
     return lxml_html.tostring(body, encoding="unicode", method="html")

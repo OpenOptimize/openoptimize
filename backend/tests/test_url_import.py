@@ -1480,3 +1480,24 @@ def test_an_import_reads_a_recovered_page_the_same_day_after_the_maintenance_hos
     imported = fetch.fetch(ORIGINAL, for_import=True)
     assert (imported.html, imported.via, imported.error) == (PAGE, "direct", None)
     assert _scrapes(requests) == 1
+
+
+def test_what_a_page_loses_on_import_is_taken_out_in_one_pass(monkeypatch):
+    """One at a time, the text left behind is copied each time: time that grows with its square."""
+    from lxml.html import HtmlElement
+
+    from engine import extract
+
+    def one_at_a_time(self):
+        raise AssertionError("taken out one at a time")
+
+    monkeypatch.setattr(HtmlElement, "drop_tag", one_at_a_time)
+    monkeypatch.setattr(HtmlElement, "drop_tree", one_at_a_time)
+    page = (
+        '<html><body><p>before <a href="javascript:x"><b>kept</b> words</a> between <img src="">after '
+        '<a href="/b">link</a> end</p><script>gone</script> tail<!-- gone --></body></html>'
+    )
+    monkeypatch.setattr(extract, "_main_content", lambda *a, **k: page)
+    html = extract.extract_draft_html("", "https://a.example/")
+    assert "<b>kept</b> words between after " in html and "gone" not in html and " tail" in html
+    assert '<a href="https://a.example/b">link</a>' in html and "oo-" not in html
