@@ -25,7 +25,7 @@ from .models import Budget, CostRecord
 # rounded up from what the services charge (decision 0050). The estimate is "at most"
 # by design: a rebuild usually reads everything from the cache and costs nothing.
 SEARCH_USD = Decimal("0.02")  # a search, its AI Overview, a deeper search and its links
-ANSWERS_USD = Decimal("0.03")  # the main keyword's AI answers: seven at US$0.004
+ANSWERS_USD = Decimal("0.06")  # the main keyword's AI answers: 13 at US$0.004, rounded up
 PAGE_USD = Decimal("0.005")  # a page the plain read could not get, from the paid fallback
 
 

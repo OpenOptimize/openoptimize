@@ -1,8 +1,8 @@
 # 0073: AI answers with close amounts back each other, and tables are read
 
 **Status:** accepted (2026-12-23). Issue #366. Amends [0043](0043-ai-answer-facts.md) (how two claims are matched)
-and [0067](0067-facts-that-stand-alone.md) (a table was not read). What is asked of the engines, how often, and that
-a fact needs two answers all stay as they were.
+and [0067](0067-facts-that-stand-alone.md) (a table was not read). What is asked of the engines, and that
+a fact needs two answers, stay as they were. How often they are asked changed afterwards, from the figures below.
 
 ## Context
 
@@ -55,8 +55,11 @@ the answers.
 
 | Asks of each website | Facts a brief, before | After | Shortest list, before | After | Cost of the answers |
 | --- | --- | --- | --- | --- | --- |
-| 3 (today) | 11.0 | 12.3 | 1.5 | 5.5 | US$0.028 |
+| 3 | 11.0 | 12.3 | 1.5 | 5.5 | US$0.028 |
 | 6 | 24.4 | 26.8 | 8.4 | 14.0 | US$0.052 |
+
+The maintainer chose 6 asks from these figures, from builder `0.14.0` (decision 0043). More of the facts then come from
+one engine only: 82%, against 73% at 3 asks.
 
 Read by hand, over three of those picks:
 
