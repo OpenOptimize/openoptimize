@@ -1,0 +1,382 @@
+{
+ "keyword": "how to remove red wine stains from carpet",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Use a clean white cloth or paper towel.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "To get red wine out of a carpet, act quickly before it dries.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "gemini-4",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Dab with a separate cloth dampened with cold water.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Work from the outside towards the centre.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Mix: 1 teaspoon dishwashing liquid.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Mix: 1 tablespoon white vinegar.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Rinse the area by blotting with a clean cloth dampened with cold water to remove any soap residue.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "gemini-4",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Gently press down to absorb as much wine as possible.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Mix: 1 cup cold water.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Press with a dry towel to absorb moisture.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Allow the carpet to air-dry.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Dilute with Cold Water: Pour a small amount of cold water directly onto the stain to dilute the remaining wine, then blot again with a dry cloth.",
+   "samples": [
+    "gemini-2",
+    "gemini-4",
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Blot the Solution: Dip a clean cloth into your cleaning solution and gently dab the stain from the outside edges toward the center to prevent spreading.",
+   "samples": [
+    "gemini-3",
+    "gemini-4",
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Rinse and dry: Blot the area with a cloth dampened in plain cold water to remove soap and vinegar residue.",
+   "samples": [
+    "ai_overview",
+    "ai_mode",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "The trick is to blot, don't rub, and avoid using hot water.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Apply the cleaning solution above.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Leave for 5–10 minutes.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "Hot water (can set the stain).",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Blot, Don't Rub: Take a clean white cloth or paper towel and blot up as much excess wine as possible.",
+   "samples": [
+    "gemini-4",
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-20",
+   "text": "Blot and repeat: Press firmly with a clean cloth to lift the stain.",
+   "samples": [
+    "ai_mode",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "Press dry towels down firmly over the damp spot to extract moisture.",
+   "samples": [
+    "ai_mode",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-22",
+   "text": "Rubbing pushes the wine deeper into the carpet backing and frays the fibers.",
+   "samples": [
+    "ai_mode",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "Gently dab the stained area.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-24",
+   "text": "Press a dry towel firmly onto the area.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-25",
+   "text": "Bleach, which can discolour carpet.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-26",
+   "text": "If needed, use a carpet cleaner specifically labelled safe for your carpet type.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-27",
+   "text": "Avoid: Bleach, hot water, scrubbing and excessive soaking.",
+   "samples": [
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-28",
+   "text": "The trick is to blot, don't rub, and work from the outside of the stain inwards.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-29",
+   "text": "Combine: 1 tablespoon white vinegar.",
+   "samples": [
+    "chat_gpt-3",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-30",
+   "text": "Try a carpet-safe oxygen-based stain remover, following the product instructions.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-31",
+   "text": "Apply a little to the stain using a clean cloth.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-32",
+   "text": "Rubbing will push the wine deeper into the fibers and spread the stain.",
+   "samples": [
+    "gemini-1",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-33",
+   "text": "Work from the outside edges in toward the center to prevent it from spreading.",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-34",
+   "text": "Baking Soda Paste: Mix baking soda and water into a thick paste, apply it to the stain, let it sit for a few minutes, and then vacuum or blot it away.",
+   "samples": [
+    "gemini-2",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-35",
+   "text": "The salt will absorb the wine pigment.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-36",
+   "text": "Dish Soap and Vinegar Mix: Mix 1 tablespoon of liquid hand dishwashing soap, 1 tablespoon of white vinegar, and 2 cups of warm water.",
+   "samples": [
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-37",
+   "text": "Lay a stack of paper towels weighted down with a heavy book over the damp spot to absorb remaining moisture.",
+   "samples": [
+    "gemini-5",
+    "gemini-6"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://www.runrug.com/en-au/blogs/blog/how-to-get-red-wine-out-of-a-carpet-5-easy-tips",
+   "sha256": "9f49fd4615ab60469350b3d8751e67da059cfcad61b4ddd536bf0d76b54f4c58",
+   "words": 1211
+  },
+  {
+   "rank": 5,
+   "url": "https://www.lacrema.com/remove-red-wine-stains.html",
+   "sha256": "eaa565c8de90066a4690d09e7e49c73fed1b3d0317db164a584aebe7bcbdf557",
+   "words": 1729
+  },
+  {
+   "rank": 8,
+   "url": "https://www.electrodry.com.au/news-blog/how-to-remove-red-wine-stains-from-carpet/",
+   "sha256": "dc6b662c0c42d776ebc1504ab07a18c151070101d487233978849393e24d169f",
+   "words": 1530
+  },
+  {
+   "rank": 9,
+   "url": "https://www.homemadesimple.com/in-the-home/how-to-get-red-wine-out-of-carpet/",
+   "sha256": "eda97c661fa3dacef5703152ce049dccd7fc5f04d7d1b3762371b94b72ab0f61",
+   "words": 1046
+  }
+ ],
+ "passedOver": [
+  "coles.com.au: could not be read",
+  "homedepot.com: could not be read"
+ ]
+}

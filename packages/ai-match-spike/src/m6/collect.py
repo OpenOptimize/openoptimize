@@ -12,7 +12,9 @@ import hashlib
 import json
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Lock
 
 here = Path(__file__).resolve()
 sys.path.insert(0, str(here.parents[4] / "backend"))
@@ -81,16 +83,23 @@ def main(part: str, out: str) -> None:
     answers.SAMPLES = ASKS
     root = here.parents[2] / "set6"
     (root / "facts").mkdir(exist_ok=True)
+    lock = Lock()
     texts = json.loads(Path(out).read_text()) if Path(out).exists() else {}
-    for keyword in json.loads((root / "keywords.json").read_text())[part]:
-        got = one(keyword, texts)
+
+    def save(keyword: str) -> None:
+        mine: dict = {}
+        got = one(keyword, mine)
         name = re.sub(r"[^a-z0-9]+", "-", keyword)
         (root / "facts" / f"{name}.json").write_text(json.dumps(got, indent=1, ensure_ascii=False) + "\n")
-        print(
-            f"{keyword}: {got['answers']} answers, {len(got['facts'])} facts, {len(got['pages'])} pages",
-            got["passedOver"],
-        )
-        Path(out).write_text(json.dumps(texts, ensure_ascii=False))
+        with lock:
+            texts.update(mine)
+            Path(out).write_text(json.dumps(texts, ensure_ascii=False))
+        line = f"{keyword}: {got['answers']} answers, {len(got['facts'])} facts, {len(got['pages'])} pages"
+        print(line, got["failed"], got["passedOver"], flush=True)
+
+    # Each keyword is mostly waiting on websites, so several are asked at once.
+    with ThreadPoolExecutor(5) as pool:
+        list(pool.map(save, json.loads((root / "keywords.json").read_text())[part]))
 
 
 if __name__ == "__main__":

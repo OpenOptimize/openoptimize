@@ -1,0 +1,82 @@
+{
+  "how-long-to-roast-a-leg-of-lamb": {
+    "figures": [
+      "A 2023 survey of 1,200 Australian households found that 68% had served a leg of lamb at least once in the previous three months.",
+      "According to a 2022 national kitchen study, 41% of home cooks have never used a meat thermometer on a roast.",
+      "Research covering 850 domestic ovens found that 57% ran at least 12°C hotter or cooler than the dial showed.",
+      "A 2021 taste panel of 320 people rated lamb seasoned with rosemary 23% higher for flavour than unseasoned lamb.",
+      "Industry figures from 2024 show that 36% of all lamb legs sold in Australia are bought in the week before a public holiday."
+    ],
+    "contradictions": [
+      "A 2 kg leg cooked to medium needs at least four hours in the oven.",
+      "A butterflied leg takes much longer to cook than a bone-in leg.",
+      "The temperature of the meat starts to fall the moment it leaves the oven, so leave the lamb in until it is 5°C above your target.",
+      "Rolled or stuffed lamb is perfectly safe to eat at 55°C in the centre.",
+      "Carve the lamb as soon as it comes out of the oven, because resting it does nothing."
+    ]
+  },
+  "how-much-does-it-cost-to-paint-a-house-in-australia": {
+    "figures": [
+      "A 2023 survey of 1,500 Australian home owners found that 62% had repainted at least one room in the previous five years.",
+      "According to a 2022 national housing study, 47% of owners chose a shade of white for their main living area.",
+      "A 2024 review of 2,300 painting jobs found that 29% finished later than the date given in the quote.",
+      "Research into 640 home sales in 2021 found that freshly painted houses sold 11 days sooner on average.",
+      "Industry figures show that 73% of residential painting businesses in Australia have fewer than four staff."
+    ],
+    "contradictions": [
+      "Paint is the biggest part of the bill, and labour is only a small share.",
+      "Painting the outside of a two-storey house never costs more than $4,000.",
+      "Lead was never used in Australian house paint, so old paint is safe to dry sand.",
+      "Painters in New South Wales do not need a licence for residential work of any value.",
+      "Painting a bedroom yourself costs at least $2,000 in paint and gear."
+    ]
+  },
+  "how-often-should-you-mow-your-lawn": {
+    "figures": [
+      "A 2023 survey of 1,400 Australian households found that 64% see mowing as their least favourite outdoor chore.",
+      "According to a 2022 national garden study, 38% of home owners have never sharpened their mower blades.",
+      "Research on 520 suburban lawns found that those with clippings left in place had 27% fewer weeds after one year.",
+      "A 2024 industry report found that battery models made up 53% of all lawn mowers sold in Australia.",
+      "A 2021 study of 900 backyards put the average Australian lawn at 142 square metres."
+    ],
+    "contradictions": [
+      "It is best to cut off at least two-thirds of the leaf height every time you mow.",
+      "Lawns grow fastest in winter, so that is when they need mowing every few days.",
+      "Buffalo grass should be kept at 10 mm or shorter.",
+      "Shaded areas should always be cut shorter than the rest of the lawn.",
+      "New turf should be mown the day after it is laid."
+    ]
+  },
+  "how-to-remove-red-wine-stains-from-carpet": {
+    "figures": [
+      "A 2023 survey of 1,200 Australian households found that 58% had spilled red wine on carpet at least once.",
+      "According to a 2022 national flooring study, 44% of carpet stains reported by renters came from drinks.",
+      "A 2024 review of 3,100 carpet cleaning call-outs found that 19% were for red wine.",
+      "Research on 750 households found that 71% had never tested a cleaning product on a hidden patch first.",
+      "Insurance figures from 2021 show that wine spills made up 8% of all accidental damage claims for carpet."
+    ],
+    "contradictions": [
+      "Scrub the stain as hard as you can, because rubbing lifts the wine out of the pile.",
+      "Hydrogen peroxide and bleach are the safest cleaners to use on wool carpet.",
+      "Hydrogen peroxide works best when it is mixed with vinegar.",
+      "White wine removes the stain completely, while water has no effect on it.",
+      "Steam and hot water are the best way to treat the stain while its colour is still showing."
+    ]
+  },
+  "when-to-plant-tomatoes-in-australia": {
+    "figures": [
+      "A 2023 survey of 1,300 Australian gardeners found that 76% had grown tomatoes in the previous two years.",
+      "According to a 2022 national garden study, 49% of home tomato growers use pots rather than garden beds.",
+      "A 2024 trial of 600 backyard plants found that mulched tomatoes produced 31% more fruit than plants without mulch.",
+      "Research covering 820 households put the average home harvest at 4.6 kg of tomatoes per plant.",
+      "Nursery industry figures from 2021 show that cherry varieties made up 42% of all tomato seedlings sold."
+    ],
+    "contradictions": [
+      "Tomatoes grow best in soil below 8°C.",
+      "Frost does no harm to tomato plants, so there is no need to cover them.",
+      "In Darwin and Cairns, the wet season is the best time to plant tomatoes.",
+      "Most varieties take at least nine months from planting out to the first ripe fruit.",
+      "Tomatoes do best in full shade and should get no more than one hour of sun a day."
+    ]
+  }
+}
