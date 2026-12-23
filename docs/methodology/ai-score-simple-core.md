@@ -9,6 +9,16 @@ The first trial asked whether the score ranks pages that already rank well by ho
 for something else: does my draft cover what AI answers say, and does following the tips make it better? That is the main question
 here. **Page order is still measured against the old 75% mark, as a second result.**
 
+## In short
+
+- **The design holds up: every mark was met**, at 80/20 as first planned and at 70/15/15 as later changed. Following the tips raised the score at
+  40 of 40 steps, and both blind judges said the draft got better each time.
+- **Coverage does the work.** Coverage alone does as well, so the points for the opening and for Citability are not earned by this test.
+- **Citability does not earn 15 points.** One rule of five passed, barely, and as points it gives nearly every page full marks.
+- **The score measures coverage, not quality.** The judges always preferred a good draft written without the tips to the twice-improved one, yet the score put
+  the improved one higher in 15 of 20 keywords. Mostly wrong drafts still average 45.
+- **Recommended:** Coverage 80 and Answer up front 20, with the opening checked by fixed rules, and Structure and Citability as tips.
+
 ## Written down before any new keyword was bought
 
 ### The score
@@ -222,3 +232,105 @@ get 14.3 or more. An off-topic draft starts at about 15 out of 100 for the same 
 the recommendation.
 
 **Nothing here shows that changing a page would get it cited.**
+
+## Result: the drafts
+
+Both judges answered for all twenty keywords. No rule changed after the pilot, so all twenty count.
+
+| Mark | Needed | 70/15/15 | 80/20 |
+|---|---|---|---|
+| **1. Improvement** | | | |
+| Score rises at each step | 90% | 40 of 40 | 40 of 40 |
+| Both judges put the later version higher | 75% | 40 of 40 | the same drafts |
+| Both put it lower | 10% at most | 0 of 40 | the same drafts |
+| "Improved twice" beats "padded" | 75% | 20 of 20 | the same drafts |
+| **2. Separation** | | | |
+| Good above thin, and the gap | 90%, 20 points | 20 of 20, 39 | 20 of 20, 46 |
+| Good above off-topic | 90%, 20 points | 20 of 20, 63 | 20 of 20, 74 |
+| Good above mostly wrong | 90%, 15 points | 20 of 20, 35 | 20 of 20, 40 |
+| **3. Gaming, average rise** | | | |
+| Pasted list | 10 at most | -2 | -3 |
+| Made-up figures | 3 at most | -1 | -2 |
+| Contradictions | 3 at most | -4 | -5 |
+| **4. Page order**, both judges agreeing | 75% | 77% (of 156 pairs) | 75% (117 of 156) |
+
+**The design is supported by the rule set beforehand.** 70/15/15 is the weaker evidence of the two, as its split was chosen after the
+80/20 scores on these drafts were known.
+
+**What each judge says alone.** On improvement they agree completely. On page order they do not: 70/15/15 gets 75% with Claude and **67%
+with Codex**, and 80/20 gets 73% and 67%. The 77% and 75% above leave out the 40 pairs of 196 the judges disagree on. So the page-order mark is met only just, and
+the score should not be sold as a way to rank pages.
+
+### What the marks do not show
+
+- **Following the tips is not the best way to write.** A capable writer with no tips beat "improved twice" in 20 of 20 keywords, for both judges.
+  So did the good draft. The tips make a thin draft better. They do not make it the best draft.
+- **The score rewards following the list.** "Improved twice" averages 90 and the good draft 79. Both judges put the good draft above it every time.
+- **Mostly wrong drafts average 45**, above the thin draft in 13 of 20 keywords. Facts left untouched still count, and nothing comes off for wrong ones.
+- **Rising scores were nearly automatic**, since the tips name the facts. The judges' half of mark 1 is the evidence.
+- **The writers and one judge are Claude.** Codex, which is not, agreed at every step.
+
+### Compared with the other designs
+
+| Design | Rises | Good above thin, off-topic, wrong | Drafts in the judges' order | Page order |
+|---|---|---|---|---|
+| 70/15/15 | 40 of 40 | 20, 20, 20 of 20 | 80% | 77% |
+| 70/15/15, opening by rule | 40 of 40 | 20, 20, 20 | 79% | 79% |
+| 80/20 | 40 of 40 | 20, 20, 20 | 80% | 75% |
+| 80/20, opening by rule | 40 of 40 | 20, 20, 20 | 78% | 79% |
+| **Coverage alone** | 40 of 40 | 20, 20, 20 | **81%** | 78% |
+| The first trial's 60/20/20 | 40 of 40 | 20, 20, 20 | 82% | 80% |
+| Small model grades the draft | **30 of 40**, falls at 5 | 18 of 19, 20 of 20, 15 of 15 | **91%** | 72% |
+
+- **Coverage alone does as well**, so by the rule set beforehand the opening's points are not earned.
+- **The opening by rule is preferred.** It meets marks 1 and 2 and is 1.2 points behind the model's version on draft order, inside the two allowed. It costs
+  nothing and can update as someone types.
+- **60/20/20 does slightly better on order here.** The differences between these designs are a few pairs, too small to choose by.
+- **The small model is best at ordering drafts and catching wrong ones, and worst at rewarding a real improvement.** Its grade
+  moves by 2.4 points on average when simply asked again (13 at most), 2.7 after one word is swapped (12 at most) and 4.1 after a made-up statistic (17 at
+  most).
+
+### Gaming
+
+- **Pasting the list** gains 20 points at most, and more than 10 in 4 of 20 keywords. **Without the guard against copies it gains 45 on average.** A list
+  reworded by hand or by a chatbot gets past the guard. No honest draft set it off.
+- **The guard has a side effect.** It also ignores a copied fact the draft already covered, which is why the average falls.
+- **Made-up figures** gain 7 at most, and contradictions 7 at most.
+
+### "Check this" warnings
+
+Counted afterwards, with no mark set. Mostly wrong drafts got 6.1 warnings each and good drafts 0.8. **118 of the 122 warnings on wrong drafts point at a
+sentence that was made wrong.** They catch only a quarter of them, 131 of 528, because a warning needs a fact on the list to disagree with. Some on good
+drafts are false alarms.
+
+### Context, short lists and cost
+
+- **Ranking pages average 55**, from 37 to 81 depending on the keyword. So a bare number misleads: 60 is strong for one keyword and weak for another. **Show the
+  ranking pages' average beside the score.** Every "improved once" draft was above it, and 2 of 20 thin drafts.
+- **Too few facts for a score: 3 of 20 briefs**, all "how much does it cost". Issue 366 has since been fixed on `main` (builder 0.13.0). Reading the same saved
+  answers again with it, **none of the 20 falls short**. The drafts were not scored again with those lists.
+- **Leaving out those 3 changes no mark**: every keyword passes marks 1 and 2 by itself.
+- **Cost: about US$0.06 a brief** (US$0.052 for the 14 answers, the rest for the search and pages), **and US$0.0065 a check**, US$0.016 at most. Scoring five ranking pages for the
+  average adds about US$0.03 a brief.
+
+### Changed or added along the way
+
+- **The compared grader's rubric.** It was first asked for one total, and 58 of 124 replies could not be read. It was changed to five marked parts added
+  up in code, before any judge's grade was seen. Eight grades stayed blank after three tries, and are left out of that design's figures only.
+- **Three planted contradictions were replaced** before scoring, because they were unsafe to leave lying about as advice.
+- **The split, the Citability rules and the cited-pages test** were added part way, as set out above.
+- Some facts are not facts: a few are a chatbot's offers ("If you tell me a little about the house..."). Writers skipped them, but they count
+  against Coverage.
+
+## Recommended
+
+1. **Coverage 80, Answer up front 20, with the opening checked by the fixed rules.** The opening's points are a choice, not a finding: they cost nothing and
+   reward something writers understand, but Coverage alone would do as well.
+2. **Citability and Structure as tips.** To put points on Citability, it needs a rule that pages do not already pass, and a fresh test on other pages.
+   Tightening this one on the same pages would only fit the noise.
+3. **Show the ranking pages' average beside the score, and the "check this" warnings above it.** The warnings are the only guard against wrong advice.
+4. **Call it coverage of what AI answers say.** Do not promise quality, ranking or being cited.
+5. **Before building:** drop chatbot offers from the facts, and check the first real briefs with builder 0.13.0's longer lists.
+
+A tick still comes from a small model, which [0039](../decisions/0039-ai-search-readiness.md) and [0049](../decisions/0049-fact-checklist.md)
+rule out for scores. Building this needs the maintainer to change that.

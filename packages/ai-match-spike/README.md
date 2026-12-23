@@ -128,7 +128,7 @@ node --experimental-strip-types src/m5/lookback.ts             # why it failed, 
 
 ## Trial 2: the simpler score
 
-Coverage 80 and Answer up front 20, tested on twenty new keywords by improving drafts with the app's own tips. The rules,
+Coverage 80 and Answer up front 20, then 70/15/15 with Citability, tested on twenty new keywords by improving drafts with the app's own tips. The rules,
 marks and results are in [`docs/methodology/ai-score-simple-core.md`](../../docs/methodology/ai-score-simple-core.md).
 
 **The drafts named `wrong` and `contradictions`, and the lines in `lines.json`, are false on purpose. Never use them as advice.**
@@ -138,6 +138,8 @@ marks and results are in [`docs/methodology/ai-score-simple-core.md`](../../docs
 - `set6/drafts/KEYWORD/VERSION.txt`: every draft, written for this test. `changed-*.json`: the sentences made wrong.
 - `set6/checks/`: the model's ticks and opening answers, as labels and sentence numbers. `rubric-*.json`: the compared grader's marks.
 - `set6/judge.md`, `judge-key-*.json`, `judges-*.json`: what the judges were asked, which letter was which, and what they said.
+- `set6/cited.json`, `cited-parts.json`: the top 30 pages for each keyword, who cites them, and how they score on each part. No page text.
+- The facts were made with builder 0.12.0 (`main` at `3f086ee`). A later builder gives other lists.
 - `PAGES` and the judges' files hold page text, so they go outside any git repository.
 
 ```bash
@@ -149,4 +151,10 @@ node --experimental-strip-types src/m6/gamed.ts full
 node --experimental-strip-types src/m6/rubric.ts full                     # spends money if not cached
 node --experimental-strip-types src/m6/judge.ts full DIR
 node --experimental-strip-types src/m6/compare.ts all                     # every figure, free
+node --experimental-strip-types src/m6/warnings.ts                        # where the "check this" warnings point, free
+
+# Which pages AI answers cite. CITED: another file outside the repository
+(cd ../../backend && uv run python ../packages/ai-match-spike/src/m6/cited.py CITED)          # spends money
+CITED=CITED node --experimental-strip-types src/m6/cited-parts.ts                             # spends money
+(cd ../../backend && uv run --with statsmodels python ../packages/ai-match-spike/src/m6/cited_stats.py)   # free
 ```
