@@ -48,7 +48,7 @@ function Rows({ title, empty, rows }: { title: string; empty: string; rows: { ke
   )
 }
 
-function BudgetForm({ data, onSaved }: { data: UsageData; onSaved: (b: UsageData['budget']) => void }) {
+function BudgetForm({ data, onSaved }: { data: UsageData; onSaved: () => void }) {
   const [value, setValue] = useState(data.budget.usd === null ? '' : String(data.budget.usd))
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ tone: 'low' | 'over'; text: string } | null>(null)
@@ -59,7 +59,7 @@ function BudgetForm({ data, onSaved }: { data: UsageData; onSaved: (b: UsageData
     setSaid(null)
     try {
       const budget = await api.put<UsageData['budget']>('/usage/budget', { workspace: data.workspace_id, usd: usdValue })
-      onSaved(budget)
+      onSaved()
       setSaid({ tone: 'low', text: budget.usd === null ? 'Budget turned off.' : `Budget set to ${usd(budget.usd)} a month.` })
     } catch (err) {
       setSaid({ tone: 'over', text: err instanceof ApiError ? err.message : 'Something went wrong. Try again.' })
@@ -94,7 +94,7 @@ function BudgetForm({ data, onSaved }: { data: UsageData; onSaved: (b: UsageData
 
 export function Usage() {
   const [month, setMonth] = useState('')
-  const { data, error, loading, set } = useLoad(() => api.get<UsageData>(`/usage${month ? `?month=${month}` : ''}`), [month])
+  const { data, error, loading, reload } = useLoad(() => api.get<UsageData>(`/usage${month ? `?month=${month}` : ''}`), [month])
 
   const months = data ? [data.current_month, ...data.months.map((m) => m.month).filter((m) => m !== data.current_month)] : []
   if (data && !months.includes(data.month)) months.push(data.month)
@@ -132,7 +132,8 @@ export function Usage() {
               )}
             </section>
 
-            {data.can_manage_budget && <div className="mt-6"><BudgetForm data={data} onSaved={(budget) => set({ ...data, budget })} /></div>}
+            {/* Asked for again rather than patched: the month may have changed while the save was on its way. */}
+            {data.can_manage_budget && <div className="mt-6"><BudgetForm data={data} onSaved={() => void reload()} /></div>}
 
             <Rows title="By brief" empty="Nothing spent on briefs this month." rows={data.briefs.map((b) => ({
               key: b.brief_id ?? 'none',
