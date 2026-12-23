@@ -20,7 +20,7 @@ from briefs import jobs, properties
 from briefs.models import Brief, Draft, Job, ShareLink, Upload
 from publishing import posts, requests
 from publishing import send as sending
-from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
+from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia, default_settings
 from publishing.wordpress import POST_TYPES
 from sites.models import Site
 
@@ -60,6 +60,8 @@ def connected(workspace) -> PublishConnection:
         address=f"{SITE}/",
         login="editor",
         remote_user_id=2,
+        capabilities=["edit_posts", "edit_others_posts", "publish_posts", "publish_pages"],
+        time_zone="Pacific/Auckland",
         post_types=POST_TYPES,
         seo_plugin="yoast",
         connected_by=User.objects.get(),
@@ -107,8 +109,16 @@ def write(brief: Brief, *nodes: dict, **fields) -> None:
     Draft.objects.filter(brief=brief).update(doc={"type": "doc", "content": content}, **fields)
 
 
-def press(client, brief, connected):
-    return send(client, "post", f"/api/publishing/briefs/{brief.id}/send", {"connection": str(connected.id)})
+def on_screen(brief, connected) -> dict:
+    """What the page says it showed: how the post is filed, and which draft."""
+    row = Publication.objects.filter(brief=brief, connection=connected).first()
+    filing = default_settings() | (row.settings if row else {})
+    return {"shown": filing, "revision": Draft.objects.get(brief=brief).revision}
+
+
+def press(client, brief, connected, **more):
+    body = {"connection": str(connected.id), **on_screen(brief, connected), **more}
+    return send(client, "post", f"/api/publishing/briefs/{brief.id}/send", body)
 
 
 def work(*, due: bool = True) -> None:
@@ -407,7 +417,7 @@ def test_a_lost_post_is_found_after_reconnecting_as_someone_else(owner, wp, conn
     lose_one(owner, wp, brief, connected)
     PublishConnection.objects.update(remote_user_id=5, login="sam", capabilities=["edit_posts"])
     _, attempt = sent(owner, brief, connected)
-    assert "“sam” can't see that user's posts" in attempt.error and len(wp.posts) == 1
+    assert "the user connected now can't see that user's posts" in attempt.error and len(wp.posts) == 1
     PublishConnection.objects.update(capabilities=["edit_posts", "edit_others_posts"])
     assert sent(owner, brief, connected)[0].sent and len(wp.posts) == 1
 
@@ -751,6 +761,7 @@ def test_what_the_editor_is_shown(owner, wp, connected, brief):
     assert after["post"] == {
         "link": wp.posts[0]["link"],
         "status": "draft",
+        "date": None,
         "slug": "best-gutter-guards",
         "asked_slug": "best-gutter-guards",
         "edit_link": f"{SITE}/wp-admin/post.php?post={wp.posts[0]['id']}&action=edit",

@@ -9,6 +9,7 @@ version (see [Versions](#versions)).
 - [Spike: running the AI fact matcher on the server](ai-match-spike.md)
 - [Spike 3: a fact test set that can be trusted, and every matcher again](ai-match-spike-3.md)
 - [Spike 4: ticks the app makes and the writer can overrule](ai-match-spike-4.md)
+- [Trial: an AI search score in three groups](ai-score-trial.md)
 
 ## What the score is, and is not
 

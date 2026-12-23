@@ -28,7 +28,7 @@ from accounts.models import Workspace
 from briefs.models import Brief
 from sites.models import Site
 
-from . import choices, connect, wordpress
+from . import choices, connect, times, wordpress
 from . import send as sending
 from .models import (
     NAME_MAX,
@@ -64,6 +64,9 @@ class ConnectionOut(Schema):
     # The WordPress user is an administrator, which is more than publishing needs.
     is_admin: bool
     time_zone: str
+    who_publishes_live: Literal["members", "admins"]
+    tokens_publish_live: bool
+    description_as_excerpt: bool
     seo_plugin_found: str
     seo_plugin_override: str
     connected_by: str
@@ -110,6 +113,9 @@ class ConnectionPatch(Schema):
     seo_plugin_override: (
         Literal["", "none", "yoast", "rank_math", "aioseo", "seopress", "seo_framework"] | None
     ) = None
+    who_publishes_live: Literal["members", "admins"] | None = None
+    tokens_publish_live: bool | None = None
+    description_as_excerpt: bool | None = None
 
 
 def _out(row: PublishConnection, workspace: Workspace) -> dict:
@@ -123,6 +129,9 @@ def _out(row: PublishConnection, workspace: Workspace) -> dict:
         "role": row.role,
         "is_admin": wordpress.is_admin(row.role, row.capabilities),
         "time_zone": row.time_zone,
+        "who_publishes_live": row.who_publishes_live,
+        "tokens_publish_live": row.tokens_publish_live,
+        "description_as_excerpt": row.description_as_excerpt,
         "seo_plugin_found": row.seo_plugin,
         "seo_plugin_override": row.seo_plugin_override,
         "connected_by": (row.connected_by.name or row.connected_by.email) if row.connected_by else "",
@@ -262,7 +271,11 @@ def change(request: HttpRequest, connection_id: UUID, payload: ConnectionPatch):
             row.seo_plugin_override = (
                 SeoPlugin(payload.seo_plugin_override) if payload.seo_plugin_override else ""
             )
-        row.save(update_fields=["name", "seo_plugin_override"])
+        rules = ("who_publishes_live", "tokens_publish_live", "description_as_excerpt")
+        for name in rules:
+            if (value := getattr(payload, name)) is not None:
+                setattr(row, name, value)
+        row.save(update_fields=["name", "seo_plugin_override", *rules])
         return _one(workspace, row.id)
 
 
@@ -287,6 +300,8 @@ class PostTypeOut(Schema):
     type: str
     name: str
     taxonomies: list[str]
+    # Whether the site's own user may publish one.
+    can_publish: bool
 
 
 class ChoiceOut(Schema):
@@ -298,6 +313,10 @@ class ChoiceOut(Schema):
     stopped: Literal["", "access", "refused", "unreadable"]
     post_types: list[PostTypeOut]
     can_add_categories: bool
+    # Whether this person may schedule or publish there, or change what is live.
+    can_go_live: bool
+    # The site's own: a named zone or an offset. Every time here is by its clock.
+    time_zone: str
     # What becomes of the SEO title and meta description there: kept and read back, sent
     # without the site confirming it, or not taken at all.
     seo: Literal["yes", "unconfirmed", "no"]
@@ -314,6 +333,8 @@ class FilingOut(Schema):
 
     post_type: str
     status: str
+    # When to publish it, if it is scheduled: "2027-01-05T09:00" by the site's clock.
+    date: str | None
     categories: list[TermOut]
     tags: list[TermOut]
 
@@ -324,6 +345,8 @@ class PostOut(Schema):
     edit_link: str
     status: str
     slug: str
+    # When it goes live, if it is scheduled, by the site's clock.
+    date: str | None
     # The one that was asked for, which WordPress may have changed.
     asked_slug: str
 
@@ -383,6 +406,7 @@ class SettingsIn(Schema):
     connection: UUID
     post_type: str | None = Field(default=None, max_length=60)
     status: str | None = Field(default=None, max_length=20)
+    date: str | None = Field(default=None, pattern=times.WALL_PATTERN)
     categories: list[TermIn] | None = Field(default=None, max_length=100)
     tags: list[TermIn] | None = Field(default=None, max_length=100)
 
@@ -390,6 +414,7 @@ class SettingsIn(Schema):
 class ShownIn(Schema):
     post_type: str = Field(max_length=60)
     status: str = Field(max_length=20)
+    date: str | None = Field(default=None, pattern=times.WALL_PATTERN)
     categories: list[TermIn] = Field(max_length=100)
     tags: list[TermIn] = Field(max_length=100)
 
@@ -400,9 +425,16 @@ class SendIn(Schema):
     connection: UUID
     # How the person was told it would be filed. If that has changed since, nothing is sent.
     shown: ShownIn | None = None
+    # The draft they had on screen, for the same reason.
+    revision: int | None = None
     overwrite: str = Field(default="", max_length=64)
     live: bool = False
     as_new: bool = False
+
+
+class AddressOut(Schema):
+    # Empty where it can't be told.
+    address: str
 
 
 class TermsOut(Schema):
@@ -460,8 +492,11 @@ def _publication(row: Publication) -> dict:
         post = {
             "link": row.post_link or "",
             "edit_link": f"{address}/wp-admin/post.php?post={row.post_id}&action=edit",
-            "status": row.post_status or "",
+            "status": (status := sending.stands(row)),
             "slug": row.post_slug or "",
+            "date": times.wall(row.post_date, row.connection.time_zone)
+            if row.post_date and status == sending.SCHEDULED
+            else None,
             "asked_slug": made.sent.get("slug", "") if made else "",
         }
     return {
@@ -477,20 +512,21 @@ def _publication(row: Publication) -> dict:
     }
 
 
-def _place(request: HttpRequest, brief_id: UUID) -> tuple[Workspace, UUID | None, bool]:
-    """The workspace, the brief's site and whether the person may send, for anyone who sees every
+def _place(request: HttpRequest, brief_id: UUID) -> tuple[access.Place, UUID | None, bool]:
+    """Where the person is, the brief's site and whether they may send, for anyone who sees every
     brief. A guest is refused: the section names the client's site."""
     place = allowed(request, Action.SEE_ALL)
     brief = Brief.objects.in_workspace(place.workspace).filter(id=brief_id).only("id", "site_id").first()
     if brief is None:
         raise HttpError(404, "Brief not found")
-    return place.workspace, brief.site_id, place.allows(Action.CHANGE)
+    return place, brief.site_id, place.allows(Action.CHANGE)
 
 
 @router.get("/briefs/{brief_id}", response=SectionOut)
 def section(request: HttpRequest, brief_id: UUID):
     """Where this draft can be sent, and how each send stands. Read again while one is under way."""
-    workspace, site_id, can_send = _place(request, brief_id)
+    place, site_id, can_send = _place(request, brief_id)
+    workspace = place.workspace
     rows = list(
         Publication.objects.in_workspace(workspace)
         .filter(brief_id=brief_id)
@@ -501,7 +537,7 @@ def section(request: HttpRequest, brief_id: UUID):
         return {
             "can_send": False,
             "seen": [
-                {"site": r.connection.name, "status": r.post_status or "", "link": r.post_link or ""}
+                {"site": r.connection.name, "status": sending.stands(r), "link": r.post_link or ""}
                 for r in rows
                 if r.sent
             ],
@@ -516,8 +552,12 @@ def section(request: HttpRequest, brief_id: UUID):
                 "name": row.name,
                 "address": row.address,
                 "stopped": connect.stopped(row, workspace),
-                "post_types": row.post_types,
+                "post_types": [
+                    kind | {"can_publish": sending.can_publish(row, kind["type"])} for kind in row.post_types
+                ],
                 "can_add_categories": choices.can_add(row, "categories"),
+                "can_go_live": sending.may_go_live(row, place.allows(Action.MANAGE)),
+                "time_zone": row.time_zone,
                 "seo": choices.seo_support(row),
                 "description_as_excerpt": row.description_as_excerpt,
             }
@@ -535,8 +575,24 @@ def keep_settings(request: HttpRequest, brief_id: UUID, payload: SettingsIn):
     connection_id = wanted.pop("connection")
     with transaction.atomic():
         workspace = held(request, Action.CHANGE)
-        with _said_plainly():
-            return _publication(choices.keep(workspace, brief_id, connection_id, wanted))
+        with said_plainly():
+            manages = _manages(request, workspace)
+            return _publication(choices.keep(workspace, brief_id, connection_id, wanted, manages=manages))
+
+
+def _manages(request: HttpRequest, workspace: Workspace) -> bool:
+    """Whether the person is an owner or admin. Their role is held."""
+    return access.can(request.user.pk, Action.MANAGE, workspace)
+
+
+@router.get("/briefs/{brief_id}/connections/{connection_id}/address", response=AddressOut)
+def live_address(
+    request: HttpRequest, brief_id: UUID, connection_id: UUID, slug: str = Query("", max_length=200)
+):
+    """Where the post will be once it is live, asked of the site now."""
+    workspace = allowed(request, Action.CHANGE).workspace
+    with said_plainly():
+        return {"address": choices.address(workspace, brief_id, connection_id, slug.strip())}
 
 
 @router.post("/briefs/{brief_id}/send", response={202: PublicationOut})
@@ -545,17 +601,22 @@ def send_draft(request: HttpRequest, brief_id: UUID, payload: SendIn):
     allowed(request, Action.CHANGE)
     with transaction.atomic():
         workspace = held(request, Action.CHANGE)
-        with _said_plainly():
+        with said_plainly():
             answers = payload.dict(exclude={"connection"})
-            row = sending.start(workspace, request.user, brief_id, payload.connection, **answers)
+            manages = _manages(request, workspace)
+            row = sending.start(
+                workspace, request.user, brief_id, payload.connection, manages=manages, **answers
+            )
         return Status(202, _publication(row))
 
 
 @contextmanager
-def _said_plainly() -> Iterator[None]:
+def said_plainly() -> Iterator[None]:
     """What went wrong, as an answer for the person."""
     try:
         yield
+    except sending.NotAllowed as e:
+        raise HttpError(403, str(e)) from e
     except (sending.Busy, choices.Refused, Refusal) as e:
         raise HttpError(409, str(e)) from e
     except choices.Crowded as e:
@@ -577,7 +638,7 @@ def list_terms(
 ):
     """The site's own categories or tags, asked for now."""
     workspace = allowed(request, Action.CHANGE).workspace
-    with _said_plainly():
+    with said_plainly():
         return {"terms": choices.terms(workspace, connection_id, kind, search.strip())}
 
 
@@ -588,7 +649,7 @@ def add_term(request: HttpRequest, connection_id: UUID, payload: NewTermIn):
     name = payload.name.strip()
     if not name:
         raise HttpError(400, "Give it a name.")
-    with _said_plainly():
+    with said_plainly():
         return Status(201, choices.add_term(workspace, connection_id, payload.kind, name))
 
 
@@ -598,7 +659,8 @@ HISTORY = 50
 @router.get("/briefs/{brief_id}/history", response=HistoryOut)
 def history(request: HttpRequest, brief_id: UUID):
     """Every send of this brief, newest first."""
-    workspace, _, can_send = _place(request, brief_id)
+    place, _, can_send = _place(request, brief_id)
+    workspace = place.workspace
     rows = (
         PublishAttempt.objects.in_workspace(workspace)
         .filter(publication__brief_id=brief_id)

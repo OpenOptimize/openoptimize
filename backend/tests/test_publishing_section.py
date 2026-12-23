@@ -70,6 +70,7 @@ def test_what_is_chosen_is_what_is_sent(owner, wp, connected, brief):
     assert kept.json()["settings"] == {
         "post_type": "post",
         "status": "pending",
+        "date": None,
         "categories": [gutters],
         "tags": [leaves],
     }
@@ -113,7 +114,9 @@ def test_what_a_writer_is_told_of_a_site(owner, connected, brief):
 @pytest.mark.parametrize(
     ("changes", "status"),
     [
-        ({"status": "publish"}, 409),
+        ({"status": "trash"}, 409),
+        ({"status": "future", "date": "tomorrow"}, 422),
+        ({"status": "future", "date": "2027-02-30T09:00"}, 409),
         ({"post_type": "product"}, 409),
         ({"categories": [{"id": -1, "name": "x"}]}, 422),
         ({"tags": [{"id": n + 1, "name": "x"} for n in range(101)]}, 422),

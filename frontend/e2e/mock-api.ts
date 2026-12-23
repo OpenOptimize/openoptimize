@@ -171,14 +171,14 @@ export function usage(): Usage {
 export function connection(more: Partial<PublishConnection> = {}): PublishConnection {
   return {
     id: 'c1', name: 'Live site', site: { id: 's1', name: 'Example AU' }, address: 'https://example.com', site_title: 'Northern Rivers Plumbing',
-    login: 'sam-editor', role: 'editor', is_admin: false, time_zone: 'Australia/Sydney', seo_plugin_found: 'yoast', seo_plugin_override: '',
+    login: 'sam-editor', role: 'editor', is_admin: false, time_zone: 'Pacific/Auckland', who_publishes_live: 'members', tokens_publish_live: false, description_as_excerpt: false, seo_plugin_found: 'yoast', seo_plugin_override: '',
     connected_by: 'Sam', connected_at: WHEN, stopped: '', ...more,
   }
 }
 
-const POST_TYPES = [{ type: 'post', name: 'Posts', taxonomies: ['category', 'post_tag'] }, { type: 'page', name: 'Pages', taxonomies: [] }]
+const POST_TYPES = [{ type: 'post', name: 'Posts', taxonomies: ['category', 'post_tag'], can_publish: true }, { type: 'page', name: 'Pages', taxonomies: [], can_publish: true }]
 export function publication(connection: string, more: Partial<Publication> = {}): Publication {
-  return { connection, settings: { post_type: 'post', status: 'draft', categories: [], tags: [] }, sending: false, progress: '', error: '', left_out: {}, asks: null, post: null, sent_at: null, ...more }
+  return { connection, settings: { post_type: 'post', status: 'draft', date: null, categories: [], tags: [] }, sending: false, progress: '', error: '', left_out: {}, asks: null, post: null, sent_at: null, ...more }
 }
 
 export class MockApi {
@@ -266,6 +266,8 @@ export class MockApi {
   googleRevoked = true
   /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
+  /** Where the site puts posts, or nothing when it can't be told. */
+  address = 'https://example.com/news/'
   /** The WordPress sites connected, as Settings → Publishing lists them, and what was sent to change them. */
   connections: PublishConnection[] = []
   /** How sending the draft stands, and what each press of Send leads to, one step for each time it is asked. */
@@ -545,12 +547,15 @@ export class MockApi {
       if (next) this.publications = this.publications.map((p) => (p.sending ? { ...p, ...next } : p))
       if (this.role === 'guest') return json({ detail: 'Your role does not allow that.' }, 403)
       if (this.role === 'viewer') return json({ can_send: false, chosen: null, connections: [], publications: [], seen: this.seen } satisfies SendingInfo)
-      const connections = this.connections.map(({ id, name, address, stopped }) => ({ id, name, address, stopped, post_types: POST_TYPES, can_add_categories: false, seo: 'yes' as const, description_as_excerpt: false, ...this.choice }))
+      const connections = this.connections.map(({ id, name, address, stopped }) => ({ id, name, address, stopped, post_types: POST_TYPES, can_add_categories: false, can_go_live: true, time_zone: 'Pacific/Auckland', seo: 'yes' as const, description_as_excerpt: false, ...this.choice }))
       return json({ can_send: true, chosen: this.publications.at(-1)?.connection ?? connections[0]?.id ?? null, connections, publications: this.publications, seen: [] } satisfies SendingInfo)
     }
     if (method === 'GET' && path === `/publishing/briefs/${BRIEF_ID}/history`) return json({ attempts: this.attempts })
     if (method === 'GET' && path.startsWith(`/publishing/briefs/${BRIEF_ID}/history/`)) {
       return json({ title: 'How to clean gutters', slug: 'how-to-clean-gutters', status: 'draft', excerpt: '', seo_title: 'Clean gutters', description: '', categories: ['Gutters'], tags: [], featured: true, images: 2, content: '<!-- wp:paragraph -->\n<p>Words.</p>\n<!-- /wp:paragraph -->' } satisfies SentPost)
+    }
+    if (method === 'GET' && /^\/publishing\/briefs\/[^/]+\/connections\/[^/]+\/address$/.test(path)) {
+      return json({ address: this.address && `${this.address}${url.searchParams.get('slug') || 'the-keyword'}/` })
     }
     if (method === 'GET' && /^\/publishing\/connections\/[^/]+\/terms$/.test(path)) {
       const words = (url.searchParams.get('search') ?? '').toLowerCase()

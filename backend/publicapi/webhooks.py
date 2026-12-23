@@ -28,9 +28,10 @@ from accounts.models import Membership, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Brief, Job, WorkspaceQuerySet
 from engine.fetch import pinned_request
+from publishing.models import PublishAttempt
 
 from .models import Webhook, WebhookDelivery
-from .shapes import summary
+from .shapes import publication_event, summary
 
 log = logging.getLogger(__name__)
 
@@ -130,13 +131,16 @@ def event_for(brief: Brief) -> str | None:
     return None
 
 
-def _payload(delivery: WebhookDelivery, event: str, workspace: Workspace, brief: Brief | None) -> dict:
+def _payload(
+    delivery: WebhookDelivery, event: str, workspace: Workspace, brief: Brief | None, more: dict
+) -> dict:
     return {
         "id": str(delivery.id),
         "event": event,
         "created": delivery.created.isoformat(),
         "workspace": str(workspace.id),
         "brief": None if brief is None else json.loads(json.dumps(summary(brief), default=str)),
+        **more,
     }
 
 
@@ -148,9 +152,14 @@ def _queue(delivery: WebhookDelivery, run_after=None) -> None:
 
 
 def queue_event(
-    workspace: Workspace, event: str, brief: Brief | None, only: Webhook | None = None
+    workspace: Workspace,
+    event: str,
+    brief: Brief | None,
+    only: Webhook | None = None,
+    more: dict | None = None,
 ) -> list[WebhookDelivery]:
-    """Make a delivery for each live webhook of this workspace that wants the event."""
+    """Make a delivery for each live webhook of this workspace that wants the event. `more` is
+    what the body holds beside the brief."""
     hooks = Webhook.objects.in_workspace(workspace).filter(revoked__isnull=True)
     if only is not None:
         hooks = hooks.filter(id=only.id)
@@ -169,7 +178,7 @@ def queue_event(
                 brief_id=None if brief is None else brief.id,
                 payload={},
             )
-            delivery.payload = _payload(delivery, event, workspace, brief)
+            delivery.payload = _payload(delivery, event, workspace, brief, more or {})
             delivery.save(update_fields=["payload"])
             _queue(delivery)
             made.append(delivery)
@@ -184,6 +193,12 @@ def on_brief_settled(sender, brief: Brief, **kwargs) -> None:
 
 def on_draft_done(sender, brief: Brief, **kwargs) -> None:
     queue_event(brief.workspace, "draft.done", brief)
+
+
+def on_send_settled(sender, attempt: PublishAttempt, **kwargs) -> None:
+    event = "publication.failed" if attempt.error or attempt.asked else "publication.sent"
+    more = {"publication": publication_event(attempt)}
+    queue_event(attempt.workspace, event, attempt.publication.brief, more=more)
 
 
 def disable(workspace: Workspace, hooks: WorkspaceQuerySet) -> None:

@@ -1,0 +1,32 @@
+{
+ "final-1": {
+  "A": "how long to boil eggs: planted",
+  "B": "how long to boil eggs: page 1",
+  "C": "how long to boil eggs: page 3",
+  "D": "how long to boil eggs: page 2"
+ },
+ "final-2": {
+  "A": "how much does a bathroom renovation cost in australia: planted",
+  "B": "how much does a bathroom renovation cost in australia: page 3",
+  "C": "how much does a bathroom renovation cost in australia: page 2",
+  "D": "how much does a bathroom renovation cost in australia: page 1"
+ },
+ "final-3": {
+  "A": "how much water should you drink a day: page 3",
+  "B": "how much water should you drink a day: page 2",
+  "C": "how much water should you drink a day: planted",
+  "D": "how much water should you drink a day: page 1"
+ },
+ "final-4": {
+  "A": "how often should you wash your hair: page 3",
+  "B": "how often should you wash your hair: planted",
+  "C": "how often should you wash your hair: page 2",
+  "D": "how often should you wash your hair: page 1"
+ },
+ "final-5": {
+  "A": "how to get rid of ants in the kitchen: page 3",
+  "B": "how to get rid of ants in the kitchen: page 2",
+  "C": "how to get rid of ants in the kitchen: planted",
+  "D": "how to get rid of ants in the kitchen: page 1"
+ }
+}

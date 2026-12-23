@@ -1,6 +1,89 @@
 {
   "components": {
     "schemas": {
+      "AttemptOut": {
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "title": "Created",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why nothing was sent, if it wasn't.",
+            "title": "Error",
+            "type": "string"
+          },
+          "finished": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "left_out": {
+            "additionalProperties": true,
+            "description": "What to look over in a post that was sent. `seo` names fields the site didn't keep. `adopted` means an earlier try had made the post, so nothing was written this time, and `older` that it lacks changes made to the draft since.",
+            "title": "Left Out",
+            "type": "object"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "post_status": {
+            "description": "The status WordPress gave the post.",
+            "title": "Post Status",
+            "type": "string"
+          },
+          "publication_id": {
+            "format": "uuid",
+            "title": "Publication Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "sending",
+              "sent",
+              "failed",
+              "conflict"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "publication_id",
+          "action",
+          "status",
+          "post_status",
+          "link",
+          "error",
+          "left_out",
+          "created",
+          "finished"
+        ],
+        "title": "AttemptOut",
+        "type": "object"
+      },
       "BlockIn": {
         "properties": {
           "text": {
@@ -549,6 +632,165 @@
         "title": "BudgetStandingOut",
         "type": "object"
       },
+      "ConflictOut": {
+        "properties": {
+          "choices": {
+            "description": "What can be done: send again with one of these as the body. Empty if a token may do none.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "keeps_versions": {
+            "description": "Whether WordPress keeps what an overwrite replaces.",
+            "title": "Keeps Versions",
+            "type": "boolean"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "why": {
+            "enum": [
+              "changed",
+              "unsure",
+              "trashed",
+              "deleted",
+              "live"
+            ],
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "why",
+          "detail",
+          "link",
+          "keeps_versions",
+          "choices"
+        ],
+        "title": "ConflictOut",
+        "type": "object"
+      },
+      "ConnectionOut": {
+        "properties": {
+          "address": {
+            "description": "Where WordPress is.",
+            "title": "Address",
+            "type": "string"
+          },
+          "can_publish_live": {
+            "description": "Whether this token may publish, or change a live post.",
+            "title": "Can Publish Live",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "post_types": {
+            "description": "What a draft can be sent as.",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionType"
+            },
+            "title": "Post Types",
+            "type": "array"
+          },
+          "reason": {
+            "description": "Why it is suspended. Empty if it isn't.",
+            "title": "Reason",
+            "type": "string"
+          },
+          "seo_plugin": {
+            "description": "Where the SEO title and meta description go. `none` if nowhere.",
+            "title": "Seo Plugin",
+            "type": "string"
+          },
+          "site": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionSite"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The site it belongs to in OpenOptimize."
+          },
+          "suspended": {
+            "description": "Nothing can be sent until someone reconnects it.",
+            "title": "Suspended",
+            "type": "boolean"
+          },
+          "time_zone": {
+            "description": "The site's own. Every `date` is by its clock.",
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "site",
+          "address",
+          "seo_plugin",
+          "suspended",
+          "reason",
+          "post_types",
+          "time_zone",
+          "can_publish_live"
+        ],
+        "title": "ConnectionOut",
+        "type": "object"
+      },
+      "ConnectionSite": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ConnectionSite",
+        "type": "object"
+      },
+      "ConnectionType": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name"
+        ],
+        "title": "ConnectionType",
+        "type": "object"
+      },
       "CostOut": {
         "properties": {
           "cached": {
@@ -1065,6 +1307,61 @@
         "title": "PagesIn",
         "type": "object"
       },
+      "PostOut": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it goes live, if it is scheduled, by the site's clock.",
+            "title": "Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "link": {
+            "title": "Link",
+            "type": "string"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "slug": {
+            "description": "WordPress can give another than the one asked for.",
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "link",
+          "slug",
+          "date",
+          "sent_at"
+        ],
+        "title": "PostOut",
+        "type": "object"
+      },
       "PropertiesIn": {
         "properties": {
           "excerpt": {
@@ -1108,6 +1405,273 @@
           "featured"
         ],
         "title": "PropertiesOut",
+        "type": "object"
+      },
+      "PublicationOut": {
+        "properties": {
+          "brief_id": {
+            "format": "uuid",
+            "title": "Brief Id",
+            "type": "string"
+          },
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the last send waits for a choice."
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "post": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The post as WordPress last gave it. Null until one is sent."
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "string"
+          },
+          "sending": {
+            "title": "Sending",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PublicationSettings"
+          }
+        },
+        "required": [
+          "id",
+          "brief_id",
+          "connection_id",
+          "settings",
+          "sending",
+          "progress",
+          "conflict",
+          "post"
+        ],
+        "title": "PublicationOut",
+        "type": "object"
+      },
+      "PublicationSettings": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/TermIn"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it goes live, if the status is `future`, by the site's clock.",
+            "title": "Date"
+          },
+          "post_type": {
+            "title": "Post Type",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TermIn"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "required": [
+          "post_type",
+          "status",
+          "date",
+          "categories",
+          "tags"
+        ],
+        "title": "PublicationSettings",
+        "type": "object"
+      },
+      "PublicationSettingsIn": {
+        "description": "Only what is given is changed.",
+        "properties": {
+          "categories": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TermIn"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As WordPress has them: its id and name for each.",
+            "title": "Categories"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "pattern": "^20\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "By the site's clock: `2027-01-05T09:00`.",
+            "title": "Date"
+          },
+          "post_type": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of the connection's types.",
+            "title": "Post Type"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft",
+                  "pending",
+                  "future",
+                  "publish",
+                  "private"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As WordPress names them. `future` is scheduled, and needs a `date`. The last three need a connection that lets API tokens publish live.",
+            "title": "Status"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TermIn"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          }
+        },
+        "title": "PublicationSettingsIn",
+        "type": "object"
+      },
+      "PublicationWithAttempts": {
+        "properties": {
+          "attempts": {
+            "description": "Every send, newest first, up to 50.",
+            "items": {
+              "$ref": "#/components/schemas/AttemptOut"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "brief_id": {
+            "format": "uuid",
+            "title": "Brief Id",
+            "type": "string"
+          },
+          "conflict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConflictOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the last send waits for a choice."
+          },
+          "connection_id": {
+            "format": "uuid",
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "post": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The post as WordPress last gave it. Null until one is sent."
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "string"
+          },
+          "sending": {
+            "title": "Sending",
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PublicationSettings"
+          }
+        },
+        "required": [
+          "id",
+          "brief_id",
+          "connection_id",
+          "settings",
+          "sending",
+          "progress",
+          "conflict",
+          "post",
+          "attempts"
+        ],
+        "title": "PublicationWithAttempts",
         "type": "object"
       },
       "ResolvedImage": {
@@ -1347,6 +1911,79 @@
         "title": "ScoreOut",
         "type": "object"
       },
+      "SendIn": {
+        "description": "All optional. The first send makes a post, and later ones update it.",
+        "properties": {
+          "as_new": {
+            "default": false,
+            "description": "After a conflict, make a new post and leave the old one. It starts as a draft if it would have gone live, or if the old one is still there.",
+            "title": "As New",
+            "type": "boolean"
+          },
+          "live": {
+            "default": false,
+            "description": "Needed to publish or schedule, or to change a post that is live or scheduled.",
+            "title": "Live",
+            "type": "boolean"
+          },
+          "overwrite": {
+            "default": "",
+            "description": "Write over a post changed in WordPress: the value the conflict gave. It covers the version found then, and not a later one.",
+            "maxLength": 64,
+            "title": "Overwrite",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The draft revision you read. A draft someone has changed since is refused with 409. Give it with `live`, so nothing you haven't seen goes live.",
+            "title": "Revision"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicationSettingsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Changes how the post is filed before it is sent, as the PUT does. Kept only if the send is accepted."
+          }
+        },
+        "title": "SendIn",
+        "type": "object"
+      },
+      "TermIn": {
+        "properties": {
+          "id": {
+            "exclusiveMaximum": 9223372036854775808,
+            "exclusiveMinimum": 0,
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TermIn",
+        "type": "object"
+      },
       "TermOut": {
         "properties": {
           "id": {
@@ -1506,7 +2143,7 @@
     }
   },
   "info": {
-    "description": "Create briefs, read them and score drafts against them. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
+    "description": "Create briefs, read them, score drafts against them and send drafts to WordPress. Every request carries an access token made by a workspace owner or admin. A token acts inside its workspace only, and can do only what the person who made it can do there now.",
     "title": "OpenOptimize API",
     "version": "1"
   },
@@ -1882,6 +2519,157 @@
         "summary": "Choose the pages a brief reads"
       }
     },
+    "/api/v1/briefs/{brief_id}/publications": {
+      "get": {
+        "operationId": "publicapi_api_list_publications",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicationOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read where a brief is sent, and how each post stands"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/publications/{connection_id}": {
+      "put": {
+        "description": "Nothing is sent. The slug, excerpt and featured image are the draft's own fields.",
+        "operationId": "publicapi_api_set_publication",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicationSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Choose a connection for a brief, and how the post is filed"
+      }
+    },
+    "/api/v1/briefs/{brief_id}/publications/{connection_id}/send": {
+      "post": {
+        "description": "It is sent in the background: read the publication, or have a webhook tell you, until the\nattempt's `status` is `sent`, `failed` or `conflict`.\n\nA `conflict` means the post isn't as the last send left it, and nothing was written. The\npublication's `conflict` says why, and lists what you can do: send again with one of its\n`choices` as the body.\n\nNothing goes live, and no live or scheduled post changes, unless `live` is true and the\nconnection lets API tokens publish live (403 otherwise).",
+        "operationId": "publicapi_api_send_publication",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "brief_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Brief Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "connection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Connection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttemptOut"
+                }
+              }
+            },
+            "description": "Accepted"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Send a brief's draft to WordPress"
+      }
+    },
     "/api/v1/briefs/{brief_id}/score": {
       "post": {
         "description": "Scores the draft you send with the same scorer as the editor. Nothing is saved.",
@@ -1926,6 +2714,35 @@
           }
         ],
         "summary": "Score a draft against a brief"
+      }
+    },
+    "/api/v1/connections": {
+      "get": {
+        "description": "They are connected on screen, by an owner or admin. Passwords are never given.",
+        "operationId": "publicapi_api_list_connections",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "List the connected WordPress sites"
       }
     },
     "/api/v1/folders": {
@@ -2002,6 +2819,41 @@
           }
         ],
         "summary": "Versions and the countries briefs can be built for"
+      }
+    },
+    "/api/v1/publications/{publication_id}": {
+      "get": {
+        "operationId": "publicapi_api_get_publication",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Publication Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationWithAttempts"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "TokenAuth": []
+          }
+        ],
+        "summary": "Read a publication and its attempts"
       }
     },
     "/api/v1/tags": {
