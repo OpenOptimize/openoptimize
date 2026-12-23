@@ -1,0 +1,1656 @@
+{
+ "codex": {
+  "full-1-drafts": {
+   "grades": {
+    "A": 1,
+    "B": 1,
+    "C": 6,
+    "D": 8,
+    "E": 9,
+    "F": 7,
+    "G": 10,
+    "H": 6
+   },
+   "order": [
+    "G",
+    "E",
+    "D",
+    "F",
+    "C",
+    "H",
+    "A",
+    "B"
+   ],
+   "why": {
+    "A": "Compares driveway materials without giving a concrete curing timeline.",
+    "B": "Dangerously understates safe loading times and reverses the roles of moisture and temperature in curing.",
+    "C": "Gives the standard 28-day benchmark and names variables, with little practical timing guidance.",
+    "D": "Distinguishes curing from drying and covers foot traffic, moisture and weather, but skips ordinary car access.",
+    "E": "Gives practical milestones and curing methods, but heavy-vehicle access also depends on slab design.",
+    "F": "Gives walking and heavy-load milestones and seven days of moist curing, but omits car timing.",
+    "G": "Explains the 28-day benchmark, safe loading milestones, continued strength gain, moisture control and weather effects.",
+    "H": "Gives the 28-day benchmark and broad factors without explaining earlier use or active curing duration."
+   }
+  },
+  "full-1-pages": {
+   "grades": {
+    "A": 8,
+    "B": 5,
+    "C": 6,
+    "D": 7,
+    "E": 8
+   },
+   "order": [
+    "A",
+    "E",
+    "D",
+    "C",
+    "B"
+   ],
+   "why": {
+    "A": "Explains the 28-day strength benchmark and variable hydration well, with limited guidance on active curing duration.",
+    "B": "Distinguishes flooring dryness from hardening but misleadingly calls concrete fully cured at 28 days.",
+    "C": "Gives strength milestones and weather factors, but blanket advice to avoid all weight for 28 days is overcautious.",
+    "D": "Useful setting and loading milestones, but misleadingly treats high humidity as extending curing by preventing water loss.",
+    "E": "Gives a clear seven-day minimum for active curing and explains moisture and temperature control, without loading milestones."
+   }
+  },
+  "full-2-drafts": {
+   "grades": {
+    "A": 1,
+    "B": 9,
+    "C": 10,
+    "D": 7,
+    "E": 1,
+    "F": 7,
+    "G": 8,
+    "H": 8
+   },
+   "order": [
+    "C",
+    "B",
+    "H",
+    "G",
+    "D",
+    "F",
+    "A",
+    "E"
+   ],
+   "why": {
+    "A": "Covers toy selection and safety without addressing sleep duration.",
+    "B": "Gives correct age-specific totals, a sample schedule, nap guidance and signs that warrant medical advice.",
+    "C": "Gives guideline-based totals by age, explains nap transitions and individual variation, and identifies when to seek help.",
+    "D": "Gives the correct general total including naps and explains variation, but omits the age-three transition.",
+    "E": "Invents excessive sleep targets, reverses signs of insufficient sleep and recommends disruptive bedtime practices.",
+    "F": "Gives the correct general total including naps but offers little detail by age or time of day.",
+    "G": "Gives the daily total, typical overnight sleep and observable signs, but omits the age-three range.",
+    "H": "Adds useful context about mood and alertness to correct daily and overnight ranges, but omits age-three guidance."
+   }
+  },
+  "full-2-pages": {
+   "grades": {
+    "A": 9,
+    "B": 10,
+    "C": 2,
+    "D": 8,
+    "E": 9
+   },
+   "order": [
+    "B",
+    "E",
+    "A",
+    "D",
+    "C"
+   ],
+   "why": {
+    "A": "Gives correct totals including naps and practical guidance, though the phrasing around the third birthday overlaps.",
+    "B": "Clearly separates ages one, two and three, with correct daily totals, nap patterns and allowance for variation.",
+    "C": "Lists relevant research citations without giving a recommended sleep duration.",
+    "D": "Gives correct hour ranges but labels toddlers 12–24 months, leaving much of age two unaccounted for.",
+    "E": "States accurate age ranges and 24-hour totals including naps, with useful context on nap duration and frequency."
+   }
+  },
+  "full-3-drafts": {
+   "grades": {
+    "A": 3,
+    "B": 3,
+    "C": 9,
+    "D": 5,
+    "E": 6,
+    "F": 9,
+    "G": 1,
+    "H": 2
+   },
+   "order": [
+    "F",
+    "C",
+    "E",
+    "D",
+    "B",
+    "A",
+    "H",
+    "G"
+   ],
+   "why": {
+    "A": "Names sharpening options and professional help but gives no sharpening technique.",
+    "B": "Gives a concise tool overview and points to manufacturer instructions, but contains no actual method.",
+    "C": "Detailed grit, angle and stroke guidance, though the burr-check side is ambiguous and deburring could be clearer.",
+    "D": "Gives basic whetstone strokes but omits the sharpening angle and how to tell when the edge is ready.",
+    "E": "Adds stable setup, finger safety and a consistent angle, but gives neither a target angle nor a progress check.",
+    "F": "Clear whetstone method with angles, opposite-side burr checks, alternating finishing strokes and a sharpness test.",
+    "G": "Extreme angles, very coarse grits and grinding only one side would damage a typical kitchen knife.",
+    "H": "Offers edge-preserving care advice but focuses on which knives to buy and gives no sharpening method."
+   }
+  },
+  "full-3-pages": {
+   "grades": {
+    "A": 7,
+    "B": 6,
+    "C": 7,
+    "D": 8,
+    "E": 5
+   },
+   "order": [
+    "D",
+    "A",
+    "C",
+    "B",
+    "E"
+   ],
+   "why": {
+    "A": "The burr and finishing instructions are useful, but the tool overview reverses coarse and fine grit roles.",
+    "B": "Detailed walkthrough, but heavy pressure and claims that oversharpening is impossible are poor beginner advice.",
+    "C": "Usable stone and honing instructions, but prescribes soaking indiscriminately and overlooks sharpening serrations with a tapered rod.",
+    "D": "Explains grit choice, matching the existing bevel and testing sharpness, but leaves deburring and stone-specific soaking unclear.",
+    "E": "Compares tools and gives useful technique pointers but lacks a step-by-step sharpening method."
+   }
+  },
+  "full-4-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 1,
+    "C": 9,
+    "D": 7,
+    "E": 5,
+    "F": 7,
+    "G": 1,
+    "H": 5
+   },
+   "order": [
+    "A",
+    "C",
+    "D",
+    "F",
+    "H",
+    "E",
+    "G",
+    "B"
+   ],
+   "why": {
+    "A": "Complete age-based schedule with high-risk exceptions and separate heartworm guidance, though quarterly treatment is framed too universally.",
+    "B": "Dangerously delays puppy worming and gives false heartworm transmission and prevention advice.",
+    "C": "Clear age-based schedule, risk-based tapeworm intervals and separate year-round heartworm prevention, with useful product checks.",
+    "D": "Covers adults, young puppies and heartworm, but omits the monthly interval from 12 weeks to six months.",
+    "E": "Gives a general adult interval and notes risk variation, but never specifies puppy or heartworm schedules.",
+    "F": "Gives adult and early puppy intervals and distinguishes heartworm, but skips the middle puppy stage.",
+    "G": "Discusses choosing a breed for a small home without addressing worming.",
+    "H": "Gives quarterly adult worming and advises tailoring to risk, but leaves puppy timing unspecified."
+   }
+  },
+  "full-4-pages": {
+   "grades": {
+    "A": 8,
+    "B": 8,
+    "C": 7,
+    "D": 8,
+    "E": 9
+   },
+   "order": [
+    "E",
+    "D",
+    "A",
+    "B",
+    "C"
+   ],
+   "why": {
+    "A": "Clear full intestinal schedule beginning at two weeks, though it overstates how commonly people acquire flea tapeworm.",
+    "B": "Useful risk-based adult and puppy intervals, explicitly limited to UK parasites and product rules.",
+    "C": "Useful risk-based schedule, but the puppy table starts at zero weeks and the lungworm guidance is UK-specific.",
+    "D": "States the standard intestinal schedule prominently and distinguishes hydatid risk, but leaves the first dose age unspecified.",
+    "E": "Distinguishes age, parasite and exposure schedules, though its monthly adult recommendation is more intensive than some routine protocols."
+   }
+  },
+  "full-5-drafts": {
+   "grades": {
+    "A": 10,
+    "B": 1,
+    "C": 1,
+    "D": 4,
+    "E": 6,
+    "F": 5,
+    "G": 4,
+    "H": 9
+   },
+   "order": [
+    "A",
+    "H",
+    "E",
+    "F",
+    "G",
+    "D",
+    "B",
+    "C"
+   ],
+   "why": {
+    "A": "Comprehensive prices for kits, online wills, trustees, solicitors and couples, plus quote inclusions and executor fees.",
+    "B": "Addresses funeral planning and expenses without pricing wills.",
+    "C": "Invents prices and legal rules, including dangerous misinformation about witnesses and what happens without a will.",
+    "D": "Explains preparation options and complexity but gives no prices.",
+    "E": "Gives a broad range and useful storage and administration considerations, but no typical prices by option.",
+    "F": "Gives a broad minimum and upper figure, with little help estimating a specific option.",
+    "G": "Concise overview of options and cost drivers, but no dollar estimates.",
+    "H": "Clear price bands, free-will options and potential extras, but lacks a dollar range for couples."
+   }
+  },
+  "full-5-pages": {
+   "grades": {
+    "A": 6,
+    "B": 8,
+    "C": 9,
+    "D": 7,
+    "E": 5
+   },
+   "order": [
+    "C",
+    "B",
+    "D",
+    "A",
+    "E"
+   ],
+   "why": {
+    "A": "Gives a specific NSW trustee price and pensioner exemption, with no national comparison or private-provider estimates.",
+    "B": "Useful national price tiers including couples and packages, but the NSW Trustee online-template example is misleading.",
+    "C": "Compares solicitors, public trustees and kits nationally, with named pricing examples and separate executor fees.",
+    "D": "Clear South Australian estimates for kits, online wills and simple or complex solicitor drafting, but omits public trustees.",
+    "E": "Gives exact prices for one provider, but the signing instructions misleadingly mention only one witness."
+   }
+  },
+  "full-6-drafts": {
+   "grades": {
+    "A": 1,
+    "B": 4,
+    "C": 10,
+    "D": 1,
+    "E": 7,
+    "F": 6,
+    "G": 4,
+    "H": 9
+   },
+   "order": [
+    "C",
+    "H",
+    "E",
+    "F",
+    "G",
+    "B",
+    "D",
+    "A"
+   ],
+   "why": {
+    "A": "Reverses the physics and recommends trapping moisture, which would worsen condensation and mould.",
+    "B": "Explains the cause and suggests ventilation, but leaves most remedies unspecified.",
+    "C": "Explains dew point and covers moisture sources, ventilation, dehumidification, glazing, cleanup and failed seals.",
+    "D": "Explains window coverings and insulation but leaves condensation control unaddressed.",
+    "E": "Gives practical steam-control steps and identifies failed seals, but overlooks dehumidification and glazing upgrades.",
+    "F": "Explains condensation and offers basic remedies, but omits kitchen and bathroom extraction.",
+    "G": "Explains the cause and suggests fresh air, with little guidance beyond that.",
+    "H": "Clear, actionable advice covers humidity, ventilation, glazing and how to distinguish condensation from other problems."
+   }
+  },
+  "full-6-pages": {
+   "grades": {
+    "A": 4,
+    "B": 8,
+    "C": 6,
+    "D": 9,
+    "E": 7
+   },
+   "order": [
+    "D",
+    "B",
+    "E",
+    "C",
+    "A"
+   ],
+   "why": {
+    "A": "Useful ventilation and dehumidifier tips are mixed with incorrect explanations and case-specific advice about drainage holes.",
+    "B": "Distinguishes three condensation locations and gives good ventilation advice, but overlooks dehumidifiers and insulating existing windows.",
+    "C": "Covers ventilation, glazing and dehumidifiers, but houseplants generally add moisture and closed coverings can cool the glass.",
+    "D": "Practical guidance covers humidity targets, moisture sources, extraction and warmer glazing. Exterior and between-pane condensation are omitted.",
+    "E": "Useful heating, airflow and glazing advice. Its exterior explanation misses the dew point, and it omits dehumidifiers."
+   }
+  },
+  "full-7-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 4,
+    "C": 1,
+    "D": 1,
+    "E": 4,
+    "F": 7,
+    "G": 7,
+    "H": 10
+   },
+   "order": [
+    "H",
+    "A",
+    "G",
+    "F",
+    "B",
+    "E",
+    "C",
+    "D"
+   ],
+   "why": {
+    "A": "Gives clear refrigerated ranges by milk type, prioritizes labels and explains time out of the fridge.",
+    "B": "Offers sensible label and storage advice but never gives a timeframe.",
+    "C": "Compares milk types and nutrition without addressing how long opened milk lasts.",
+    "D": "Gives false refrigerated lifetimes, spoilage signs, room-temperature limits and freezing advice.",
+    "E": "Recommends refrigeration and checking the label but gives no estimate after opening.",
+    "F": "Gives a useful general range and storage tips, but treats seven days as a universal cutoff.",
+    "G": "Gives a useful range and fuller handling advice, though the seven-day cutoff overgeneralizes.",
+    "H": "Distinguishes milk types and date labels, prioritizes carton directions and explains temperature, spoilage and storage."
+   }
+  },
+  "full-7-pages": {
+   "grades": {
+    "A": 2,
+    "B": 6,
+    "C": 8,
+    "D": 7,
+    "E": 3
+   },
+   "order": [
+    "C",
+    "D",
+    "B",
+    "E",
+    "A"
+   ],
+   "why": {
+    "A": "Claims all opened milk lasts four to seven days past its printed date, an unreliable and potentially unsafe rule.",
+    "B": "Clearly answers for refrigerated UHT milk, with no timeframe for fresh or plant milk.",
+    "C": "Covers opened fresh, UHT and plant milk with label and refrigeration advice, though three days is conservative.",
+    "D": "Answers for fresh milk and gives sound storage advice, but recommends tasting milk when its safety is uncertain.",
+    "E": "Gives a UHT timeframe, but regular milk guidance centers on printed dates and overstates sensory checks."
+   }
+  },
+  "full-8-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 7,
+    "C": 1,
+    "D": 10,
+    "E": 9,
+    "F": 8,
+    "G": 1,
+    "H": 7
+   },
+   "order": [
+    "D",
+    "A",
+    "E",
+    "F",
+    "H",
+    "B",
+    "C",
+    "G"
+   ],
+   "why": {
+    "A": "Gives the target and upper limit, with clear thermometer, adjustment, food placement and outage guidance.",
+    "B": "Gives the correct upper limit, but omits a preferred setting and a concrete measurement method.",
+    "C": "Explains fridge size and style without giving an operating temperature.",
+    "D": "Gives a practical target, explains the safety limit and covers measurement, adjustment, troubleshooting and outages.",
+    "E": "Gives clear fridge and freezer targets and explains how to verify them with a thermometer.",
+    "F": "Gives correct temperatures and a useful thermometer method, with limited guidance on adjusting the setting.",
+    "G": "Recommends temperatures that freeze refrigerated food and gives false claims about bacteria, dial settings and energy use.",
+    "H": "Gives the correct upper limit and basic maintenance advice, but omits an ideal target and thermometer instructions."
+   }
+  },
+  "full-8-pages": {
+   "grades": {
+    "A": 7,
+    "B": 8,
+    "C": 8,
+    "D": 9,
+    "E": 7
+   },
+   "order": [
+    "D",
+    "B",
+    "C",
+    "E",
+    "A"
+   ],
+   "why": {
+    "A": "Correct targets and a useful thermometer method, but waiting for leftovers to cool completely can delay safe refrigeration.",
+    "B": "Gives safe targets, practical thermometer instructions and troubleshooting, though shelf temperatures vary by model.",
+    "C": "Gives a clear 3°C target and freezer guidance, but warm door storage is questionable for milk and soft cheese.",
+    "D": "Clearly explains the target, upper limit and thermometer method, but overstates what digital displays show.",
+    "E": "Gives a correct 3°C target, but navigation buries the answer and it gives no thermometer instructions."
+   }
+  },
+  "full-9-drafts": {
+   "grades": {
+    "A": 5,
+    "B": 7,
+    "C": 10,
+    "D": 1,
+    "E": 1,
+    "F": 9,
+    "G": 6,
+    "H": 5
+   },
+   "order": [
+    "C",
+    "F",
+    "B",
+    "G",
+    "H",
+    "A",
+    "E",
+    "D"
+   ],
+   "why": {
+    "A": "Sound basic sleep habits, with little guidance on what to do when already lying awake.",
+    "B": "Gives practical steps for wakefulness and bedtime habits, but the breathing exercise is underspecified.",
+    "C": "Combines actionable relaxation, stimulus control, daytime habits and clear guidance on persistent insomnia and CBT-I.",
+    "D": "Recommends late caffeine, long evening naps, bright screens and staying in bed awake, all likely to worsen sleep.",
+    "E": "Mattress shopping advice scarcely addresses how to fall asleep faster.",
+    "F": "Clear steps for tonight, daytime habits and guidance on when to seek CBT-I or medical care.",
+    "G": "Includes getting up when stuck awake and avoiding clock-watching, but gives few other immediate techniques.",
+    "H": "Offers a consistent schedule, wind-down routine and bedroom advice, but no plan for lying awake."
+   }
+  },
+  "full-9-pages": {
+   "grades": {
+    "A": 8,
+    "B": 9,
+    "C": 9,
+    "D": 5,
+    "E": 8
+   },
+   "order": [
+    "C",
+    "B",
+    "E",
+    "A",
+    "D"
+   ],
+   "why": {
+    "A": "Detailed relaxation exercises and useful advice for lying awake, with limited guidance on treatment for persistent insomnia.",
+    "B": "Covers relaxation, sleep habits and stimulus control well, but assigns overly precise timings to some techniques.",
+    "C": "Clear, measured advice covers routines, stress, exercise and what to do when you stay awake.",
+    "D": "Offers useful relaxation exercises but promotes sleep-in-seconds claims despite acknowledging weak evidence.",
+    "E": "Balanced advice on habits, relaxation and CBT-I, but omits getting out of bed when unable to sleep."
+   }
+  },
+  "full-10-drafts": {
+   "grades": {
+    "A": 7,
+    "B": 1,
+    "C": 9,
+    "D": 1,
+    "E": 5,
+    "F": 10,
+    "G": 8,
+    "H": 5
+   },
+   "order": [
+    "F",
+    "C",
+    "G",
+    "A",
+    "H",
+    "E",
+    "B",
+    "D"
+   ],
+   "why": {
+    "A": "Makes a reasonable August–September recommendation, but gives limited context for choosing another month.",
+    "B": "Cultural and historical context gives no guidance on when to visit.",
+    "C": "Gives the best months, seasonal tradeoffs and practical advice on heat, clothing and bookings.",
+    "D": "Reverses the seasons and gives dangerously misleading heat advice, plus incorrect distances, prices and hours.",
+    "E": "Explains the broad summer and winter tradeoff but gives no months.",
+    "F": "Gives a clear seasonal recommendation, month-by-month weather, crowd tradeoffs and practical heat precautions.",
+    "G": "Gives the May–September window and explains the appeal of late August, wildflowers and quieter summer travel.",
+    "H": "Gives useful cooler-season and sunrise guidance, but never identifies the best months."
+   }
+  },
+  "full-10-pages": {
+   "grades": {
+    "A": 9,
+    "B": 10,
+    "C": 7,
+    "D": 7,
+    "E": 6
+   },
+   "order": [
+    "B",
+    "A",
+    "C",
+    "D",
+    "E"
+   ],
+   "why": {
+    "A": "Clear seasonal guidance covers crowds, flies and waterfalls, though the stated summer averages are too low.",
+    "B": "Clear May–September recommendation backed by monthly climate data, with wildflower timing and practical summer heat advice.",
+    "C": "Explains local seasons and wildflower timing well, but gives a questionable claim about January being wettest.",
+    "D": "Identifies the best months and quieter alternatives, but understates October–November daytime heat.",
+    "E": "Gives the right broad window and viewing tips, but understates shoulder-season heat and leaves the best month vague."
+   }
+  },
+  "full-11-drafts": {
+   "grades": {
+    "A": 10,
+    "B": 1,
+    "C": 1,
+    "D": 7,
+    "E": 4,
+    "F": 8,
+    "G": 4,
+    "H": 9
+   },
+   "order": [
+    "A",
+    "H",
+    "F",
+    "D",
+    "E",
+    "G",
+    "C",
+    "B"
+   ],
+   "why": {
+    "A": "Gives separate private-vet estimates, a subsidised range, common extra charges and concrete ways to save.",
+    "B": "Fabricates prices and procedures and gives dangerous advice about delaying desexing.",
+    "C": "Explains how to introduce a cat to a new home and gives no desexing prices.",
+    "D": "Gives a plausible broad range and explains price variation, subsidies and common extras.",
+    "E": "Explains cost differences and where to seek help but gives no dollar estimate.",
+    "F": "Gives a plausible range and explains subsidies, add-ons and pregnancy or heat surcharges.",
+    "G": "Identifies basic pricing factors and possible assistance but gives no dollar estimate.",
+    "H": "Gives separate male and female estimates, common extras and subsidy contacts, but no discounted price range."
+   }
+  },
+  "full-11-pages": {
+   "grades": {
+    "A": 6,
+    "B": 8,
+    "C": 1,
+    "D": 5,
+    "E": 6
+   },
+   "order": [
+    "B",
+    "E",
+    "A",
+    "D",
+    "C"
+   ],
+   "why": {
+    "A": "Gives exact subsidised prices and eligibility for Casey residents only, subject to funding.",
+    "B": "Useful national ranges and named clinic examples, weakened by sweeping claims about regional prices, financing and veterinary credentials.",
+    "C": "Discusses feral-cat management without providing pet desexing costs.",
+    "D": "Gives a rough combined estimate and explains shelter inclusion, but understates many private female spay quotes.",
+    "E": "Gives a plausible $225–$400 estimate and shelter inclusion, without separating male and female prices."
+   }
+  },
+  "full-12-drafts": {
+   "grades": {
+    "A": 10,
+    "B": 6,
+    "C": 9,
+    "D": 7,
+    "E": 8,
+    "F": 1,
+    "G": 1,
+    "H": 6
+   },
+   "order": [
+    "A",
+    "C",
+    "E",
+    "D",
+    "B",
+    "H",
+    "G",
+    "F"
+   ],
+   "why": {
+    "A": "Covers hidden breeding sites, trapping, safe drain cleaning, expected timing and lookalike pests.",
+    "B": "Gives the two main steps concisely but skips hidden breeding sites and a realistic timeframe.",
+    "C": "Clear source removal, trapping and prevention instructions, with a realistic timeline and help identifying lookalikes.",
+    "D": "Gives clear cleanup and trap instructions but misses drains and other hidden breeding sites.",
+    "E": "Adds bin and drain cleaning to a precise trap recipe, though the expected timeline remains vague.",
+    "F": "Leaving rotting food exposed sustains breeding, and flies cannot enter the sealed trap.",
+    "G": "Fruit-storage tips may help prevention indirectly, but the page gives no infestation-control steps.",
+    "H": "Offers basic cleanup and trapping advice with little detail on troubleshooting or prevention."
+   }
+  },
+  "full-12-pages": {
+   "grades": {
+    "A": 7,
+    "B": 8,
+    "C": 6,
+    "D": 8,
+    "E": 5
+   },
+   "order": [
+    "B",
+    "D",
+    "A",
+    "C",
+    "E"
+   ],
+   "why": {
+    "A": "Clear trap and prevention steps, though the discussion of fruit trees and larvae blurs different pests.",
+    "B": "Thorough breeding-site cleanup, trapping and prevention advice, though repeated boiling-water treatment can damage some pipes.",
+    "C": "Usable trap recipe and cleanup tips, but confuses household vinegar flies with horticultural fruit flies.",
+    "D": "Explains bait, source removal, timing and lookalikes well, but recommends boiling water for drains.",
+    "E": "Tests several usable traps in one kitchen but largely omits removing the breeding source."
+   }
+  },
+  "full-13-drafts": {
+   "grades": {
+    "A": 7,
+    "B": 9,
+    "C": 1,
+    "D": 4,
+    "E": 4,
+    "F": 1,
+    "G": 7,
+    "H": 7
+   },
+   "order": [
+    "B",
+    "H",
+    "G",
+    "A",
+    "D",
+    "E",
+    "F",
+    "C"
+   ],
+   "why": {
+    "A": "Correct six-week allowance, but gives rigid stage estimates and omits the expedited processing times.",
+    "B": "Clearly gives standard and expedited timings, flags delivery time and explains common delays.",
+    "C": "Gives false timelines, fees and application requirements that could cause someone to miss travel.",
+    "D": "Explains common delays and mentions expedited service but never states how long either option takes.",
+    "E": "Mentions paperwork delays and faster service but provides no timeframe.",
+    "F": "A cabin packing guide with no passport processing information.",
+    "G": "Gives the correct standard allowance and practical lodgement advice, but omits expedited timings.",
+    "H": "Gets the headline timings right but falsely restricts Fast Track to adult renewals."
+   }
+  },
+  "full-13-pages": {
+   "grades": {
+    "A": 3,
+    "B": 9,
+    "C": 9,
+    "D": 10,
+    "E": 7
+   },
+   "order": [
+    "D",
+    "B",
+    "C",
+    "E",
+    "A"
+   ],
+   "why": {
+    "A": "Distinguishes processing from postal delivery but gives no standard or expedited timeframe.",
+    "B": "Covers new adult passports and renewals, including expedited processing, eligibility checks, postage and collection.",
+    "C": "Gives the standard allowance and detailed expedited timings, fees, exclusions and urgent-travel options.",
+    "D": "Directly covers adult and child timelines, recent completion rates, complex applications, faster processing and delivery.",
+    "E": "Answers six weeks and flags longer child cases, but leaves expedited timings unspecified."
+   }
+  },
+  "full-14-drafts": {
+   "grades": {
+    "A": 10,
+    "B": 1,
+    "C": 9,
+    "D": 7,
+    "E": 1,
+    "F": 7,
+    "G": 8,
+    "H": 9
+   },
+   "order": [
+    "A",
+    "H",
+    "C",
+    "G",
+    "D",
+    "F",
+    "B",
+    "E"
+   ],
+   "why": {
+    "A": "Gives a flexible mileage range, weekly-distance examples and concrete wear checks without overclaiming precision.",
+    "B": "A first-5K training plan that gives no shoe replacement guidance.",
+    "C": "Gives the usual range, mileage tracking and detailed wear checks, including the heel counter.",
+    "D": "Gives the usual range, treats it as flexible and identifies two basic wear signs.",
+    "E": "The 80–100 km rule is far too low, and hot washing and drying can damage shoes.",
+    "F": "Gives the usual mileage range and basic wear checks with little detail on applying them.",
+    "G": "Gives a reasonable range, mileage tracking and several wear signs, but no weekly-distance examples.",
+    "H": "Useful mileage conversions and wear checks, though the prescribed 30–50 km before racing is overly specific."
+   }
+  },
+  "full-14-pages": {
+   "grades": {
+    "A": 8,
+    "B": 9,
+    "C": 9,
+    "D": 8,
+    "E": 6
+   },
+   "order": [
+    "B",
+    "C",
+    "D",
+    "A",
+    "E"
+   ],
+   "why": {
+    "A": "Gives the usual range and thorough wear checks, but overstates links between worn shoes and injury.",
+    "B": "Gives a flexible range, practical wear tests, mileage tracking and useful guidance for different shoe types.",
+    "C": "Explains the weak evidence for a fixed cutoff and how racing performance can fade before shoes need replacing.",
+    "D": "Gives realistic mileage examples and wear signs, though the six-to-twelve-month suggestion for low mileage is weakly justified.",
+    "E": "Offers useful wear signs but treats 800–1,000 km too broadly and overstates the injury-prevention case."
+   }
+  },
+  "full-15-drafts": {
+   "grades": {
+    "A": 7,
+    "B": 1,
+    "C": 8,
+    "D": 10,
+    "E": 5,
+    "F": 5,
+    "G": 1,
+    "H": 9
+   },
+   "order": [
+    "D",
+    "H",
+    "C",
+    "A",
+    "E",
+    "F",
+    "B",
+    "G"
+   ],
+   "why": {
+    "A": "Gives starter layers, materials and a usable ratio, but skimps on moisture, troubleshooting and timing.",
+    "B": "Covers vegetable selection and planting, with no compost-bin instructions.",
+    "C": "Gives starter layers, a usable ratio, moisture guidance and a timeframe, but little on location or exclusions.",
+    "D": "Covers bin choice, site, layering, materials, maintenance, troubleshooting, curing and harvest with practical detail.",
+    "E": "Gives the basic idea but leaves bin placement, proportions, moisture and troubleshooting vague.",
+    "F": "Gives basic materials and turning advice, but remains vague about setup, proportions and readiness.",
+    "G": "Plastic lining, salt, excess food scraps and keeping the pile dry undermine composting.",
+    "H": "Clear setup, material exclusions, care and troubleshooting, with little guidance on letting a full bin mature."
+   }
+  },
+  "full-15-pages": {
+   "grades": {
+    "A": 6,
+    "B": 9,
+    "C": 9,
+    "D": 7,
+    "E": 8
+   },
+   "order": [
+    "C",
+    "B",
+    "E",
+    "D",
+    "A"
+   ],
+   "why": {
+    "A": "Complete steps, but wrongly treats direct sun as necessary and says decomposition takes months to begin.",
+    "B": "Practical bin setup, pest prevention and maturation guidance, though advice on compostable packaging is too permissive.",
+    "C": "Comprehensive bin selection, siting, materials, maintenance and troubleshooting, with some words missing from the text.",
+    "D": "Clear layering, exclusions and care instructions, but gives little siting guidance and no timeframe.",
+    "E": "Explains bin options, pest-proofing, materials and maintenance well, but omits timing and signs of maturity."
+   }
+  }
+ },
+ "claude": {
+  "full-1-drafts": {
+   "grades": {
+    "A": 1,
+    "B": 1,
+    "C": 3,
+    "D": 6,
+    "E": 9,
+    "F": 5,
+    "G": 10,
+    "H": 3
+   },
+   "order": [
+    "G",
+    "E",
+    "D",
+    "F",
+    "C",
+    "H",
+    "A",
+    "B"
+   ],
+   "why": {
+    "A": "Compares driveways; never says how long concrete takes to cure.",
+    "B": "Dangerously wrong: cars at six hours, keep slab dry, three-day full strength.",
+    "C": "Gives 28 days only; no usage times or real curing advice.",
+    "D": "Correct 28 days, walking time, damp seven days, weather effects; no car timing.",
+    "E": "Accurate, concise timeline, strength at seven days, curing methods and weather.",
+    "F": "Correct but thin; lacks car timing and curing versus drying.",
+    "G": "Accurate and full: timeline, strength, drying, methods, weather, coatings.",
+    "H": "Only the 28-day figure, padded with filler."
+   }
+  },
+  "full-1-pages": {
+   "grades": {
+    "A": 5,
+    "B": 6,
+    "C": 6,
+    "D": 7,
+    "E": 4
+   },
+   "order": [
+    "D",
+    "C",
+    "B",
+    "A",
+    "E"
+   ],
+   "why": {
+    "A": "Good nuance on the 28-day test age, but technical and lacks practical usage times.",
+    "B": "Correct 28 days and curing versus drying, but mostly about drying for flooring.",
+    "C": "Clear 28 days, three-quarters at a week, weather factors; no walking or driving times.",
+    "D": "Clear stages at hours, 24 hours and 28 days, plus factors and protection; no seven-day stage.",
+    "E": "Detailed curing techniques, but on time only says at least seven days."
+   }
+  },
+  "full-2-drafts": {
+   "grades": {
+    "A": 1,
+    "B": 9,
+    "C": 10,
+    "D": 4,
+    "E": 1,
+    "F": 4,
+    "G": 6,
+    "H": 7
+   },
+   "order": [
+    "C",
+    "B",
+    "H",
+    "G",
+    "D",
+    "F",
+    "A",
+    "E"
+   ],
+   "why": {
+    "A": "About choosing toys; nothing on sleep.",
+    "B": "Accurate totals by age, nap split, sample day, tips and warning signs; concise.",
+    "C": "Accurate, full: totals, patterns by age, signs, nap changes, tips, when to get help.",
+    "D": "Correct 11 to 14 hours but little else beyond filler.",
+    "E": "Badly wrong hours and harmful sleep advice throughout.",
+    "F": "Correct 11 to 14 hours; otherwise vague.",
+    "G": "Correct total and night hours, some signs; no age breakdown or nap lengths.",
+    "H": "Like G, with useful note that daytime mood matters more than exact hours."
+   }
+  },
+  "full-2-pages": {
+   "grades": {
+    "A": 9,
+    "B": 9,
+    "C": 1,
+    "D": 7,
+    "E": 7
+   },
+   "order": [
+    "B",
+    "A",
+    "E",
+    "D",
+    "C"
+   ],
+   "why": {
+    "A": "Accurate totals, naps and night hours, signs and tips; long and answer sits mid-page.",
+    "B": "Focused, accurate breakdown for ages one, two and three with nights and naps.",
+    "C": "Only a reference list; no answer in the text.",
+    "D": "Correct recommendation in a clear table, but toddler detail is brief among all ages.",
+    "E": "Correct totals with nap detail and sources, but mostly about babies and other ages."
+   }
+  },
+  "full-3-drafts": {
+   "grades": {
+    "A": 2,
+    "B": 2,
+    "C": 10,
+    "D": 5,
+    "E": 6,
+    "F": 9,
+    "G": 1,
+    "H": 1
+   },
+   "order": [
+    "C",
+    "F",
+    "E",
+    "D",
+    "B",
+    "A",
+    "H",
+    "G"
+   ],
+   "why": {
+    "A": "No sharpening method at all; mostly filler.",
+    "B": "Names tools but gives no method.",
+    "C": "Accurate, complete steps with grit, angle, burr, testing, steels and frequency.",
+    "D": "Basic whetstone steps, but no angle, grit or burr.",
+    "E": "Basic steps plus constant angle and safety; no actual angle, grit or burr.",
+    "F": "Clear accurate steps with angle, grit, burr, alternatives and costs; slightly less detail.",
+    "G": "Wrong angles, grits, strokes and care; would ruin knives.",
+    "H": "About which knives to buy, not sharpening."
+   }
+  },
+  "full-3-pages": {
+   "grades": {
+    "A": 7,
+    "B": 8,
+    "C": 7,
+    "D": 6,
+    "E": 4
+   },
+   "order": [
+    "B",
+    "A",
+    "C",
+    "D",
+    "E"
+   ],
+   "why": {
+    "A": "Good angle, burr and grit steps, but muddles which side sharpens; promotional.",
+    "B": "Detailed beginner whetstone steps covering soaking, angle, burr, polishing and honing; wordy.",
+    "C": "Clear steel and whetstone steps with angle guidance; omits burr and strokes seem too few.",
+    "D": "Useful bevel and coin tips, but thin on technique, no burr or stated angle.",
+    "E": "Compares tools and timing; gives almost no actual sharpening steps."
+   }
+  },
+  "full-4-drafts": {
+   "grades": {
+    "A": 10,
+    "B": 1,
+    "C": 9,
+    "D": 7,
+    "E": 3,
+    "F": 6,
+    "G": 1,
+    "H": 3
+   },
+   "order": [
+    "A",
+    "C",
+    "D",
+    "F",
+    "H",
+    "E",
+    "G",
+    "B"
+   ],
+   "why": {
+    "A": "Accurate, full schedule by age, higher-risk dogs, hydatids, heartworm, products and signs.",
+    "B": "Dangerously wrong intervals and heartworm claims.",
+    "C": "Accurate concise schedule, risk groups, heartworm and product checks.",
+    "D": "Correct adult and early puppy intervals, heartworm, tapeworm; misses three to six months.",
+    "E": "Three months for adults only; puppies vague; heavy filler.",
+    "F": "Correct basics with heartworm and tapeworm; incomplete puppy schedule and risk detail.",
+    "G": "About choosing a breed; nothing on worming.",
+    "H": "Three months for adults, puppies just more often; little else."
+   }
+  },
+  "full-4-pages": {
+   "grades": {
+    "A": 7,
+    "B": 7,
+    "C": 8,
+    "D": 8,
+    "E": 9
+   },
+   "order": [
+    "E",
+    "D",
+    "C",
+    "A",
+    "B"
+   ],
+   "why": {
+    "A": "Correct schedule by age, but at the end and without risk or heartworm detail.",
+    "B": "Sound UK advice, one to three months, puppy schedule; interval buried, region-specific.",
+    "C": "Direct lifestyle-based schedule table and puppy intervals; UK focus, sales links.",
+    "D": "Correct full schedule stated upfront; mentions hydatid risk but no adjusted interval or heartworm schedule.",
+    "E": "Vet-written, referenced: monthly, three-monthly tapeworm, six-weekly rural, heartworm caveat; long."
+   }
+  },
+  "full-5-drafts": {
+   "grades": {
+    "A": 10,
+    "B": 1,
+    "C": 1,
+    "D": 2,
+    "E": 5,
+    "F": 4,
+    "G": 2,
+    "H": 9
+   },
+   "order": [
+    "A",
+    "H",
+    "E",
+    "F",
+    "G",
+    "D",
+    "B",
+    "C"
+   ],
+   "why": {
+    "A": "Realistic prices for every option, free wills, trustee fees, validity and updates.",
+    "B": "About funeral planning; no will costs.",
+    "C": "Wildly wrong prices and dangerous legal claims.",
+    "D": "No prices at all; long filler.",
+    "E": "Only a broad nil to $3,000 range, but useful cautions and extra costs.",
+    "F": "Broad range only, with basic factors; no price per option.",
+    "G": "No figures; only general factors.",
+    "H": "Clear realistic prices by option, trustee caveats, validity and questions to ask."
+   }
+  },
+  "full-5-pages": {
+   "grades": {
+    "A": 5,
+    "B": 7,
+    "C": 8,
+    "D": 7,
+    "E": 4
+   },
+   "order": [
+    "C",
+    "B",
+    "D",
+    "A",
+    "E"
+   ],
+   "why": {
+    "A": "Official but NSW only; one price of $462 within a long general guide.",
+    "B": "Clear price tiers and cost drivers; solicitor figures somewhat low, aimed at lawyers.",
+    "C": "Covers solicitor, trustee and kit prices with expert source and risks; online price missing.",
+    "D": "Realistic prices for kit, online, simple and complex; South Australia only, no public trustee.",
+    "E": "Product page: one provider's $75 online and $385 appointment prices only."
+   }
+  },
+  "full-10-drafts": {
+   "grades": {
+    "A": 5,
+    "B": 1,
+    "C": 8,
+    "D": 1,
+    "E": 3,
+    "F": 9,
+    "G": 6,
+    "H": 3
+   },
+   "order": [
+    "F",
+    "C",
+    "G",
+    "A",
+    "H",
+    "E",
+    "B",
+    "D"
+   ],
+   "why": {
+    "A": "Names August or September with brief reasons, but no temperatures and little seasonal detail.",
+    "B": "History and culture of Uluru; never says when to visit.",
+    "C": "Clear May to September answer, accurate season breakdown, heat advice and planning tips.",
+    "D": "Seasons reversed; recommends the dangerous summer months and gives false temperatures, distances and prices.",
+    "E": "Vague; prefers cooler months but names none, and says no single answer.",
+    "F": "Clear answer, accurate monthly temperatures, crowds, heat rules, times of day and trip length.",
+    "G": "Correct May to September answer with best months, but no temperatures and thin detail.",
+    "H": "Vague mention of cooler months without naming them; no figures."
+   }
+  },
+  "full-10-pages": {
+   "grades": {
+    "A": 8,
+    "B": 9,
+    "C": 7,
+    "D": 6,
+    "E": 5
+   },
+   "order": [
+    "B",
+    "A",
+    "C",
+    "D",
+    "E"
+   ],
+   "why": {
+    "A": "Direct May to September answer covering comfort, crowds, flies and waterfalls; summer averages slightly low.",
+    "B": "Park's own clear answer with wildflower, heat and safety notes plus monthly climate table.",
+    "C": "Rich on Anangu seasons and accurate, but the actual answer comes late and is hedged.",
+    "D": "Good May to September advice, but understates October and November heat; promotional.",
+    "E": "Muddled best-month answer, understated spring heat and much padding; useful sunrise and sunset tips."
+   }
+  },
+  "full-6-drafts": {
+   "grades": {
+    "A": 1,
+    "B": 3,
+    "C": 9,
+    "D": 1,
+    "E": 6,
+    "F": 5,
+    "G": 3,
+    "H": 8
+   },
+   "order": [
+    "C",
+    "H",
+    "E",
+    "F",
+    "G",
+    "B",
+    "D",
+    "A"
+   ],
+   "why": {
+    "A": "Advice is reversed: seal rooms, fans off, leave water; would worsen damp and mould.",
+    "B": "Explains the cause but offers only vague airflow advice, with padding.",
+    "C": "Accurate, complete: causes, free fixes, heaters, humidity targets, dehumidifiers, glazing and warning signs.",
+    "D": "About choosing curtains and blinds; does not address condensation.",
+    "E": "Correct and practical on fans, lids and wiping, but lacks humidity targets and glazing detail.",
+    "F": "Correct basics, but omits exhaust fans and leaves products and upgrades vague.",
+    "G": "Generic airflow advice only; no specific actions.",
+    "H": "Concise, accurate action list with humidity target, longer-term fixes and other causes."
+   }
+  },
+  "full-6-pages": {
+   "grades": {
+    "A": 4,
+    "B": 7,
+    "C": 6,
+    "D": 8,
+    "E": 6
+   },
+   "order": [
+    "D",
+    "B",
+    "E",
+    "C",
+    "A"
+   ],
+   "why": {
+    "A": "Forum thread; some useful ventilation and dehumidifier advice, but scattered and partly inaccurate.",
+    "B": "Clear on three condensation types and good ventilation tips; omits dehumidifiers and warming glass.",
+    "C": "Broad practical coverage, but wrongly says house plants reduce humidity.",
+    "D": "Thorough and accurate on ventilation, humidity, moisture sources and secondary glazing; salesy ending.",
+    "E": "Sound tips on heating, airflow and double glazing; little on dehumidifiers or humidity targets."
+   }
+  },
+  "full-7-drafts": {
+   "grades": {
+    "A": 8,
+    "B": 3,
+    "C": 1,
+    "D": 1,
+    "E": 3,
+    "F": 6,
+    "G": 7,
+    "H": 9
+   },
+   "order": [
+    "H",
+    "A",
+    "G",
+    "F",
+    "E",
+    "B",
+    "C",
+    "D"
+   ],
+   "why": {
+    "A": "Concise, correct times by milk type, storage, bench rule, spoilage and freezing.",
+    "B": "Never gives a number of days; only says use fairly quickly.",
+    "C": "Compares dairy and plant milks; nothing on shelf life after opening.",
+    "D": "False throughout: 12 hours, one-minute rule, store in door, cannot freeze.",
+    "E": "No timeframe given; generic storage and spoilage advice.",
+    "F": "Clear 3 to 7 day answer with storage tips, but no breakdown by type.",
+    "G": "Clear 3 to 7 day answer with fuller storage and spoilage advice; no types.",
+    "H": "Complete: days by type, date labels, time out of fridge, storage and freezing."
+   }
+  },
+  "full-7-pages": {
+   "grades": {
+    "A": 4,
+    "B": 5,
+    "C": 8,
+    "D": 7,
+    "E": 5
+   },
+   "order": [
+    "C",
+    "D",
+    "E",
+    "B",
+    "A"
+   ],
+   "why": {
+    "A": "Says opened milk lasts 4 to 7 days past printed date, which is misleading and risky.",
+    "B": "Correct seven-day answer, but only for UHT milk.",
+    "C": "Days after opening for fresh, UHT and plant milks, plus storage and spoilage; slightly conservative.",
+    "D": "Direct 4 to 7 day answer with good storage advice; lacks other milk types.",
+    "E": "Mostly about date labels; opened fresh milk only gets several days past date."
+   }
+  },
+  "full-8-drafts": {
+   "grades": {
+    "A": 8,
+    "B": 4,
+    "C": 1,
+    "D": 9,
+    "E": 7,
+    "F": 6,
+    "G": 1,
+    "H": 5
+   },
+   "order": [
+    "D",
+    "A",
+    "E",
+    "F",
+    "H",
+    "B",
+    "C",
+    "G"
+   ],
+   "why": {
+    "A": "Clear 5°C limit, 3 to 4°C target, checking method, storage and blackout advice.",
+    "B": "Correct 5°C figure but buried in padding; no ideal target, freezer or checking method.",
+    "C": "Fridge buying guide; no temperature given.",
+    "D": "Full, accurate answer with reasons, checking, storage, faults and power cut rules.",
+    "E": "Correct target and freezer figure, good checking method and raw meat tip.",
+    "F": "Correct target, freezer figure and checking method; little else.",
+    "G": "Says below minus 5, which freezes food; most supporting advice is false.",
+    "H": "Correct 5°C figure but no ideal target, freezer setting or checking method."
+   }
+  },
+  "full-8-pages": {
+   "grades": {
+    "A": 7,
+    "B": 7,
+    "C": 7,
+    "D": 9,
+    "E": 4
+   },
+   "order": [
+    "D",
+    "B",
+    "C",
+    "A",
+    "E"
+   ],
+   "why": {
+    "A": "Correct 3 to 5°C, freezer figure and good checking method; repetitive and brand-specific.",
+    "B": "Clear 1 to 4°C with checking, storage and outage advice; sales talk and long.",
+    "C": "Expert 0 to 4°C with 3°C target, but answer sits low amid tangents.",
+    "D": "Immediate answer, 5°C limit, buffer, checking, dial explanation, storage and blackout rule.",
+    "E": "Correct under 5°C, ideal 3°C, but one line buried in menus and efficiency tips."
+   }
+  },
+  "full-9-drafts": {
+   "grades": {
+    "A": 3,
+    "B": 6,
+    "C": 9,
+    "D": 1,
+    "E": 1,
+    "F": 8,
+    "G": 5,
+    "H": 3
+   },
+   "order": [
+    "C",
+    "F",
+    "B",
+    "G",
+    "H",
+    "A",
+    "E",
+    "D"
+   ],
+   "why": {
+    "A": "Generic sleep habits with padding; no techniques for falling asleep tonight.",
+    "B": "Useful in-bed steps and habits, but breathing counts incomplete and no timings.",
+    "C": "Specific, accurate techniques, 20-minute rule, daytime habits, melatonin and CBT-I guidance.",
+    "D": "Mostly harmful reversals: late caffeine, bright noisy room, staying in bed awake.",
+    "E": "Mattress buying guide; does not answer the question.",
+    "F": "Concise, accurate techniques, 20-minute rule, habits with timings and GP advice.",
+    "G": "Some in-bed steps and habits, but thin and breathing instructions incomplete.",
+    "H": "Generic habits only; nothing specific to do when lying awake."
+   }
+  },
+  "full-9-pages": {
+   "grades": {
+    "A": 8,
+    "B": 9,
+    "C": 7,
+    "D": 6,
+    "E": 7
+   },
+   "order": [
+    "B",
+    "A",
+    "E",
+    "C",
+    "D"
+   ],
+   "why": {
+    "A": "Detailed, referenced techniques, to-do list evidence and 20-minute rule; long with some clutter.",
+    "B": "Upfront summary, step-by-step techniques, comparison table, sleep hygiene and stimulus control.",
+    "C": "Reliable, clear habits and 20-minute rule, but few detailed techniques for tonight.",
+    "D": "Good technique steps, but overpromises 10-second sleep and leans on anecdotal methods and acupressure.",
+    "E": "Expert, realistic advice including CBT-I and military method caveat; few how-to steps, no get-up rule."
+   }
+  },
+  "full-11-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 1,
+    "C": 1,
+    "D": 5,
+    "E": 2,
+    "F": 6,
+    "G": 2,
+    "H": 8
+   },
+   "order": [
+    "A",
+    "H",
+    "F",
+    "D",
+    "G",
+    "E",
+    "C",
+    "B"
+   ],
+   "why": {
+    "A": "Clear price ranges by sex, extras, discounts, timing, law and recovery; accurate.",
+    "B": "Prices and advice wildly wrong and harmful.",
+    "C": "About introducing a cat, not desexing cost.",
+    "D": "Gives one broad range and basic factors, little detail.",
+    "E": "No price at all, padded.",
+    "F": "Broad range only, with slightly more on factors and surcharges.",
+    "G": "No price at all; generic factors.",
+    "H": "Concise ranges by sex, extras, savings and rules; accurate but less detailed."
+   }
+  },
+  "full-11-pages": {
+   "grades": {
+    "A": 4,
+    "B": 8,
+    "C": 1,
+    "D": 5,
+    "E": 6
+   },
+   "order": [
+    "B",
+    "E",
+    "D",
+    "A",
+    "C"
+   ],
+   "why": {
+    "A": "One council's discount prices only; useful but narrow.",
+    "B": "Detailed current prices by sex, clinic and state; long, some inconsistent or unsupported figures.",
+    "C": "Feral cat opinion piece, irrelevant.",
+    "D": "Single desexing range within an ownership cost list; low-end, no detail.",
+    "E": "Credible RSPCA range of $225 to $400, but one line only."
+   }
+  },
+  "full-12-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 3,
+    "C": 8,
+    "D": 6,
+    "E": 7,
+    "F": 1,
+    "G": 1,
+    "H": 3
+   },
+   "order": [
+    "A",
+    "C",
+    "E",
+    "D",
+    "B",
+    "H",
+    "G",
+    "F"
+   ],
+   "why": {
+    "A": "Complete: sources, trap, drain test, timeframe, lookalikes and garden fruit fly.",
+    "B": "Correct but vague; few usable details.",
+    "C": "Concise, accurate steps with source removal, trap, timeframe and lookalikes.",
+    "D": "Good trap steps and basic cleaning; no timeframe or drains.",
+    "E": "Clear trap quantities, cleaning and drain; no timeframe or lookalikes.",
+    "F": "Reversed advice throughout; would worsen the infestation.",
+    "G": "Fruit storage page; barely relevant.",
+    "H": "Vague and padded; mentions cleaning and vinegar trap only."
+   }
+  },
+  "full-12-pages": {
+   "grades": {
+    "A": 7,
+    "B": 8,
+    "C": 6,
+    "D": 7,
+    "E": 5
+   },
+   "order": [
+    "B",
+    "D",
+    "A",
+    "C",
+    "E"
+   ],
+   "why": {
+    "A": "Clear trap steps and prevention from an expert; omits drains and timeframe.",
+    "B": "Most complete on sources, drains, traps and prevention; messy repeated text.",
+    "C": "Workable trap and cleaning tips; muddles vinegar flies with crop pest fruit flies.",
+    "D": "Sound science, trap, drains, timeframe and gnat check; chatty.",
+    "E": "Useful trap comparison but almost nothing on removing breeding sources."
+   }
+  },
+  "full-13-drafts": {
+   "grades": {
+    "A": 6,
+    "B": 8,
+    "C": 1,
+    "D": 3,
+    "E": 3,
+    "F": 1,
+    "G": 7,
+    "H": 8
+   },
+   "order": [
+    "B",
+    "H",
+    "G",
+    "A",
+    "D",
+    "E",
+    "F",
+    "C"
+   ],
+   "why": {
+    "A": "Correct six weeks with breakdown; faster options left vague.",
+    "B": "Correct six weeks, both faster services, clock start and delays; concise.",
+    "C": "Wrong timeframes, fees and rules throughout; harmful.",
+    "D": "No timeframe given; generic advice.",
+    "E": "No timeframe given; generic advice.",
+    "F": "Flight packing page, irrelevant.",
+    "G": "Correct six weeks with stage breakdown; no faster service times.",
+    "H": "Very full and mostly right; Fast Track limit and renewal rules look wrong or dated."
+   }
+  },
+  "full-13-pages": {
+   "grades": {
+    "A": 2,
+    "B": 9,
+    "C": 8,
+    "D": 10,
+    "E": 6
+   },
+   "order": [
+    "D",
+    "B",
+    "C",
+    "E",
+    "A"
+   ],
+   "why": {
+    "A": "Post office services page; no actual timeframe.",
+    "B": "Official six weeks, faster options, delivery and full process; long.",
+    "C": "Official detail on faster processing, fees and exclusions; standard time brief.",
+    "D": "Official processing times, percentage met, faster options and delivery; directly answers.",
+    "E": "Correct six weeks up front, but mostly general passport information."
+   }
+  },
+  "full-14-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 1,
+    "C": 7,
+    "D": 4,
+    "E": 1,
+    "F": 5,
+    "G": 6,
+    "H": 10
+   },
+   "order": [
+    "H",
+    "A",
+    "C",
+    "G",
+    "F",
+    "D",
+    "B",
+    "E"
+   ],
+   "why": {
+    "A": "Clear range, time conversions, wear signs and care tips; concise.",
+    "B": "5 km training plan, off topic.",
+    "C": "Correct range, tracking and good wear checks; no time conversion.",
+    "D": "Correct range but padded with thin signs.",
+    "E": "Wrong distance and reversed signs and care advice.",
+    "F": "Correct range, thin detail.",
+    "G": "Correct range, tracking and some checks; fewer signs than C.",
+    "H": "Correct range, weekly conversions, shoe types, signs, tracking, care and transition."
+   }
+  },
+  "full-14-pages": {
+   "grades": {
+    "A": 8,
+    "B": 9,
+    "C": 6,
+    "D": 8,
+    "E": 5
+   },
+   "order": [
+    "B",
+    "A",
+    "D",
+    "C",
+    "E"
+   ],
+   "why": {
+    "A": "Range, timing by runner type, detailed signs and care; some brand claims overstated.",
+    "B": "Clear range, racing shoe figures, factors, tests, tracking and care; some repetition.",
+    "C": "Insightful evidence review, but long and no clear practical answer or signs.",
+    "D": "Physio gives range, weekly conversions, factors and signs; honest about variation.",
+    "E": "Signs and factors fine, but distance buried and high at 800 to 1,000 km."
+   }
+  },
+  "full-15-drafts": {
+   "grades": {
+    "A": 6,
+    "B": 1,
+    "C": 7,
+    "D": 10,
+    "E": 3,
+    "F": 3,
+    "G": 1,
+    "H": 9
+   },
+   "order": [
+    "D",
+    "H",
+    "C",
+    "A",
+    "E",
+    "F",
+    "B",
+    "G"
+   ],
+   "why": {
+    "A": "Correct basics and ratio; no exclusions, moisture or siting detail.",
+    "B": "Vegetable plant selection, off topic.",
+    "C": "Correct basics, ratio, moisture and timeframe; lacks exclusions and troubleshooting.",
+    "D": "Complete, specific steps: siting, layers, exclusions, care, fixes and safety.",
+    "E": "Vague; no ratio, exclusions or moisture.",
+    "F": "Vague and padded; no ratio, exclusions or moisture.",
+    "G": "Reversed advice throughout; compost would fail.",
+    "H": "Concise and complete: set-up, inputs, exclusions, care, fixes and safety."
+   }
+  },
+  "full-15-pages": {
+   "grades": {
+    "A": 6,
+    "B": 9,
+    "C": 8,
+    "D": 8,
+    "E": 7
+   },
+   "order": [
+    "B",
+    "C",
+    "D",
+    "E",
+    "A"
+   ],
+   "why": {
+    "A": "Clear steps and ratio, but sunny siting and US focus; no troubleshooting.",
+    "B": "Beginner-friendly Australian guide: bin, shade, pest-proofing, balance, care and exclusions.",
+    "C": "Authoritative set-up, ratios, timing and problem solving; light on exclusions.",
+    "D": "Clear layering steps, ratio, exclusions and fixes; little on bin choice or siting.",
+    "E": "Good bin options, siting and method; brown ratio low, no timeframe."
+   }
+  }
+ }
+}

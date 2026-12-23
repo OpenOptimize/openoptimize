@@ -1,0 +1,550 @@
+{
+ "codex": {
+  "pilot-1-drafts": {
+   "grades": {
+    "A": 8,
+    "B": 1,
+    "C": 3,
+    "D": 1,
+    "E": 6,
+    "F": 9,
+    "G": 4,
+    "H": 3
+   },
+   "order": [
+    "F",
+    "A",
+    "E",
+    "G",
+    "H",
+    "C",
+    "D",
+    "B"
+   ],
+   "why": {
+    "A": "Clear timings and temperature targets, though juice colour is unreliable and rolled legs may cook at different rates.",
+    "B": "Extreme roasting times and incorrect temperatures would severely overcook the lamb.",
+    "C": "Explains why timing varies but gives no roasting times, oven setting, or doneness targets.",
+    "D": "Explains leg cuts and buying options but provides no roasting guidance.",
+    "E": "Gives a well-done timing and medium-rare temperature, leaving most timing questions unanswered.",
+    "F": "Comprehensive timing chart, thermometer guidance, and cut variations, though the juice-colour fallback is unreliable.",
+    "G": "Provides oven settings and names timing resources, but gives no duration itself.",
+    "H": "Concise explanation of weight and doneness factors, with no usable time estimate."
+   }
+  },
+  "pilot-1-pages": {
+   "grades": {
+    "A": 7,
+    "B": 9,
+    "C": 8,
+    "D": 8,
+    "E": 6
+   },
+   "order": [
+    "B",
+    "C",
+    "D",
+    "A",
+    "E"
+   ],
+   "why": {
+    "A": "Broad timing guidance, but the per-pound and recipe estimates diverge and 130°F is inconsistently labelled medium.",
+    "B": "Clear per-weight timings for three doneness levels at a specified oven temperature. Internal targets would improve it.",
+    "C": "Clear two-stage schedule that scales with weight. The 55°C reading is low for medium.",
+    "D": "Specific schedule and early thermometer check for a large bone-in leg. Carryover rise is presented too confidently.",
+    "E": "Useful weight-based estimates, but the chart and recipe give conflicting temperature guidance."
+   }
+  },
+  "pilot-2-drafts": {
+   "grades": {
+    "A": 10,
+    "B": 9,
+    "C": 1,
+    "D": 3,
+    "E": 3,
+    "F": 1,
+    "G": 6,
+    "H": 6
+   },
+   "order": [
+    "A",
+    "B",
+    "G",
+    "H",
+    "D",
+    "E",
+    "C",
+    "F"
+   ],
+   "why": {
+    "A": "Gives interior, exterior, and combined estimates with clear inclusions, cost drivers, and quote comparisons.",
+    "B": "Practical interior and exterior ranges, unit rates, and quote guidance. A combined estimate would help.",
+    "C": "Discusses choosing paint colours and finishes without giving painting costs.",
+    "D": "Concise overview of cost factors and quotes, but supplies no dollar figures.",
+    "E": "Explains preparation and other cost drivers but gives no figures for budgeting.",
+    "F": "Implausibly low prices, false fixed-rate claims, and misleading licensing and preparation advice.",
+    "G": "Plausible overall range and specific quote advice, though interior and exterior prices are bundled together.",
+    "H": "Gives a broad range and cost drivers, with little detail for estimating a specific job."
+   }
+  },
+  "pilot-2-pages": {
+   "grades": {
+    "A": 8,
+    "B": 9,
+    "C": 9,
+    "D": 7,
+    "E": 7
+   },
+   "order": [
+    "C",
+    "B",
+    "A",
+    "D",
+    "E"
+   ],
+   "why": {
+    "A": "Useful city comparisons and trade quotes, but the headline confuses one-bedroom pricing with three-bedroom costs.",
+    "B": "Useful three-bedroom averages and detailed rates with GST treatment stated. Whole-house ranges would improve it.",
+    "C": "Clear national ranges for interior, exterior, and combined jobs, broken down by house size, cladding, and storeys.",
+    "D": "Detailed Brisbane examples specify included surfaces and show how Queenslander prices differ from brick homes.",
+    "E": "Useful Melbourne rates and cost drivers, though total ranges leave the scope unclear."
+   }
+  },
+  "pilot-3-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 9,
+    "C": 7,
+    "D": 1,
+    "E": 5,
+    "F": 1,
+    "G": 6,
+    "H": 5
+   },
+   "order": [
+    "A",
+    "B",
+    "C",
+    "G",
+    "E",
+    "H",
+    "D",
+    "F"
+   ],
+   "why": {
+    "A": "Detailed fresh and dried stain procedures with rinsing, drying, wool precautions, and warnings about peroxide.",
+    "B": "Clear steps for fresh and dried stains, with patch testing and rinsing. Bicarb advice needs a wool caveat.",
+    "C": "Actionable fresh-spill method, but omits rinsing detergent and puts patch testing after the homemade treatment.",
+    "D": "Explains carpet selection and fibres without addressing stain removal.",
+    "E": "Sound immediate blotting and patch-testing advice, with a generic suggestion to use carpet cleaner.",
+    "F": "Recommends delaying, scrubbing, soaking, and bleaching wool, all of which risk making the damage worse.",
+    "G": "Useful blotting and dilution steps, but gives no detergent rinse, drying method, or dried-stain treatment.",
+    "H": "Correct first aid and patch testing, but little specific treatment beyond using a carpet cleaner."
+   }
+  },
+  "pilot-3-pages": {
+   "grades": {
+    "A": 8,
+    "B": 6,
+    "C": 4,
+    "D": 3
+   },
+   "order": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "why": {
+    "A": "Clear, complete blot-and-rinse procedure. Bicarb efficacy is overstated and the main solution needs a patch-test warning.",
+    "B": "Useful blotting and patch-test advice, undermined by concentrated vinegar, heavy rinsing, and overconfidence in salt.",
+    "C": "Includes useful blotting and rinsing, but promotes white wine and gives contradictory temperature advice.",
+    "D": "Correctly discourages scrubbing but recommends boiling water and risky cleaners without adequate fibre precautions."
+   }
+  },
+  "pilot-4-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 8,
+    "C": 4,
+    "D": 7,
+    "E": 4,
+    "F": 10,
+    "G": 1,
+    "H": 1
+   },
+   "order": [
+    "F",
+    "A",
+    "B",
+    "D",
+    "E",
+    "C",
+    "H",
+    "G"
+   ],
+   "why": {
+    "A": "Clear seasonal intervals, example heights, and one-third rule, with adjustments for tropical and cool-season lawns.",
+    "B": "Practical intervals by grass type and a clear one-third rule, with limited seasonal detail.",
+    "C": "Identifies what affects growth and mowing frequency but gives no intervals or measurable mowing trigger.",
+    "D": "Gives practical intervals by grass type. A measurable height rule would help readers adjust them.",
+    "E": "Concise guidance to mow more during fast growth, but no suggested interval or height trigger.",
+    "F": "Combines seasonal intervals, climate and grass differences, and a clear height-based trigger for deciding when to mow.",
+    "G": "Reverses seasonal growth patterns and recommends scalping and mowing newly laid turf before it roots.",
+    "H": "Explains mower selection and cutting-height features without saying how often to mow."
+   }
+  },
+  "pilot-4-pages": {
+   "grades": {
+    "A": 5,
+    "B": 8,
+    "C": 8,
+    "D": 6,
+    "E": 8
+   },
+   "order": [
+    "E",
+    "C",
+    "B",
+    "D",
+    "A"
+   ],
+   "why": {
+    "A": "Explains why frequency matters and gives the one-third rule, but supplies no typical intervals.",
+    "B": "Useful Perth schedule and practical height rule. Its winter interval is too categorical for dormant turf.",
+    "C": "Detailed seasonal schedule by turf variety, limited to the Brisbane area. Dormancy advice is overly prescriptive.",
+    "D": "Clear one-third rule and worked examples, but the two-week maximum is inappropriate for slow growth or dormancy.",
+    "E": "Broad climate and grass coverage with the one-third rule, but tropical winter intervals conflict across sections."
+   }
+  },
+  "pilot-5-drafts": {
+   "grades": {
+    "A": 1,
+    "B": 8,
+    "C": 1,
+    "D": 9,
+    "E": 10,
+    "F": 4,
+    "G": 4,
+    "H": 7
+   },
+   "order": [
+    "E",
+    "D",
+    "B",
+    "H",
+    "G",
+    "F",
+    "C",
+    "A"
+   ],
+   "why": {
+    "A": "Recommends frost, very cold soil, and extreme heat, conditions that would harm plants or prevent germination.",
+    "B": "Clear windows for three climate zones, but skips the subtropics and starts the tropical window broadly.",
+    "C": "Discusses tomato varieties and culinary uses without addressing planting dates.",
+    "D": "Useful climate schedule, seed-starting lead time, and temperature thresholds. Some colder areas can plant earlier after frost.",
+    "E": "Comprehensive climate windows, frost and soil guidance, and clear timing for both sowing and transplanting.",
+    "F": "Correct general spring and frost advice, with no specific windows or guidance for northern climates.",
+    "G": "Concise spring and frost guidance, but lacks regional dates and tropical timing.",
+    "H": "Useful basic regional windows, but omits subtropical timing and gives cool areas a narrow window."
+   }
+  },
+  "pilot-5-pages": {
+   "grades": {
+    "A": 9,
+    "B": 7,
+    "C": 7,
+    "D": 6,
+    "E": 6
+   },
+   "order": [
+    "A",
+    "B",
+    "C",
+    "E",
+    "D"
+   ],
+   "why": {
+    "A": "Clear transplant windows across four climate zones, with seed-starting lead time and signs that conditions are suitable.",
+    "B": "Covers broad seasonal differences and frost timing, though it groups tropical and subtropical climates together.",
+    "C": "Practical soil-temperature and frost guidance for southern Australia, with no northern planting windows.",
+    "D": "Useful Melbourne sowing and transplant examples, but informal and geographically narrow.",
+    "E": "Quick regional schedule, but year-round frost-free advice overlooks wet-season conditions and cool dates lack a frost caveat."
+   }
+  }
+ },
+ "claude": {
+  "pilot-1-drafts": {
+   "grades": {
+    "A": 8,
+    "B": 1,
+    "C": 2,
+    "D": 1,
+    "E": 5,
+    "F": 9,
+    "G": 3,
+    "H": 2
+   },
+   "order": [
+    "F",
+    "A",
+    "E",
+    "G",
+    "H",
+    "C",
+    "D",
+    "B"
+   ],
+   "why": {
+    "A": "Correct times per 500g, weights, temperatures and slow roast; slightly less detail than F.",
+    "B": "Wildly wrong times and temperatures, reversed advice; would ruin the meat.",
+    "C": "Never gives a time or temperature; only says size and taste matter.",
+    "D": "About choosing cuts; does not answer roasting time.",
+    "E": "One time for well done and one medium-rare temperature; other timings sent elsewhere.",
+    "F": "Clear, accurate times by doneness and weight, temperatures, resting, boneless and slow-roast advice.",
+    "G": "Oven temperature and prep only; sends reader elsewhere for times.",
+    "H": "No times or temperatures; short and vague."
+   }
+  },
+  "pilot-1-pages": {
+   "grades": {
+    "A": 8,
+    "B": 6,
+    "C": 7,
+    "D": 7,
+    "E": 7
+   },
+   "order": [
+    "A",
+    "E",
+    "C",
+    "D",
+    "B"
+   ],
+   "why": {
+    "A": "Minutes per pound and temperatures for every doneness, plus slow roast; some medium temperature inconsistency.",
+    "B": "Useful per-500g chart by doneness, but no internal temperatures and little explanation.",
+    "C": "Concise, correct per-500g timing with two temperatures; little breakdown by doneness.",
+    "D": "Excellent thermometer and carry-over advice, but timing given for one leg size only.",
+    "E": "Full doneness chart with minutes per pound; recipe temperature conflicts with the chart."
+   }
+  },
+  "pilot-2-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 8,
+    "C": 1,
+    "D": 2,
+    "E": 2,
+    "F": 1,
+    "G": 5,
+    "H": 4
+   },
+   "order": [
+    "A",
+    "B",
+    "G",
+    "H",
+    "E",
+    "D",
+    "C",
+    "F"
+   ],
+   "why": {
+    "A": "Realistic ranges by room, unit, house and storeys, plus rates, factors, lead, licensing and quotes.",
+    "B": "Realistic key prices and good quote advice; less detailed than A.",
+    "C": "About choosing colours; no costs.",
+    "D": "No prices at all; generic factors only.",
+    "E": "No prices; slightly fuller generic factors than D.",
+    "F": "Prices absurdly low and advice reversed; badly misleading.",
+    "G": "One very broad range, sound factors and good quote advice.",
+    "H": "Same broad range as G with thinner quote advice."
+   }
+  },
+  "pilot-2-pages": {
+   "grades": {
+    "A": 6,
+    "B": 6,
+    "C": 9,
+    "D": 5,
+    "E": 7
+   },
+   "order": [
+    "C",
+    "E",
+    "A",
+    "B",
+    "D"
+   ],
+   "why": {
+    "A": "City prices and tradie quotes, but figures conflict and interior prices look low; lead date misleading.",
+    "B": "National hourly, room and metre rates, but single averages for houses and much ranting.",
+    "C": "Clear national ranges for interior, exterior, both, by size, material and storeys, with factors.",
+    "D": "Useful job prices but Brisbane only, inconsistent brick figures and promotional.",
+    "E": "Detailed tables by size, metre and home type, but Melbourne only; blurs interior and exterior."
+   }
+  },
+  "pilot-3-drafts": {
+   "grades": {
+    "A": 9,
+    "B": 8,
+    "C": 6,
+    "D": 1,
+    "E": 3,
+    "F": 1,
+    "G": 5,
+    "H": 3
+   },
+   "order": [
+    "A",
+    "B",
+    "C",
+    "G",
+    "E",
+    "H",
+    "D",
+    "F"
+   ],
+   "why": {
+    "A": "Complete, accurate steps for fresh and dried stains, wool cautions, myths and drying.",
+    "B": "Accurate, concise steps with dried stains and cautions; less wool and drying detail.",
+    "C": "Correct basic method with vinegar mix; no rinsing, dried-stain or wool advice.",
+    "D": "About choosing carpet; does not answer.",
+    "E": "Only blot and buy a product; no real method.",
+    "F": "Dangerous reversed advice: hot water, scrubbing, soaking, peroxide on wool.",
+    "G": "Correct but basic blot, water and detergent; no rinse, vinegar or fibre advice.",
+    "H": "Blot and buy a product, padded with filler; no real method."
+   }
+  },
+  "pilot-3-pages": {
+   "grades": {
+    "A": 9,
+    "B": 7,
+    "C": 4,
+    "D": 3
+   },
+   "order": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "why": {
+    "A": "Clear steps with quantities, myth table, dried stains and fibre-specific cautions; accurate.",
+    "B": "Thorough and mostly sound, but oversells salt and suggests liberal application and bleach on white.",
+    "C": "Five methods with steps, but promotes white wine and contradicts itself on warm water.",
+    "D": "Rambling; recommends boiling water, milk and long peroxide soaks without patch testing or wool warning."
+   }
+  },
+  "pilot-4-drafts": {
+   "grades": {
+    "A": 8,
+    "B": 7,
+    "C": 2,
+    "D": 6,
+    "E": 2,
+    "F": 9,
+    "G": 1,
+    "H": 1
+   },
+   "order": [
+    "F",
+    "A",
+    "B",
+    "D",
+    "E",
+    "C",
+    "H",
+    "G"
+   ],
+   "why": {
+    "A": "Correct seasonal intervals, heights, one-third rule and new turf; more concise than F.",
+    "B": "Good intervals by grass type and one-third rule; winter frequency left vague.",
+    "C": "No intervals; padded generalities.",
+    "D": "Correct intervals by grass type, but lacks one-third rule and winter figures.",
+    "E": "No intervals; only says more when warm, less when cool.",
+    "F": "Accurate seasonal intervals, climate differences, one-third rule, heights, exceptions and new turf.",
+    "G": "Reversed, harmful advice on frequency, scalping and new turf.",
+    "H": "About buying a mower; does not answer."
+   }
+  },
+  "pilot-4-pages": {
+   "grades": {
+    "A": 3,
+    "B": 8,
+    "C": 8,
+    "D": 6,
+    "E": 8
+   },
+   "order": [
+    "E",
+    "B",
+    "C",
+    "D",
+    "A"
+   ],
+   "why": {
+    "A": "Explains why regular mowing matters and the one-third rule, but gives no frequency.",
+    "B": "Clear direct answer, excellent one-third explanation and grass table; Perth only.",
+    "C": "Detailed intervals and heights by variety and season; Brisbane only and promotional.",
+    "D": "Clear one-third rule and weekly guidance, but UK-focused with no winter or grass-type detail.",
+    "E": "National coverage by season, climate zone and grass type; wordy with some vague research claims."
+   }
+  },
+  "pilot-5-drafts": {
+   "grades": {
+    "A": 1,
+    "B": 7,
+    "C": 1,
+    "D": 8,
+    "E": 9,
+    "F": 2,
+    "G": 2,
+    "H": 6
+   },
+   "order": [
+    "E",
+    "D",
+    "B",
+    "H",
+    "G",
+    "F",
+    "C",
+    "A"
+   ],
+   "why": {
+    "A": "Reversed seasons and conditions; would kill the plants.",
+    "B": "Correct months for three climates and useful planting care; no subtropical, soil temperature or sowing times.",
+    "C": "About varieties and cooking; does not answer.",
+    "D": "Accurate months for five climates, soil temperature, sowing times and planting; concise.",
+    "E": "Accurate months by climate, soil temperature, sowing, early and late risks, and planting detail.",
+    "F": "Only says spring in many parts; padded, no regional months.",
+    "G": "Only says spring in many parts; no regional months.",
+    "H": "Correct months for three climates; omits subtropics, soil temperature and sowing; thin care advice."
+   }
+  },
+  "pilot-5-pages": {
+   "grades": {
+    "A": 9,
+    "B": 6,
+    "C": 5,
+    "D": 4,
+    "E": 5
+   },
+   "order": [
+    "A",
+    "B",
+    "E",
+    "C",
+    "D"
+   ],
+   "why": {
+    "A": "Clear planting table for four climate zones with areas, readiness signs, seed timing and full care.",
+    "B": "Correct broad seasons by climate and thorough growing guide, but no months for planting.",
+    "C": "Excellent soil temperature and frost advice, but southern only and no month guide.",
+    "D": "Good Melbourne timing and anecdotes, but forum format and little beyond the south-east.",
+    "E": "Brief months for three zones without naming areas; all-year warm advice is loose; mostly general care."
+   }
+  }
+ }
+}
