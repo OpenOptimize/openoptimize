@@ -118,7 +118,8 @@ def path(site: str, tail: str = "") -> str:
 
 def use(client, site: str, *site_urls: str, status: int = 200) -> dict:
     wanted = [{"level": "workspace", "site_url": s} for s in site_urls]
-    seen = [p["id"] for p in client.get(path(site)).json()["properties"]]
+    shown = client.get(path(site)).json()["properties"]
+    seen = [{"id": p["id"], "level": p["level"]} for p in shown]
     response = send(client, "put", path(site), {"properties": wanted, "seen": seen})
     assert response.status_code == status, response.content
     return response.json()
@@ -484,7 +485,7 @@ def test_a_stale_choice_never_drops_a_property_someone_else_chose(owner, fake):
     fake.add(DOMAIN, {})
     site = site_for(owner)
     use(owner, site, WWW)
-    first = str(Property.objects.get().id)
+    first = {"id": str(Property.objects.get().id), "level": "workspace"}
     use(owner, site, WWW, DOMAIN)
     mine = [{"level": "workspace", "site_url": WWW}]
     stale = send(owner, "put", path(site), {"properties": mine, "seen": [first]})
@@ -495,6 +496,32 @@ def test_a_stale_choice_never_drops_a_property_someone_else_chose(owner, fake):
     work()
     use(owner, site, WWW)
     assert send(owner, "put", path(site), {"properties": [], "seen": [first]}).status_code == 409
+
+
+def test_a_list_seen_before_the_property_moved_to_another_connection_is_refused(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    seen = [{"id": str(Property.objects.get().id), "level": "workspace"}]
+    Property.objects.update(level="organisation")
+    assert send(owner, "put", path(site), {"properties": [], "seen": seen}).status_code == 409
+    assert SiteProperty.objects.exists()
+
+
+def test_google_is_not_asked_again_once_the_import_may_not_go_on(monkeypatch):
+    asked = []
+    monkeypatch.setattr(console.time, "sleep", lambda s: None)
+    monkeypatch.setattr(
+        console.httpx.Client, "request", lambda self, *a, **k: asked.append(1) or httpx.Response(503)
+    )
+
+    def gone() -> None:
+        raise RuntimeError("stopped")
+
+    with pytest.raises(RuntimeError):
+        console.days("t", WWW, D1, D2, gone)
+    assert len(asked) == 1
 
 
 def test_a_connection_replaced_while_google_was_asked_is_asked_again(owner, fake, monkeypatch):
@@ -530,7 +557,7 @@ def test_a_property_dropped_while_it_was_chosen_again_is_checked_with_google(own
     mine = [{"level": "workspace", "site_url": WWW}]
     for drop in (False, True):
         use(owner, site, WWW)
-        seen = [] if drop else [str(Property.objects.get().id)]
+        seen = [] if drop else [{"id": str(Property.objects.get().id), "level": "workspace"}]
         with monkeypatch.context() as patched:
             patched.setattr(properties, "of_site", then_dropped)
             answer = send(owner, "put", path(site), {"properties": mine, "seen": seen})

@@ -56,7 +56,9 @@ class Row:
     position: float
 
 
-def _ask(token: str, method: str, url: str, body: dict | None = None) -> dict:
+def _ask(
+    token: str, method: str, url: str, body: dict | None = None, alive: Callable[[], None] | None = None
+) -> dict:
     for wait in (*RETRIES, None):
         try:
             with httpx.Client(timeout=TIMEOUT, follow_redirects=False) as client:
@@ -70,6 +72,8 @@ def _ask(token: str, method: str, url: str, body: dict | None = None) -> dict:
         if wait is None:
             raise Unreachable
         time.sleep(wait)
+        if alive is not None:
+            alive()
     try:
         found = response.json()
     except ValueError:
@@ -111,7 +115,15 @@ def properties(token: str) -> list[tuple[str, str]]:
     ]
 
 
-def _query(token: str, site_url: str, start: date, end: date, dimensions: list[str], row: int) -> list[Row]:
+def _query(
+    token: str,
+    site_url: str,
+    start: date,
+    end: date,
+    dimensions: list[str],
+    row: int,
+    alive: Callable[[], None],
+) -> list[Row]:
     found = _ask(
         token,
         "POST",
@@ -126,6 +138,7 @@ def _query(token: str, site_url: str, start: date, end: date, dimensions: list[s
             "rowLimit": PAGE_ROWS,
             "startRow": row,
         },
+        alive,
     )
     try:
         rows = [
@@ -144,10 +157,11 @@ def _query(token: str, site_url: str, start: date, end: date, dimensions: list[s
     return rows
 
 
-def days(token: str, site_url: str, start: date, end: date) -> list[date]:
+def days(token: str, site_url: str, start: date, end: date, alive: Callable[[], None]) -> list[date]:
     """The days in the range Google has final figures for. It leaves out a day with none."""
     try:
-        return sorted(date.fromisoformat(r.keys[0]) for r in _query(token, site_url, start, end, ["date"], 0))
+        rows = _query(token, site_url, start, end, ["date"], 0, alive)
+        return sorted(date.fromisoformat(r.keys[0]) for r in rows)
     except ValueError:
         raise Unreachable from None
 
@@ -177,7 +191,7 @@ def _pages(
 ) -> Iterator[tuple[int, list[Row]]]:
     start = 0
     while True:
-        rows = _query(token, site_url, day, day, dimensions, start)
+        rows = _query(token, site_url, day, day, dimensions, start, alive)
         alive()
         yield start, rows
         start += len(rows)

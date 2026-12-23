@@ -189,11 +189,11 @@ def _linked(workspace: Workspace, site: Site) -> dict:
 
 
 def choose(
-    workspace: Workspace, user_id, site_id, wanted: list[tuple[str, str]], seen: list[uuid.UUID]
+    workspace: Workspace, user_id, site_id, wanted: list[tuple[str, str]], seen: list[tuple[uuid.UUID, str]]
 ) -> None:
     """Make these the site's properties, each a level and an address as Google names it, in
-    place of the ones the person saw (`seen`). One the site doesn't have yet has to be readable
-    now by the account it names."""
+    place of the ones the person saw (`seen`, each an id and its level). One the site doesn't
+    have yet has to be readable now by the account it names."""
     names = {site_url: level for level, site_url in wanted}
     have = {p.site_url: p.level for p in of_site(workspace, _site(workspace, site_id).id)}
     checked = {level for site_url, level in names.items() if have.get(site_url) != level}
@@ -207,18 +207,14 @@ def choose(
     with transaction.atomic():
         site = _begin(workspace, user_id, site_id)
         linked = _linked(workspace, site)
-        now = {p.site_url: p.level for p in of_site(workspace, site.id)}
+        rows_now = of_site(workspace, site.id)
+        now = {p.site_url: p.level for p in rows_now}
         # Leaving one out deletes its figures, so never one someone else chose meanwhile. And
         # one taken as already the site's, so not checked with Google, has to be so still.
-        if set(linked) != set(seen) or any(
+        if {(p.id, p.level) for p in rows_now} != set(seen) or any(
             have.get(site_url) == level and now.get(site_url) != level for site_url, level in names.items()
         ):
             raise Changed
-        # What Google said was about that grant, not one that has replaced it.
-        for level in checked:
-            row = connections.find(level, workspace)
-            if row is None or connections.revision(row) != asked.get(level):
-                raise Changed
         rows = {
             p.site_url: p
             for p in Property.objects.in_workspace(workspace)
@@ -226,6 +222,12 @@ def choose(
             .filter(Q(site_url__in=names) | Q(id__in=linked))
             .order_by("id")
         }
+        # What Google said was about that grant, not one that has replaced it. Asked once the
+        # properties are held, as an import can keep this waiting for them.
+        for level in checked:
+            row = connections.find(level, workspace)
+            if row is None or connections.revision(row) != asked.get(level):
+                raise Changed
         for site_url, level in names.items():
             row = rows.get(site_url)
             if row is None:

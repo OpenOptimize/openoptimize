@@ -150,20 +150,21 @@ def _import(job: Job) -> None:
     source = _Google(workspace, found.level)
     today = google_today()
     since = date.fromisoformat(job.payload["since"])
-    # One request says which days have figures, so a quiet day is never asked for.
-    listed = source.ask(lambda token: console.days(token, found.site_url, since, today))
-    held = set(SearchDay.objects.in_workspace(workspace).filter(property=found).values_list("day", flat=True))
-    missing = sorted(set(listed) - held, reverse=True)
-    fields = {"days_total": found.days_done + len(missing)}
-    if listed:
-        fields["final_until"] = max(listed[-1], found.final_until or listed[-1])
-    _update(job, **fields)
 
     def alive() -> None:
         jobs.heartbeat(job)
         if not _mine(job).exists():
             raise _Stopped
         _check_person(job)
+
+    # One request says which days have figures, so a quiet day is never asked for.
+    listed = source.ask(lambda token: console.days(token, found.site_url, since, today, alive))
+    held = set(SearchDay.objects.in_workspace(workspace).filter(property=found).values_list("day", flat=True))
+    missing = sorted(set(listed) - held, reverse=True)
+    fields = {"days_total": found.days_done + len(missing)}
+    if listed:
+        fields["final_until"] = max(listed[-1], found.final_until or listed[-1])
+    _update(job, **fields)
 
     for day in missing:
         if time.monotonic() - started > SLICE_SECONDS:

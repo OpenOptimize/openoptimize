@@ -33,10 +33,15 @@ class PropertyIn(Schema):
     site_url: str = Field(min_length=1, max_length=2000)
 
 
+class SeenIn(Schema):
+    id: UUID
+    level: Literal["organisation", "workspace"]
+
+
 class ChooseIn(Schema):
     properties: list[PropertyIn]
     # The ones the person was shown, so a list changed since is never overwritten.
-    seen: list[UUID]
+    seen: list[SeenIn]
 
 
 class ImportIn(Schema):
@@ -151,7 +156,7 @@ def available(request: HttpRequest, site_id: UUID):
 @router.put("/sites/{site_id}/search-console", response=SearchConsoleOut)
 def choose(request: HttpRequest, site_id: UUID, payload: ChooseIn):
     wanted = [(p.level, p.site_url) for p in payload.properties]
-    return _change(request, site_id, properties.choose, wanted, payload.seen)
+    return _change(request, site_id, properties.choose, wanted, [(p.id, p.level) for p in payload.seen])
 
 
 @router.post("/sites/{site_id}/search-console/import", response=SearchConsoleOut)

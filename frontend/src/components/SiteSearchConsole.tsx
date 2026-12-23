@@ -86,7 +86,7 @@ function Choose({ siteId, chosen, onCancel, onSaved }: { siteId: string; chosen:
     try {
       onSaved(await api.put<State>(`/sites/${siteId}/search-console`, {
         properties: [...picked].map(([site_url, level]) => ({ site_url, level })),
-        seen: seen.map((p) => p.id),
+        seen: seen.map((p) => ({ id: p.id, level: p.level })),
       }))
     } catch (e) {
       setProblem(failed(e))
