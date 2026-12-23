@@ -33,6 +33,23 @@ A brief keeps the builder version it was built with until you rebuild it.
   nothing else. It needs Google keys of your own, which the new guide page
   explains. Importing figures comes next.
 
+## 1.5.1
+
+**A security update.** Upgrade soon if anyone you don't fully trust can edit
+a draft, including through a share link. There is nothing to change in your
+settings or drafts.
+
+- **Reading a draft no longer slows the whole app down.** Someone who could
+  edit a draft could save text that took the server so long to read that the
+  app stopped answering for everyone. The time now grows in step with a
+  draft's length, for drafts already saved too. Versions 1.0.0 to 1.5.0 are
+  affected. See
+  [GHSA-xff3-vpqx-7w33](https://github.com/OpenOptimize/openoptimize/security/advisories/GHSA-xff3-vpqx-7w33).
+- **More ways of writing an uploaded image's address are recognised,** so a
+  private image key pasted into a draft is removed more reliably.
+
+The builder and scorer versions are the same as in 1.5.0.
+
 ## 1.5.0
 
 **Before you upgrade:** take a database backup. This release adds database
