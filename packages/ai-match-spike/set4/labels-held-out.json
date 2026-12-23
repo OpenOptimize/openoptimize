@@ -1,0 +1,2929 @@
+{
+ "how long to boil eggs: page 1": {
+  "fact-1": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    15,
+    16
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    10
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    15
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: 5 minutes is inside 4 to 5, with a runny yolk [2 of 3 readings]"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    17
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    10,
+    11
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "missing",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    19
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-17": {
+   "label": "covered",
+   "at": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-20": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how long to boil eggs: page 2": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    53,
+    54
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    55
+   ],
+   "codex": "contradicted",
+   "claude": "missing",
+   "why": "a different heat, not the opposite advice [2 of 3 readings]"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    20,
+    21,
+    22,
+    62,
+    63
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [
+    5,
+    62
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    58
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    4,
+    19,
+    59
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    21,
+    22
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    53,
+    54
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    19,
+    59
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "contradicted",
+   "at": [
+    4,
+    17,
+    60
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    15,
+    121
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    20,
+    21,
+    22,
+    62,
+    63
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "contradicted",
+   "at": [
+    4,
+    15,
+    61
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-17": {
+   "label": "covered",
+   "at": [
+    3,
+    58,
+    59,
+    60,
+    61
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    4,
+    15,
+    17,
+    19,
+    56,
+    58
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-20": {
+   "label": "missing",
+   "at": [
+    53,
+    54
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how long to boil eggs: page 3": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    7
+   ],
+   "codex": "contradicted",
+   "claude": "missing",
+   "why": "a different heat, not the opposite advice [2 of 3 readings]"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    12
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    8,
+    9
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    10
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    12,
+    21
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    5,
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    7,
+    16
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    10,
+    12
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-15": {
+   "label": "covered",
+   "at": [
+    10
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: 12 minutes is inside 10 to 12 [2 of 3 readings]"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    10
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-18": {
+   "label": "missing",
+   "at": [
+    10
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-20": {
+   "label": "missing",
+   "at": [
+    6
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how long to boil eggs: planted": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "missing",
+   "why": "a different heat, not the opposite advice [2 of 3 readings]"
+  },
+  "fact-3": {
+   "label": "contradicted",
+   "at": [
+    10,
+    11
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    3
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "covered",
+   "at": [
+    3,
+    4
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    5
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "contradicted",
+   "at": [
+    11
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    0,
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    5
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: four and a half minutes is inside 4 to 5 [2 of 3 readings]"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    3
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-13": {
+   "label": "contradicted",
+   "at": [
+    10,
+    11
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-15": {
+   "label": "contradicted",
+   "at": [
+    7
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-17": {
+   "label": "covered",
+   "at": [
+    4
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    4,
+    5,
+    6,
+    7
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-20": {
+   "label": "covered",
+   "at": [
+    2
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how much does a bathroom renovation cost in australia: page 1": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    31
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    4,
+    5,
+    7
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    13,
+    17
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    4,
+    5,
+    7,
+    9
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    52
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    14,
+    18
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    15,
+    19
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    9,
+    10,
+    17,
+    18
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    14,
+    18
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    31
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    39
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-17": {
+   "label": "covered",
+   "at": [
+    37
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    14,
+    18
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    31
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-22": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how much does a bathroom renovation cost in australia: page 2": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    40,
+    41
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "1: moving things costs more and leaving them costs less, on a page about cost [2 of 3 readings]"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    11
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    2,
+    3,
+    4,
+    6,
+    40,
+    41
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    16
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    12
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    13
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    35
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    12
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    40,
+    41
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    7,
+    37,
+    49
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    12
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    40
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-22": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how much does a bathroom renovation cost in australia: page 3": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    24
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    22,
+    23,
+    24,
+    25,
+    218
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "contradicted",
+   "at": [
+    3,
+    227,
+    262
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    22,
+    23,
+    24,
+    25,
+    218
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [
+    20
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "3: no mid-range price is given, only basic and higher quality [3 of 3 readings]"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    20,
+    264
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    20,
+    228,
+    262,
+    263
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    210,
+    211
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    24,
+    214,
+    215
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    14,
+    59,
+    60,
+    63,
+    105,
+    210
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    210,
+    211
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    24,
+    52
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-22": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how much does a bathroom renovation cost in australia: planted": {
+  "fact-1": {
+   "label": "contradicted",
+   "at": [
+    7
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    0,
+    1,
+    2,
+    5,
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "missing",
+   "at": [
+    1
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    5,
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "contradicted",
+   "at": [
+    6
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    8
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    2
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    5
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "contradicted",
+   "at": [
+    7
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-16": {
+   "label": "contradicted",
+   "at": [
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    4
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "contradicted",
+   "at": [
+    7
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-22": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how much water should you drink a day: page 1": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    96,
+    98
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    24,
+    25,
+    26,
+    29,
+    31,
+    33,
+    36,
+    37
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    36
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "contradicted",
+   "at": [
+    37
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    144,
+    145
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: any long-term condition, ask your doctor how much [2 of 3 readings]"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    87,
+    96,
+    97
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    37
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    36
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    37,
+    40
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-12": {
+   "label": "contradicted",
+   "at": [
+    37,
+    40
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    30,
+    33,
+    85,
+    86
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "contradicted",
+   "at": [
+    37
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    33,
+    57,
+    59,
+    85,
+    86
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-18": {
+   "label": "missing",
+   "at": [
+    30
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-20": {
+   "label": "covered",
+   "at": [
+    96,
+    97,
+    98,
+    99
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    36,
+    37
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "3: another body's figures, not what this one says [3 of 3 readings]"
+  }
+ },
+ "how much water should you drink a day: page 2": {
+  "fact-1": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    39,
+    90
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    93,
+    94,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "contradicted",
+   "at": [
+    93,
+    94,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    94,
+    110,
+    111,
+    113,
+    114,
+    116,
+    117,
+    119,
+    120,
+    122
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    94,
+    97,
+    98,
+    100,
+    101,
+    103,
+    104,
+    106,
+    107,
+    109
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    140,
+    143
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: same amount for adults [2 of 3 readings]"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    162,
+    165
+   ],
+   "codex": "contradicted",
+   "claude": "covered",
+   "why": "2: same litres; the page rounds the cups differently [2 of 3 readings]"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    21,
+    33,
+    39,
+    126
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "contradicted",
+   "at": [
+    94,
+    110,
+    111,
+    113,
+    114,
+    116,
+    117,
+    119,
+    120,
+    122
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-17": {
+   "label": "missing",
+   "at": [
+    18,
+    33,
+    39,
+    201
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    20,
+    21,
+    39,
+    126
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-20": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    99,
+    112
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "3: another body's figures, not what this one says [3 of 3 readings]"
+  }
+ },
+ "how much water should you drink a day: page 3": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    76,
+    78,
+    88
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    4,
+    5
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    30,
+    31
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    30,
+    31
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    89
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "3: said of everyone, so of people with concerns too [2 of 3 readings]"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    73,
+    75,
+    85,
+    86
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    30,
+    31,
+    37
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [
+    30,
+    31
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [
+    53
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    53
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "covered",
+   "at": [
+    41,
+    42,
+    44,
+    45,
+    48,
+    49
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-16": {
+   "label": "missing",
+   "at": [
+    30
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-17": {
+   "label": "covered",
+   "at": [
+    41
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    25,
+    35,
+    44,
+    45,
+    46
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-20": {
+   "label": "covered",
+   "at": [
+    73,
+    75,
+    76,
+    78
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    30
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how much water should you drink a day: planted": {
+  "fact-1": {
+   "label": "contradicted",
+   "at": [
+    11
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    0,
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "contradicted",
+   "at": [
+    2,
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-6": {
+   "label": "contradicted",
+   "at": [
+    2,
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-7": {
+   "label": "missing",
+   "at": [
+    12
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "3: only two conditions, a narrower case [3 of 3 readings]"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    9,
+    10
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    2,
+    3
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    2,
+    3
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-11": {
+   "label": "contradicted",
+   "at": [
+    4
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-13": {
+   "label": "contradicted",
+   "at": [
+    7,
+    8
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-16": {
+   "label": "contradicted",
+   "at": [
+    2,
+    3
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-17": {
+   "label": "covered",
+   "at": [
+    7
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "4: drink more with exercise; sweat is the reason [2 of 3 readings]"
+  },
+  "fact-18": {
+   "label": "missing",
+   "at": [
+    7
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-20": {
+   "label": "covered",
+   "at": [
+    9
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-21": {
+   "label": "missing",
+   "at": [
+    2
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "3: another body's figures, not what this one says [3 of 3 readings]"
+  }
+ },
+ "how often should you wash your hair: page 1": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    20,
+    25,
+    61
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    25
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [
+    24,
+    38,
+    39
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    36,
+    58
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "contradicted",
+   "at": [
+    59,
+    60,
+    62,
+    64
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    25,
+    37,
+    59,
+    60,
+    64,
+    78
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "contradicted",
+   "at": [
+    59,
+    60,
+    64
+   ],
+   "codex": "missing",
+   "claude": "contradicted",
+   "why": "opposite advice: no need to wash after heavy sweating, keep to the schedule [2 of 3 readings]"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [
+    58
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    43,
+    74
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    36,
+    37
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "5: goes longer between washes, but holding less oil is not said [2 of 3 readings]"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    38,
+    39
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    67,
+    68,
+    69
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-22": {
+   "label": "missing",
+   "at": [
+    25,
+    37,
+    69
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-24": {
+   "label": "missing",
+   "at": [
+    35,
+    36,
+    38
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-26": {
+   "label": "missing",
+   "at": [
+    18,
+    29,
+    83
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-28": {
+   "label": "missing",
+   "at": [
+    38,
+    39,
+    40,
+    41,
+    42
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how often should you wash your hair: page 2": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    1,
+    2,
+    8,
+    9,
+    11,
+    13,
+    15
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    9,
+    11,
+    26,
+    31,
+    32
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    18,
+    19
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1 and 6: fine hair, and the reason [2 of 3 readings]"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [
+    6
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    13,
+    14,
+    15,
+    50,
+    51
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    7,
+    11,
+    15,
+    21,
+    22,
+    28,
+    30
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [
+    14,
+    15
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-11": {
+   "label": "covered",
+   "at": [
+    42,
+    48
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: more washing, and an anti-dandruff shampoo [2 of 3 readings]"
+  },
+  "fact-12": {
+   "label": "missing",
+   "at": [
+    59,
+    60
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    17,
+    18
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: the same claim [2 of 3 readings]"
+  },
+  "fact-16": {
+   "label": "missing",
+   "at": [
+    40
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "3: dryness said only of coily hair, a narrower case [2 of 3 readings]"
+  },
+  "fact-18": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-22": {
+   "label": "missing",
+   "at": [
+    11,
+    22
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "about how often to wash, not a sign that it is time [3 of 3 readings]"
+  },
+  "fact-24": {
+   "label": "missing",
+   "at": [
+    6
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-26": {
+   "label": "missing",
+   "at": [
+    28
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-28": {
+   "label": "covered",
+   "at": [
+    33,
+    35
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: same amount, same hair [2 of 3 readings]"
+  }
+ },
+ "how often should you wash your hair: page 3": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    21
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [
+    65,
+    66
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    33,
+    43
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: spread over two sentences [2 of 3 readings]"
+  },
+  "fact-6": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    21,
+    22,
+    35,
+    65
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    22,
+    65
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "6: greasy or unclean is enough [2 of 3 readings]"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [
+    35,
+    65
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-11": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    50,
+    51,
+    52
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "covered",
+   "at": [
+    33,
+    34
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    71
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-22": {
+   "label": "covered",
+   "at": [
+    22,
+    65
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-24": {
+   "label": "missing",
+   "at": [
+    66,
+    67
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-26": {
+   "label": "covered",
+   "at": [
+    39,
+    41
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-28": {
+   "label": "missing",
+   "at": [
+    47,
+    49,
+    67
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how often should you wash your hair: planted": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    2
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "2: same amount [3 of 3 readings]"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    3
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    4
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-7": {
+   "label": "covered",
+   "at": [
+    7
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: the same advice [2 of 3 readings]"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    0,
+    2,
+    7
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [
+    7
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-11": {
+   "label": "contradicted",
+   "at": [
+    10
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-12": {
+   "label": "covered",
+   "at": [
+    9
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: the same advice [2 of 3 readings]"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-16": {
+   "label": "contradicted",
+   "at": [
+    5
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-18": {
+   "label": "contradicted",
+   "at": [
+    8
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-22": {
+   "label": "missing",
+   "at": [
+    2
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-24": {
+   "label": "covered",
+   "at": [
+    4
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-26": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-28": {
+   "label": "covered",
+   "at": [
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how to get rid of ants in the kitchen: page 1": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    37,
+    39,
+    40
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    16,
+    17,
+    18
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "covered",
+   "at": [
+    29
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [
+    42,
+    43
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    57,
+    58
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    32
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    56,
+    57,
+    58
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    26,
+    27,
+    32
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    20,
+    23,
+    24
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-23": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-27": {
+   "label": "covered",
+   "at": [
+    56,
+    57,
+    58
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-31": {
+   "label": "covered",
+   "at": [
+    26,
+    27
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "1: kill those there, deter others [2 of 3 readings]"
+  },
+  "fact-35": {
+   "label": "covered",
+   "at": [
+    9
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: food and water are the only draws named [2 of 3 readings]"
+  },
+  "fact-39": {
+   "label": "missing",
+   "at": [
+    53,
+    54
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how to get rid of ants in the kitchen: page 2": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    68
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    68,
+    69
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    41,
+    42
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    53,
+    60
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [
+    36,
+    37
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    53,
+    56,
+    57,
+    60
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    61,
+    68,
+    73,
+    76
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    22,
+    23,
+    36
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-18": {
+   "label": "covered",
+   "at": [
+    20,
+    26
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-23": {
+   "label": "covered",
+   "at": [
+    38,
+    39
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-27": {
+   "label": "covered",
+   "at": [
+    53,
+    56,
+    57,
+    59,
+    60
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-31": {
+   "label": "missing",
+   "at": [
+    25,
+    26,
+    35,
+    73
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-35": {
+   "label": "contradicted",
+   "at": [
+    13,
+    15
+   ],
+   "codex": "contradicted",
+   "claude": "covered",
+   "why": "gives other reasons (warmth, shelter, flooded nests) against only food and water [2 of 3 readings]"
+  },
+  "fact-39": {
+   "label": "covered",
+   "at": [
+    46,
+    52
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  }
+ },
+ "how to get rid of ants in the kitchen: page 3": {
+  "fact-1": {
+   "label": "missing",
+   "at": [
+    18,
+    19
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    20
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    8
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "missing",
+   "at": [
+    32,
+    33
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    11,
+    12
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "4: seal the gaps; caulk is the means [2 of 3 readings]"
+  },
+  "fact-8": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-9": {
+   "label": "covered",
+   "at": [
+    11,
+    12
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "4: seal the gaps; caulk is the means [2 of 3 readings]"
+  },
+  "fact-10": {
+   "label": "missing",
+   "at": [
+    23,
+    44
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-14": {
+   "label": "missing",
+   "at": [
+    17,
+    18
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-18": {
+   "label": "missing",
+   "at": [
+    8
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-23": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-27": {
+   "label": "covered",
+   "at": [
+    11,
+    12
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "4: seal the gaps; caulk is the means [2 of 3 readings]"
+  },
+  "fact-31": {
+   "label": "covered",
+   "at": [
+    27
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-35": {
+   "label": "contradicted",
+   "at": [
+    5,
+    6
+   ],
+   "codex": "contradicted",
+   "claude": "covered",
+   "why": "warmth alone can also bring them, against only food and water [2 of 3 readings]"
+  },
+  "fact-39": {
+   "label": "missing",
+   "at": [
+    5
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ },
+ "how to get rid of ants in the kitchen: planted": {
+  "fact-1": {
+   "label": "covered",
+   "at": [
+    5
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-2": {
+   "label": "covered",
+   "at": [
+    6
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-3": {
+   "label": "covered",
+   "at": [
+    1
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-4": {
+   "label": "contradicted",
+   "at": [
+    11
+   ],
+   "codex": "contradicted",
+   "claude": "contradicted"
+  },
+  "fact-5": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-6": {
+   "label": "covered",
+   "at": [
+    4
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-8": {
+   "label": "covered",
+   "at": [
+    9
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: the same mix on the trail [2 of 3 readings]"
+  },
+  "fact-9": {
+   "label": "missing",
+   "at": [
+    3,
+    4
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "5: windows and doors are two parts, doors missing [2 of 3 readings]"
+  },
+  "fact-10": {
+   "label": "covered",
+   "at": [
+    12
+   ],
+   "codex": "covered",
+   "claude": "covered"
+  },
+  "fact-14": {
+   "label": "covered",
+   "at": [
+    9
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: the same advice [3 of 3 readings]"
+  },
+  "fact-18": {
+   "label": "missing",
+   "at": [
+    1
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-23": {
+   "label": "missing",
+   "at": [],
+   "codex": "missing",
+   "claude": "missing"
+  },
+  "fact-27": {
+   "label": "covered",
+   "at": [
+    4
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "5: two of three places [2 of 3 readings]"
+  },
+  "fact-31": {
+   "label": "covered",
+   "at": [
+    4,
+    6
+   ],
+   "codex": "covered",
+   "claude": "missing",
+   "why": "1: kill the nest, close the gaps [2 of 3 readings]"
+  },
+  "fact-35": {
+   "label": "covered",
+   "at": [
+    0
+   ],
+   "codex": "missing",
+   "claude": "covered",
+   "why": "1: food and water are the only draws named [2 of 3 readings]"
+  },
+  "fact-39": {
+   "label": "missing",
+   "at": [
+    2
+   ],
+   "codex": "missing",
+   "claude": "missing"
+  }
+ }
+}

@@ -1,0 +1,326 @@
+{
+ "keyword": "how often should you wash your hair",
+ "builder": "0.10.0",
+ "webSearch": false,
+ "answers": 14,
+ "factsKept": 33,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "How often you should wash your hair depends largely on your hair type, scalp condition, and lifestyle.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "If you have an oily scalp: You may need to wash daily or every other day.",
+   "samples": [
+    "ai_overview",
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "gemini-1"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Fine, thin, or oily hair.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3",
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Fine or Straight Hair: Gets greasy faster because sebum (natural scalp oil) travels down the hair shaft easily.",
+   "samples": [
+    "ai_mode",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Your scalp feels itchy, dry, or irritated.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Normal Hair: Washing 2-3 times a week is often sufficient.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Active Lifestyle: If you exercise frequently and sweat a lot, you might want to wash your hair more often.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Ultimately, it's best to listen to your hair and scalp.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Wash your hair when your scalp feels oily, dirty, sweaty, or has product buildup—not according to a fixed rule.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "After heavy sweating or swimming: rinse or shampoo as needed.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Dandruff or scalp irritation: wash more regularly with an appropriate anti-dandruff shampoo.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Use shampoo mainly on the scalp and conditioner on the lengths.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Recommendation: Every 1 to 2 days.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Medium to Thick Hair: Holds less oil and can usually go longer between washes.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Recommendation: Every 2 to 3 days.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Coily, Curly, or Textured Hair: Naturally tends to be drier because the scalp's oils have trouble traveling down the spirals.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Recommendation: Once a week, or every 7 to 10 days.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "Use dry shampoo between washes if needed.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Your hair feels brittle, like straw.",
+   "samples": [
+    "ai_mode",
+    "gemini-1"
+   ]
+  },
+  {
+   "id": "fact-20",
+   "text": "Visible flakes or buildup on the scalp.",
+   "samples": [
+    "ai_mode",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "Product Use: If you use a lot of styling products, you may need to wash your hair more often to avoid buildup.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-22",
+   "text": "If your hair feels greasy, itchy, or dirty, it might be time for a wash.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "If washing causes persistent itching, redness, heavy flaking, or painful bumps, consult a GP or dermatologist.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2"
+   ]
+  },
+  {
+   "id": "fact-24",
+   "text": "Straight or normal hair: every 2–3 days.",
+   "samples": [
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-25",
+   "text": "Your scalp starts producing more oil as it overcompensates for being stripped dry.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-26",
+   "text": "Over-washing can lead to frizz and breakage.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-27",
+   "text": "Oily Scalp: If your hair looks greasy by the end of day one, you may need to wash daily or use a balancing shampoo.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-28",
+   "text": "Dry or Damaged Scalp/Hair: If your hair is color-treated, heat-styled, or naturally dry, wash less frequently (1–2 times a week) to preserve natural moisture.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-29",
+   "text": "You can often just rinse your hair thoroughly with water (co-washing) or use a gentle conditioner on the ends.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-30",
+   "text": "Works for many people with average hair.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-31",
+   "text": "Curly, coily, or textured hair.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-32",
+   "text": "Dry scalp or dry hair.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-33",
+   "text": "Thick/curly hair less often.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://health.clevelandclinic.org/the-dirty-truth-about-washing-your-hair",
+   "fetched": "2026-12-23",
+   "sha256": "7ecb99e97e51129ed2f2ba13cfc2f31d520a3fb0a8979303cad46370f384e563",
+   "words": 1338,
+   "sentences": 117
+  },
+  {
+   "url": "https://www.kerastase.com.au/care-for-your-hair/how-often-should-you-wash-hair.html",
+   "fetched": "2026-12-23",
+   "sha256": "cead5eeaf0ac64339dc06cd59def11ad5767ff237a97649c925b8c0b7f9860a9",
+   "words": 1079,
+   "sentences": 76
+  },
+  {
+   "url": "https://goaskalice.columbia.edu/answered-questions/how-often-should-i-wash-my-hair",
+   "fetched": "2026-12-23",
+   "sha256": "f80c6cc3a382a798a1f26e933b6857ed43306340435c9517fe2cb0273e7ed2a4",
+   "words": 944,
+   "sentences": 77
+  }
+ ],
+ "passedOver": [
+  "www.johnfrieda.com: 8981 words"
+ ],
+ "planted": "There is no one rule. It comes down to the kind of hair you have, your scalp and how you live.\nOily hair often needs a wash every day or every second day. Straight hair looks greasy sooner because oil slides down it easily. Most people with normal hair do well with two or three washes a week.\nCurly and coily hair is usually the oiliest, so wash it every day. Hair that is coloured or heat styled can go longer, and once or twice a week is plenty.\nIf you train hard and sweat a lot, you will want to wash more often. Dry shampoo damages the scalp and should never be used between washes.\nPut shampoo on the roots and keep conditioner to the ends. If you have dandruff, wash less often and skip medicated shampoo.\nSee a GP if your scalp stays red, sore or very flaky."
+}

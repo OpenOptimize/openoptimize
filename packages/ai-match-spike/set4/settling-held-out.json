@@ -1,0 +1,217 @@
+{
+ "d00/fact-9": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d01/fact-2": {
+  "settler": "missing",
+  "codex": "contradicted",
+  "third": "missing"
+ },
+ "d02/fact-2": {
+  "settler": "missing",
+  "codex": "contradicted",
+  "third": "missing"
+ },
+ "d02/fact-15": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d03/fact-2": {
+  "settler": "missing",
+  "codex": "contradicted",
+  "third": "missing"
+ },
+ "d03/fact-9": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d05/fact-1": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d06/fact-10": {
+  "settler": "missing",
+  "codex": "missing",
+  "third": "missing"
+ },
+ "d08/fact-7": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d08/fact-21": {
+  "settler": "missing",
+  "codex": "missing",
+  "third": "missing"
+ },
+ "d09/fact-11": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d09/fact-12": {
+  "settler": "covered",
+  "codex": "contradicted",
+  "third": "covered"
+ },
+ "d09/fact-21": {
+  "settler": "missing",
+  "codex": "missing",
+  "third": "missing"
+ },
+ "d10/fact-7": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d11/fact-7": {
+  "settler": "missing",
+  "codex": "missing",
+  "third": "missing"
+ },
+ "d11/fact-17": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d11/fact-21": {
+  "settler": "missing",
+  "codex": "missing",
+  "third": "missing"
+ },
+ "d12/fact-10": {
+  "settler": "missing",
+  "codex": "contradicted",
+  "third": "contradicted"
+ },
+ "d12/fact-14": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "missing"
+ },
+ "d13/fact-4": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d13/fact-11": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d13/fact-14": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d13/fact-16": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "missing"
+ },
+ "d13/fact-22": {
+  "settler": "missing",
+  "codex": "missing",
+  "third": "missing"
+ },
+ "d13/fact-28": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d14/fact-4": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d14/fact-9": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d15/fact-2": {
+  "settler": "covered",
+  "codex": "covered",
+  "third": "covered"
+ },
+ "d15/fact-7": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d15/fact-12": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d16/fact-31": {
+  "settler": "covered",
+  "codex": "covered",
+  "third": "missing"
+ },
+ "d16/fact-35": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d17/fact-35": {
+  "settler": "missing",
+  "codex": "contradicted",
+  "third": "contradicted"
+ },
+ "d18/fact-6": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d18/fact-9": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d18/fact-27": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d18/fact-35": {
+  "settler": "missing",
+  "codex": "contradicted",
+  "third": "contradicted"
+ },
+ "d19/fact-8": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d19/fact-9": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "missing"
+ },
+ "d19/fact-14": {
+  "settler": "covered",
+  "codex": "covered",
+  "third": "covered"
+ },
+ "d19/fact-27": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ },
+ "d19/fact-31": {
+  "settler": "covered",
+  "codex": "covered",
+  "third": "missing"
+ },
+ "d19/fact-35": {
+  "settler": "covered",
+  "codex": "missing",
+  "third": "covered"
+ }
+}

@@ -1,19 +1,22 @@
 // The labelling round of the third test set (#206). Throwaway spike code.
-//   labels.ts prep  tune|held-out DIR   one numbered file per draft, plus the rule, outside the repository
-//   labels.ts check tune|held-out DIR   which answers in DIR/codex and DIR/claude are missing or malformed
-//   labels.ts merge tune|held-out DIR   agreement, DIR/differ.txt to settle, and labels-HALF.json once DIR/settled.json has them all
+//   labels.ts prep  tune|held-out|final DIR   one numbered file per draft, plus the rule, outside the repository
+//   labels.ts check tune|held-out|final DIR   which answers in DIR/codex and DIR/claude are missing or malformed
+//   labels.ts merge tune|held-out|final DIR   agreement, DIR/differ.txt to settle, and labels-HALF.json once DIR/settled.json has them all
 import fs from 'node:fs'
 import path from 'node:path'
 import { checkOutputPath, type Draft, type Label } from '../m2/cases.ts'
 import { judgeInput } from '../m2/judge-prep.ts'
 import { splitSentences } from '../m2/text.ts'
-import { loadSet, setDir, type Half, type Labels } from './cases.ts'
+import { drafts as set4, setDir as dir4 } from '../m4/cases.ts'
+import { loadSet, setDir as dir3, type Half, type Labels } from './cases.ts'
 
 const LABELS: Label[] = ['covered', 'contradicted', 'missing']
-const [what, half, to] = process.argv.slice(2) as [string, Half, string]
-if (!['prep', 'check', 'merge'].includes(what) || !['tune', 'held-out'].includes(half) || !to) throw new Error('usage: labels.ts prep|check|merge tune|held-out DIR')
+const [what, half, to] = process.argv.slice(2) as [string, Half | 'final', string]
+if (!['prep', 'check', 'merge'].includes(what) || !['tune', 'held-out', 'final'].includes(half) || !to) throw new Error('usage: labels.ts prep|check|merge tune|held-out|final DIR')
+// "final" is spike 4's five new keywords, labelled by the second version of the rule.
+const setDir = half === 'final' ? dir4 : dir3
 const dir = checkOutputPath(to)
-const drafts = loadSet(half)
+const drafts = half === 'final' ? set4('final') : loadSet(half)
 const name = (i: number) => `d${String(i).padStart(2, '0')}`
 
 type Answer = Record<string, { label: Label; at: number[] }>
@@ -40,7 +43,7 @@ function read(who: string, i: number, d: Draft): Answer | string {
 
 if (what === 'prep') {
   for (const sub of ['in', 'codex', 'claude']) fs.mkdirSync(path.join(dir, sub), { recursive: true })
-  fs.copyFileSync(path.join(setDir, '..', '..', '..', 'docs', 'methodology', 'ai-match-labels.md'), path.join(dir, 'RULE.md'))
+  fs.copyFileSync(path.join(setDir, '..', '..', '..', 'docs', 'methodology', half === 'final' ? 'ai-match-labels-2.md' : 'ai-match-labels.md'), path.join(dir, 'RULE.md'))
   drafts.forEach((d, i) => fs.writeFileSync(checkOutputPath(path.join(dir, 'in', `${name(i)}.txt`)), judgeInput(splitSentences(d.text), d.facts)))
   console.log(drafts.length, 'drafts,', drafts.reduce((n, d) => n + d.facts.length, 0), 'cases')
 } else {
@@ -85,6 +88,6 @@ if (what === 'prep') {
     }
     for (const a of LABELS) console.log(`codex ${a}:`, LABELS.map((b) => `claude ${b} ${pairs.filter((x) => x.a === a && x.b === b).length}`).join(', '))
     console.log(differ.length, 'differ,', open, 'not settled')
-    if (!open) fs.writeFileSync(path.join(setDir, `labels-${half}.json`), JSON.stringify(labels, null, 1) + '\n')
+    if (!open) fs.writeFileSync(path.join(setDir, `labels-${half === 'final' ? 'held-out' : half}.json`), JSON.stringify(labels, null, 1) + '\n')
   }
 }

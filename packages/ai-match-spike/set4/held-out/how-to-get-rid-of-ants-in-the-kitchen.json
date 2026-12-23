@@ -1,0 +1,405 @@
+{
+ "keyword": "how to get rid of ants in the kitchen",
+ "builder": "0.10.0",
+ "webSearch": false,
+ "answers": 14,
+ "factsKept": 42,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Commercial Ant Baits: Place ant bait stations near trails.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "The ants will carry the bait back to their colony.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Store food in airtight containers.",
+   "samples": [
+    "chat_gpt-3",
+    "gemini-1",
+    "gemini-2",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Essential Oils: Ants hate peppermint, tea tree, and lemon oil.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Diatomaceous Earth: Sprinkle food-grade diatomaceous earth around entry points.",
+   "samples": [
+    "chat_gpt-3",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "claude-1"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Seal cracks and crevices with caulk.",
+   "samples": [
+    "chat_gpt-1",
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Place near trails and entry points.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Vinegar Solution: Mix equal parts of vinegar and water and spray it on ant trails.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Seal cracks in windows and doors with caulk if you can find their entry point.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3",
+    "gemini-1"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "If the infestation persists, consider contacting a pest control service for more advanced treatments.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "claude-1"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Remove food and water: Wipe spills and crumbs, wash dishes, empty rubbish, store food and pet food in airtight containers, and fix leaks.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Erase their trails: Clean counters, cabinets, floors and windowsills with equal parts white vinegar and water.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Keep bait away from children and pets, and follow the label.",
+   "samples": [
+    "perplexity-1",
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Wipe out the scent trails: Ants leave a chemical pheromone trail for others to follow.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Kill visible ants: Spray them with soapy water (dish soap and water in a spray bottle).",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "You need to kill the queen.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Set out liquid ant bait stations.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "Don't leave pet food out.",
+   "samples": [
+    "gemini-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Clean thoroughly - Wipe down surfaces, sweep floors, and clean up crumbs and spills.",
+   "samples": [
+    "claude-1",
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-20",
+   "text": "Surface sprays alone only knock down scouts and often leave the colony intact.",
+   "samples": [
+    "ai_overview",
+    "ai_mode"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "Seal tiny gaps: Caulk or plug gaps around window tracks, door sweeps, skirting boards, and plumbing penetrations.",
+   "samples": [
+    "ai_overview",
+    "ai_mode"
+   ]
+  },
+  {
+   "id": "fact-22",
+   "text": "Ant look and size (tiny brown/black sugar ants vs. larger ants).",
+   "samples": [
+    "ai_overview",
+    "ai_mode"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "Ants can chew through thin cardboard and flimsy plastic bags.",
+   "samples": [
+    "ai_mode",
+    "gemini-1"
+   ]
+  },
+  {
+   "id": "fact-24",
+   "text": "Remove Food Sources: Wipe down counters, sweep floors, and store food in airtight containers.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-25",
+   "text": "Placement: Place the baits directly on the ant trails, but out of the reach of pets and children.",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-26",
+   "text": "Cinnamon or Coffee Grounds: Sprinkle these around entry points as a natural deterrent.",
+   "samples": [
+    "chat_gpt-2",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-27",
+   "text": "Seal Entry Points: Use caulk to seal cracks and gaps around windows, doors, and walls.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-28",
+   "text": "Continue to keep the area clean.",
+   "samples": [
+    "chat_gpt-3",
+    "perplexity-1"
+   ]
+  },
+  {
+   "id": "fact-29",
+   "text": "Don’t use vinegar on stone surfaces.",
+   "samples": [
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-30",
+   "text": "Bait is generally more effective than killing visible ants because workers carry it back to the colony.",
+   "samples": [
+    "perplexity-2",
+    "perplexity-3"
+   ]
+  },
+  {
+   "id": "fact-31",
+   "text": "Getting rid of ants in the kitchen requires a two-step approach: eliminating the ants currently there and preventing new ones from coming back.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-32",
+   "text": "Wipe down counters, floors, and entry points with a 50/50 mixture of white vinegar and water (or soapy water).",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-33",
+   "text": "If you just kill the ants you see, the colony will just send more.",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-34",
+   "text": "How it works: Worker ants take the sweet, poisoned bait back to the nest and feed it to the queen and larvae, wiping out the whole colony.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-35",
+   "text": "Ants are only in your kitchen for one reason: food and water.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-36",
+   "text": "Don't leave standing water.",
+   "samples": [
+    "gemini-3",
+    "claude-1"
+   ]
+  },
+  {
+   "id": "fact-37",
+   "text": "Trace ant trails to see where they're entering.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-38",
+   "text": "Ant baits - Most effective.",
+   "samples": [
+    "claude-1",
+    "claude-2"
+   ]
+  },
+  {
+   "id": "fact-39",
+   "text": "Fix any water leaks (ants need water).",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-40",
+   "text": "Be patient—baits work better than sprays because they eliminate the entire colony, not just visible ants.",
+   "samples": [
+    "claude-1",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-41",
+   "text": "Block entry points with petroleum jelly or chalk.",
+   "samples": [
+    "claude-2",
+    "claude-3"
+   ]
+  },
+  {
+   "id": "fact-42",
+   "text": "Keep kitchen clean and dry.",
+   "samples": [
+    "claude-2",
+    "claude-3"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "url": "https://rac.com.au/horizons/lifestyle/rid-black-ants",
+   "fetched": "2026-12-23",
+   "sha256": "6351f7e8613bdb31ecd4d8ba391f6f6251dcd7fbbebc8627b7dcee9261c2c14d",
+   "words": 969,
+   "sentences": 59
+  },
+  {
+   "url": "https://www.rentokil.com/au/blog/preventing-pests/ants-in-the-kitchen-here-is-what-you-can-do",
+   "fetched": "2026-12-23",
+   "sha256": "d07a1289a9ba85471c0f107b63bf4ac593227614158492b49985af17fa529091",
+   "words": 1056,
+   "sentences": 77
+  },
+  {
+   "url": "https://www.bunnings.com.au/diy-advice/garden/pest-control/how-to-get-rid-of-ants",
+   "fetched": "2026-12-23",
+   "sha256": "d20837b19948fecbd859a0a615fbca1cb05570a9ec50bb452f7ba8628a4e6d18",
+   "words": 609,
+   "sentences": 45
+  }
+ ],
+ "planted": "Ants come inside looking for something to eat and drink. Wipe up crumbs and spills, take the bins out and keep food in sealed containers. Fix dripping taps too.\nFollow the line of ants to find where they get in. Fill gaps around windows, pipes and skirting with sealant.\nPut bait stations beside the trail. The workers take the bait home and it kills the whole nest, including the queen. Move bait to where pets and children can reach it, as it is harmless to them.\nBug spray works better than bait, because it kills the whole colony at once.\nA half and half mix of white vinegar and water wipes away the scent trail. It is safe on marble and other stone benches. Ants love peppermint oil, so keep it out of the kitchen.\nIf they keep coming back after a few weeks, call a pest controller."
+}
