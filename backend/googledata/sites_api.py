@@ -21,7 +21,10 @@ from . import connections, properties
 
 router = Router(auth=django_auth)
 
-CHANGED = "Someone changed this site's properties since you opened them. Close this and look again."
+CHANGED = (
+    "Someone changed this site's properties or the Google connection since you opened this. "
+    "Close this and look again."
+)
 GONE = "That site no longer exists. Reload and try again."
 
 
@@ -33,7 +36,7 @@ class PropertyIn(Schema):
 class ChooseIn(Schema):
     properties: list[PropertyIn]
     # The ones the person was shown, so a list changed since is never overwritten.
-    seen: list[PropertyIn]
+    seen: list[UUID]
 
 
 class ImportIn(Schema):
@@ -148,8 +151,7 @@ def available(request: HttpRequest, site_id: UUID):
 @router.put("/sites/{site_id}/search-console", response=SearchConsoleOut)
 def choose(request: HttpRequest, site_id: UUID, payload: ChooseIn):
     wanted = [(p.level, p.site_url) for p in payload.properties]
-    seen = [(p.level, p.site_url) for p in payload.seen]
-    return _change(request, site_id, properties.choose, wanted, seen)
+    return _change(request, site_id, properties.choose, wanted, payload.seen)
 
 
 @router.post("/sites/{site_id}/search-console/import", response=SearchConsoleOut)

@@ -43,7 +43,8 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   jobs, so brief builds don't wait. After ten minutes it queues a new job for the
   rest, so reading a site's pages gets a turn. When Google's quota is full the
   job ends too, and a new one starts after 15 minutes, then 30, up to four hours,
-  for as long as it takes. No answer at all five times in a row is given up on.
+  for as long as it takes. Five tries in a row that end with no
+  answer, and with no day finished between them, are given up on.
 - **Started by hand**, as there is no scheduler (0005).
 - **Stopping changes a mark.** Each import has an id on the property. Stopping
   clears it, and a job whose id is no longer there writes nothing.
@@ -52,7 +53,9 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   the properties the person was shown, and is refused if they have changed: a
   property left out loses its figures.
 - **The person who asked is checked all the way through**, before each day is
-  written and between requests. The range is fixed when the import is started.
+  written and between requests. The first day is fixed when the import is
+  started; the last is not, so one that runs for days also takes the days that became
+  final meanwhile.
 - **A property no site uses is deleted**, by a job, a day at a time. It
   stops if a site takes the property up again, and is tried again if it fails. Disconnecting Google deletes
   nothing.

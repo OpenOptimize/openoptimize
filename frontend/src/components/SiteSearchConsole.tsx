@@ -86,7 +86,7 @@ function Choose({ siteId, chosen, onCancel, onSaved }: { siteId: string; chosen:
     try {
       onSaved(await api.put<State>(`/sites/${siteId}/search-console`, {
         properties: [...picked].map(([site_url, level]) => ({ site_url, level })),
-        seen: seen.map(({ site_url, level }) => ({ site_url, level })),
+        seen: seen.map((p) => p.id),
       }))
     } catch (e) {
       setProblem(failed(e))
@@ -133,16 +133,18 @@ function Choose({ siteId, chosen, onCancel, onSaved }: { siteId: string; chosen:
 
 function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: string }; onClose: () => void }) {
   const [working, setWorking] = useState(false)
-  // What the last change answered. A look sent before it says what is no longer so.
-  const changed = useRef<State | null>(null)
+  // The latest answer, and when it was asked for: an earlier look, answered late, says what is no longer so.
+  const sent = useRef(0)
+  const latest = useRef<{ at: number; state: State } | null>(null)
   const { data, error, loading, set } = useLoad(async () => {
-    const before = changed.current
-    const now = await api.get<State>(`/sites/${site.id}/search-console`)
-    return changed.current && changed.current !== before ? changed.current : now
+    const at = ++sent.current
+    const state = await api.get<State>(`/sites/${site.id}/search-console`)
+    if (!latest.current || latest.current.at < at) latest.current = { at, state }
+    return latest.current.state
   }, [site.id], working ? 3000 : null)
-  const show = (now: State) => {
-    changed.current = now
-    set(now)
+  const show = (state: State) => {
+    latest.current = { at: ++sent.current, state }
+    set(state)
   }
   const [choosing, setChoosing] = useState(false)
   const [months, setMonths] = useState(16)

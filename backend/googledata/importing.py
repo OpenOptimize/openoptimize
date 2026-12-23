@@ -175,7 +175,6 @@ def _import(job: Job) -> None:
 
         pages, pages_cut = read(["page", "country"])
         queries, queries_cut = read(["page", "query", "country"])
-        _check_person(job)
         _write_day(job, day, pages, queries, capped=pages_cut or queries_cut)
     with jobs.leased(job):
         now = timezone.now()
@@ -258,6 +257,8 @@ def _write_day(
         found = _mine(job).select_for_update(no_key=True).first()
         if found is None:
             raise _Stopped
+        # Once the property is held: they may have been demoted while this waited for it.
+        _check_person(job)
         workspace_id = job.workspace_id
         own = {"workspace_id": workspace_id, "property_id": found.id}
         texts = {_clean(r.keys[0]) for r in (*pages, *queries)}

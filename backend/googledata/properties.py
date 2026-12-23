@@ -124,15 +124,23 @@ def stored(workspace, ids) -> dict:
 def available(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[str, str]]:
     """The properties each connected account can read, those that cover the site first, and
     what is wrong with a connection that couldn't be asked. Asks Google."""
+    found, problems, _asked = _ask_google(workspace, user_id, site_id)
+    return found, problems
+
+
+def _ask_google(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[str, str], dict[str, str]]:
+    """What `available` gives, and which grant was asked at each level."""
     site = _site(workspace, site_id)
     scopes = list(SiteScope.objects.in_workspace(workspace).filter(site=site))
     found: dict[str, dict] = {}
     problems: dict[str, str] = {}
+    asked: dict[str, str] = {}
     # The workspace's own account wins a property both can read: it was connected for this.
     for level in (connections.WORKSPACE, connections.ORGANISATION):
         row = connections.find(level, workspace)
         if row is None:
             continue
+        asked[level] = connections.revision(row)
         try:
             for site_url, _permission in console.properties(connections.access_token(row, workspace)):
                 found.setdefault(
@@ -155,7 +163,7 @@ def available(workspace: Workspace, user_id, site_id) -> tuple[list[dict], dict[
         kind, length, _name = narrowness(p["site_url"])
         return not p["covers"], -kind, -length, p["site_url"]
 
-    return sorted(found.values(), key=rank), problems
+    return sorted(found.values(), key=rank), problems, asked
 
 
 # --- changing ----------------------------------------------------------------------------
@@ -181,15 +189,17 @@ def _linked(workspace: Workspace, site: Site) -> dict:
 
 
 def choose(
-    workspace: Workspace, user_id, site_id, wanted: list[tuple[str, str]], seen: list[tuple[str, str]]
+    workspace: Workspace, user_id, site_id, wanted: list[tuple[str, str]], seen: list[uuid.UUID]
 ) -> None:
     """Make these the site's properties, each a level and an address as Google names it, in
     place of the ones the person saw (`seen`). One the site doesn't have yet has to be readable
     now by the account it names."""
     names = {site_url: level for level, site_url in wanted}
     have = {p.site_url: p.level for p in of_site(workspace, _site(workspace, site_id).id)}
-    if any(have.get(site_url) != level for site_url, level in names.items()):
-        found, _problems = available(workspace, user_id, site_id)
+    checked = {level for site_url, level in names.items() if have.get(site_url) != level}
+    asked: dict[str, str] = {}
+    if checked:
+        found, _problems, asked = _ask_google(workspace, user_id, site_id)
         readable = {p["site_url"]: p["level"] for p in found}
         for site_url, level in names.items():
             if have.get(site_url) != level and readable.get(site_url) != level:
@@ -200,10 +210,15 @@ def choose(
         now = {p.site_url: p.level for p in of_site(workspace, site.id)}
         # Leaving one out deletes its figures, so never one someone else chose meanwhile. And
         # one taken as already the site's, so not checked with Google, has to be so still.
-        if now != {site_url: level for level, site_url in seen} or any(
+        if set(linked) != set(seen) or any(
             have.get(site_url) == level and now.get(site_url) != level for site_url, level in names.items()
         ):
             raise Changed
+        # What Google said was about that grant, not one that has replaced it.
+        for level in checked:
+            row = connections.find(level, workspace)
+            if row is None or connections.revision(row) != asked.get(level):
+                raise Changed
         rows = {
             p.site_url: p
             for p in Property.objects.in_workspace(workspace)

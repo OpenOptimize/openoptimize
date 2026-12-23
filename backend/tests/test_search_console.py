@@ -118,8 +118,7 @@ def path(site: str, tail: str = "") -> str:
 
 def use(client, site: str, *site_urls: str, status: int = 200) -> dict:
     wanted = [{"level": "workspace", "site_url": s} for s in site_urls]
-    shown = client.get(path(site)).json()["properties"]
-    seen = [{"level": p["level"], "site_url": p["site_url"]} for p in shown]
+    seen = [p["id"] for p in client.get(path(site)).json()["properties"]]
     response = send(client, "put", path(site), {"properties": wanted, "seen": seen})
     assert response.status_code == status, response.content
     return response.json()
@@ -485,11 +484,33 @@ def test_a_stale_choice_never_drops_a_property_someone_else_chose(owner, fake):
     fake.add(DOMAIN, {})
     site = site_for(owner)
     use(owner, site, WWW)
+    first = str(Property.objects.get().id)
     use(owner, site, WWW, DOMAIN)
     mine = [{"level": "workspace", "site_url": WWW}]
-    stale = send(owner, "put", path(site), {"properties": mine, "seen": mine})
+    stale = send(owner, "put", path(site), {"properties": mine, "seen": [first]})
     assert stale.status_code == 409 and SiteProperty.objects.count() == 2
     assert not Job.objects.filter(kind=properties.REMOVE_JOB).exists()
+    # Deleted and added again, it is not the one they saw.
+    use(owner, site)
+    work()
+    use(owner, site, WWW)
+    assert send(owner, "put", path(site), {"properties": [], "seen": [first]}).status_code == 409
+
+
+def test_a_connection_replaced_while_google_was_asked_is_asked_again(owner, fake, monkeypatch):
+    connect(owner, fake)
+    fake.add(WWW, {})
+    site = site_for(owner)
+    asked = console.properties
+
+    def then_replaced(token: str):
+        found = asked(token)
+        connect(owner, fake)
+        return found
+
+    monkeypatch.setattr(console, "properties", then_replaced)
+    use(owner, site, WWW, status=409)
+    assert not SiteProperty.objects.exists()
 
 
 def test_a_property_dropped_while_it_was_chosen_again_is_checked_with_google(owner, fake, monkeypatch):
@@ -507,8 +528,9 @@ def test_a_property_dropped_while_it_was_chosen_again_is_checked_with_google(own
         return found
 
     mine = [{"level": "workspace", "site_url": WWW}]
-    for seen in (mine, []):
+    for drop in (False, True):
         use(owner, site, WWW)
+        seen = [] if drop else [str(Property.objects.get().id)]
         with monkeypatch.context() as patched:
             patched.setattr(properties, "of_site", then_dropped)
             answer = send(owner, "put", path(site), {"properties": mine, "seen": seen})
