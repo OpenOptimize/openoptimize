@@ -140,6 +140,24 @@ test('an import whose answer was lost still shows', async ({ page, api }) => {
   await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
 })
 
+test('an import whose answer was lost still shows once the connection is back', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  const importing = dialog.getByRole('button', { name: 'Import' })
+  await expect(importing).toBeVisible()
+  let looks = 0
+  await page.route('**/api/sites/au/search-console', (route) => (++looks === 1 ? route.abort() : route.fallback()))
+  await page.route('**/search-console/import', (route) => {
+    api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
+    return route.abort()
+  })
+  await importing.click()
+  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+  expect(looks).toBeGreaterThan(1)
+})
+
 test('what is wrong is said, and a chosen property stays listed while Google can’t be asked', async ({ page, api }) => {
   api.searchConsole.au = [property({ status: 'failed', error: 'Google no longer accepts the connection.' })]
   api.searchAvailable = { properties: [], problems: { workspace: 'reconnect' } }
