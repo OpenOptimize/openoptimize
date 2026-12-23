@@ -196,7 +196,8 @@ edit, and never leaving them with two posts or a lost edit.
   any of those may be in the address, or it can't tell, the confirmation says WordPress will
   choose. Overwriting an edit shows the same confirmation when it would also go live.
 - **A new post that takes another's place starts as a draft** when it would have gone live: its
-  address is not the one that was confirmed.
+  address is not the one that was confirmed. Status is then set to what the new post was made
+  with, once it is made, so the next update does not put it live without anyone choosing that.
 
 ### Through the API
 

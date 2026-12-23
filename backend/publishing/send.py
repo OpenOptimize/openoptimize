@@ -984,8 +984,14 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
     filled = {*_filled(sent), *(posts.still_filled(post, sent, before) if before else [])}
     if _by_rank_math(sent):
         filled |= {f"seo_{name}" for name in _seo_cleared(sent)}
+    refiled = {}
+    if sending.publication.sent and post.id != sending.publication.post_id:
+        # A new post in place of another. Left at Published, say, Status would have the next
+        # update put it live.
+        refiled["settings"] = sending.publication.settings | {"status": sent["status"]}
     changed = publications.filter(id=sending.publication.id).update(
         **_as_reported(post),
+        **refiled,
         left=posts.as_it_is(post),
         filled=sorted(filled),
         asks={},
@@ -1011,6 +1017,7 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
     sending.publication.post_id = sending.attempt.post_id = post.id
     sending.attempt.sent = sent
     sending.publication.filled = [] if _by_rank_math(sent) else sorted(filled)
+    sending.publication.settings = refiled.get("settings", sending.publication.settings)
 
 
 def _by_rank_math(sent: dict) -> bool:
