@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { FoundWordPress, PublishConnection, PublishConnections, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus } from '../src/lib/types.ts'
+import type { FoundWordPress, PublishConnection, PublishConnections, Publication, SendingInfo, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -263,6 +263,9 @@ export class MockApi {
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
   /** The WordPress sites connected, as Settings → Publishing lists them, and what was sent to change them. */
   connections: PublishConnection[] = []
+  /** How sending the draft stands, and what each press of Send leads to, one step for each time it is asked. */
+  publications: Publication[] = []
+  sends: Partial<Publication>[] = []
   publishing: { method: string; path: string; body: Record<string, unknown> | null }[] = []
   /** Whether the WordPress found has an approval screen to send people to. */
   approves = true
@@ -527,9 +530,19 @@ export class MockApi {
     if (method === 'GET' && path === '/publishing') {
       return json({ connections: this.connections, problem: url.searchParams.has('problem') ? "Nothing was connected: OpenOptimize wasn't approved in WordPress." : null } satisfies PublishConnections)
     }
+    if (method === 'GET' && path === `/publishing/briefs/${BRIEF_ID}`) {
+      const next = this.publications.some((p) => p.sending) ? this.sends.shift() : undefined
+      if (next) this.publications = this.publications.map((p) => (p.sending ? { ...p, ...next } : p))
+      return json({ connections: this.connections.map(({ id, name, address, stopped }) => ({ id, name, address, stopped })), publications: this.publications } satisfies SendingInfo)
+    }
     if (path.startsWith('/publishing/')) {
       const body = method === 'DELETE' ? null : request.postDataJSON() as Record<string, unknown>
       this.publishing.push({ method, path, body })
+      if (path === `/publishing/briefs/${BRIEF_ID}/send`) {
+        const row: Publication = { connection: String(body?.connection), sending: true, progress: 'Waiting to start', error: '', left_out: {}, post: null, sent_at: null }
+        this.publications = [...this.publications.filter((p) => p.connection !== row.connection), row]
+        return json(row, 202)
+      }
       if (path === '/publishing/start') {
         if (body?.address === 'http://old.example.com') return json({ detail: "This site doesn't use https." }, 400)
         return json({ state: 'a-state', address: 'https://example.com', site_title: 'Northern Rivers Plumbing', authorise_url: this.approves ? `${url.origin}/settings/publishing?connected=1` : null, profile_url: 'https://example.com/wp-admin/profile.php' } satisfies FoundWordPress)

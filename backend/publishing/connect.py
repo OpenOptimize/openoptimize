@@ -189,6 +189,7 @@ def finish(request: HttpRequest, row: dict, sign_in: SignIn, *, just_made: bool)
         saved.connected_by = request.user
         saved.connected_at = timezone.now()
         saved.suspended = False
+        saved.refused = False
         saved.removed = None
         if not row["reconnect"] or not saved.name:
             host = urlsplit(account.address).netloc
@@ -241,6 +242,8 @@ def stopped(saved: PublishConnection, workspace: Workspace) -> str:
     Asked each time: access can end, or the link key change, without a signal."""
     if saved.suspended or not access.has_access(saved.connected_by_id, workspace):
         return "access"
+    if saved.refused:
+        return "refused"
     if saved.password is None:
         return "unreadable"
     return ""

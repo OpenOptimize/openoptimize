@@ -87,6 +87,49 @@ edit, and never leaving them with two posts or a lost edit.
 - **Every send is an attempt**, kept as history: who, when, what exactly was sent and
   what WordPress answered. It never holds a credential.
 
+### How a send runs
+
+- **The worker sends**, as a `publish` job, never a web request. It works through the
+  images, then makes the post, then checks what WordPress kept. The rows say what it is
+  doing, and the editor asks for them while it does.
+- **A press of Send is one attempt.** What is sent is fixed once its images are up and
+  written on the attempt before the post is asked for, so a try after a lost answer asks
+  for the same thing.
+- **Three tries**, 30 and 90 seconds apart, when the site is silent, busy or answers with
+  something that isn't WordPress. What WordPress refuses (a permission, a file too big, a
+  rejected value) is said at once. A refusal WordPress sends as a 500, such as a file type
+  it won't take, is known by its code.
+- **A second post is never made because an answer was lost.** The time is written down
+  before the post is asked for and cleared only when none was made or the post is
+  recorded. A "no" isn't proof: WordPress stores a post before its fields, so only the
+  refusals known to come first are taken at their word. While the time stands, any later
+  send first looks through that user's 100 newest posts for one made since with the
+  same title and slug, and takes that one. If it can't look, or the site has been
+  reconnected as someone who can't see that user's posts, it doesn't send. A post retitled in
+  WordPress within those minutes wouldn't be found.
+- **A post found that way holds the draft as it was then.** If the draft has changed since,
+  that is said beside it. Someone may also have edited it in WordPress, so the time it was
+  last changed is kept as unknown, nothing is written to it, and an update asks before
+  overwriting it.
+- **Sends have worker threads of their own** (`WORKER_SEND_THREADS`, 2), so a slow site
+  never holds up an import or a brief.
+- **An image is found again by its file name**, which ends in part of our own id for it.
+- **Every change to the site is made while the job's row is held**, and what came back is
+  saved in the same transaction, so two workers can't send the same thing. A request can
+  hold that row, and the workspace's shared lock, for as long as the site may take to answer.
+- **Access and the connection are checked before every change**, so losing access or
+  disconnecting stops a send part way. Images already sent stay in the media library.
+- **Once the post exists the send has worked.** What didn't go with it is listed beside it:
+  SEO fields are read back, since a 200 proves nothing (0055). Rank Math's can't be, so they are
+  reported as sent but not confirmed.
+- **A refused password marks the connection** and nothing more is sent there until it is
+  reconnected.
+- **An empty slug uses the keyword's**, made by the same rules as the editor's offer. The
+  two are tested on one table. What WordPress made of it is kept on the publication, and
+  the draft's own is left alone.
+- **The featured image's alt text goes to the media library**, which is where WordPress
+  shows it from. The post's own blocks carry the alt text the draft gives.
+
 ### The password
 
 - **Stored sealed, never readable**, exactly as webhook secrets are (0044): with the

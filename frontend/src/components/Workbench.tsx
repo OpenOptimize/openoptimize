@@ -22,6 +22,7 @@ import { useSignedIn } from '@/lib/session'
 import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
+import { SendButton, SendNote, useSend } from './Send'
 import { DoneButton, DoneNote, useDone, type DoneControl } from './Done'
 import { useFactTicks, type TickFact } from './Facts'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
@@ -129,7 +130,7 @@ export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Sa
 
 const noSave = async () => ({ revision: 0 })
 
-export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done, keepAs }: {
+export function Workbench({ brief, keyword, host, target, draft, canEdit, save, upload, addresses = keptAddresses, crumb, actions, footer, pages, edit, writerBrief, readImport, tickFact, done, sendAs, keepAs }: {
   brief: Brief
   keyword: string
   /** The site's host name, for the preview of the page in search results. */
@@ -156,6 +157,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   tickFact?: TickFact
   /** Marks the draft done, or undoes it. Left out where this person may only see the status. */
   done?: DoneControl
+  /** The brief to send to WordPress. Set only for people who may. */
+  sendAs?: string
   /** The brief's id, under which writing this tab could not save is kept in the browser. */
   keepAs?: string
 }) {
@@ -287,6 +290,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     return saved
   })
   const doneState = useDone(draft.done, draft, canEdit ? done : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
+  const sendState = useSend(sendAs, async () => { await autosave.settle(); return autosave.saved() })
   const doneNow = useRef(doneState)
   doneNow.current = doneState
   const addressesNow = useRef(addresses)
@@ -576,7 +580,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
                 <Minimize2 className="size-4" />Leave focus<kbd className="max-sm:hidden" aria-hidden>Esc</kbd>
               </button>
             )
-            : <FileText className="size-4 flex-none text-muted-foreground" />}
+            : <FileText className={`size-4 flex-none text-muted-foreground ${sendState.choices.length ? 'max-sm:hidden' : ''}`} />}
           {/* Under 768 px the keyword needs the room more than the way back to the list, which the menu has. */}
           {crumb && !focus && <span className="hidden md:contents">{crumb}</span>}
           <span className="min-w-0 truncate font-medium max-lg:min-w-[100px] max-sm:flex-1">{keyword}</span>
@@ -593,6 +597,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
               message there would be said again with every save. */}
           <span className="sr-only" role="status" data-testid="focus-said">{focusSaid}</span>
           {!focus && <DoneButton state={doneState} />}
+          {!focus && <SendButton state={sendState} />}
           {!focus && <Popover>
             <PopoverTrigger render={<button aria-label="Export" title="Export" className="tool flex-none" />}><Download className="size-4" /></PopoverTrigger>
             <PopoverContent align="end" className="w-52 gap-1 p-1.5 text-[13.5px]">
@@ -609,6 +614,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
           {(narrow || !shown) && <ScoreChip ref={opener} plain={!narrow} score={result?.score ?? null} target={target} open={shown} onOpen={() => { if (shown) return closeDrawer(); if (narrow) setScoreFirst(true); show(true) }} />}
         </div>
         <DoneNote state={doneState} />
+        <SendNote state={sendState} />
         {/* A row of its own: the tools need the width, and the keyword and save state stay readable. */}
         <div className="flex h-10 flex-none items-center gap-0.5 overflow-x-auto border-b px-3">
           {canEdit && !conflict && <Toolbar editor={editor} className="gap-0.5" />}

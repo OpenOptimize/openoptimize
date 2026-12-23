@@ -137,6 +137,7 @@ BODIES = {
     ("POST", "/api/publishing/start"): {"address": "example.com"},
     ("POST", "/api/publishing/finish"): {"state": "x", "login": "x", "password": "x"},
     ("PATCH", "/api/publishing/connections/{connection_id}"): {"name": "test"},
+    ("POST", "/api/publishing/briefs/{brief_id}/send"): {"connection": NOBODY},
     ("POST", "/api/automation/tokens"): {"name": "test"},
     ("POST", "/api/automation/webhooks"): {"url": "https://receiver.example/"},
     ("POST", "/api/v1/briefs"): {"keyword": "test"},

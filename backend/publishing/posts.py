@@ -1,0 +1,402 @@
+"""What OpenOptimize asks WordPress when a draft is sent: images, a post, and its SEO fields.
+
+Everything here follows the findings of docs/decisions/0055. Each request is made once: what to
+do about one that failed is `publishing.send`'s to decide, from the kind of error raised.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from typing import Any
+from urllib.parse import unquote
+
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+from briefs.models import SLUG_MAX
+
+from . import requests, wordpress
+from .models import ADDRESS_MAX, SeoPlugin
+from .requests import Answer, SignIn
+
+# An image can take a slow site a while to store and resize.
+UPLOAD_SECONDS = 120
+# Making a post runs whatever plugins the site has. Better to wait than to have to go looking.
+CREATE_SECONDS = 60
+POST_FIELDS = (
+    "id,link,status,type,slug,generated_slug,date_gmt,modified_gmt,title.raw,author,meta,aioseo_meta_data"
+)
+# How much of WordPress's own message is looked at, tags and all.
+SAID_MAX = 4000
+# What WordPress says when it refuses a post before making anything. After any other refusal one
+# may be there: it stores the post first and its terms and fields after, and a firewall can
+# block the answer alone.
+MADE_NOTHING = frozenset(
+    {
+        "rest_cannot_create",
+        "rest_cannot_edit_others",
+        "rest_cannot_publish",
+        "rest_cannot_assign_term",
+        "rest_invalid_param",
+        "rest_missing_callback_param",
+        "rest_no_route",
+        "rest_not_logged_in",
+    }
+)
+# How many of the user's newest posts are looked through for one whose answer was lost.
+LOOK_BACK = 100
+
+BUSY = "WordPress was busy or had a problem of its own."
+SILENT = "WordPress didn't answer in time."
+SIGNED_OUT = "WordPress no longer accepts the password it was connected with. Reconnect it, then try again."
+
+# The WordPress permission each thing needs, for saying which is missing.
+NEEDS = {
+    "image": "upload_files",
+    "posts": "edit_posts",
+    "pages": "edit_pages",
+}
+
+
+class Refusal(Exception):
+    """WordPress said no, and would again. The message is for the person. `code` is WordPress's
+    own for it, if it gave one."""
+
+    def __init__(self, message: str, code: str = "") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class SignedOut(Refusal):
+    """The password is no longer accepted."""
+
+
+class TryAgain(Exception):
+    """No answer, or not a useful one. It may work soon, and may have worked already."""
+
+
+@dataclass(frozen=True)
+class Media:
+    id: int
+    url: str
+
+
+@dataclass(frozen=True)
+class Post:
+    id: int
+    link: str
+    status: str
+    type: str
+    slug: str
+    modified: datetime | None
+    # As answered, for reading SEO fields back.
+    data: dict = field(repr=False)
+    code: int = 200
+
+
+def _words(value: Any) -> str:
+    """Text as it reads, however it was escaped on the way."""
+    return " ".join(html.unescape(value).split()) if isinstance(value, str) else ""
+
+
+def _moment(value: Any) -> datetime | None:
+    try:
+        found = parse_datetime(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+    if found is None or found.year < 1000:
+        return None
+    return found if found.tzinfo else found.replace(tzinfo=UTC)
+
+
+def _web_address(value: Any) -> str:
+    """An address safe to show as a link, or nothing."""
+    ok = isinstance(value, str) and len(value) <= ADDRESS_MAX and re.match(r"https?://[^\s\"'<>]+$", value)
+    return value if ok else ""
+
+
+class Client:
+    """One site, signed in to. It never follows a redirect: the password would go with it."""
+
+    def __init__(self, root: str, sign_in: SignIn) -> None:
+        self.root, self._sign_in = root, sign_in
+        # The site's own clock when it last answered. Posts are dated by it.
+        self.clock: datetime | None = None
+
+    # --- asking --------------------------------------------------------------------------
+
+    def _ask(self, method: str, path: str, *, query: dict | None = None, **options: Any) -> Answer:
+        url = wordpress.endpoint(self.root, path, **(query or {}))
+        try:
+            answer = requests.send(method, url, sign_in=self._sign_in, **options)
+        except requests.Refused as e:
+            raise Refusal(str(e)) from e
+        except requests.Unreachable as e:
+            raise TryAgain(SILENT) from e
+        try:
+            self.clock = parsedate_to_datetime(answer.headers.get("date", "")).astimezone(UTC)
+        except (ValueError, TypeError, OverflowError):
+            self.clock = None
+        return answer
+
+    def _said(self, data: Any) -> str:
+        """WordPress's own reason, as plain words, without anything it was sent in confidence."""
+        said = data.get("message") if isinstance(data, dict) else None
+        # Cut first, and tags can't nest: a hostile site must not be able to make this slow.
+        text = _words(re.sub(r"<[^<>]*>", " ", said[:SAID_MAX])) if isinstance(said, str) else ""
+        for secret in (self._sign_in.header().removeprefix("Basic "), self._sign_in.password):
+            text = text.replace(secret, "…")
+        return text[:200]
+
+    def _checked(self, answer: Answer, what: str, needs: str) -> Any:
+        """The answer's JSON, or the right error. `what` names what was being sent."""
+        data = answer.json()
+        code = data.get("code") if isinstance(data, dict) else None
+        status = answer.status
+        if answer.redirect is not None:
+            raise Refusal(wordpress.PROBLEMS["moved"])
+        if 200 <= status < 300:
+            if data is None:
+                raise TryAgain("WordPress sent an answer OpenOptimize couldn't read.")
+            return data
+        if status == 401:
+            raise SignedOut(SIGNED_OUT, str(code or ""))
+        if status == 403:
+            if data is None:
+                raise Refusal(
+                    f"The site blocked {what}. A security plugin or the web host usually does this."
+                )
+            if str(code) == "rest_cannot_update":
+                raise Refusal(f"WordPress wouldn't take {what}: {self._said(data)}", str(code))
+            raise Refusal(
+                f"The WordPress user can't send {what}: it needs the “{needs}” permission. "
+                "Reconnect with an Editor, or change the user's role in WordPress.",
+                str(code),
+            )
+        if status == 413:
+            raise Refusal(
+                f"The site says {what} is too big. Use a smaller file, or ask its web host to allow more."
+            )
+        # WordPress answers 500 to a file of a type it won't take: trying again won't help.
+        if status == 429 or status >= 500 and not str(code).startswith("rest_upload"):
+            raise TryAgain(BUSY)
+        said = self._said(data)
+        raise Refusal(f"WordPress wouldn't take {what}" + (f": {said}" if said else "."), str(code or ""))
+
+    # --- before sending ------------------------------------------------------------------
+
+    def check(self) -> None:
+        """Whether the password still works, asked before anything is sent. Sets `clock`."""
+        answer = self._ask("GET", "wp/v2/users/me", query={"_fields": "id"})
+        self._checked(answer, "anything", "edit_posts")
+
+    def missing_terms(self, rest_base: str, wanted: list[dict]) -> list[str]:
+        """The names of the wanted terms WordPress no longer has. It drops those without a word."""
+        found: set[int] = set()
+        for start in range(0, len(wanted), 100):
+            ids = ",".join(str(term["id"]) for term in wanted[start : start + 100])
+            query = {"include": ids, "per_page": 100, "_fields": "id"}
+            rows = self._checked(
+                self._ask("GET", f"wp/v2/{rest_base}", query=query), "categories", "edit_posts"
+            )
+            found |= {row["id"] for row in _rows(rows)}
+        return [term["name"] for term in wanted if term["id"] not in found]
+
+    # --- images --------------------------------------------------------------------------
+
+    def media(self, ids: list[int]) -> dict[int, Media]:
+        """Which of these are still in the media library."""
+        found = {}
+        for start in range(0, len(ids), 100):
+            query = {
+                "include": ",".join(map(str, ids[start : start + 100])),
+                "per_page": 100,
+                "_fields": "id,source_url",
+            }
+            rows = self._checked(self._ask("GET", "wp/v2/media", query=query), "images", "upload_files")
+            found |= {row["id"]: _media(row) for row in _rows(rows) if _web_address(row.get("source_url"))}
+        return found
+
+    def find_media(self, stem: str) -> Media | None:
+        """An image sent earlier whose answer was lost. Its file name is one no other has."""
+        query = {"slug": stem, "_fields": "id,source_url"}
+        rows = _rows(self._checked(self._ask("GET", "wp/v2/media", query=query), "images", "upload_files"))
+        return next((_media(row) for row in rows if _web_address(row.get("source_url"))), None)
+
+    def upload(self, stem: str, extension: str, kind: str, data: bytes, what: str) -> Media:
+        answer = self._ask(
+            "POST",
+            "wp/v2/media",
+            query={"_fields": "id,source_url"},
+            headers={
+                "Content-Type": kind,
+                "Content-Disposition": f'attachment; filename="{stem}.{extension}"',
+            },
+            content=data,
+            timeout=UPLOAD_SECONDS,
+        )
+        row = self._checked(answer, what, NEEDS["image"])
+        if not _is_id(row) or not _web_address(row.get("source_url")):
+            raise TryAgain("WordPress sent an answer OpenOptimize couldn't read.")
+        return _media(row)
+
+    def describe(self, media: Media, alt: str, caption: str, what: str) -> None:
+        payload = {"alt_text": alt, "caption": html.escape(caption, quote=False)}
+        answer = self._ask("POST", f"wp/v2/media/{media.id}", query={"_fields": "id"}, payload=payload)
+        self._checked(answer, what, NEEDS["image"])
+
+    # --- the post -----------------------------------------------------------------------
+
+    def create(self, rest_base: str, payload: dict) -> Post:
+        answer = self._ask(
+            "POST",
+            f"wp/v2/{rest_base}",
+            query={"_fields": POST_FIELDS},
+            payload=payload,
+            timeout=CREATE_SECONDS,
+        )
+        needs = NEEDS.get(rest_base, NEEDS["posts"])
+        return _post(self._checked(answer, "the post", needs), answer.status)
+
+    def read(self, rest_base: str, post_id: int) -> Post:
+        query = {"context": "edit", "_fields": POST_FIELDS}
+        answer = self._ask("GET", f"wp/v2/{rest_base}/{post_id}", query=query)
+        return _post(self._checked(answer, "the post", NEEDS["posts"]), answer.status)
+
+    def find(
+        self,
+        rest_base: str,
+        author: int | None,
+        title: str,
+        slug: str,
+        since: datetime,
+        known: set[int],
+    ) -> Post | None:
+        """A post made by a request whose answer never came: this user's, with this title and
+        slug, dated since the request was made, and not one another draft already has. There
+        is no latest date: WordPress moves a draft's date each time someone saves it there.
+
+        `title` is as it was sent. The newest are read and compared here, because WordPress
+        changes a slug that is taken, and gives none to a contributor's post."""
+        query = {
+            "status": "any",
+            "context": "edit",
+            "orderby": "id",
+            "order": "desc",
+            "per_page": LOOK_BACK,
+            "_fields": POST_FIELDS,
+        }
+        if author is not None:
+            query["author"] = author
+        rows = _rows(
+            self._checked(self._ask("GET", f"wp/v2/{rest_base}", query=query), "the post", "edit_posts")
+        )
+        # The oldest that fits, as the first request to get through made it.
+        for row in reversed(rows):
+            made = _moment(row.get("date_gmt"))
+            said = row.get("title")
+            same_title = _words(said.get("raw") if isinstance(said, dict) else None) == _words(title)
+            if (
+                row["id"] not in known
+                and made is not None
+                and made >= since
+                and same_title
+                and _same_slug(slug, row.get("slug"))
+            ):
+                return _post(row, 200)
+        return None
+
+    # --- SEO fields ---------------------------------------------------------------------
+
+    def rank_math(self, post_id: int, title: str, description: str) -> None:
+        meta = {"rank_math_title": title, "rank_math_description": description}
+        payload = {"objectType": "post", "objectID": post_id, "meta": {k: v for k, v in meta.items() if v}}
+        answer = self._ask("POST", "rankmath/v1/updateMeta", payload=payload)
+        self._checked(answer, "the SEO fields", "edit_posts")
+
+
+def since(clock: datetime | None) -> datetime:
+    """When a request about to be made starts, by the site's clock, or well before by ours."""
+    return clock - timedelta(seconds=2) if clock else timezone.now() - timedelta(minutes=10)
+
+
+def _is_id(row: Any) -> bool:
+    found = row.get("id") if isinstance(row, dict) else None
+    return isinstance(found, int) and not isinstance(found, bool) and 0 < found < 2**63
+
+
+def _rows(data: Any) -> list[dict]:
+    return [row for row in data if _is_id(row)] if isinstance(data, list) else []
+
+
+def _media(row: dict) -> Media:
+    return Media(row["id"], row["source_url"])
+
+
+def _post(data: Any, code: int) -> Post:
+    if not _is_id(data):
+        raise TryAgain("WordPress sent an answer OpenOptimize couldn't read.")
+
+    def text(name: str, most: int) -> str:
+        value = data.get(name)
+        return value.replace("\x00", "")[:most] if isinstance(value, str) else ""
+
+    return Post(
+        id=data["id"],
+        link=_web_address(data.get("link")),
+        status=text("status", 20),
+        type=text("type", 60),
+        # Letters outside a to z come back encoded.
+        slug=unquote(text("slug", 2000)).replace("\x00", "")[: SLUG_MAX * 2],
+        modified=_moment(data.get("modified_gmt")),
+        data=data,
+        code=code,
+    )
+
+
+def _same_slug(asked: str, given: Any) -> bool:
+    if not isinstance(given, str) or not given or not asked:
+        return True  # nothing to compare: the title, user and time decide
+    if not asked.isascii():
+        return True  # WordPress writes these its own way
+    # `-2` when the slug was taken. A very long one loses its end to make room.
+    base = re.sub(r"-\d+$", "", given)
+    return (
+        given == asked or base == asked or (len(asked) > 190 and asked.startswith(base) and len(base) > 180)
+    )
+
+
+# --- the SEO plugins --------------------------------------------------------------------------
+
+# Where each plugin keeps the title and description in the post itself.
+_IN_META = {
+    SeoPlugin.YOAST: ("_yoast_wpseo_title", "_yoast_wpseo_metadesc"),
+    SeoPlugin.SEOPRESS: ("_seopress_titles_title", "_seopress_titles_desc"),
+}
+
+
+def seo_payload(plugin: str, title: str, description: str) -> dict:
+    """What to add to the request for the post. Empty fields are left to the plugin."""
+    if plugin in _IN_META:
+        names = _IN_META[SeoPlugin(plugin)]
+        meta = {name: value for name, value in zip(names, (title, description), strict=True) if value}
+        return {"meta": meta} if meta else {}
+    if plugin == SeoPlugin.AIOSEO:
+        fields = {k: v for k, v in (("title", title), ("description", description)) if v}
+        return {"aioseo_meta_data": fields} if fields else {}
+    return {}
+
+
+def seo_missing(plugin: str, data: dict, title: str, description: str) -> list[str]:
+    """Which fields the post did not keep. WordPress drops ones it doesn't know and answers 200."""
+    if plugin in _IN_META:
+        held, names = data.get("meta"), _IN_META[SeoPlugin(plugin)]
+    else:
+        held, names = data.get("aioseo_meta_data"), ("title", "description")
+    held = held if isinstance(held, dict) else {}
+    wanted = zip(("title", "description"), names, (title, description), strict=True)
+    return [field for field, name, value in wanted if value and _words(held.get(name)) != _words(value)]
