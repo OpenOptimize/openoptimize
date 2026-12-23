@@ -1,9 +1,37 @@
+import hashlib
+from pathlib import Path
+
 import httpx
 import pytest
+from django.conf import settings
 from django.test import Client
 
 from . import helpers
 from .helpers import OWNER, send
+from .timelimit import pytest_configure as _limit_time
+from .timelimit import (  # noqa: F401 - hooks
+    pytest_runtest_call,
+    pytest_runtest_setup,
+    pytest_runtest_teardown,
+    pytest_unconfigure,
+)
+
+CHECKOUT = Path(__file__).resolve().parents[2]
+
+
+def database_for(name: str, checkout: Path = CHECKOUT) -> str:
+    """`name` for this checkout alone. Postgres cuts a name at 63 bytes, so the end that tells
+    one from another is made from all of it and always fits."""
+    end = hashlib.sha256(f"{checkout} {name}".encode()).hexdigest()[:8]
+    return f"{name.encode()[:54].decode(errors='ignore')}_{end}"
+
+
+def pytest_configure(config) -> None:
+    """Hash passwords cheaply. Django's own hash is slow on purpose, near half a second each,
+    and most tests make several accounts: it was most of the suite's time, and long enough
+    between dots to look like a hang (issue #321)."""
+    settings.PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    _limit_time(config)
 
 
 @pytest.fixture(autouse=True)
@@ -13,6 +41,20 @@ def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.delenv("DATAFORSEO_LOGIN", raising=False)
     monkeypatch.delenv("DATAFORSEO_PASSWORD", raising=False)
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+
+
+@pytest.fixture(scope="session")
+def django_db_modify_db_settings(django_db_modify_db_settings_parallel_suffix) -> str:
+    """A test database for each checkout. Every checkout uses the same development server, so
+    under one name two runs at once emptied each other's tables and waited on each other's
+    locks (issue #321). The browser tests' database is named the same way (decision 0062).
+    Gives the name it had before."""
+    from django.db import connection
+
+    test = connection.settings_dict["TEST"]
+    before = test["NAME"] or f"test_{connection.settings_dict['NAME']}"
+    test["NAME"] = database_for(before)
+    return before
 
 
 class NetworkInTests(AssertionError):
