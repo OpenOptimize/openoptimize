@@ -63,7 +63,8 @@ time, so one answer per engine is not enough to tell the two apart.
   keeping the forced search was not an option. Measured on 23 December 2026,
   one ask each of five keywords: four searched and cost US$0.012 each, and one
   ("sourdough starter") answered from memory for US$0.001. Those asks did not
-  set a country. A brief's answers are **estimated** at US$0.15 when ChatGPT
+  set a country. One more, for "how to clean gutters" with Australia set, was
+  accepted, searched for Australian pages and cost US$0.012. A brief's answers are **estimated** at US$0.15 when ChatGPT
   searches every time: US$0.012 for each of its three answers, and the 19
   December prices for the rest. The budget's estimate stays at US$0.25, since
   it is the most the answers could cost and an engine may search more than once.
