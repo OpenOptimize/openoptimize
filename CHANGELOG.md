@@ -47,8 +47,12 @@ A brief keeps the builder version it was built with until you rebuild it.
 - **Import Search Console figures for a site.** Choose its properties and how far
   back to go. The import runs in the background, keeps to Google's limits, and
   can be stopped and carried on. A whole-domain property is cut down to what the
-  site covers, and a page in two properties is counted once. Nothing shows the
-  figures yet.
+  site covers, and a page in two properties is counted once.
+- **See what Search Console says about a site**: its last 28 days, and every
+  address Google shows that matches none of its pages, with why. A page that gets
+  clicks but is missing from the sitemap joins the site's pages. Page profiles gain
+  their searches as anchor phrases, and their clicks and impressions, ready for
+  internal link suggestions. Content scores don't change.
 
 ### Publishing to WordPress
 

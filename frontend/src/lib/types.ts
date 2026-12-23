@@ -79,7 +79,16 @@ export type SearchProperty = {
   last: string | null
   capped: number
 }
-export type SiteSearchConsole = { connected: boolean; properties: SearchProperty[] }
+/** `joining`: new figures are still to be matched to pages. */
+export type SiteSearchConsole = { connected: boolean; joining: boolean; properties: SearchProperty[] }
+/** A site's clicks and impressions over the last 28 days held, nothing before a first import (decision 0072). */
+export type SearchFigures = { first: string | null; last: string | null; clicks: number; impressions: number }
+export type UnmatchedAddresses = {
+  total: number
+  /** Addresses in the site's properties but outside its scopes, only counted. */
+  outside: number
+  rows: { address: string; clicks: number; impressions: number; position: number; why: 'not-a-page' | 'left-out' | 'leads-elsewhere' | 'not-yet' | 'no-clicks' }[]
+}
 export type SearchProperties = {
   properties: { level: GoogleLevel; site_url: string; covers: boolean }[]
   problems: Partial<Record<GoogleLevel, 'reconnect' | 'keys' | 'api-off' | 'unreachable'>>

@@ -11,15 +11,20 @@ so the same pages give the same profiles every run.
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from dataclasses import dataclass, field
+from decimal import Decimal
 from urllib.parse import unquote, urlsplit
 
 from . import scorer, terms
 from .extract import Page
 
 # Bumped whenever a rule below changes what a profile holds.
-PROFILE_VERSION = 1
+PROFILE_VERSION = 2
+# The versions that read a page's own text by the rules below. Between them only what comes
+# from its searches differs, so a page's text is not picked and counted again.
+SAME_TEXT_RULES = (1, 2)
 
 # The candidates kept for each page, most used first, before the site weighs them.
 MAX_CANDIDATES = 40
@@ -40,6 +45,18 @@ SUFFIX_SHARE = 0.3
 MAX_SUFFIX_CHARS = 200
 # On a site this big or bigger, a term on more than half its pages is the site's, not the page's.
 COMMON_FROM_PAGES = 4
+# A search counts with a click, or with this many impressions.
+MIN_SEARCH_IMPRESSIONS = 10
+# The searches read for each page, before those the scorer reads the same are put together.
+SEARCH_CANDIDATES = 100
+# The searches a profile keeps as anchor phrases.
+MAX_SEARCHES = 20
+# Someone looking for an address or using a search operator is not naming the page.
+_OPERATOR = re.compile(
+    r"(?:^|[\s(-])(?:site|inurl|intitle|intext|allin\w+|cache|related|filetype|link|info|before|after):"
+    r"|https?:|\bwww\.",
+    re.I,
+)
 _EXTENSIONS = (".html", ".htm", ".php", ".aspx", ".asp", ".jsp")
 
 
@@ -211,4 +228,81 @@ def distinctive(candidates_by_page: list[list[dict]]) -> list[list[dict]]:
                 for w, key, text, uses, pages in scored[:MAX_TERMS]
             ]
         )
+    return out
+
+
+# --- searches ---------------------------------------------------------------------------
+
+
+@dataclass
+class Search:
+    """A search that showed the page, with its figures over the same days as every other."""
+
+    text: str
+    clicks: int
+    impressions: int
+    position: Decimal
+
+    def rank(self) -> tuple:
+        return -self.clicks, -self.impressions, self.text
+
+
+def top_searches(found: list[Search]) -> list[Search]:
+    """The searches of one page worth reading, the most clicked first, then the most seen,
+    then by the alphabet."""
+    kept = [
+        s
+        for s in found
+        if (s.clicks > 0 or s.impressions >= MIN_SEARCH_IMPRESSIONS)
+        and 0 < len(s.text.strip()) <= MAX_ANCHOR_CHARS
+        and any(ch.isalpha() for ch in s.text)
+        and not _OPERATOR.search(s.text)
+    ]
+    return sorted(kept, key=Search.rank)[:SEARCH_CANDIDATES]
+
+
+def without_searches(anchors: list[dict]) -> list[dict]:
+    """The anchor phrases from the page's own words."""
+    own = []
+    for a in anchors:
+        sources = [s for s in a["sources"] if s != "search"]
+        if sources:
+            own.append({"text": a["text"], "sources": sources})
+    return own
+
+
+def with_searches(pages: list[tuple[list[dict], list[Search]]]) -> list[list[dict]]:
+    """Each page's anchor phrases with its top searches among them. Searches the scorer reads
+    the same are one, written the way that ranks first. One that says what the page already
+    says of itself joins that phrase; the rest follow in rank order."""
+    own = [without_searches(anchors) for anchors, _ in pages]
+    top = [top_searches(found) for _, found in pages]
+    texts = sorted(
+        {a["text"] for row, found in zip(own, top, strict=True) if found for a in row}
+        | {s.text for found in top for s in found}
+    )
+    keyed = dict(zip(texts, scorer.keys(texts), strict=True)) if texts else {}
+    out = []
+    for anchors, found in zip(own, top, strict=True):
+        merged: dict[str, Search] = {}
+        for s in found:
+            key = keyed[s.text]
+            if not key:
+                continue
+            seen = merged.get(key)
+            if seen is None:
+                merged[key] = Search(s.text, s.clicks, s.impressions, s.position)
+                continue
+            total = seen.impressions + s.impressions
+            seen.position = (seen.position * seen.impressions + s.position * s.impressions) / max(total, 1)
+            seen.clicks, seen.impressions = seen.clicks + s.clicks, total
+        by_key = {keyed[a["text"]]: a for a in anchors} if merged else {}
+        for key, s in sorted(merged.items(), key=lambda kv: kv[1].rank())[:MAX_SEARCHES]:
+            anchor = by_key.get(key)
+            if anchor is None:
+                anchor = {"text": s.text, "sources": []}
+                anchors.append(anchor)
+            anchor["sources"].append("search")
+            anchor.update(clicks=s.clicks, impressions=s.impressions, position=float(round(s.position, 1)))
+        out.append(anchors)
     return out

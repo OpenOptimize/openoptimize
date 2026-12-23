@@ -79,7 +79,7 @@ test('a look answered after Stop does not bring the import back', async ({ page,
     if (asked) return route.fallback()
     asked = true
     await held
-    await route.fulfill({ json: { connected: true, properties: old } })
+    await route.fulfill({ json: { connected: true, joining: false, properties: old } })
   })
   await page.waitForRequest('**/api/sites/au/search-console')
   await dialog.getByRole('button', { name: 'Stop' }).click()
@@ -103,7 +103,7 @@ test('a late answer to Stop does not hide an import started since', async ({ pag
     // Stopped at the server, then started again from another tab before the answer gets back.
     api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
     await held
-    await route.fulfill({ json: { connected: true, properties: stopped } })
+    await route.fulfill({ json: { connected: true, joining: false, properties: stopped } })
   })
   await dialog.getByRole('button', { name: 'Stop' }).click()
   await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
@@ -121,7 +121,7 @@ test('an import started elsewhere shows even when Stop is answered first', async
   const dialog = page.getByRole('dialog')
   await page.route('**/search-console/stop', async (route) => {
     api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
-    await route.fulfill({ json: { connected: true, properties: [property({ status: 'stopped', days_done: 12 })] } })
+    await route.fulfill({ json: { connected: true, joining: false, properties: [property({ status: 'stopped', days_done: 12 })] } })
   })
   await dialog.getByRole('button', { name: 'Stop' }).click()
   await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
@@ -183,6 +183,73 @@ test('after a disconnect the figures stay and nothing can be imported', async ({
   await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
 })
 
+test('pages the figures added show on the site once the dialog is closed', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  await page.goto('/settings/sites')
+  await expect(page.getByRole('button', { name: 'Read pages of Example AU' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  Object.assign(api.sites.find((s) => s.id === 'au')!, { page_count: 3 })
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('3 pages listed so far')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Read pages of Example AU' })).toBeEnabled()
+})
+
+test('pages the figures add after the dialog is closed show on the site', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  await expect(page.getByRole('dialog').getByText('Importing… 1 of 480 days')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  api.searchConsole.au = [property()]
+  Object.assign(api.sites.find((s) => s.id === 'au')!, { page_count: 3 })
+  await expect(page.getByText('3 pages listed so far')).toBeVisible({ timeout: 9000 })
+})
+
+test('the addresses are looked up again once figures are matched to pages', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  api.searchJoining = true
+  api.searchUnmatched = { total: 1, outside: 0, rows: [{ address: 'https://example.com/au/new', clicks: 1, impressions: 9, position: 4, why: 'not-yet' }] }
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Matching figures to pages…')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '1 address matches no page' })).toBeVisible()
+  api.searchJoining = false
+  api.searchUnmatched = { total: 0, outside: 0, rows: [] }
+  await expect(dialog.getByText('Matching figures to pages…')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: '1 address matches no page' })).toHaveCount(0)
+})
+
+test('a site says how it did and which addresses match no page', async ({ page, api }) => {
+  api.searchConsole.au = [property()]
+  api.searchFigures = { first: '2026-11-23', last: '2026-12-20', clicks: 1234, impressions: 56789 }
+  api.searchUnmatched = {
+    total: 60, outside: 12,
+    rows: Array.from({ length: 60 }, (_, n) => ({ address: `https://example.com/au/${n}`, clicks: n === 0 ? 1 : 0, impressions: 90, position: 4.2, why: n === 0 ? 'not-yet' as const : 'no-clicks' as const })),
+  }
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('1,234 clicks · 56,789 impressions')).toBeVisible()
+  await expect(dialog.getByText('28 days of data, 23 Nov 2026 to 20 Dec 2026')).toBeVisible()
+  await expect(dialog.getByText('These properties also hold 12 addresses outside what this site covers')).toBeVisible()
+  await dialog.getByRole('button', { name: '60 addresses match no page' }).click()
+  const list = dialog.getByRole('list', { name: 'Addresses that match no page' })
+  await expect(list.getByRole('listitem')).toHaveCount(50)
+  await expect(list.getByRole('listitem').first()).toContainText('1 click · 90 impressions · position 4.2')
+  await expect(list.getByRole('listitem').first()).toContainText('Gets clicks')
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(10)
+  await dialog.getByRole('button', { name: 'Previous' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(50)
+  // Fewer are left by the time the next ones are asked for.
+  api.searchUnmatched = { ...api.searchUnmatched, total: 30, rows: api.searchUnmatched.rows.slice(0, 30) }
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(30)
+})
+
 for (const width of [390, 1440]) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`it fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
@@ -200,6 +267,31 @@ for (const width of [390, 1440]) {
       await expectNoPageOverflow(page)
       expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/import-${width}-${colorScheme}.png` })
+    })
+
+    test(`figures fit at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
+      api.searchConsole.au = [property()]
+      api.searchFigures = { first: '2026-11-23', last: '2026-12-20', clicks: 1234, impressions: 56789 }
+      api.searchUnmatched = {
+        total: 5, outside: 212,
+        rows: [
+          { address: 'https://example.com/au/guides/a-page-missing-from-the-sitemap-with-a-long-name', clicks: 42, impressions: 1810, position: 6.4, why: 'not-yet' },
+          { address: 'https://example.com/au/search?q=gutters', clicks: 9, impressions: 310, position: 11.2, why: 'left-out' },
+          { address: 'https://example.com/au/old-offer', clicks: 4, impressions: 95, position: 8.1, why: 'leads-elsewhere' },
+          { address: 'android-app://com.example/offers', clicks: 1, impressions: 12, position: 3, why: 'not-a-page' },
+          { address: 'https://example.com/au/tag/misc', clicks: 0, impressions: 77, position: 41.6, why: 'no-clicks' },
+        ],
+      }
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/settings/sites')
+      await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('button', { name: '5 addresses match no page' }).click()
+      await expect(dialog.getByText('Not a web address')).toBeVisible()
+      await expectNoPageOverflow(page)
+      expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/figures-${width}-${colorScheme}.png` })
     })
   }
 }

@@ -35,7 +35,7 @@ from .models import (
     SearchQuery,
     SiteProperty,
 )
-from .properties import BUSY, IMPORT_JOB, REMOVE_JOB, Status, google_today
+from .properties import BUSY, IMPORT_JOB, REMOVE_JOB, Status, google_today, queue_join, users_of
 
 # How long one job works before it goes to the back of the queue.
 SLICE_SECONDS = 10 * 60
@@ -187,6 +187,7 @@ def _import(job: Job) -> None:
         now = timezone.now()
         if not _mine(job).update(status=Status.DONE, run=None, error="", imported_at=now):
             raise _Stopped
+        queue_join(job.workspace, users_of(workspace, [found.id]))
         jobs.finish(job)
 
 
@@ -297,7 +298,9 @@ def _write_day(
 
 def failed(job: Job) -> None:
     error = (job.result or {}).get("error") or FAILED
-    _mine(job).update(status=Status.FAILED, run=None, error=error[:500], waiting_until=None)
+    if _mine(job).update(status=Status.FAILED, run=None, error=error[:500], waiting_until=None):
+        # The days finished before it failed are kept, so they count.
+        queue_join(job.workspace, users_of(job.workspace_id, [job.payload.get("property_id")]))
 
 
 # --- deleting ----------------------------------------------------------------------------

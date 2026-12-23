@@ -60,6 +60,21 @@ says which days you have. Google's final figures run two or three days behind.
   smallest rows are missing, and the window says on how many days. Adding a
   property for just a section in Search Console gets more of them.
 
+### How the figures are used
+
+- The window shows the site's clicks and impressions over the last 28 days of
+  data.
+- A page that gets clicks but isn't in your sitemap is added to the site's pages,
+  unless the site's path rules leave it out. It stays while it had a click in the
+  last 90 days of data.
+- **Addresses that match no page** are listed with their figures and the reason,
+  such as no clicks, or left out by your path rules.
+- The searches a page is found for, and how often it's seen, are kept with the
+  page, ready for internal link suggestions. They don't change a content score.
+
+Pages are matched a few minutes after an import ends, or later if the site's pages
+are being found or read at the time.
+
 Taking a property off the last site that uses it, or deleting that site, deletes
 its figures. Disconnecting Google keeps them.
 

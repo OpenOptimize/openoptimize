@@ -473,6 +473,7 @@ def delete_site(request: HttpRequest, site_id: UUID):
     workspace = _manage(request)
     with transaction.atomic():
         _begin(request, workspace)
+        search_console.take_turns(workspace.id)
         sites = _lock_sites(workspace)
         site = next((s for s in sites if s.id == site_id), None)
         if site is None:

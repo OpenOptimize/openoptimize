@@ -1,10 +1,11 @@
 // Which Search Console properties a site takes its figures from, and importing them (decision
 // 0071). For owners and admins, from the site's row in Settings → Sites. An install without
 // Google keys never shows it.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChartLine, Download, ListChecks, Square } from 'lucide-react'
 import { GOOGLE_GUIDE } from '@/components/GoogleConnection'
 import { Notice } from '@/components/Head'
+import { SiteSearchFigures } from '@/components/SiteSearchFigures'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import type { GoogleLevel, SearchProperties, SearchProperty, SiteSearchConsole as State } from '@/lib/types'
@@ -139,7 +140,12 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
   )
 }
 
-function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: string }; onClose: () => void }) {
+/** Whether figures are coming in, or still to be matched to pages. */
+function isWorking(state: State): boolean {
+  return state.joining || state.properties.some((p) => BUSY.has(p.status))
+}
+
+function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: string }; onClose: (working: boolean) => void }) {
   const [working, setWorking] = useState(false)
   // When a change's answer was lost: it looks again until a look sent after that is answered.
   const [unsure, setUnsure] = useState(0)
@@ -179,7 +185,8 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   const [problem, setProblem] = useState('')
   const properties = data?.properties ?? []
   const running = properties.some((p) => BUSY.has(p.status))
-  if (running !== working) setWorking(running)
+  const checking = data ? isWorking(data) : false
+  if (checking !== working) setWorking(checking)
 
   const send = async (path: string, body: object) => {
     setBusy(true)
@@ -193,7 +200,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   }
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(working || unsure > 0) }}>
       <DialogContent className="max-h-[90vh] gap-4 overflow-y-auto p-5 text-[13.5px] sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle className="text-[16px] font-semibold wrap-anywhere">Search Console for {site.name}</DialogTitle>
@@ -217,6 +224,10 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             {properties.length > 0
               ? <div className="box divide-y">{properties.map((p) => <PropertyRow key={p.id} property={p} />)}</div>
               : data.connected && <div className="box px-3 py-4 text-muted-foreground">No properties chosen yet.</div>}
+            {/* While days are coming in the totals would only be part of the story. */}
+            {!running && properties.some((p) => p.days > 0) && (
+              <SiteSearchFigures siteId={site.id} joining={data.joining} held={`${properties.map((p) => `${p.id} ${p.days}`).join()} ${data.joining}`} />
+            )}
             {problem && <Notice tone="over">{problem}</Notice>}
             <div className="flex flex-wrap items-center justify-end gap-2">
               {(data.connected || properties.length > 0) && (
@@ -255,14 +266,28 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   )
 }
 
-export function SiteSearchConsole({ site }: { site: { id: string; name: string } }) {
+export function SiteSearchConsole({ site, onChanged }: { site: { id: string; name: string }; onChanged: () => void }) {
   const [open, setOpen] = useState(false)
+  // Closed while figures were coming in. They can add pages to the site, so its row is looked up
+  // again when they are done.
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => {
+    if (!waiting) return
+    const look = async () => {
+      const state = await api.get<State>(`/sites/${site.id}/search-console`).catch(() => null)
+      if (!state || isWorking(state)) return
+      setWaiting(false)
+      onChanged()
+    }
+    const timer = window.setInterval(() => void look(), 5000)
+    return () => window.clearInterval(timer)
+  }, [waiting, site.id, onChanged])
   return (
     <>
       <button type="button" className="btn flex items-center gap-1.5" onClick={() => setOpen(true)} aria-label={`Search Console for ${site.name}`}>
         <ChartLine className="size-3.5" /> Search Console
       </button>
-      {open && <SearchConsoleDialog site={site} onClose={() => setOpen(false)} />}
+      {open && <SearchConsoleDialog site={site} onClose={(working) => { setOpen(false); setWaiting((was) => was || working); onChanged() }} />}
     </>
   )
 }

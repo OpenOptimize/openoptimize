@@ -699,7 +699,8 @@ research or the first real briefs disagreed with it, the method changed:
 A site's pages are read and each is given a **profile** (issue #259, decision
 [0059](../decisions/0059-site-index.md)). Internal link suggestions will match
 a draft against these profiles. Like a brief, a profile is deterministic: the
-same pages give the same profiles every run. The rules are in
+same pages and the same Search Console figures give the same profiles every run.
+The rules are in
 `backend/engine/profile.py`.
 
 **Which pages.** Every page the site lists that its owner has not left out, has
@@ -714,6 +715,25 @@ heading (H1), each H2, and the last part of its address as words
 (`/cheap-flights.html` gives "cheap flights"; `/p/12345` gives nothing).
 Phrases the scorer reads the same are one phrase with every source it came
 from. A phrase over 120 characters is left out.
+
+**Searches.** With Search Console figures (decision
+[0072](../decisions/0072-search-console-and-pages.md)), the searches that show a
+page in Google follow its own phrases, with the source `search`. They cover the 90
+days up to the newest day held, for every address the page has been known by, in
+all countries together. A search counts if it had a click or at least 10
+impressions, has a letter in it, is no longer than 120 characters, and is not
+someone looking for an address (`https:` or `www.`) or using a search operator such as
+`site:`. The best 100 are read: most clicks first, then most impressions, then
+the alphabet. Those the scorer reads the same become one, written the way that
+ranked first, with clicks and impressions added up and position averaged by
+impressions. The top 20 are kept. One the scorer reads the same as a phrase the page
+already has joins that phrase, which keeps its own wording. Each carries its clicks,
+impressions and position.
+
+**Clicks and impressions.** The profile also holds the page's own totals over the
+same 90 days, for ranking. They are Google's totals for the page, so they
+include the rare searches Google doesn't name. They play no part in the content
+score.
 
 **The title ending.** The text after a title's last separator (` | `, ` - `,
 ` – `, ` — `, ` · `, ` :: `, ` » ` or ` / `), separator included. The ending
@@ -740,8 +760,9 @@ text, the title ending or the profile version changes, so a run over an
 unchanged site only weighs the terms again.
 
 **Version.** Every profile records `version` (`PROFILE_VERSION` in
-`engine/profile.py`, now 1). It changes whenever the same pages could give a
-different profile.
+`engine/profile.py`, now 2). It changes whenever the same pages could give a
+different profile. Version 2 added searches, clicks and impressions; what is taken
+from the page's own text is unchanged.
 
 ## Versions
 
