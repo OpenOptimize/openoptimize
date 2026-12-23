@@ -8,8 +8,9 @@ up under **Settings**, in **Sites**. A site never changes who can open a
 brief: that still depends on each person's role and the briefs they are given.
 
 A site's pages are found from its sitemaps, then read, so OpenOptimize knows
-what each one is about. Sites are also where internal link suggestions,
-publishing and Search Console will attach.
+what each one is about. Sites are also where you connect
+[Google Search Console](search-console.md), and where internal link suggestions
+and publishing will attach.
 
 ## Add a site
 

@@ -98,7 +98,8 @@ def _database(url: str) -> dict:
 
 
 SECRET_KEY = _secret_key()
-# Seals share link tokens and webhook secrets in the database (docs/decisions/0042, 0044).
+# Seals share link tokens, webhook secrets and Google connections in the database
+# (docs/decisions/0042, 0044, 0070).
 # Changing it keeps links opening but stops them being copied again, and stops every webhook
 # sealed with the old key from sending until it is made again or the old key is set back.
 LINK_KEY = os.environ.get("OPENOPTIMIZE_LINK_KEY") or SECRET_KEY
@@ -138,6 +139,7 @@ INSTALLED_APPS = [
     "workspaces",
     "usage",
     "sites",
+    "googledata",
 ]
 
 MIDDLEWARE = [
@@ -213,6 +215,11 @@ MAILERS = {
     if MAIL_CONFIGURED
     else {"BACKEND": "django.core.mail.backends.dummy.EmailBackend"}
 }
+# A Google OAuth client, for reading Search Console (docs/decisions/0070). Without both,
+# nothing offers to connect Google. Named for the install, not for Search Console, so other
+# Google features can use the same client.
+GOOGLE_CLIENT_ID = os.environ.get("OPENOPTIMIZE_GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.environ.get("OPENOPTIMIZE_GOOGLE_CLIENT_SECRET", "").strip()
 # Reverse proxies of your own in front of the app. 0 means none: the address is the
 # one that connected, and X-Forwarded-For is ignored because anyone can send it.
 TRUSTED_PROXIES = max(0, int(os.environ.get("OPENOPTIMIZE_TRUSTED_PROXIES") or 0))

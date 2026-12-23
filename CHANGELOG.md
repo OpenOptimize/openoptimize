@@ -20,6 +20,10 @@ A brief keeps the builder version it was built with until you rebuild it.
   after another are left out, and no two facts contradict each other. Rebuild a
   brief to get them. A tick on a fact whose wording changes is dropped. See
   decision 0067.
+- **Connect Google Search Console** in Settings, Sites, for the whole
+  organisation or for one workspace. OpenOptimize asks for read-only access and
+  nothing else. It needs Google keys of your own, which the new guide page
+  explains. Importing figures comes next.
 
 ## 1.5.0
 

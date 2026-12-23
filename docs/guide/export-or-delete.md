@@ -33,8 +33,9 @@ The download is a zip file. It holds:
   (`budget.json`).
 
 It never holds passwords (yours or your websites'), sign-in sessions, access tokens, webhooks or their
-secrets, reset links, or the install's search provider keys. Make new tokens
-and webhooks wherever you take the data. If a draft or writer's brief has a
+secrets, Google connections, reset links, or the install's search provider and
+Google keys. Make new tokens, webhooks and connections wherever you take the
+data. If a draft or writer's brief has a
 share link, invite link or key pasted into it, that part of the text is
 replaced with `redacted`.
 
@@ -52,8 +53,8 @@ anything back.
 3. Choose **Delete workspace for good**.
 
 This deletes every brief, draft, image, share link, invite, access token,
-webhook, website connection and queued job in the workspace, and any exports of
-it. Posts already sent to a website stay there. Every share
+webhook, Google connection, website connection and queued job in the workspace,
+and any exports of it. Posts already sent to a website stay there. Every share
 link and token stops working at once. Anyone signed in who has no other
 workspace is signed out; someone with another workspace, you included, moves
 to it.
@@ -61,6 +62,10 @@ to it.
 People who belong to no other workspace lose their account. Someone who is
 also in another workspace, or whose work is still in one, keeps their
 account.
+
+Google isn't told that a connection was deleted. To end the access there too,
+[disconnect](search-console.md#disconnect) first. A connection the whole
+organisation shares stays until its last workspace is deleted.
 
 Search results and pages that OpenOptimize has fetched are kept in a shared
 cache on the server (`.cache/`), not in the workspace, so they stay. On an

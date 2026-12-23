@@ -1,0 +1,114 @@
+---
+title: Google Search Console
+description: Connect a Google account so OpenOptimize can read your Search Console figures, and the steps to add Google keys to your own install.
+---
+
+OpenOptimize can read a Google account's Search Console data. It asks for
+read-only access to Search Console and nothing else: it can't change
+anything there, and can't see your email, files or Google Analytics.
+
+This release makes the connection. Importing figures for your sites comes
+next.
+
+## Connect Google
+
+You need to be an owner or admin. If the screen says the install has no Google
+keys, someone has to [add them](#add-google-keys-to-your-install) first.
+
+1. Open **Settings → Sites** and find **Google Search Console**.
+2. Press **Connect Google** and choose who can use it: every workspace in the
+   organisation, or this workspace only. Use the second for a client who shares
+   their own Google account.
+3. Choose a Google account that can already see your sites in Search Console,
+   and allow the access. If Google shows a box for Search Console, tick it.
+
+If Google says it **hasn't verified this app**, that is about the keys your own
+install uses, not about your data. If you or your team made them, choose
+**Advanced**, then go on to the app.
+
+Google doesn't tell OpenOptimize which account you chose, so the screen shows
+who connected and when.
+
+## When it says Reconnect
+
+Google has stopped accepting the connection. Press **Reconnect** and allow the
+access again. It happens when:
+
+- the Google client is in **testing**, where every connection ends after 7 days
+  (see [below](#testing-or-in-production));
+- someone removed OpenOptimize in the Google account;
+- the connection wasn't used for 6 months;
+- a Google Workspace admin blocked the app;
+- the install's [link key](install.md#the-link-key) changed.
+
+## Disconnect
+
+Press **Disconnect**. OpenOptimize deletes its access and tells Google to end
+it. If Google can't be reached, the screen says so: remove OpenOptimize from
+[your Google account](https://myaccount.google.com/connections) yourself.
+
+Google ends access for the whole account at once. If the same Google account is
+connected at both levels, or in another workspace on the install, those
+connections stop too and need reconnecting.
+
+Deleting a workspace deletes its connection from OpenOptimize without telling
+Google. Disconnect first if you want the access ended there as well.
+
+## Add Google keys to your install
+
+This is done once, by whoever runs the install. It's free. Google moves these
+screens around now and then, so a name may differ slightly.
+
+1. Open the app at the address people use, go to **Settings → Sites** and copy
+   the **redirect address**. It looks like
+   `https://briefs.example.com/api/google/callback`. Google needs `https`,
+   except for `localhost`, and refuses a bare IP address.
+2. Open the [Google Cloud console](https://console.cloud.google.com/) and make
+   a project, such as "OpenOptimize".
+3. Under **APIs & Services → Library**, find **Google Search Console API** and
+   press **Enable**.
+4. Open **Google Auth Platform** and fill in the app name and contact email.
+   For **Audience**, see the next section.
+5. Under **Data access**, add the scope
+   `https://www.googleapis.com/auth/webmasters.readonly`.
+6. Under **Clients**, create a client of type **Web application**. Paste the
+   redirect address into **Authorised redirect URIs**, exactly as copied.
+7. Copy the client ID and client secret straight away: Google shows the secret
+   once.
+8. Put both in `.env`:
+
+   ```
+   OPENOPTIMIZE_GOOGLE_CLIENT_ID=
+   OPENOPTIMIZE_GOOGLE_CLIENT_SECRET=
+   ```
+
+9. Restart with `docker compose up -d`, then connect. A new redirect address
+   can take from five minutes to a few hours to work at Google.
+
+If people open the install at more than one address, add a redirect address for
+each. If you run your own proxy in front, leave the query out of its log for
+`/api/google/callback`: it holds a one-time code from Google. OpenOptimize leaves
+it out of its own logs.
+
+Keep the secret as you keep your other keys. Google deletes a client that
+hasn't been used for 6 months, after an email.
+
+### Testing or in production
+
+What you choose under **Audience** decides how long a connection lasts.
+
+| Choice | Who can connect | How long it lasts |
+| --- | --- | --- |
+| **Internal** (Google Workspace only) | People in your Google Workspace | Until it's removed |
+| **External**, in **testing** | Up to 100 people you list | **7 days**, then Reconnect |
+| **External**, in **production** | Anyone with a Google account | Until it's removed |
+
+- **Internal** is simplest if everyone who connects is in your Google
+  Workspace.
+- Otherwise choose **External** and press **Publish app**. You don't have to
+  send it to Google for checking when fewer than 100 people will connect: they
+  see the "hasn't verified this app" screen and go on past it.
+- **Testing** is fine for a trial. A connection made in testing still ends after
+  7 days if you publish later, so reconnect once after publishing.
+- Google may also offer a **personal** app, which only the account that made it
+  can connect. It lasts, but the choice can't be changed later.

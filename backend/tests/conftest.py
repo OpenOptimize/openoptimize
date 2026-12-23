@@ -43,6 +43,12 @@ def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def no_google_keys(settings):
+    """A developer's own Google client is never used by a test."""
+    settings.GOOGLE_CLIENT_ID = settings.GOOGLE_CLIENT_SECRET = ""
+
+
 @pytest.fixture(scope="session")
 def django_db_modify_db_settings(django_db_modify_db_settings_parallel_suffix) -> str:
     """A test database for each checkout. Every checkout uses the same development server, so

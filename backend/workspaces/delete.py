@@ -2,7 +2,7 @@
 
 Everything that belongs to the workspace goes: briefs, drafts, folders, tags, sites, uploads, share links,
 invites, reset links, access tokens, webhooks and their log, publishing connections and their
-history, queued jobs and exports. Posts already sent to a website stay there.
+history, Google connections, queued jobs and exports. Posts already sent to a website stay there.
 Shared cache files under `.cache/` are not workspace data and stay.
 """
 
@@ -20,6 +20,7 @@ from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
+from googledata.models import ConnectAttempt, OrganisationConnection, WorkspaceConnection
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
@@ -60,6 +61,8 @@ ORDER = (
     WebhookDelivery,
     Webhook,
     ApiToken,
+    ConnectAttempt,
+    WorkspaceConnection,
     Job,
     ExportPart,
     WorkspaceExport,
@@ -94,6 +97,12 @@ def people_touched(workspace: Workspace) -> set[UUID]:
     never accepted names nobody: its email may belong to someone in another workspace."""
     found = set(
         Membership.objects.filter(organisation_id=workspace.organisation_id).values_list("user_id", flat=True)
+    )
+    # It goes with the organisation's last workspace, and may be all that names them.
+    found.update(
+        OrganisationConnection.objects.filter(organisation_id=workspace.organisation_id)
+        .exclude(connected_by=None)
+        .values_list("connected_by_id", flat=True)
     )
     for model in tenant_models():
         field = workspace_field(model)
@@ -319,6 +328,8 @@ def delete_workspace(workspace: Workspace) -> None:
         members = Membership._base_manager.filter(organisation_id=organisation_id)
         people.update(members.values_list("user_id", flat=True))
         members._raw_delete(members.db)
+        google = OrganisationConnection._base_manager.filter(organisation_id=organisation_id)
+        google._raw_delete(google.db)
         organisation = Organisation._base_manager.filter(id=organisation_id)
         organisation._raw_delete(organisation.db)
     check_constraints()

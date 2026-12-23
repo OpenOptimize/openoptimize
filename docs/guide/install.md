@@ -377,8 +377,9 @@ line keeps them on the same machine as the database.
 
 ### The link key
 
-Share links, webhook secrets and the passwords of connected websites are kept
-encrypted in the database, so the ones in a backup can't be read or used without the link key.
+Share links, webhook secrets, the passwords of connected websites and Google
+connections are kept encrypted in the database, so the ones in a backup can't be read or
+used without the link key.
 This holds for backups made after the update that sealed them. An older backup
 holds them readable: share links from before the link key update, and webhook
 secrets from before the webhook update.
@@ -393,11 +394,13 @@ meantime is not sent again. A connected website stops working until you set the 
 key back or reconnect it under **Settings → Publishing**. Setting `OPENOPTIMIZE_LINK_KEY` for the first time
 counts as a change, so give it the key already in use. If you rely on the
 generated key, read it with `docker compose exec web cat /data/secret_key` and
-put that value in `.env` before you change anything else.
+put that value in `.env` before you change anything else. Google connections
+show **Reconnect** after a change.
 
 ### If a backup gets out
 
-The link key protects share links, webhook secrets and website passwords only. A backup still
+The link key protects share links, webhook secrets, website passwords and Google
+connections only. A backup still
 holds every brief, draft and image, everyone's email address, and the session
 of everyone who was signed in when it was made. A session works as
 that person, Links screen included, for up to 30 days. To end every session

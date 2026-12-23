@@ -328,6 +328,8 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/folders"): 409,  # the fixture already has a folder by that name
     ("POST", "/api/tags"): 409,  # and a tag
     ("POST", "/api/sites"): 409,  # and a site
+    ("POST", "/api/google/connect"): 409,  # the install has no Google keys
+    ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief

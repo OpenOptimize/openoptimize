@@ -33,6 +33,8 @@ from accounts.models import (
 )
 from briefs import jobs
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
+from googledata import connections
+from googledata.models import ConnectAttempt, OrganisationConnection, WorkspaceConnection
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
 from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
@@ -270,6 +272,26 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         job_kind="build_brief",
     )
     Budget.objects.create(workspace=workspace, usd=Decimal("25.00"))
+    google = [f"1//{tag}-org-google-token", f"1//{tag}-own-google-token"]
+    for row, token in (
+        (OrganisationConnection(organisation=workspace.organisation), google[0]),
+        (WorkspaceConnection(workspace=workspace), google[1]),
+    ):
+        row.token_sealed = connections._seal(row.id, token)
+        row.connected, row.connected_by = when, author
+        row.save()
+        google.append(row.token_sealed)
+    ConnectAttempt.objects.create(
+        workspace=workspace,
+        user=author,
+        state_hash=f"{tag}-state",
+        session_hash=f"{tag}-session",
+        verifier=f"{tag}-google-verifier",
+        redirect_uri="https://briefs.example.com/api/google/callback",
+        level="workspace",
+        started=when,
+    )
+    google.append(f"{tag}-google-verifier")
     return {
         "brief": brief,
         "upload": upload,
@@ -284,6 +306,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
             webhook.secret,
             # Sealed is not safe to hand over either: with the link key it is the secret.
             webhook.secret_sealed,
+            *google,
             app_password,
             connection_row.password_sealed,
         ],
