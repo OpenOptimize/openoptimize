@@ -135,7 +135,9 @@ export function formatBrief(d: BriefDigest): string {
     out.push('', `What AI answers say (${ticked} of ${d.facts.length} ticked by the writer as covered; a checklist, not part of the score):`)
     for (const f of d.facts) out.push(`- [${f.ticked ? 'x' : ' '}] ${f.text} (${f.engines.join(', ')}; ${f.answers} ${f.answers === 1 ? 'answer' : 'answers'})`)
   } else if (d.status === 'ready') {
-    out.push('', 'What AI answers say: no facts. Briefs built before AI answers were collected have none, nor do ones where no two answers agreed. Rebuilding the brief collects them.')
+    // With an engine named below, the brief did ask: it is no old one that rebuilding would fill.
+    const why = d.unanswered_engines.length ? '' : ' Briefs built before AI answers were collected have none, nor do ones where no two answers agreed. Rebuilding the brief collects them.'
+    out.push('', `What AI answers say: no facts.${why}`)
   }
   const missing = d.unanswered_engines
   // Whatever the status: while it is rebuilding, the last build's facts, or lack of them, still show.

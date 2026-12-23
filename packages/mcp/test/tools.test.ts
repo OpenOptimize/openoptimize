@@ -103,7 +103,9 @@ describe('the tools', () => {
     const r = await call('get_brief', { id: 'b1' })
     expect(text(r)).toContain(said)
     expect(r.structuredContent).toMatchObject({ unanswered_engines: ['Gemini', 'AI Mode'] })
-    expect(text(await call('get_brief', { id: 'b1' }))).toContain(said)
+    const empty = text(await call('get_brief', { id: 'b1' }))
+    expect(empty).toContain(said)
+    expect(empty).not.toContain('Rebuilding the brief collects them')
     // Still said while it is rebuilding, when the last build's answers are what there is.
     expect(text(await call('get_brief', { id: 'b1' }))).toContain(said)
     // An older server sends no list.
