@@ -19,7 +19,7 @@ import logging
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from django.utils import timezone
@@ -30,7 +30,7 @@ from accounts.models import User, Workspace
 from briefs import jobs, properties, render, uploads
 from briefs.models import FEATURED_NONE, Brief, Draft, Job, Upload
 
-from . import connect, posts
+from . import connect, posts, times
 from .models import (
     Publication,
     PublishAttempt,
@@ -50,7 +50,7 @@ WAITS = (timedelta(seconds=30), timedelta(seconds=90))
 TRIES = len(WAITS) + 1
 
 # The choices made in the pane.
-FILING = ("post_type", "status", "categories", "tags")
+FILING = ("post_type", "status", "date", "categories", "tags")
 
 STOPPED = {
     "access": "This site needs reconnecting: the person who connected it no longer has access.",
@@ -66,8 +66,11 @@ _EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "ima
 
 # A post people can see now. An update to it shows at once.
 LIVE = "publish"
-# The statuses an update may set. Any other was chosen in WordPress, and stays.
+SCHEDULED = "future"
+GOES_LIVE = (SCHEDULED, LIVE, "private")
+# A post still being worked on, which an update may give any status.
 UNPUBLISHED = ("draft", "pending")
+STATUSES = (*UNPUBLISHED, *GOES_LIVE)
 
 
 class Why:
@@ -109,25 +112,86 @@ class Busy(Exception):
     """It can't be sent now. The message is for the person."""
 
 
+class NotAllowed(Exception):
+    """This person, or the site's own user, may not do this. The message is for the person."""
+
+
+MOVED_ON = (
+    "The draft was changed after this was pressed, so nothing went live. Look it over, then send it again."
+)
+PASSED = (
+    "That time has passed on the site's clock, or is less than a minute away. Choose a later one, or "
+    "publish it now."
+)
+ONLY_ADMINS = "Only owners and admins can publish live on this site, or change what is live there."
+
+
+def may_go_live(saved: PublishConnection, manages: bool) -> bool:
+    """Whether someone who may send may also schedule, publish, or change what is live.
+    `manages` is whether they are an owner or admin."""
+    return manages or saved.who_publishes_live == PublishConnection.LivePublishers.MEMBERS
+
+
+def can_publish(saved: PublishConnection, post_type: str) -> bool:
+    """Whether the site's own user may, from what was found when it was connected. Only pages
+    have a permission of their own here: another type's name isn't told, and WordPress decides."""
+    return ("publish_pages" if post_type == "page" else "publish_posts") in saved.capabilities
+
+
+def needs_leave(status: str) -> bool:
+    """Whether only some may give a post this status, or change one that has it. A status a plugin
+    made up counts, as it may well be public."""
+    return status not in (*UNPUBLISHED, "trash", "deleted", "")
+
+
+def check_live(saved: PublishConnection, manages: bool, post_type: str) -> None:
+    if not may_go_live(saved, manages):
+        raise NotAllowed(ONLY_ADMINS)
+    if not can_publish(saved, post_type):
+        raise NotAllowed(
+            f"The WordPress user “{saved.login}” can't publish. Send it for review, or reconnect "
+            "as an Editor."
+        )
+
+
+def becomes(wanted: str, current: str) -> str:
+    """The status an update leaves a post with. What is published or private stays so: nothing is
+    taken down from here. A scheduled one can be moved or published now."""
+    if current in UNPUBLISHED or (current == SCHEDULED and wanted in (SCHEDULED, LIVE)):
+        return wanted
+    return current
+
+
+def stands(publication: Publication) -> str:
+    """The status its post has now, as far as can be told without asking. A scheduled one whose time
+    has come is taken to be live: WordPress publishes it by itself, and tells nobody."""
+    status, date = publication.post_status or "", publication.post_date
+    return LIVE if status == SCHEDULED and date and date <= _now() else status
+
+
 def start(
     workspace: Workspace,
     user: User,
     brief_id: UUID,
     connection_id: UUID,
     *,
+    manages: bool,
     shown: dict | None = None,
+    revision: int | None = None,
     overwrite: str = "",
     live: bool = False,
     as_new: bool = False,
 ) -> Publication:
     """Queue a send: a new post the first time, then an update of it. Call it in a transaction,
-    with the person's role held. Raises `Busy`, or `Brief.DoesNotExist` or
-    `PublishConnection.DoesNotExist`.
+    with the person's role held. Raises `Busy`, `NotAllowed`, `Brief.DoesNotExist` or
+    `PublishConnection.DoesNotExist`. `manages` is whether they are an owner or admin.
 
     `shown` is how the person was told it would be filed, if they were: someone else may have
-    changed that since. The last three are the person's answers to an `Ask`. `overwrite` is
-    when the post was last changed, as they were shown it, so a change made after that is
-    asked about again."""
+    changed that since. `revision` is the draft they had on screen. Both are needed for anything
+    live, which nobody should put on a site without having seen it.
+
+    The last three are the person's answers to an `Ask`. `overwrite` is when the post was last
+    changed, as they were shown it, so a change made after that is asked about again."""
     attempt_id = uuid4()
     # First, as a job comes before the rest in the lock order. Undone with the transaction if not.
     job = jobs.enqueue(
@@ -152,6 +216,10 @@ def start(
     draft = Draft.objects.in_workspace(workspace).filter(brief=brief).first()
     if draft is None or draft.revision == 0:
         raise Busy("There's nothing in this draft to send yet.")
+    if revision is not None and revision != draft.revision:
+        raise Busy(
+            "Someone has changed this draft since you opened it. Reload the page to see it, then send."
+        )
     rows = Publication.objects.in_workspace(workspace)
     found = rows.select_for_update().filter(brief=brief, connection=saved).first()
     if found is None:
@@ -165,12 +233,25 @@ def start(
     if shown is not None and _plainly(shown) != _plainly(filing):
         raise Busy("Someone has changed how this is filed. Check the choices, then send.")
     # What was agreed to is what goes, whatever is chosen while it waits its turn.
-    job.payload = job.payload | {"filing": filing}
+    # Beside a post someone else has been working on, the new one starts as a draft. So does one
+    # that would go live at an address nobody has been shown.
+    status, current = filing["status"], stands(found) if found.sent and not as_new else ""
+    if as_new and (why in (Why.CHANGED, Why.UNSURE) or status in GOES_LIVE):
+        status = "draft"
+    ends = becomes(status, current) if current else status
+    if needs_leave(ends):
+        check_live(saved, manages, found.post_type if current else filing["post_type"])
+        if shown is None or revision is None:
+            raise Busy("Reload the page to see what would go live, then send.")
+    when = None
+    if ends == SCHEDULED and status == SCHEDULED:
+        when = _when(filing["date"], saved)
+    job.payload = job.payload | {
+        "filing": filing,
+        "when": when.isoformat() if when else "",
+        "revision": draft.revision,
+    }
     job.save(update_fields=["payload"])
-    # Beside a post someone else has been working on, the new one starts as a draft.
-    status = "draft" if as_new and why in (Why.CHANGED, Why.UNSURE) else filing["status"]
-    if status not in ("draft", "pending"):
-        raise Busy("Drafts can only be sent as a draft or for review for now.")
     PublishAttempt.objects.create(
         id=attempt_id,
         workspace=workspace,
@@ -185,12 +266,32 @@ def start(
     return found
 
 
+def _now() -> datetime:
+    return timezone.now()
+
+
+def _when(wall: str | None, saved: PublishConnection) -> datetime:
+    if not wall:
+        raise Busy("Choose when it should go live.")
+    try:
+        when = times.moment(wall, saved.time_zone)
+    except times.NoSuchTime as e:
+        raise Busy(str(e)) from e
+    if when <= _now() + timedelta(minutes=1):
+        # WordPress would publish it at once.
+        raise Busy(PASSED)
+    return when
+
+
 def _plainly(filing: dict) -> dict:
-    """How a post is filed, without what the terms are called or the order they are in."""
-    return {
-        name: sorted(term["id"] for term in filing[name]) if name in ("categories", "tags") else filing[name]
-        for name in FILING
-    }
+    """How a post is filed, without what the terms are called, the order they are in, or a date
+    that isn't used."""
+    plain = {name: filing[name] for name in FILING}
+    for name in ("categories", "tags"):
+        plain[name] = sorted(term["id"] for term in filing[name])
+    if filing["status"] != SCHEDULED:
+        plain["date"] = None
+    return plain
 
 
 # --- the job ----------------------------------------------------------------------------------
@@ -254,6 +355,27 @@ def _ready(sending: Sending) -> PublishConnection:
     return saved
 
 
+class Barred(jobs.JobFailed):
+    """Whoever sent it may not change what is live."""
+
+
+def _ready_for(sending: Sending, status: str) -> PublishConnection:
+    """The same, for a change that leaves the post with this status."""
+    saved = _ready(sending)
+    if needs_leave(status):
+        manages = access.can(sending.job.payload.get("user_id"), Action.MANAGE, sending.workspace)
+        if not may_go_live(saved, manages):
+            raise Barred(ONLY_ADMINS)
+    return saved
+
+
+def _as_agreed(sending: Sending, status: str, revision: int) -> None:
+    """Refuse to put on a live page words that were saved after someone agreed to it: a guest, or
+    whoever has an editing link, may have written them."""
+    if needs_leave(status) and revision != sending.job.payload["revision"]:
+        raise Refusal(MOVED_ON)
+
+
 def _say(sending: Sending, text: str) -> None:
     """Say what is happening now, and show this attempt is alive."""
     with jobs.leased(sending.job):
@@ -276,7 +398,7 @@ def _send(sending: Sending) -> None:
         if made is None and sending.attempt.action == PublishAttempt.Action.UPDATE:
             made = _update(sending, client, saved)
         elif made is None:
-            payload = sending.attempt.sent or _prepare(sending, client, saved)
+            payload = sending.attempt.sent or _prepare(sending, client, saved, sending.attempt.status)
             made = _create(sending, client, saved, payload)
     else:
         made = client.read(sending.attempt.sent["rest_base"], sending.attempt.post_id)
@@ -291,9 +413,10 @@ def _send(sending: Sending) -> None:
 
 
 def _prepare(
-    sending: Sending, client: Client, saved: PublishConnection, last: list[dict] | None = None
+    sending: Sending, client: Client, saved: PublishConnection, ends: str, last: list[dict] | None = None
 ) -> dict:
-    """Upload the images, then put together exactly what will be sent. For an update, `last` is
+    """Upload the images, then put together exactly what will be sent, which leaves the post with
+    the status `ends`. For an update, `last` is
     what the post was last sent, then anything sent since that may have reached it."""
     brief = (
         Brief.objects.in_workspace(sending.workspace)
@@ -304,6 +427,7 @@ def _prepare(
     if brief is None:
         raise jobs.Gone
     draft, choices = brief.draft, sending.job.payload["filing"]
+    _as_agreed(sending, ends, draft.revision)
     # A post there keeps its type.
     wanted_type = choices.get("post_type", "post") if last is None else sending.publication.post_type
     kind = _post_type(saved, wanted_type)
@@ -333,6 +457,8 @@ def _prepare(
         "post_type": kind["type"],
         "rest_base": kind["rest_base"],
         "status": sending.attempt.status,
+        # The moment, not the site's clock: that way nothing depends on its zone staying the same.
+        "date_gmt": sending.job.payload.get("when", ""),
         "title": post["title_html"],
         "slug": draft.slug or properties.slug_of(brief.keyword),
         "excerpt": excerpt,
@@ -516,9 +642,12 @@ def _upload(sending: Sending, client: Client, mine, upload_id: str, words: tuple
 # --- the post ---------------------------------------------------------------------------------
 
 
-def _body(sent: dict, post: Post | None = None) -> dict:
-    """The request, from what is written down as sent. `post` is the one it updates."""
+def _body(sent: dict, post: Post | None = None, clock: datetime | None = None) -> dict:
+    """The request, from what is written down as sent. `post` is the one it updates, and `clock`
+    the site's own."""
     body = {name: sent[name] for name in ("title", "slug", "status", "content")}
+    if sent["status"] == SCHEDULED and sent["date_gmt"]:
+        body["date_gmt"] = _plain_utc(datetime.fromisoformat(sent["date_gmt"]))
     cleared = sent.get("cleared", [])
     if post is not None:
         # Asked for again, a slug WordPress had to change could take another turn, and the
@@ -527,8 +656,11 @@ def _body(sent: dict, post: Post | None = None) -> dict:
             del body["slug"]
         # Said again, it could take a post someone is publishing at this moment back to a draft, or
         # out of the bin.
-        if post.status not in UNPUBLISHED or post.status == sent["status"]:
+        if post.status == sent["status"] and "date_gmt" not in body:
             del body["status"]
+        elif sent["status"] == LIVE and post.date and post.date > (now := clock or timezone.now()):
+            # Published with a date to come, it would be scheduled. A draft can have one too.
+            body["date_gmt"] = _plain_utc(now - timedelta(seconds=1))
     # An excerpt is read as HTML too.
     if post is None or sent["excerpt"] or "excerpt" in cleared:
         body["excerpt"] = html.escape(sent["excerpt"], quote=False)
@@ -537,6 +669,10 @@ def _body(sent: dict, post: Post | None = None) -> dict:
             body[name] = sent[name] or nothing
     seo = sent["seo"]
     return body | posts.seo_payload(seo["plugin"], seo["title"], seo["description"], _seo_cleared(sent))
+
+
+def _plain_utc(when: datetime) -> str:
+    return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def _seo_cleared(sent: dict) -> list[str]:
@@ -573,9 +709,11 @@ def _found_earlier(sending: Sending, client: Client, saved: PublishConnection) -
                 f"see that user's posts. Reconnect the site as “{by['login']}” or as an Editor, "
                 "then try again."
             )
-        found = client.find(
-            sent["rest_base"], by["id"], sent["title"], sent["slug"], attempt.create_began, known
-        )
+        since = attempt.create_began
+        if sent.get("date_gmt"):
+            # Dated for when it goes live, which has passed if the request was a late one.
+            since = min(since, datetime.fromisoformat(sent["date_gmt"]))
+        found = client.find(sent["rest_base"], by["id"], sent["title"], sent["slug"], since, known)
         if found is not None:
             with jobs.leased(sending.job):
                 # What reached the site is what that request held, whichever attempt finds it.
@@ -599,8 +737,11 @@ def _moved_on(sending: Sending, sent: dict) -> bool:
     return not drafts.filter(revision=sent["revision"]).exists()
 
 
+DOING = {"draft": "Creating the draft", SCHEDULED: "Scheduling the post", LIVE: "Publishing the post"}
+
+
 def _create(sending: Sending, client: Client, saved: PublishConnection, sent: dict) -> Post:
-    _say(sending, "Creating the draft" if sent["status"] == "draft" else "Creating the post")
+    _say(sending, DOING.get(sent["status"], "Creating the post"))
     _, attempts = _rows(sending)
     sent = sent | {"as_user": {"id": saved.remote_user_id, "login": saved.login}}
     began = sending.attempt.create_began or posts.since(client.clock)
@@ -611,7 +752,7 @@ def _create(sending: Sending, client: Client, saved: PublishConnection, sent: di
     sending.attempt.sent = sent
     try:
         with jobs.leased(sending.job):
-            _ready(sending)
+            _ready_for(sending, sent["status"])
             made = client.create(sent["rest_base"], _body(sent))
             _record(sending, made, sent)
         return made
@@ -627,18 +768,25 @@ def _create(sending: Sending, client: Client, saved: PublishConnection, sent: di
 def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
     """Send the draft again to the post it made, if that is as the last send left it."""
     publication, attempt = sending.publication, sending.attempt
-    last = _last_sent(sending)
+    # Then what else may have reached it since.
+    last = [last_sent(publication), *(one.sent for one in _unheard(sending))]
     rest_base = last[0].get("rest_base") or _post_type(saved, publication.post_type or "post")["rest_base"]
     # Before the images, so nothing at all is written if there is something to ask.
     _say(sending, "Checking the post")
     before = _as_left(sending, client, rest_base)
-    sent = attempt.sent or _prepare(sending, client, saved, last)
+    ends = becomes(attempt.status, before.status)
+    if ends == SCHEDULED != before.status and not sending.job.payload["when"]:
+        # Its time came, so it was taken to be live, but it was taken off the calendar there.
+        raise Refusal(PASSED)
+    # Someone may have published it in WordPress since this was allowed.
+    _ready_for(sending, ends)
+    sent = attempt.sent or _prepare(sending, client, saved, ends, last)
+    # Put together by an earlier try, it may have been for a draft.
+    _as_agreed(sending, ends, sent["revision"])
     _say(sending, "Updating the post")
     _, attempts = _rows(sending)
-    # The version stands if this follows a lost answer. The status is always the one asked for
-    # here, or the one it has: never one it had at an earlier try.
-    status = attempt.status if before.status in UNPUBLISHED else before.status
-    sent = {"version": before.revision} | sent | {"status": status}
+    # The version stands if this follows a lost answer.
+    sent = {"version": before.revision} | sent | {"status": ends}
     began = attempt.update_began or posts.since(client.clock)
     with jobs.leased(sending.job):
         # Written down before it is asked for, as for a new post.
@@ -647,14 +795,14 @@ def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
     attempt.sent, attempt.update_began = sent, began
     refused = None
     with jobs.leased(sending.job):
-        _ready(sending)
+        _ready_for(sending, ends)
         # Again, as the images can take minutes. WordPress has no way to say "only if unchanged",
         # so an edit in the moment left is looked for afterwards, among the post's old versions.
         now = _as_left(sending, client, rest_base)
         if posts.version(now) != posts.version(before) or now.status != before.status:
             raise Ask(Why.CHANGED, now)
         try:
-            made = client.update(rest_base, now.id, _body(sent, now))
+            made = client.update(rest_base, now.id, _body(sent, now, client.clock))
         except Refusal as e:
             if e.code == "rest_post_invalid_id":
                 raise Ask(Why.DELETED) from e
@@ -670,7 +818,8 @@ def _update(sending: Sending, client: Client, saved: PublishConnection) -> Post:
             attempts.update(left_out=attempt.left_out)
     if refused is not None:
         return _written_anyway(sending, client, rest_base, now, refused)
-    raced = made.status != sent["status"]
+    # A scheduled one can go live by itself.
+    raced = made.status not in (sent["status"], LIVE if sent["status"] == SCHEDULED else "")
     if sent["version"] is not None:
         try:
             # One is ours. None, if the text was the same.
@@ -713,9 +862,11 @@ def _as_left(sending: Sending, client: Client, rest_base: str) -> Post:
         raise Ask(Why.TRASHED, post)
     untouched = publication.left and posts.as_it_is(post) == publication.left
     agreed = untouched or posts.version(post) == answers.get("overwrite")
-    if not agreed and not _by_a_lost_update(sending, client, rest_base, post):
+    ours = not agreed and _by_a_lost_update(sending, client, rest_base, post)
+    if not agreed and not ours:
         raise Ask(Why.CHANGED if publication.left else Why.UNSURE, post)
-    if post.status == LIVE and not answers.get("live"):
+    # Not when it is this send that published it, before its answer was lost.
+    if post.status == LIVE and not answers.get("live") and not (ours and sending.attempt.status == LIVE):
         raise Ask(Why.LIVE, post)
     return post
 
@@ -744,14 +895,21 @@ def _by_a_lost_update(sending: Sending, client: Client, rest_base: str, post: Po
     return False
 
 
-def _last_sent(sending: Sending) -> list[dict]:
-    """What the post was last sent, or nothing if that isn't known, then what else may have
-    reached it since."""
-    rows = PublishAttempt.objects.in_workspace(sending.workspace).filter(
-        publication=sending.publication, post_id=sending.publication.post_id
+def last_sent(publication: Publication) -> dict:
+    """What its post was last sent, or nothing if that isn't known."""
+    rows = PublishAttempt.objects.in_workspace(publication.workspace).filter(
+        publication=publication, post_id=publication.post_id
     )
-    known = rows.order_by("-created", "-id").values_list("sent", flat=True).first() or {}
-    return [known, *(attempt.sent for attempt in _unheard(sending))]
+    return rows.order_by("-created", "-id").values_list("sent", flat=True).first() or {}
+
+
+def last_asked(publication: Publication) -> str:
+    """The slug that was last asked for."""
+    return last_sent(publication).get("slug", "")
+
+
+# What a question updates here. Not the time it was changed: that is what the question is about.
+FOUND = ("post_status", "post_link", "post_slug", "post_date")
 
 
 def _stop(sending: Sending, ask: Ask) -> None:
@@ -765,7 +923,7 @@ def _stop(sending: Sending, ask: Ask) -> None:
             # Without any, what is there now can't be got back.
             "keeps_versions": bool(post.revisions),
         }
-        found = {"post_status": post.status, "post_link": post.link, "post_slug": post.slug}
+        found = {name: value for name, value in _as_reported(post).items() if name in FOUND}
     else:
         found = {"post_status": ask.why}
     with jobs.leased(sending.job):
@@ -823,6 +981,7 @@ def _as_reported(post: Post) -> dict:
         "post_status": post.status,
         "post_slug": post.slug,
         "post_modified": post.modified,
+        "post_date": post.date if post.status == SCHEDULED else None,
     }
 
 
@@ -847,11 +1006,12 @@ def _finish(sending: Sending, client: Client, made: Post) -> None:
     elif (wanted or cleared) and plugin == SeoPlugin.RANK_MATH:
         try:
             with jobs.leased(sending.job):
-                _ready(sending)
+                # A write of its own, to a page that may have gone live since.
+                _ready_for(sending, client.read(sent["rest_base"], made.id).status)
                 client.rank_math(made.id, seo["title"], seo["description"], cleared)
             # It says yes to anything and shows nothing back.
             left_out["seo_unconfirmed"] = emptied = True
-        except (Refusal, TryAgain):
+        except (Refusal, TryAgain, Barred):
             left_out |= _not_taken(wanted, cleared)
     # If it can't be read back, what it said when it made the post stands.
     with contextlib.suppress(Refusal, TryAgain):

@@ -36,8 +36,13 @@ for (const width of [390, 1366]) {
 
       await page.getByRole('button', { name: 'Edit Live site' }).click()
       await dialog.getByLabel('SEO plugin').selectOption('rank_math')
+      await dialog.getByLabel('Who can publish live').selectOption('Owners and admins only')
+      await dialog.getByLabel('API tokens can publish live').check()
+      await expectNoPageOverflow(page)
       await dialog.getByRole('button', { name: 'Save' }).click()
       await expect(page.getByText('Rank Math (set by hand)')).toBeVisible()
+      await expect(page.getByText('Owners and admins only, and API tokens')).toBeVisible()
+      expect(api.publishing.at(-1)?.body).toMatchObject({ who_publishes_live: 'admins', tokens_publish_live: true, description_as_excerpt: false })
 
       await page.getByRole('button', { name: 'Disconnect Live site' }).click()
       await expect(dialog).toContainText('Nothing changes in WordPress')
