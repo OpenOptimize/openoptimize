@@ -1,0 +1,228 @@
+---
+title: Publish to WordPress
+description: Connect a WordPress site, send a scored draft to it as a post or page, and update the same post later.
+---
+
+Send a draft to your WordPress site without copying and pasting. The text,
+images, slug, excerpt and SEO fields go across together, and the first send is
+a draft unless you say otherwise.
+
+It needs no plugin in WordPress. Sites hosted on WordPress.com can't be
+connected yet.
+
+## Connect a site
+
+An owner or admin does this once.
+
+1. Add the website under **Settings**, in **Sites**, if it isn't there. See
+   [Sites](sites.md).
+2. Open **Settings → Publishing** and choose **Connect a site**.
+3. Enter the address of the site's home page and choose the **Site** it
+   belongs to. A name is optional, and helps when a site has a live and a
+   staging copy. Choose **Continue**.
+4. Choose **Approve in WordPress**. If you are already logged in to WordPress
+   as an administrator, log out first. Log in as an **Editor** and choose
+   **Yes, I approve of this connection**. WordPress brings you back.
+
+![The Connect a WordPress site dialog, with fields for the WordPress address, the site and an optional name.](./images/publish-connect.webp)
+
+You can also choose **Paste a password instead**, and you are taken straight to
+that if WordPress has no approval screen. In your WordPress profile, find
+**Application Passwords** and add one named OpenOptimize. Then enter your
+WordPress user name and paste the password in. It is not the password you log
+in with.
+
+![The Publishing settings with one connected site, showing its site, WordPress user, SEO plugin and who can publish live.](./images/publish-settings.webp)
+
+### Use an Editor, not an administrator
+
+An application password can do everything its user can. An administrator can
+add users and plugins and change settings, which publishing never needs. An
+Editor can write, publish and upload images, and that is enough. If you connect
+as an administrator it works, and the page suggests reconnecting as an Editor.
+
+With WordPress's own roles, an Author can publish its own posts but not pages.
+A Contributor can only send drafts and posts for review, and can't upload
+images.
+
+OpenOptimize keeps the password encrypted and never shows it again, not even to
+an owner. To take it back at any time, revoke it in the WordPress profile.
+
+### If it won't connect
+
+| What you see | What to do |
+| --- | --- |
+| OpenOptimize couldn't find WordPress at that address | Enter the home page's address. If WordPress is in a folder, such as `example.com/blog`, include it. |
+| Nothing answered at that address over https | Check the address and that the site is online. If the site has no https, turn it on, usually in the web host's settings. |
+| This site doesn't use https | Turn on https for the site. A password is never sent without it. |
+| This site blocks WordPress's REST API | A security plugin or the web host has turned it off. Ask whoever looks after the site to allow it for signed-in users. |
+| Application passwords are switched off on this site | The same: a security plugin or the host has a setting for them. Turn them on. |
+| WordPress made the password, then didn't see it | The web host is removing the `Authorization` header. Ask the host to pass it on to WordPress. |
+| WordPress didn't accept that user name and application password | Use an application password, not the one you log in with. If both are right, the web host may be removing the `Authorization` header, as above. |
+| That WordPress user can't write posts | Connect as an Editor. |
+| That address is inside a private network | See [A WordPress inside your network](#a-wordpress-inside-your-network). |
+
+The advice about the REST API and the `Authorization` header is for a web host's
+support team. You can send it to them as it is.
+
+## Choose how it is filed
+
+Open the brief and switch the side panel to **Properties**. The **WordPress**
+section holds:
+
+- **Send to**: which connected site it goes to.
+- **Type**: a post, a page or another type the site has. It can't change once
+  the post is there.
+- **Status**: draft, pending review, scheduled, published or private. Once a post
+  is published or private this is locked, and a scheduled one can only be moved
+  or published now. To take a post down, change it in WordPress.
+- **Goes live**, for a scheduled post. It is by the WordPress site's own clock,
+  which the panel names, wherever you are.
+- **Categories** and **Tags**, looked up on the site. Type a new name to add it
+  there. An Editor can add both; an Author can only add tags.
+
+![The WordPress section of the Properties pane, with the type, status, categories and tags.](./images/publish-properties.webp)
+
+The featured image and excerpt are the draft's own, further up the same panel.
+The SEO title, meta description and slug are above the draft. See
+[Write in the editor](write.md#seo-title-and-meta-description).
+
+## Send it
+
+Choose **Send to WordPress** at the top of the page. The dialog shows what will
+be sent and warns you if there is no slug or featured image. Choose
+**Send**. It says what it is doing, then links to the post in WordPress.
+
+![The Send to WordPress dialog, listing the type, status, categories, tags, slug, featured image and excerpt before anything is sent.](./images/publish-confirm.webp)
+
+If the site doesn't answer, OpenOptimize tries three times over about two
+minutes. A lost answer never makes a second post: it looks for the first one
+before it tries again.
+
+### What goes where
+
+| In OpenOptimize | In WordPress |
+| --- | --- |
+| The heading at the top of the draft | The post's title |
+| The rest of the draft | The post's text, as ordinary blocks you can edit |
+| Uploaded images | The media library, with their descriptions and captions |
+| Images from other websites | Left where they are, and the dialog says how many |
+| Featured image | The featured image, if it is one you uploaded |
+| Slug, or the keyword's if it is empty | The address. WordPress adds a number if it is taken, and **Use this** copies that back |
+| Excerpt | The excerpt |
+| SEO title and meta description | The site's SEO plugin, if it can take them |
+
+Images in the media library belong to your site. The published page keeps them
+after the brief is deleted here.
+
+If you want the meta description used when the excerpt is empty, choose **Edit**
+beside the site in **Settings → Publishing** and tick **Copy the meta
+description into an empty excerpt**.
+
+### SEO plugins
+
+| Plugin | SEO title and meta description |
+| --- | --- |
+| Yoast SEO, All in One SEO, SEOPress | Sent, then read back. You are told if the site didn't keep one. |
+| Rank Math | Sent, but it can't confirm them. Check them in WordPress. |
+| The SEO Framework, another plugin or none | Not sent. WordPress has no place of its own for them. The dialog has **Copy SEO title** and **Copy meta description** buttons, so you can paste them in. |
+
+OpenOptimize works out which plugin the site has when you connect it. If it
+guesses wrong, change it under **Edit**.
+
+## Update it later
+
+The button now says **Update in WordPress**. It updates the same post, and never
+makes a second one.
+
+If someone changed the post in WordPress since your last send, nothing is
+written, and you choose:
+
+- **Overwrite** puts your draft over theirs. WordPress keeps the text that was
+  there among the post's revisions. The dialog says if the site keeps none.
+- **Send as a new draft** leaves their post alone and makes another beside it.
+  From then on, updates go to the new one. Its address may get a number, as the
+  first post has the original. If **Status** says Published, Scheduled or
+  Private, change it to Draft unless the next update should put it live.
+- **Cancel** changes nothing.
+
+![The dialog shown when a post was changed in WordPress, with Cancel, Send as a new draft and Overwrite.](./images/publish-changed.webp)
+
+If the post is in the bin or was deleted, you can send a new one in its place.
+It starts as a draft if it would have gone live. **Status** in Properties still
+says what it did before, so the next update puts it live: change it to Draft
+if it isn't ready.
+
+OpenOptimize never deletes anything in WordPress, takes a post out of the bin or
+takes a live page down. Do those in WordPress. Deleting a brief leaves its post
+where it is.
+
+**Publishing history** in the Properties pane lists the last 50 sends: who, when, how it
+went, and what was sent.
+
+## Publish live
+
+Set **Status** in Properties, then choose **Send to WordPress** or **Update in
+WordPress** as usual. The last button says what it will do: **Publish now**,
+**Schedule**, **Publish privately**, **Update** or **Update the live page**.
+
+Published, scheduled and private all count as live, and so does changing a post
+that already is. Before anything goes live, the dialog names the site, the
+address and, for a scheduled post, the time.
+
+What you see is what goes live. If someone else saves the draft after you
+opened it, nothing is published until you have looked at their changes.
+
+### Who can publish what
+
+| Who | Drafts and review | Live |
+| --- | --- | --- |
+| Owners and admins | Yes | Yes |
+| Members | Yes | Yes, unless the site is set to **Owners and admins only** |
+| API tokens | Yes | Only if **API tokens can publish live** is ticked, and the person who made the token can |
+| Guests, viewers and shared links | No | No |
+
+Both settings are under **Edit** beside the site in **Settings → Publishing**.
+The WordPress user has the last word: a Contributor can't publish, whoever
+sends.
+
+To send from a script or an AI agent, see
+[API, webhooks and agents](api.md#send-a-draft-to-wordpress).
+
+## Reconnect or disconnect
+
+A site shows **Needs reconnecting** when WordPress stops accepting the
+password, when the person who connected it leaves the workspace, or when the
+install's [link key](install.md#the-link-key) changes. Nothing is sent until an owner or admin chooses
+**Reconnect**. Posts already sent stay matched to their briefs. Revoke the old
+password in the WordPress profile afterwards, as reconnecting doesn't.
+
+To disconnect a site, choose the bin beside it. That deletes OpenOptimize's copy
+of the password and changes nothing in WordPress, so revoke the password in the
+WordPress profile too. Deleting the site under **Settings → Sites** disconnects
+its WordPress as well.
+
+## A WordPress inside your network
+
+OpenOptimize connects only to public addresses over https, so nobody can use it
+to reach machines inside your network. If your install and your WordPress are
+on the same private network, add this to `.env`:
+
+```bash
+OPENOPTIMIZE_PUBLISH_ALLOW_PRIVATE=1
+```
+
+Then apply it. A plain restart keeps the old setting:
+
+```bash
+docker compose up -d --force-recreate web worker
+```
+
+It also lets OpenOptimize use an `http://` address, but WordPress itself turns
+application passwords off without https unless it is set up as a `local` site
+(`WP_ENVIRONMENT_TYPE`). The setting applies to every workspace on the install. Turn it on only if you trust every owner and admin.
+
+Publishing connects straight to the site. It doesn't use an `HTTPS_PROXY` set on
+the server, so the server needs its own way out to the internet.
+
+Next: [Share a draft](share.md).

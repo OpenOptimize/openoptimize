@@ -117,13 +117,17 @@ That address stops working when the brief is deleted. A draft copied through a
 share link carries an address made for that link instead, which stops working
 when the link is ended. It does not contain the link itself, so a published
 page never gives readers a way into the draft. This holds for **Copy draft**,
-the downloads, and for selecting text and copying it. Most publishing tools copy images in when you paste: let yours
-do that, so a published page keeps its images. If yours does not, or your
-install is private, upload the image there as well.
+the downloads, and for selecting text and copying it.
+
+So a published page needs its own copy of each image. If the page goes to
+WordPress, [send it from here](publish-to-wordpress.md): the images go into the
+site's media library and stay there. For anything else, most publishing tools
+copy images in when you paste. If yours does not, or your install is private,
+upload the image there as well.
 
 A link that would run as code instead of opening a page is left out of
 Markdown and Word files. The words stay.
 
 If an export fails, the menu says so. Try again.
 
-Next: [Share a draft](share.md).
+Next: [Publish to WordPress](publish-to-wordpress.md).

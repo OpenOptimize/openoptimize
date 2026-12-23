@@ -41,6 +41,28 @@ A brief keeps the builder version it was built with until you rebuild it.
   nothing else. It needs Google keys of your own, which the new guide page
   explains. Importing figures comes next.
 
+### Publishing to WordPress
+
+- **Send a draft to WordPress** from the editor, as a post or a page. Connect
+  a site under **Settings → Publishing** with an application password; no
+  plugin is needed. The text goes across as ordinary blocks, with the title,
+  slug, excerpt, categories and tags, and uploaded images go into the site's
+  media library. See "Publish to WordPress" in the guide and decision 0068.
+- The SEO title and meta description go to Yoast SEO, All in One SEO, SEOPress
+  or Rank Math. For other sites there are buttons to copy them.
+- **Sending again updates the same post.** If someone has changed it in
+  WordPress since, nothing is written until you choose to overwrite it or send
+  a new draft. Nothing is ever deleted from WordPress.
+- **Publish, schedule or publish privately**, after a dialog that names the
+  site, the address and the time. Members can unless the site is limited to
+  owners and admins. Guests, viewers and shared links can't send.
+- **From the API and AI agents:** list the connected sites, choose how a brief
+  is filed, send it and read how it went, with two new webhooks,
+  `publication.sent` and `publication.failed`. A token can only send drafts
+  and posts for review unless the site allows it to publish live.
+- `OPENOPTIMIZE_PUBLISH_ALLOW_PRIVATE=1` allows a WordPress inside your own
+  network. It is off by default.
+
 ## 1.5.1
 
 **A security update.** Upgrade soon if anyone you don't fully trust can edit
