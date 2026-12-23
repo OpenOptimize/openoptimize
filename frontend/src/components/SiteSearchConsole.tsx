@@ -158,12 +158,15 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
     const at = ++sent.current
     try {
       const state = await ask()
+      // It was cut off on the way back.
+      if (!state) throw new ApiError(0, 'Cannot reach OpenOptimize. Check your connection.')
       if (!latest.current || latest.current.at < at) {
         latest.current = { at: ++sent.current, state }
         set(state)
       }
     } catch (e) {
-      setUnsure(sent.current)
+      // A refusal is an answer: nothing changed.
+      if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) setUnsure(sent.current)
       throw e
     } finally {
       // Looks sent before this answer say what was so before, or may already know more, and an answer
