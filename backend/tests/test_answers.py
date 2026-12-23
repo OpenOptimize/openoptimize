@@ -2362,7 +2362,7 @@ def test_a_conversion_without_its_task_is_not_bought_again_at_once(keys, monkeyp
     assert cache.get(serp.LINKS, f"{KEYWORD}|AU|en|desktop|20") is None
 
 
-# ---- Facts that can be ticked and checked (decision 0066) ----------------------
+# ---- Facts that can be ticked and checked (decision 0067) ----------------------
 # The lines below are the ones behind the bad facts in
 # packages/ai-match-spike/real, laid out as the engines write them.
 
@@ -2582,7 +2582,7 @@ def test_claims_that_can_both_be_true_both_stay(a, b):
     assert set(_facts("home care", a, a, b, b)) == {a, b}
 
 
-# From review of decision 0066.
+# From review of decision 0067.
 def test_a_line_of_many_links_and_then_words_is_read_quickly():
     line = "[↑](#)" * 400 + " Continue with cool running water."
     started = time.perf_counter()

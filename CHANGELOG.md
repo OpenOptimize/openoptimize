@@ -19,7 +19,7 @@ A brief keeps the builder version it was built with until you rebuild it.
   hours". Page titles, bare list entries and sentences that only make sense
   after another are left out, and no two facts contradict each other. Rebuild a
   brief to get them. A tick on a fact whose wording changes is dropped. See
-  decision 0066.
+  decision 0067.
 
 ## 1.5.0
 

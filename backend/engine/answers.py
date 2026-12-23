@@ -1628,7 +1628,7 @@ class _Kept:
 
 
 def _settled(kept: list[_Kept]) -> list[_Kept]:
-    """The facts, less the ones that contradict each other (decision 0066).
+    """The facts, less the ones that contradict each other (decision 0067).
 
     When different answers disagree, the claim more answers back stays; on a
     tie neither does, since the answers agree on nothing. When the same answer

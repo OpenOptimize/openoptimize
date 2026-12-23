@@ -1,4 +1,4 @@
-# 0066: AI facts say what they are about, and never contradict each other
+# 0067: AI facts say what they are about, and never contradict each other
 
 **Status:** accepted (2026-12-22). Issue #322. Amends [0043](0043-ai-answer-facts.md): how an answer is read into
 claims, and which claims can be facts. What is asked of the engines, what it costs and how two claims are matched

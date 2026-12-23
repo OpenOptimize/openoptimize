@@ -451,7 +451,7 @@ answers that give only one of them outnumber all that give the other.
 
 **None of it is scored yet.** See decisions
 [0043](../decisions/0043-ai-answer-facts.md) and
-[0066](../decisions/0066-facts-that-stand-alone.md).
+[0067](../decisions/0067-facts-that-stand-alone.md).
 
 ### 10. Measure the pages' sentences
 
