@@ -17,6 +17,8 @@ from .pages import URLS, pages
 
 FIXTURES = Path(__file__).parent / "fixtures" / "dataforseo"
 KEYWORD = "how to make sourdough starter"
+EACH = range(1, answers.SAMPLES + 1)
+ASKED = len(answers.ENGINES) * answers.SAMPLES + 1  # and AI Mode
 
 
 def _fixture(name: str) -> dict:
@@ -170,7 +172,7 @@ def test_a_build_keeps_facts_answers_and_cost_and_a_rebuild_pays_nothing(keys, f
     chat = ai["samples"][1]
     assert chat["webSearch"] is True and chat["model"] == "gpt-6" and chat["cost"] == 0.004
     assert [c["title"] for c in chat["citations"]] == ["Starter basics"]
-    assert ai["cost"] == pytest.approx(7 * 0.004)
+    assert ai["cost"] == pytest.approx(ASKED * 0.004)
     assert ai["facts"] and all(len(f["samples"]) >= answers.MIN_SAMPLES for f in ai["facts"])
     texts = [f["text"] for f in ai["facts"]]
     assert any("seven days" in t or "a week" in t for t in texts)
@@ -187,7 +189,7 @@ def test_a_failed_engine_is_listed_and_asked_again_next_time(keys, from_urls, mo
     fake = FakeDataForSEO(failing={"gemini"}, code=50000)
     monkeypatch.setattr(httpx, "post", fake)
     brief = build_mod.build(KEYWORD, urls=URLS)
-    assert [f["id"] for f in brief["ai"]["failed"]] == ["gemini-1", "gemini-2", "gemini-3"]
+    assert [f["id"] for f in brief["ai"]["failed"]] == [f"gemini-{n}" for n in EACH]
     assert brief["ai"]["failed"][0]["error"] == "DataForSEO refused the request (status 50000)"
     assert not any(s["source"] == "gemini" for s in brief["ai"]["samples"])
     before = len(fake.calls)
@@ -449,9 +451,9 @@ def test_a_reply_with_no_text_is_listed_and_asked_again_after_a_day(keys, monkey
     for _ in range(2):  # fresh, then as remembered
         asked = answers.ask(KEYWORD, "AU")
         # AI Mode had no answer either, which is normal for some searches.
-        assert asked.failed == [{"id": f"chat_gpt-{n}", "error": "Gave no answer"} for n in (1, 2, 3)]
+        assert asked.failed == [{"id": f"chat_gpt-{n}", "error": "Gave no answer"} for n in EACH]
         assert {s["source"] for s in asked.samples} == {"gemini"}
-        assert asked.cost == pytest.approx(7 * 0.004)
+        assert asked.cost == pytest.approx(ASKED * 0.004)
         assert len(fake_calls) == 2 * answers.SAMPLES
     later = time.time() + answers.FAILURE_KEPT_FOR + 1
     monkeypatch.setattr(answers.time, "time", lambda: later)
@@ -466,7 +468,7 @@ def test_the_cost_counts_requests_that_gave_no_answer(keys, from_urls, monkeypat
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(empty_ai_mode=True))
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
     assert "ai_mode" not in {s["id"] for s in ai["samples"]}
-    assert ai["cost"] == pytest.approx(7 * 0.004)
+    assert ai["cost"] == pytest.approx(ASKED * 0.004)
 
 
 def test_a_built_brief_takes_the_ai_overview_from_its_search_first(keys, from_urls, monkeypatch):
@@ -3076,20 +3078,20 @@ def test_a_website_too_slow_to_answer_is_named_and_the_rest_is_kept(keys, monkey
     asked = answers.ask(KEYWORD, "AU")
     # Past DataForSEO's own 120 seconds, so its reply that it gave up arrives.
     assert limits == {150}
-    assert [f["id"] for f in asked.failed] == ["chat_gpt-1", "chat_gpt-2", "chat_gpt-3"]
+    assert [f["id"] for f in asked.failed] == [f"chat_gpt-{n}" for n in EACH]
     assert {s["source"] for s in asked.samples} == {"gemini", "ai_mode"}
 
 
 def test_answers_saved_from_the_old_requests_are_not_used(keys, monkeypatch):
     for engine, model in (("chat_gpt", "gpt-6-luna"), ("gemini", "gemini-3.5-flash-lite")):
         old = {"user_prompt": KEYWORD, "model_name": model, "web_search": True}
-        for n in (1, 2, 3):
+        for n in EACH:
             cache.put("ai-answer", answers._key(engine, n, old), {"cost": 0.02, "result": []})
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     asked = answers.ask(KEYWORD, "AU")
     assert sum("llm_scraper" in url for url, _ in fake.calls) == 2 * answers.SAMPLES
-    assert asked.failed == [] and asked.cost == pytest.approx(7 * 0.004)
+    assert asked.failed == [] and asked.cost == pytest.approx(ASKED * 0.004)
 
 
 def test_a_gemini_answer_is_read_without_its_sources_pictures_or_maths_marks():
@@ -3773,3 +3775,16 @@ def test_degrees_written_out_keep_their_scale():
     a = "Bake the loaf at 180 degrees Celsius until golden."
     b = "Bake the loaf at 170 to 190 degrees Fahrenheit until golden."
     assert _facts("home care", a, b) == []
+
+
+def test_a_briefs_requests_seldom_wait_for_each_other():
+    # Two requests on one paying lock run one after the other, and each can take a minute.
+    waiting = 0
+    for i in range(300):
+        keys = [
+            answers._key(e.id, n, answers._website_body(f"keyword {i}", 2036, "en"))
+            for e in answers.ENGINES
+            for n in range(1, answers.SAMPLES + 1)
+        ]
+        waiting += len({answers._lock_path(k) for k in keys}) < len(keys)
+    assert waiting <= 15

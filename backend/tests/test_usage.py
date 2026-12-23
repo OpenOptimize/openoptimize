@@ -36,7 +36,7 @@ PAGE = (Path(__file__).parent / "fixtures" / "import-page.html").read_text("utf-
 PUBLIC = "93.184.216.34"
 KEYWORD = "how to make sourdough starter"
 SEARCH_COST = 0.006
-ANSWERS_COST = 7 * 0.004
+ANSWERS_COST = (len(answers.ENGINES) * answers.SAMPLES + 1) * 0.004
 PASSWORD = "a long enough passphrase"
 
 

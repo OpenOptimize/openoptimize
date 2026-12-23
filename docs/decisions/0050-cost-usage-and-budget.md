@@ -47,7 +47,7 @@ professional tool: a budget must never cut work off silently or hide a limit.
   creating, retrying or rebuilding a brief, finding its pages, a change of
   terms that rebuilds it, and importing a page, in the app and the public API.
   The estimate is the most the work can cost, from fixed figures in
-  `usage/budget.py` (a search US$0.02 per keyword, the AI answers US$0.03, a
+  `usage/budget.py` (a search US$0.02 per keyword, the AI answers US$0.06, a
   fallback page US$0.005 for each page it may read). It ignores the cache, so
   it never says less than the work could cost. If the month's spend plus the
   estimate is over the budget, the request is answered 409 with the standing
