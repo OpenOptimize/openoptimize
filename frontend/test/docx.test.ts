@@ -79,6 +79,6 @@ describe('toDocx', () => {
     const links = strFromU8(unzipSync(new Uint8Array(await blob.arrayBuffer()))['word/_rels/document.xml.rels']!)
     expect(asked).toEqual([`/api/shared/${TOKEN}/uploads/1f0e`])
     expect(links).toContain('https://oo.example/api/uploads/1f0e/l1nk/k3y')
-    expect(links).not.toContain(TOKEN)
+    expect(links).not.toMatch(/share(~|%7E)token/i)
   })
 })
