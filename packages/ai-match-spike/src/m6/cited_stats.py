@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import json
 import math
+import warnings
 from pathlib import Path
 
 import numpy as np
 from statsmodels.discrete.conditional_models import ConditionalLogit
 
+warnings.filterwarnings("ignore")  # says which keywords had no contrast; the counts are in the write-up
 rows = json.loads((Path(__file__).resolve().parents[2] / "set6" / "cited-parts.json").read_text())
 CITABILITY = {"short": 0.85, "standsAlone": 0.85, "amounts": 0.25, "sources": 0.03, "subject": 0.6}
 STRUCTURE = ["matching", "questions", "sections", "lists"]
@@ -29,7 +31,7 @@ def odds(use: list[dict], part: str, cited, controls: list[str]) -> tuple[float,
     if x.std() == 0:
         return None
     cols = [(x - x.mean()) / x.std()] + [np.log([r[c] for r in use]) for c in controls]
-    fit = ConditionalLogit(y, np.column_stack(cols), groups=[r["keyword"] for r in use]).fit(disp=0)
+    fit = ConditionalLogit(y, np.column_stack(cols), groups=np.array([r["keyword"] for r in use])).fit(disp=0)
     b, se = fit.params[0], fit.bse[0]
     return math.exp(b), math.exp(b - 1.96 * se), math.exp(b + 1.96 * se)
 
