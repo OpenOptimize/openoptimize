@@ -93,9 +93,9 @@ the pages themselves costs nothing, unless a page needs Firecrawl.
 Each brief also asks ChatGPT, Perplexity, Gemini and Claude about its main
 keyword, three times each, and asks Google's AI Mode once, all through
 DataForSEO. Each engine is asked to search the web for its answer where it
-can (Gemini decides for itself whether to), and DataForSEO charges that at
+can (ChatGPT and Gemini decide for themselves whether to), and DataForSEO charges that at
 each engine's own rate, so the answers can cost more than the searches: about
-US$0.19 a brief in December 2026. To stop ChatGPT, Gemini and Claude
+US$0.17 a brief, the average of ten keywords measured in December 2026 (US$0.11 to US$0.24). To stop ChatGPT, Gemini and Claude
 searching, set `OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and run
 `docker compose up -d --force-recreate web worker` (a plain restart keeps the
 old setting).
@@ -284,12 +284,14 @@ time a brief is built. Share links keep opening, but the Links screen can't
 copy them again; end them and make new ones to send. Webhooks stop sending
 until you make them again. If you kept the old install's key (in `.env`, or
 read from the old volume), set it in `.env` on the new install before you
-start the app, so links and webhooks keep working. See "The link key" below.
+start the app, so links, webhooks and connected websites keep working. Without it,
+reconnect each website under **Settings → Publishing**. See "The link key" below.
 
 Back up your `.env` file whenever you back up the database. It holds
 `DJANGO_SECRET_KEY` and `OPENOPTIMIZE_LINK_KEY`, and without them a restore on
-a new machine can't use the old share links and webhooks. The link key is also
-what protects share links and webhook secrets in the database file (see "The
+a new machine can't use the old share links, webhooks and connected websites. The link
+key is also what protects share links, webhook secrets and website passwords in the
+database file (see "The
 link key" below), so keep the copy of `.env` somewhere else, with its own
 permissions, and not in the folder or off-site place that holds the database
 backups.
@@ -375,8 +377,9 @@ line keeps them on the same machine as the database.
 
 ### The link key
 
-Share links and webhook secrets are kept encrypted in the database, so the
-links and secrets in a backup can't be read or used without the link key.
+Share links, webhook secrets, the passwords of connected websites and Google
+connections are kept encrypted in the database, so the ones in a backup can't be read or
+used without the link key.
 This holds for backups made after the update that sealed them. An older backup
 holds them readable: share links from before the link key update, and webhook
 secrets from before the webhook update.
@@ -387,14 +390,17 @@ still open, but the Links screen shows **Can't copy** for links made before
 the change. Set the old key back to copy them again. Webhooks are harder hit:
 one made before the change can't sign its deliveries, so they fail until you
 set the old key back or make the webhook again. A delivery that failed in the
-meantime is not sent again. Setting `OPENOPTIMIZE_LINK_KEY` for the first time
+meantime is not sent again. A connected website stops working until you set the old
+key back or reconnect it under **Settings → Publishing**. Setting `OPENOPTIMIZE_LINK_KEY` for the first time
 counts as a change, so give it the key already in use. If you rely on the
 generated key, read it with `docker compose exec web cat /data/secret_key` and
-put that value in `.env` before you change anything else.
+put that value in `.env` before you change anything else. Google connections
+show **Reconnect** after a change.
 
 ### If a backup gets out
 
-The link key protects share links and webhook secrets only. A backup still
+The link key protects share links, webhook secrets, website passwords and Google
+connections only. A backup still
 holds every brief, draft and image, everyone's email address, and the session
 of everyone who was signed in when it was made. A session works as
 that person, Links screen included, for up to 30 days. To end every session
@@ -433,6 +439,9 @@ owner's, it could have left a way back in that outlasts the session. Check:
 
 - **Settings → API and webhooks**: revoke any access token you don't recognise, and any
   webhook you didn't add.
+- **Settings → Publishing**: disconnect any website you didn't connect. If the link key
+  got out with the backup, also revoke each website's OpenOptimize password in
+  WordPress, under **Users → Profile → Application Passwords**, then reconnect it.
 - **Settings → People**: remove anyone you don't recognise, and cancel any invite you
   didn't send.
 - Anyone who says their password changed without them doing it: make them a

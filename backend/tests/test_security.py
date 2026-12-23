@@ -30,6 +30,7 @@ from config.middleware import POLICY
 from config.redact import RedactTokens, redact
 from engine import fetch
 from publicapi.models import ApiToken, Webhook
+from publishing.models import PublishConnection
 from sites.models import Site
 
 from .helpers import DOC, member_of, send
@@ -43,6 +44,8 @@ OPEN = {
     ("POST", "/api/login"),
     ("GET", "/api/uploads/{upload_id}/{key}"),  # the key is the proof of access (0041)
     ("GET", "/api/uploads/{upload_id}/{link_id}/{key}"),  # a key made for one live link (0041)
+    # Checks the session itself, and answers someone signed out with a redirect (0070).
+    ("GET", "/api/google/callback"),
     ("GET", "/api/shared/{token}"),  # a share link is its own proof of access
     ("PUT", "/api/shared/{token}/draft"),
     ("PUT", "/api/shared/{token}/draft/facts"),
@@ -50,6 +53,8 @@ OPEN = {
     ("PUT", "/api/shared/{token}/writer-brief"),
     ("POST", "/api/shared/{token}/uploads"),
     ("GET", "/api/shared/{token}/uploads/{upload_id}"),
+    # Checks who is asking itself: an error page would leave a new password in the address (0068)
+    ("GET", "/api/publishing/callback"),
     ("GET", "/api/access/invite/{token}"),  # opened before the person has an account
     ("POST", "/api/access/invite/{token}"),
     ("GET", "/api/access/reset/{token}"),
@@ -129,6 +134,9 @@ BODIES = {
     ("PATCH", "/api/people/{user_id}"): {"role": "member"},
     ("PATCH", "/api/folders/{folder_id}"): {"name": "mine now"},
     ("PATCH", "/api/tags/{tag_id}"): {"name": "mine now"},
+    ("POST", "/api/publishing/start"): {"address": "example.com"},
+    ("POST", "/api/publishing/finish"): {"state": "x", "login": "x", "password": "x"},
+    ("PATCH", "/api/publishing/connections/{connection_id}"): {"name": "test"},
     ("POST", "/api/automation/tokens"): {"name": "test"},
     ("POST", "/api/automation/webhooks"): {"url": "https://receiver.example/"},
     ("POST", "/api/v1/briefs"): {"keyword": "test"},
@@ -136,6 +144,8 @@ BODIES = {
     ("POST", "/api/v1/briefs/{brief_id}/score"): {"doc": DOC},
     ("POST", "/api/invites/{invite_id}/email"): {"token": "x" * 43},
     ("POST", "/api/people/{user_id}/reset-link/email"): {"token": "x" * 43},
+    ("POST", "/api/google/connect"): {"level": "workspace"},
+    ("POST", "/api/google/disconnect"): {"level": "workspace", "revision": "x"},
     ("POST", "/api/sites"): {
         "name": "A site",
         "home": "https://example.com/",
@@ -243,8 +253,17 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     site = Site.objects.create(
         workspace=other, name="Theirs", home="https://theirs.example/", is_default=True
     )
+    connected = PublishConnection.objects.create(
+        workspace=other,
+        site=site,
+        name="Theirs",
+        rest_root="https://theirs.example/wp-json/",
+        password="abcdEFGH1234ijklMNOP5678",
+        connected_by=stranger,
+    )
     address = fill(
         path,
+        connection_id=connected.id,
         brief_id=theirs.id,
         link_id=link.id,
         user_id=stranger.id,
@@ -272,6 +291,8 @@ def test_no_route_reaches_into_another_workspace(owner, method, path):
     assert response.status_code == 404
     theirs.refresh_from_db()
     assert (theirs.keyword, theirs.title) == ("theirs", "")
+    connected.refresh_from_db()
+    assert (connected.name, connected.removed) == ("Theirs", None)
     assert Membership.objects.get(user=stranger).role == Membership.Role.MEMBER
     assert not ShareLink.objects.get(id=link.id).revoked and not Invite.objects.get(id=invite.id).revoked
     assert not Upload.objects.exists() and ShareLink.objects.count() == 1

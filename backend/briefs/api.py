@@ -35,6 +35,9 @@ from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
 from engine.terms import clean_also
+from googledata import api as google_api
+from publishing import api as publishing_api
+from publishing import holds as publish_holds
 from sites import api as sites_api
 from usage import api as usage_api
 from usage import budget
@@ -1143,14 +1146,14 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
             # Deleting the chosen image would otherwise reset the draft's mode in a statement of its
             # own, after the draft's delete: the draft goes with the brief, so let go of it here.
             Draft.objects.in_workspace(brief.workspace).filter(id=draft.id).update(featured_upload=None)
-        # The cascade deletes several uploads in one statement, in no set order: lock them by id first.
-        list(
-            Upload.objects.in_workspace(brief.workspace)
-            .select_for_update()
-            .filter(brief=locked)
-            .order_by("id")
-            .values_list("id", flat=True)
+        # The cascade deletes several uploads in one statement, in no set order: lock them by id
+        # first. None can be added meanwhile, since the brief is held.
+        images = Upload.objects.in_workspace(brief.workspace)
+        found = list(images.filter(brief=locked).values_list("id", flat=True))
+        held = list(
+            images.select_for_update().filter(id__in=found).order_by("id").values_list("id", flat=True)
         )
+        publish_holds.hold_for_briefs(brief.workspace, [locked.id], held)
         access.hold_assignments(brief.workspace, [locked.id])
         locked.delete()
     return Status(204, None)
@@ -1158,9 +1161,13 @@ def delete_brief(request: HttpRequest, brief_id: UUID):
 
 def held_elsewhere(workspace: Workspace, brief_ids) -> bool:
     """Whether any row a delete of these briefs would cascade to belongs to another workspace."""
-    return access.assigned_elsewhere(workspace, brief_ids) or any(
-        model._base_manager.filter(brief_id__in=brief_ids).exclude(workspace_id=workspace.id).exists()
-        for model in (BriefTag, Draft, ShareLink, Upload)
+    return (
+        access.assigned_elsewhere(workspace, brief_ids)
+        or publish_holds.held_elsewhere(workspace, brief_ids)
+        or any(
+            model._base_manager.filter(brief_id__in=brief_ids).exclude(workspace_id=workspace.id).exists()
+            for model in (BriefTag, Draft, ShareLink, Upload)
+        )
     )
 
 
@@ -1706,3 +1713,5 @@ api.add_router("", workspaces_api.router)
 api.add_router("", groups.router)
 api.add_router("", usage_api.router)
 api.add_router("", sites_api.router)
+api.add_router("", google_api.router)
+api.add_router("/publishing", publishing_api.router)

@@ -23,10 +23,11 @@ from accounts.models import User
 from briefs.models import Brief, Draft, ShareLink
 from engine import cache, fetch
 from publicapi.models import ApiToken
+from workspaces import redact
 from workspaces.delete import delete_workspace, lock
 from workspaces.redact import Redactor
 
-from .helpers import send
+from .helpers import count_searches, send, work
 from .sqlguard import Scope
 from .test_url_import import ORIGINAL, PAGE, run_import
 from .test_workspace_export_delete import PASSWORD, _export, _sign_in
@@ -108,25 +109,24 @@ def test_markdown_is_checked_once_more_with_its_escapes_undone():
 # --- many keys that each held a secret ----------------------------------------------
 
 
-def test_many_keys_that_held_secrets_take_time_in_proportion_to_their_number():
+def test_many_keys_that_held_secrets_take_work_in_proportion_to_their_number(monkeypatch):
     def doc(count: int) -> dict:
         return {"type": "doc", "attrs": {f"oo_{n:030d}": n for n in range(count)}}
 
     redactor = Redactor()
+    count_searches(monkeypatch, redact, redactor)
 
-    def timed(count: int) -> float:
-        start = time.perf_counter()
-        out = redactor.deep(doc(count))
-        took = time.perf_counter() - start
+    def steps(count: int) -> int:
+        value = doc(count)
+        done, out = work(lambda: redactor.deep(value))
         # Every value is kept, under its own key.
         assert sorted(out["attrs"].values()) == list(range(count))
         assert "oo_0" not in json.dumps(out)
-        return took
+        return done
 
-    timed(500)  # warm up
-    small, large = timed(1000), timed(8000)
-    # Eight times the keys: linear is about eight times as long, quadratic sixty-four.
-    assert large < small * 20 + 0.05, (small, large)
+    small, large = steps(250), steps(2000)
+    # Eight times the keys is eight times the work, not sixty-four.
+    assert large < small * 10, (small, large)
 
 
 # --- names the app chose inside a document -------------------------------------------
@@ -392,3 +392,19 @@ def test_a_secret_with_spaces_around_it_in_the_environment_is_still_found(monkey
     # The settings strip these values, so the secret itself has no spaces.
     monkeypatch.setenv("OPENOPTIMIZE_MAIL_PASSWORD", "  mail-sentinel-padded-4e7a  ")
     assert Redactor().text("pw mail-sentinel-padded-4e7a.") == "pw redacted."
+
+
+def test_a_website_password_is_taken_out_of_text_however_it_is_written():
+    redactor = Redactor(secrets=["abcdEFGH1234ijklMNOP5678"])
+
+    assert redactor.text("It is abcd EFGH 1234 ijkl MNOP 5678.") == "It is redacted."
+    assert redactor.text("it was abcd\u00a0EFGH 1234 ijkl MNOP 5678 then") == "it was redacted then"
+    assert redactor.text("abcd EFGH 1234\nijkl MNOP 5678") == "redacted"
+    assert redactor.text("abcd EFGH 1234\n        ijkl MNOP 5678") == "redacted"
+    assert redactor.text("Join Open Week 2026 this June") == "Join Open Week 2026 this June"
+    # Of a site that was disconnected, so no longer known here.
+    assert Redactor().text("Use zK3d 9fGh Qw2e Rt5y uI8o Pa1s now") == "Use redacted now"
+    assert redactor.text("pw=abcdEFGH1234ijklMNOP5678") == "pw=redacted"
+    plain = "this text says what they need from each page then goes home"
+    assert redactor.text(plain) == plain
+    assert redactor.text("Card 4111 1111 1111 1111 1111 1111") == "Card 4111 1111 1111 1111 1111 1111"

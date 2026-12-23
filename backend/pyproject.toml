@@ -27,6 +27,7 @@ dev = [
     "moto[s3]>=5.1",
     "pytest>=8",
     "pytest-django>=4.14.0",
+    "pytest-timeout>=2.4,<3",
     "ruff>=0.8",
 ]
 
@@ -42,3 +43,6 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 testpaths = ["tests"]
 DJANGO_SETTINGS_MODULE = "config.settings"
 markers = ["no_lock_order_check: the test breaks lock order on purpose, to check the check"]
+# A test that hangs fails with every thread's traceback instead of stalling the run (issue
+# #321). tests/timelimit.py covers what it leaves behind.
+timeout = 120

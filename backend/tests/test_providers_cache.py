@@ -17,6 +17,8 @@ import httpx
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from moto import mock_aws
+from moto.core.botocore_stubber import BotocoreStubber
+from moto.s3.models import S3Backend
 
 from config import settings as app_settings
 from engine import answers, cache, fetch, providers, s3cache, serp
@@ -68,6 +70,17 @@ def shared(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_ACCESS_KEY_ID", "made-up-key-id")
     monkeypatch.setenv("OPENOPTIMIZE_CACHE_S3_SECRET_ACCESS_KEY", SECRET)
     monkeypatch.setattr(s3cache, "LOCK_RETRY_SECONDS", 0.01)
+    # S3 checks a write's condition and carries it out in one step. The stand-in takes
+    # several for each request, so without this two threads can both create the same lock,
+    # and one can read an object another is part way through deleting (issue 354).
+    one_at_a_time = threading.RLock()
+    answer = BotocoreStubber.process_request
+
+    def answer_alone(self, request):
+        with one_at_a_time:
+            return answer(self, request)
+
+    monkeypatch.setattr(BotocoreStubber, "process_request", answer_alone)
     s3cache._stores.clear()
     with mock_aws():
         client = boto3.client("s3", region_name="us-east-1")
@@ -337,6 +350,39 @@ def test_a_shared_lock_is_held_by_one_server_at_a_time(shared):
     time.sleep(0.02)
     assert second.try_acquire()
     second.release()
+
+
+def test_two_servers_asking_for_a_free_lock_at_once_never_both_get_it(shared, monkeypatch):
+    one, two = (s3cache.Store(s3cache.Settings.from_env()).lock("serp-paying/1.lock") for _ in range(2))
+    got = {}
+    second = threading.Thread(target=lambda: got.update(two=two.try_acquire()))
+    asked = threading.Event()
+    # Runs as the second server's request sets off, just before the storage gets it.
+    two.store.client.meta.events.register_first("before-send.s3.PutObject", lambda **_: asked.set())
+    write = S3Backend.put_object
+
+    def write_late(self, *args, **kwargs):
+        # The first server has been told the lock is free and has not written it yet: the
+        # second asks now. It should wait for this write, so the join runs out. Answered
+        # sooner, it was told the lock is free as well.
+        if second.ident is None:
+            second.start()
+            asked.wait()
+            second.join(0.5)
+        return write(self, *args, **kwargs)
+
+    monkeypatch.setattr(S3Backend, "put_object", write_late)
+    try:
+        got["one"] = one.try_acquire()
+        second.join()
+        assert got == {"one": True, "two": False}
+        assert one.still_held()
+    finally:
+        # Never left running: it would carry on into the next test's storage.
+        if second.ident is not None:
+            second.join()
+        one.release()
+        two.release()
 
 
 def test_an_abandoned_shared_lock_is_taken_over_once(shared, monkeypatch):

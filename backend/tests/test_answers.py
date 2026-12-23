@@ -12,6 +12,7 @@ import pytest
 from engine import answers, cache, fetch, scorer, serp
 from engine import build as build_mod
 
+from .helpers import builds_finished
 from .pages import URLS, pages
 
 FIXTURES = Path(__file__).parent / "fixtures" / "dataforseo"
@@ -134,9 +135,8 @@ def test_each_engine_is_asked_with_web_search_and_the_country_where_offered(keys
     assert len(fake.calls) == len(answers.ENGINES) * answers.SAMPLES + 1
     assert bodies["chat_gpt"] == {
         "user_prompt": KEYWORD,
-        "model_name": "gpt-4o-mini",
+        "model_name": "gpt-6-luna",
         "web_search": True,
-        "force_web_search": True,
         "web_search_country_iso_code": "IE",
     }
     assert bodies["perplexity"]["web_search_country_iso_code"] == "IE"
@@ -355,6 +355,53 @@ def test_a_request_refused_for_what_was_asked_is_not_asked_again_for_a_day(keys,
     assert again["failed"] == first["failed"] and len(again["failed"]) == answers.SAMPLES
 
 
+# 40501 is what DataForSEO answers for a model it no longer lists; 50000 stands for one it
+# still lists but OpenAI has turned off, which is not known until it happens.
+@pytest.mark.parametrize("code", [40501, 50000])
+def test_a_retired_model_leaves_its_engine_out_and_the_brief_is_built(keys, from_urls, monkeypatch, code):
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO(failing={"chat_gpt"}, code=code))
+    ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
+    error = f"DataForSEO refused the request (status {code})"
+    assert ai["failed"] == [{"id": f"chat_gpt-{n}", "error": error} for n in range(1, answers.SAMPLES + 1)]
+    assert {s["source"] for s in ai["samples"]} == {"ai_mode", "perplexity", "gemini", "claude"}
+    assert ai["facts"]
+
+
+@pytest.mark.parametrize("items", [[], [{"type": "reasoning", "sections": [{"text": "Still thinking."}]}]])
+def test_a_reply_with_no_text_is_listed_as_no_answer(keys, monkeypatch, items):
+    def reply(engine):
+        task = _fixture("llm_response.json")
+        if engine == "chat_gpt":
+            task["tasks"][0]["result"][0]["items"] = items
+        return task
+
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO(reply=reply, empty_ai_mode=True))
+    for _ in range(2):  # fresh, then from the cache
+        asked = answers.ask(KEYWORD, "AU")
+        # AI Mode had no answer either, which is normal for some searches.
+        assert asked.failed == [{"id": f"chat_gpt-{n}", "error": "Gave no answer"} for n in (1, 2, 3)]
+        assert {s["source"] for s in asked.samples} == {"perplexity", "gemini", "claude"}
+
+
+def test_a_reasoning_models_answer_is_read_without_its_notes_or_a_search():
+    # The shape of a gpt-6-luna reply that chose not to search: annotations are null.
+    result = {
+        "model_name": "gpt-6-luna",
+        "web_search": False,
+        "items": [
+            {"type": "reasoning", "sections": [{"type": "summary_text", "text": "Planning the answer."}]},
+            {
+                "type": "message",
+                "sections": [{"type": "text", "text": "Feed it once a day.", "annotations": None}],
+            },
+        ],
+    }
+    sample = answers.sample_from_task("chat_gpt-1", {"cost": 0.001234, "result": [result]})
+    assert sample is not None
+    assert sample["text"] == "Feed it once a day." and sample["citations"] == []
+    assert sample["model"] == "gpt-6-luna" and sample["webSearch"] is False and sample["cost"] == 0.001234
+
+
 def test_the_cost_counts_requests_that_gave_no_answer(keys, from_urls, monkeypatch):
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(empty_ai_mode=True))
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
@@ -368,7 +415,9 @@ def test_changing_an_engine_setting_asks_again(keys, monkeypatch):
     answers.ask(KEYWORD, "AU")
     first = len(fake.calls)
     changed = tuple(
-        answers.Engine(e.id, e.label, e.model, {"web_search": True}, e.countries) if e.id == "chat_gpt" else e
+        answers.Engine(e.id, e.label, e.model, {**e.request, "max_output_tokens": 1024}, e.countries)
+        if e.id == "chat_gpt"
+        else e
         for e in answers.ENGINES
     )
     monkeypatch.setattr(answers, "ENGINES", changed)
@@ -409,7 +458,7 @@ def test_web_search_can_be_turned_off_and_asks_again_when_it_is(keys, monkeypatc
     monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", "false")
     answers.ask(KEYWORD, "AU")
     bodies = {url.split("/")[-3]: body for url, body in fake.calls[first:] if "ai_optimization" in url}
-    assert bodies["chat_gpt"] == {"user_prompt": KEYWORD, "model_name": "gpt-4o-mini"}
+    assert bodies["chat_gpt"] == {"user_prompt": KEYWORD, "model_name": "gpt-6-luna"}
     assert bodies["gemini"] == {"user_prompt": KEYWORD, "model_name": "gemini-3.5-flash-lite"}
     assert bodies["claude"] == {"user_prompt": KEYWORD, "model_name": "claude-haiku-4-5"}
     # Perplexity always searches, so its request is the same and it is not asked again.
@@ -1268,21 +1317,78 @@ def test_a_paid_search_that_cannot_be_saved_is_not_bought_again_by_a_waiting_bui
     assert len(sent) == 1
 
 
+def test_no_answer_a_failed_build_is_still_asking_for_reaches_the_next_test(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    asked, build_failed = threading.Event(), threading.Event()
+    arrived = []
+
+    def post(url, **kwargs):
+        asked.set()
+        build_failed.wait(30)
+        reply = fake(url, **kwargs)
+        arrived.append(url)
+        return reply
+
+    def search(*args, **kwargs):
+        asked.wait(30)
+        raise serp.SerpError("refused")
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    before = set(threading.enumerate())
+    # What conftest puts around every test.
+    with builds_finished():
+        with pytest.raises(build_mod.BuildError):
+            build_mod.build(KEYWORD)
+        assert arrived == []
+        build_failed.set()
+    assert arrived
+    assert set(threading.enumerate()) <= before
+
+
 def test_answers_not_yet_started_are_not_asked_once_the_build_stops(keys, monkeypatch):
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     monkeypatch.setattr(answers, "REQUESTS_AT_ONCE", 1)
-    checks = {"n": 0}
+    submitted, told_to_stop = [], {}
+    all_told = threading.Event()
+
+    class Pool(concurrent.futures.ThreadPoolExecutor):
+        def submit(self, *args, **kwargs):
+            future = super().submit(*args, **kwargs)
+            cancel = future.cancel
+
+            def noted():
+                cancelled = cancel()
+                told_to_stop[future] = cancelled
+                if told_to_stop.keys() >= set(submitted[1:]):
+                    all_told.set()
+                return cancelled
+
+            future.cancel = noted
+            submitted.append(future)
+            return future
+
+    monkeypatch.setattr(answers, "ThreadPoolExecutor", Pool)
+    checks = {"n": 0, "wait": 30}
 
     def before_paying():
         checks["n"] += 1
-        if checks["n"] == 1:
+        # The worker can take up a second answer before the thread that asked hears that the
+        # first failed. Real answers take seconds; the fake's take none, so without this wait
+        # the worker could buy several more before that thread runs.
+        if checks["n"] == 1 or not all_told.wait(checks["wait"]):
+            checks["wait"] = 30 if checks["n"] == 1 else 0  # one long wait is enough
             raise RuntimeError("database gone")
 
     with pytest.raises(RuntimeError):
         answers.ask(KEYWORD, "AU", before_paying=before_paying)
-    time.sleep(0.2)
-    # At most the one the worker took up as the first failed.
+    # Every answer but the one that failed: each engine's samples, and AI Mode's.
+    assert len(submitted) == len(answers.ENGINES) * answers.SAMPLES + 1
+    others = [told_to_stop[future] for future in submitted[1:]]
+    # All cancelled but at most the one the worker took up as the first failed. The pool has shut down by now,
+    # so nothing is still to come.
+    assert others.count(False) <= 1
     assert len(fake.calls) <= 1
 
 
@@ -2304,7 +2410,7 @@ def test_a_conversion_without_its_task_is_not_bought_again_at_once(keys, monkeyp
     assert cache.get(serp.LINKS, f"{KEYWORD}|AU|en|desktop|20") is None
 
 
-# ---- Facts that can be ticked and checked (decision 0066) ----------------------
+# ---- Facts that can be ticked and checked (decision 0067) ----------------------
 # The lines below are the ones behind the bad facts in
 # packages/ai-match-spike/real, laid out as the engines write them.
 
@@ -2524,7 +2630,7 @@ def test_claims_that_can_both_be_true_both_stay(a, b):
     assert set(_facts("home care", a, a, b, b)) == {a, b}
 
 
-# From review of decision 0066.
+# From review of decision 0067.
 def test_a_line_of_many_links_and_then_words_is_read_quickly():
     line = "[↑](#)" * 400 + " Continue with cool running water."
     started = time.perf_counter()

@@ -44,10 +44,11 @@ class WorkspaceQuerySet(models.QuerySet):
         return self.filter(workspace=workspace)
 
 
-class UploadQuerySet(WorkspaceQuerySet):
+class OneMomentQuerySet(WorkspaceQuerySet):
     def delete(self):
-        # The cascade resets a deleted featured image in its collection phase; one transaction
-        # keeps that reset and the delete together, as for a single upload's own `delete()`.
+        # A brief's cascade locks its images in its collection phase, and an upload's resets a
+        # deleted featured image there. One transaction keeps that and the delete together, as
+        # for a single row's own `delete()`.
         with transaction.atomic():
             return super().delete()
 
@@ -147,6 +148,8 @@ class Brief(WorkspaceOwned):
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
 
+    objects = OneMomentQuerySet.as_manager()
+
     class Meta:
         ordering = ["-created"]
         indexes = [models.Index(fields=["workspace", "-created"])]
@@ -156,6 +159,11 @@ class Brief(WorkspaceOwned):
             # brief. The keys are raw SQL in migration 0020 (decision 0060).
             models.UniqueConstraint(fields=["workspace", "id"], name="briefs_brief_workspace_id")
         ]
+
+    def delete(self, *args, **kwargs):
+        # As for an upload: the cascade locks its images as it finds them.
+        with transaction.atomic():
+            return super().delete(*args, **kwargs)
 
 
 class BriefTag(WorkspaceOwned):
@@ -249,7 +257,7 @@ class Upload(WorkspaceOwned):
     )
     created = models.DateTimeField(auto_now_add=True)
 
-    objects = UploadQuerySet.as_manager()
+    objects = OneMomentQuerySet.as_manager()
 
     class Meta:
         indexes = [models.Index(fields=["workspace", "brief"])]

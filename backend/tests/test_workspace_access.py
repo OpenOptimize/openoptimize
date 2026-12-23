@@ -39,6 +39,7 @@ from briefs import groups, jobs, sample
 from briefs.models import Brief, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi import api as publicapi_api
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from publishing.models import PublishConnection
 from sites.models import Site
 from usage.models import Budget
 from workspaces import exports
@@ -199,7 +200,17 @@ def _ids(place) -> dict:
     export = WorkspaceExport.objects.create(
         workspace=a, requested_by=place["people"]["owner"], status=WorkspaceExport.Status.READY
     )
+    site = Site.objects.create(workspace=a, name="A site", home="https://a.example/", is_default=True)
+    connected = PublishConnection.objects.create(
+        workspace=a,
+        site=site,
+        name="A connection",
+        rest_root="https://a.example/wp-json/",
+        password="abcdEFGH1234ijklMNOP5678",
+        connected_by=place["people"]["owner"],
+    )
     return {
+        "connection_id": connected.id,
         "brief_id": brief.id,
         "link_id": link.id,
         "user_id": place["people"]["member"].id,
@@ -211,9 +222,7 @@ def _ids(place) -> dict:
         "export_id": export.id,
         "folder_id": Folder.objects.create(workspace=a, name="A folder").id,
         "tag_id": Tag.objects.create(workspace=a, name="A tag").id,
-        "site_id": Site.objects.create(
-            workspace=a, name="A site", home="https://a.example/", is_default=True
-        ).id,
+        "site_id": site.id,
     }
 
 
@@ -233,6 +242,8 @@ def _unchanged(place, ids) -> None:
     assert Folder.objects.filter(id=ids["folder_id"], name="A folder").exists()
     assert Tag.objects.filter(id=ids["tag_id"], name="A tag").exists()
     assert Site.objects.filter(id=ids["site_id"], name="A site").exists() and Site.objects.count() == 1
+    connected = PublishConnection.objects.get()
+    assert (connected.id, connected.name, connected.removed) == (ids["connection_id"], "A connection", None)
     assert Upload.objects.filter(id=ids["upload_id"]).exists()
     assert not Budget.objects.exists()
     assert not Draft.objects.filter(done_at__isnull=False).exists()
@@ -317,6 +328,10 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/folders"): 409,  # the fixture already has a folder by that name
     ("POST", "/api/tags"): 409,  # and a tag
     ("POST", "/api/sites"): 409,  # and a site
+    ("POST", "/api/google/connect"): 409,  # the install has no Google keys
+    ("POST", "/api/google/disconnect"): 409,  # and no connection
+    ("POST", "/api/publishing/start"): 400,  # no site is chosen
+    ("POST", "/api/publishing/finish"): 400,  # nothing was started
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/done"): 409,  # and only a ready brief is marked done
@@ -942,6 +957,8 @@ MAY_READ_MEMBERSHIPS = {
     "publicapi/tokens.py": "revokes a removed person's tokens",
     "publicapi/webhooks.py": "turns off a removed person's webhooks",
     "publicapi/apps.py": "connects those two",
+    "publishing/lost.py": "stops a removed person's connections",
+    "publishing/apps.py": "connects that",
 }
 NAMES = {"Membership", "WorkspaceAccess", "BriefAssignment", "memberships", "workspace_for"}
 

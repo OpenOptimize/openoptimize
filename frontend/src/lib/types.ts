@@ -44,6 +44,23 @@ export type Site = {
   title_suffix_set: boolean
 }
 export type Sites = { can_manage: boolean; sites: Site[] }
+export type GoogleLevel = 'organisation' | 'workspace'
+/** A connected Google account, without anything secret (decision 0070). */
+export type GoogleConnection = {
+  connected: string
+  connected_by: string
+  problem: '' | 'reconnect' | 'keys'
+  checked: string | null
+  /** Names this very connection, so disconnecting never ends one made since. */
+  revision: string
+}
+export type GoogleStatus = {
+  configured: boolean
+  redirect_uri: string
+  organisation_name: string
+  organisation: GoogleConnection | null
+  workspace: GoogleConnection | null
+}
 export type WorkspaceExport = {
   id: string
   status: 'queued' | 'building' | 'ready' | 'failed'
@@ -208,6 +225,31 @@ export type Webhook = { id: string; url: string; events: string[]; created: stri
 export type Automation = { can_manage: boolean; base_url: string; tokens: ApiToken[]; webhooks: Webhook[] }
 export type MadeToken = { token: ApiToken; secret: string }
 export type MadeWebhook = { webhook: Webhook; secret: string }
+
+/** The WordPress sites drafts can be sent to (decision 0068). No password is ever sent here. */
+export type SeoPlugin = 'none' | 'yoast' | 'rank_math' | 'aioseo' | 'seopress' | 'seo_framework'
+export type PublishConnection = {
+  id: string
+  name: string
+  site: { id: string; name: string } | null
+  address: string
+  site_title: string
+  /** The WordPress user it signs in as, and their role there. */
+  login: string
+  role: string
+  is_admin: boolean
+  time_zone: string
+  seo_plugin_found: SeoPlugin
+  /** Set by hand. Empty uses the one that was found. */
+  seo_plugin_override: SeoPlugin | ''
+  connected_by: string
+  connected_at: string
+  /** Why nothing can be sent until it is reconnected. Empty while it works. */
+  stopped: '' | 'access' | 'unreadable'
+}
+export type PublishConnections = { connections: PublishConnection[]; problem: string | null }
+/** WordPress found at an address. Without `authorise_url`, a password is pasted instead. */
+export type FoundWordPress = { state: string; address: string; site_title: string; authorise_url: string | null; profile_url: string }
 
 /** What paid calls cost, in US dollars, split by kind (decision 0050). */
 export type Cost = {

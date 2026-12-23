@@ -1,0 +1,130 @@
+# 0068: WordPress publishing
+
+**Status:** accepted (2026-12-22). Builds on the findings of
+[0055](0055-wordpress-write-paths.md), the page properties of
+[0054](0054-page-properties.md) and the sites of
+[0053](0053-sites-scopes-and-markets.md). Seals passwords by the method of
+[0044](0044-webhook-secrets-sealed-at-rest.md) and adds rows to the lock order of
+[0038](0038-workspace-score-split.md) and [0040](0040-export-and-delete-a-workspace.md).
+
+## Context
+
+A writer finishes a scored draft and copies it into WordPress by hand: the text,
+each image, the slug, the excerpt and the SEO fields. Sending it from here means
+holding a password for someone's website, writing to a system other people also
+edit, and never leaving them with two posts or a lost edit.
+
+## Decision
+
+### What is built
+
+- **WordPress only, in core (MIT).** The names are neutral (`PublishConnection`
+  with a `kind`, `Publication`, `PublishAttempt`), and the code that talks to
+  WordPress sits behind one small interface: connect, list terms, upload media,
+  create or update, read back. There is no general CMS layer until a second CMS is
+  being built, since one example is not enough to know its shape.
+- **Application passwords only, and no plugin on the WordPress side.** The
+  Authorise application screen comes first, pasting a password is the fallback.
+  Sites hosted on WordPress.com sign in differently and come later.
+
+### Who can do what
+
+- **Owners and admins connect a site. Owners, admins and members send.** Members
+  publish live too, unless the connection limits that to owners and admins.
+  Guests, viewers and people on a shared link can't send.
+- **API tokens send drafts**, and publish live only where the connection allows it,
+  which is off by default.
+- **A connection is suspended when the person who connected it loses access**, until
+  someone reconnects it, as tokens and webhooks stop (0033).
+
+### Connecting a site
+
+- **Settings → Publishing**, for owners and admins. A connection belongs to a site, and a
+  site can have several, such as live and staging.
+- **What was found is kept in the person's session** for 30 minutes under a random
+  `state`, which the return address carries. Only the browser that started can finish, and
+  coming back works once. A pasted password can be corrected without starting again.
+- **A site can't send people to another site's approval screen**, and a password that
+  comes back is used only at the site that was found. Otherwise a hostile address could
+  collect the password of a real site.
+- **The password arrives in the return address**, so everything after its `?` is hidden in
+  the app's log and the access log. The answer moves the browser to a clean address.
+  A reverse proxy in front keeps its own log, which this app can't clean.
+- **Requests follow the webhook rules (0033):** https only, every address the name gives
+  must be public, the connection goes to a checked address, and no proxy is used.
+  `OPENOPTIMIZE_PUBLISH_ALLOW_PRIVATE=1` lifts this for a site inside the network.
+  Redirects are followed only while finding the site, each one checked, and never with
+  a password.
+- **A typed `http://` is tried as `https://`**, and finding a site and signing in to it each
+  have 30 seconds in all, so a slow site can't hold a web worker.
+- **The same host and folder is the same WordPress**, with or without `www.` and however its
+  links are written, so a site that changes either can be reconnected and keeps its posts. One
+  that moves to another domain is a new connection.
+- **Connecting a removed site again brings its row back**, so a brief sent earlier updates
+  its post rather than making a second one.
+- **An administrator can be connected, with a warning.** Refusing would stop a one-person
+  site, where the administrator is the only user.
+
+### What is sent
+
+- **One post per brief and connection**, kept as a `Publication`. It is made when a
+  connection is chosen for a brief, not on the first send, so it can say "not sent
+  yet" and hold its settings (post type, categories, tags, author, status, date).
+- **The slug, featured image and excerpt stay on the draft** (0054) and are not
+  repeated on the publication. What was actually sent is on the attempt.
+- **The draft's first heading becomes the post title** and leaves the body.
+- **The featured image defaults to the draft's first image.**
+- **Uploaded images go into the media library**, once each: a map of upload to media
+  id, with a hash of the bytes, stops a second copy. Images from other sites are left
+  where they are and flagged before sending.
+- **The SEO title and meta description go to the site's SEO plugin** where it can take
+  them (0055). Otherwise the result offers buttons to copy them. There is no helper
+  plugin for now.
+- **The meta description is copied into an empty excerpt only where the connection
+  says so**, which is off by default.
+- **An edit made in WordPress is never overwritten unless someone chooses to.**
+  Updating a live post is allowed after a confirmation that names its address.
+- **Every send is an attempt**, kept as history: who, when, what exactly was sent and
+  what WordPress answered. It never holds a credential.
+
+### The password
+
+- **Stored sealed, never readable**, exactly as webhook secrets are (0044): with the
+  link key, a key label of its own, and the connection's id sealed inside. A sealed
+  password moved to another row, sealed with another key, or swapped for another
+  kind of secret reads as unreadable, and the site has to be reconnected.
+- **It is set and read through one property**, `PublishConnection.password`, and read
+  only where the server signs in to the site, where Settings checks that it still can,
+  and where an export takes it out of text people wrote (0040). It is never in an API response, a log, an error, an attempt or
+  an export.
+
+### The rows
+
+- **A removed connection keeps its row**, marked `removed`, with its password cleared.
+  The history of what was sent, and which post belongs to which brief, still reads
+  properly. This is how a webhook is turned off (0033).
+- **Deleting a site disconnects its connections**, the same way. Refusing instead would
+  make someone find and disconnect each one first, for the same result. The password goes
+  however the site is deleted, a shell included, and Postgres refuses a removed
+  connection that still has one.
+- **Deleting a brief deletes its publications, attempts and image map.** Deleting
+  anything here never changes a post in WordPress.
+- **Postgres keeps each row in its workspace.** `Publication` has the key 0060 asks
+  for on its brief. Every other link between these tables, and from them to a site, a
+  page or an upload, has the same kind of key.
+- **Exports hold all four tables** without the password: `password_sealed` is on the
+  never-written list (0040).
+- **Lock order.** A connection comes after the site's rows (site, scopes, markets,
+  sources, pages and their rows) and before the brief. Publications, then attempts,
+  then the image map come after uploads and before webhooks, because a send ends by
+  queueing webhook deliveries.
+
+## Consequences
+
+- Someone with both the database and the link key can read the passwords, so keep the
+  key apart from backups. An application password can be revoked in WordPress at any
+  time without changing the person's own password.
+- If the link key changes, each site has to be reconnected.
+- A second CMS can be added as another `kind` without moving any data.
+- A site's history outlives its connection, so disconnecting is not a way to erase
+  what was sent. Deleting the brief or the workspace is.

@@ -32,7 +32,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.9.0`.
+`backend/engine`, in Python. Builder version `0.11.0`.
 
 ### 1. Find the pages
 
@@ -440,7 +440,8 @@ quantities ("twice" and "2 times" are the same quantity, "2 or 3" and "3 or 4"
 are not), or when one says not to. A sentence never joins a group in which
 another sentence gives a different quantity or says the opposite. A sentence is
 kept as a fact when at least 2 answers say it, and
-the brief lists which answers and engines did. The answers themselves are kept
+the brief lists which answers and engines did. An engine that gave no usable answer is
+named beside the facts, and the brief is built without it. The answers themselves are kept
 too, with their citations and whether the engine says it searched the web.
 
 From builder `0.10.0`, a fact must also read on its own. A bare list entry
@@ -453,7 +454,7 @@ answers that give only one of them outnumber all that give the other.
 
 **None of it is scored yet.** See decisions
 [0043](../decisions/0043-ai-answer-facts.md) and
-[0066](../decisions/0066-facts-that-stand-alone.md).
+[0067](../decisions/0067-facts-that-stand-alone.md).
 
 ### 10. Measure the pages' sentences
 

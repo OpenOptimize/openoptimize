@@ -1,7 +1,18 @@
+import gc
 import json
+import re
+import sys
+import threading
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from typing import Any
+from unittest.mock import patch
 
 from django.test import Client
+from pytest import MonkeyPatch
+
+from engine import build
 
 OWNER = {"name": "Sam", "email": "Sam@Example.com", "password": "a long enough passphrase"}
 DOC = {
@@ -18,6 +29,92 @@ DOC = {
         },
     ],
 }
+
+
+def work(run: Callable[[], Any]) -> tuple[int, Any]:
+    """How much work `run` does, and what it returns: one for each step Python takes in
+    this thread, and one for each character of text handed to a function, since a search
+    through text is a single step to Python however long the text is. (Text given first to a
+    Python function counts twice, which changes nothing about how the work grows.)
+
+    For tests of how work grows. A stopwatch also counts whatever else the machine does
+    meanwhile, and Python's own pauses to clear memory (issue 353). Those pauses are off
+    while this counts, as they can run code of their own.
+
+    A built-in function is one step however much it handles, with two exceptions. One given
+    a text first, as `text.index(...)` and `len(text)` are, counts that text. So does a
+    compiled pattern's search, once `count_searches` has been called. Copying a list, cutting
+    a piece out of a text and `in` are not seen."""
+    done = 0
+    thread = threading.get_ident()
+    watch = sys.monitoring
+    # Not the debugger's place or a coverage tool's, so either can be in use as well.
+    tool = next(n for n in (3, 4) if watch.get_tool(n) is None)
+
+    def step(*_where: object) -> None:
+        nonlocal done
+        if threading.get_ident() == thread:
+            done += 1
+
+    def called(*_where: object) -> None:
+        nonlocal done
+        if threading.get_ident() == thread:
+            given = sys._getframe(1).f_locals.values()
+            done += sum(len(value) for value in given if isinstance(value, str))
+
+    def asked(_code: object, _where: int, _function: object, first: object) -> None:
+        nonlocal done
+        # For a method such as `text.index(...)`, the first argument is the text itself.
+        if isinstance(first, str) and threading.get_ident() == thread:
+            done += len(first)
+
+    clearing = gc.isenabled()
+    gc.disable()
+    watch.use_tool_id(tool, "work")
+    try:
+        watch.register_callback(tool, watch.events.INSTRUCTION, step)
+        watch.register_callback(tool, watch.events.PY_START, called)
+        watch.register_callback(tool, watch.events.CALL, asked)
+        watch.set_events(tool, watch.events.INSTRUCTION | watch.events.PY_START | watch.events.CALL)
+        result = run()
+    finally:
+        watch.set_events(tool, 0)
+        # Python keeps these for whoever has the place next unless they are taken off.
+        watch.register_callback(tool, watch.events.INSTRUCTION, None)
+        watch.register_callback(tool, watch.events.PY_START, None)
+        watch.register_callback(tool, watch.events.CALL, None)
+        watch.free_tool_id(tool)
+        if clearing:
+            gc.enable()
+    return done, result
+
+
+class _Searched:
+    """A compiled pattern whose methods are Python functions, so `work` sees the text each
+    is handed."""
+
+    def __init__(self, pattern: re.Pattern) -> None:
+        self.pattern = pattern
+
+    def __getattr__(self, name: str) -> Any:
+        found = getattr(self.pattern, name)
+        if not callable(found):
+            return found
+
+        # Named, not `*args`: `work` looks for text among the arguments themselves.
+        def search(first: Any, second: Any = None, *rest: Any) -> Any:
+            return found(first) if second is None else found(first, second, *rest)
+
+        return search
+
+
+def count_searches(monkeypatch: MonkeyPatch, *holders: object) -> None:
+    """Let `work` see the searches made with every compiled pattern these modules or
+    objects hold."""
+    for holder in holders:
+        for name, value in list(vars(holder).items()):
+            if isinstance(value, re.Pattern):
+                monkeypatch.setattr(holder, name, _Searched(value))
 
 
 def send(client: Client, method: str, path: str, body: dict | None = None):
@@ -88,3 +185,21 @@ def without_workspace_keys(*tables: str):
                     "DEFERRABLE INITIALLY DEFERRED NOT VALID"
                 )
             cursor.execute("SET CONSTRAINTS ALL DEFERRED")
+
+
+@contextmanager
+def builds_finished() -> Iterator[None]:
+    """Wait at the end for every thread that builds started inside have left running."""
+    pools = []
+
+    class Pool(ThreadPoolExecutor):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            pools.append(self)
+
+    with patch.object(build, "ThreadPoolExecutor", Pool):
+        try:
+            yield
+        finally:
+            for pool in pools:
+                pool.shutdown(wait=True)

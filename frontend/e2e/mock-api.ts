@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
+import type { FoundWordPress, PublishConnection, PublishConnections, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -62,6 +62,8 @@ export const VIEW_TOKEN = 'view-only-token'
 export const IMAGE_ONE = '11111111-1111-4111-8111-111111111111'
 export const IMAGE_TWO = '22222222-2222-4222-8222-222222222222'
 export const IMAGE_NEW = '33333333-3333-4333-8333-333333333333'
+/** An upload that is no longer there, so its image cannot load. */
+export const IMAGE_GONE = '44444444-4444-4444-8444-444444444444'
 // A one-pixel PNG, so an image on the page loads from the test API.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 const picture = (id: string, alt: string) => ({ type: 'image', attrs: { src: `/api/uploads/${id}`, alt } })
@@ -165,6 +167,15 @@ export function usage(): Usage {
   }
 }
 
+/** A connected WordPress, as the server lists it. */
+export function connection(more: Partial<PublishConnection> = {}): PublishConnection {
+  return {
+    id: 'c1', name: 'Live site', site: { id: 's1', name: 'Example AU' }, address: 'https://example.com', site_title: 'Northern Rivers Plumbing',
+    login: 'sam-editor', role: 'editor', is_admin: false, time_zone: 'Australia/Sydney', seo_plugin_found: 'yoast', seo_plugin_override: '',
+    connected_by: 'Sam', connected_at: WHEN, stopped: '', ...more,
+  }
+}
+
 export class MockApi {
   /** The signed-in person's role in the workspace. */
   role: Role = 'owner'
@@ -172,6 +183,8 @@ export class MockApi {
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
   failSaves = false
+  /** Held back this long before a change of terms is answered. */
+  termsDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
@@ -202,6 +215,8 @@ export class MockApi {
   draftSaves = 0
   /** The draft shows two images, and a test may upload a third. */
   withImages = false
+  /** Blocks a test adds to the end of the draft. */
+  blocks: Record<string, unknown>[] = []
   /** The host of the site the brief is written for, if it has one. */
   siteHost: string | null = null
   /** What a view-only link shows of the page properties, as saved. */
@@ -218,6 +233,10 @@ export class MockApi {
   shapeBrief: (b: Brief) => Brief = (b) => b
   /** When set, the first brief is waiting for its pages to be chosen from these results. */
   choosing: FoundPage[] | null = null
+  /** While true the first brief, and its share link, are still being built. */
+  building = false
+  /** When true the first brief, and its share link, are gone. */
+  missing = false
   /** The signed-in workspace's name. */
   workspaceName = 'Test workspace'
   /** The workspace's sites, as the server keeps them. */
@@ -232,8 +251,21 @@ export class MockApi {
   /** Bodies sent to add or change a site, in order. */
   siteCreates: Record<string, unknown>[] = []
   siteEdits: Record<string, unknown>[] = []
+  /** Google as Settings → Sites sees it. With no keys, as most installs have, nothing connects. */
+  google: GoogleStatus = {
+    configured: false, redirect_uri: 'http://localhost:5173/api/google/callback', organisation_name: 'Test organisation', organisation: null, workspace: null,
+  }
+  /** What Google says when asked whether each connection still works. */
+  googleCheck: GoogleConnection['problem'] = ''
+  /** Whether Google could be told a connection ended. */
+  googleRevoked = true
   /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
+  /** The WordPress sites connected, as Settings → Publishing lists them, and what was sent to change them. */
+  connections: PublishConnection[] = []
+  publishing: { method: string; path: string; body: Record<string, unknown> | null }[] = []
+  /** Whether the WordPress found has an approval screen to send people to. */
+  approves = true
   /** The workspace's score split, as Settings → Scoring saves it. */
   split = { ...split }
 
@@ -305,9 +337,13 @@ export class MockApi {
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
+      if (this.missing) return json({ detail: 'Not found.' }, 404)
+      // Not built yet, so there is no data.
+      if (this.building) return json({ ...fullBrief(this.ticked), status: 'building', progress: 'Reading the ranking pages', data: null })
       const full = fullBrief(this.ticked, this.shapeBrief)
       const draft = { ...full.draft, done: this.done }
       if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
+      if (this.blocks.length) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), ...this.blocks] }
       const sent = this.savedDraft?.properties
       const saved = this.savedDraft
         ? {
@@ -323,6 +359,16 @@ export class MockApi {
       const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null } : {}
       return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
     }
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/terms`) {
+      const { off } = request.postDataJSON() as { off: string[] }
+      const shape = this.shapeBrief
+      this.shapeBrief = (b) => {
+        const was = shape(b)
+        return { ...was, terms: was.terms.filter((t) => !off.includes(t.term)), off: was.terms.filter((t) => off.includes(t.term)).map((t) => ({ ...t, at: 0 })) }
+      }
+      if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
+      return json(fullBrief(this.ticked, this.shapeBrief))
+    }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
       this.done = done ? { at: new Date().toISOString(), by: 'Sam Owner', edited_since: false } : null
@@ -337,9 +383,15 @@ export class MockApi {
       return json({ facts_ticked: this.ticked })
     }
     if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
+      if (this.missing) return json({ detail: 'Not found.' }, 404)
+      if (this.building) {
+        const { keyword, target, draft, writer_brief, max_upload_bytes } = fullBrief(this.ticked)
+        return json({ keyword, country: 'AU', status: 'building', target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {} } satisfies SharedBrief)
+      }
       const full = { ...fullBrief(this.ticked, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
       const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
+      if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
@@ -353,6 +405,8 @@ export class MockApi {
       this.savedDraft = { ...sent, ...(kept === undefined ? {} : { slug: kept }) }
       return json({ revision: sent.revision + 1, slug: kept ?? '', ...(refused ? { slug_note: this.slugRefusal } : {}), score: 20, words: 9, scorer: 'test', updated: WHEN })
     }
+    if (method === 'GET' && path === `/shared/${VIEW_TOKEN}/uploads/${IMAGE_GONE}`) return json({ detail: 'Not found.' }, 404)
+    if (method === 'GET' && path === `/uploads/${IMAGE_GONE}`) return json({ detail: 'Not found.' }, 404)
     if (method === 'GET' && /^\/uploads\/[0-9a-f-]{36}$/.test(path)) return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL })
     if (method === 'POST' && path === `/briefs/${BRIEF_ID}/uploads`) {
       return json({ id: IMAGE_NEW, url: `/api/uploads/${IMAGE_NEW}`, outside: `/api/uploads/${IMAGE_NEW}/key`, name: 'header.png', kind: 'image/png', size: PIXEL.length }, 201)
@@ -404,6 +458,19 @@ export class MockApi {
       return json({ usd: asked.usd, spent: 1.28, left: asked.usd === null ? null : asked.usd - 1.28 })
     }
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}/cost`) return json(cost(0.002, 0.0174, 0.003, 15, 2))
+    if (method === 'GET' && path === '/google') return json(this.google)
+    if (method === 'POST' && path === '/google/check') {
+      for (const row of [this.google.organisation, this.google.workspace]) if (row) row.problem = this.googleCheck
+      return json(this.google)
+    }
+    if (method === 'POST' && path === '/google/connect') {
+      const { level } = request.postDataJSON() as { level: string }
+      return json({ url: `https://accounts.google.com/o/oauth2/v2/auth?test_level=${level}` })
+    }
+    if (method === 'POST' && path === '/google/disconnect') {
+      this.google = { ...this.google, [(request.postDataJSON() as { level: GoogleLevel }).level]: null }
+      return json({ ...this.google, revoked: this.googleRevoked })
+    }
     if (method === 'GET' && path === '/sites') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', sites: this.sites } satisfies Sites)
     }
@@ -456,6 +523,26 @@ export class MockApi {
     }
     if (method === 'GET' && path === '/automation/') {
       return json({ can_manage: this.role === 'owner' || this.role === 'admin', base_url: 'http://localhost:5173', ...this.automation } satisfies Automation)
+    }
+    if (method === 'GET' && path === '/publishing') {
+      return json({ connections: this.connections, problem: url.searchParams.has('problem') ? "Nothing was connected: OpenOptimize wasn't approved in WordPress." : null } satisfies PublishConnections)
+    }
+    if (path.startsWith('/publishing/')) {
+      const body = method === 'DELETE' ? null : request.postDataJSON() as Record<string, unknown>
+      this.publishing.push({ method, path, body })
+      if (path === '/publishing/start') {
+        if (body?.address === 'http://old.example.com') return json({ detail: "This site doesn't use https." }, 400)
+        return json({ state: 'a-state', address: 'https://example.com', site_title: 'Northern Rivers Plumbing', authorise_url: this.approves ? `${url.origin}/settings/publishing?connected=1` : null, profile_url: 'https://example.com/wp-admin/profile.php' } satisfies FoundWordPress)
+      }
+      if (path === '/publishing/finish') {
+        this.connections.push(connection())
+        return json(connection(), 201)
+      }
+      const row = this.connections.find((c) => path === `/publishing/connections/${c.id}`)
+      if (!row) return json({ detail: 'That connection no longer exists.' }, 404)
+      if (method === 'PATCH') return json(Object.assign(row, body))
+      this.connections = this.connections.filter((c) => c !== row)
+      return route.fulfill({ status: 204 })
     }
     if (method === 'GET' && path === '/settings') {
       // As the server: settings need see_all, which a guest lacks.

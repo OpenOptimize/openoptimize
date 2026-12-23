@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, Navigate, NavLink, useParams } from 'react-router'
-import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plus, Receipt, SlidersHorizontal, Users, Webhook } from 'lucide-react'
+import { Link, Navigate, NavLink, useParams, useSearchParams } from 'react-router'
+import { Building2, ChevronLeft, ChevronRight, Globe, Minus, Plus, Receipt, Send, SlidersHorizontal, Users, Webhook } from 'lucide-react'
 import { Head, Notice } from '@/components/Head'
+import { GoogleConnection } from '@/components/GoogleConnection'
 import { Sites } from '@/components/Sites'
 import { WorkspaceData } from '@/components/WorkspaceData'
 import { api, ApiError } from '@/lib/api'
@@ -12,6 +13,7 @@ import { useNarrow } from '@/lib/page'
 import type { Action } from '@/lib/roles'
 import { People } from './People'
 import { Automation } from './Automation'
+import { Publishing } from './Publishing'
 import { Usage } from './Usage'
 import { DEFAULT_SPLIT, isDefaultSplit, matchingPreset, sameSplit, SCORE_PARTS, SCORE_PRESETS, shortSplit } from '@/lib/weights'
 
@@ -75,6 +77,7 @@ export const SECTIONS: { slug: string; label: string; icon: typeof Building2; ne
   { slug: 'scoring', label: 'Scoring', icon: SlidersHorizontal, need: 'manage' },
   { slug: 'sites', label: 'Sites', icon: Globe, need: 'manage' },
   { slug: 'people', label: 'People', icon: Users, need: 'manage' },
+  { slug: 'publishing', label: 'Publishing', icon: Send, need: 'manage' },
   { slug: 'api', label: 'API and webhooks', icon: Webhook, need: 'manage' },
   { slug: 'usage', label: 'Usage and budget', icon: Receipt, need: 'manage' },
 ]
@@ -114,6 +117,7 @@ function SitesSection() {
   return (
     <Panel title="Sites">
       <Sites />
+      <GoogleConnection />
     </Panel>
   )
 }
@@ -277,6 +281,7 @@ const BODIES: Record<string, (d: Draft) => ReactNode> = {
   scoring: (d) => <ScoringSection {...d} />,
   sites: () => <SitesSection />,
   people: () => <People />,
+  publishing: () => <Publishing />,
   api: () => <Automation />,
   usage: () => <Usage />,
 }
@@ -300,6 +305,7 @@ function focusLink(within: HTMLElement | null, slug: string | undefined) {
 
 export function Settings() {
   const { section } = useParams()
+  const [query] = useSearchParams()
   const sections = useSettingsSections()
   const phone = useNarrow(640)
   const seesAll = useCan()('see_all')
@@ -346,6 +352,14 @@ export function Settings() {
     }
   }, [section, phone])
 
+  // Back from approving a password in WordPress, with a role here that can't use it.
+  if (section === 'publishing' && query.has('problem') && !sections.some((s) => s.slug === section)) {
+    return (
+      <Panel title="Publishing">
+        <Notice tone="over">Nothing was connected: your role in this workspace can't connect websites. If you started from another workspace, switch back to it and connect the site again. Revoke the password WordPress just made.</Notice>
+      </Panel>
+    )
+  }
   // Nothing here this role can change: those who read every brief find the split on How scores work.
   if (sections.length === 0) return <Navigate to={section === 'scoring' && seesAll ? '/how-scores-work' : '/briefs'} replace />
   const open = sections.find((s) => s.slug === section)
