@@ -137,6 +137,40 @@ it('shows the month so far by brief and person, earlier months, and lets an owne
   }
 })
 
+// The server's budget is whatever was last saved, and each month has its own figures.
+it.each(['after', 'before'])('keeps the month showing when a budget save answers %s that month loads', async (order) => {
+  let budget = usage.budget
+  const november: UsageData = { ...usage, month: '2026-11', total: { ...usage.total, total: 3.1 } }
+  let loadMonth = () => {}
+  const month = new Promise<void>((resolve) => { loadMonth = resolve })
+  vi.spyOn(api, 'get').mockImplementation(async (path: string) => {
+    if (!path.includes('2026-11')) return { ...usage, budget }
+    // What the server knew when it was asked, even if the answer is slow to arrive.
+    const answer = { ...november, budget }
+    await month
+    return answer
+  })
+  let answerSave = () => {}
+  vi.spyOn(api, 'put').mockImplementation(() => new Promise((resolve) => {
+    answerSave = () => { budget = { usd: 25, spent: 0.42, left: 24.58 }; resolve(budget) }
+  }))
+  const { host, done } = await mount(<Usage />)
+  const click = (label: string) => act(async () => { [...host.querySelectorAll('button')].find((b) => b.textContent === label)!.click() })
+  try {
+    await click('Save')
+    await click('November 2026')
+    if (order === 'after') await act(async () => loadMonth())
+    await act(async () => answerSave())
+    await act(async () => loadMonth())
+    const shown = host.querySelector('section[aria-label="Month so far"]')!.textContent
+    expect(shown).toContain('November 2026')
+    expect(shown).toContain('US$3.10')
+    expect(shown).toContain('US$25.00')
+  } finally {
+    done()
+  }
+})
+
 it('tells someone below admin that usage is for owners and admins', async () => {
   vi.spyOn(api, 'get').mockRejectedValue(new ApiError(403, 'Only an owner can see usage'))
   const { host, done } = await mount(<Usage />)
