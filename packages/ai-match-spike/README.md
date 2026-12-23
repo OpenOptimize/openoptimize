@@ -104,3 +104,22 @@ node --experimental-strip-types src/m4/score.ts final set4/answers/gemini-3.5-fl
 node --experimental-strip-types src/m4/examples.ts final set4/answers/gemini-3.5-flash-lite.json
 node --experimental-strip-types src/m4/recheck.ts final          # how much one edit asks again
 ```
+
+## Trial of the three-group score
+
+Coverage, Structure and Citability scored on spike 4's drafts and compared with two blind judges. It did not pass. The
+write-up is in [`docs/methodology/ai-score-trial.md`](../../docs/methodology/ai-score-trial.md).
+
+- `set5/judge.md`: what the judges were asked. `judges-*.json`: their grades and orders. `judge-key-*.json`: which letter was
+  which draft.
+- `set5/practice-ticks.json`: the model's saved ticks on spike 3's drafts, as `[label, sentence numbers]`.
+- `BLOCKS` and the judges' files hold page text, so they go outside any git repository.
+
+```bash
+(cd ../../backend && uv run python ../packages/ai-match-spike/src/m5/blocks.py BLOCKS)   # headings, from the cache
+export BLOCKS
+node --experimental-strip-types src/m5/judge.ts final DIR        # the blind files
+node --experimental-strip-types src/m5/compare.ts final          # add "first" for the rules before the fixes
+node --experimental-strip-types src/m5/lists.ts final            # 3 to 12 facts
+node --experimental-strip-types src/m5/examples.ts
+```
