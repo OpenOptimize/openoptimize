@@ -154,11 +154,12 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   const change = async (ask: () => Promise<State>) => {
     const at = ++sent.current
     const state = await ask()
-    // A look sent after this and answered before it may be newer or older, so look once more.
-    if (latest.current && latest.current.at > at) return void reload()
-    // Looks still on their way say what was so before.
-    latest.current = { at: ++sent.current, state }
-    set(state)
+    // Looks sent before this answer say what was so before, or may already know more, so one is sent after it.
+    if (!latest.current || latest.current.at < at) {
+      latest.current = { at: ++sent.current, state }
+      set(state)
+    }
+    void reload()
   }
   const [choosing, setChoosing] = useState(false)
   const [months, setMonths] = useState(16)

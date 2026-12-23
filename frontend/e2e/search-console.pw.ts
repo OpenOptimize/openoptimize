@@ -73,7 +73,11 @@ test('a look answered after Stop does not bring the import back', async ({ page,
   let answer = () => {}
   const held = new Promise<void>((resolve) => { answer = resolve })
   const old = structuredClone(api.searchConsole.au)
+  let asked = false
   await page.route('**/api/sites/au/search-console', async (route) => {
+    // Only the look sent before Stop is slow.
+    if (asked) return route.fallback()
+    asked = true
     await held
     await route.fulfill({ json: { connected: true, properties: old } })
   })
@@ -107,6 +111,19 @@ test('a late answer to Stop does not hide an import started since', async ({ pag
   answer()
   await late
   await expect(dialog.getByRole('button', { name: 'Stop' })).toBeEnabled()
+  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+})
+
+test('an import started elsewhere shows even when Stop is answered first', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing', days_done: 12 })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await page.route('**/search-console/stop', async (route) => {
+    api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
+    await route.fulfill({ json: { connected: true, properties: [property({ status: 'stopped', days_done: 12 })] } })
+  })
+  await dialog.getByRole('button', { name: 'Stop' }).click()
   await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
 })
 
