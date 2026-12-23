@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
-import type { Filing, LeftOut, Publication, SendChoice, SendingInfo, SiteTerm } from './types'
+import type { Asks, Filing, LeftOut, Publication, SendAnswers, SendChoice, SendingInfo, SiteTerm } from './types'
 import { useLoad } from './useLoad'
 
 const NOTHING: SendingInfo = { can_send: false, chosen: null, connections: [], publications: [], seen: [] }
@@ -8,8 +8,20 @@ const POLL_MS = 1500
 export const DEFAULTS: Filing = { post_type: 'post', status: 'draft', categories: [], tags: [] }
 
 /** A post's status in WordPress's words, and in the middle of a sentence. */
-export const STATUS: Record<string, string> = { draft: 'Draft', pending: 'Pending review', publish: 'Published', private: 'Private', future: 'Scheduled', trash: 'In the bin' }
+export const STATUS: Record<string, string> = { draft: 'Draft', pending: 'Pending review', publish: 'Published', private: 'Private', future: 'Scheduled', trash: 'In the bin', deleted: 'Deleted' }
 export const AS: Record<string, string> = { draft: 'as a draft', pending: 'for review', publish: 'as published', private: 'as private', future: 'as scheduled' }
+
+/** Someone chose these in WordPress, so an update keeps them. */
+export const keepsStatus = (status: string | undefined) => status !== undefined && !['draft', 'pending', 'trash', 'deleted', ''].includes(status)
+
+/** Why it stopped, as a sentence. */
+export const ASKED: Record<Asks['why'], string> = {
+  changed: 'The post was changed in WordPress after it was last sent.',
+  unsure: 'An answer from WordPress was lost, so the post there may have been changed since.',
+  trashed: 'The post is in the bin in WordPress.',
+  deleted: 'The post is no longer in WordPress.',
+  live: 'The post is live now.',
+}
 
 const words = (e: unknown, otherwise: string) => (e instanceof ApiError ? e.message : otherwise)
 
@@ -95,7 +107,7 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
     }
   }
 
-  const send = async (connection: string, shown?: Filing) => {
+  const send = async (connection: string, shown?: Filing, answers: SendAnswers = {}) => {
     if (starting || !briefId) return
     setStarting(true)
     setProblem(null)
@@ -113,7 +125,7 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
         return
       }
       // Its answer says it is being sent, which is what starts following it.
-      place(await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection, shown }))
+      place(await api.post<Publication>(`/publishing/briefs/${briefId}/send`, { connection, shown, ...answers }))
     } catch (e) {
       setProblem(words(e, 'Could not send that. Try again.'))
     } finally {
@@ -132,6 +144,8 @@ export function useSend(briefId: string | undefined, settle: () => Promise<boole
     keep,
     add,
     adding,
+    /** Show another connection, without choosing it for good. */
+    pick: setPicked,
     send,
     busy: starting || sending,
     problem,
@@ -143,13 +157,17 @@ export type SendState = ReturnType<typeof useSend>
 /** What did not go with the post, in words. */
 export function leftOut(what: LeftOut): string[] {
   const seo = what.seo ?? []
-  const fields = seo.length === 2 ? 'SEO title and meta description' : seo[0] === 'title' ? 'SEO title' : 'meta description'
+  const still = what.seo_still ?? []
+  const named = (seo: string[]) => (seo.length === 2 ? 'SEO title and meta description' : seo[0] === 'title' ? 'SEO title' : 'meta description')
+  const fields = named(seo)
   return [
+    ...(what.raced ? ['Someone changed the post in WordPress at the same moment. Their version is among the post’s revisions there.'] : []),
     ...(what.older
       ? ['An earlier try had reached WordPress after all. The post is the draft as it was then, without the changes made since.']
       : what.adopted ? ['The post was already in WordPress, so nothing was sent this time. Look it over there.'] : []),
-    ...(seo.length && what.adopted ? [`The ${fields} in WordPress may not match. Check ${seo.length === 2 ? 'them' : 'it'} there.`] : []),
-    ...(seo.length && !what.adopted ? [`The site did not keep the ${fields}. Add ${seo.length === 2 ? 'them' : 'it'} in WordPress.`] : []),
+    ...(seo.length && (what.adopted || what.recovered) ? [`The ${fields} in WordPress may not match. Check ${seo.length === 2 ? 'them' : 'it'} there.`] : []),
+    ...(seo.length && !what.adopted && !what.recovered ? [`The site did not keep the ${fields}. Add ${seo.length === 2 ? 'them' : 'it'} in WordPress.`] : []),
+    ...(still.length ? [`The ${named(still)} may still be filled in there. Empty ${still.length === 2 ? 'them' : 'it'} in WordPress.`] : []),
     ...(what.seo_unconfirmed ? ['The SEO title and meta description were sent, but this site can’t confirm them. Check them in WordPress.'] : []),
     ...(what.featured ? ['The featured image is on another website, so it was not set.'] : []),
     ...(what.unchecked ? ['The post could not be checked after it was sent. Look it over in WordPress.'] : []),

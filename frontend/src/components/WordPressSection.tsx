@@ -4,7 +4,7 @@ import { X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import { ago as agoFrom } from '@/lib/format'
-import { AS, leftOut, STATUS, type SendState } from '@/lib/sending'
+import { AS, ASKED, keepsStatus, leftOut, STATUS, type SendState } from '@/lib/sending'
 import type { SendAttempt, SendChoice, SentPost, SiteTerm } from '@/lib/types'
 import { savedSlug } from '@/lib/slug'
 import { useLoad } from '@/lib/useLoad'
@@ -168,14 +168,15 @@ function History({ briefId, onClose }: { briefId: string; onClose: () => void })
             {data.attempts.map((a, i) => (
               <li key={a.id ?? i} className="grid min-w-0 gap-1 px-3 py-2.5">
                 <div className="flex flex-wrap items-center gap-x-2">
-                  <span className={`font-medium ${a.error ? 'text-over' : ''}`}>{a.sending ? 'Sending' : a.error ? 'Not sent' : STATUS[a.status] ?? a.status}</span>
+                  <span className={`font-medium ${a.error || a.asked ? 'text-over' : ''}`}>{a.sending ? 'Sending' : a.error || a.asked ? 'Not sent' : a.action === 'update' ? `Updated · ${STATUS[a.status] ?? a.status}` : STATUS[a.status] ?? a.status}</span>
                   {a.site && <span className="min-w-0 truncate">{a.site}</span>}
                   {a.link && <OpenPost href={a.link}>View the post</OpenPost>}
                 </div>
                 {a.at && <span className={quiet} title={new Date(a.at).toLocaleString('en-AU')}>{a.by || 'Someone who has left'}, {ago(a.at)}</span>}
                 {a.error && <p className="text-[13px]">{a.error}</p>}
+                {a.asked && <p className="text-[13px]">{ASKED[a.asked]}</p>}
                 {leftOut(a.left_out).map((text) => <p key={text} className={quiet}>{text}</p>)}
-                {a.id && <button type="button" aria-expanded={shown === a.id} className="justify-self-start text-[12.5px] font-medium underline underline-offset-2" onClick={() => setShown(shown === a.id ? null : a.id)}>{shown === a.id ? 'Hide what was sent' : 'What was sent'}</button>}
+                {a.id && !a.asked && <button type="button" aria-expanded={shown === a.id} className="justify-self-start text-[12.5px] font-medium underline underline-offset-2" onClick={() => setShown(shown === a.id ? null : a.id)}>{shown === a.id ? 'Hide what was sent' : 'What was sent'}</button>}
                 {a.id && shown === a.id && <Sent briefId={briefId} id={a.id} />}
               </li>
             ))}
@@ -224,6 +225,8 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
   }
   const type = to.post_types.find((t) => t.type === filing.post_type)
   const post = row?.post
+  // Published, private or scheduled in WordPress: an update leaves that alone.
+  const kept = keepsStatus(post?.status)
   // Only when WordPress changed it: offered until the draft has it.
   const changed = post && post.slug && post.slug !== post.asked_slug && post.slug !== savedSlug(slug) ? post.slug : ''
   const off = !editable || busy
@@ -247,7 +250,8 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
         </div>
         <div className="grid min-w-0 gap-1.5">
           <label htmlFor={`${ids}-status`} className={label}>Status</label>
-          <select id={`${ids}-status`} className={box} value={filing.status} disabled={off} onChange={(e) => keep(to.id, { status: e.target.value })}>
+          <select id={`${ids}-status`} className={box} value={kept ? post!.status : filing.status} disabled={off || kept} onChange={(e) => keep(to.id, { status: e.target.value })}>
+            {kept && <option value={post!.status}>{STATUS[post!.status] ?? post!.status}</option>}
             {['draft', 'pending'].map((s) => <option key={s} value={s}>{STATUS[s]}</option>)}
           </select>
         </div>
@@ -257,7 +261,7 @@ export function WordPressSection({ state, manages, slug, editable, onSlug }: { s
         {type?.taxonomies.includes('post_tag') && <Terms key={`${to.id}-tags`} to={to} kind="tags" value={filing.tags} canAdd adding={adding} onAdd={(name) => void add(to, 'tags', name)} onChange={(tags) => keep(to.id, { tags })} />}
       </fieldset>
       {problem && <p role="alert" className="text-[12.5px] text-destructive">{problem}</p>}
-      {post && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>Sent {AS[post.status] ?? ''}{row?.sent_at && `, ${ago(row.sent_at)}`}</span><OpenPost href={post.edit_link}>Open in WordPress</OpenPost></p>}
+      {post && <p className="flex flex-wrap items-center gap-x-2 text-[13.5px]"><span>{post.status in AS ? `Sent ${AS[post.status]}` : post.status === 'trash' ? ASKED.trashed : post.status === 'deleted' ? ASKED.deleted : `It is “${post.status}” in WordPress`}{row?.sent_at && post.status in AS && `, ${ago(row.sent_at)}`}</span>{post.status !== 'deleted' && <OpenPost href={post.edit_link}>Open in WordPress</OpenPost>}</p>}
       {changed && (
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <span className="min-w-0 break-words">WordPress made it <span className="font-medium">{changed}</span></span>

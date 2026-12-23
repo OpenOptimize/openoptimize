@@ -130,6 +130,38 @@ edit, and never leaving them with two posts or a lost edit.
 - **The featured image's alt text goes to the media library**, which is where WordPress
   shows it from. The post's own blocks carry the alt text the draft gives.
 
+### Sending again
+
+- **A later send updates the same post.** It reads the post first and writes only if it holds
+  what our last write left there: the text, slug, excerpt, terms, featured image and SEO fields
+  (`left`), as well as the modified time. The time alone is in whole seconds, so an edit in the
+  same second would be missed.
+- **Anything else is a question, and nothing is written.** Changed in WordPress, in the bin,
+  deleted, or live without that having been agreed. The attempt ends with `asked`, the
+  question stays on the publication as `asks`, and the answer comes with the next press.
+- **A post found after its answer was lost is `unsure`.** Someone may have edited it before it
+  was found, and nothing there tells, so its first update asks.
+- **Overwriting covers only the version the person was shown.** The answer carries a hash of
+  that version, so an edit made after that is asked about again.
+- **A new post beside the old one is only for when that was asked.** Beside a changed post it
+  starts as a draft. The old one is left as it is, never deleted, never taken out of the bin.
+- **An update never changes the status of a published, private or scheduled post**, or asks
+  again for a slug WordPress had to change. A status is sent only when it is a new one: said
+  again, it could take a post someone is publishing at that moment back to a draft.
+- **An empty field is sent only if we filled it in before** (`filled`). Otherwise it may have
+  been filled in by hand in WordPress, and is left alone. The same goes for the words of an
+  image in the media library, each on its own.
+- **WordPress has no "only if unchanged".** The post is read again just before the write, and
+  its old versions are counted after it. An edit in the moment between is still written over,
+  but it is kept among the post's revisions and the person is told. On a site that keeps no
+  revisions it can't be told, and is lost.
+- **An update whose answer was lost is not taken for someone's edit** if the post holds what
+  was sent, over what was left there before, and has one new version at most. Unsure means
+  asking.
+- **An update WordPress refused may still be there**, because it stores a post before its terms
+  and fields. The post is read back, and one that holds the new text counts as sent.
+- **A site that keeps no revisions is said to**, before anyone overwrites.
+
 ### Choosing where it goes
 
 - **Every choice is in the Properties pane**, and is kept on the publication as it is

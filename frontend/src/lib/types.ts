@@ -257,7 +257,11 @@ export type SendChoice = Pick<PublishConnection, 'id' | 'name' | 'address' | 'st
 }
 export type SiteTerm = { id: number; name: string }
 export type Filing = { post_type: string; status: string; categories: SiteTerm[]; tags: SiteTerm[] }
-export type LeftOut = { seo?: ('title' | 'description')[]; seo_unconfirmed?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean }
+export type LeftOut = { seo?: ('title' | 'description')[]; seo_still?: ('title' | 'description')[]; seo_unconfirmed?: boolean; featured?: boolean; unchecked?: boolean; older?: boolean; adopted?: boolean; recovered?: boolean; raced?: boolean }
+/** Why the last send stopped to ask, having written nothing. `version` goes back as `overwrite`. */
+export type Asks = { why: 'changed' | 'unsure' | 'trashed' | 'deleted' | 'live'; version: string; link: string; keeps_versions: boolean }
+/** The person's answers to that. */
+export type SendAnswers = { overwrite?: string; live?: boolean; as_new?: boolean }
 export type Publication = {
   connection: string
   settings: Filing
@@ -265,6 +269,7 @@ export type Publication = {
   progress: string
   error: string
   left_out: LeftOut
+  asks: Asks | null
   /** `asked_slug` is the one sent; WordPress may have given it another. */
   post: { link: string; edit_link: string; status: string; slug: string; asked_slug: string } | null
   sent_at: string | null
@@ -288,6 +293,7 @@ export type SendAttempt = {
   sending: boolean
   error: string
   left_out: LeftOut
+  asked: '' | Asks['why']
 }
 export type SentPost = { title: string; slug: string; status: string; excerpt: string; seo_title: string; description: string; categories: string[]; tags: string[]; featured: boolean; images: number; content: string }
 

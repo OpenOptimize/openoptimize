@@ -385,7 +385,7 @@ def test_a_refusal_after_the_post_was_made_finds_it(owner, wp, connected, brief)
     wp.fails("POST", "wp/v2/posts", said, after=True)
     publication, attempt = sent(owner, brief, connected)
     assert len(wp.posts) == 1 and publication.post_id == wp.posts[0]["id"] and not attempt.error
-    assert attempt.left_out == {"seo": ["title", "description"]}
+    assert attempt.left_out == {"seo": ["title", "description"], "recovered": True}
 
 
 def test_a_firewall_that_blocks_only_the_answer(owner, wp, connected, brief):
@@ -538,7 +538,6 @@ def test_two_presses_send_once(owner, wp, connected, brief):
     again = press(owner, brief, connected)
     assert again.status_code == 409 and "already being sent" in again.json()["detail"]
     work()
-    assert press(owner, brief, connected).status_code == 409
     assert len(wp.posts) == 1 and Job.objects.count() == 1
 
 
