@@ -58,8 +58,8 @@ Chosen on the practice keywords and committed before any model saw the new ones.
 
 ## Result
 
-**Gemini 3.5 Flash-Lite meets the mark.** It is the only small model that does, on all drafts and on published pages
-alone. The app already uses it, through the DataForSEO connection an install already has, so it needs no new key.
+**Gemini 3.5 Flash-Lite meets the mark,** on all drafts and on published pages alone. In the planned check it was the only
+small model that did. Asked a second time, it passed again. GPT-6 Luna failed the first time and passed the second. The app already uses it, through the DataForSEO connection an install already has, so it needs no new key.
 
 New keywords, all 20 drafts (320 facts), then the 15 published pages alone (240 facts):
 
@@ -83,7 +83,8 @@ water" ticked for "transfer to ice water"; "dry hair doesn't need washing as oft
 
 It is a pass, but not a wide one.
 
-- **It holds on a second asking.** All 80 requests were sent again: 82% / 89%, and 81% / 87% on pages.
+- **It holds on a second asking.** All 80 requests were sent again: 82% / 89%, and 81% / 87% on pages. Luna got 84% / 84%, and
+  84% / 80% on pages, which just passes, so it is close behind. GPT-5.4 nano failed both times.
 - **It rests on how strict the labels are.** Codex read the rule more strictly than Claude, and they disagreed on 43 of
   320 cases (87% agreement). On the 277 cases where they agreed, Gemini gets 85% / 90%. By Claude's labels alone it gets
   87% / 90%. **By Codex's labels alone it gets 71% / 88% and fails**, as does every small model here.
@@ -114,6 +115,7 @@ was not measured in the app.
 | GPT-5.4 nano | US$0.0048 | 11 s | 25 s | 289 of 320 |
 | Gemma 4 E4B, on one graphics card | none | 8 s, one request at a time | 15 s | not asked twice |
 | Gemma 4 E4B, processor only | none | about 1.5 minutes, see below | | not asked twice |
+| Qwen 3.5 4B, on one graphics card | none | 11 s, one fact at a time | 15 s | not asked twice |
 
 - **About 230 full checks cost US$1** with Gemini.
 - **Checking only what changed should cost about half.** A request is paid for again only when something in it changed.
@@ -127,7 +129,7 @@ was not measured in the app.
   facts are asked about one at a time. That added 19 requests to 80, and is in the cost and time above.
 - **The processor-only time is a rough guide.** It rests on four requests of 20 to 23 seconds each, on a 16-core server
   that was busy with other work. The run then stopped with an Ollama error that was not traced, and a second try failed
-  too. So running Gemma without a graphics card is not shown to be dependable.
+  too. **So a local model without a graphics card is not shown to be realistic.**
 - **The draft leaves the server.** The sentences go to DataForSEO and on to Google. The app would have to say so. Gemma is
   the choice for an install that cannot accept that.
 
@@ -182,10 +184,12 @@ on 15 drafts, and more than 10 out on three. The worst is the last row, 23 point
 ## Recommendation
 
 1. **Use Gemini 3.5 Flash-Lite,** through the existing DataForSEO connection, for automatic ticks the writer can overrule.
+   It is quicker than Luna and far steadier when asked twice.
 2. **Offer Gemma 4 E4B later** for installs that want no outside service. It misses by a point, needs a graphics card to
    be quick, and needs its own check.
 3. **Have the builder drop facts that are too vague,** before or with this.
-4. **Show contradicted facts as "check this", never as an error.** Gemini's flags were right 28 times out of 40.
+4. **Show contradicted facts as "check this", never as an error.** Gemini's flags were right 28 times out of 40,
+   but only 9 out of 18 on published pages.
    One flag named no sentence. The app should drop any tick or flag that cannot show its sentence.
 5. **Rework "easy to quote" before the score is shown.**
 
@@ -194,7 +198,8 @@ on 15 drafts, and more than 10 out on three. The worst is the last row, 23 point
 - AGENTS.md says the score has no language model or network call in it. Here a language model decides the ticks, and the
   ticks feed the number. The content score is not touched.
 - [Decision 0039](../decisions/0039-ai-search-readiness.md) gives AI search advice no number.
-- [Decision 0049](../decisions/0049-fact-checklist.md) has the writer tick every fact, with no automatic labels and no number.
+- [Decision 0049](../decisions/0049-fact-checklist.md) has the writer tick every fact, with no automatic labels and no
+  number.
 
 ## Limits
 

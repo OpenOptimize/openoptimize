@@ -46,7 +46,10 @@ def main(args: list[str]) -> None:
                 "webSearch": answers.web_search(),
                 "answers": len(samples),
                 "factsKept": len(facts),
-                "facts": [{k: f[k] for k in ("id", "text", "samples")} for f in (facts if "--all" in args else chosen(facts))],
+                "facts": [
+                    {k: f[k] for k in ("id", "text", "samples")}
+                    for f in (facts if "--all" in args else chosen(facts))
+                ],
                 "urls": [r.url for r in found.results] if found else [],
             }
         )
