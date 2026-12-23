@@ -89,10 +89,10 @@ for each one. A brief costs one search for the main keyword and one for each
 extra keyword you add, plus one more when the first results are thin. Reading
 the pages themselves costs nothing, unless a page needs Firecrawl.
 
-Each brief also asks ChatGPT and Gemini about its main keyword, three times
+Each brief also asks ChatGPT and Gemini about its main keyword, six times
 each, on their own websites, and asks Google's AI Mode once, all through
 DataForSEO. Each answer costs US$0.004, so a brief's answers cost about
-US$0.03. The engines decide for themselves whether to search the web, at no
+US$0.05. The engines decide for themselves whether to search the web, at no
 extra charge. DataForSEO does not say what kind of account it asks with, or
 exactly which model answers, so the answers may not be exactly what a free
 user sees. The brief's data records what its answers cost. The main

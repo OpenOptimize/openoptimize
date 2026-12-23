@@ -55,8 +55,11 @@ the answers.
 
 | Asks of each website | Facts a brief, before | After | Shortest list, before | After | Cost of the answers |
 | --- | --- | --- | --- | --- | --- |
-| 3 (today) | 11.0 | 12.3 | 1.5 | 5.5 | US$0.028 |
+| 3 | 11.0 | 12.3 | 1.5 | 5.5 | US$0.028 |
 | 6 | 24.4 | 26.8 | 8.4 | 14.0 | US$0.052 |
+
+The maintainer chose 6 asks from these figures, from builder `0.14.0` (decision 0043). More of the facts then come from
+one engine only: 82%, against 73% at 3 asks.
 
 Read by hand, over three of those picks:
 

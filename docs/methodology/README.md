@@ -420,7 +420,7 @@ wrote them, so the odd one that is not about the topic comes through. See
 
 For the AI search score, the brief keeps the facts AI engines give for the main
 keyword, as people see them. From builder `0.12.0`, ChatGPT and Gemini are each asked
-the keyword 3 times on their own websites, through DataForSEO, and decide for
+the keyword on their own websites, 6 times (3 before builder `0.14.0`), through DataForSEO, and decide for
 themselves whether to search the web. Before that they were asked through their
 APIs, and so were Perplexity and Claude, which are no longer asked. DataForSEO does not
 say what kind of account it asks with, or exactly which model answers, so these

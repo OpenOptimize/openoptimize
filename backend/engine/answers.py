@@ -47,10 +47,11 @@ class Engine:
 # Asked on their own websites, where people use them. An engine whose website
 # cannot be read is left out, never asked through its API (decision 0043).
 ENGINES = (Engine("chat_gpt", "ChatGPT"), Engine("gemini", "Gemini"))
-SAMPLES = 3
+SAMPLES = 6
 # A sentence is kept as a fact when this many answers say it.
 MIN_SAMPLES = 2
-REQUESTS_AT_ONCE = 8
+# Every request of a brief at once, AI Mode's too, as one can take two minutes.
+REQUESTS_AT_ONCE = len(ENGINES) * SAMPLES + 1
 # A request that failed at no cost, on DataForSEO's side, is made once more.
 TRIES = 2
 RETRY_AFTER = 2.0

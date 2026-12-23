@@ -14,6 +14,10 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **About twice as many facts from AI answers** (builder 0.14.0). ChatGPT and Gemini are each
+  asked the main keyword 6 times instead of 3. On ten test keywords a brief went from about
+  12 facts to about 27, and the shortest list from about 6 to 14. A brief's AI answers cost
+  about US$0.05 instead of US$0.03. Rebuild a brief to get them. See decision 0043.
 - **More prices and times in the facts from AI answers** (builder 0.13.0). Answers that
   give nearly the same amount ("$300 to $900" and "$350 to $900") now back each other, and
   amounts in tables and headings are read. On ten test keywords the shortest list went from

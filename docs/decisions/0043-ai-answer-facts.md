@@ -22,7 +22,7 @@ time, so one answer per engine is not enough to tell the two apart.
   answer from the engine people use, so it is never asked, not even when a
   website gives nothing.
 - **Which engines, and how** (amended 2026-12-23, builder `0.12.0`). ChatGPT and
-  Gemini are each asked the main keyword 3 times on their own websites, through
+  Gemini are each asked the main keyword 6 times (3 before builder `0.14.0`) on their own websites, through
   DataForSEO's LLM Scraper, using the DataForSEO account that already pays for
   searches, so nobody needs a key for an AI service. Google's AI Overview comes from
   the main keyword's search, which asks DataForSEO to wait for an overview
@@ -40,10 +40,10 @@ time, so one answer per engine is not enough to tell the two apart.
   the spend tally, like a search. The cache key holds the whole request
   (engine, keyword, country, language), so changing any of them asks again. A
   brief built again reads the cache and pays nothing. The brief records what
-  all 7 requests cost (`ai.cost`, US dollars), counting those that gave no
+  all 13 requests cost (`ai.cost`, US dollars), counting those that gave no
   answer. The AI Overview's surcharge on the main search is counted with the search, not in `ai.cost`.
   Every answer from ChatGPT, Gemini and AI Mode costs a flat US$0.004, whether or not
-  the engine searched the web, so a brief's answers cost US$0.028. The budget's estimate is US$0.03.
+  the engine searched the web, so a brief's answers cost US$0.052. The budget's estimate is US$0.06.
   Before this, with `gpt-6-luna` and the other engines' APIs, they cost US$0.17 on average.
 - **How the websites are asked and read** (2026-12-23). Each is a live request for the
   brief's country and language. Searching is not forced, since a person who types
@@ -85,14 +85,15 @@ time, so one answer per engine is not enough to tell the two apart.
   - *The agreement rule stays.* A fact still needs 2 answers, and no rule counts engines. Two of 8
     is a stricter test than two of 14, and letting one answer make a fact would keep the noisy edge described
     above.
-  - *Asking more often* makes longer lists, and has not been adopted. With eight answers collected from each
+  - *Asking more often* makes longer lists. The maintainer chose 6 asks each on 2026-12-23, from builder `0.14.0`:
+    decision 0073 has the figures with its matching. These are from before it. With eight answers collected from each
     website, averaged over different picks of them:
 
     | Asks each | Answers | Facts a brief | Shortest list | From one engine | Cost |
     | --- | --- | --- | --- | --- | --- |
-    | 3 (now) | 8 | 11.0 | 1.5 | 74% | US$0.028 |
+    | 3 | 8 | 11.0 | 1.5 | 74% | US$0.028 |
     | 4 | 10 | 15.6 | 3.4 | 78% | US$0.036 |
-    | 6 | 14 | 24.4 | 8.4 | 83% | US$0.052 |
+    | 6 (now) | 14 | 24.4 | 8.4 | 83% | US$0.052 |
     | 8 | 18 | 33.7 | 14.0 | 85% | US$0.068 |
 
     A rule that a fifth of the answers must agree keeps the lists at 9 to 11 facts from 6 asks up, and a quarter at about 6.
@@ -124,7 +125,7 @@ time, so one answer per engine is not enough to tell the two apart.
     name counts, so an everyday word can hide a guess: "orange cake recipe" keeps what is said of New South Wales.
 - **Answers and briefs already saved.** Answers from the APIs stay in the cache but are not used again,
   as the whole request is in the key: the first rebuild of an older brief asks both websites
-  (US$0.024). Briefs already built keep the answers they have, Claude's and Perplexity's
+  (US$0.048). A brief built with 3 asks reuses its answers and pays for the 6 more (US$0.024). Briefs already built keep the answers they have, Claude's and Perplexity's
   included, and still show them by name.
 - **Engines that gave nothing.** The facts panel names an engine
   that gave no usable answer, whatever the reason: a reply with no text is
@@ -252,7 +253,7 @@ time, so one answer per engine is not enough to tell the two apart.
 
 ## Consequences
 
-- Facts cost US$0.028 a brief (see above). A
+- Facts cost US$0.052 a brief (see above). A
   rebuild with the same settings pays nothing more for answers already
   saved.
 - Splitting is free, fast and repeatable, but rougher than a model's
