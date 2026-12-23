@@ -30,6 +30,8 @@ test('an owner adds a site, which becomes the default, and deletes it', async ({
   await dialog.getByLabel('Name').fill('Example AU')
   await dialog.getByLabel('Home page').fill('https://example.com/au/')
   await expect(dialog.getByRole('checkbox', { name: 'Default site for new briefs' })).toBeChecked()
+  await expect(dialog.getByText('One address per line, read by Find pages.')).toBeVisible()
+  await expect(dialog.getByText('later release')).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Add site' }).click()
 
   await expect(dialog).toHaveCount(0)
