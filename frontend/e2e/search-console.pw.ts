@@ -87,6 +87,29 @@ test('a look answered after Stop does not bring the import back', async ({ page,
   await expect(dialog.getByRole('button', { name: 'Stop' })).toHaveCount(0)
 })
 
+test('a late answer to Stop does not hide an import started since', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing', days_done: 12 })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  const stopped = [property({ status: 'stopped', days_done: 12 })]
+  await page.route('**/search-console/stop', async (route) => {
+    // Stopped at the server, then started again from another tab before the answer gets back.
+    api.searchConsole.au = [property({ status: 'importing', days_done: 1 })]
+    await held
+    await route.fulfill({ json: { connected: true, properties: stopped } })
+  })
+  await dialog.getByRole('button', { name: 'Stop' }).click()
+  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+  const late = page.waitForResponse('**/search-console/stop')
+  answer()
+  await late
+  await expect(dialog.getByRole('button', { name: 'Stop' })).toBeEnabled()
+  await expect(dialog.getByText('Importing… 1 of 480 days')).toBeVisible()
+})
+
 test('what is wrong is said, and a chosen property stays listed while Google can’t be asked', async ({ page, api }) => {
   api.searchConsole.au = [property({ status: 'failed', error: 'Google no longer accepts the connection.' })]
   api.searchAvailable = { properties: [], problems: { workspace: 'reconnect' } }

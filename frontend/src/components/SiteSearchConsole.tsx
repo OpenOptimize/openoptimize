@@ -62,7 +62,14 @@ function PropertyRow({ property: p }: { property: SearchProperty }) {
   )
 }
 
-function Choose({ siteId, chosen, onCancel, onSaved }: { siteId: string; chosen: SearchProperty[]; onCancel: () => void; onSaved: (s: State) => void }) {
+function Choose({ siteId, chosen, onCancel, change, onSaved }: {
+  siteId: string
+  chosen: SearchProperty[]
+  onCancel: () => void
+  /** Sends a change and shows what it answers. */
+  change: (ask: () => Promise<State>) => Promise<void>
+  onSaved: () => void
+}) {
   const { data, error, loading } = useLoad(() => api.get<SearchProperties>(`/sites/${siteId}/search-console/available`), [siteId])
   const [picked, setPicked] = useState<Map<string, GoogleLevel>>(() => new Map(chosen.map((p) => [p.site_url, p.level])))
   // As it stood when this opened, which is what the ticks started from.
@@ -84,10 +91,11 @@ function Choose({ siteId, chosen, onCancel, onSaved }: { siteId: string; chosen:
     setBusy(true)
     setProblem('')
     try {
-      onSaved(await api.put<State>(`/sites/${siteId}/search-console`, {
+      await change(() => api.put<State>(`/sites/${siteId}/search-console`, {
         properties: [...picked].map(([site_url, level]) => ({ site_url, level })),
         seen: seen.map((p) => ({ id: p.id, level: p.level })),
       }))
+      onSaved()
     } catch (e) {
       setProblem(failed(e))
       setBusy(false)
@@ -136,13 +144,18 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
   // The latest answer, and when it was asked for: an earlier look, answered late, says what is no longer so.
   const sent = useRef(0)
   const latest = useRef<{ at: number; state: State } | null>(null)
-  const { data, error, loading, set } = useLoad(async () => {
+  const { data, error, loading, set, reload } = useLoad(async () => {
     const at = ++sent.current
     const state = await api.get<State>(`/sites/${site.id}/search-console`)
     if (!latest.current || latest.current.at < at) latest.current = { at, state }
     return latest.current.state
   }, [site.id], working ? 3000 : null)
-  const show = (state: State) => {
+  const change = async (ask: () => Promise<State>) => {
+    const at = ++sent.current
+    const state = await ask()
+    // A look sent after this and answered before it may be newer or older, so look once more.
+    if (latest.current && latest.current.at > at) return void reload()
+    // Looks still on their way say what was so before.
     latest.current = { at: ++sent.current, state }
     set(state)
   }
@@ -158,7 +171,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
     setBusy(true)
     setProblem('')
     try {
-      show(await api.post<State>(`/sites/${site.id}/search-console/${path}`, body))
+      await change(() => api.post<State>(`/sites/${site.id}/search-console/${path}`, body))
     } catch (e) {
       setProblem(failed(e))
     }
@@ -177,7 +190,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
         {error && !data && <Notice tone="over">{error.message}</Notice>}
         {loading && !data && <p className="py-3 text-muted-foreground">Loading…</p>}
         {data && choosing && (
-          <Choose siteId={site.id} chosen={properties} onCancel={() => setChoosing(false)} onSaved={(s) => { show(s); setChoosing(false) }} />
+          <Choose siteId={site.id} chosen={properties} onCancel={() => setChoosing(false)} change={change} onSaved={() => setChoosing(false)} />
         )}
         {data && !choosing && (
           <>

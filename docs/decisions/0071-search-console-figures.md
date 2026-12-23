@@ -45,6 +45,8 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   job ends too, and a new one starts after 15 minutes, then 30, up to four hours,
   for as long as it takes. Five tries in a row that end with no
   answer, and with no day finished between them, are given up on.
+- **An import waiting for its turn uses the connection there is when it runs.**
+  Reconnecting lets it carry on. With none, it stops and says so.
 - **Started by hand**, as there is no scheduler (0005).
 - **Stopping changes a mark.** Each import has an id on the property. Stopping
   clears it, and a job whose id is no longer there writes nothing.
@@ -54,7 +56,7 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   property left out loses its figures.
 - **The person who asked is checked all the way through**, before each day is
   written and between requests. A day already being written when they lose the role
-  is kept, as if it had finished just before. The first day is fixed when the import is
+  is kept, as if it had finished just before. The same goes for a disconnect. The first day is fixed when the import is
   started; the last is not, so one that runs for days also takes the days that became
   final meanwhile.
 - **A property no site uses is deleted**, by a job, a day at a time. It
