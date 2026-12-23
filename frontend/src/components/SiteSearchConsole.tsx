@@ -284,10 +284,10 @@ export function SiteSearchConsole({ site, onChanged }: { site: { id: string; nam
   }, [waiting, site.id, onChanged])
   return (
     <>
-      <button type="button" className="btn flex items-center gap-1.5" onClick={() => { setWaiting(false); setOpen(true) }} aria-label={`Search Console for ${site.name}`}>
+      <button type="button" className="btn flex items-center gap-1.5" onClick={() => setOpen(true)} aria-label={`Search Console for ${site.name}`}>
         <ChartLine className="size-3.5" /> Search Console
       </button>
-      {open && <SearchConsoleDialog site={site} onClose={(working) => { setOpen(false); setWaiting(working); onChanged() }} />}
+      {open && <SearchConsoleDialog site={site} onClose={(working) => { setOpen(false); setWaiting((was) => was || working); onChanged() }} />}
     </>
   )
 }
