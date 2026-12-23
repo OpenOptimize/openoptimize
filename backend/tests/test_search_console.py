@@ -25,6 +25,8 @@ from googledata.models import (
     SiteProperty,
     WorkspaceConnection,
 )
+from sites import finding
+from sites.models import SiteScope
 
 from .helpers import send
 from .test_google_connection import FakeGoogle, connect
@@ -494,6 +496,21 @@ def test_a_disconnect_part_way_through_a_day_leaves_that_day_out(owner, fake):
     row = fetch(owner, site)["properties"][0]
     assert (row["status"], row["error"]) == ("failed", importing.NOT_CONNECTED)
     assert list(SearchDay.objects.values_list("day", flat=True)) == [D2]
+
+
+def test_a_site_of_one_path_holds_that_path_with_a_query(owner, fake):
+    connect(owner, fake)
+    at = "https://www.example.com/au"
+    clicks = {at: 1, f"{at}?ref=partner": 2, f"{at}/x": 4, "https://www.example.com/aut?x=1": 8}
+    fake.add(WWW, {D1: [(address, "a", "aus", n, n, 1.0) for address, n in clicks.items()]})
+    site = site_for(owner, home=at, scopes=[{"host": "www.example.com", "path": "/au", "kind": "include"}])
+    use(owner, site, WWW)
+    fetch(owner, site)
+    assert total(site) == (7, 7)
+    rules = finding.Rules(list(SiteScope.objects.filter(site_id=site)), [], [], {})
+    for address in clicks:
+        found = SearchAddress.objects.get(address=address)
+        assert rules.in_scope(found.host, found.path) is (clicks[address] != 8), address
 
 
 def test_a_stale_choice_never_drops_a_property_someone_else_chose(owner, fake):

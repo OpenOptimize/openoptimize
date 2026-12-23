@@ -15,7 +15,12 @@ from .properties import domain_of, narrowness, of_site
 def _within(scope: SiteScope) -> Q:
     """The addresses a scope covers, as `sites.finding.Rules` decides it."""
     under = scope.path if scope.path.endswith("/") else scope.path + "/"
-    return Q(address__host=scope.host) & (Q(address__path=scope.path) | Q(address__path__startswith=under))
+    return Q(address__host=scope.host) & (
+        Q(address__path=scope.path)
+        | Q(address__path__startswith=under)
+        # A path is kept with its query.
+        | Q(address__path__startswith=scope.path + "?")
+    )
 
 
 def in_scopes(scopes: list[SiteScope]) -> Q:
