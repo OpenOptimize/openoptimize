@@ -121,3 +121,63 @@ If anything in the rules changes after the pilot, its five keywords become pract
 twenty count.
 
 **Cost.** At most US$8. Expected: about US$0.22 a keyword, US$4.40 for twenty.
+
+## Changed on 23 December 2026, part way through
+
+**What was already known.** All twenty keywords had been drafted and scored at 80/20, and one of the two judges had answered. On that
+judge's grades 80/20 met every mark. The second judge had not answered. No page had been measured for Citability.
+
+**What changed.** The maintainer wants Citability in the score, worked out by fixed rules on the draft's text, with no model and
+nothing about which facts were ticked. The main design is now:
+
+| Part | Points | How |
+|---|---|---|
+| **Coverage** | 70 | As above |
+| **Answer up front** | 15 | As above, in the same proportions |
+| **Citability** | 15 | Those of the five rules below that pass the cited-pages test, equally weighted |
+
+Structure stays as tips. **80/20 is now a comparison.** The marks and drafts are the same. Because the drafts' 80/20 scores were seen first, the
+70/15/15 result on them is weaker evidence than 80/20's. The Citability rules are chosen from ranking pages only, never from the drafts.
+
+### The rules, on text alone
+
+| Citability rule | Measures | Full marks at |
+|---|---|---|
+| **Short passages** | Words in paragraphs and list items of 60 words or fewer | 85% |
+| **Stands alone** | Sentences of 40 words or fewer that do not open with "it", "this", "they" and so on, and are not questions | 85% |
+| **Amounts** | Sentences with a number, price, time or measure | 25% |
+| **Named sources** | Sentences that name who says so | 3% |
+| **Names the subject** | Sentences with a main word of the keyword | 60% |
+
+Full marks sit about the middle of the first trials' 36 ranking pages, or a little above. The four **Structure** parts are measured the same way: subheadings that match
+the keyword, subheadings that ask a question, words in sections of 300 words or fewer, and words in lists.
+
+**The opening by rule.** An opening line *answers* when it holds the kind of amount the question wants, or, for other questions, when it is
+an instruction. It is *specific* when it does that or holds any amount. The *start* is good when the first line does either and does
+not put the answer off. On the first trials' 48 drafts these agreed with the small model on 75% to 83% of answers.
+
+### The cited-pages test
+
+Every page in Google's top 30 for the twenty keywords, less video and social sites, pages that cannot be read, and pages under 200 words. A
+page is **cited** when any of the 14 answers lists its address as a source. Each part is compared between cited and uncited pages
+**of the same keyword, with rank allowed for** (conditional logistic regression on the log of the rank).
+
+**A Citability rule earns points when all of these hold:**
+- fewer than 90% of pages nearly pass it (reach nine-tenths of full marks)
+- with rank allowed for, cited pages score higher, and the 95% interval leaves out "no difference"
+- cited pages still score higher when page length is allowed for too
+
+With five rules, the chance that at least one passes by luck alone is about one in eight. A rule that leans the right way without passing is
+reported as unproven and earns nothing. **If none passes, this page says so and Citability gets no points here.** For Structure and the opening the same
+figures are reported.
+
+**How many pages it takes.** With about 35% of pages cited, seeing a part that lifts the odds of being cited by half for each standard deviation takes about
+210 pages. A lift of 30% takes about 500, and 20% about 1,040. Twenty keywords should give about 500. So a small real effect could be missed.
+Also reported: the top ten alone, and the ChatGPT and Gemini websites apart from Google.
+
+This finds what goes with being cited. It cannot show that changing a page would get it cited.
+
+**The opening by rule or by model.** The rules are preferred if, with them, 70/15/15 still meets marks 1 and 2, and it puts the drafts in the judges' order
+no more than two points less often.
+
+**Cost.** About US$1 more, inside the same US$8.

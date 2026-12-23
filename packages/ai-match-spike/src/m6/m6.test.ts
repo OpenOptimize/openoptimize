@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { openingByRule, parts } from './cite.ts'
 import { asks, points, type Listed } from './facts.ts'
 import { opening, readOpening } from './opening.ts'
 import { pasted, score, shown, states, type Tick } from './score.ts'
@@ -51,4 +52,21 @@ test('tips lead with the opening, then checks, then what is missing', () => {
   assert.match(got[1], /^Check this\. Your draft says: "Soft eggs take an hour\."/)
   assert.match(got[2], /it answers the question.*Hard-boiled/)
   assert.equal(shown(pts), false)
+})
+
+test('citability and structure come from the text alone', () => {
+  const p = parts('how long to boil eggs', [
+    { type: 'h1', text: 'Eggs' }, { type: 'p', text: 'Boil eggs for ten minutes. It is easy to do well.' },
+    { type: 'h2', text: 'How long to boil eggs' }, { type: 'li', text: 'According to the council, eggs keep for 7 days.' },
+    { type: 'h2', text: 'Storage' }, { type: 'p', text: 'Is that all there is?' },
+  ])
+  assert.deepEqual([p.standsAlone, p.amounts, p.sources, p.subject, p.matching, p.questions, p.short], [2 / 4, 2 / 4, 1 / 4, 2 / 4, 1 / 2, 1 / 2, 1])
+})
+
+test('the opening by rule: an amount of the right kind, or an instruction', () => {
+  const at = (k: string, text: string) => openingByRule(k, [{ type: 'p', text }])
+  assert.deepEqual(at('how long to boil eggs', 'Boil eggs for 10 minutes. Then cool them.'), { answer: 0, specific: 0, start: 0 })
+  assert.deepEqual(at('how long to boil eggs', 'Eggs are a popular breakfast. They cost $6. Boil them for 10 minutes.'), { answer: 2, specific: 1, start: null })
+  assert.deepEqual(at('how to clean gutters', 'Have you looked up lately? Gutters matter.'), { answer: null, specific: null, start: null })
+  assert.equal(at('how to clean gutters', 'Scoop first. To clean gutters, remove the leaves by hand.').answer, 1)
 })
