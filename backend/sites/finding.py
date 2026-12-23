@@ -87,6 +87,8 @@ def start(workspace: Workspace, user: User, site_id) -> bool:
 def _under(path: str, prefix: str) -> bool:
     return (
         path == prefix
+        # A path is kept with its query.
+        or path.startswith(prefix + "?")
         or path.startswith(prefix if prefix.endswith("/") else prefix + "/")
         or (prefix.endswith("/") and path.startswith(prefix))
     )
