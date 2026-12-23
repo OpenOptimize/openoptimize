@@ -452,7 +452,7 @@ From builder `0.13.0`, amounts that are close count as the same: two ranges that
 least half of what they cover together, with neither end more than 1.5 times the other's;
 one number inside a range whose top is at most twice its bottom; or a number and "at
 least" that number. Numbers with no unit must still be the same, and so must amounts
-for two different cases, such as inside and outside. The fact shows an amount that one
+for different things or cases, such as a deck and a fence, or inside and outside. The fact shows an amount that one
 of the answers gave. Amounts in a table ("Small potatoes" and "35 minutes" in one row)
 or in a heading are read as claims, unless the table is introduced as an example. A fact
 that gives a better-backed one again, with the same or a close amount, is left out.
