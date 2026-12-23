@@ -33,7 +33,7 @@ MODELS = {
 # The same limit as MESSAGE in pack.ts: DataForSEO refuses a message of 500 characters.
 MESSAGE = 499
 LABEL = {"C": "covered", "X": "contradicted", "M": "missing"}
-LINE = re.compile(r"^\W*([A-Z])\W+([CXM])\b[^\d\n]*([\d,\s and-]*)", re.M)
+LINE = re.compile(r"^\W*([A-Z])\W+([CXM])\b[^\d\n]*([\d,\s and–-]*)", re.M)
 
 
 def text_of(task: dict) -> str:
@@ -49,7 +49,7 @@ def read(text: str, request: dict) -> dict:
         i = ord(name) - 65
         if i < len(request["facts"]) and i not in found:
             at = []
-            for first, last in re.findall(r"(\d+)(?:\s*-\s*(\d+))?", lines):
+            for first, last in re.findall(r"(\d+)(?:\s*[–-]\s*(\d+))?", lines):
                 end = min(int(last or first), len(request["shown"]))
                 at += [n for n in range(int(first), end + 1) if n not in at]
             found[i] = (LABEL[label], [request["shown"][n - 1] for n in at if 0 < n <= len(request["shown"])])
@@ -99,13 +99,20 @@ def paid(request: dict, model: str, n: int) -> dict:
     }
 
 
+def size(message: str) -> int:
+    """Its length as pack.ts counts it, where an emoji is two."""
+    return len(message.encode("utf-16-le")) // 2
+
+
 def one_fact(request: dict, i: int) -> dict:
     """The same lines with only one of the facts."""
     start = next(k for k, m in enumerate(request["chain"]) if m.startswith("FACTS"))
     lines = "\n".join(request["chain"][start:]).split("\n")[1:]
     message = "FACTS\nA: " + lines[i].split(": ", 1)[1]
-    if len(message) > MESSAGE:
-        message = message[: MESSAGE - 1] + "…"
+    if size(message) > MESSAGE:
+        while size(message) > MESSAGE - 1:
+            message = message[:-1]
+        message += "…"
     return request | {"facts": [request["facts"][i]], "chain": [*request["chain"][:start], message]}
 
 

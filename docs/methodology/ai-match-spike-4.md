@@ -105,7 +105,7 @@ It is a pass, but not a wide one.
 ## Cost, time and repeatability
 
 One full check is one draft against 16 facts, four requests. For the paid models, time is the slowest of a draft's four
-requests, which is how long a check would take with all four sent at once. It leaves out any wait for a free slot, and it
+requests, with any repeats for blank answers added, which is how long a check would take with all four sent at once. It leaves out any wait for a free slot, and it
 was not measured in the app.
 
 | model | cost of a full check | typical time | slowest | same ticks when asked twice |
@@ -205,6 +205,7 @@ on 15 drafts, and more than 10 out on three. The worst is the last row, 23 point
 
 - The practice keywords were seen before, and three wordings were tried on them. With the second, Gemini was right 88% of the
   time on the half it was tuned on and 75% on the other half. The third, used here, was written after seeing both halves.
+  The practice answers are not in the repository, so practice figures cannot be worked out again from it.
 - The planted drafts were written by the same Claude session that built the test.
 - Sonnet ran as an agent on whole drafts, not through the app, so it has no cost or time here.
 - For the new keywords, and ten of the 17 practice ones, the language models answered with their web search switched off, to

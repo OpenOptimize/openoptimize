@@ -57,14 +57,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const file of files) {
     const answers: Answer[] = JSON.parse(fs.readFileSync(file, 'utf8'))
     const all = casesOf(part, answers)
-    // Part of a run can pass by luck, so it gets no verdict.
+    // Part of a run can pass by luck, so it gets no verdict. Nor does one with facts the model never answered.
     const answered = new Set(answers.map((a) => a.draft))
     const absent = drafts(part).filter((d) => !answered.has(d.id)).length
-    console.log(file.split('/').pop() + (absent ? `: INCOMPLETE, ${absent} drafts not asked about` : ''))
+    const unread = answers.flatMap((a) => Object.values(a.labels)).filter((l) => l.unread).length
+    console.log(file.split('/').pop() + (absent || unread ? `: INCOMPLETE, ${absent} drafts not asked about, ${unread} facts with no answer` : ''))
     const slices: [string, Case[]][] = [['all', all], ['pages', all.filter((c) => c.kind === 'page')], ['planted', all.filter((c) => c.kind === 'planted')]]
     for (const [name, cases] of slices) {
       const s = summary(cases)
-      const verdict = name === 'planted' || absent ? '' : s.passes ? 'PASS' : 'fail'
+      const verdict = name === 'planted' || absent || unread ? '' : s.passes ? 'PASS' : 'fail'
       console.log(`  ${name.padEnd(8)}${s.n} facts, precision ${pct(s.precision)} (${s.tp}/${s.tp + s.fp}), recall ${pct(s.recall)} (${s.tp}/${s.tp + s.fn}), miss ${s.miss.toFixed(1)} (lean ${s.bias.toFixed(1)}), contradicted as covered ${s.asCovered}/${s.contradicted}, flags right ${s.flagsRight}/${s.flags} ${verdict}`)
     }
     const paid = answers.reduce((n, a) => n + a.cost, 0)
