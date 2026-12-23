@@ -81,3 +81,26 @@ node --experimental-strip-types src/m3/compare.ts tune DIR    # and: compare.ts 
 node --experimental-strip-types src/m3/suggest.ts DIR        # the same answers as suggestions, page by page
 node --experimental-strip-types src/m3/sheet.ts make DIR     # 100 cases for a person to check, under .cache/
 ```
+
+## Spike 4
+
+Automatic ticks from a small, cheap language model, and the score worked out from them. The write-up is in
+[`docs/methodology/ai-match-spike-4.md`](../../docs/methodology/ai-match-spike-4.md), and the labelling rule in
+[`docs/methodology/ai-match-labels-2.md`](../../docs/methodology/ai-match-labels-2.md).
+
+- `set4/held-out/`: facts, page addresses with hashes, and planted drafts for five new keywords. No page text.
+- `set4/vague.json`: facts dropped as too vague. `labels-practice-changes.json`: spike 3 labels the new rule changes.
+- `set4/labels-held-out.json`: the settled labels. `settling-held-out.json`: the three readings of each disputed one.
+- `set4/answers/`: every model's ticks, sentence numbers, cost and time on the final check. No text.
+- `src/m4/`: `REQUESTS` holds page text, so it goes outside any git repository. `ask.py` spends money for a request that
+  is not in the cache.
+
+```bash
+node --experimental-strip-types src/m4/build.ts                  # facts and pages for the new keywords
+node --experimental-strip-types src/m3/labels.ts prep final DIR  # then label, then: labels.ts merge final DIR
+node --experimental-strip-types src/m4/requests.ts final REQUESTS
+(cd ../../backend && uv run python ../packages/ai-match-spike/src/m4/ask.py REQUESTS OUT gemini-3.5-flash-lite)
+node --experimental-strip-types src/m4/score.ts final set4/answers/gemini-3.5-flash-lite.json
+node --experimental-strip-types src/m4/examples.ts final set4/answers/gemini-3.5-flash-lite.json
+node --experimental-strip-types src/m4/recheck.ts final          # how much one edit asks again
+```
