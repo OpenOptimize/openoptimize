@@ -87,6 +87,8 @@ PAID_PAGES = ("page-paid",)
 DATAFORSEO_SERP = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
 DATAFORSEO_CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
 DATAFORSEO_LLM = "https://api.dataforseo.com/v3/ai_optimization/{engine}/llm_responses/live"
+# Reads the answer from ChatGPT's own website instead of OpenAI's API.
+DATAFORSEO_CHATGPT = "https://api.dataforseo.com/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced"
 DATAFORSEO_AI_MODE = "https://api.dataforseo.com/v3/serp/google/ai_mode/live/advanced"
 
 
@@ -128,6 +130,8 @@ class DataForSEO(Provider):
         """`source` is an engine id (chat_gpt, perplexity...) or "ai_mode"."""
         if source == "ai_mode":
             return self._post(DATAFORSEO_AI_MODE, task, timeout=timeout, kinds=AI_MODE)
+        if source == "chat_gpt":
+            return self._post(DATAFORSEO_CHATGPT, task, timeout=timeout, kinds=ANSWERS)
         return self._post(DATAFORSEO_LLM.format(engine=source), task, timeout=timeout, kinds=ANSWERS)
 
 

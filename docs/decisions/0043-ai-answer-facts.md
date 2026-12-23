@@ -1,6 +1,6 @@
 # 0043: Facts from AI answers, split locally
 
-**Status:** accepted (2026-12-19), amended 2026-12-23: ChatGPT's model is `gpt-6-luna` (see "ChatGPT's model" below)
+**Status:** accepted (2026-12-19), amended 2026-12-23: ChatGPT's answers come from its website, not from `gpt-6-luna` (see "ChatGPT's answers come from its website" below)
 
 ## Context
 
@@ -17,14 +17,15 @@ time, so one answer per engine is not enough to tell the two apart.
 ## Decision
 
 - **Answers.** Each of ChatGPT, Perplexity, Gemini and Claude is asked the
-  main keyword 3 times through DataForSEO's LLM responses endpoint, using the
+  main keyword 3 times through DataForSEO, using the
   DataForSEO account that already pays for searches, so nobody needs a key for
-  an AI service. The models are small ones: `gpt-6-luna`, `sonar`,
+  an AI service. ChatGPT is asked on its own website. The others are asked
+  through DataForSEO's LLM responses endpoint, with small models: `sonar`,
   `gemini-3.5-flash-lite` and `claude-haiku-4-5`. Web search is asked for wherever
   DataForSEO offers it, and pointed at the brief's country where the engine
   allows it: the engines people use answer from the web, and the maintainer
   chose to keep it on by default despite the cost. `OPENOPTIMIZE_AI_WEB_SEARCH=false`
-  turns it off for ChatGPT, Gemini and Claude. Perplexity's Sonar models
+  turns it off for Gemini and Claude; ChatGPT's website decides for itself. Perplexity's Sonar models
   search by default, and the request has no switch for it, though a response
   can still say it did not search. Google's AI Overview comes from
   the main keyword's search, which now asks DataForSEO to wait for an overview
@@ -52,30 +53,95 @@ time, so one answer per engine is not enough to tell the two apart.
   to search (DataForSEO does not accept `force_web_search` for it) and did
   not that time, so its cost can rise. Each sample records whether its
   engine searched.
-- **ChatGPT's model** (amended 2026-12-23). OpenAI shuts `gpt-4o-mini` down
+- **ChatGPT's answers come from its website** (amended 2026-12-23, builder
+  `0.12.0`). A writer wants to know what people are told, and an API model
+  is not what people use. DataForSEO's LLM Scraper asks ChatGPT's website
+  and returns the page's answer. It is a live request for the brief's country
+  and language, and searching is not forced, since a person who types the
+  keyword does not force it.
+  - *What it is not.* DataForSEO does not say what kind of account asks, or
+    whether it is signed in, and names the model only as loosely as "gpt-6".
+    So this is ChatGPT's website as DataForSEO sees it. We do not claim it is
+    exactly what a free user sees.
+  - *Why it was worth changing.* Compared on ten Australian keywords, three
+    asks each: the website's answers were more than twice as long as `gpt-6-luna`'s
+    (a median of 294 words against 118) and the ten briefs had 278 facts
+    against 243. On five of the keywords, briefs with the website's answers
+    kept 103 of the 112 facts they had with `gpt-6-luna`; asking `gpt-6-luna`
+    again kept 104, so nearly all of the difference is the usual change from one ask to
+    the next. It searched for 15 of its 30 answers.
+  - *Cost.* A flat US$0.004 an answer, whether or not it searches, against
+    about US$0.011.
+  - *Time limit.* 120 seconds, the longest DataForSEO says a live request can
+    take. The slowest of ten took 26 seconds, and the median was 15. The other
+    engines may take 150, so ChatGPT never makes a build wait longer than it
+    already could.
+  - *No fallback to `gpt-6-luna`.* When the website gives nothing, the brief
+    is built without ChatGPT and the facts panel names it. None of the 45
+    unforced requests made for the comparison failed, and the website is offered for every
+    country and language a brief can be for. A fallback would put two
+    different sources under one name, so a brief's facts would depend on
+    which happened to answer, and it would cost more. Four other engines
+    remain. If failures turn out to be common, this is the thing to revisit.
+  - *Reading the page.* Only its text and tables are read; adverts, products,
+    pictures and local businesses are not. Source links stuck to sentences,
+    lines that only list sources, and Markdown's backslashes are taken out. So
+    are the forms ChatGPT sometimes adds about the reader: a question
+    followed only by short options ("How many people live in your home?", "3 to 4
+    people"). A real question and answer whose answers are all short and
+    without a full stop would be lost with them. The reply has no field for
+    searching, so an answer counts as searched when it comes with sources,
+    results or search queries.
+- **Places ChatGPT guesses** (added 2026-12-23). The website answers as if it
+  knew where the reader is: for keywords that name no place, 6 of 18 answers
+  named an Australian city or state ("In Melbourne, ..."). A sentence from
+  ChatGPT that names a state, region or larger city of the brief's country,
+  itself or in a heading above it, is set aside: it is not a fact and does not
+  back one. A place in the answer's own title does not count against its
+  sections: "Solar battery costs in Sydney" can still have a section on the
+  national rebate. There are two exceptions. A place the keyword names is kept, with
+  the rest of its state, so "gutter cleaning Geelong" keeps "Victoria". And
+  a sentence is kept when another engine says much the same about the same place, as
+  then it is about the topic. The other engines do not guess, so nothing of
+  theirs is set aside. The names are a fixed list, `backend/engine/data/areas.json`.
+  - *What it can wrongly drop.* A true local fact that only ChatGPT gives,
+    such as one state's rebate, when the keyword names no place. A general
+    sentence right under a title, or in a section, that names the guessed place. A sentence
+    using a listed name for something else ("a Newcastle jersey"); names
+    that are everyday words ("Reading", "Orange") count only after a word
+    such as "in".
+  - *What it misses.* A suburb or small town not on the list, and advice that
+    rests on the guess without naming it ("before the summer storms").
+  - On the ten keywords it changed no facts, because ChatGPT guesses a
+    different place each time and a fact needs two answers. When search was forced it removed one ("Imagine you buy an
+    investment property in Perth.").
+- **`gpt-6-luna`, used for builder `0.11.0` only** (2026-12-23). OpenAI shuts `gpt-4o-mini` down
   on 14 January 2027 and names `gpt-6-luna` as its replacement. DataForSEO
   lists it with web search. It is also the cheapest small model with no
   shutdown date: `gpt-4.1` and `gpt-4.1-mini` go the same day, `gpt-5.4-nano` on 1 April
   2027, and `gpt-5.6-luna` and `gpt-5.4-mini` charge more for each token.
   It is a reasoning model, and DataForSEO does not support `force_web_search`
-  on those, so ChatGPT now decides for itself whether to search, as Gemini
+  on those, so it decides for itself whether to search, as Gemini
   does. Every other ChatGPT model DataForSEO will still list is one too, so
   keeping the forced search was not an option. Measured on 23 December 2026,
   one ask each of five keywords: four searched and cost US$0.012 each, and one
   ("sourdough starter") answered from memory for US$0.001. Those asks did not
   set a country. One more, for "how to clean gutters" with Australia set, was
   accepted, searched for Australian pages and cost US$0.012.
-- **What a brief's answers cost** (measured 2026-12-23). All 13 requests for
+- **What a brief's answers cost** (measured 2026-12-23). With ChatGPT's
+  website, about US$0.15 a brief on average, from US$0.11 to US$0.20: the measured
+  costs of ten keywords, with ChatGPT's three answers at US$0.004 each. The
+  budget's estimate stays at US$0.25: the dearest answer seen from each
+  engine, three times over, comes to US$0.21. Before that, with `gpt-6-luna`, all 13 requests for
   each of ten keywords, with Australia set, cost US$0.17 a brief on average,
   from US$0.11 to US$0.24. An answer averaged US$0.025 from Claude, US$0.014
   from Gemini, US$0.011 from ChatGPT and US$0.006 from Perplexity. Gemini
   searched for 19 of its 30 answers and cost US$0.020 when it did, against
   US$0.002 when it did not. With `gpt-4o-mini` the same briefs would have cost
-  about US$0.22 (estimated from its price above). The budget's estimate stays
-  at US$0.25, above the dearest of the ten.
-- **Answers already saved.** Those from `gpt-4o-mini` stay in the cache but are not used again,
-  as the model is in the key: the first rebuild of an older brief asks ChatGPT
-  three more times (about US$0.04) and reads the other engines' answers from
+  about US$0.22 (estimated from its price above).
+- **Answers already saved.** Those from `gpt-4o-mini` and `gpt-6-luna` stay in the cache but are not used again,
+  as the whole request is in the key: the first rebuild of an older brief asks ChatGPT
+  three more times (US$0.012) and reads the other engines' answers from
   the cache. Briefs already built keep the answers they have.
 - **A model that is gone.** DataForSEO refuses a model it no longer lists with
   status 40501, at no charge (seen with `gpt-4.1-nano`, which OpenAI has
@@ -84,8 +150,7 @@ time, so one answer per engine is not enough to tell the two apart.
   OpenAI's shutdown and taking the model off its list is not known; any
   refusal is handled as below. The facts panel names an engine
   that gave no usable answer, whatever the reason: a reply with no text is
-  listed as a failure too, which matters more now that ChatGPT's model can
-  spend its limit thinking. AI Mode having no answer is normal for some
+  listed as a failure too, which matters for a page with no answer on it. AI Mode having no answer is normal for some
   searches, so that is not listed.
 - **Failures.** A failed request is listed in the brief with DataForSEO's
   status code only: its own message can speak of the account, and briefs are
@@ -198,7 +263,7 @@ time, so one answer per engine is not enough to tell the two apart.
   order, so the same answers always give the same facts.
 - **Stored in the brief.** The brief's `ai` section holds the facts (each with
   the answers that gave it and their engines), every answer with its model,
-  citations, cost and whether the engine says it searched the web, and any
+  citations, cost and whether it searched the web, and any
   requests that failed. It is evidence only: nothing scores against it yet,
   and it is left out of what is sent to the scorer, on the server and in the
   editor. Builder version `0.8.0`.
@@ -208,7 +273,7 @@ time, so one answer per engine is not enough to tell the two apart.
 
 ## Consequences
 
-- Facts cost about US$0.17 a brief with web search on (measured above). A
+- Facts cost about US$0.15 a brief with web search on (see above). A
   rebuild with the same settings pays nothing more for answers already
   saved.
 - Splitting is free, fast and repeatable, but rougher than a model's

@@ -51,6 +51,8 @@ class FakeDataForSEO:
         time.sleep(self.delay)
         if "ai_mode" in url:
             data = _fixture("ai_mode.json")
+        elif "llm_scraper" in url:
+            data = _fixture("chat_gpt_website.json")
         elif "ai_optimization" in url:
             data = _fixture("llm_response.json")
         else:

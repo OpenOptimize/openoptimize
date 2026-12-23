@@ -76,7 +76,14 @@ _AI_MODE = (
 )
 
 
+def _website_task(text: str) -> dict:
+    result = {"items": [{"type": "chat_gpt_text", "markdown": text}]}
+    return {"status_code": 20000, "cost": 0, "result": [result]}
+
+
 def _llm_task(engine: answers.Engine, text: str) -> dict:
+    if engine.website:
+        return _website_task(text)
     return {
         "status_code": 20000,
         # Nothing was paid for these.

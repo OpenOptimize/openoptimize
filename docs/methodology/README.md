@@ -30,7 +30,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.11.0`.
+`backend/engine`, in Python. Builder version `0.12.0`.
 
 ### 1. Find the pages
 
@@ -418,7 +418,11 @@ wrote them, so the odd one that is not about the topic comes through. See
 
 For the AI search score, the brief keeps the facts AI engines give for the main
 keyword. ChatGPT, Perplexity, Gemini and Claude are each asked the keyword 3
-times through DataForSEO, with web search asked for where it is offered. Google's
+times through DataForSEO, with web search asked for where it is offered. From builder
+`0.12.0`, ChatGPT is asked on its own website, which decides for itself whether to
+search; the others are asked through their APIs. DataForSEO does not say what kind of
+account it asks ChatGPT with, or exactly which model answers, so these may not be
+exactly the answers a free user sees. Google's
 AI Overview comes from the main keyword's search and AI Mode from one more
 request. Every answer is cached, and a rebuild with the same settings pays
 nothing more for answers already saved. A request that was paid for but failed
@@ -440,7 +444,14 @@ another sentence gives a different quantity or says the opposite. A sentence is
 kept as a fact when at least 2 answers say it, and
 the brief lists which answers and engines did. An engine that gave no usable answer is
 named beside the facts, and the brief is built without it. The answers themselves are kept
-too, with their citations and whether the engine says it searched the web.
+too, with their citations and whether the engine searched the web.
+
+From builder `0.12.0`, a sentence from ChatGPT that names a state, region or larger
+city of the brief's country is left out when the keyword does not name that place, as
+ChatGPT guesses where its reader is ("In Melbourne, ..."). It is kept when another
+engine says much the same about the same place. A true local fact that only ChatGPT
+gives can be lost this way. Source links, and forms that ask about the reader, are
+taken out of ChatGPT's answers before they are split.
 
 From builder `0.10.0`, a fact must also read on its own. A bare list entry
 ("Weight of the chicken") or a sentence that points back at another ("This keeps

@@ -1,0 +1,99 @@
+{
+  "version": "0.1.20251201",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "15.1 sec.",
+  "cost": 0.004,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "15.0 sec.",
+      "cost": 0.004,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "ai_optimization",
+        "chat_gpt",
+        "llm_scraper",
+        "live",
+        "advanced"
+      ],
+      "data": {
+        "api": "ai_optimization",
+        "function": "live",
+        "se": "chat_gpt",
+        "device": "desktop",
+        "os": "windows"
+      },
+      "result": [
+        {
+          "keyword": "how to make sourdough starter",
+          "location_code": 2036,
+          "language_code": "en",
+          "model": "gpt-6",
+          "check_url": "https://chatgpt.com/?prompt=how%20to%20make%20sourdough%20starter",
+          "datetime": "2026-12-23 01:00:00 +00:00",
+          "markdown": "# How to make a starter\n\nA sourdough starter takes about seven days to become active.[www.bakery.example](https://www.bakery.example/starter?utm_source=chatgpt.com)\n\n## 1\\. Feed it\n\n- **Feeding\\:** Feed the starter once a day with equal weights of flour and water.\n- Discard half of the starter before each feed.\n\n![A jar](https://images.example/jar)\n\nThe best starter kit ships free this week.\n\nThe starter is ready when it doubles in size within six hours of feeding.\n\nSources: [Starter basics](https://www.bakery.example/starter?utm_source=chatgpt.com) and [Flour guide](https://mill.example/flour)\\.",
+          "search_results": null,
+          "sources": [
+            {
+              "type": "chat_gpt_source",
+              "title": "Starter basics",
+              "snippet": "How to begin.",
+              "domain": "www.bakery.example",
+              "url": "https://www.bakery.example/starter?utm_source=chatgpt.com"
+            }
+          ],
+          "fan_out_queries": [
+            "sourdough starter steps"
+          ],
+          "brand_entities": null,
+          "se_results_count": 0,
+          "item_types": [
+            "chat_gpt_text",
+            "chat_gpt_images",
+            "chat_gpt_ad"
+          ],
+          "items_count": 4,
+          "items": [
+            {
+              "type": "chat_gpt_text",
+              "rank_group": 1,
+              "rank_absolute": 1,
+              "markdown": "# How to make a starter\n\nA sourdough starter takes about seven days to become active.[www.bakery.example](https://www.bakery.example/starter?utm_source=chatgpt.com)\n\n## 1\\. Feed it\n\n- **Feeding\\:** Feed the starter once a day with equal weights of flour and water.\n- Discard half of the starter before each feed.",
+              "sources": null,
+              "brand_entities": null
+            },
+            {
+              "type": "chat_gpt_images",
+              "rank_group": 1,
+              "rank_absolute": 2,
+              "markdown": "![A jar](https://images.example/jar)",
+              "items": []
+            },
+            {
+              "type": "chat_gpt_ad",
+              "rank_group": 1,
+              "rank_absolute": 3,
+              "title": "Buy a starter kit",
+              "snippet": "The best starter kit ships free this week.",
+              "url": "https://shop.example"
+            },
+            {
+              "type": "chat_gpt_text",
+              "rank_group": 2,
+              "rank_absolute": 4,
+              "markdown": "The starter is ready when it doubles in size within six hours of feeding.\n\nSources: [Starter basics](https://www.bakery.example/starter?utm_source=chatgpt.com) and [Flour guide](https://mill.example/flour)\\.",
+              "sources": null,
+              "brand_entities": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

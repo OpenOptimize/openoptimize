@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from engine import answers, cache, fetch, scorer, serp
+from engine import answers, areas, cache, fetch, scorer, serp
 from engine import build as build_mod
 
 from .helpers import builds_finished
@@ -47,8 +47,13 @@ class FakeDataForSEO:
             time.sleep(self.delay.get(engine, 0))
             if self.reply is not None:
                 return httpx.Response(200, json=self.reply(engine), request=httpx.Request("POST", url))
-            data = _fixture("llm_response.json")
-            if engine in self.texts:
+            website = "llm_scraper" in url
+            data = _fixture("chat_gpt_website.json" if website else "llm_response.json")
+            if engine in self.texts and website:
+                data["tasks"][0]["result"][0]["items"] = [
+                    {"type": "chat_gpt_text", "markdown": self.texts[engine]}
+                ]
+            elif engine in self.texts:
                 data["tasks"][0]["result"][0]["items"][0]["sections"][0]["text"] = self.texts[engine]
             if engine in self.failing:
                 # DataForSEO charges nothing for a task it refused.
@@ -57,6 +62,10 @@ class FakeDataForSEO:
                     status_code=self.code, status_message="Invalid Field: 'model_name'.", cost=0
                 )
         return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+
+def _source(url: str) -> str:
+    return url.split("/ai_optimization/")[1].split("/")[0] if "ai_optimization" in url else "ai_mode"
 
 
 @pytest.fixture
@@ -131,14 +140,12 @@ def test_each_engine_is_asked_with_web_search_and_the_country_where_offered(keys
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     answers.ask(KEYWORD, "IE")
-    bodies = {url.split("/")[-3] if "ai_optimization" in url else "ai_mode": body for url, body in fake.calls}
+    bodies = {_source(url): body for url, body in fake.calls}
     assert len(fake.calls) == len(answers.ENGINES) * answers.SAMPLES + 1
-    assert bodies["chat_gpt"] == {
-        "user_prompt": KEYWORD,
-        "model_name": "gpt-6-luna",
-        "web_search": True,
-        "web_search_country_iso_code": "IE",
-    }
+    # ChatGPT is asked on its website, live, and is not made to search.
+    assert bodies["chat_gpt"] == {"keyword": KEYWORD, "location_code": 2372, "language_code": "en"}
+    asked_at = {url for url, _ in fake.calls if "chat_gpt" in url}
+    assert asked_at == {"https://api.dataforseo.com/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced"}
     assert bodies["perplexity"]["web_search_country_iso_code"] == "IE"
     # Claude's web search cannot be pointed at Ireland, and Gemini's at no country.
     assert "web_search_country_iso_code" not in bodies["claude"]
@@ -161,9 +168,9 @@ def test_a_build_keeps_facts_answers_and_cost_and_a_rebuild_pays_nothing(keys, f
     ai = brief["ai"]
     assert [s["id"] for s in ai["samples"]][:2] == ["ai_mode", "chat_gpt-1"]
     chat = ai["samples"][1]
-    assert chat["webSearch"] is True and chat["model"] == "gpt-4o-mini-2024-07-18"
-    assert chat["citations"] == [{"title": "Starter basics", "url": "https://bakery.example/starter"}]
-    assert ai["cost"] == pytest.approx(0.004 + 12 * 0.00121)
+    assert chat["webSearch"] is True and chat["model"] == "gpt-6" and chat["cost"] == 0.004
+    assert [c["title"] for c in chat["citations"]] == ["Starter basics"]
+    assert ai["cost"] == pytest.approx(4 * 0.004 + 9 * 0.00121)
     assert ai["facts"] and all(len(f["samples"]) >= answers.MIN_SAMPLES for f in ai["facts"])
     texts = [f["text"] for f in ai["facts"]]
     assert any("seven days" in t or "a week" in t for t in texts)
@@ -367,10 +374,12 @@ def test_a_retired_model_leaves_its_engine_out_and_the_brief_is_built(keys, from
     assert ai["facts"]
 
 
-@pytest.mark.parametrize("items", [[], [{"type": "reasoning", "sections": [{"text": "Still thinking."}]}]])
+@pytest.mark.parametrize(
+    "items", [[], [{"type": "chat_gpt_ad", "title": "Kit", "markdown": "Buy a starter kit today."}]]
+)
 def test_a_reply_with_no_text_is_listed_as_no_answer(keys, monkeypatch, items):
     def reply(engine):
-        task = _fixture("llm_response.json")
+        task = _fixture("chat_gpt_website.json" if engine == "chat_gpt" else "llm_response.json")
         if engine == "chat_gpt":
             task["tasks"][0]["result"][0]["items"] = items
         return task
@@ -384,9 +393,9 @@ def test_a_reply_with_no_text_is_listed_as_no_answer(keys, monkeypatch, items):
 
 
 def test_a_reasoning_models_answer_is_read_without_its_notes_or_a_search():
-    # The shape of a gpt-6-luna reply that chose not to search: annotations are null.
+    # The shape of a reply that chose not to search: annotations are null.
     result = {
-        "model_name": "gpt-6-luna",
+        "model_name": "a-reasoning-model",
         "web_search": False,
         "items": [
             {"type": "reasoning", "sections": [{"type": "summary_text", "text": "Planning the answer."}]},
@@ -396,17 +405,19 @@ def test_a_reasoning_models_answer_is_read_without_its_notes_or_a_search():
             },
         ],
     }
-    sample = answers.sample_from_task("chat_gpt-1", {"cost": 0.001234, "result": [result]})
+    sample = answers.sample_from_task("gemini-1", {"cost": 0.001234, "result": [result]})
     assert sample is not None
     assert sample["text"] == "Feed it once a day." and sample["citations"] == []
-    assert sample["model"] == "gpt-6-luna" and sample["webSearch"] is False and sample["cost"] == 0.001234
+    assert (
+        sample["model"] == "a-reasoning-model" and sample["webSearch"] is False and sample["cost"] == 0.001234
+    )
 
 
 def test_the_cost_counts_requests_that_gave_no_answer(keys, from_urls, monkeypatch):
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(empty_ai_mode=True))
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
     assert "ai_mode" not in {s["id"] for s in ai["samples"]}
-    assert ai["cost"] == pytest.approx(0.004 + 12 * 0.00121)
+    assert ai["cost"] == pytest.approx(4 * 0.004 + 9 * 0.00121)
 
 
 def test_changing_an_engine_setting_asks_again(keys, monkeypatch):
@@ -416,14 +427,14 @@ def test_changing_an_engine_setting_asks_again(keys, monkeypatch):
     first = len(fake.calls)
     changed = tuple(
         answers.Engine(e.id, e.label, e.model, {**e.request, "max_output_tokens": 1024}, e.countries)
-        if e.id == "chat_gpt"
+        if e.id == "gemini"
         else e
         for e in answers.ENGINES
     )
     monkeypatch.setattr(answers, "ENGINES", changed)
     answers.ask(KEYWORD, "AU")
     assert len(fake.calls) - first == answers.SAMPLES
-    assert all("chat_gpt" in url for url, _ in fake.calls[first:])
+    assert all("gemini" in url for url, _ in fake.calls[first:])
 
 
 def test_a_built_brief_takes_the_ai_overview_from_its_search_first(keys, from_urls, monkeypatch):
@@ -457,13 +468,13 @@ def test_web_search_can_be_turned_off_and_asks_again_when_it_is(keys, monkeypatc
     first = len(fake.calls)
     monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", "false")
     answers.ask(KEYWORD, "AU")
-    bodies = {url.split("/")[-3]: body for url, body in fake.calls[first:] if "ai_optimization" in url}
-    assert bodies["chat_gpt"] == {"user_prompt": KEYWORD, "model_name": "gpt-6-luna"}
+    bodies = {_source(url): body for url, body in fake.calls[first:]}
     assert bodies["gemini"] == {"user_prompt": KEYWORD, "model_name": "gemini-3.5-flash-lite"}
     assert bodies["claude"] == {"user_prompt": KEYWORD, "model_name": "claude-haiku-4-5"}
-    # Perplexity always searches, so its request is the same and it is not asked again.
-    assert "perplexity" not in bodies
-    assert len(fake.calls) - first == 3 * answers.SAMPLES
+    # Perplexity always searches and ChatGPT's website decides for itself, so their
+    # requests are the same and they are not asked again.
+    assert bodies.keys() == {"gemini", "claude"}
+    assert len(fake.calls) - first == 2 * answers.SAMPLES
 
 
 @pytest.mark.parametrize(
@@ -583,7 +594,17 @@ LIVE = Path(__file__).parent / "fixtures" / "dataforseo" / "live"
 
 
 def _live(name):
-    return json.loads((LIVE / f"{name}.json").read_text("utf-8"))
+    task = json.loads((LIVE / f"{name}.json").read_text("utf-8"))
+    if name != "chat_gpt":
+        return task
+    # Recorded from the API: the same words, in the shape the website's come in.
+    result = task["result"][0]
+    texts = ["".join(s["text"] for s in i["sections"]) for i in result["items"] if i["type"] == "message"]
+    sources = [
+        a for i in result["items"] for s in i.get("sections") or [] for a in s.get("annotations") or []
+    ]
+    items = [{"type": "chat_gpt_text", "markdown": t} for t in texts]
+    return {**task, "result": [{"model": result["model_name"], "sources": sources, "items": items}]}
 
 
 def test_real_answers_give_samples_with_their_citations():
@@ -2840,3 +2861,243 @@ def test_a_long_run_of_digits_is_read_in_one_pass():
     started = time.monotonic()
     answers._measures("Paint needs about " + "1" * 9_900 + " coats.")
     assert time.monotonic() - started < 0.5
+
+
+# ChatGPT's website (decision 0043). Every answer here is made up.
+
+
+def _website(*markdown: str, **result) -> dict:
+    items = [{"type": "chat_gpt_text", "markdown": m} for m in markdown]
+    sample = answers.sample_from_task("chat_gpt-1", {"cost": 0.004, "result": [{"items": items, **result}]})
+    assert sample is not None
+    return sample
+
+
+def _website_claims(markdown: str) -> list[str]:
+    return answers.claims(_website(markdown)["text"])
+
+
+def test_a_website_answer_is_its_text_and_not_what_is_beside_it():
+    task = _fixture("chat_gpt_website.json")["tasks"][0]
+    sample = answers.sample_from_task("chat_gpt-2", task)
+    assert sample is not None
+    assert "Buy" not in sample["text"] and "kit" not in sample["text"] and "images" not in sample["text"]
+    assert answers.claims(sample["text"]) == [
+        "A sourdough starter takes about seven days to become active.",
+        "Feeding: Feed the starter once a day with equal weights of flour and water.",
+        "Discard half of the starter before each feed.",
+        "The starter is ready when it doubles in size within six hours of feeding.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("result", "searched"),
+    [
+        ({"model": "gpt-6"}, False),
+        ({"sources": None, "search_results": None, "fan_out_queries": None}, False),
+        ({"fan_out_queries": ["starter steps"]}, True),
+        ({"search_results": [{"url": "https://a.example"}]}, True),
+        ({"sources": [{"title": "A", "url": "https://a.example"}]}, True),
+    ],
+)
+def test_a_website_answer_searched_when_it_left_a_trace_of_it(result, searched):
+    sample = _website("Feed it once a day.", **result)
+    assert sample["webSearch"] is searched and sample["model"] == result.get("model")
+
+
+SITE = "[www.paint.example](https://www.paint.example/a_(b)?utm_source=chatgpt.com)"
+
+
+@pytest.mark.parametrize(
+    ("markdown", "claims"),
+    [
+        # Stuck to a sentence, alone or in a row, in the middle or at the end.
+        (
+            f"Undercoat takes four hours to dry.{SITE}{SITE} Topcoat takes a full day to dry.{SITE}",
+            ["Undercoat takes four hours to dry.", "Topcoat takes a full day to dry."],
+        ),
+        (f"Undercoat takes four hours to dry. {SITE}{SITE}", ["Undercoat takes four hours to dry."]),
+        (f"Undercoat takes four hours to dry ({SITE}, {SITE}).", ["Undercoat takes four hours to dry."]),
+        (f"- **Undercoat\\:** four hours to dry{SITE}", ["Undercoat: four hours to dry."]),
+        # Part of the sentence, so it stays.
+        (
+            f"Compare every colour at {SITE} before you buy.",
+            ["Compare every colour at www.paint.example before you buy."],
+        ),
+        (
+            "Follow [the paint guide](https://paint.example) for each coat.",
+            ["Follow the paint guide for each coat."],
+        ),
+        # Lines that only list sources.
+        (f"Sources: {SITE}{SITE}", []),
+        ("Source: [Paint advice for beginners at home](https://paint.example)\\.", []),
+        (
+            "**Sources:** [Paint advice for all](https://a.example) and [Wood care for all](https://b.example)",
+            [],
+        ),
+        ("Source: old paint is what hides the rust.", ["Source: old paint is what hides the rust."]),
+        # Markdown's backslashes.
+        (
+            "Expect to pay \\$4,000\\-\\$6,000 for two coats\\!",
+            ["Expect to pay $4,000-$6,000 for two coats!"],
+        ),
+        ("Multiply 5 \\* 3 to get the area.", ["Multiply 5 * 3 to get the area."]),
+        ("1\\. Sand the old paint until smooth.", ["Sand the old paint until smooth."]),
+        ("1\\. **Sand the old paint**\n\nUse fine paper on bare wood.", ["Use fine paper on bare wood."]),
+        ("Save it in C\\Paint for the next coat.", ["Save it in C\\Paint for the next coat."]),
+    ],
+)
+def test_sources_and_backslashes_are_left_out_of_claims(markdown, claims):
+    # An answer of nothing but sources is no answer, so another line stands beside it.
+    first = "Stir the tin before you start."
+    assert _website_claims(f"{first}\n\n{markdown}") == [first, *claims]
+
+
+def test_a_form_about_the_reader_is_not_part_of_the_answer():
+    form = (
+        "Sand the boards before the first coat.\n\n"
+        "**1\\. What are you painting?**\n\n"
+        "- [ ] A deck built from old hardwood\n- [x] A fence that is already painted\n\n---\n\n"
+        "**2\\. What condition is it in?**\n\n"
+        "Good \u2013 just needs a fresh coat\n\nPoor \u2013 lots of repairs and sanding\n\n"
+        "**Get my painting plan**\n\nTwo thin coats last longer than one."
+    )
+    assert _website_claims(form) == [
+        "Sand the boards before the first coat.",
+        "Two thin coats last longer than one.",
+    ]
+
+
+def test_a_question_with_an_answer_and_a_checklist_are_kept():
+    text = (
+        "**Does it need a primer?**\n\nBare wood always needs a primer.\n\n"
+        "## What will you need?\n\n- A brush with soft bristles\n- A tin of exterior paint\n\n"
+        "**Before you start**\n\n"
+        "- [ ] Cover the plants near the fence.\n- [ ] Wash the fence with sugar soap."
+    )
+    assert _website_claims(text) == [
+        "Bare wood always needs a primer.",
+        "A brush with soft bristles.",
+        "A tin of exterior paint.",
+        "Cover the plants near the fence.",
+        "Wash the fence with sugar soap.",
+    ]
+
+
+def _from(source: str, n: int, text: str) -> dict:
+    return {**_sample(f"{source}-{n}", text), "source": source}
+
+
+def _facts_for(*samples: dict, keyword: str = "how to clean gutters", country: str = "AU") -> list[str]:
+    return [f["text"] for f in answers.facts(list(samples), keyword, country)]
+
+
+def test_a_place_only_chatgpt_brought_up_is_not_a_fact():
+    guess = "In Melbourne, book a professional before the spring storms arrive."
+    samples = [_from("chat_gpt", n, f"{guess} Wear thick gloves on the ladder.") for n in (1, 2, 3)]
+    assert _facts_for(*samples) == ["Wear thick gloves on the ladder."]
+    # It backs no other claim either: advice for one city is not advice for everyone.
+    general = _from("claude", 1, "Book a professional before the spring storms arrive.")
+    assert _facts_for(samples[0], general) == []
+    # Under a heading that names the place, too.
+    under = [
+        _from("chat_gpt", n, "## Gutters in Perth\n\n- Clean them before the first winter rain.")
+        for n in (1, 2)
+    ]
+    assert _facts_for(*under) == []
+
+
+def test_a_place_in_an_answers_title_does_not_cover_its_sections():
+    text = (
+        "## Gutter guards in Sydney\n\nMost homes pay for a single storey of mesh.\n\n"
+        "### Fitting them\n\n- Mesh guards stop leaves but let the rain through.\n\n"
+        "### NSW rebates\n\n**Who can apply**\n\n- Pensioners get half of the price back."
+    )
+    samples = [_from("chat_gpt", n, text) for n in (1, 2)]
+    # Kept from its own section. Left out: right under the title, and under a section on a state.
+    assert _facts_for(*samples) == ["Mesh guards stop leaves but let the rain through."]
+
+
+def test_a_place_the_keyword_or_another_engine_names_is_kept():
+    claim = "In Melbourne, book a professional before the spring storms arrive."
+    chat = [_from("chat_gpt", n, claim) for n in (1, 2)]
+    # The keyword's own city, its state, and a city of its state.
+    for keyword in ("gutter cleaning melbourne", "gutter cleaning victoria", "gutter cleaning Geelong"):
+        assert _facts_for(*chat, keyword=keyword) == [claim]
+    assert _facts_for(*chat, keyword="gutter cleaning brisbane") == []
+    # Another engine says it of the same place, not only names the place.
+    assert _facts_for(*chat, _from("claude", 1, claim)) == [claim]
+    assert _facts_for(*chat, _from("claude", 1, "Melbourne has four seasons in one day.")) == []
+    # The other engines do not guess, so what they agree on stays.
+    assert _facts_for(_from("claude", 1, claim), _from("gemini", 1, claim)) == [claim]
+    # A place outside the brief's country is not a guess at where the reader is.
+    assert _facts_for(*chat, country="US") == [claim]
+
+
+@pytest.mark.parametrize(
+    ("text", "country", "found"),
+    [
+        ("Clean them twice a year in Sydney.", "AU", True),
+        ("Victorian households may get a rebate.", "AU", True),
+        ("NSW rules differ.", "AU", True),
+        ("Clean them twice a year in Australia.", "AU", False),
+        ("Fold a Victoria sponge gently.", "AU", False),
+        ("Rebates are offered in Victoria.", "AU", True),
+        ("Reading the label helps.", "GB", False),
+        ("Homes in Reading have hard water.", "GB", True),
+        ("Clean the bath, then the sink.", "GB", False),
+        ("Costs are higher in West Virginia.", "US", True),
+        ("Costs are higher in Singapore.", "SG", False),
+        ("Nothing is known of this country in Sydney.", "FR", False),
+    ],
+)
+def test_places_are_found_by_name(text, country, found):
+    assert bool(areas.named(text, country)) is found
+
+
+def test_places_cover_every_country_a_brief_can_be_for():
+    data = json.loads((Path(areas.__file__).parent / "data" / "areas.json").read_text("utf-8"))
+    assert data["areas"].keys() == serp.LOCATIONS.keys()
+    names = {name for listed in data["areas"].values() for area in listed for name in area}
+    assert set(data["words"]) <= names
+
+
+def test_the_website_has_its_own_time_limit(keys, monkeypatch):
+    limits: dict[str, set[float]] = {}
+    fake = FakeDataForSEO()
+
+    def post(url, json=None, auth=None, timeout=None):
+        limits.setdefault(_source(url), set()).add(timeout)
+        if "chat_gpt" in url:
+            raise httpx.ReadTimeout("too slow")
+        return fake(url, json=json, auth=auth, timeout=timeout)
+
+    monkeypatch.setattr(httpx, "post", post)
+    asked = answers.ask(KEYWORD, "AU")
+    assert limits["chat_gpt"] == {120} and limits["claude"] == {150}
+    # Named as missing, and the other engines' answers are kept.
+    assert [f["id"] for f in asked.failed] == ["chat_gpt-1", "chat_gpt-2", "chat_gpt-3"]
+    assert {s["source"] for s in asked.samples} == {"perplexity", "gemini", "claude", "ai_mode"}
+
+
+def test_answers_saved_from_the_old_chatgpt_request_are_not_used(keys, monkeypatch):
+    old = {
+        "user_prompt": KEYWORD,
+        "model_name": "gpt-6-luna",
+        "web_search": True,
+        "web_search_country_iso_code": "AU",
+    }
+    for n in (1, 2, 3):
+        cache.put("ai-answer", answers._key("chat_gpt", n, old), _fixture("llm_response.json")["tasks"][0])
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    asked = answers.ask(KEYWORD, "AU")
+    assert sum("llm_scraper" in url for url, _ in fake.calls) == answers.SAMPLES
+    assert {s["model"] for s in asked.samples if s["source"] == "chat_gpt"} == {"gpt-6"}
+
+
+def test_the_website_is_sent_plus_and_percent_escaped(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    monkeypatch.setattr(httpx, "post", fake)
+    answers.ask("c++ at 50% speed", "AU")
+    assert {b["keyword"] for url, b in fake.calls if "chat_gpt" in url} == {"c%2B%2B at 50%25 speed"}

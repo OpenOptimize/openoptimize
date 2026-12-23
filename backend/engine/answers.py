@@ -1,9 +1,10 @@
 """What AI engines say about a keyword, and the facts they repeat.
 
 Each engine is asked the keyword a few times through DataForSEO, the same
-account that pays for the searches. Google's AI Overview comes from the search
-already made and AI Mode from one more request. Every answer is cached like a
-search, so a brief built again never pays twice. See docs/decisions/0043.
+account that pays for the searches. ChatGPT is asked on its own website.
+Google's AI Overview comes from the search already made and AI Mode from one
+more request. Every answer is cached like a search, so a brief
+built again never pays twice. See docs/decisions/0043.
 
 The answers are split into sentences and list items on this machine, and a
 sentence is kept as a fact only when at least two answers say much the same
@@ -28,12 +29,18 @@ from functools import lru_cache
 import httpx
 from spacy.lang.en.stop_words import STOP_WORDS
 
-from . import cache, meter, providers, serp, terms
+from . import areas, cache, meter, providers, serp, terms
 
 log = logging.getLogger(__name__)
 
 LLM_ENDPOINT = providers.DATAFORSEO_LLM
 AI_MODE_ENDPOINT = providers.DATAFORSEO_AI_MODE
+
+
+TIMEOUT = 150
+# DataForSEO gives a live request to ChatGPT's website up to 120 seconds. The
+# slowest of ten took 26, and the brief waits for them, so it is given no longer.
+WEBSITE_TIMEOUT = 120
 
 
 @dataclass(frozen=True)
@@ -46,14 +53,15 @@ class Engine:
     request: dict = field(default_factory=dict)
     # Countries the engine's web search can be pointed at. None: any we offer.
     countries: frozenset[str] | None = None
+    # Asked on the engine's own website, which picks the model and decides
+    # whether to search, not through its API.
+    website: bool = False
 
 
-# Small models. A request costs $0.0006 plus what the engine charges, and web
+# Small models, but for ChatGPT's website. An API request costs $0.0006 plus what the engine charges, and web
 # search is charged on top at the engine's own rate (decision 0043).
 ENGINES = (
-    # A reasoning model, like every ChatGPT model still on offer after January 2027:
-    # DataForSEO cannot force those to search, so it decides for itself.
-    Engine("chat_gpt", "ChatGPT", "gpt-6-luna", {"web_search": True}),
+    Engine("chat_gpt", "ChatGPT", "", website=True),
     # Perplexity's Sonar models search by default; the request has no switch for it.
     Engine("perplexity", "Perplexity", "sonar"),
     Engine("gemini", "Gemini", "gemini-3.5-flash-lite", {"web_search": True}, frozenset()),
@@ -71,7 +79,6 @@ MIN_SAMPLES = 2
 REQUESTS_AT_ONCE = 8
 # DataForSEO refuses a prompt longer than this.
 MAX_PROMPT = 500
-TIMEOUT = 150
 
 
 # A request DataForSEO turned down for good (a field it does not accept, a
@@ -114,12 +121,12 @@ def _lasting(code: object) -> bool:
     return isinstance(code, int) and (40400 <= code < 40600 or code == 40102)
 
 
-def _post(source: str, body: dict, what: str) -> dict:
+def _post(source: str, body: dict, what: str, timeout: float = TIMEOUT) -> dict:
     provider = providers.get("answers")
     if not provider.ready():
         raise AnswerError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
     try:
-        reply = provider.ask(source, body, timeout=TIMEOUT)
+        reply = provider.ask(source, body, timeout=timeout)
         data = reply.json()
     except (httpx.ConnectError, httpx.ConnectTimeout) as e:
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}") from e
@@ -190,6 +197,15 @@ def _llm_body(engine: Engine, keyword: str, country: str, searching: bool = True
     return body
 
 
+def _website_body(keyword: str, location: int, language: str) -> dict:
+    # Searching is not forced: a person who types the keyword does not force it.
+    return {
+        "keyword": serp.request_keyword(keyword[:MAX_PROMPT]),
+        "location_code": location,
+        "language_code": language,
+    }
+
+
 @dataclass(frozen=True)
 class _Job:
     id: str
@@ -200,6 +216,7 @@ class _Job:
     body: dict
     what: str
     before_paying: Callable[[], None]
+    timeout: float = TIMEOUT
 
 
 @dataclass
@@ -333,7 +350,7 @@ def _buy(job: _Job) -> _Outcome:
         raise
     try:
         with cache.missed(job.kind, job.key):
-            task = _post(job.source, job.body, job.what)
+            task = _post(job.source, job.body, job.what, job.timeout)
     except AnswerError as e:
         # A refusal of what was asked, or one that was charged for, is not
         # asked again for a day: asking again would fail or pay again.
@@ -390,16 +407,23 @@ def ask(
     """Every engine's answers to the keyword, and AI Mode's, cached or fresh.
 
     Engines are asked to search the web unless OPENOPTIMIZE_AI_WEB_SEARCH
-    turns it off. Without DataForSEO keys, only answers already in the cache are used. A
-    request that fails is listed in `failed`; it is asked again next time
-    unless DataForSEO refused it for what was asked. `before_paying` runs
-    before each paid request and raises to stop.
+    turns it off; ChatGPT's website decides for itself either way. Without
+    DataForSEO keys, only answers already in the cache are used. A request
+    that fails is listed in `failed`; it is asked again next time unless
+    DataForSEO refused it for what was asked. `before_paying` runs before each
+    paid request and raises to stop.
     """
     keyword = _tidy(keyword)
     searching = web_search()
     jobs: list[_Job] = []
+    location = serp.LOCATIONS.get(country)
     for engine in ENGINES:
-        body = _llm_body(engine, keyword, country, searching)
+        if not engine.website:
+            body = _llm_body(engine, keyword, country, searching)
+        elif location is not None:
+            body = _website_body(keyword, location[0], language)
+        else:
+            continue
         for n in range(1, SAMPLES + 1):
             jobs.append(
                 _Job(
@@ -410,9 +434,9 @@ def ask(
                     body,
                     f"ai answer: {engine.id} {n} ({keyword})",
                     before_paying,
+                    WEBSITE_TIMEOUT if engine.website else TIMEOUT,
                 )
             )
-    location = serp.LOCATIONS.get(country)
     if location is not None:
         body = {
             "keyword": serp.request_keyword(keyword),
@@ -470,7 +494,10 @@ def _well_formed(task: dict) -> bool:
 
 def sample_from_task(sample_id: str, task: dict) -> dict | None:
     """One DataForSEO task as a sample, or None when it holds no answer."""
-    return _ai_mode_sample(task) if sample_id == "ai_mode" else _llm_sample(sample_id, task)
+    if sample_id == "ai_mode":
+        return _ai_mode_sample(task)
+    engine = next(e for e in ENGINES if sample_id.startswith(e.id + "-"))
+    return (_website_sample if engine.website else _llm_sample)(sample_id, engine, task)
 
 
 def _citations(annotations: list | None, seen: dict[str, dict]) -> None:
@@ -481,7 +508,7 @@ def _citations(annotations: list | None, seen: dict[str, dict]) -> None:
             seen[url] = {"title": a.get("title") or "", "url": url}
 
 
-def _llm_sample(sample_id: str, task: dict) -> dict | None:
+def _llm_sample(sample_id: str, engine: Engine, task: dict) -> dict | None:
     result = (task.get("result") or [None])[0] or {}
     parts: list[str] = []
     cited: dict[str, dict] = {}
@@ -500,7 +527,6 @@ def _llm_sample(sample_id: str, task: dict) -> dict | None:
     text = "\n\n".join(parts).strip()
     if not text:
         return None
-    engine = next(e for e in ENGINES if sample_id.startswith(e.id + "-"))
     return {
         "id": sample_id,
         "source": engine.id,
@@ -509,6 +535,88 @@ def _llm_sample(sample_id: str, task: dict) -> dict | None:
         # What the response says, not what was asked: an engine can answer
         # from memory even when told to search.
         "webSearch": bool(result.get("web_search")),
+        "text": text,
+        "citations": list(cited.values()),
+        "cost": float(task.get("cost") or 0),
+    }
+
+
+# A link whose text is only a site's address is a source, not a word of the
+# answer: "...a scale of 0 to 1,200.[www.example.com](https://...)".
+_SITE_LINK = r"\[(?:[\w-]+\.)+[a-z]{2,}(?:\s*\+\d+)?\]\((?:[^()]|\([^)]*\))*\)"
+_SOURCE_LINKS = re.compile(
+    rf"\(\s*(?:{_SITE_LINK}[\s,;]*)+\)"
+    # Stuck to what is before it, after a sentence, or first on the line. "Check it at
+    # [example.com](...)" is part of its sentence and stays.
+    rf"|(?:(?<=[^\s!])|(?<=[.!?:]\s)|^[ \t]*)(?:{_SITE_LINK}[ \t]*)+",
+    re.I | re.M,
+)
+_SOURCES_LINE = re.compile(r"\W*(?:sources?|references?)\W*:(.*)", re.I)
+
+
+# ChatGPT's page can end with a form about the reader: a question in bold or as a
+# heading, then its options, ticked or not ("- [x] 3 to 4 people").
+_QUESTION = re.compile(r"\s*(?:#+\s.*\?\W*|\*\*.*\?\s*\*\*\s*)")
+_OPTION = re.compile(r"\s*(?:[-*+]\s+\[[ xX]\]\s.*|(?![-*•+#|>]|\d+\\?[.)]\s).*[^\s.!:])\s*")
+_NEXT_PART = re.compile(r"\s*(?:#|\*\*|[-=*_]{3,}\s*$)")
+
+
+def _without_forms(lines: list[str]) -> list[str]:
+    """The lines less any question followed only by short options to pick from."""
+    kept: list[str] = []
+    at = 0
+    while at < len(lines):
+        end = at + 1
+        if _QUESTION.fullmatch(lines[at]):
+            while end < len(lines) and not _NEXT_PART.match(lines[end]):
+                end += 1
+            options = [line for line in lines[at + 1 : end] if line.strip()]
+            if len(options) > 1 and all(_OPTION.fullmatch(o) and len(o.split()) <= 12 for o in options):
+                at = end
+                continue
+        kept.extend(lines[at:end])
+        at = end
+    return kept
+
+
+def _answer_only(text: str) -> str:
+    """ChatGPT's answer less the sources and forms its website puts in it."""
+    kept = []
+    for line in _without_forms(text.splitlines()):
+        sources = _SOURCES_LINE.match(line)
+        # "Sources: [One](...) and [Two](...)", but not "Source: rust starts under paint".
+        if sources and not re.search(r"\w", re.sub(r"\band\b", "", _LINK.sub("", sources.group(1)))):
+            continue
+        kept.append(_SOURCE_LINKS.sub(" ", line).rstrip())
+    return "\n".join(kept).strip()
+
+
+# The parts of ChatGPT's page that are its answer. Adverts, products, pictures and
+# local businesses beside it are not.
+_WEBSITE_PARTS = ("chat_gpt_text", "chat_gpt_table")
+
+
+def _website_sample(sample_id: str, engine: Engine, task: dict) -> dict | None:
+    """An answer read from the engine's website."""
+    result = (task.get("result") or [None])[0] or {}
+    parts = [
+        (item.get("markdown") or item.get("text") or "").strip()
+        for item in result.get("items") or []
+        if item.get("type") in _WEBSITE_PARTS
+    ]
+    text = _answer_only("\n\n".join(p for p in parts if p))
+    if not text:
+        return None
+    cited: dict[str, dict] = {}
+    _citations(result.get("sources"), cited)
+    return {
+        "id": sample_id,
+        "source": engine.id,
+        "label": engine.label,
+        # As the website names it, which may be no more exact than "gpt-6".
+        "model": result.get("model") or None,
+        # The reply has no field for it: a search leaves its queries or its pages.
+        "webSearch": any(result.get(k) for k in ("sources", "search_results", "fan_out_queries")),
         "text": text,
         "citations": list(cited.values()),
         "cost": float(task.get("cost") or 0),
@@ -605,7 +713,7 @@ _FILLER = re.compile(
 # A summing-up opener: the sentence after it is often the answer's main claim.
 _LEAD_IN = re.compile(r"^(in summary|in short|in conclusion|overall|to summarise|to summarize)\s*,?\s*", re.I)
 _EDGE_DASH = re.compile(r"^(?:[\s–—]|-(?![$€£¥]?\d))+")
-_LIST_MARK = re.compile(r"^\s*(?:[-*•+▪✓✔☑✅]\ufe0f?|\d{1,2}[.)])\s+")
+_LIST_MARK = re.compile(r"^\s*(?:[-*•+▪✓✔☑✅]\ufe0f?|\d{1,2}\\?[.)])\s+(?:\[[ xX]\]\s+)?")
 # A picture's caption is its page's title, never a claim.
 _IMAGE = re.compile(r"!\[[^\[\]]*\]\((?:[^()]|\([^)]*\))*\)")
 # Google's AI answers write a linked name twice: "the guide[the guide](https://...)".
@@ -627,6 +735,9 @@ _SOURCE_LABEL = re.compile(r"\u2060[^\u2060\[\n]*")
 _NUMBERED_LINK = re.compile(r"\[\[\d+\]\]\((?:[^()]|\([^)]*\))*\)")
 
 
+_ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")
+
+
 def _plain(line: str) -> str:
     line = _HIGHLIGHT.sub(" ", line)
     line = _SOURCE_LABEL.sub("", line)
@@ -636,7 +747,9 @@ def _plain(line: str) -> str:
     line = _LINK.sub(r"\1", line)
     line = _CITE.sub("", line)
     line = _URL.sub("", line)
-    line = re.sub(r"[*_`]{1,3}", "", line)
+    line = re.sub(r"(?<!\\)[*_`]{1,3}", "", line)
+    # Markdown puts a backslash before a mark it means as written: "\$4,000", "Tools\:".
+    line = _ESCAPED.sub(r"\1", line)
     line = re.sub(r"\s+", " ", line).strip()
     # A citation taken out leaves its space behind.
     return re.sub(r"\s+([.,;:!?])", r"\1", line)
@@ -704,6 +817,8 @@ class _Claim:
     # The line's own label means different things in this answer ("Touch dry"
     # under two kinds of paint) and no heading says which.
     unclear: bool = False
+    # Every heading and parent item it sits under.
+    parents: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -854,7 +969,7 @@ def _read(text: str) -> list[_Claim]:
                 continue
             if not s.endswith((".", "!")):
                 s += "."
-            out.append(_Claim(s[0].upper() + s[1:], about, unclear))
+            out.append(_Claim(s[0].upper() + s[1:], about, unclear, line.parents))
     return out
 
 
@@ -1667,7 +1782,54 @@ def _bare(text: str) -> str:
     return " ".join(re.findall(r"\w+", text.lower()))
 
 
-def facts(samples: list[dict], keyword: str) -> list[dict]:
+# Engines that answer as if they knew where the reader is.
+GUESSES_THE_PLACE = frozenset({"chat_gpt"})
+
+
+def _guesses(samples: list[dict], keyword: str, country: str, skip: frozenset[str]) -> set[tuple[str, str]]:
+    """The claims, as (sample, text), about a place only the engine brought up.
+
+    A keyword that names no city can still get "In Melbourne, ..." from an
+    engine that guesses where the reader is. Such a claim is set aside, unless
+    another engine says much the same about the same place: then it is about
+    the topic, not the reader. The keyword's own state or city is never a guess.
+    """
+    asked = frozenset().union(*areas.named(keyword, country, typed=True))
+
+    def places(claim: _Claim, title: str | None) -> frozenset[frozenset[int]]:
+        above = claim.parents
+        # "Solar battery costs in Sydney" at the top does not make its section on
+        # a national rebate about Sydney. What is right under it still counts.
+        if len(above) > 1 and above[-1] == title:
+            above = above[:-1]
+        text = "\n".join((claim.text, *above))
+        return frozenset(p for p in areas.named(text, country) if not p & asked)
+
+    suspects: list[tuple[str, _Claim, frozenset[frozenset[int]]]] = []
+    others: list[tuple[_Claim, frozenset[frozenset[int]]]] = []
+    for sample in samples:
+        read = _read(sample["text"])
+        # The answer's own title is the one heading everything with a heading is under.
+        tops = {claim.parents[-1] for claim in read if claim.parents}
+        title = next(iter(tops)) if len(tops) == 1 else None
+        for claim in read:
+            if not (found := places(claim, title)):
+                continue
+            if sample["source"] in GUESSES_THE_PLACE:
+                suspects.append((sample["id"], claim, found))
+            else:
+                others.append((claim, found))
+    return {
+        (sample_id, claim.text)
+        for sample_id, claim, found in suspects
+        if not any(
+            found <= theirs and _same(_content(claim.text, skip), _content(other.text, skip)) >= SAME_FACT
+            for other, theirs in others
+        )
+    }
+
+
+def facts(samples: list[dict], keyword: str, country: str = "") -> list[dict]:
     """Sentences that at least two samples say, each with the samples that say it.
 
     Sentences are taken in sample order and each joins the group whose first
@@ -1676,16 +1838,20 @@ def facts(samples: list[dict], keyword: str) -> list[dict]:
     so the same answers always give the same facts. A group's fact is the
     sentence most like the others in it, the shorter on a tie. A sentence that
     cannot be read on its own can back a fact but is never one. Facts that
-    contradict each other are settled last.
+    contradict each other are settled last. A place in `country` that only
+    ChatGPT brought up is left out (see `_guesses`).
     """
     skip = frozenset(_stem(w) for w in _WORD.findall(keyword.lower()))
     titles = {_bare(str(c.get("title") or "")) for s in samples for c in s.get("citations") or []} - {""}
+    guesses = _guesses(samples, keyword, country, skip)
     readable: dict[str, bool] = {}
     groups: list[list[tuple[str, str, frozenset[str]]]] = []
     for sample in samples:
         for claim in _read(sample["text"]):
             if _bare(_LABEL.sub("", claim.text)) in titles or _bare(claim.text) in titles:
                 continue  # the title of a page the answers cite
+            if (sample["id"], claim.text) in guesses:
+                continue
             words = _content(claim.text, skip)
             if not words:
                 continue  # says nothing beyond the keyword
@@ -1738,10 +1904,10 @@ def facts(samples: list[dict], keyword: str) -> list[dict]:
     ]
 
 
-def summary(samples: list[dict], failed: list[dict], keyword: str, cost: float) -> dict:
+def summary(samples: list[dict], failed: list[dict], keyword: str, cost: float, country: str = "") -> dict:
     """The brief's `ai` section: the facts, the answers they came from, and what the answers cost."""
     return {
-        "facts": facts(samples, keyword),
+        "facts": facts(samples, keyword, country),
         "samples": samples,
         **({"failed": failed} if failed else {}),
         # What every request cost when it was bought, in US dollars, kept or

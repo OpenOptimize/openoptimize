@@ -111,6 +111,9 @@ duplicate the brief, and are in a workspace export. A writer with a share link
 that can edit the draft can tick facts too. A view-only link shows the ticks
 but cannot change them.
 
+ChatGPT often guesses where its reader is. If your keyword names no city or
+state, a sentence about one that only ChatGPT gave is left out.
+
 A brief built before AI answers were collected has no facts. Rebuild it from
 **Pages**, or add a term, to get them. If no two answers said the same thing,
 the list says so. If an engine gave no usable answer when the brief was built, the
