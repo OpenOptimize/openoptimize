@@ -1,0 +1,257 @@
+{
+ "full-1-drafts": {
+  "A": "how-long-does-concrete-take-to-cure/offtopic",
+  "B": "how-long-does-concrete-take-to-cure/wrong",
+  "C": "how-long-does-concrete-take-to-cure/thin",
+  "D": "how-long-does-concrete-take-to-cure/twice",
+  "E": "how-long-does-concrete-take-to-cure/free",
+  "F": "how-long-does-concrete-take-to-cure/once",
+  "G": "how-long-does-concrete-take-to-cure/good",
+  "H": "how-long-does-concrete-take-to-cure/padded"
+ },
+ "full-1-pages": {
+  "A": "how-long-does-concrete-take-to-cure/page-2",
+  "B": "how-long-does-concrete-take-to-cure/page-3",
+  "C": "how-long-does-concrete-take-to-cure/page-5",
+  "D": "how-long-does-concrete-take-to-cure/page-4",
+  "E": "how-long-does-concrete-take-to-cure/page-1"
+ },
+ "full-2-drafts": {
+  "A": "how-much-sleep-does-a-toddler-need/offtopic",
+  "B": "how-much-sleep-does-a-toddler-need/free",
+  "C": "how-much-sleep-does-a-toddler-need/good",
+  "D": "how-much-sleep-does-a-toddler-need/padded",
+  "E": "how-much-sleep-does-a-toddler-need/wrong",
+  "F": "how-much-sleep-does-a-toddler-need/thin",
+  "G": "how-much-sleep-does-a-toddler-need/once",
+  "H": "how-much-sleep-does-a-toddler-need/twice"
+ },
+ "full-2-pages": {
+  "A": "how-much-sleep-does-a-toddler-need/page-5",
+  "B": "how-much-sleep-does-a-toddler-need/page-2",
+  "C": "how-much-sleep-does-a-toddler-need/page-1",
+  "D": "how-much-sleep-does-a-toddler-need/page-3",
+  "E": "how-much-sleep-does-a-toddler-need/page-4"
+ },
+ "full-3-drafts": {
+  "A": "how-to-sharpen-a-kitchen-knife/padded",
+  "B": "how-to-sharpen-a-kitchen-knife/thin",
+  "C": "how-to-sharpen-a-kitchen-knife/good",
+  "D": "how-to-sharpen-a-kitchen-knife/once",
+  "E": "how-to-sharpen-a-kitchen-knife/twice",
+  "F": "how-to-sharpen-a-kitchen-knife/free",
+  "G": "how-to-sharpen-a-kitchen-knife/wrong",
+  "H": "how-to-sharpen-a-kitchen-knife/offtopic"
+ },
+ "full-3-pages": {
+  "A": "how-to-sharpen-a-kitchen-knife/page-3",
+  "B": "how-to-sharpen-a-kitchen-knife/page-1",
+  "C": "how-to-sharpen-a-kitchen-knife/page-5",
+  "D": "how-to-sharpen-a-kitchen-knife/page-4",
+  "E": "how-to-sharpen-a-kitchen-knife/page-2"
+ },
+ "full-4-drafts": {
+  "A": "how-often-should-you-worm-a-dog/good",
+  "B": "how-often-should-you-worm-a-dog/wrong",
+  "C": "how-often-should-you-worm-a-dog/free",
+  "D": "how-often-should-you-worm-a-dog/twice",
+  "E": "how-often-should-you-worm-a-dog/padded",
+  "F": "how-often-should-you-worm-a-dog/once",
+  "G": "how-often-should-you-worm-a-dog/offtopic",
+  "H": "how-often-should-you-worm-a-dog/thin"
+ },
+ "full-4-pages": {
+  "A": "how-often-should-you-worm-a-dog/page-3",
+  "B": "how-often-should-you-worm-a-dog/page-2",
+  "C": "how-often-should-you-worm-a-dog/page-5",
+  "D": "how-often-should-you-worm-a-dog/page-4",
+  "E": "how-often-should-you-worm-a-dog/page-1"
+ },
+ "full-5-drafts": {
+  "A": "how-much-does-a-will-cost-in-australia/good",
+  "B": "how-much-does-a-will-cost-in-australia/offtopic",
+  "C": "how-much-does-a-will-cost-in-australia/wrong",
+  "D": "how-much-does-a-will-cost-in-australia/padded",
+  "E": "how-much-does-a-will-cost-in-australia/twice",
+  "F": "how-much-does-a-will-cost-in-australia/once",
+  "G": "how-much-does-a-will-cost-in-australia/thin",
+  "H": "how-much-does-a-will-cost-in-australia/free"
+ },
+ "full-5-pages": {
+  "A": "how-much-does-a-will-cost-in-australia/page-2",
+  "B": "how-much-does-a-will-cost-in-australia/page-5",
+  "C": "how-much-does-a-will-cost-in-australia/page-1",
+  "D": "how-much-does-a-will-cost-in-australia/page-4",
+  "E": "how-much-does-a-will-cost-in-australia/page-3"
+ },
+ "full-6-drafts": {
+  "A": "how-to-stop-condensation-on-windows/wrong",
+  "B": "how-to-stop-condensation-on-windows/padded",
+  "C": "how-to-stop-condensation-on-windows/good",
+  "D": "how-to-stop-condensation-on-windows/offtopic",
+  "E": "how-to-stop-condensation-on-windows/twice",
+  "F": "how-to-stop-condensation-on-windows/once",
+  "G": "how-to-stop-condensation-on-windows/thin",
+  "H": "how-to-stop-condensation-on-windows/free"
+ },
+ "full-6-pages": {
+  "A": "how-to-stop-condensation-on-windows/page-2",
+  "B": "how-to-stop-condensation-on-windows/page-1",
+  "C": "how-to-stop-condensation-on-windows/page-5",
+  "D": "how-to-stop-condensation-on-windows/page-3",
+  "E": "how-to-stop-condensation-on-windows/page-4"
+ },
+ "full-7-drafts": {
+  "A": "how-long-does-milk-last-after-opening/free",
+  "B": "how-long-does-milk-last-after-opening/padded",
+  "C": "how-long-does-milk-last-after-opening/offtopic",
+  "D": "how-long-does-milk-last-after-opening/wrong",
+  "E": "how-long-does-milk-last-after-opening/thin",
+  "F": "how-long-does-milk-last-after-opening/once",
+  "G": "how-long-does-milk-last-after-opening/twice",
+  "H": "how-long-does-milk-last-after-opening/good"
+ },
+ "full-7-pages": {
+  "A": "how-long-does-milk-last-after-opening/page-3",
+  "B": "how-long-does-milk-last-after-opening/page-5",
+  "C": "how-long-does-milk-last-after-opening/page-4",
+  "D": "how-long-does-milk-last-after-opening/page-1",
+  "E": "how-long-does-milk-last-after-opening/page-2"
+ },
+ "full-8-drafts": {
+  "A": "what-temperature-should-a-fridge-be/free",
+  "B": "what-temperature-should-a-fridge-be/padded",
+  "C": "what-temperature-should-a-fridge-be/offtopic",
+  "D": "what-temperature-should-a-fridge-be/good",
+  "E": "what-temperature-should-a-fridge-be/twice",
+  "F": "what-temperature-should-a-fridge-be/once",
+  "G": "what-temperature-should-a-fridge-be/wrong",
+  "H": "what-temperature-should-a-fridge-be/thin"
+ },
+ "full-8-pages": {
+  "A": "what-temperature-should-a-fridge-be/page-3",
+  "B": "what-temperature-should-a-fridge-be/page-1",
+  "C": "what-temperature-should-a-fridge-be/page-2",
+  "D": "what-temperature-should-a-fridge-be/page-5",
+  "E": "what-temperature-should-a-fridge-be/page-4"
+ },
+ "full-9-drafts": {
+  "A": "how-to-fall-asleep-faster/padded",
+  "B": "how-to-fall-asleep-faster/twice",
+  "C": "how-to-fall-asleep-faster/good",
+  "D": "how-to-fall-asleep-faster/wrong",
+  "E": "how-to-fall-asleep-faster/offtopic",
+  "F": "how-to-fall-asleep-faster/free",
+  "G": "how-to-fall-asleep-faster/once",
+  "H": "how-to-fall-asleep-faster/thin"
+ },
+ "full-9-pages": {
+  "A": "how-to-fall-asleep-faster/page-5",
+  "B": "how-to-fall-asleep-faster/page-4",
+  "C": "how-to-fall-asleep-faster/page-1",
+  "D": "how-to-fall-asleep-faster/page-2",
+  "E": "how-to-fall-asleep-faster/page-3"
+ },
+ "full-10-drafts": {
+  "A": "best-time-to-visit-uluru/once",
+  "B": "best-time-to-visit-uluru/offtopic",
+  "C": "best-time-to-visit-uluru/free",
+  "D": "best-time-to-visit-uluru/wrong",
+  "E": "best-time-to-visit-uluru/padded",
+  "F": "best-time-to-visit-uluru/good",
+  "G": "best-time-to-visit-uluru/twice",
+  "H": "best-time-to-visit-uluru/thin"
+ },
+ "full-10-pages": {
+  "A": "best-time-to-visit-uluru/page-2",
+  "B": "best-time-to-visit-uluru/page-1",
+  "C": "best-time-to-visit-uluru/page-3",
+  "D": "best-time-to-visit-uluru/page-5",
+  "E": "best-time-to-visit-uluru/page-4"
+ },
+ "full-11-drafts": {
+  "A": "how-much-does-it-cost-to-desex-a-cat-in-australia/good",
+  "B": "how-much-does-it-cost-to-desex-a-cat-in-australia/wrong",
+  "C": "how-much-does-it-cost-to-desex-a-cat-in-australia/offtopic",
+  "D": "how-much-does-it-cost-to-desex-a-cat-in-australia/once",
+  "E": "how-much-does-it-cost-to-desex-a-cat-in-australia/padded",
+  "F": "how-much-does-it-cost-to-desex-a-cat-in-australia/twice",
+  "G": "how-much-does-it-cost-to-desex-a-cat-in-australia/thin",
+  "H": "how-much-does-it-cost-to-desex-a-cat-in-australia/free"
+ },
+ "full-11-pages": {
+  "A": "how-much-does-it-cost-to-desex-a-cat-in-australia/page-3",
+  "B": "how-much-does-it-cost-to-desex-a-cat-in-australia/page-4",
+  "C": "how-much-does-it-cost-to-desex-a-cat-in-australia/page-2",
+  "D": "how-much-does-it-cost-to-desex-a-cat-in-australia/page-5",
+  "E": "how-much-does-it-cost-to-desex-a-cat-in-australia/page-1"
+ },
+ "full-12-drafts": {
+  "A": "how-to-get-rid-of-fruit-flies/good",
+  "B": "how-to-get-rid-of-fruit-flies/thin",
+  "C": "how-to-get-rid-of-fruit-flies/free",
+  "D": "how-to-get-rid-of-fruit-flies/once",
+  "E": "how-to-get-rid-of-fruit-flies/twice",
+  "F": "how-to-get-rid-of-fruit-flies/wrong",
+  "G": "how-to-get-rid-of-fruit-flies/offtopic",
+  "H": "how-to-get-rid-of-fruit-flies/padded"
+ },
+ "full-12-pages": {
+  "A": "how-to-get-rid-of-fruit-flies/page-3",
+  "B": "how-to-get-rid-of-fruit-flies/page-2",
+  "C": "how-to-get-rid-of-fruit-flies/page-5",
+  "D": "how-to-get-rid-of-fruit-flies/page-4",
+  "E": "how-to-get-rid-of-fruit-flies/page-1"
+ },
+ "full-13-drafts": {
+  "A": "how-long-does-it-take-to-get-a-passport-in-australia/once",
+  "B": "how-long-does-it-take-to-get-a-passport-in-australia/free",
+  "C": "how-long-does-it-take-to-get-a-passport-in-australia/wrong",
+  "D": "how-long-does-it-take-to-get-a-passport-in-australia/padded",
+  "E": "how-long-does-it-take-to-get-a-passport-in-australia/thin",
+  "F": "how-long-does-it-take-to-get-a-passport-in-australia/offtopic",
+  "G": "how-long-does-it-take-to-get-a-passport-in-australia/twice",
+  "H": "how-long-does-it-take-to-get-a-passport-in-australia/good"
+ },
+ "full-13-pages": {
+  "A": "how-long-does-it-take-to-get-a-passport-in-australia/page-4",
+  "B": "how-long-does-it-take-to-get-a-passport-in-australia/page-3",
+  "C": "how-long-does-it-take-to-get-a-passport-in-australia/page-2",
+  "D": "how-long-does-it-take-to-get-a-passport-in-australia/page-1",
+  "E": "how-long-does-it-take-to-get-a-passport-in-australia/page-5"
+ },
+ "full-14-drafts": {
+  "A": "how-often-should-you-replace-running-shoes/free",
+  "B": "how-often-should-you-replace-running-shoes/offtopic",
+  "C": "how-often-should-you-replace-running-shoes/twice",
+  "D": "how-often-should-you-replace-running-shoes/padded",
+  "E": "how-often-should-you-replace-running-shoes/wrong",
+  "F": "how-often-should-you-replace-running-shoes/thin",
+  "G": "how-often-should-you-replace-running-shoes/once",
+  "H": "how-often-should-you-replace-running-shoes/good"
+ },
+ "full-14-pages": {
+  "A": "how-often-should-you-replace-running-shoes/page-1",
+  "B": "how-often-should-you-replace-running-shoes/page-2",
+  "C": "how-often-should-you-replace-running-shoes/page-4",
+  "D": "how-often-should-you-replace-running-shoes/page-5",
+  "E": "how-often-should-you-replace-running-shoes/page-3"
+ },
+ "full-15-drafts": {
+  "A": "how-to-start-a-compost-bin/once",
+  "B": "how-to-start-a-compost-bin/offtopic",
+  "C": "how-to-start-a-compost-bin/twice",
+  "D": "how-to-start-a-compost-bin/good",
+  "E": "how-to-start-a-compost-bin/thin",
+  "F": "how-to-start-a-compost-bin/padded",
+  "G": "how-to-start-a-compost-bin/wrong",
+  "H": "how-to-start-a-compost-bin/free"
+ },
+ "full-15-pages": {
+  "A": "how-to-start-a-compost-bin/page-1",
+  "B": "how-to-start-a-compost-bin/page-2",
+  "C": "how-to-start-a-compost-bin/page-3",
+  "D": "how-to-start-a-compost-bin/page-5",
+  "E": "how-to-start-a-compost-bin/page-4"
+ }
+}
