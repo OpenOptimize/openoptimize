@@ -449,8 +449,10 @@ named beside the facts, and the brief is built without it. The answers themselve
 too, with their citations and whether the engine searched the web.
 
 From builder `0.13.0`, amounts that are close count as the same: two ranges that share at
-least half of what they cover together, with neither end more than 1.5 times the other's;
-one number inside a range whose top is at most twice its bottom; or a number and "at
+least half of what they cover together, with neither end more than 1.5 times the other's (except
+for temperatures);
+one number inside a range whose top is at most twice its bottom, or no more than 10
+degrees above it for a temperature; or a number and "at
 least", "at most" or "up to" that number. Numbers with no unit must still be the same, and so must amounts
 for different things or cases, such as a deck and a fence, or inside and outside. The fact shows an amount that one
 of the answers gave. Amounts in a table ("Small potatoes" and "35 minutes" in one row)

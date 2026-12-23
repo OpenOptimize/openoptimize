@@ -931,7 +931,7 @@ _COUNT = (
     r"(?:\d[\d,.]*\s?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛]"
     r"|\b(?:half an?|an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\b)"
 )
-_CURRENCY = r"(?:\b(?:A(?:UD?)?|USD?|NZD?|CA?D?))?\s?[$€£¥]"
+_CURRENCY = r"(?:(?:\b(?:A(?:UD?)?|USD?|NZD?|CA?D?))?\s?[$€£¥]|\b(?:AUD|USD|NZD|CAD)\s?(?=\d))"
 _SPAN = r"\s?(?:[-–—]|to\b|or\b|and\b)\s?"
 # An amount that says what it counts: "35 minutes", "$400 to $900", "every 3 months".
 _AMOUNT_ALONE = re.compile(
@@ -947,16 +947,19 @@ _TABLE_RULE = re.compile(r"\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?")
 _CELL_EDGE = re.compile(r"(?<!\\)\|")
 _BREAK = re.compile(r"\s*<br\s*/?>\s*", re.I)
 # "Two coats is best" is a remark, not an amount.
-_SAYS_MORE = re.compile(r"\b(?:is|are|was|were|can|will|should|may|might|would|works?)\b", re.I)
+_SAYS_MORE = re.compile(r"\b(?:is|are|was|were|can|will|should|may|might|would|works?|gives?)\b", re.I)
 # The numbers in a worked example are made up, so two answers that share them agree on nothing.
 _EXAMPLE = re.compile(
     r"\b(?:examples?|scenario|suppose|imagine|say you|let['’]?s say|hypothetical\w*)\b", re.I
 )
 _OPENS_EXAMPLE = re.compile(
     r"\W*(?:(?:for|here['’]?s an?|here is an?|as an?|an?) )?(?:\w+ )?(?:examples?|scenarios?)\b"
-    r"|\W*(?:suppose|imagine|say|let['’]?s say)\b",
+    r"|\W*(?:suppose|imagine|say (?:you|an?)|let['’]?s say)\b"
+    r"|.*\b(?:is|are) (?:just |only )?(?:an? )?(?:\w+ )?examples?\b",
     re.I,
 )
+# "Cost breakdown example", but not "Prices and examples".
+_EXAMPLE_HEADING = re.compile(r".*\b(?:example|scenario)\s*(?:\d+\s*)?(?:[(:].*)?", re.I)
 # Labels that do not say what an amount is for when they stand alone: "Total: $900".
 _BARE_LABELS = frozenset(
     [
@@ -1034,7 +1037,11 @@ def _table_row(row: list[str], heads: list[str]) -> list[str]:
         return []
     out = []
     for head, cell in zip(heads[1:], row[1:], strict=True):
-        if _amount(cell) and not _EXAMPLE.search(head) and not _SAYS_MORE.search(cell):
+        if (
+            _amount(cell)
+            and not _EXAMPLE.search(head)
+            and not _SAYS_MORE.search(_BRACKETS.sub(" ", cell).split(", ")[0])
+        ):
             column = f", {_lower(head.rstrip(' :'))}" if len(row) > 2 and head else ""
             out.append(f"{name}{column}: {cell}")
     return out
@@ -1049,7 +1056,7 @@ def _amount_heading(text: str) -> str:
     if len(parts) != 2 or parts[0].count("(") != parts[0].count(")"):
         return ""
     name, amount = parts if _amount(parts[1]) else reversed(parts)
-    if re.match(r"\S+ (?:day|night|week|month)s? in (?:the )?[A-Z]", amount):
+    if re.match(r"\S+ (?i:day|night|week|month)s? in [A-Z]", amount):
         return ""  # "Two weeks in Japan: itinerary" is a title
     if not _amount(amount) or re.search(r"\d", name) or not 0 < len(name.split()) <= MAX_SUBJECT_WORDS:
         return ""
@@ -1103,7 +1110,11 @@ def _lines(text: str) -> list[_Line]:
         text = raw.strip()
         level = len(text) - len(text.lstrip("#")) or (7 if _BOLD_LABEL.fullmatch(text) else 0)
         # "Prices and examples" is a page with examples on it, not all one example.
-        says = (_OPENS_EXAMPLE.match(text) if level else _EXAMPLE.search(text)) is not None
+        words = re.sub(r"^[\W_]*(?:\d{1,2}\\?[.)]\s+)?", "", text).rstrip("*_# ")
+        if level:
+            says = bool(_OPENS_EXAMPLE.match(words) or _EXAMPLE_HEADING.fullmatch(words))
+        else:
+            says = _EXAMPLE.search(text) is not None
         if level and (says or level <= example_level):
             example_level = level if says else 0
         lead_in = says and (text.rstrip("*_ ").endswith(":") or _OPENS_EXAMPLE.match(text) is not None)
@@ -1317,12 +1328,14 @@ def _has_verb(text: str) -> bool:
 
 
 def _instructs(text: str) -> bool:
-    """Whether a short line has a verb, and does not only describe: "Coat the
-    potatoes in oil", but not "Slightly runny, creamy yolk". Stricter than
-    `_has_verb`, which takes "runny" for one."""
+    """Whether a short line says something, and does not only describe: "Coat
+    potatoes in oil", but not "Slightly runny, creamy yolk", in which
+    `_has_verb` takes "runny" for a verb."""
     tags = [tag for _, tag, _ in _tagged(text)]
-    # The model reads "Season the skin" as a noun first, but no noun comes before "the".
-    return any(t in {"VB", "VBP", "VBZ", "VBD", "MD"} for t in tags) or tags[1:2] == ["DT"]
+    if any(t in {"VB", "VBP", "VBZ", "VBD", "MD"} for t in tags):
+        return True
+    describes = "," in text or (tags[:1] == ["RB"] and tags[1:2] in (["JJ"], ["VBN"]))
+    return not describes and _has_verb(text)
 
 
 # Words that point back at an earlier sentence.
@@ -1673,10 +1686,19 @@ class _Words(frozenset[str]):
 
     @cached_property
     def aside(self) -> frozenset[str]:
-        """What the brackets in its label say: "labour" in "Tiling (labour): $900"."""
-        label = _LABEL.match(self.text) if self.name else None
-        inside = " ".join(_BRACKETS.findall(label.group(1))) if label else ""
-        return _naming(inside, self.skip)
+        """What a labelled amount's brackets say: "labour" in "Tiling (labour): $900"
+        and in "Tiling: $900 (labour)"."""
+        inside = " ".join(_BRACKETS.findall(self.text)) if self.name else ""
+        found = {
+            w
+            for w in _WORD.findall(inside.lower())
+            if (w not in STOP_WORDS or w == "full") and not _number(w)
+        }
+        return frozenset(_stem(w) for w in found if not re.fullmatch(_UNIT, w)) - self.skip - _BOUND_WORDS
+
+    @cached_property
+    def every(self) -> frozenset[str]:
+        return frozenset(_stem(w) for w in _WORD.findall(self.text.lower()))
 
     @cached_property
     def tied(self) -> frozenset[str]:
@@ -1901,8 +1923,9 @@ def _same_units(text: str) -> str:
         ),
         text,
     )
+    text = re.sub(r"\b(au|us|nz|ca)d\s?(?=\d)", r"\1$", text)
     text = _SHORT.sub(lambda m: f"{m[1]}{float(m[2]) * (1e3 if m[3] == 'k' else 1e6):.0f}", text)
-    text = re.sub(r"\bdegrees? (?:(c)elsius|(f)ahrenheit)\b", lambda m: f"°{m[1] or m[2]}", text)
+    text = re.sub(r"\bdegrees? (?:(c)(?:elsius)?|(f)(?:ahrenheit)?)\b", lambda m: f"°{m[1] or m[2]}", text)
     text = re.sub(r"\btimes\b", "occasions", text)  # not the time
     return _EACH.sub(lambda m: f" per {_PERIODS.get(m[1], m[1])}", text)
 
@@ -1956,9 +1979,6 @@ _SAYS_AMOUNT = frozenset(
         "sits",
         "most",
         "many",
-        "professional",
-        "australia",
-        "australian",
     ]
 )
 
@@ -1972,7 +1992,7 @@ def _naming(text: str, skip: frozenset[str]) -> frozenset[str]:
 def _other_aside(a: _Words, b: _Words) -> bool:
     """Whether two labels' brackets each say something the other claim does not:
     "(labour)" and "(materials)"."""
-    return bool(a.aside and b.aside and a.aside - b.said and b.aside - a.said)
+    return bool(a.aside and b.aside and a.aside - b.every and b.aside - a.every)
 
 
 def _other_thing(a: _Words, b: _Words) -> bool:

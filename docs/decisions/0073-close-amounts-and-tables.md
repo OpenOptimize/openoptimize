@@ -24,9 +24,10 @@ a number kept two claims apart. The clearest amounts were in tables and headings
     large, soft and hard, and so on, from a fixed list;
   - amounts for each of different things ("per room" and "per square metre"), or in different countries' dollars;
   - amounts for different things. Two labelled amounts must each name what the other is about: "Timber deck" is not
-    "Timber fence", and "Kitchen" is not "Kitchen cabinets". What their brackets say must not differ on both sides
+    "Timber fence", and "Kitchen" is not "Kitchen cabinets". What brackets after the label or the amount say must not differ on both sides
     either: "Tiling (labour)" is not "Tiling (materials)". In sentences, the two words before the amount, and the
-    two after "for", "to", "on" or "of", must not differ on both sides;
+    two after "for", "to", "on" or "of", must not differ on both sides. Words that only lead to an amount, such as "costs" or "usually",
+    are not counted;
   - two amounts from one answer, which means two things by them.
 - **Only the other words count** towards two claims with different amounts matching. The numbers and their units do not.
 - **The fact shows an amount an answer gave**, never one worked out from several. One number backs a range it fits, and
@@ -35,13 +36,13 @@ a number kept two claims apart. The clearest amounts were in tables and headings
 - **A table's amounts are claims.** A row reads as its first cell and the amount: "Small potatoes: 35 minutes". A table
   with more than two columns names the column too. A two-column table with the amount first is turned round. Cells
   without an amount are left out, as they seldom read alone. So are tables under a heading that
-  opens with "Example", straight after a line that calls them one, or with a first column that does, and any other
+  names one example ("Example budget", "Cost breakdown example"), straight after a line that calls them one, or with a first column that does, and any other
   column that does, as their numbers are made up.
 - **An amount needs a currency, a percent or degree sign, or a unit from a fixed list.** "2024 update", "3M tape" and
   "1st July" are not amounts.
 - **So is an amount in a heading.** "35 minutes – Small potatoes" reads "Small potatoes: 35 minutes". A line of six
   words or fewer under such a heading only describes it, so it can back a fact but is never one, unless it is an
-  instruction.
+  instruction or says something ("Smaller potatoes cook faster").
 - **The same amount is shown once.** A fact that gives a better-backed one again, with the same or a close amount, is
   left out, unless one answer gives both, as it means two things by them. The answers behind it are
   not added to the other's count.

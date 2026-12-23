@@ -3612,9 +3612,22 @@ def test_many_close_amounts_are_compared_quickly():
     [
         ("Small potatoes (boiled): 20 minutes.", "Small potatoes (steamed): 20 minutes."),
         ("Bathroom tiling (labour): $1,000 to $1,500.", "Bathroom tiling (materials): $1,100 to $1,500."),
+        ("Bathroom tiling: $1,000 to $1,500 (labour).", "Bathroom tiling: $1,100 to $1,500 (materials)."),
+        ("House painting (professional): $1,000 to $1,500.", "House painting (DIY): $1,100 to $1,500."),
+        ("Passport renewal (Australia): $300 to $400.", "Passport renewal (New Zealand): $300 to $390."),
+        ("House painting (average): $1,000 to $1,500.", "House painting (full): $1,100 to $1,500."),
+        (
+            "Professional cleaning costs $200 to $300 for a house.",
+            "DIY cleaning costs $200 to $250 for a house.",
+        ),
+        (
+            "Australian students pay $20,000 to $30,000 a year in fees.",
+            "Overseas students pay $22,000 to $30,000 a year in fees.",
+        ),
+        ("Professional carpet cleaning: $200 to $300.", "Carpet cleaning: $200 to $250."),
     ],
 )
-def test_what_a_labels_brackets_say_tells_two_things_apart(a, b):
+def test_words_for_different_things_keep_close_amounts_apart(a, b):
     found = answers.facts(
         [
             {"id": f"a-{i}", "source": "chat_gpt", "text": text, "citations": []}
@@ -3637,6 +3650,13 @@ def test_what_a_labels_brackets_say_tells_two_things_apart(a, b):
         "Gently shake the tray halfway through.",
         "Then drain the potatoes well.",
         "Smaller potatoes cook much faster.",
+        "Season well with salt.",
+        "Coat potatoes in oil.",
+        "Cool completely before slicing.",
+        "Flip once halfway through cooking.",
+        "Baste often with pan juices.",
+        "Steam until just tender.",
+        "Prime bare plaster before painting.",
     ],
 )
 def test_short_instructions_under_an_amount_heading_stand(line):
@@ -3659,7 +3679,12 @@ def test_a_column_of_examples_does_not_hide_the_prices(column):
 
 
 @pytest.mark.parametrize(
-    "title", ["# Painting costs: prices and examples", "## Typical costs, with examples"]
+    "title",
+    [
+        "# Painting costs: prices and examples",
+        "## Typical costs, with examples",
+        "## Say goodbye to old paint",
+    ],
 )
 def test_a_title_that_mentions_examples_does_not_hide_the_prices(title):
     assert "One room: $300–$600." in answers.claims(f"{title}\n\n{PRICES}")
@@ -3668,6 +3693,9 @@ def test_a_title_that_mentions_examples_does_not_hide_the_prices(title):
 @pytest.mark.parametrize(
     "amount",
     [
+        "AUD 500",
+        "$500 (prices can vary)",
+        "$1,200, may be higher",
         "A$500",
         "A$500 to A$600",
         "AU$500 to AU$600",
@@ -3694,8 +3722,31 @@ def test_untidy_tables_are_read(table):
     assert answers.claims(table) == ["Small tin: 5 minutes."]
 
 
-def test_a_title_with_a_length_of_time_is_not_an_amount():
-    assert answers.claims("## Two weeks in Japan: itinerary") == []
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "## 1. Example budget",
+        "## Cost breakdown example",
+        "## Real-world example",
+        "### Monthly budget example (family of four)",
+        "**Cost breakdown example**",
+        "The table below is an example.",
+    ],
+)
+def test_headings_that_name_an_example_leave_out_its_table(heading):
+    assert answers.claims(f"{heading}\n\n| Item | Amount |\n|---|---|\n| Loan amount | $10,000 |") in (
+        [],
+        [heading],
+    )
+
+
+@pytest.mark.parametrize("title", ["Two weeks in Japan: itinerary", "Two Weeks in Japan: Itinerary"])
+def test_a_title_with_a_length_of_time_is_not_an_amount(title):
+    assert answers.claims(f"## {title}") == []
+
+
+def test_a_length_of_time_in_a_place_is_an_amount():
+    assert answers.claims("## Cooked rice: 3 days in the Fridge") == ["Cooked rice: 3 days in the Fridge."]
 
 
 @pytest.mark.parametrize(
@@ -3706,16 +3757,16 @@ def test_a_title_with_a_length_of_time_is_not_an_amount():
         ("Keep the freezer at -20°C all year.", "Keep the freezer at -25 to -15°C all year.", 1),
         ("Painters usually charge $40 to $60/hr.", "Painters usually charge $45 to $60 per hour.", None),
         ("Painters usually charge $40 to $60 an hour.", "Painters usually charge $45 to $60 per hour.", None),
-        (
-            "Professional painters usually charge $40 to $60 per hour.",
-            "Most painters in Australia charge $45 to $60 per hour.",
-            None,
-        ),
     ],
 )
 def test_more_close_amounts_match(a, b, shown):
     found = _facts("home care", a, b)
     assert found == [(a, b)[shown]] if shown is not None else found in ([a], [b])
+
+
+def test_degrees_written_out_match_the_sign():
+    a, b = "Bake the loaf at 180 degrees C until golden.", "Bake the loaf at 175 to 185°C until golden."
+    assert _facts("home care", a, b) == [b]
 
 
 def test_degrees_written_out_keep_their_scale():
