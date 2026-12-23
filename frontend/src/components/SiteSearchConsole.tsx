@@ -1,7 +1,7 @@
 // Which Search Console properties a site takes its figures from, and importing them (decision
 // 0071). For owners and admins, from the site's row in Settings → Sites. An install without
 // Google keys never shows it.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChartLine, Download, ListChecks, Square } from 'lucide-react'
 import { GOOGLE_GUIDE } from '@/components/GoogleConnection'
 import { Notice } from '@/components/Head'
@@ -65,6 +65,8 @@ function PropertyRow({ property: p }: { property: SearchProperty }) {
 function Choose({ siteId, chosen, onCancel, onSaved }: { siteId: string; chosen: SearchProperty[]; onCancel: () => void; onSaved: (s: State) => void }) {
   const { data, error, loading } = useLoad(() => api.get<SearchProperties>(`/sites/${siteId}/search-console/available`), [siteId])
   const [picked, setPicked] = useState<Map<string, GoogleLevel>>(() => new Map(chosen.map((p) => [p.site_url, p.level])))
+  // As it stood when this opened, which is what the ticks started from.
+  const [seen] = useState(chosen)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const offered = data?.properties ?? []
@@ -82,7 +84,10 @@ function Choose({ siteId, chosen, onCancel, onSaved }: { siteId: string; chosen:
     setBusy(true)
     setProblem('')
     try {
-      onSaved(await api.put<State>(`/sites/${siteId}/search-console`, { properties: [...picked].map(([site_url, level]) => ({ site_url, level })) }))
+      onSaved(await api.put<State>(`/sites/${siteId}/search-console`, {
+        properties: [...picked].map(([site_url, level]) => ({ site_url, level })),
+        seen: seen.map(({ site_url, level }) => ({ site_url, level })),
+      }))
     } catch (e) {
       setProblem(failed(e))
       setBusy(false)
@@ -128,7 +133,17 @@ function Choose({ siteId, chosen, onCancel, onSaved }: { siteId: string; chosen:
 
 function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: string }; onClose: () => void }) {
   const [working, setWorking] = useState(false)
-  const { data, error, loading, set } = useLoad(() => api.get<State>(`/sites/${site.id}/search-console`), [site.id], working ? 3000 : null)
+  // What the last change answered. A look sent before it says what is no longer so.
+  const changed = useRef<State | null>(null)
+  const { data, error, loading, set } = useLoad(async () => {
+    const before = changed.current
+    const now = await api.get<State>(`/sites/${site.id}/search-console`)
+    return changed.current && changed.current !== before ? changed.current : now
+  }, [site.id], working ? 3000 : null)
+  const show = (now: State) => {
+    changed.current = now
+    set(now)
+  }
   const [choosing, setChoosing] = useState(false)
   const [months, setMonths] = useState(16)
   const [busy, setBusy] = useState(false)
@@ -141,7 +156,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
     setBusy(true)
     setProblem('')
     try {
-      set(await api.post<State>(`/sites/${site.id}/search-console/${path}`, body))
+      show(await api.post<State>(`/sites/${site.id}/search-console/${path}`, body))
     } catch (e) {
       setProblem(failed(e))
     }
@@ -160,7 +175,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
         {error && !data && <Notice tone="over">{error.message}</Notice>}
         {loading && !data && <p className="py-3 text-muted-foreground">Loading…</p>}
         {data && choosing && (
-          <Choose siteId={site.id} chosen={properties} onCancel={() => setChoosing(false)} onSaved={(s) => { set(s); setChoosing(false) }} />
+          <Choose siteId={site.id} chosen={properties} onCancel={() => setChoosing(false)} onSaved={(s) => { show(s); setChoosing(false) }} />
         )}
         {data && !choosing && (
           <>

@@ -7,6 +7,7 @@ from urllib.parse import unquote
 
 import httpx
 import pytest
+from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -117,7 +118,9 @@ def path(site: str, tail: str = "") -> str:
 
 def use(client, site: str, *site_urls: str, status: int = 200) -> dict:
     wanted = [{"level": "workspace", "site_url": s} for s in site_urls]
-    response = send(client, "put", path(site), {"properties": wanted})
+    shown = client.get(path(site)).json()["properties"]
+    seen = [{"level": p["level"], "site_url": p["site_url"]} for p in shown]
+    response = send(client, "put", path(site), {"properties": wanted, "seen": seen})
     assert response.status_code == status, response.content
     return response.json()
 
@@ -134,7 +137,7 @@ def fetch(client, site: str, months: int = 1) -> dict:
 
 
 def total(site: str, rows=figures.page_days) -> tuple[int, int]:
-    found = rows(Workspace.objects.get(), site).aggregate(c=Sum("clicks"), i=Sum("impressions"))
+    found = rows(Workspace.objects.earliest("created"), site).aggregate(c=Sum("clicks"), i=Sum("impressions"))
     return found["c"] or 0, found["i"] or 0
 
 
@@ -191,12 +194,26 @@ def test_rows_are_paged_and_a_repeat_is_kept_once(owner, fake, monkeypatch):
     use(owner, site, WWW)
     assert fetch(owner, site)["properties"][0]["capped"] == 0
     assert PageDay.objects.count() == 3
-    again = [{"keys": [WWW, "aus"], "clicks": 1, "impressions": 2, "position": 1.0}] * 2
-    pages = iter([again, again[:1]])
-    monkeypatch.setattr(console, "_ask", lambda *a: {"rows": next(pages)})
-    rows, capped = console.day_rows("t", WWW, D1, ["page", "country"], lambda: None)
-    assert len(rows) == 1 and not capped
-    fake.rows[WWW][D2] = []
+
+
+def test_a_row_pushed_off_both_pages_is_found_by_reading_the_day_again(monkeypatch):
+    monkeypatch.setattr(console, "PAGE_ROWS", 2)
+    monkeypatch.setattr(console, "DAY_ROWS", 40)
+
+    def row(n: int) -> dict:
+        return {"keys": [f"{WWW}{n}", "aus"], "clicks": 1, "impressions": 2, "position": 1.0}
+
+    def read(*pages) -> tuple[int, bool]:
+        left = iter(pages)
+        monkeypatch.setattr(console, "_ask", lambda *a: {"rows": next(left)})
+        rows, short = console.day_rows("t", WWW, D1, ["page", "country"], lambda: None)
+        assert next(left, None) is None
+        return len(rows), short
+
+    # Rows 1 and 2 swapped places between the two pages, so 2 was on neither.
+    assert read([row(0), row(1)], [row(1)], [row(0), row(1)], [row(2)]) == (3, False)
+    # It never came: the day says it is short.
+    assert read(*[[row(0), row(1)], [row(1)]] * console.DAY_READS) == (2, True)
 
 
 def test_a_day_google_cuts_short_is_marked(owner, fake, monkeypatch):
@@ -316,6 +333,36 @@ def test_every_kind_of_quota_answer_is_a_pause(owner, fake, answer):
     assert fetch(owner, site)["properties"][0]["status"] == "waiting"
 
 
+def test_quota_pauses_never_use_up_the_tries_for_no_answer(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 1, 2, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fake.on_query = lambda b: error("quotaExceeded")
+    fetch(owner, site)
+    for _ in range(importing.UNREACHABLE_MAX):
+        Job.objects.filter(status="queued").update(run_after=timezone.now())
+        work()
+    fake.on_query = lambda b: httpx.Response(503)
+    Job.objects.filter(status="queued").update(run_after=timezone.now())
+    work()
+    assert owner.get(path(site)).json()["properties"][0]["status"] == "waiting"
+
+
+def test_an_import_that_runs_past_midnight_still_covers_the_range_asked_for(owner, fake, monkeypatch):
+    connect(owner, fake)
+    today = date.today()
+    first = properties.first_day(today, 1)
+    fake.add(WWW, {first: [(WWW, "a", "aus", 1, 2, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    monkeypatch.setattr(properties, "google_today", lambda: today)
+    assert send(owner, "post", path(site, "/import"), {"months": 1}).status_code == 200
+    monkeypatch.setattr(importing, "google_today", lambda: today + timedelta(days=1))
+    work()
+    assert SearchDay.objects.get().day == first
+
+
 def test_no_answer_is_tried_again_and_then_given_up(owner, fake):
     connect(owner, fake)
     fake.add(WWW, {D1: []})
@@ -407,11 +454,103 @@ def test_someone_demoted_while_it_waited_imports_nothing(owner, fake):
     for method, tail, body in (
         ("get", "", None),
         ("get", "/available", None),
-        ("put", "", {"properties": []}),
+        ("put", "", {"properties": [], "seen": []}),
         ("post", "/import", {"months": 1}),
         ("post", "/stop", {}),
     ):
         assert send(owner, method, path(site, tail), body).status_code == 403
+
+
+def test_someone_demoted_part_way_imports_no_more(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {d: [(WWW, "a", "aus", 1, 2, 1.0)] for d in (D1, D2)})
+    site = site_for(owner)
+    use(owner, site, WWW)
+
+    def demote(body: dict) -> None:
+        if body["startDate"] == str(D1):
+            Membership.objects.update(role="member")
+
+    fake.on_query = demote
+    assert send(owner, "post", path(site, "/import"), {"months": 1}).status_code == 200
+    work()
+    assert Property.objects.get().error == importing.NOT_ALLOWED
+    # The day finished before is kept.
+    assert list(SearchDay.objects.values_list("day", flat=True)) == [D2]
+
+
+def test_a_stale_choice_never_drops_a_property_someone_else_chose(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {})
+    fake.add(DOMAIN, {})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    use(owner, site, WWW, DOMAIN)
+    mine = [{"level": "workspace", "site_url": WWW}]
+    stale = send(owner, "put", path(site), {"properties": mine, "seen": mine})
+    assert stale.status_code == 409 and SiteProperty.objects.count() == 2
+    assert not Job.objects.filter(kind=properties.REMOVE_JOB).exists()
+
+
+def test_a_property_dropped_while_it_was_chosen_again_is_checked_with_google(owner, fake, monkeypatch):
+    connect(owner, fake)
+    fake.add(WWW, {})
+    site = site_for(owner)
+    of_site = properties.of_site
+
+    def then_dropped(workspace, site_id):
+        found = of_site(workspace, site_id)
+        # Between the first look and the write, someone else takes it off the site.
+        if not transaction.get_connection().in_atomic_block:
+            with transaction.atomic():
+                SiteProperty.objects.all().delete()
+        return found
+
+    mine = [{"level": "workspace", "site_url": WWW}]
+    for seen in (mine, []):
+        use(owner, site, WWW)
+        with monkeypatch.context() as patched:
+            patched.setattr(properties, "of_site", then_dropped)
+            answer = send(owner, "put", path(site), {"properties": mine, "seen": seen})
+        assert answer.status_code == 409, seen
+
+
+def test_a_removal_that_fails_is_tried_again_and_works_in_parts(owner, fake, monkeypatch):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(f"{WWW}{n}", str(n), "aus", 1, 2, 1.0) for n in range(5)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    use(owner, site)
+    monkeypatch.setattr(importing, "REMOVE_BATCH", 2)
+    some = importing._delete_some
+
+    def broken(*args):
+        raise RuntimeError("made up")
+
+    monkeypatch.setattr(importing, "_delete_some", broken)
+    work()
+    waiting = Job.objects.get(kind=properties.REMOVE_JOB, status="queued")
+    assert waiting.run_after > timezone.now() + timedelta(minutes=50) and Property.objects.exists()
+    monkeypatch.setattr(importing, "_delete_some", some)
+    Job.objects.filter(status="queued").update(run_after=timezone.now())
+    work()
+    for model in (Property, SearchAddress, SearchQuery):
+        assert not model.objects.exists(), model
+
+
+def test_a_figure_pointing_at_another_workspaces_address_is_never_read(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {D1: [(WWW, "a", "aus", 1, 2, 1.0)]})
+    site = site_for(owner)
+    use(owner, site, WWW)
+    fetch(owner, site)
+    mine = Workspace.objects.get()
+    other = Workspace.objects.create(name="Other", organisation=mine.organisation)
+    SearchQuery.objects.update(workspace=other)
+    assert total(site, figures.query_days) == (0, 0) and total(site) == (1, 2)
+    SearchAddress.objects.update(workspace=other)
+    assert total(site) == (0, 0)
 
 
 def test_a_property_goes_with_the_last_site_that_uses_it(owner, fake):
@@ -479,6 +618,6 @@ def test_no_error_or_log_carries_the_token(owner, fake, caplog):
 
 
 def test_the_range_goes_back_whole_months():
-    assert importing.first_day(date(2026, 3, 31), 1) == date(2026, 2, 28)
-    assert importing.first_day(date(2026, 3, 31), 16) == date(2024, 11, 30)
+    assert properties.first_day(date(2026, 3, 31), 1) == date(2026, 2, 28)
+    assert properties.first_day(date(2026, 3, 31), 16) == date(2024, 11, 30)
     assert issubclass(console.QuotaUsed, google.GoogleError)

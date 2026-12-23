@@ -21,6 +21,8 @@ TIMEOUT = 60
 # The most rows Google returns at once, and the most it has for one day of one property.
 PAGE_ROWS = 25_000
 DAY_ROWS = 50_000
+# How often a day is read when its pages repeat a row.
+DAY_READS = 3
 # Waits before asking again after no answer or a server error.
 RETRIES = (2, 5)
 QUOTA_REASONS = {"quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"}
@@ -153,14 +155,21 @@ def days(token: str, site_url: str, start: date, end: date) -> list[date]:
 def day_rows(
     token: str, site_url: str, day: date, dimensions: list[str], alive: Callable[[], None]
 ) -> tuple[list[Row], bool]:
-    """Every row Google gives for the day, and whether it had more than it gives. Rows with
-    equal clicks come in no fixed order, so one can turn up on two pages: it is kept once."""
+    """Every row Google gives for the day, and whether some are missing: it had more than it
+    gives, or its pages never added up.
+
+    Rows with equal clicks come in no fixed order, so one can turn up on two pages and push
+    another off both. A repeat gives that away, and the day is read again to find the rest."""
     found: dict[tuple[str, ...], Row] = {}
-    for start, rows in _pages(token, site_url, day, dimensions, alive):
-        for row in rows:
-            found.setdefault(row.keys, row)
-        total = start + len(rows)
-    return list(found.values()), total >= DAY_ROWS
+    total = 0
+    for _attempt in range(DAY_READS):
+        for start, rows in _pages(token, site_url, day, dimensions, alive):
+            for row in rows:
+                found.setdefault(row.keys, row)
+            total = start + len(rows)
+        if len(found) >= total:
+            break
+    return list(found.values()), total >= DAY_ROWS or len(found) < total
 
 
 def _pages(

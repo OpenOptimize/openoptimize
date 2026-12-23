@@ -7,9 +7,12 @@ properties in id order. A job is only ever added here, never locked.
 
 from __future__ import annotations
 
+import calendar
 import uuid
 from collections.abc import Iterable
+from datetime import date, datetime
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from django.db import connection, transaction
 from django.db.models import Count, Max, Min, Q
@@ -28,6 +31,8 @@ IMPORT_JOB = "import_search_console"
 REMOVE_JOB = "remove_search_console"
 # Google keeps about this many months.
 MONTHS_MAX = 16
+# Google's days are Pacific time.
+GOOGLE_ZONE = ZoneInfo("America/Los_Angeles")
 Status = Property.Status
 BUSY = (Status.QUEUED, Status.IMPORTING, Status.WAITING)
 
@@ -38,6 +43,20 @@ class Gone(Exception):
 
 class NotReadable(Exception):
     """No connected account can read a property that was asked for."""
+
+
+class Changed(Exception):
+    """The site's properties are not the ones the person was looking at."""
+
+
+def google_today() -> date:
+    return datetime.now(GOOGLE_ZONE).date()
+
+
+def first_day(today: date, months: int) -> date:
+    month = today.year * 12 + today.month - 1 - months
+    year, month = divmod(month, 12)
+    return date(year, month + 1, min(today.day, calendar.monthrange(year, month + 1)[1]))
 
 
 # --- what a property covers --------------------------------------------------------------
@@ -161,9 +180,12 @@ def _linked(workspace: Workspace, site: Site) -> dict:
     return dict(rows.select_for_update().order_by("id").values_list("property_id", "id"))
 
 
-def choose(workspace: Workspace, user_id, site_id, wanted: list[tuple[str, str]]) -> None:
-    """Make these the site's properties, each a level and an address as Google names it. One
-    the site doesn't have yet has to be readable now by the account it names."""
+def choose(
+    workspace: Workspace, user_id, site_id, wanted: list[tuple[str, str]], seen: list[tuple[str, str]]
+) -> None:
+    """Make these the site's properties, each a level and an address as Google names it, in
+    place of the ones the person saw (`seen`). One the site doesn't have yet has to be readable
+    now by the account it names."""
     names = {site_url: level for level, site_url in wanted}
     have = {p.site_url: p.level for p in of_site(workspace, _site(workspace, site_id).id)}
     if any(have.get(site_url) != level for site_url, level in names.items()):
@@ -175,6 +197,13 @@ def choose(workspace: Workspace, user_id, site_id, wanted: list[tuple[str, str]]
     with transaction.atomic():
         site = _begin(workspace, user_id, site_id)
         linked = _linked(workspace, site)
+        now = {p.site_url: p.level for p in of_site(workspace, site.id)}
+        # Leaving one out deletes its figures, so never one someone else chose meanwhile. And
+        # one taken as already the site's, so not checked with Google, has to be so still.
+        if now != {site_url: level for level, site_url in seen} or any(
+            have.get(site_url) == level and now.get(site_url) != level for site_url, level in names.items()
+        ):
+            raise Changed
         rows = {
             p.site_url: p
             for p in Property.objects.in_workspace(workspace)
@@ -224,6 +253,7 @@ def start(workspace: Workspace, user_id, site_id, months: int) -> None:
                 days_total=0,
                 days_done=0,
                 pauses=0,
+                misses=0,
                 waiting_until=None,
             )
             jobs.enqueue(
@@ -232,7 +262,8 @@ def start(workspace: Workspace, user_id, site_id, months: int) -> None:
                 {
                     "property_id": str(row.id),
                     "run": str(run),
-                    "months": months,
+                    # Fixed now, so an import that runs past midnight still covers all of it.
+                    "since": first_day(google_today(), months).isoformat(),
                     "requested_by": str(user_id),
                 },
             )

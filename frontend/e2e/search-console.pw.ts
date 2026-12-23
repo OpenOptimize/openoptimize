@@ -45,7 +45,9 @@ test('choosing a property, importing it and stopping', async ({ page, api }) => 
   await dialog.getByRole('button', { name: 'Choose properties' }).click()
   await expect(dialog.getByText('Doesn’t look like part of this site')).toHaveCount(1)
   await dialog.getByRole('checkbox', { name: 'example.com (whole domain)' }).check()
+  const saved = page.waitForRequest((r) => r.method() === 'PUT')
   await dialog.getByRole('button', { name: 'Save properties' }).click()
+  expect((await saved).postDataJSON()).toEqual({ properties: [{ level: 'workspace', site_url: 'sc-domain:example.com' }], seen: [] })
   await expect(dialog.getByText('No figures yet')).toBeVisible()
 
   const sent = page.waitForRequest('**/search-console/import')
@@ -60,6 +62,29 @@ test('choosing a property, importing it and stopping', async ({ page, api }) => 
   await dialog.getByRole('button', { name: 'Stop' }).click()
   await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toBeVisible()
+})
+
+test('a look answered after Stop does not bring the import back', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing', days_done: 12 })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Importing… 12 of 480 days')).toBeVisible()
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  const old = structuredClone(api.searchConsole.au)
+  await page.route('**/api/sites/au/search-console', async (route) => {
+    await held
+    await route.fulfill({ json: { connected: true, properties: old } })
+  })
+  await page.waitForRequest('**/api/sites/au/search-console')
+  await dialog.getByRole('button', { name: 'Stop' }).click()
+  await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
+  const late = page.waitForResponse('**/api/sites/au/search-console')
+  answer()
+  await late
+  await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Stop' })).toHaveCount(0)
 })
 
 test('what is wrong is said, and a chosen property stays listed while Google can’t be asked', async ({ page, api }) => {

@@ -12,11 +12,9 @@ the property writes its figures.
 
 from __future__ import annotations
 
-import calendar
 import hashlib
 import time
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 
@@ -37,7 +35,7 @@ from .models import (
     SearchQuery,
     SiteProperty,
 )
-from .properties import BUSY, IMPORT_JOB, Status
+from .properties import BUSY, IMPORT_JOB, REMOVE_JOB, Status, google_today
 
 # How long one job works before it goes to the back of the queue.
 SLICE_SECONDS = 10 * 60
@@ -48,8 +46,10 @@ PAUSE_MAX = timedelta(hours=4)
 # How many times in a row Google may give no answer at all before the import gives up.
 UNREACHABLE_MAX = 5
 BATCH = 2000
-# Google's days are Pacific time.
-GOOGLE_ZONE = ZoneInfo("America/Los_Angeles")
+# Addresses and searches deleted in one transaction, so it never holds the property for long.
+REMOVE_BATCH = 20_000
+# How long before a removal that failed is tried again.
+REMOVE_AGAIN = timedelta(hours=1)
 
 NOT_ALLOWED = "Not done: the person who asked can no longer change this workspace's sites."
 NOT_CONNECTED = "Google is not connected any more. Connect it again, then import."
@@ -66,17 +66,19 @@ class _Stopped(Exception):
     """Someone stopped this import, or the property is gone."""
 
 
-def first_day(today: date, months: int) -> date:
-    month = today.year * 12 + today.month - 1 - months
-    year, month = divmod(month, 12)
-    return date(year, month + 1, min(today.day, calendar.monthrange(year, month + 1)[1]))
-
-
 def _mine(job: Job):
     """The job's property while the import it belongs to is still the current one."""
     return Property.objects.in_workspace(job.workspace_id).filter(
         id=job.payload.get("property_id"), run=job.payload.get("run"), status__in=BUSY
     )
+
+
+def _check_person(job: Job) -> None:
+    """The person who asked for the import still manages the workspace."""
+    workspace = Workspace.objects.select_related("organisation").get(id=job.workspace_id)
+    user_id = job.payload.get("requested_by")
+    if not user_id or not access.can(user_id, Action.MANAGE, workspace):
+        raise jobs.JobFailed(NOT_ALLOWED)
 
 
 def _update(job: Job, **fields) -> None:
@@ -103,7 +105,7 @@ def run(job: Job) -> None:
     except console.BadRequest:
         raise jobs.JobFailed(REFUSED) from None
     except google.Unreachable:
-        _pause(job, limit=UNREACHABLE_MAX)
+        _pause(job, missed=True)
 
 
 class _Google:
@@ -143,13 +145,11 @@ def _import(job: Job) -> None:
     if found is None:
         return
     workspace = Workspace.objects.select_related("organisation").get(id=job.workspace_id)
-    user_id = job.payload.get("requested_by")
-    if not user_id or not access.can(user_id, Action.MANAGE, workspace):
-        raise jobs.JobFailed(NOT_ALLOWED)
+    _check_person(job)
     _update(job, status=Status.IMPORTING, waiting_until=None)
     source = _Google(workspace, found.level)
-    today = datetime.now(GOOGLE_ZONE).date()
-    since = first_day(today, job.payload["months"])
+    today = google_today()
+    since = date.fromisoformat(job.payload["since"])
     # One request says which days have figures, so a quiet day is never asked for.
     listed = source.ask(lambda token: console.days(token, found.site_url, since, today))
     held = set(SearchDay.objects.in_workspace(workspace).filter(property=found).values_list("day", flat=True))
@@ -163,6 +163,7 @@ def _import(job: Job) -> None:
         jobs.heartbeat(job)
         if not _mine(job).exists():
             raise _Stopped
+        _check_person(job)
 
     for day in missing:
         if time.monotonic() - started > SLICE_SECONDS:
@@ -174,6 +175,7 @@ def _import(job: Job) -> None:
 
         pages, pages_cut = read(["page", "country"])
         queries, queries_cut = read(["page", "query", "country"])
+        _check_person(job)
         _write_day(job, day, pages, queries, capped=pages_cut or queries_cut)
     with jobs.leased(job):
         now = timezone.now()
@@ -194,15 +196,18 @@ def _again(job: Job, when: datetime, **fields) -> None:
         jobs.finish(job)
 
 
-def _pause(job: Job, limit: int | None = None) -> None:
-    pauses = _mine(job).values_list("pauses", flat=True).first()
-    if pauses is None:
+def _pause(job: Job, *, missed: bool = False) -> None:
+    """Carry on later: when Google's quota is used up, however often, or when Google gave no
+    answer, for so many times in a row."""
+    found = _mine(job).values("pauses", "misses").first()
+    if found is None:
         return
-    if limit is not None and pauses + 1 >= limit:
+    pauses, misses = found["pauses"], found["misses"] + 1 if missed else 0
+    if misses >= UNREACHABLE_MAX:
         raise jobs.JobFailed(UNREACHABLE)
     when = timezone.now() + min(PAUSE * 2 ** min(pauses, 10), PAUSE_MAX)
     try:
-        _again(job, when, status=Status.WAITING, waiting_until=when, pauses=pauses + 1)
+        _again(job, when, status=Status.WAITING, waiting_until=when, pauses=pauses + 1, misses=misses)
     except _Stopped:
         return
 
@@ -278,7 +283,7 @@ def _write_day(
             batch_size=BATCH,
         )
         SearchDay.objects.create(**own, day=day, imported=timezone.now(), capped=capped)
-        _mine(job).update(days_done=found.days_done + 1, pauses=0)
+        _mine(job).update(days_done=found.days_done + 1, pauses=0, misses=0)
 
 
 def failed(job: Job) -> None:
@@ -292,6 +297,22 @@ def failed(job: Job) -> None:
 def _delete(model, workspace_id, **which) -> None:
     rows = model._base_manager.filter(workspace_id=workspace_id, **which)
     rows._raw_delete(rows.db)
+
+
+def _delete_some(model, workspace_id, property_id) -> bool:
+    rows = model.objects.in_workspace(workspace_id).filter(property_id=property_id)
+    ids = list(rows.order_by("id").values_list("id", flat=True)[:REMOVE_BATCH])
+    if ids:
+        _delete(model, workspace_id, id__in=ids)
+    return bool(ids)
+
+
+def remove_failed(job: Job) -> None:
+    """Nobody sees a removal, so one that failed is tried again until nothing is left."""
+    following = jobs.enqueue(job.workspace, REMOVE_JOB, job.payload)
+    Job.objects.in_workspace(job.workspace_id).filter(id=following.id).update(
+        run_after=timezone.now() + REMOVE_AGAIN
+    )
 
 
 def remove(job: Job) -> None:
@@ -316,9 +337,7 @@ def remove(job: Job) -> None:
             if day is not None:
                 for model in (QueryDay, PageDay, SearchDay):
                     _delete(model, workspace_id, property_id=row.id, day=day)
-            else:
-                for model in (SearchQuery, SearchAddress):
-                    _delete(model, workspace_id, property_id=row.id)
+            elif not any(_delete_some(m, workspace_id, row.id) for m in (SearchQuery, SearchAddress)):
                 _delete(Property, workspace_id, id=row.id)
                 jobs.finish(job)
                 return

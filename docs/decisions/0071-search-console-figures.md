@@ -1,7 +1,7 @@
 # 0071: Search Console figures are kept by property and day, and joined to sites when read
 
 **Status:** accepted (2026-12-23). Refs #327. Builds on
-[0053](0053-sites.md), [0059](0059-site-index-and-page-profiles.md) and
+[0053](0053-sites-scopes-and-markets.md), [0059](0059-site-index.md) and
 [0070](0070-google-connection.md).
 
 ## Context
@@ -34,20 +34,27 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   `SearchDay` row. An import first asks which days have final figures, then
   fetches the ones not held, newest first. Stopping loses only the day under way,
   and starting again carries on.
+- **A day whose pages repeat a row is read again**, up to three times. Google puts rows
+  with equal clicks in no fixed order, so one can be on two pages and another on
+  none. A day that never adds up is counted with the ones Google cut short.
 - **Final figures only.** Google may still change fresh ones, and asks that
   the same data isn't read twice.
 - **It never holds anything up.** The import runs on the thread kept for long
   jobs, so brief builds don't wait. After ten minutes it queues a new job for the
   rest, so reading a site's pages gets a turn. When Google's quota is full the
   job ends too, and a new one starts after 15 minutes, then 30, up to four hours,
-  for as long as it takes. No answer at all is given up on after five pauses.
+  for as long as it takes. No answer at all five times in a row is given up on.
 - **Started by hand**, as there is no scheduler (0005).
 - **Stopping changes a mark.** Each import has an id on the property. Stopping
   clears it, and a job whose id is no longer there writes nothing.
 - **Choosing a property checks Google**: the account named has to be able to
-  read it at that moment. One already chosen isn't checked again.
+  read it at that moment. One already chosen isn't checked again. The list names
+  the properties the person was shown, and is refused if they have changed: a
+  property left out loses its figures.
+- **The person who asked is checked all the way through**, before each day is
+  written and between requests. The range is fixed when the import is started.
 - **A property no site uses is deleted**, by a job, a day at a time. It
-  stops if a site takes the property up again. Disconnecting Google deletes
+  stops if a site takes the property up again, and is tried again if it fails. Disconnecting Google deletes
   nothing.
 - **Locks:** the workspace, the membership, one change at a time per workspace,
   the site, its `SiteProperty` rows, then the property, before any brief

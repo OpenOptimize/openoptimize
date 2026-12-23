@@ -48,7 +48,11 @@ def _of(model: type[PageDay] | type[QueryDay], workspace, site_id) -> QuerySet:
             days = SearchDay.objects.in_workspace(workspace).filter(property_id=narrower.id)
             mine &= ~(_held_by(narrower.site_url) & Q(day__in=days.values("day")))
         counted |= mine
-    return model.objects.in_workspace(workspace).filter(counted & in_scopes(scopes))
+    # The foreign keys don't hold a figure's address and query to its workspace: this does.
+    own = Q(address__workspace=workspace)
+    if model is QueryDay:
+        own &= Q(query__workspace=workspace)
+    return model.objects.in_workspace(workspace).filter(own & counted & in_scopes(scopes))
 
 
 def page_days(workspace, site_id) -> QuerySet[PageDay]:

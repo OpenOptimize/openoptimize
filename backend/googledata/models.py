@@ -125,6 +125,8 @@ class Property(WorkspaceOwned):
     days_done = models.IntegerField(default=0)
     # Pauses in a row without a day imported between them.
     pauses = models.IntegerField(default=0)
+    # How many times in a row Google gave no answer at all.
+    misses = models.IntegerField(default=0)
     waiting_until = models.DateTimeField(null=True, blank=True)
     # The newest day Google had final figures for, when last asked.
     final_until = models.DateField(null=True, blank=True)

@@ -21,6 +21,7 @@ from . import connections, properties
 
 router = Router(auth=django_auth)
 
+CHANGED = "Someone changed this site's properties since you opened them. Close this and look again."
 GONE = "That site no longer exists. Reload and try again."
 
 
@@ -31,6 +32,8 @@ class PropertyIn(Schema):
 
 class ChooseIn(Schema):
     properties: list[PropertyIn]
+    # The ones the person was shown, so a list changed since is never overwritten.
+    seen: list[PropertyIn]
 
 
 class ImportIn(Schema):
@@ -118,6 +121,8 @@ def _change(request: HttpRequest, site_id: UUID, change, *args) -> dict:
         raise HttpError(404, GONE) from None
     except connections.NotAllowed:
         raise HttpError(403, refusal(Action.MANAGE)) from None
+    except properties.Changed:
+        raise HttpError(409, CHANGED) from None
     except properties.NotReadable:
         raise HttpError(400, "The connected Google account can't read that property.") from None
     return _out(workspace, site_id)
@@ -143,7 +148,8 @@ def available(request: HttpRequest, site_id: UUID):
 @router.put("/sites/{site_id}/search-console", response=SearchConsoleOut)
 def choose(request: HttpRequest, site_id: UUID, payload: ChooseIn):
     wanted = [(p.level, p.site_url) for p in payload.properties]
-    return _change(request, site_id, properties.choose, wanted)
+    seen = [(p.level, p.site_url) for p in payload.seen]
+    return _change(request, site_id, properties.choose, wanted, seen)
 
 
 @router.post("/sites/{site_id}/search-console/import", response=SearchConsoleOut)
