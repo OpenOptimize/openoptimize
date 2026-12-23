@@ -40,9 +40,10 @@ def work(run: Callable[[], Any]) -> tuple[int, Any]:
     meanwhile, and Python's own pauses to clear memory (issue 353). Those pauses are off
     while this counts, as they can run code of their own.
 
-    A built-in function is one step however much it handles, except that a text's own
-    methods count the text, and a compiled pattern's searches do once `count_searches` has
-    been called. Copying a list, cutting a piece out of a text and `in` are not seen."""
+    A built-in function is one step however much it handles, with two exceptions. One given
+    a text first, as `text.index(...)` and `len(text)` are, counts that text. So does a
+    compiled pattern's search, once `count_searches` has been called. Copying a list, cutting
+    a piece out of a text and `in` are not seen."""
     done = 0
     thread = threading.get_ident()
     watch = sys.monitoring
