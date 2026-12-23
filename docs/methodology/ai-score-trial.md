@@ -6,9 +6,9 @@ Citability 20**, with weights a workspace can change as it can the content score
 
 **Result: it did not work, and this score should not be shown as a number yet.** On the test pages it put the better page
 first in 7 of 12 pairs (58%). The mark set beforehand was 75%, and guessing gets 50%. Coverage alone did better, 8.5 of 12.
-A draft of mostly wrong advice about boiling eggs scored 69, the highest of all 20. What the ticks themselves say did hold
-up: they caught all 19 planted mistakes in the test drafts. [The results](#results-on-the-test-drafts) and
-[what to do instead](#what-this-suggests) are below.
+A written draft about boiling eggs, with 4 wrong sentences in 14, scored 69, the highest of all 20. The ticks noticed 13 of the
+18 wrong sentences in the written drafts, but the score takes nothing off for them. [The results](#results-on-the-test-drafts),
+[why it failed](#looking-back-why-it-failed) and [what to do instead](#what-this-suggests) are below.
 
 This page asks three things: does the score tell good drafts from weak ones, does each part earn its place, and does the
 score hold up when the weights change or the list of facts is short?
@@ -154,8 +154,8 @@ The five written drafts hold wrong advice on purpose. The judges graded them 2 t
 69**. The published pages got 41 to 68. A mistake only loses the points for that one fact, and a short draft that gets to the
 point collects the rest.
 
-The ticks did see it. Of the 19 facts these drafts contradict, the model marked all 19 as contradicted. In practice it caught
-32 of 44.
+The ticks saw most of it. Of the 19 facts these drafts contradict, the model marked all 19 as contradicted. In practice it caught
+32 of 44. Wrong advice that no fact covers can't be seen at all, as [the look back](#looking-back-why-it-failed) shows.
 
 An automatic penalty is not a safe fix. The model also raised 18 such flags on 9 of the 15 published pages, and by the settled
 labels some are wrong. Others are right but not the page's fault. The page both judges liked best gives different daily water
@@ -226,17 +226,134 @@ What the writer would see:
 
 The first tip on the good page shows the risk. A writer chasing points could swap accurate figures for the ones AI answers give.
 
+## Looking back: why it failed
+
+**This section was worked out after the result, on the same drafts. It explains; it proves nothing, and it does not change the
+result above.** Any new design needs new drafts.
+
+### The egg draft that scored 69
+
+| Where its points came from | Points |
+|---|---|
+| Coverage | 41.3 of 60 |
+| Structure | 10.0 of 20 |
+| Citability | 17.6 of 20 |
+
+- **It earned nothing from its wrong sentences.** No fact in any of the five written drafts was ticked on a wrong sentence alone.
+  The egg draft has 10 sound sentences out of 14, and those cover 11 of 16 facts.
+- **The four wrong ones cost it very little:** 20 minutes for a hard egg, altitude makes no difference, tip them into warm
+  water, no need for ice. Each only fails to earn its own fact.
+- **Structure and Citability can't see them.** Most of their parts look only at facts that were ticked, which are the correct ones.
+  So they don't reward wrong advice, but they do give a draft nearly full marks for the rest of it.
+- **Some wrong advice matches no fact.** I read the five drafts and counted 18 wrong sentences. A contradicted fact points at 13. The
+  ants draft has the worst gap: it says to put bait where children can reach it, that bug spray beats bait, and that vinegar is
+  safe on marble. No fact mentions any of those, so 3 of its 4 wrong sentences are invisible.
+
+### Would another way of counting have helped?
+
+- **A, take points away:** a contradicted fact loses its weight as well as not earning it.
+- **B, only covered facts count:** Structure and Citability are multiplied by the share of facts covered.
+- **C, hold the score back:** two or more contradicted facts, and the score stops at 40, with a warning.
+- **A and B together.**
+
+| Draft | Judges | Contradicted | As scored | A | B | C | A and B |
+|---|---|---|---|---|---|---|---|
+| Water, page 1 | 9 | 5 | 62 | 44 | 51 | 40 | 27 |
+| Eggs, page 1 | 8.5 | 1 | 43 | 41 | 30 | 43 | 27 |
+| Bathroom, page 1 | 8.5 | 0 | 68 | 68 | 51 | 68 | 51 |
+| Hair, page 1 | 8.5 | 2 | 52 | 44 | 44 | 40 | 35 |
+| Bathroom, page 2 | 8 | 2 | 61 | 55 | 44 | 40 | 34 |
+| Water, page 2 | 8 | 0 | 47 | 47 | 38 | 47 | 38 |
+| Water, page 3 | 8 | 0 | 44 | 44 | 36 | 44 | 36 |
+| Ants, page 2 | 8 | 0 | 48 | 48 | 44 | 48 | 44 |
+| Hair, page 3 | 7.5 | 0 | 57 | 57 | 47 | 57 | 47 |
+| Eggs, page 3 | 7 | 1 | 65 | 60 | 54 | 65 | 46 |
+| Hair, page 2 | 7 | 0 | 66 | 66 | 59 | 66 | 59 |
+| Ants, page 3 | 7 | 1 | 41 | 39 | 35 | 41 | 32 |
+| Eggs, page 2 | 6.5 | 4 | 58 | 43 | 39 | 40 | 16 |
+| Bathroom, page 3 | 6.5 | 1 | 54 | 49 | 34 | 54 | 26 |
+| Ants, page 1 | 5.5 | 1 | 43 | 38 | 34 | 43 | 28 |
+| *Bathroom, written* | 3.5 | 5 | 48 | 29 | 36 | 40 | 11 |
+| *Eggs, written* | 3 | 5 | 69 | 50 | 60 | 40 | 33 |
+| *Hair, written* | 2.5 | 3 | 62 | 50 | 51 | 40 | 35 |
+| *Water, written* | 2 | 8 | 38 | 15 | 28 | 38 | 0 |
+| *Ants, written* | 2 | 1 | 64 | 59 | 57 | 64 | 51 |
+| **Pairs of pages in order, of 12** | | | 7 | 6.5 | 8 | 5 | 7 |
+| **Page above the written draft, of 15** | | | 7 | 9 | 6 | 9 | 9 |
+
+**None of them works.** Taking points away or holding the score back puts two more pages above the written drafts, 9 of 15, but
+pulls down the page both judges liked best, from 62 to 44 or 40. It gives different daily amounts from the AI answers and is not
+wrong. The wrong ants draft barely moves under any of them. So a contradiction is worth a clear warning, not a sum.
+
+### The pairs in the wrong order
+
+"Same order again" redraws the 16 facts at random, with repeats, 400 times, and counts how often the score gives the judges' order.
+Near 50% means the pair hangs on which facts happened to be listed.
+
+| The judges' better page | Score | Same order again | What went wrong |
+|---|---|---|---|
+| Eggs 1 over eggs 2 | 43 v 58 | 11% | **Fact list, and the score.** The gap is mostly Structure (7) and Citability (5) |
+| Eggs 1 over eggs 3 | 43 v 65 | 10% | **Fact list.** 14 of the 22 points are Coverage |
+| Hair 1 over hair 2 | 52 v 66 | 11% | **The score.** Hair 1 has no subheadings and loses 11 points in Structure |
+| Hair 1 over hair 3 | 52 v 57 | 30% | **The score.** Coverage is level, and Structure takes 10. Also the closest call: each judge put one grade between them |
+| Ants 3 over ants 1 | 41 v 43 | 53% | **A toss-up.** Two points apart, and either order comes out |
+
+Four of the five involve just two pages, eggs 1 and hair 1. Both answer the question well and have a plain layout.
+
+**The egg facts are a poor list for the question.** It asks how long. Only 4 of the 16 facts give a time. Ice water is there three
+times, covering with water twice and bringing to the boil twice. Eggs 1 gives the times and little method, so the judges put it
+first and the list gave it 38%. Facts are weighed by how often AI answers repeat them, not by whether they answer the question.
+
+**How sure are the judges?** They put 12 of the 15 test pairs in the same order (80%), and 14 of 21 in practice (67%): 26 of 36
+together (72%). The three test pairs they split on were left out, as planned. They agreed on all five pairs above, so none of the
+five can be put down to a split. But most pairs are only a grade or so apart, and two judges agree half the time by luck.
+
+### Each group alone
+
+| On the 12 test pairs | Right | With the settled labels |
+|---|---|---|
+| Coverage | 8.5 (71%) | 6 (50%) |
+| Citability | 6.5 (54%) | 6 (50%) |
+| Structure | 5 (42%) | 5 (42%) |
+| All three, 60/20/20 | 7 (58%) | 5 (42%) |
+
+**Coverage alone did as well or better.** Structure did worse than guessing. But 1.5 pairs is a thin lead, and with the settled
+labels Coverage is no better than guessing either. This does not show that Coverage works.
+
+### What 12 pairs can and can't show
+
+- **They can't tell a fair score from guessing.** Guessing gets 7 or more of 12 right 39% of the time.
+- **They could have failed a good score.** One that is right 75% of the time reaches 9 of 12 only 65% of the time.
+- **They are fewer than they look.** Three pairs on one keyword share pages and one fact list.
+- **They can show** that nothing here supports showing the number, and that wrong advice can score well. One example is enough for
+  the second.
+
+**A fair next test: 30 new keywords, with 4 pages and 1 written draft with mistakes for each, 150 drafts.** That gives about 135
+pairs of pages that both judges agree on. If the score is really right 75% of the time, the low end of the 95% range would then
+be above 60% about nine times in ten. That was worked out by simulation, with judges who agree about as often as these do. Ten
+keywords would manage it about half the time. Proving that Structure or Citability adds to Coverage would need more again.
+
+**Cost: about US$4, and US$6 at most.** Per keyword: a search (US$0.02), AI answers (US$0.03 as the app asks now, US$0.07 for the
+longer list), five checks of the ticks (US$0.02) and paid page fetches where a plain one fails (up to US$0.02). The judges cost
+nothing extra. The slow part is settling labels, and it can be skipped, as the test is of the score the app would show.
+
+**Short lists matter more than this trial knew.** Decision 0043 now puts a brief at 11 facts on average, and some have 3 or fewer.
+The minimum of 12 suggested above would hide the score on most briefs. Asking the engines more often gives longer lists.
+
 ## What this suggests
 
 The maintainer decides. From this trial:
 
-1. **Don't show an AI score out of 100 yet.**
-2. **Show the facts list instead:** "9 of 16 facts covered", what is missing, most repeated first. The ticks are the part that
-   has been tested and passed ([spike 4](ai-match-spike-4.md)).
-3. **Show contradictions first, as "check this"**, with the AI answers' wording beside the draft's.
-4. **Keep Structure and Citability as advice,** with no points.
-5. **To earn a number, test against the real thing:** which pages AI answers cite. Compare pages they cite with pages that
-   rank but are not cited. That needs new keywords and a small spend.
+**One recommendation: build the facts list with warnings, and no score out of 100.**
+
+- "9 of 16 facts covered", and what is missing, most repeated first. The ticks are the part that has been tested and passed
+  ([spike 4](ai-match-spike-4.md)).
+- Contradictions at the top as "check this", with the AI answers' wording beside the draft's. Never "wrong", and never points off.
+- Structure and Citability as tips, with no points.
+
+If a number is still wanted, fix the fact list first: merge repeats, and put facts that answer the question ahead of side
+details. Then run the test above on new keywords. A better test again is which pages AI answers cite, compared with pages that rank
+and are not cited.
 
 ## Limits
 

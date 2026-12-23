@@ -122,4 +122,5 @@ node --experimental-strip-types src/m5/judge.ts final DIR        # the blind fil
 node --experimental-strip-types src/m5/compare.ts final          # add "first" for the rules before the fixes
 node --experimental-strip-types src/m5/lists.ts final            # 3 to 12 facts
 node --experimental-strip-types src/m5/examples.ts
+node --experimental-strip-types src/m5/lookback.ts             # why it failed, worked out afterwards
 ```
