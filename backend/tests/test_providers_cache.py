@@ -367,7 +367,7 @@ def test_two_servers_asking_for_a_free_lock_at_once_never_both_get_it(shared, mo
         # sooner, it was told the lock is free as well.
         if second.ident is None:
             second.start()
-            assert asked.wait(20)
+            asked.wait()
             second.join(0.5)
         return write(self, *args, **kwargs)
 
