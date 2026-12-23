@@ -34,7 +34,8 @@ DOC = {
 def work(run: Callable[[], Any]) -> tuple[int, Any]:
     """How much work `run` does, and what it returns: one for each step Python takes in
     this thread, and one for each character of text handed to a function, since a search
-    through text is a single step to Python however long the text is.
+    through text is a single step to Python however long the text is. (Text given first to a
+    Python function counts twice, which changes nothing about how the work grows.)
 
     For tests of how work grows. A stopwatch also counts whatever else the machine does
     meanwhile, and Python's own pauses to clear memory (issue 353). Those pauses are off

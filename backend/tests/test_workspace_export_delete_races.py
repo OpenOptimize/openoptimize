@@ -332,7 +332,7 @@ def test_redaction_work_does_not_grow_with_the_number_of_share_links(monkeypatch
         assert token not in out
         return done
 
-    steps(10)  # the first also compiles a pattern, which Python then keeps
+    steps(10)  # so a pattern Python compiles once and keeps is ready before counting
     few, many = steps(10), steps(3000)
     # The same text is the same work. Two links could need one comparison more, if Python
     # happened to give their hashes the same number.
