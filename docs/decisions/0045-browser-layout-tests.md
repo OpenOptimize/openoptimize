@@ -50,5 +50,10 @@ Issue #179 asked for tests that run in a real browser.
   also needs system libraries, installed once as root; the dev container
   does this.
 - A screen that adds an API call needs an answer for it in `mock-api.ts`.
-- Only Chromium is tested. Safari and Firefox layout differences are not
-  covered.
+- Layout is tested in Chromium. The focus-mode tests also run in WebKit, Safari's
+  engine (#316), in CI and locally with `E2E_WEBKIT=1`. It is opt-in locally
+  because its system libraries are many and need root to install. Playwright's
+  WebKit is its own build (LGPL-2.1 and BSD parts), downloaded and run as a
+  separate program, never shipped or copied into the repository.
+- Playwright's WebKit is not Safari: it keeps no shortcuts for itself, so what
+  Safari does with ⌘⇧\ is not covered. Firefox is not tested.

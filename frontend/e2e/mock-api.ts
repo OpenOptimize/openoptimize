@@ -62,6 +62,8 @@ export const VIEW_TOKEN = 'view-only-token'
 export const IMAGE_ONE = '11111111-1111-4111-8111-111111111111'
 export const IMAGE_TWO = '22222222-2222-4222-8222-222222222222'
 export const IMAGE_NEW = '33333333-3333-4333-8333-333333333333'
+/** An upload that is no longer there, so its image cannot load. */
+export const IMAGE_GONE = '44444444-4444-4444-8444-444444444444'
 // A one-pixel PNG, so an image on the page loads from the test API.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 const picture = (id: string, alt: string) => ({ type: 'image', attrs: { src: `/api/uploads/${id}`, alt } })
@@ -172,6 +174,8 @@ export class MockApi {
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
   failSaves = false
+  /** Held back this long before a change of terms is answered. */
+  termsDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
@@ -202,6 +206,8 @@ export class MockApi {
   draftSaves = 0
   /** The draft shows two images, and a test may upload a third. */
   withImages = false
+  /** Blocks a test adds to the end of the draft. */
+  blocks: Record<string, unknown>[] = []
   /** The host of the site the brief is written for, if it has one. */
   siteHost: string | null = null
   /** What a view-only link shows of the page properties, as saved. */
@@ -218,6 +224,10 @@ export class MockApi {
   shapeBrief: (b: Brief) => Brief = (b) => b
   /** When set, the first brief is waiting for its pages to be chosen from these results. */
   choosing: FoundPage[] | null = null
+  /** While true the first brief, and its share link, are still being built. */
+  building = false
+  /** When true the first brief, and its share link, are gone. */
+  missing = false
   /** The signed-in workspace's name. */
   workspaceName = 'Test workspace'
   /** The workspace's sites, as the server keeps them. */
@@ -305,9 +315,13 @@ export class MockApi {
     }
     if (method === 'GET' && (path === '/folders' || path === '/tags')) return json([])
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
+      if (this.missing) return json({ detail: 'Not found.' }, 404)
+      // Not built yet, so there is no data.
+      if (this.building) return json({ ...fullBrief(this.ticked), status: 'building', progress: 'Reading the ranking pages', data: null })
       const full = fullBrief(this.ticked, this.shapeBrief)
       const draft = { ...full.draft, done: this.done }
       if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
+      if (this.blocks.length) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), ...this.blocks] }
       const sent = this.savedDraft?.properties
       const saved = this.savedDraft
         ? {
@@ -323,6 +337,16 @@ export class MockApi {
       const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null } : {}
       return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
     }
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/terms`) {
+      const { off } = request.postDataJSON() as { off: string[] }
+      const shape = this.shapeBrief
+      this.shapeBrief = (b) => {
+        const was = shape(b)
+        return { ...was, terms: was.terms.filter((t) => !off.includes(t.term)), off: was.terms.filter((t) => off.includes(t.term)).map((t) => ({ ...t, at: 0 })) }
+      }
+      if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
+      return json(fullBrief(this.ticked, this.shapeBrief))
+    }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
       this.done = done ? { at: new Date().toISOString(), by: 'Sam Owner', edited_since: false } : null
@@ -337,9 +361,15 @@ export class MockApi {
       return json({ facts_ticked: this.ticked })
     }
     if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
+      if (this.missing) return json({ detail: 'Not found.' }, 404)
+      if (this.building) {
+        const { keyword, target, draft, writer_brief, max_upload_bytes } = fullBrief(this.ticked)
+        return json({ keyword, country: 'AU', status: 'building', target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {} } satisfies SharedBrief)
+      }
       const full = { ...fullBrief(this.ticked, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
       const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
+      if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft`) {
@@ -353,6 +383,8 @@ export class MockApi {
       this.savedDraft = { ...sent, ...(kept === undefined ? {} : { slug: kept }) }
       return json({ revision: sent.revision + 1, slug: kept ?? '', ...(refused ? { slug_note: this.slugRefusal } : {}), score: 20, words: 9, scorer: 'test', updated: WHEN })
     }
+    if (method === 'GET' && path === `/shared/${VIEW_TOKEN}/uploads/${IMAGE_GONE}`) return json({ detail: 'Not found.' }, 404)
+    if (method === 'GET' && path === `/uploads/${IMAGE_GONE}`) return json({ detail: 'Not found.' }, 404)
     if (method === 'GET' && /^\/uploads\/[0-9a-f-]{36}$/.test(path)) return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL })
     if (method === 'POST' && path === `/briefs/${BRIEF_ID}/uploads`) {
       return json({ id: IMAGE_NEW, url: `/api/uploads/${IMAGE_NEW}`, outside: `/api/uploads/${IMAGE_NEW}/key`, name: 'header.png', kind: 'image/png', size: PIXEL.length }, 201)

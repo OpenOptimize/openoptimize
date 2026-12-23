@@ -426,8 +426,12 @@ is remembered for a day, then asked again and paid for again. The brief records
 what the answers cost.
 
 Each answer is split into its sentences and list items, leaving out headings,
-questions, lead-ins ending in a colon, chat filler and anything under 4 or over
-40 words. A summing-up opener such as "Overall," is dropped and the rest kept. Two
+questions, lead-ins ending in a colon, page titles, links on a line of their own,
+chat filler and anything under 4 or over 40 words. A summing-up opener such as
+"Overall," is dropped and the rest kept. From builder `0.10.0`, a list item that
+does not say what it is about is given the heading above it: "Touch dry: 6 to 8
+hours" under "Oil-based paints" reads "Oil-based paints, touch dry: 6 to 8 hours".
+Two
 sentences say the same thing when at least half their content words match,
 leaving out the keyword's own words, and never when they give different
 quantities ("twice" and "2 times" are the same quantity, "2 or 3" and "3 or 4"
@@ -438,8 +442,17 @@ the brief lists which answers and engines did. An engine that gave no answer is
 named beside the facts, and the brief is built without it. The answers themselves are kept
 too, with their citations and whether the engine says it searched the web.
 
-**None of it is scored yet.** See
-[decision 0043](../decisions/0043-ai-answer-facts.md).
+From builder `0.10.0`, a fact must also read on its own. A bare list entry
+("Weight of the chicken") or a sentence that points back at another ("This keeps
+it moist") can back a fact but is never one. And no two facts contradict each
+other. When answers disagree on an amount or on whether to do something, the
+claim more answers back is kept, and neither is on a tie. When the same answer
+gives two amounts and does not say what each is for, neither is kept, unless the
+answers that give only one of them outnumber all that give the other.
+
+**None of it is scored yet.** See decisions
+[0043](../decisions/0043-ai-answer-facts.md) and
+[0067](../decisions/0067-facts-that-stand-alone.md).
 
 ### 10. Measure the pages' sentences
 

@@ -1,0 +1,331 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`what the spike did not try > address alone 1`] = `
+"<!-- wp:paragraph -->
+<p>https:&#47;&#47;www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=1</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:code -->
+<pre class="wp-block-code"><code>x
+  https:&#47;&#47;www.youtube.com/watch?v=dQw4w9WgXcQ
+y</code></pre>
+<!-- /wp:code -->
+
+<!-- wp:paragraph -->
+<p>https:&#47;&#47;www.youtube.com/watch?v=dQw4w9WgXcQ</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>https:&#47;&#47;a.example/x y.mp4</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>https:&#47;&#47;a.example/x y.mp4</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:code -->
+<pre class="wp-block-code"><code>https:&#47;&#47;a.example/x﻿y.mp4</code></pre>
+<!-- /wp:code -->"
+`;
+
+exports[`what the spike did not try > cell alignment 1`] = `
+"<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th class="has-text-align-right" data-align="right">A</th></tr></thead><tbody><tr><th class="has-text-align-center" data-align="center" scope="row">B</th></tr></tbody></table></figure>
+<!-- /wp:table -->"
+`;
+
+exports[`what the spike did not try > cell with several blocks 1`] = `
+"<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>One<br>Two<br>• point<br>• next<br>4. deep</td><td><code>a</code><br><code>b</code><br>said<br>Head</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:image {"id":8,"sizeSlug":"full","linkDestination":"none"} -->
+<figure class="wp-block-image size-full"><img src="https://wp.example.test/wp-content/uploads/2026/12/pricing-table.png" alt="In a cell" class="wp-image-8"/></figure>
+<!-- /wp:image -->"
+`;
+
+exports[`what the spike did not try > empty blocks 1`] = `
+"<!-- wp:paragraph -->
+<p>Words</p>
+<!-- /wp:paragraph -->"
+`;
+
+exports[`what the spike did not try > empty cells 1`] = `
+"<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td></td><td></td></tr></tbody></table></figure>
+<!-- /wp:table -->"
+`;
+
+exports[`what the spike did not try > empty list item 1`] = `
+"<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li></li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li>x</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->"
+`;
+
+exports[`what the spike did not try > everything in a quote 1`] = `
+"<!-- wp:quote -->
+<blockquote class="wp-block-quote"><!-- wp:heading {"level":3} -->
+<h3 class="wp-block-heading">Head</h3>
+<!-- /wp:heading -->
+
+<!-- wp:code -->
+<pre class="wp-block-code"><code>x</code></pre>
+<!-- /wp:code -->
+
+<!-- wp:separator -->
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<!-- /wp:separator -->
+
+<!-- wp:image {"id":8,"sizeSlug":"full","linkDestination":"none"} -->
+<figure class="wp-block-image size-full"><img src="https://wp.example.test/wp-content/uploads/2026/12/pricing-table.png" alt="Pic" class="wp-image-8"/></figure>
+<!-- /wp:image -->
+
+<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>A</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:quote -->
+<blockquote class="wp-block-quote"><!-- wp:paragraph -->
+<p>Inner</p>
+<!-- /wp:paragraph --></blockquote>
+<!-- /wp:quote --></blockquote>
+<!-- /wp:quote -->"
+`;
+
+exports[`what the spike did not try > header cell reaching down 1`] = `
+"<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><th scope="row" rowspan="2">A</th><th scope="row">B</th></tr><tr><td>C</td></tr></tbody></table></figure>
+<!-- /wp:table -->"
+`;
+
+exports[`what the spike did not try > image deep in a nested list 1`] = `
+"<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>One<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>Deep</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list --></li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->
+
+<!-- wp:image {"id":8,"sizeSlug":"full","linkDestination":"none"} -->
+<figure class="wp-block-image size-full"><img src="https://wp.example.test/wp-content/uploads/2026/12/pricing-table.png" alt="Pic" class="wp-image-8"/></figure>
+<!-- /wp:image -->
+
+<!-- wp:paragraph -->
+<p>After</p>
+<!-- /wp:paragraph -->"
+`;
+
+exports[`what the spike did not try > image title 1`] = `
+"<!-- wp:image {"id":8,"width":"50%","sizeSlug":"full","linkDestination":"none","align":"center"} -->
+<figure class="wp-block-image aligncenter size-full is-resized"><img src="https://wp.example.test/wp-content/uploads/2026/12/pricing-table.png" alt="x" class="wp-image-8" style="width:50%;height:auto" title="Hover"/></figure>
+<!-- /wp:image -->"
+`;
+
+exports[`what the spike did not try > lettered list 1`] = `
+"<!-- wp:list {"ordered":true,"type":"lower-alpha","start":3} -->
+<ol start="3" style="list-style-type:lower-alpha" class="wp-block-list"><!-- wp:list-item -->
+<li>x</li>
+<!-- /wp:list-item --></ol>
+<!-- /wp:list -->
+
+<!-- wp:list {"ordered":true,"type":"upper-roman"} -->
+<ol style="list-style-type:upper-roman" class="wp-block-list"><!-- wp:list-item -->
+<li>y</li>
+<!-- /wp:list-item --></ol>
+<!-- /wp:list -->"
+`;
+
+exports[`what the spike did not try > list item with an image, code and a quote 1`] = `
+"<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>One</li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li>Two</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->
+
+<!-- wp:image {"id":8,"sizeSlug":"full","linkDestination":"none"} -->
+<figure class="wp-block-image size-full"><img src="https://wp.example.test/wp-content/uploads/2026/12/pricing-table.png" alt="Pic" class="wp-image-8"/></figure>
+<!-- /wp:image -->
+
+<!-- wp:code -->
+<pre class="wp-block-code"><code>x</code></pre>
+<!-- /wp:code -->
+
+<!-- wp:quote -->
+<blockquote class="wp-block-quote"><!-- wp:paragraph -->
+<p>q</p>
+<!-- /wp:paragraph --></blockquote>
+<!-- /wp:quote -->
+
+<!-- wp:image {"id":8,"sizeSlug":"full","linkDestination":"none"} -->
+<figure class="wp-block-image size-full"><img src="https://wp.example.test/wp-content/uploads/2026/12/pricing-table.png" alt="Alone" class="wp-image-8"/></figure>
+<!-- /wp:image -->"
+`;
+
+exports[`what the spike did not try > list item with several paragraphs 1`] = `
+"<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>One<br>Two<br>Three</li>
+<!-- /wp:list-item -->
+
+<!-- wp:list-item -->
+<li>Next</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->"
+`;
+
+exports[`what the spike did not try > looks like markup 1`] = `
+"<!-- wp:paragraph -->
+<p>&lt;/p&gt;&lt;!-- /wp:paragraph --&gt;&lt;!-- wp:html --&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;!-- /wp:html --&gt;</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading -->
+<h2 class="wp-block-heading">--&gt; &lt;!-- wp:shortcode --&gt;&#91;x]&lt;!--more--&gt;&lt;!--nextpage--&gt;</h2>
+<!-- /wp:heading -->
+
+<!-- wp:code -->
+<pre class="wp-block-code"><code>&lt;/code&gt;&lt;/pre&gt;&lt;!-- /wp:code --&gt;&lt;img src=x onerror=alert(1)&gt;</code></pre>
+<!-- /wp:code -->
+
+<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>&lt;/li&gt;&lt;!-- /wp:list-item --&gt;&lt;script&gt;1&lt;/script&gt;</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->
+
+<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>&lt;/td&gt;&lt;/table&gt;&lt;script&gt;1&lt;/script&gt;</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:quote -->
+<blockquote class="wp-block-quote"><!-- wp:paragraph -->
+<p>&lt;/blockquote&gt;&lt;!-- /wp:quote --&gt;</p>
+<!-- /wp:paragraph --></blockquote>
+<!-- /wp:quote -->
+
+<!-- wp:image {"id":8,"sizeSlug":"full","linkDestination":"none"} -->
+<figure class="wp-block-image size-full"><img src="https://wp.example.test/wp-content/uploads/2026/12/pricing-table.png" alt="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;!-- wp:html --&gt;" class="wp-image-8" title="&quot; onload=&quot;alert(1)"/><figcaption class="wp-element-caption">&lt;/figcaption&gt;&lt;/figure&gt;&lt;!-- /wp:image --&gt;&lt;script&gt;1&lt;/script&gt;</figcaption></figure>
+<!-- /wp:image -->
+
+<!-- wp:paragraph -->
+<p><a href="https://example.com/&quot;onclick=&quot;alert(1)&lt;!-- wp:html --&gt;">x</a></p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>&amp;lt;script&amp;gt; &amp;amp;amp; &amp;#91;   emoji 🎉 é</p>
+<!-- /wp:paragraph -->"
+`;
+
+exports[`what the spike did not try > marked break 1`] = `
+"<!-- wp:paragraph -->
+<p><strong>one<br>two</strong></p>
+<!-- /wp:paragraph -->"
+`;
+
+exports[`what the spike did not try > merged both ways 1`] = `
+"<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td colspan="2" rowspan="2">A</td><td>B</td></tr><tr><td>C</td></tr></tbody></table></figure>
+<!-- /wp:table -->"
+`;
+
+exports[`what the spike did not try > one link over two styles 1`] = `
+"<!-- wp:paragraph -->
+<p><a href="/pricing">see <strong><em>this</em> page</strong></a>.</p>
+<!-- /wp:paragraph -->"
+`;
+
+exports[`what the spike did not try > only a header row 1`] = `
+"<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><thead><tr><th>A</th><th>B</th></tr></thead></table></figure>
+<!-- /wp:table -->"
+`;
+
+exports[`what the spike did not try > outside image with size and place 1`] = `
+"<!-- wp:image {"width":"50%","align":"left"} -->
+<figure class="wp-block-image alignleft is-resized"><img src="https://images.example.org/a.png" alt="" style="width:50%;height:auto"/><figcaption class="wp-element-caption">From elsewhere</figcaption></figure>
+<!-- /wp:image -->"
+`;
+
+exports[`what the spike did not try > shortcode 1`] = `
+"<!-- wp:paragraph -->
+<p>&#91;gallery ids="1"] and &#91;&#91;x]]</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading -->
+<h2 class="wp-block-heading">&#91;audio]</h2>
+<!-- /wp:heading -->
+
+<!-- wp:code -->
+<pre class="wp-block-code"><code>&#91;video]</code></pre>
+<!-- /wp:code -->
+
+<!-- wp:image {"id":8,"sizeSlug":"full","linkDestination":"none"} -->
+<figure class="wp-block-image size-full"><img src="https://wp.example.test/wp-content/uploads/2026/12/pricing-table.png" alt="&#91;gallery]" class="wp-image-8"/><figcaption class="wp-element-caption">&#91;gallery]</figcaption></figure>
+<!-- /wp:image -->
+
+<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>&#91;gallery]</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>&#91;gallery]</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->"
+`;
+
+exports[`what the spike did not try > table in a cell 1`] = `
+"<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>Outer</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
+<!-- wp:table -->
+<figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>Inner</td></tr></tbody></table></figure>
+<!-- /wp:table -->"
+`;
+
+exports[`what the spike did not try > three levels 1`] = `
+"<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>1<!-- wp:list {"ordered":true} -->
+<ol class="wp-block-list"><!-- wp:list-item -->
+<li>2<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>3</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list --></li>
+<!-- /wp:list-item --></ol>
+<!-- /wp:list --></li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->"
+`;
+
+exports[`what the spike did not try > two lists in one item 1`] = `
+"<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>One<br>Late words<!-- wp:list -->
+<ul class="wp-block-list"><!-- wp:list-item -->
+<li>a</li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->
+
+<!-- wp:list {"ordered":true} -->
+<ol class="wp-block-list"><!-- wp:list-item -->
+<li>b</li>
+<!-- /wp:list-item --></ol>
+<!-- /wp:list --></li>
+<!-- /wp:list-item --></ul>
+<!-- /wp:list -->"
+`;

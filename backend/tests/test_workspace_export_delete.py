@@ -34,6 +34,7 @@ from accounts.models import (
 from briefs import jobs
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 from usage.models import Budget, CostRecord
 from workspaces import exports
@@ -146,6 +147,36 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
         },
     )
     link = ShareLink.objects.create(workspace=workspace, brief=brief, label=f"{tag} link", created_by=author)
+    app_password = f"{tag[:4]} abcd EFGH 1234 ijkl MNOP"
+    connection_row = PublishConnection.objects.create(
+        workspace=workspace,
+        site=site,
+        name=f"{tag} live",
+        rest_root=f"https://{tag}.example.com/wp-json/",
+        login=f"{tag}-editor",
+        password=app_password,
+        connected_by=author,
+    )
+    publication = Publication.objects.create(
+        workspace=workspace, brief=brief, connection=connection_row, page=page
+    )
+    PublishAttempt.objects.create(
+        workspace=workspace,
+        publication=publication,
+        connection=connection_row,
+        user=author,
+        action=PublishAttempt.Action.CREATE,
+        status="draft",
+        sent={"title": f"{tag} sent title", "content": f"<p>{tag} sent content</p>"},
+    )
+    PublishedMedia.objects.create(
+        workspace=workspace,
+        upload=upload,
+        connection=connection_row,
+        media_id=7,
+        address=f"https://{tag}.example.com/a.png",
+        bytes_hash="0" * 64,
+    )
     # Not due for a day, so the worker in these tests never picks it up. `run_after` is
     # set on insert whatever is passed, so it is pushed back after.
     job = Job.objects.create(workspace=workspace, kind="build_brief", payload={"brief_id": str(brief.id)})
@@ -201,6 +232,7 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
                         {"type": "text", "text": f" glued_{api_secret}"},
                         # The install's search key, which is shorter than any token.
                         {"type": "text", "text": f" and the search key {SEARCH_KEY}"},
+                        {"type": "text", "text": f" and the website's password {app_password}"},
                     ],
                 },
             ],
@@ -252,6 +284,8 @@ def _fill(workspace: Workspace, author: User, tag: str) -> dict:
             webhook.secret,
             # Sealed is not safe to hand over either: with the link key it is the secret.
             webhook.secret_sealed,
+            app_password,
+            connection_row.password_sealed,
         ],
     }
 
@@ -422,6 +456,7 @@ def test_no_secret_or_token_appears_in_the_archive(owner, two_workspaces, monkey
             text = data.decode()
             for key in (
                 '"password"',
+                '"password_sealed"',
                 '"token"',
                 '"token_hash"',
                 '"token_sealed"',

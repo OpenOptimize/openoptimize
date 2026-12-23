@@ -12,6 +12,7 @@ import re
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from types import FunctionType
 
 from django.contrib.auth import get_user_model
 from django.db import connection, connections, transaction
@@ -122,11 +123,15 @@ ORDER_0038 = (
     "briefs_job",
     "briefs_folder",
     "briefs_tag",
+    "publishing_publishconnection",
     "briefs_brief",
     "briefs_sharelink",
     "briefs_brieftag",
     "briefs_draft",
     "briefs_upload",
+    "publishing_publication",
+    "publishing_publishattempt",
+    "publishing_publishedmedia",
     "publicapi_webhook",
     "publicapi_webhookdelivery",
 )
@@ -317,35 +322,66 @@ class LockOrder:
             txn.rank = max(txn.rank, rank)
 
 
+# The checks in place now, the newest last.
+_watching: list[LockOrder] = []
+_real_enter = transaction.Atomic.__enter__
+
+
+def _enter(self):
+    for checker in reversed(_watching.copy()):
+        state = checker._state()
+        if len(transaction.get_connection(self.using).atomic_blocks) == state.base:
+            checker.started()
+    return _real_enter(self)
+
+
+# Put in once and left in, doing nothing while no check is in place. Were it put in for each
+# check and taken out after, a test's own patch over it, undone later than that, would put a
+# finished check back for the rest of the run (issue #314).
+transaction.Atomic.__enter__ = _enter
+
+
 @contextmanager
 def watching(checker: LockOrder):
     """Run `checker` on every statement on every thread's connection, starting afresh
     with each transaction opened at the level it watches. Atomic blocks are told apart
     as they open: one decorated function reuses a single block object for every call."""
-    real = transaction.Atomic.__enter__
-
-    def enter(self):
-        state = checker._state()
-        if len(transaction.get_connection(self.using).atomic_blocks) == state.base:
-            checker.started()
-        return real(self)
 
     def created(sender, connection, **kwargs):
         # A connection a test's thread opens, or the main one opened again.
         if checker not in connection.execute_wrappers:
             connection.execute_wrappers.append(checker)
 
-    transaction.Atomic.__enter__ = enter
+    _watching.append(checker)
     connection_created.connect(created, weak=False)
     try:
         with connection.execute_wrapper(checker):
             yield checker
     finally:
         connection_created.disconnect(created)
-        transaction.Atomic.__enter__ = real
+        _watching.remove(checker)
         for conn in connections.all(initialized_only=True):
             if checker in conn.execute_wrappers:
                 conn.execute_wrappers.remove(checker)
+
+
+@dataclass
+class Wrapped:
+    transactions: int  # how many times over the start of a transaction is wrapped
+    checks: int  # how many checks that runs
+    connection: int  # how many checks this thread's connection runs on each statement
+
+
+def wrapped() -> Wrapped:
+    """How far the lock order check is wrapped now, looking under any other patch over it."""
+    layers, below = 0, [transaction.Atomic.__enter__]
+    while below:
+        function = below.pop()
+        layers += function is _enter
+        cells = [c.cell_contents for c in function.__closure__ or ()]
+        below += [found for found in cells if isinstance(found, FunctionType)]
+    on_connection = sum(isinstance(w, LockOrder) for w in connection.execute_wrappers)
+    return Wrapped(layers, len(_watching), on_connection)
 
 
 # --- rule 2: every statement names the workspace -------------------------------------
