@@ -479,6 +479,23 @@ def test_someone_demoted_part_way_imports_no_more(owner, fake):
     assert list(SearchDay.objects.values_list("day", flat=True)) == [D2]
 
 
+def test_a_disconnect_part_way_through_a_day_leaves_that_day_out(owner, fake):
+    connect(owner, fake)
+    fake.add(WWW, {d: [(WWW, "a", "aus", 1, 2, 1.0)] for d in (D1, D2)})
+    site = site_for(owner)
+    use(owner, site, WWW)
+
+    def disconnect(body: dict) -> None:
+        # Google's own token still works: only the connection here has gone.
+        if body["startDate"] == str(D1) and "query" in body["dimensions"]:
+            WorkspaceConnection.objects.all().delete()
+
+    fake.on_query = disconnect
+    row = fetch(owner, site)["properties"][0]
+    assert (row["status"], row["error"]) == ("failed", importing.NOT_CONNECTED)
+    assert list(SearchDay.objects.values_list("day", flat=True)) == [D2]
+
+
 def test_a_stale_choice_never_drops_a_property_someone_else_chose(owner, fake):
     connect(owner, fake)
     fake.add(WWW, {})

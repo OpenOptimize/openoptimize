@@ -119,9 +119,7 @@ class _Google:
 
     def check(self) -> None:
         """Disconnected means no more reading, even while an old token still works."""
-        row = connections.find(self.level, self.workspace)
-        if row is None:
-            raise jobs.JobFailed(NOT_CONNECTED)
+        row = _check_connected(self.workspace, self.level)
         if row.token_sealed != self.sealed:
             self.token = connections.access_token(row, self.workspace)
             self.sealed = row.token_sealed
@@ -137,6 +135,13 @@ class _Google:
             return call(self.token)
         except console.TokenRefused:
             raise google.Withdrawn from None
+
+
+def _check_connected(workspace: Workspace, level: str) -> connections.Connection:
+    row = connections.find(level, workspace)
+    if row is None:
+        raise jobs.JobFailed(NOT_CONNECTED)
+    return row
 
 
 def _import(job: Job) -> None:
@@ -156,6 +161,7 @@ def _import(job: Job) -> None:
         if not _mine(job).exists():
             raise _Stopped
         _check_person(job)
+        _check_connected(workspace, found.level)
 
     # One request says which days have figures, so a quiet day is never asked for.
     listed = source.ask(lambda token: console.days(token, found.site_url, since, today, alive))
@@ -260,6 +266,7 @@ def _write_day(
             raise _Stopped
         # Once the property is held: they may have been demoted while this waited for it.
         _check_person(job)
+        _check_connected(job.workspace, found.level)
         workspace_id = job.workspace_id
         own = {"workspace_id": workspace_id, "property_id": found.id}
         texts = {_clean(r.keys[0]) for r in (*pages, *queries)}
