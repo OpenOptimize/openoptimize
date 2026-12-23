@@ -7,6 +7,7 @@ import io
 import logging
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
@@ -657,7 +658,8 @@ def test_what_counts_as_one_wordpress(one, other, same):
 def test_a_slow_site_runs_out_of_time_as_a_whole(owner, wp, site, monkeypatch):
     """Each answer comes in time, but there are too many of them."""
     now = [0.0]
-    monkeypatch.setattr(wordpress.time, "monotonic", lambda: now[0])
+    # Only this module's clock: the time limit on each test reads the real one.
+    monkeypatch.setattr(wordpress, "time", SimpleNamespace(monotonic=lambda: now[0]))
     sent = requests.send
 
     def slow(*args, timeout, **kwargs):
