@@ -56,7 +56,7 @@ def read(text: str, request: dict) -> dict:
 
 
 def body_of(request: dict, model: str) -> dict:
-    # Turns alternate where an engine insists on it: the sentences and facts are the person's, "ok" the engine's.
+    # Every message is the person's: all three engines used here accept that.
     return {
         "user_prompt": request["prompt"],
         "model_name": model,
@@ -126,7 +126,7 @@ def asked(request: dict, model: str, n: int) -> dict:
 
 
 def shape(request: dict) -> dict:
-    """The only answer Ollama may give: a label and line numbers for every fact. Small models drift without it."""
+    """The only answer Ollama may give: a label and line numbers for every fact. Small ones drift without it."""
     one = {
         "type": "object",
         "properties": {
@@ -184,8 +184,6 @@ def main(requests: str, out: str, model: str, n: str = "1", limit: str = "0") ->
         if "text" in d:
             d["labels"] = read(d.pop("text"), r)
         saved.append({"draft": r["draft"], **d})
-        if int(limit):
-            print(repr(text[:200]), d)
     Path(out).write_text(json.dumps(saved, indent=1) + "\n")
     unread = sum("unread" in x for s in saved for x in s["labels"].values())
     failed = sorted({s["error"] for s in saved if s["error"]})
