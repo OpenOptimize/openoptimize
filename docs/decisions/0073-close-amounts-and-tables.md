@@ -1,8 +1,8 @@
 # 0073: AI answers with close amounts back each other, and tables are read
 
 **Status:** accepted (2026-12-23). Issue #366. Amends [0043](0043-ai-answer-facts.md) (how two claims are matched)
-and [0067](0067-facts-that-stand-alone.md) (a table was not read). What is asked of the engines, how often, and that
-a fact needs two answers all stay as they were.
+and [0067](0067-facts-that-stand-alone.md) (a table was not read). What is asked of the engines, and that
+a fact needs two answers, stay as they were. How often they are asked changed afterwards, from the figures below.
 
 ## Context
 

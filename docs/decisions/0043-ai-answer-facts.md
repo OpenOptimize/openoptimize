@@ -22,8 +22,8 @@ time, so one answer per engine is not enough to tell the two apart.
   answer from the engine people use, so it is never asked, not even when a
   website gives nothing.
 - **Which engines, and how** (amended 2026-12-23, builder `0.12.0`). ChatGPT and
-  Gemini are each asked the main keyword 6 times (3 before builder `0.14.0`) on their own websites, through
-  DataForSEO's LLM Scraper, using the DataForSEO account that already pays for
+  Gemini are each asked the main keyword 6 times (3 before builder `0.14.0`) on
+  their own websites, through DataForSEO's LLM Scraper, using the DataForSEO account that already pays for
   searches, so nobody needs a key for an AI service. Google's AI Overview comes from
   the main keyword's search, which asks DataForSEO to wait for an overview
   that loads late ($0.002 more, refunded when there is none, or when Google's overview did not load late). A search already
@@ -125,7 +125,8 @@ time, so one answer per engine is not enough to tell the two apart.
     name counts, so an everyday word can hide a guess: "orange cake recipe" keeps what is said of New South Wales.
 - **Answers and briefs already saved.** Answers from the APIs stay in the cache but are not used again,
   as the whole request is in the key: the first rebuild of an older brief asks both websites
-  (US$0.048). A brief built with 3 asks reuses its answers and pays for the 6 more (US$0.024). Briefs already built keep the answers they have, Claude's and Perplexity's
+  (US$0.048). A brief built with 3 asks reuses its answers and pays
+  for the 6 more (US$0.024). Briefs already built keep the answers they have, Claude's and Perplexity's
   included, and still show them by name.
 - **Engines that gave nothing.** The facts panel names an engine
   that gave no usable answer, whatever the reason: a reply with no text is

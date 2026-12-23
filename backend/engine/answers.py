@@ -258,8 +258,9 @@ def _from_cache(job: _Job) -> _Outcome | None:
 
 # Paying for one request holds one of these locks, so two builds of the same
 # keyword (in any process) never buy the same answer. A fixed set keeps the
-# folder from growing.
-_PAYING_LOCKS = 64
+# folder from growing, and a large one keeps a brief's own requests from waiting
+# for each other.
+_PAYING_LOCKS = 4096
 
 
 def _lock_path(key: str) -> str:
