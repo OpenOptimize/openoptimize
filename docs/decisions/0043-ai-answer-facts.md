@@ -102,7 +102,7 @@ time, so one answer per engine is not enough to tell the two apart.
   named an Australian city or state ("In Melbourne, ..."). A sentence from
   ChatGPT or Gemini that names a state, region or larger city of the brief's country,
   itself or in a heading above it, is set aside: it is not a fact and does not
-  back one. Gemini was not seen to guess in 30 answers, but nothing stops it, and two websites
+  back one. Gemini was not seen to guess in 48 answers, but nothing stops it, and two websites
   that make the same guess must not vouch for each other. A place in the answer's own title does not count against its
   sections: "Solar battery costs in Sydney" can still have a section on the
   national rebate. There are three exceptions. A place the keyword names is kept, with
@@ -115,7 +115,8 @@ time, so one answer per engine is not enough to tell the two apart.
     such as one state's rebate, when the keyword names no place **or names one the list does not
     know**: "gutter cleaning Bondi" loses what they say of Sydney. A general
     sentence right under a title, or in a section, that names the guessed place. A sentence
-    using a listed name for something else ("a Newcastle jersey"). Names
+    using a listed name for something else ("a Newcastle jersey"). A sentence with
+    only two states as its examples: Gemini gave one in 4 of those 48 answers. Names
     that are everyday words ("Reading", "Orange") count only after a word
     such as "in", and a short list of things named after places ("Portland cement") is passed over.
   - *What it misses.* A suburb or small town not on the list, and advice that
