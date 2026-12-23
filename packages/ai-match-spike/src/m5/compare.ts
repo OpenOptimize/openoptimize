@@ -1,10 +1,13 @@
 // The score against the judges, and how each part spreads (#208).
-//   BLOCKS=... node --experimental-strip-types src/m5/compare.ts practice|final
+//   BLOCKS=... node --experimental-strip-types src/m5/compare.ts practice|final [first]
+// "first" scores by the rules as first written, before the practice fixes.
 import { saved, trial, type Part, type Ticks, type Trial } from './drafts.ts'
 import { agreement, correlation, judged } from './judged.ts'
-import { DEFAULT, parts, score, total, type Weights } from './score.ts'
+import { DEFAULT, parts, score as scored, total, type Rules, type Weights } from './score.ts'
 
 const part = process.argv[2] as Part
+const rules: Rules = process.argv[3] === 'first' ? 'first' : 'frozen'
+const score = (d: Trial, t: Ticks, w: Weights = DEFAULT) => scored(d, t, w, d.facts, rules)
 const all = trial(part), j = judged(part), gemini = saved(part)
 const pages = all.filter((d) => d.kind === 'page')
 const pct = (x: number) => (100 * x).toFixed(0)
@@ -28,7 +31,7 @@ console.log('\nwith the written drafts, Gemini\'s ticks')
 line('score 60/20/20', (d) => score(d, gemini[d.id]).total, all)
 
 console.log("\neach part on pages, Gemini's ticks: mean, share of pages at 90%+, at 10% or less; correlation with judges, with coverage; order")
-const rows = pages.map((d) => parts(d, gemini[d.id]))
+const rows = pages.map((d) => parts(d, gemini[d.id], d.facts, rules))
 for (const [i, p] of rows[0].entries()) {
   const v = rows.map((r) => r[i].plain).map((x) => x ?? NaN)
   const ok = v.filter((x) => !Number.isNaN(x)), at = pages.filter((_, k) => !Number.isNaN(v[k]))

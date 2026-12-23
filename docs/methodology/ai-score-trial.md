@@ -79,3 +79,25 @@ four in order, best first, with no ties. Both judges' answers on the test drafts
   the two parts losing the most points.
 
 The frozen rules, with any fix, are pushed before the test drafts are scored. The test drafts are scored once.
+
+## The one round of fixes, from the practice drafts
+
+Pushed before the test drafts were scored. The practice pages (21) were scored by the first rules. The judges agreed with
+each other on 14 of 21 pairs (rank correlation 0.60).
+
+| Part | First rule, on practice pages | What was done |
+|---|---|---|
+| Facts covered | Average 52%, spread out | Kept |
+| Answer up front | Ran against the judges (5 of 14 pairs, correlation -0.21) | **Changed.** Now the share of ticked facts whose passage starts in the first 30% of the draft, or the first 100 words if that is longer, out of at least half the brief's facts |
+| Headings match | **Flat:** 76% of pages got at least 90% | **Changed.** A question mark alone no longer counts. Half the subheadings must share the main words of the keyword or a question people ask |
+| Clear sections | Spread out, 11 of 14 pairs | Kept |
+| Makes sense on its own | Spread out, 9 of 14 pairs | Kept |
+| Short passages | **Flat:** 71% of pages got at least 90%. Shorter limits spread but still said nothing the judges agreed with | **Dropped.** Advice without points. Its 5 points are shared over the rest of Citability |
+| Specifics | Ran against the judges (4.5 of 12 pairs, correlation -0.06) | **Changed.** Now the share of ticked passages that hold an amount, over the share of the brief's facts that do |
+
+So the points inside the groups are: Structure 10, 6 and 4 as before; Citability 13.3 for making sense on its own and 6.7 for
+specifics.
+
+**These fixes were picked from about 30 variants on 21 pages, so the practice figures flatter them.** With the fixes the score
+agrees with the judges on 11 of 14 pairs, the same as before them, and the correlation goes from 0.46 to 0.51. Against the
+written drafts the fixes made things worse: 23 of 35 pairs, from 27.5.
