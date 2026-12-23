@@ -925,12 +925,13 @@ _UNIT = (
     r"|millilit(?:re|er)s?|lit(?:re|er)s?|ml|l|cups?|tablespoons?|tbsp|teaspoons?|tsp|gallons?|pints?"
     r"|kwh|kw|watts?|w|volts?|v|amps?|dollars?|cents?|per\s?cent|percent"
     r"|degrees?|times|coats?|layers?|people|persons?|points?|grit"
+    r"|calories?|kcal|kj|psi|hectares?|ha|acres?|gb|mb|tb|hp"
 )
 _COUNT = (
     r"(?:\d[\d,.]*\s?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛]"
     r"|\b(?:half an?|an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\b)"
 )
-_CURRENCY = r"(?:\b(?:AUD?|USD?|NZD?|CAD?))?\s?[$€£¥]"
+_CURRENCY = r"(?:\b(?:A(?:UD?)?|USD?|NZD?|CA?D?))?\s?[$€£¥]"
 _SPAN = r"\s?(?:[-–—]|to\b|or\b|and\b)\s?"
 # An amount that says what it counts: "35 minutes", "$400 to $900", "every 3 months".
 _AMOUNT_ALONE = re.compile(
@@ -945,12 +946,14 @@ MAX_AMOUNT_WORDS = 8
 _TABLE_RULE = re.compile(r"\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?")
 _CELL_EDGE = re.compile(r"(?<!\\)\|")
 _BREAK = re.compile(r"\s*<br\s*/?>\s*", re.I)
+# "Two coats is best" is a remark, not an amount.
+_SAYS_MORE = re.compile(r"\b(?:is|are|was|were|can|will|should|may|might|would|works?)\b", re.I)
 # The numbers in a worked example are made up, so two answers that share them agree on nothing.
 _EXAMPLE = re.compile(
     r"\b(?:examples?|scenario|suppose|imagine|say you|let['’]?s say|hypothetical\w*)\b", re.I
 )
 _OPENS_EXAMPLE = re.compile(
-    r"\W*(?:(?:for|here['’]?s an?|here is an?|as an?|an?) )?(?:\w+ )?(?:example|scenario)\b"
+    r"\W*(?:(?:for|here['’]?s an?|here is an?|as an?|an?) )?(?:\w+ )?(?:examples?|scenarios?)\b"
     r"|\W*(?:suppose|imagine|say|let['’]?s say)\b",
     re.I,
 )
@@ -1003,7 +1006,9 @@ def _table_rule(row: str) -> bool:
 
 
 def _cells(row: str) -> list[str]:
-    row = _BREAK.sub(", ", row.strip()).removeprefix("|")
+    # A pipe in a link's address is not a cell's edge.
+    row = _LINK.sub(lambda m: f"[{m[1]}]" + m[0][len(m[1]) + 2 :].replace("|", "%7C"), row.strip())
+    row = _BREAK.sub(", ", row).removeprefix("|")
     if row.endswith("|") and not row.endswith("\\|"):
         row = row[:-1]
     return [_plain(c.strip()) for c in _CELL_EDGE.split(row)]
@@ -1013,7 +1018,9 @@ def _table_row(row: list[str], heads: list[str]) -> list[str]:
     """The amounts a table's row gives, each as a labelled line: "Small potatoes:
     35 minutes". A wider table's column is named too. Cells of prose are left out:
     without their column they seldom read as a sentence."""
-    if len(row) < 2 or len(row) != len(heads) or any(_EXAMPLE.search(h) for h in heads):
+    while len(row) > len(heads) and not row[-1]:
+        row = row[:-1]
+    if len(row) < 2 or len(row) != len(heads) or _EXAMPLE.search(heads[0]):
         return []
     name = row[0].rstrip(" :.")
     if len(row) == 2 and _only_amount(name) and not re.search(r"\d", row[1]):
@@ -1027,7 +1034,7 @@ def _table_row(row: list[str], heads: list[str]) -> list[str]:
         return []
     out = []
     for head, cell in zip(heads[1:], row[1:], strict=True):
-        if _amount(cell) and not _has_verb(_BRACKETS.sub(" ", cell)):
+        if _amount(cell) and not _EXAMPLE.search(head) and not _SAYS_MORE.search(cell):
             column = f", {_lower(head.rstrip(' :'))}" if len(row) > 2 and head else ""
             out.append(f"{name}{column}: {cell}")
     return out
@@ -1042,6 +1049,8 @@ def _amount_heading(text: str) -> str:
     if len(parts) != 2 or parts[0].count("(") != parts[0].count(")"):
         return ""
     name, amount = parts if _amount(parts[1]) else reversed(parts)
+    if re.match(r"\S+ (?:day|night|week|month)s? in (?:the )?[A-Z]", amount):
+        return ""  # "Two weeks in Japan: itinerary" is a title
     if not _amount(amount) or re.search(r"\d", name) or not 0 < len(name.split()) <= MAX_SUBJECT_WORDS:
         return ""
     return f"{name}: {amount}"
@@ -1067,6 +1076,7 @@ def _lines(text: str) -> list[_Line]:
     # Half a character cannot be read or stored, and a line this long is not prose.
     text = text.encode("utf-8", "ignore").decode()
     raws = [r for r in text.splitlines() if r.strip() and len(r) <= MAX_LINE]
+    raws = [re.sub(r"^\s*(?:[-*+•]|\d{1,2}[.)])\s+(?=\|)", "", r) for r in raws]  # a table in a list item
 
     def parents_of(items: tuple[tuple[int, bool, str], ...]) -> list[str]:
         found = [s for _, _, s in reversed(items) if s]
@@ -1084,13 +1094,16 @@ def _lines(text: str) -> list[_Line]:
         if opens or raw.lstrip().startswith("|") or (heads and "|" in raw):
             if opens:
                 heads = _cells(raw)
+                while len(heads) > 2 and not heads[-1]:
+                    heads.pop()
             elif heads and not lead_in and not example_level and not _table_rule(raw):
                 out += [_Line(row, tuple(parents_of(())), True) for row in _table_row(_cells(raw), heads)]
             continue
         heads = []
         text = raw.strip()
         level = len(text) - len(text.lstrip("#")) or (7 if _BOLD_LABEL.fullmatch(text) else 0)
-        says = _EXAMPLE.search(text) is not None
+        # "Prices and examples" is a page with examples on it, not all one example.
+        says = (_OPENS_EXAMPLE.match(text) if level else _EXAMPLE.search(text)) is not None
         if level and (says or level <= example_level):
             example_level = level if says else 0
         lead_in = says and (text.rstrip("*_ ").endswith(":") or _OPENS_EXAMPLE.match(text) is not None)
@@ -1195,8 +1208,7 @@ def _read(text: str) -> list[_Claim]:
                 and line.parents
                 and len(s.split()) <= 6
                 and _amount_heading(line.parents[0])
-                and _tagged(s)[:1]
-                and _tagged(s)[0][1] != "VB"
+                and not _instructs(s)
             ):
                 unclear = True
             if about:
@@ -1304,6 +1316,15 @@ def _has_verb(text: str) -> bool:
     return len(told) > 2 and told[2][1] == "VB"
 
 
+def _instructs(text: str) -> bool:
+    """Whether a short line has a verb, and does not only describe: "Coat the
+    potatoes in oil", but not "Slightly runny, creamy yolk". Stricter than
+    `_has_verb`, which takes "runny" for one."""
+    tags = [tag for _, tag, _ in _tagged(text)]
+    # The model reads "Season the skin" as a noun first, but no noun comes before "the".
+    return any(t in {"VB", "VBP", "VBZ", "VBD", "MD"} for t in tags) or tags[1:2] == ["DT"]
+
+
 # Words that point back at an earlier sentence.
 _LEANING = frozenset({"this", "that", "these", "those", "it", "its", "they", "them", "their"})
 # "It is important to ...", "it takes a week to cure": this "it" points at nothing.
@@ -1336,7 +1357,7 @@ def _stands(claim: _Claim) -> bool:
         return True
     label = _LABEL.match(claim.text)
     said = claim.text[label.end() :] if label else claim.text
-    amount = any(_number(w) for w in _WORD.findall(said.lower()))
+    amount = any(_number(w) for w in _WORD.findall(_FRACTION.sub(_decimal, said.lower())))
     # A bare list entry ("Weight of the chicken"), unless it gives a labelled
     # amount ("Recoat time: 2 to 4 hours").
     if not _has_verb(said) and not (label and (amount or _has_verb(label.group(1)))):
@@ -1651,6 +1672,13 @@ class _Words(frozenset[str]):
         return _named(self.text) - self.skip
 
     @cached_property
+    def aside(self) -> frozenset[str]:
+        """What the brackets in its label say: "labour" in "Tiling (labour): $900"."""
+        label = _LABEL.match(self.text) if self.name else None
+        inside = " ".join(_BRACKETS.findall(label.group(1))) if label else ""
+        return _naming(inside, self.skip)
+
+    @cached_property
     def tied(self) -> frozenset[str]:
         """The words an amount in a sentence belongs to: the two before it and,
         after "for", "to", "on" or "of", the two after it."""
@@ -1797,7 +1825,12 @@ WIDEST_RANGE = 2.0
 SAME_END = 1.5
 
 
-def _near(a: _Span, b: _Span) -> bool:
+# Nor is a number in a range of degrees close when the range is wider than this, if it
+# is also too wide by its ends. Zero degrees is not none, so ends alone cannot tell.
+WIDEST_DEGREES = 10.0
+
+
+def _near(a: _Span, b: _Span, degrees: bool = False) -> bool:
     """Whether two answers can mean the same amount by these."""
     if math.isinf(a[1] - a[0]) or math.isinf(b[1] - b[0]):
         # "At least 5" is close to "5", and to nothing else.
@@ -1806,9 +1839,10 @@ def _near(a: _Span, b: _Span) -> bool:
         return len({*ends_a, *ends_b}) == 1 and (same_way or a[0] == a[1] or b[0] == b[1])
     if a[0] == a[1] or b[0] == b[1]:
         (low, high), point = (b, a[0]) if a[0] == a[1] else (a, b[0])
-        return low <= point <= high and (low == high or 0 < high <= WIDEST_RANGE * low)
+        narrow = low == high or 0 < high <= WIDEST_RANGE * low or (degrees and high - low <= WIDEST_DEGREES)
+        return low <= point <= high and narrow
     for x, y in zip(a, b, strict=True):
-        if x != y and (min(x, y) <= 0 or max(x, y) > SAME_END * min(x, y)):
+        if not degrees and x != y and (min(x, y) <= 0 or max(x, y) > SAME_END * min(x, y)):
             return False
     return min(a[1], b[1]) - max(a[0], b[0]) >= SAME_RANGE * (max(a[1], b[1]) - min(a[0], b[0]))
 
@@ -1851,6 +1885,14 @@ _AREA = re.compile(r"\b(square|sq\.?|cubic)\s?(met(?:re|er)s?|m|feet|foot|ft)\b|
 _SHORT = re.compile(r"([$€£¥]\s?)(\d+(?:\.\d+)?)([km])\b")
 
 
+# "$60/hr", "$60 an hour" and "$60 per hour" are one rate.
+_EACH = re.compile(
+    r"(?:\s?/\s?|\s+per\s+|(?<=[\d+])\s+an?\s+|(?<=occasions)\s+an?\s+)"
+    r"(hrs?|hours?|mins?|minutes?|days?|wks?|weeks?|months?|yrs?|years?)\b"
+)
+_PERIODS = {"hr": "hour", "hrs": "hour", "min": "minute", "wk": "week", "yr": "year"}
+
+
 def _same_units(text: str) -> str:
     text = text.lower().translate(_POWERS)
     text = _AREA.sub(
@@ -1860,7 +1902,9 @@ def _same_units(text: str) -> str:
         text,
     )
     text = _SHORT.sub(lambda m: f"{m[1]}{float(m[2]) * (1e3 if m[3] == 'k' else 1e6):.0f}", text)
-    return re.sub(r"\btimes\b", "occasions", text)  # not the time
+    text = re.sub(r"\bdegrees? (?:(c)elsius|(f)ahrenheit)\b", lambda m: f"°{m[1] or m[2]}", text)
+    text = re.sub(r"\btimes\b", "occasions", text)  # not the time
+    return _EACH.sub(lambda m: f" per {_PERIODS.get(m[1], m[1])}", text)
 
 
 _PER = re.compile(r"(?:/\s?|\b(?:per|each|every)\s+|(?<=\d)\s+an?\s+)([a-z]+[23]?)")
@@ -1910,6 +1954,11 @@ _SAYS_AMOUNT = frozenset(
         "lasts",
         "sit",
         "sits",
+        "most",
+        "many",
+        "professional",
+        "australia",
+        "australian",
     ]
 )
 
@@ -1918,6 +1967,12 @@ def _naming(text: str, skip: frozenset[str]) -> frozenset[str]:
     """The words of a text that can say what an amount is for."""
     words = {_NUMBERS.get(w) or _stem(w) for w in _WORD.findall(text.lower()) if w not in STOP_WORDS}
     return frozenset(w for w in words if w not in skip and w not in _SAYS_AMOUNT and w not in _BOUND_WORDS)
+
+
+def _other_aside(a: _Words, b: _Words) -> bool:
+    """Whether two labels' brackets each say something the other claim does not:
+    "(labour)" and "(materials)"."""
+    return bool(a.aside and b.aside and a.aside - b.said and b.aside - a.said)
 
 
 def _other_thing(a: _Words, b: _Words) -> bool:
@@ -1929,7 +1984,7 @@ def _other_thing(a: _Words, b: _Words) -> bool:
     if a.per[0] != b.per[0] or (a.per[1] and b.per[1] and a.per[1] != b.per[1]):
         return True
     if a.name and b.name:
-        return not (a.name <= b.said and b.name <= a.said)
+        return _other_aside(a, b) or not (a.name <= b.said and b.name <= a.said)
     ours, theirs = a.name or a.tied, b.name or b.tied
     return bool(ours - b.said and theirs - a.said)
 
@@ -1952,7 +2007,8 @@ def _close(a: frozenset[str], b: frozenset[str]) -> bool:
         if not kind or len(ours) != len(theirs):
             return False
         if any(
-            len(x) != 1 or len(y) != 1 or not _near(x[0], y[0]) for x, y in zip(ours, theirs, strict=True)
+            len(x) != 1 or len(y) != 1 or not _near(x[0], y[0], kind == "temperature")
+            for x, y in zip(ours, theirs, strict=True)
         ):
             return False
     return not _other_case(a, b) and not _other_thing(a, b)
@@ -1960,7 +2016,7 @@ def _close(a: frozenset[str], b: frozenset[str]) -> bool:
 
 def _one_number(span: _Span) -> bool:
     # 350°F is a degree either side of 176.7°C, and still one number.
-    return span[1] - span[0] <= 2 * ROUNDED_DEGREES if span[0] != span[1] else True
+    return span[0] == span[1] or abs(span[1] - span[0] - 2 * ROUNDED_DEGREES) < 1e-9
 
 
 def _vaguer(member: frozenset[str], claim: frozenset[str]) -> bool:
@@ -2149,7 +2205,7 @@ def _measures(text: str) -> dict[str, list[list[_Span]]]:
 
 
 # The engines round when they turn Fahrenheit into Celsius.
-ROUNDED_DEGREES = 1.0
+ROUNDED_DEGREES = 1.000001  # not a whole number, so "3 to 5°C" is not taken for one
 
 
 def _overlap(a: _Span, b: _Span) -> bool:
@@ -2279,7 +2335,9 @@ def _again(fact: _Kept, better: _Kept, said: dict[str, set[str]]) -> bool:
     if not isinstance(a, _Words) or not isinstance(b, _Words) or said[fact.text] & said[better.text]:
         return False
     ours, theirs = _quantities(a), _quantities(b)
-    if not ours or not theirs or not (ours == theirs or _close(a, b)) or _other_case(a, b):
+    if not ours or not theirs or not (ours == theirs or _close(a, b)):
+        return False
+    if _other_case(a, b) or _other_aside(a, b):
         return False
     if _named(a.text) and _named(b.text):
         labels = [_naming(_LABEL.match(w.text).group(1), frozenset()) for w in (a, b)]  # type: ignore[union-attr]

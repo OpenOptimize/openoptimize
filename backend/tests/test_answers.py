@@ -3604,3 +3604,121 @@ def test_many_close_amounts_are_compared_quickly():
     started = time.perf_counter()
     _facts("home care", *[text] * 6)
     assert time.perf_counter() - started < 10
+
+
+# From the second review of decision 0073.
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Small potatoes (boiled): 20 minutes.", "Small potatoes (steamed): 20 minutes."),
+        ("Bathroom tiling (labour): $1,000 to $1,500.", "Bathroom tiling (materials): $1,100 to $1,500."),
+    ],
+)
+def test_what_a_labels_brackets_say_tells_two_things_apart(a, b):
+    found = answers.facts(
+        [
+            {"id": f"a-{i}", "source": "chat_gpt", "text": text, "citations": []}
+            for i, text in enumerate([a, a, b, b])
+        ],
+        "home care",
+        "AU",
+    )
+    assert {f["text"]: len(f["sources"]) for f in found}.keys() == {a, b}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Season the skin with salt.",
+        "Coat the potatoes in oil.",
+        "Do not cover the tray.",
+        "Don't overcrowd the tray.",
+        "Always preheat the oven first.",
+        "Gently shake the tray halfway through.",
+        "Then drain the potatoes well.",
+        "Smaller potatoes cook much faster.",
+    ],
+)
+def test_short_instructions_under_an_amount_heading_stand(line):
+    text = f"**Small potatoes: 35 minutes**\n\n{line}"
+    assert line in _facts("roast dinner", text, text)
+
+
+@pytest.mark.parametrize("line", ["Slightly runny, creamy yolk.", "Firm whites, fully set."])
+def test_short_descriptions_under_an_amount_heading_do_not(line):
+    text = f"**Small eggs: 6 minutes**\n\n{line}"
+    assert _facts("roast dinner", text, text) == ["Small eggs: 6 minutes."]
+
+
+@pytest.mark.parametrize("column", ["Example brands", "Examples", "Brands"])
+def test_a_column_of_examples_does_not_hide_the_prices(column):
+    table = (
+        f"| Paint type | Cost per litre | {column} |\n|---|---|---|\n| Low sheen paint | $20 to $40 | Dulux |"
+    )
+    assert answers.claims(table) == ["Low sheen paint, cost per litre: $20 to $40."]
+
+
+@pytest.mark.parametrize(
+    "title", ["# Painting costs: prices and examples", "## Typical costs, with examples"]
+)
+def test_a_title_that_mentions_examples_does_not_hide_the_prices(title):
+    assert "One room: $300–$600." in answers.claims(f"{title}\n\n{PRICES}")
+
+
+@pytest.mark.parametrize(
+    "amount",
+    [
+        "A$500",
+        "A$500 to A$600",
+        "AU$500 to AU$600",
+        "½ hour",
+        "2–3 coats needed",
+        "40 minutes, turn halfway",
+        "250 calories",
+    ],
+)
+def test_more_table_amounts_become_facts(amount):
+    table = f"| Item | Amount |\n|---|---|\n| Small tin | {amount} |"
+    assert _facts("home care", table, table) == [f"Small tin: {amount}."]
+
+
+@pytest.mark.parametrize(
+    "table",
+    [
+        "- | Item | Time |\n  |---|---|\n  | Small tin | 5 minutes |",
+        "| Item | Time |\n|---|---|\n| Small tin | 5 minutes ||",
+        "| Item | Time |\n|---|---|\n| [Small tin](https://example.com/a|b) | 5 minutes |",
+    ],
+)
+def test_untidy_tables_are_read(table):
+    assert answers.claims(table) == ["Small tin: 5 minutes."]
+
+
+def test_a_title_with_a_length_of_time_is_not_an_amount():
+    assert answers.claims("## Two weeks in Japan: itinerary") == []
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "shown"),
+    [
+        ("Keep the fridge at 4°C all year.", "Keep the fridge at 3 to 5°C all year.", 1),
+        ("Keep the fridge at 0 to 4°C all year.", "Keep the fridge at 1 to 4°C all year.", None),
+        ("Keep the freezer at -20°C all year.", "Keep the freezer at -25 to -15°C all year.", 1),
+        ("Painters usually charge $40 to $60/hr.", "Painters usually charge $45 to $60 per hour.", None),
+        ("Painters usually charge $40 to $60 an hour.", "Painters usually charge $45 to $60 per hour.", None),
+        (
+            "Professional painters usually charge $40 to $60 per hour.",
+            "Most painters in Australia charge $45 to $60 per hour.",
+            None,
+        ),
+    ],
+)
+def test_more_close_amounts_match(a, b, shown):
+    found = _facts("home care", a, b)
+    assert found == [(a, b)[shown]] if shown is not None else found in ([a], [b])
+
+
+def test_degrees_written_out_keep_their_scale():
+    a = "Bake the loaf at 180 degrees Celsius until golden."
+    b = "Bake the loaf at 170 to 190 degrees Fahrenheit until golden."
+    assert _facts("home care", a, b) == []
