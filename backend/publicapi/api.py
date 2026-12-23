@@ -206,6 +206,12 @@ class BriefOut(BriefSummary):
     facts: list[FactOut] = Field(
         description="Facts that at least two AI answers repeat for the keyword, with the writer's ticks."
     )
+    unanswered_engines: list[str] = Field(
+        description=(
+            "The engines that gave no usable answer when the brief was built, so no facts come from "
+            "them. Named as in a fact's `sources`."
+        )
+    )
     data: dict | None = Field(description="The whole brief as it was built, as the scorer reads it.")
     slug: str = Field(description="The draft's page address. Empty until someone sets one. Never scored.")
     properties: PropertiesOut | None = Field(

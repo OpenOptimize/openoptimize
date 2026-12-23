@@ -244,3 +244,31 @@ def test_a_brief_without_facts_gives_an_empty_list(owner, offline_builder):  # n
     _, secret = ApiToken.issue(Workspace.objects.get(), "t", User.objects.get(email="sam@example.com"))
     got = Client().get(f"/api/v1/briefs/{brief_id}", headers={"Authorization": f"Bearer {secret}"})
     assert got.json()["facts"] == []
+    assert got.json()["unanswered_engines"] == []
+
+
+@pytest.mark.parametrize(
+    ("samples", "failed", "unanswered"),
+    [
+        # An engine with one answer in is not missing, however many of its other asks failed.
+        (["chat_gpt-1"], ["chat_gpt-2", "gemini-1", "gemini-2", "ai_mode"], ["gemini", "ai_mode"]),
+        ([], ["chat_gpt-1"], ["chat_gpt"]),
+        (["chat_gpt-1", "ai_overview"], [], []),
+    ],
+)
+def test_the_public_api_names_the_engines_that_gave_no_usable_answer(
+    owner,
+    offline_builder,  # noqa: F811
+    samples,
+    failed,
+    unanswered,
+):
+    brief = Brief.objects.get(id=make_ready_brief(owner))
+    ai = {"facts": [], "samples": [{"id": i} for i in samples], "cost": 0}
+    if failed:
+        ai["failed"] = [{"id": i, "error": "x"} for i in failed]
+    brief.data = {**brief.data, "ai": ai}
+    brief.save(update_fields=["data"])
+    _, secret = ApiToken.issue(Workspace.objects.get(), "t", User.objects.get(email="sam@example.com"))
+    got = Client().get(f"/api/v1/briefs/{brief.id}", headers={"Authorization": f"Bearer {secret}"})
+    assert got.json()["unanswered_engines"] == unanswered

@@ -382,6 +382,14 @@
             "title": "Title",
             "type": "string"
           },
+          "unanswered_engines": {
+            "description": "The engines that gave no usable answer when the brief was built, so no facts come from them. Named as in a fact's `sources`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unanswered Engines",
+            "type": "array"
+          },
           "updated": {
             "format": "date-time",
             "title": "Updated",
@@ -440,6 +448,7 @@
           "questions",
           "words_guide",
           "facts",
+          "unanswered_engines",
           "data",
           "slug",
           "properties",

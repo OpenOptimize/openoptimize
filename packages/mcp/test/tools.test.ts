@@ -96,6 +96,20 @@ describe('the tools', () => {
     expect(text(none)).toContain('What AI answers say: no facts.')
   })
 
+  it('get_brief says which engines gave no usable answer, with facts or without', async () => {
+    const missing = { ...brief, unanswered_engines: ['gemini', 'ai_mode'] }
+    const { call } = await connect([{ body: missing }, { body: { ...missing, facts: [] } }, { body: brief }])
+    const said = 'Gemini and AI Mode gave no usable answer when this brief was built, so no facts come from them.'
+    const r = await call('get_brief', { id: 'b1' })
+    expect(text(r)).toContain(said)
+    expect(r.structuredContent).toMatchObject({ unanswered_engines: ['Gemini', 'AI Mode'] })
+    expect(text(await call('get_brief', { id: 'b1' }))).toContain(said)
+    // An older server sends no list.
+    const old = await call('get_brief', { id: 'b1' })
+    expect(text(old)).not.toContain('gave no usable answer')
+    expect(old.structuredContent).toMatchObject({ unanswered_engines: [] })
+  })
+
   it('gives a non-default split as plain numbers, with no Custom weights label, and returns the weights used', async () => {
     const custom = { coverage: 1, usage: 0, structure: 0 }
     const standard = { coverage: 0.65, usage: 0.1, structure: 0.25 }

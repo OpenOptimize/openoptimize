@@ -149,6 +149,10 @@ how many answers (`answers`), and whether the writer ticked it as covered in
 the draft (`ticked`). The ticks are the writer's own checklist, the same ones
 the editor shows. They are not part of the score.
 
+`unanswered_engines` lists the engines that gave no usable answer when the
+brief was built, so no facts come from them. They are named as in `sources`:
+`chat_gpt`, `gemini`, `ai_overview` and `ai_mode`. The list is usually empty.
+
 ### Send a draft to WordPress
 
 An owner or admin connects the site first, in **Settings → Publishing**. A
