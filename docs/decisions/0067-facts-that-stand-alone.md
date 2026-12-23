@@ -59,7 +59,7 @@ builder threw headings away. The same eight answers gave both drying times.
     paint: about 2–4 weeks").
   - "It" is taken to mean a thing named earlier in its own sentence, right or wrong ("Check the forecast before
     applying it").
-  - A table is still not read, though it often holds the clearest amounts.
+  - A table is still not read, though it often holds the clearest amounts. (Read since [0073](0073-close-amounts-and-tables.md).)
   - Two facts that disagree in different words are not seen as a pair.
 
 ## Considered

@@ -100,6 +100,9 @@ When a brief is built, OpenOptimize asks ChatGPT and Gemini the keyword on
 their own websites, and reads Google's AI Overview and AI Mode. **What AI
 answers say** lists the sentences that at least two of those answers said.
 Each shows which engines said it and how many answers.
+Answers that give nearly the same amount count too: "$4,500 to $9,000" can be
+backed by an answer that said "$4,500 to $8,500". The one shown is always an
+amount an answer gave.
 
 Tick a fact once your draft covers it. You decide: OpenOptimize does not check
 the draft against the list. The row shows how many you have ticked, such as

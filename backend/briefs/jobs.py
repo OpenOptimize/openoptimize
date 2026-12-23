@@ -282,8 +282,7 @@ def _fail(job: Job, message: str, *, shown: bool = False, settle: bool = True) -
             fields = ("status", "error", "finished", "progress", "result")
             _current(job).update(**{field: getattr(job, field) for field in fields})
             handler = FAILURE_HANDLERS.get(job.kind)
-            if handler is not None:
-                handler(job)
+            tell = handler(job) if handler is not None else None
             if job.kind in ("build_brief", "find_pages"):
                 waiting = Brief.objects.in_workspace(job.workspace).filter(
                     id=job.payload.get("brief_id"), status__in=[Brief.Status.QUEUED, Brief.Status.BUILDING]
@@ -296,6 +295,8 @@ def _fail(job: Job, message: str, *, shown: bool = False, settle: bool = True) -
                 _keep_or_fail(waiting, job, error)
             if settle:
                 _settled(job)
+                if tell is not None:
+                    tell()
     except LeaseLost:
         return
 
@@ -628,4 +629,5 @@ HANDLERS: dict[str, Callable[[Job], None]] = {
 # Tidying the worker does every few minutes, such as deleting expired exports.
 HOUSEKEEPING: list[Callable[[], object]] = []
 HOUSEKEEPING_EVERY = timedelta(minutes=5)
-FAILURE_HANDLERS: dict[str, Callable[[Job], None]] = {}
+# Each can return how to tell its own listeners how the job ended.
+FAILURE_HANDLERS: dict[str, Callable[[Job], Callable[[], None] | None]] = {}

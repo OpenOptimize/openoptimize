@@ -6,4 +6,4 @@ pages, picks and weighs terms, and returns a brief as a dict that matches the
 is the scorer's job, reached through `engine.scorer`.
 """
 
-BUILDER_VERSION = "0.12.0"
+BUILDER_VERSION = "0.13.0"

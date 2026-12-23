@@ -21,6 +21,7 @@ from .test_publishing_send import (  # noqa: F401 - fixtures, used by name
     lose_one,
     paragraph,
     picture,
+    press,
     sent,
     work,
     workspace,
@@ -42,8 +43,7 @@ def post(owner, wp, connected, brief) -> dict:
 
 
 def again(client, brief, connected, **answers) -> tuple[Publication, PublishAttempt]:
-    body = {"connection": str(connected.id), **answers}
-    answer = send(client, "post", f"/api/publishing/briefs/{brief.id}/send", body)
+    answer = press(client, brief, connected, **answers)
     assert answer.status_code == 202, answer.content
     work()
     return Publication.objects.get(), PublishAttempt.objects.first()
