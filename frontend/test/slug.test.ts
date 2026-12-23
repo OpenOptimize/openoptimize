@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import shared from '../../backend/tests/fixtures/slugs.json'
 import { SLUG_MAX, savedSlug, slugOf, unusable } from '../src/lib/slug'
 
 describe('slugs', () => {
+  it('agrees with the server, which makes one for a page sent without', () => {
+    // The same table is read by backend/tests/test_publishing_send.py.
+    for (const [keyword, slug] of Object.entries(shared)) expect(slugOf(keyword)).toBe(slug)
+  })
   it('makes a keyword into a slug', () => {
     expect(slugOf('Best Gutter Guards 2026')).toBe('best-gutter-guards-2026')
     expect(slugOf('  how to clean gutters?! ')).toBe('how-to-clean-gutters')

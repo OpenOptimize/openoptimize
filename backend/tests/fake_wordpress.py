@@ -1,0 +1,210 @@
+"""A small WordPress that remembers what it is sent, for tests of sending. It answers as decision
+0055 found a real one does, and can refuse, stay silent, or do the work and lose the answer."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
+from typing import Any
+
+import httpx
+from django.db import connection
+
+SITE = "https://wp.example.test"
+ROOT = f"{SITE}/wp-json/"
+START = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
+
+
+def elsewhere(work: Callable) -> Any:
+    """Something else happening at the same time, such as someone disconnecting the site: on a
+    thread and a database connection of its own, as it would be."""
+
+    def run():
+        try:
+            return work()
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(run).result(timeout=20)
+
+
+class FakeWordPress:
+    def __init__(self) -> None:
+        self.posts: list[dict] = []
+        self.media: list[dict] = []
+        self.terms = {"categories": {1: "Uncategorised", 3: "Gutters"}, "tags": {7: "Leaves"}}
+        self.requests: list[httpx.Request] = []
+        self.now = START
+        # Which plugin's fields it keeps: "yoast", "seopress", "aioseo", "rank_math" or none.
+        self.seo = "yoast"
+        self.rank_math: dict[int, dict] = {}
+        self.contributor = False
+        self._next = 40
+        self._faults: list[tuple[str, str, Any, bool]] = []
+
+    # --- going wrong ------------------------------------------------------------------------
+
+    def fails(self, method: str, path: str, answer: Any, *, times: int = 1, after: bool = False) -> None:
+        """The next requests that match get this answer or error. With `after`, the work is done
+        first and only its answer is lost."""
+        self._faults += [(method, path, answer, after)] * times
+
+    def calls(self, method: str, path: str) -> list[httpx.Request]:
+        return [r for r in self.requests if r.method == method and re.search(path, self.path(r))]
+
+    @staticmethod
+    def path(request: httpx.Request) -> str:
+        return request.url.path.removeprefix("/wp-json/")
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        self.now += timedelta(seconds=1)
+        assert request.headers["authorization"].startswith("Basic ")
+        fault = next(
+            (f for f in self._faults if f[0] == request.method and re.fullmatch(f[1], self.path(request))),
+            None,
+        )
+        if fault is not None:
+            self._faults.remove(fault)
+            if fault[3]:
+                self._answer(request)
+            if isinstance(fault[2], Exception):
+                raise fault[2]
+            if callable(fault[2]):
+                return self._sent(elsewhere(fault[2]))
+            return self._sent(fault[2])
+        return self._sent(self._answer(request))
+
+    def _sent(self, response: httpx.Response) -> httpx.Response:
+        headers = {**response.headers, "date": format_datetime(self.now, usegmt=True)}
+        return httpx.Response(
+            response.status_code, headers=headers, stream=httpx.ByteStream(response.content)
+        )
+
+    # --- answering --------------------------------------------------------------------------
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        path, query = self.path(request), request.url.params
+        routes: list[tuple[str, str, Callable]] = [
+            ("GET", r"wp/v2/users/me", lambda: {"id": 2}),
+            ("GET", r"wp/v2/(categories|tags)", lambda kind: self._terms(kind, query)),
+            ("GET", r"wp/v2/media", lambda: self._media(query)),
+            ("POST", r"wp/v2/media", lambda: self._upload(request)),
+            ("POST", r"wp/v2/media/(\d+)", lambda n: self._describe(int(n), request)),
+            ("GET", r"wp/v2/(posts|pages)", lambda kind: self._list(kind, query)),
+            ("POST", r"wp/v2/(posts|pages)", lambda kind: self._create(kind, json.loads(request.content))),
+            ("GET", r"wp/v2/(?:posts|pages)/(\d+)", lambda n: self._read(int(n))),
+            ("POST", r"rankmath/v1/updateMeta", lambda: self._rank_math(json.loads(request.content))),
+        ]
+        for method, pattern, answer in routes:
+            found = re.fullmatch(pattern, path)
+            if request.method == method and found:
+                data = answer(*found.groups())
+                if isinstance(data, httpx.Response):
+                    return data
+                made = method == "POST" and path in ("wp/v2/media", "wp/v2/posts", "wp/v2/pages")
+                return httpx.Response(201 if made else 200, json=data)
+        return refused(404, "rest_no_route", "No route was found matching the URL and request method.")
+
+    def _terms(self, kind: str, query) -> list[dict]:
+        wanted = [int(n) for n in query["include"].split(",")]
+        return [{"id": n} for n in wanted if n in self.terms[kind]]
+
+    def _media(self, query) -> list[dict]:
+        if "slug" in query:
+            return [m for m in self.media if m["slug"] == query["slug"]]
+        return [m for m in self.media if str(m["id"]) in query["include"].split(",")]
+
+    def _upload(self, request: httpx.Request) -> dict:
+        name = re.fullmatch(r'attachment; filename="([^"]+)"', request.headers["content-disposition"])[1]
+        self._next += 1
+        row = {
+            "id": self._next,
+            "slug": name.rsplit(".", 1)[0],
+            "source_url": f"{SITE}/wp-content/uploads/2026/12/{name}",
+            "bytes": len(request.content),
+            "kind": request.headers["content-type"],
+        }
+        self.media.append(row)
+        return row
+
+    def _describe(self, media_id: int, request: httpx.Request) -> dict:
+        row = next(m for m in self.media if m["id"] == media_id)
+        row.update(json.loads(request.content))
+        return row
+
+    def add_post(self, title: str, slug: str = "", **more: Any) -> dict:
+        """A post as WordPress would make it: a taken slug gets a number."""
+        self._next += 1
+        taken, given, n = {p["slug"] for p in self.posts}, slug, 2
+        while given and given in taken:
+            given, n = f"{slug}-{n}", n + 1
+        at = self.now.strftime("%Y-%m-%dT%H:%M:%S")
+        row = {
+            "id": self._next,
+            "link": f"{SITE}/?p={self._next}",
+            "status": "draft",
+            "type": "post",
+            "slug": given,
+            "date_gmt": at,
+            "modified_gmt": at,
+            "title": {"raw": title},
+            "author": 2,
+            "meta": {"footnotes": ""},
+            **more,
+        }
+        self.posts.append(row)
+        return row
+
+    def _create(self, kind: str, body: dict) -> dict:
+        meta: dict = {}
+        more: dict = {}
+        if self.seo == "yoast":
+            meta = {"_yoast_wpseo_title": "", "_yoast_wpseo_metadesc": ""}
+        elif self.seo == "seopress":
+            meta = {"_seopress_titles_title": "", "_seopress_titles_desc": ""}
+        elif self.seo == "aioseo":
+            more["aioseo_meta_data"] = {
+                "title": None,
+                "description": None,
+                **body.get("aioseo_meta_data", {}),
+            }
+        # It drops keys it doesn't know, and says nothing.
+        meta |= {k: v for k, v in body.get("meta", {}).items() if k in meta}
+        return self.add_post(
+            body["title"],
+            "" if self.contributor else body.get("slug", ""),
+            status=body["status"],
+            type=kind.removesuffix("s"),
+            meta=meta,
+            body=body,
+            **more,
+        )
+
+    def _list(self, kind: str, query) -> list[dict]:
+        assert query["status"] == "any" and query["context"] == "edit"
+        rows = [p for p in self.posts if p["type"] == kind.removesuffix("s")]
+        rows = [p for p in rows if str(p["author"]) == query.get("author", str(p["author"]))]
+        return sorted(rows, key=lambda p: -p["id"])[: int(query["per_page"])]
+
+    def _read(self, post_id: int) -> Any:
+        row = next((p for p in self.posts if p["id"] == post_id), None)
+        return row or refused(404, "rest_post_invalid_id", "Invalid post ID.")
+
+    def _rank_math(self, body: dict) -> dict:
+        self.rank_math[body["objectID"]] = body["meta"]
+        return {"slug": True, "schemas": []}
+
+
+def refused(status: int, code: str, message: str) -> httpx.Response:
+    return httpx.Response(status, json={"code": code, "message": message, "data": {"status": status}})
+
+
+def web_page(status: int) -> httpx.Response:
+    """An answer from a web server or firewall in front of WordPress."""
+    return httpx.Response(status, text="<html>No", headers={"content-type": "text/html"})

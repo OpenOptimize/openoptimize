@@ -28,6 +28,7 @@ const SEO_PLUGINS: Record<SeoPlugin, string> = {
 
 const STOPPED = {
   access: 'Nothing can be sent here until an owner or admin reconnects it: the person who connected it no longer has access to this workspace. Revoke the old password in WordPress as well.',
+  refused: 'WordPress stopped accepting its password, so nothing can be sent here until it is reconnected. The password may have been revoked, or the user removed.',
   unreadable: "Nothing can be sent here until it is reconnected: this install can't read the saved password. Its link key has changed since the site was connected.",
 }
 

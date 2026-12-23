@@ -1,4 +1,5 @@
-"""Settings → Publishing: the websites drafts can be sent to. Owners and admins only.
+"""Settings → Publishing: the websites drafts can be sent to. Owners and admins only. Then sending
+a draft to one, for anyone who may change a brief.
 
 No answer here holds a password, sealed or not. See docs/decisions/0068.
 """
@@ -21,10 +22,12 @@ from accounts import access
 from accounts.access import Action
 from accounts.api import allowed, held
 from accounts.models import Workspace
+from briefs.models import Brief
 from sites.models import Site
 
 from . import connect, wordpress
-from .models import NAME_MAX, PublishConnection, SeoPlugin
+from . import send as sending
+from .models import NAME_MAX, Publication, PublishAttempt, PublishConnection, SeoPlugin
 from .requests import Refused, Unreachable
 
 router = Router(auth=django_auth)
@@ -53,9 +56,10 @@ class ConnectionOut(Schema):
     seo_plugin_override: str
     connected_by: str
     connected_at: datetime
-    # Why it sends nothing until it is reconnected: the person who connected it lost access, or
-    # its password can't be read with this install's link key. Empty while it works.
-    stopped: Literal["", "access", "unreadable"]
+    # Why it sends nothing until it is reconnected: the person who connected it lost access,
+    # WordPress stopped accepting its password, or the password can't be read with this
+    # install's link key. Empty while it works.
+    stopped: Literal["", "access", "refused", "unreadable"]
 
 
 class ConnectionsOut(Schema):
@@ -262,3 +266,107 @@ def remove(request: HttpRequest, connection_id: UUID):
         row.password_sealed, row.removed = "", timezone.now()
         row.save(update_fields=["password_sealed", "removed"])
     return Status(204, None)
+
+
+# --- sending a draft ----------------------------------------------------------------------------
+
+
+class ChoiceOut(Schema):
+    """A site this draft can go to, with no more than someone who writes needs to choose it."""
+
+    id: UUID
+    name: str
+    address: str
+    stopped: Literal["", "access", "refused", "unreadable"]
+
+
+class PostOut(Schema):
+    link: str
+    # The post in WordPress's own editor.
+    edit_link: str
+    status: str
+    slug: str
+
+
+class PublicationOut(Schema):
+    connection: UUID
+    sending: bool
+    # What a send under way is doing now.
+    progress: str
+    # Why the last one didn't work, and what couldn't go with one that did.
+    error: str
+    left_out: dict
+    post: PostOut | None
+    sent_at: datetime | None
+
+
+class SendingOut(Schema):
+    connections: list[ChoiceOut]
+    publications: list[PublicationOut]
+
+
+class SendIn(Schema):
+    connection: UUID
+
+
+def _publication(row: Publication) -> dict:
+    last = PublishAttempt.objects.in_workspace(row.workspace).filter(publication=row).first()
+    address = row.connection.address.rstrip("/")
+    return {
+        "connection": row.connection_id,
+        "sending": row.sending,
+        "progress": row.progress,
+        "error": last.error if last else "",
+        "left_out": last.left_out if last else {},
+        "post": {
+            "link": row.post_link or "",
+            "edit_link": f"{address}/wp-admin/post.php?post={row.post_id}&action=edit",
+            "status": row.post_status or "",
+            "slug": row.post_slug or "",
+        }
+        if row.sent
+        else None,
+        "sent_at": row.sent_at,
+    }
+
+
+def _brief_or_404(workspace: Workspace, brief_id: UUID) -> None:
+    if not Brief.objects.in_workspace(workspace).filter(id=brief_id).exists():
+        raise HttpError(404, "Brief not found")
+
+
+@router.get("/briefs/{brief_id}", response=SendingOut)
+def sending_for(request: HttpRequest, brief_id: UUID):
+    """Where this draft can be sent, and how each send stands. Read again while one is under way."""
+    workspace = allowed(request, Action.CHANGE).workspace
+    _brief_or_404(workspace, brief_id)
+    rows = Publication.objects.in_workspace(workspace).filter(brief_id=brief_id)
+    return {
+        "connections": [
+            {
+                "id": row.id,
+                "name": row.name,
+                "address": row.address,
+                "stopped": connect.stopped(row, workspace),
+            }
+            for row in _live(workspace).order_by("name", "id")
+        ],
+        "publications": [_publication(row) for row in rows.select_related("connection").order_by("created")],
+    }
+
+
+@router.post("/briefs/{brief_id}/send", response={202: PublicationOut})
+def send_draft(request: HttpRequest, brief_id: UUID, payload: SendIn):
+    """Start sending the draft as it is saved now. The worker does the rest."""
+    allowed(request, Action.CHANGE)
+    with transaction.atomic():
+        workspace = held(request, Action.CHANGE)
+        try:
+            row = sending.start(workspace, request.user, brief_id, payload.connection)
+        except sending.Busy as e:
+            raise HttpError(409, str(e)) from e
+        except Brief.DoesNotExist as e:
+            raise HttpError(404, "Brief not found") from e
+        except PublishConnection.DoesNotExist as e:
+            raise HttpError(404, connect.PROBLEMS["gone"]) from e
+        return Status(202, _publication(row))

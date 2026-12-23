@@ -7,6 +7,7 @@ version (see [Versions](#versions)).
 - [What content scoring tools say about how they work](field-survey.md)
 - [Papers and patents behind the method](literature.md)
 - [Spike: running the AI fact matcher on the server](ai-match-spike.md)
+- [Spike 3: a fact test set that can be trusted, and every matcher again](ai-match-spike-3.md)
 
 ## What the score is, and is not
 

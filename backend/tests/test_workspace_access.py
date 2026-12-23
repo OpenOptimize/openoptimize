@@ -280,9 +280,14 @@ OWN_BODIES = {
 }
 
 
+SEND = ("POST", "/api/publishing/briefs/{brief_id}/send")
+
+
 def _body(place, method: str, path: str):
     if method == "POST" and path in ("/api/workspace/delete", "/api/workspace/exports"):
         return {"workspace": str(place["a"].id), "name": "My workspace"}
+    if (method, path) == SEND:
+        return {"connection": str(PublishConnection.objects.get(workspace=place["a"]).id)}
     if (method, path) == ("PUT", "/api/usage/budget"):
         return {"workspace": str(place["a"].id), "usd": 5}
     return OWN_BODIES.get((method, path))
@@ -332,6 +337,7 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("POST", "/api/google/disconnect"): 409,  # and no connection
     ("POST", "/api/publishing/start"): 400,  # no site is chosen
     ("POST", "/api/publishing/finish"): 400,  # nothing was started
+    SEND: 409,  # nothing is written yet
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/done"): 409,  # and only a ready brief is marked done
