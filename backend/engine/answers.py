@@ -51,7 +51,9 @@ class Engine:
 # Small models. A request costs $0.0006 plus what the engine charges, and web
 # search is charged on top at the engine's own rate (decision 0043).
 ENGINES = (
-    Engine("chat_gpt", "ChatGPT", "gpt-4o-mini", {"web_search": True, "force_web_search": True}),
+    # A reasoning model, like every ChatGPT model still on offer after January 2027:
+    # DataForSEO cannot force those to search, so it decides for itself.
+    Engine("chat_gpt", "ChatGPT", "gpt-6-luna", {"web_search": True}),
     # Perplexity's Sonar models search by default; the request has no switch for it.
     Engine("perplexity", "Perplexity", "sonar"),
     Engine("gemini", "Gemini", "gemini-3.5-flash-lite", {"web_search": True}, frozenset()),
@@ -446,6 +448,10 @@ def ask(
                 continue
         if outcome.error is not None:
             asked.failed.append({"id": outcome.id, "error": outcome.error})
+        elif outcome.task is not None and found is None and outcome.id != "ai_mode":
+            # A reply with no text, as from a reasoning model that spent its whole limit
+            # thinking. Google having no AI Mode answer for a search is not a failure.
+            asked.failed.append({"id": outcome.id, "error": "Gave no answer"})
         if found is not None:
             asked.samples.append(found)
     return asked
