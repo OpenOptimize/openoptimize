@@ -14,12 +14,16 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-- **ChatGPT's answers come from `gpt-6-luna`** (builder 0.11.0). OpenAI shuts
-  down `gpt-4o-mini`, the model used until now, on 14 January 2027: upgrade
-  before then to keep ChatGPT in new briefs. A brief's AI answers now cost
-  about US$0.17 (measured), instead of about US$0.22 (estimated). ChatGPT decides for itself
-  whether to search the web. The first rebuild of an older brief asks ChatGPT
-  again, for about US$0.04. See decision 0043.
+- **AI answers are collected as people see them** (builder 0.12.0). ChatGPT and
+  Gemini are now asked on their own websites, through DataForSEO, instead of through their
+  models' APIs. Claude and Perplexity are no longer asked, as they can only be reached
+  through an API. DataForSEO does not say which kind of account or exactly which model
+  answers. A brief gets fewer facts, about 11 instead of 25 on ten test
+  keywords, and its AI answers cost about US$0.03 instead of about US$0.22. A place a website
+  guessed its reader is in does not become a fact. Existing briefs do not change, and still show
+  Claude and Perplexity, until you rebuild them. OpenAI shuts down the model that ChatGPT's
+  answers came from on 14 January 2027, so upgrade before then to keep ChatGPT
+  in new briefs. `OPENOPTIMIZE_AI_WEB_SEARCH` no longer does anything: remove it. See decision 0043.
 - **What AI answers say** names an engine that gave no usable answer when the brief
   was built.
 - **Cleaner facts from AI answers** (builder 0.10.0). A fact now says what it is

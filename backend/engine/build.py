@@ -854,7 +854,7 @@ def _build(
         failed.insert(0, {"id": "ai_overview", "error": f"Unreadable answer: {type(e).__name__}"})
     samples = first + sorted(asked.samples, key=lambda s: s["id"] != "ai_mode")
     # Evidence for the AI search score. Nothing scores against it yet.
-    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost)
+    brief["ai"] = answers.summary(samples, failed, keyword, asked.cost, country)
     # Before the pages are scored, so their scores are against the terms in force.
     leave_out(brief, off or [])
     # `uses` lists follow the order of the pages that were read.

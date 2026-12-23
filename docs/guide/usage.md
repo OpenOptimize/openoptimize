@@ -16,8 +16,7 @@ the person or API token that started it:
 
 - **Search**: the search results for each keyword, and the deeper search when
   the first results are thin.
-- **AI answers**: what ChatGPT, Perplexity, Gemini, Claude and Google's AI
-  Mode say about the main keyword.
+- **AI answers**: what ChatGPT, Gemini and Google's AI Mode say about the main keyword.
 - **Pages**: a page that a plain request could not read, fetched through the
   paid page service. Reading a page directly costs nothing.
 

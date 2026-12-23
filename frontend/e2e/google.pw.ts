@@ -56,6 +56,8 @@ test('connecting names the connection that stood when the dialog opened', async 
     await held
     await route.fulfill({ json: { ...api.google, workspace: live('Ash Admin') } })
   })
+  // The page may get as far as Google before the test ends.
+  await page.route('https://accounts.google.com/**', (route) => route.fulfill({ contentType: 'text/html', body: 'Google' }))
   await page.goto('/settings/sites')
   await page.getByRole('button', { name: 'Connect Google' }).click()
   answer()
