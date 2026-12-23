@@ -1,7 +1,12 @@
 import json
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from unittest.mock import patch
 
 from django.test import Client
+
+from engine import build
 
 OWNER = {"name": "Sam", "email": "Sam@Example.com", "password": "a long enough passphrase"}
 DOC = {
@@ -88,3 +93,21 @@ def without_workspace_keys(*tables: str):
                     "DEFERRABLE INITIALLY DEFERRED NOT VALID"
                 )
             cursor.execute("SET CONSTRAINTS ALL DEFERRED")
+
+
+@contextmanager
+def builds_finished() -> Iterator[None]:
+    """Wait at the end for every thread that builds started inside have left running."""
+    pools = []
+
+    class Pool(ThreadPoolExecutor):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            pools.append(self)
+
+    with patch.object(build, "ThreadPoolExecutor", Pool):
+        try:
+            yield
+        finally:
+            for pool in pools:
+                pool.shutdown(wait=True)
