@@ -164,6 +164,19 @@ jobs:
         run: |
           curl -fsS http://localhost:8000/api/session | grep -q '"setup_needed": true'
           curl -fsS http://localhost:8000/ | grep -q '<div id="root">'
+      - name: The WordPress renderer runs inside the image
+        run: |
+          docker compose exec -T web python - <<'PY' | grep -F '<!-- wp:paragraph -->'
+          import os
+          os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
+          import django
+          django.setup()
+          from briefs import render
+          from briefs.models import Brief
+          text = [{"type": "text", "text": "Words"}]
+          doc = {"type": "doc", "content": [{"type": "heading", "content": text}, {"type": "paragraph", "content": text}]}
+          print(render.wordpress(doc, Brief(), "", {})["content"])
+          PY
       - name: A local build says so at start-up
         run: |
           # Built here with OPENOPTIMIZE_VERSION unset: a local build tagged latest.

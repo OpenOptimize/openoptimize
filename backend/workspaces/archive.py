@@ -32,6 +32,7 @@ from accounts.models import (
 from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from publicapi.models import ApiToken, Webhook, WebhookDelivery
+from publishing.models import Publication, PublishAttempt, PublishConnection, PublishedMedia
 from sites.models import Page, PageLink, PageUrl, Site, SiteMarket, SitePage, SiteScope, SiteSource
 from usage.models import Budget, CostRecord
 
@@ -64,6 +65,10 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     PageUrl: "page-urls.json",
     SitePage: "site-pages.json",
     PageLink: "page-links.json",
+    PublishConnection: "publish-connections.json",
+    Publication: "publications.json",
+    PublishAttempt: "publish-attempts.json",
+    PublishedMedia: "published-images.json",
 }
 
 LEFT_OUT: dict[type[models.Model], str] = {
@@ -78,7 +83,15 @@ LEFT_OUT: dict[type[models.Model], str] = {
 }
 
 # Never written, whatever model they turn up on.
-SECRET_FIELDS = {"token", "token_hash", "token_sealed", "secret", "secret_sealed", "password"}
+SECRET_FIELDS = {
+    "token",
+    "token_hash",
+    "token_sealed",
+    "secret",
+    "secret_sealed",
+    "password",
+    "password_sealed",
+}
 
 UPLOAD_PATH = re.compile(r"^/api/uploads/([0-9a-fA-F-]{36})$")
 
@@ -169,6 +182,13 @@ def image_secrets(workspace: Workspace) -> list[str]:
     return found
 
 
+def website_passwords(workspace: Workspace) -> list[str]:
+    """The application passwords of its connected websites (decision 0068), so one pasted into a
+    draft or a note is taken out too. The redactor keeps only a hash of each."""
+    rows = PublishConnection.objects.in_workspace(workspace).filter(removed__isnull=True)
+    return ["".join((row.password or "").split()) for row in rows]
+
+
 def _is_empty(doc) -> bool:
     return not doc or doc == empty_doc()
 
@@ -182,7 +202,9 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
     counts: dict[str, int] = {}
     # The workspace's share link tokens are never written, and are taken out of any
     # text that quotes them, along with anything else that looks like a credential.
-    redactor = Redactor(share_token_hashes(workspace), image_secrets(workspace))
+    redactor = Redactor(
+        share_token_hashes(workspace), image_secrets(workspace) + website_passwords(workspace)
+    )
     root = f"openoptimize-{_slug(redactor.text(workspace.name))}-{now:%Y-%m-%d}"
 
     def path(name: str) -> str:
@@ -408,6 +430,26 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             page_links.add(_row(row), _named(PageLink))
         page_links.close()
 
+        # Where briefs were sent and what was sent (decision 0068), without any password.
+        for model, file, key in (
+            (PublishConnection, "publish-connections.json", "publish_connections"),
+            (Publication, "publications.json", "publications"),
+            (PublishAttempt, "publish-attempts.json", "publish_attempts"),
+            (PublishedMedia, "published-images.json", "published_images"),
+        ):
+            listed = _JsonList(archive, path(file), redactor)
+            rows = model.objects.in_workspace(workspace).order_by("created", "id")
+            for found in rows.iterator(chunk_size=50):
+                row = _row(found)
+                # As for briefs above: a site or page of another workspace is not ours to name.
+                if row.get("site") not in own_sites:
+                    row.pop("site", None)
+                if row.get("page") not in own_pages:
+                    row.pop("page", None)
+                listed.add(row, _named(model))
+                counts[key] = counts.get(key, 0) + 1
+            listed.close()
+
         links = _JsonList(archive, path("share-links.json"), redactor)
         for link in ShareLink.objects.in_workspace(workspace).order_by("created"):
             links.add(_row(link), _named(ShareLink))
@@ -472,6 +514,10 @@ pages.json         The pages found on the sites, as last read, with their profil
 page-urls.json     Every address each page has been known by.
 site-pages.json    Which pages each site lists, as pairs of ids.
 page-links.json    The links on each page as last read, with their anchor text.
+publish-connections.json  The websites drafts are sent to, without their passwords.
+publications.json         Each brief's post on each of those websites.
+publish-attempts.json     Every send: who, when, what was sent and what came back.
+published-images.json     Which images are already in a website's media library.
 brief-tags.json    Which brief carries which tag, as pairs of ids.
 drafts.json        Every draft as the editor stores it (Tiptap JSON).
 drafts/            Every draft as Markdown, with its SEO title and description.
@@ -486,7 +532,7 @@ budget.json        The monthly budget, if one was set.
 guests.json        Which guests each brief is assigned to.
 manifest.json      When this was made and how many of each there are.
 
-Not included: passwords, sign-in sessions, access tokens, webhooks and their
+Not included: passwords (your websites' included), sign-in sessions, access tokens, webhooks and their
 secrets, share link and invite tokens, reset links, the work queue, and the
 install's search provider keys.
 """

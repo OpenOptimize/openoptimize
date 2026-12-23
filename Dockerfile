@@ -30,7 +30,7 @@ FROM public.ecr.aws/docker/library/python:3.13-slim
 # The release number, set only when a version tag publishes the image (image.yml).
 # Empty means a local build, which the entrypoint says at start-up (decision 0032).
 ARG OPENOPTIMIZE_RELEASE=""
-# Node runs the scorer on the server; it is the same TypeScript the browser runs.
+# Node runs the scorer and the WordPress renderer on the server, from their TypeScript.
 COPY --from=frontend /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /opt/venv /opt/venv
 
@@ -43,6 +43,7 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app/backend
 COPY backend /app/backend
 COPY packages/scorer/src /app/packages/scorer/src
+COPY packages/render/src /app/packages/render/src
 COPY --from=frontend /src/frontend/dist /app/frontend/dist
 COPY docker/entrypoint.sh /usr/local/bin/openoptimize
 COPY LICENSE /app/LICENSE

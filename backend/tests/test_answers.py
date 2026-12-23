@@ -12,6 +12,7 @@ import pytest
 from engine import answers, cache, fetch, scorer, serp
 from engine import build as build_mod
 
+from .helpers import builds_finished
 from .pages import URLS, pages
 
 FIXTURES = Path(__file__).parent / "fixtures" / "dataforseo"
@@ -1268,21 +1269,78 @@ def test_a_paid_search_that_cannot_be_saved_is_not_bought_again_by_a_waiting_bui
     assert len(sent) == 1
 
 
+def test_no_answer_a_failed_build_is_still_asking_for_reaches_the_next_test(keys, monkeypatch):
+    fake = FakeDataForSEO()
+    asked, build_failed = threading.Event(), threading.Event()
+    arrived = []
+
+    def post(url, **kwargs):
+        asked.set()
+        build_failed.wait(30)
+        reply = fake(url, **kwargs)
+        arrived.append(url)
+        return reply
+
+    def search(*args, **kwargs):
+        asked.wait(30)
+        raise serp.SerpError("refused")
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setattr(build_mod.serp, "search", search)
+    before = set(threading.enumerate())
+    # What conftest puts around every test.
+    with builds_finished():
+        with pytest.raises(build_mod.BuildError):
+            build_mod.build(KEYWORD)
+        assert arrived == []
+        build_failed.set()
+    assert arrived
+    assert set(threading.enumerate()) <= before
+
+
 def test_answers_not_yet_started_are_not_asked_once_the_build_stops(keys, monkeypatch):
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     monkeypatch.setattr(answers, "REQUESTS_AT_ONCE", 1)
-    checks = {"n": 0}
+    submitted, told_to_stop = [], {}
+    all_told = threading.Event()
+
+    class Pool(concurrent.futures.ThreadPoolExecutor):
+        def submit(self, *args, **kwargs):
+            future = super().submit(*args, **kwargs)
+            cancel = future.cancel
+
+            def noted():
+                cancelled = cancel()
+                told_to_stop[future] = cancelled
+                if told_to_stop.keys() >= set(submitted[1:]):
+                    all_told.set()
+                return cancelled
+
+            future.cancel = noted
+            submitted.append(future)
+            return future
+
+    monkeypatch.setattr(answers, "ThreadPoolExecutor", Pool)
+    checks = {"n": 0, "wait": 30}
 
     def before_paying():
         checks["n"] += 1
-        if checks["n"] == 1:
+        # The worker can take up a second answer before the thread that asked hears that the
+        # first failed. Real answers take seconds; the fake's take none, so without this wait
+        # the worker could buy several more before that thread runs.
+        if checks["n"] == 1 or not all_told.wait(checks["wait"]):
+            checks["wait"] = 30 if checks["n"] == 1 else 0  # one long wait is enough
             raise RuntimeError("database gone")
 
     with pytest.raises(RuntimeError):
         answers.ask(KEYWORD, "AU", before_paying=before_paying)
-    time.sleep(0.2)
-    # At most the one the worker took up as the first failed.
+    # Every answer but the one that failed: each engine's samples, and AI Mode's.
+    assert len(submitted) == len(answers.ENGINES) * answers.SAMPLES + 1
+    others = [told_to_stop[future] for future in submitted[1:]]
+    # All cancelled but at most the one the worker took up as the first failed. The pool has shut down by now,
+    # so nothing is still to come.
+    assert others.count(False) <= 1
     assert len(fake.calls) <= 1
 
 
