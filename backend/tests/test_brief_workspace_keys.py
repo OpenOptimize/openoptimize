@@ -7,6 +7,7 @@ from django.db.migrations.executor import MigrationExecutor
 
 from accounts.models import BriefAssignment, Organisation, User, Workspace
 from briefs.models import Brief, BriefTag, Draft, ShareLink, Tag, Upload
+from publishing.models import Publication, PublishConnection
 
 from .helpers import member_of
 
@@ -56,12 +57,20 @@ def _assignment(place, workspace):
     )
 
 
+def _publication(place, workspace):
+    connection = PublishConnection.objects.create(
+        workspace=workspace, name="Live", rest_root="https://a.example.com/wp-json/", password="secret"
+    )
+    return Publication.objects.create(workspace=workspace, brief=place["brief"], connection=connection)
+
+
 CHILDREN = {
     "briefs_draft": _draft,
     "briefs_upload": _upload,
     "briefs_sharelink": _link,
     "briefs_brieftag": _tag,
     "accounts_briefassignment": _assignment,
+    "publishing_publication": _publication,
 }
 
 
@@ -184,7 +193,8 @@ def test_an_install_with_a_mismatched_row_is_refused_and_named(place):
         assert Upload.objects.get(id=bad.id).workspace_id == place["b"].id
         assert _keys() == set()
     finally:
-        Upload.objects.filter(workspace=place["b"]).delete()
+        # No cascade: the tables that came after this migration are not there.
+        Upload.objects.filter(workspace=place["b"])._raw_delete("default")
         _migrate()
     assert len(_keys()) == len(CHILDREN)
 
