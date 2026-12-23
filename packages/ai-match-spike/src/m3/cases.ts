@@ -29,10 +29,10 @@ interface File {
 }
 
 /** Every draft of one half, with its labels when they have been made. */
-export function loadSet(half: Half): Draft[] {
-  const dir = path.join(setDir, half)
+export function loadSet(half: Half, root = setDir): Draft[] {
+  const dir = path.join(root, half)
   const files: File[] = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))
-  const labelFile = path.join(setDir, `labels-${half}.json`)
+  const labelFile = path.join(root, `labels-${half}.json`)
   const labels: Labels = fs.existsSync(labelFile) ? JSON.parse(fs.readFileSync(labelFile, 'utf8')) : {}
   const pins = pageTexts(files.flatMap((f) => f.pages.map((p) => p.url)))
   return files.flatMap((f) => {

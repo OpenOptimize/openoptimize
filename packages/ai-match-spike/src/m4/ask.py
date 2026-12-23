@@ -1,0 +1,121 @@
+"""Sends pack.ts's requests to a model, through the app's own DataForSEO code and cache, or to a private Ollama.
+
+    cd backend && uv run python ../packages/ai-match-spike/src/m4/ask.py REQUESTS OUT MODEL [TIME] [LIMIT]
+
+MODEL is one of MODELS, or ollama:TAG@URL. TIME (1 or 2) is part of the cache key, so asking a second time buys a
+second answer. REQUESTS and the cache hold page text and stay outside the repository; OUT holds only labels, line
+numbers, cost and time. Throwaway spike code (#206).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "backend"))
+
+from engine import answers  # noqa: E402
+
+# The ChatGPT models take no temperature, and need room for 1,024 tokens even when they do not reason much.
+MODELS = {
+    "gpt-6-luna": ("chat_gpt", {"max_output_tokens": 1024}),
+    "gpt-5.4-nano": ("chat_gpt", {"max_output_tokens": 1024}),
+    "gemini-3.5-flash-lite": ("gemini", {"temperature": 0, "max_output_tokens": 200}),
+    "gemini-3.1-flash-lite": ("gemini", {"temperature": 0, "max_output_tokens": 200}),
+    "claude-haiku-5-5": ("claude", {"temperature": 0, "max_output_tokens": 200}),
+    "claude-sonnet-5-5": ("claude", {"max_output_tokens": 400}),
+}
+LABEL = {"C": "covered", "X": "contradicted", "M": "missing"}
+LINE = re.compile(r"^\W*([A-Z])\W+([CXM])\b[^\d\n]*([\d,\s and-]*)", re.M)
+
+
+def text_of(task: dict) -> str:
+    result = (task.get("result") or [{}])[0] or {}
+    items = [i for i in result.get("items") or [] if i.get("type") == "message"]
+    return "\n".join(s.get("text") or "" for i in items for s in i.get("sections") or [])
+
+
+def read(text: str, request: dict) -> dict:
+    """Each fact's label and draft sentences. A fact the model skipped is missing, and marked unread."""
+    found = {}
+    for name, label, lines in LINE.findall(text):
+        i = ord(name) - 65
+        if i < len(request["facts"]) and i not in found:
+            at = [int(n) for n in re.findall(r"\d+", lines)]
+            found[i] = (LABEL[label], [request["shown"][n - 1] for n in at if 0 < n <= len(request["shown"])])
+    out = {}
+    for i, fact in enumerate(request["facts"]):
+        label, at = found.get(i, ("missing", []))
+        out[fact] = {"label": label, "at": at} | ({} if i in found else {"unread": True})
+    return out
+
+
+def body_of(request: dict, model: str) -> dict:
+    # Turns alternate where an engine insists on it: the sentences and facts are the person's, "ok" the engine's.
+    return {
+        "user_prompt": request["prompt"],
+        "model_name": model,
+        "system_message": request["system"],
+        "message_chain": [{"role": "user", "message": m} for m in request["chain"]],
+        **MODELS[model][1],
+    }
+
+
+def paid(request: dict, model: str, n: int) -> dict:
+    engine, body = MODELS[model][0], body_of(request, model)
+    job = answers._Job(f"check-{n}", "ai-answer", answers._key(engine, n, body), engine, body, f"fact check: {model}", lambda: None)
+    start = time.monotonic()
+    got = answers._one(job)
+    took = time.monotonic() - start
+    if got.task is None:
+        return {"error": got.error, "cost": got.cost, "seconds": took, "text": ""}
+    result = got.task["result"][0]
+    return {
+        "error": got.error,
+        "cost": got.cost,
+        "seconds": took,
+        "text": text_of(got.task),
+        "model": result.get("model_name"),
+        "tokens": [result.get("input_tokens"), result.get("output_tokens")],
+        "engine_cost": result.get("money_spent"),
+    }
+
+
+def local(request: dict, tag: str, url: str) -> dict:
+    messages = [{"role": "system", "content": request["system"]}, {"role": "user", "content": "\n".join(request["chain"]) + "\n\n" + request["prompt"]}]
+    body = {"model": tag, "messages": messages, "stream": False, "think": False, "options": {"temperature": 0, "seed": 1, "num_predict": 200, "num_ctx": 4096}}
+    start = time.monotonic()
+    with urllib.request.urlopen(urllib.request.Request(url + "/api/chat", json.dumps(body).encode(), {"content-type": "application/json"}), timeout=1800) as r:
+        got = json.load(r)
+    return {"error": None, "cost": 0, "seconds": time.monotonic() - start, "text": got["message"]["content"], "model": tag, "tokens": [got.get("prompt_eval_count"), got.get("eval_count")]}
+
+
+def main(requests: str, out: str, model: str, n: str = "1", limit: str = "0") -> None:
+    todo = json.loads(Path(requests).read_text())
+    todo = todo[: int(limit)] if int(limit) else todo
+    if model.startswith("ollama:"):
+        tag, url = model.removeprefix("ollama:").split("@", 1)
+        done = [local(r, tag, url) for r in todo]
+    else:
+        with ThreadPoolExecutor(answers.REQUESTS_AT_ONCE) as pool:
+            done = list(pool.map(lambda r: paid(r, model, int(n)), todo))
+    saved = []
+    for r, d in zip(todo, done, strict=True):
+        text = d.pop("text")
+        saved.append({"draft": r["draft"], **d, "labels": read(text, r)})
+        if int(limit):
+            print(repr(text[:200]), d)
+    Path(out).write_text(json.dumps(saved, indent=1) + "\n")
+    unread = sum("unread" in x for s in saved for x in s["labels"].values())
+    failed = sorted({s["error"] for s in saved if s["error"]})
+    secs = sorted(s["seconds"] for s in saved)
+    print(model, len(saved), "requests, US$", round(sum(s["cost"] for s in saved), 4), "unread", unread, "failed", sum(bool(s["error"]) for s in saved), failed, "median s", round(secs[len(secs) // 2], 1))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
