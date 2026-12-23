@@ -142,16 +142,15 @@ written, and you choose:
   there among the post's revisions. The dialog says if the site keeps none.
 - **Send as a new draft** leaves their post alone and makes another beside it.
   From then on, updates go to the new one. Its address may get a number, as the
-  first post has the original. If **Status** says Published, Scheduled or
-  Private, change it to Draft unless the next update should put it live.
+  first post has the original. **Status** in Properties changes to Draft, so
+  the next update doesn't put the new one live.
 - **Cancel** changes nothing.
 
 ![The dialog shown when a post was changed in WordPress, with Cancel, Send as a new draft and Overwrite.](./images/publish-changed.webp)
 
 If the post is in the bin or was deleted, you can send a new one in its place.
-It starts as a draft if it would have gone live. **Status** in Properties still
-says what it did before, so the next update puts it live: change it to Draft
-if it isn't ready.
+It starts as a draft if it would have gone live, and **Status** in Properties
+then says Draft too.
 
 OpenOptimize never deletes anything in WordPress, takes a post out of the bin or
 takes a live page down. Do those in WordPress. Deleting a brief leaves its post

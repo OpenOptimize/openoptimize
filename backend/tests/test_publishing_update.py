@@ -201,6 +201,45 @@ def test_send_as_a_new_draft(owner, wp, connected, brief, post):
     assert "Later." in wp.posts[1]["content"]["raw"] and len(wp.posts) == 2
 
 
+@pytest.mark.parametrize("why", ["changed", "trashed", "deleted"])
+def test_a_new_post_leaves_status_at_draft_so_the_next_send_stays_off_the_site(
+    owner, wp, connected, brief, why
+):
+    """Status had said Published, so the update after the new draft put it live."""
+    keep(owner, brief, connected, status="publish")
+    sent(owner, brief, connected)
+    old = wp.posts[0]
+    if why == "changed":
+        edited(wp, old)
+    elif why == "trashed":
+        wp.edit(old, status="trash")
+    else:
+        wp.posts.clear()
+    write(brief, paragraph("New words."), revision=4)
+    again(owner, brief, connected, live=True)
+    assert asks(owner, brief)["why"] == why
+    again(owner, brief, connected, as_new=True)
+    new = wp.posts[-1]
+    assert new["status"] == "draft"
+    assert section(owner, brief)["publications"][0]["settings"]["status"] == "draft"
+    write(brief, paragraph("Later."))
+    publication, attempt = again(owner, brief, connected)
+    assert (attempt.error, publication.post_id) == ("", new["id"])
+    assert "Later." in new["content"]["raw"] and new["status"] == "draft"
+
+
+def test_status_stays_until_the_new_post_is_made(owner, wp, connected, brief):
+    keep(owner, brief, connected, status="publish")
+    sent(owner, brief, connected)
+    edited(wp, wp.posts[0])
+    write(brief, paragraph("New words."), revision=4)
+    again(owner, brief, connected, live=True)
+    wp.fails("POST", "wp/v2/posts", refused(403, "rest_cannot_create", "No"))
+    again(owner, brief, connected, as_new=True)
+    assert len(wp.posts) == 1
+    assert Publication.objects.get().settings["status"] == "publish"
+
+
 def test_a_new_post_is_only_for_when_it_was_asked(owner, wp, connected, brief, post):
     body = {"connection": str(connected.id), "as_new": True}
     answer = send(owner, "post", f"/api/publishing/briefs/{brief.id}/send", body)
@@ -218,6 +257,7 @@ def test_a_new_draft_whose_answer_was_lost_is_made_once(owner, wp, connected, br
     # The choice can be made again, and finds the one it made.
     publication, _ = again(owner, brief, connected, as_new=True)
     assert len(wp.posts) == 2 and publication.post_id == wp.posts[1]["id"]
+    assert publication.settings["status"] == "draft"
 
 
 # --- binned, deleted, live --------------------------------------------------------------------------

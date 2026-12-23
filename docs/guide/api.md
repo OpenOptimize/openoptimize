@@ -190,7 +190,8 @@ The answer is the attempt, with `status` as `sending`. Read
 ```
 
 `overwrite` writes over the version that was found, and not one saved after it.
-`as_new` makes a new post and leaves the old one where it is.
+`as_new` makes a new post and leaves the old one where it is. If the new one
+starts as a draft, the publication's `status` setting becomes `draft` too.
 
 **Going live.** A token can publish, schedule or change a live post only where
 the connection has **API tokens can publish live** on, which it is not to begin
