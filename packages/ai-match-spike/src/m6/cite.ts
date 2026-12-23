@@ -15,6 +15,8 @@ export const QUOTE_WORDS = 40
 export const SECTION_WORDS = 300
 /** Full marks at these shares, about the middle of the first trials' 36 ranking pages. */
 export const TARGET: Record<(typeof CITABILITY)[number], number> = { short: 0.85, standsAlone: 0.85, amounts: 0.25, sources: 0.03, subject: 0.6 }
+/** The rules that passed the cited-pages test and so earn points. Empty until it has run. */
+export const KEPT: readonly (typeof CITABILITY)[number][] = []
 const LINE_WORDS = 4
 /** A line that opens by pointing back cannot be quoted alone. */
 const POINTS_BACK = /^\W*(it|its|it['’]s|this|that|that['’]s|these|those|they|their|he|she|such|however|but|and|so|also|then|otherwise|instead)\b/i

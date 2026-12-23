@@ -6,6 +6,8 @@ import type { Trial } from '../m5/drafts.ts'
 import { agreement, correlation, type Judged } from '../m5/judged.ts'
 import { score as old } from '../m5/score.ts'
 import { splitSentences } from '../m2/text.ts'
+import { citability, KEPT, openingByRule } from './cite.ts'
+import { POINTS, QUESTIONS } from './opening.ts'
 import { shown } from './score.ts'
 import { blocksOf, briefs, checkFile, result, setDir, textOf, type Brief } from './run.ts'
 import type { Grades } from './rubric.ts'
@@ -38,9 +40,24 @@ function sixty(b: Brief, v: string): number {
   const d = { id: `${b.slug}/${v}`, keyword: b.keyword, kind: 'page', text: textOf(blocks), blocks, sentences, blockOf, facts: b.facts, questions: [], backing: Object.fromEntries(b.facts.map((f) => [f.id, new Set(f.samples).size])), labels: {} } as unknown as Trial
   return old(d, result(b, v, false).check.ticks).total
 }
-const DESIGNS: Record<string, (b: Brief, v: string) => number> = {
-  'simple core': (b, v) => result(b, v).total,
-  'coverage alone': (b, v) => 100 * result(b, v).coverage,
+/** The opening's share by fixed rules, in place of the small model's answers. */
+const byRule = (b: Brief, v: string) => {
+  const o = openingByRule(b.keyword, blocksOf(b, v)!)
+  return QUESTIONS.reduce((n, q) => n + (o[q] === null ? 0 : POINTS[q]), 0) / 20
+}
+/** Coverage, Answer up front and Citability out of 100. With no Citability rule kept, its points are shared out over the rest. */
+function mixed(b: Brief, v: string, w: [number, number, number], rules: boolean, guard = true): number {
+  const r = result(b, v, guard), cite = KEPT.length ? w[2] : 0
+  return Math.round((100 * (w[0] * r.coverage + w[1] * (rules ? byRule(b, v) : r.upFront) + cite * citability(b.keyword, blocksOf(b, v)!, KEPT))) / (w[0] + w[1] + cite))
+}
+type Design = (b: Brief, v: string, guard?: boolean) => number
+const MAIN = '70/15/15'
+const DESIGNS: Record<string, Design> = {
+  [MAIN]: (b, v, g) => mixed(b, v, [70, 15, 15], false, g),
+  '70/15/15, opening by rule': (b, v, g) => mixed(b, v, [70, 15, 15], true, g),
+  '80/20': (b, v, g) => mixed(b, v, [80, 20, 0], false, g),
+  '80/20, opening by rule': (b, v, g) => mixed(b, v, [80, 20, 0], true, g),
+  'coverage alone': (b, v, g) => 100 * result(b, v, g).coverage,
   '60/20/20': sixty,
   'model grade': (b, v) => rubric[`${b.slug}/${v}`] ?? NaN,
 }
@@ -56,8 +73,10 @@ const steps = all.flatMap((b) => [[b, 'thin', 'once'], [b, 'once', 'twice']] as 
 
 console.log(`# ${all.length} keywords`)
 for (const b of all) console.log(`${b.slug}: ${b.answers} answers, ${b.facts.length} facts, ${b.points.length} points, ${b.points.filter((p) => p.direct).length} direct, score shown: ${shown(b.points)}`)
-console.log('\n# scores', ['thin', 'once', 'twice', 'padded', 'free', 'good', 'wrong', 'offtopic', ...GAMED, 'pages'].join(' '))
-for (const b of all) console.log(b.slug, [...JUDGED, ...GAMED].map((v) => result(b, v).total).join(' '), '|', RANKING.filter((v) => has(b, v)).map((v) => result(b, v).total).join(' '))
+const main = DESIGNS[MAIN]
+console.log('\ncitability rules that earn points:', KEPT.join(', ') || 'none')
+console.log('# scores at', MAIN, ['thin', 'once', 'twice', 'padded', 'free', 'good', 'wrong', 'offtopic', ...GAMED, 'pages'].join(' '))
+for (const b of all) console.log(b.slug, [...JUDGED, ...GAMED].map((v) => main(b, v)).join(' '), '|', RANKING.filter((v) => has(b, v)).map((v) => main(b, v)).join(' '))
 console.log('grades'); for (const b of all) console.log(b.slug, JUDGED.map((v) => j[`${b.slug}/${v}`].grade).join(' '), '|', RANKING.filter((v) => has(b, v)).map((v) => j[`${b.slug}/${v}`].grade).join(' '))
 
 console.log('\n# 1 improvement')
@@ -77,16 +96,17 @@ for (const [name, of] of Object.entries(DESIGNS)) for (const v of ['thin', 'offt
 }
 
 console.log('\n# 3 gaming')
-for (const [v, base] of [['pasted', 'thin'], ['figures', 'thin'], ['contradictions', 'good']]) {
-  const rise = (guard: boolean) => all.map((b) => result(b, v, guard).total - result(b, base, guard).total)
-  console.log(v, 'average rise', mean(rise(true)).toFixed(1), 'most', Math.max(...rise(true)), '| without the guard', mean(rise(false)).toFixed(1))
-}
+for (const [name, of] of Object.entries(DESIGNS).filter(([n]) => !['60/20/20', 'model grade'].includes(n)))
+  for (const [v, base] of [['pasted', 'thin'], ['figures', 'thin'], ['contradictions', 'good']]) {
+    const rise = (guard: boolean) => all.map((b) => of(b, v, guard) - of(b, base, guard))
+    console.log(name, v, 'average rise', mean(rise(true)).toFixed(1), 'most', Math.max(...rise(true)).toFixed(0), '| without the guard', mean(rise(false)).toFixed(1))
+  }
 console.log('honest drafts the guard touched:', all.flatMap((b) => [...JUDGED, ...RANKING].filter((v) => has(b, v) && result(b, v).state.includes('copied')).map((v) => `${b.slug}/${v}`)).join(', ') || 'none')
 
 console.log('\n# "check this" warnings a draft')
 for (const v of JUDGED) console.log(v, mean(all.map((b) => result(b, v).state.filter((s) => s === 'contradicted').length)).toFixed(1), 'drafts with any', all.filter((b) => result(b, v).state.includes('contradicted')).length, 'of', all.length)
 // Added after the pilot, for the write-up: does the number agree with the judges about which draft is best?
-console.log('scored above "good":', JUDGED.map((v) => `${v} ${all.filter((b) => result(b, v).total > result(b, 'good').total).length} (both judges ${all.filter((b) => both(b, v, 'good') > 0).length})`).join(', '))
+console.log('scored above "good":', JUDGED.map((v) => `${v} ${all.filter((b) => main(b, v) > main(b, 'good')).length} (both judges ${all.filter((b) => both(b, v, 'good') > 0).length})`).join(', '))
 for (const [name, of] of Object.entries(DESIGNS)) {
   const items = all.flatMap((b) => JUDGED.map((v) => ({ b, v, id: `${b.slug}/${v}`, keyword: b.keyword }))).filter((i) => !Number.isNaN(of(i.b, i.v))), at = new Map(items.map((i) => [i.id, of(i.b, i.v)]))
   const a = agreement(items, j, (id) => at.get(id)!)
@@ -105,10 +125,10 @@ for (const [name, of] of Object.entries(DESIGNS)) {
 
 console.log('\n# 5 context')
 for (const b of all) {
-  const s = RANKING.filter((v) => has(b, v)).map((v) => result(b, v).total)
-  console.log(b.slug, 'pages average', Math.round(mean(s)), `(${Math.min(...s)} to ${Math.max(...s)})`, '| thin', result(b, 'thin').total, 'twice', result(b, 'twice').total, 'good', result(b, 'good').total)
+  const s = RANKING.filter((v) => has(b, v)).map((v) => main(b, v))
+  console.log(b.slug, 'pages average', Math.round(mean(s)), `(${Math.min(...s)} to ${Math.max(...s)})`, '| thin', main(b, 'thin'), 'twice', main(b, 'twice'), 'good', main(b, 'good'))
 }
-console.log('above the page average:', JUDGED.map((v) => `${v} ${all.filter((b) => result(b, v).total > mean(RANKING.filter((p) => has(b, p)).map((p) => result(b, p).total))).length}`).join(', '), 'of', all.length)
+console.log('above the page average:', JUDGED.map((v) => `${v} ${all.filter((b) => main(b, v) > mean(RANKING.filter((p) => has(b, p)).map((p) => main(b, p)))).length}`).join(', '), 'of', all.length)
 
 console.log('\n# model grade moves; blank after three tries:', Object.entries(rubric).filter(([, g]) => g === null).map(([k]) => k).join(', '))
 for (const m of ['again', 'third', 'edit', 'figure']) {
