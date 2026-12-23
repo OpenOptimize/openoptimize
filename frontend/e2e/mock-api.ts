@@ -174,6 +174,8 @@ export class MockApi {
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
   failSaves = false
+  /** Held back this long before a change of terms is answered. */
+  termsDelay = 0
   /** Paths of requests the app made that nothing here answers. */
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
@@ -327,6 +329,16 @@ export class MockApi {
       // A brief waiting for its pages has not been built yet: it has no data.
       const choosing = this.choosing ? { status: 'choosing', found: this.choosing, data: null } : {}
       return json({ ...full, site, images, draft_images: this.withImages ? [IMAGE_ONE, IMAGE_TWO] : [], done: this.done, draft: { ...draft, ...saved }, ...choosing })
+    }
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/terms`) {
+      const { off } = request.postDataJSON() as { off: string[] }
+      const shape = this.shapeBrief
+      this.shapeBrief = (b) => {
+        const was = shape(b)
+        return { ...was, terms: was.terms.filter((t) => !off.includes(t.term)), off: was.terms.filter((t) => off.includes(t.term)).map((t) => ({ ...t, at: 0 })) }
+      }
+      if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
+      return json(fullBrief(this.ticked, this.shapeBrief))
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
