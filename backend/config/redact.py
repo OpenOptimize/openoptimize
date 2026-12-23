@@ -2,6 +2,7 @@
 
 A share, invite or reset link is its own proof of access, and it is in the
 address, so a log line that holds the address holds a working copy of the link.
+The address WordPress returns to with a new password is hidden the same way.
 """
 
 from __future__ import annotations
@@ -15,6 +16,9 @@ _TOKEN = re.compile(r"(/(?:api/shared|api/access/invite|api/access/reset|s|invit
 _IMAGE_KEY = re.compile(r"(/api/uploads/[^\s\"?#/]+/)[^\s\"?#]+")
 # What Google sends someone back with: a code that can be traded for access (decision 0070).
 _GOOGLE = re.compile(r"(/api/google/callback/?\?)\S+")
+# WordPress sends a new application password back in this address's query string (0068). All of
+# it is hidden, up to the next space: a password can hold any other mark once decoded.
+_CONNECTED = re.compile(r"(/api/publishing/callback[^\s?]*\?)\S*")
 # A percent-encoded letter, digit or mark. The server decodes these before it routes a request,
 # so an address can spell a token or a key in them and still work. Spaces and control
 # characters are left encoded, so a log line stays one line.
@@ -32,7 +36,7 @@ def _readable(text: str) -> str:
 
 def redact(text: str) -> str:
     text = _readable(text)
-    text = _GOOGLE.sub(r"\1[redacted]", text)
+    text = _GOOGLE.sub(r"\1[redacted]", _CONNECTED.sub(r"\1[redacted]", text))
     return _IMAGE_KEY.sub(r"\1[redacted]", _TOKEN.sub(r"\1[redacted]", text))
 
 

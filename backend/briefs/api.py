@@ -37,6 +37,7 @@ from engine.serp import LOCATIONS
 from engine.terms import clean_also
 from googledata import api as google_api
 from googledata import sites_api as search_console_api
+from publishing import api as publishing_api
 from publishing import holds as publish_holds
 from sites import api as sites_api
 from usage import api as usage_api
@@ -1715,3 +1716,4 @@ api.add_router("", usage_api.router)
 api.add_router("", sites_api.router)
 api.add_router("", google_api.router)
 api.add_router("", search_console_api.router)
+api.add_router("/publishing", publishing_api.router)

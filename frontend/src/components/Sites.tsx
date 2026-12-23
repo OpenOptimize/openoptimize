@@ -279,6 +279,7 @@ function DeleteSite({ site, onClose, onDeleted }: { site: Site; onClose: () => v
           <DialogDescription className="text-[13.5px]">
             {site.briefs > 0 ? `${briefs}, written for no site.` : 'No brief is written for it.'}
             {site.is_default ? ' The oldest site left becomes the default.' : ''}
+            {' Any WordPress connected to it is disconnected.'}
           </DialogDescription>
         </DialogHeader>
         {error && <Notice tone="over">{error}</Notice>}
