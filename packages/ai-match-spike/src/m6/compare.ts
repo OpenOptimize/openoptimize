@@ -72,7 +72,7 @@ for (const other of ['padded', 'free', 'thin', 'good']) {
 
 console.log('\n# 2 separation')
 for (const [name, of] of Object.entries(DESIGNS)) for (const v of ['thin', 'offtopic', 'wrong']) {
-  const gap = all.map((b) => of(b, 'good') - of(b, v))
+  const gap = all.map((b) => of(b, 'good') - of(b, v)).filter((g) => !Number.isNaN(g))
   console.log(name, `good above ${v}:`, pct(gap.filter((g) => g > 0).length, gap.length), 'average gap', mean(gap).toFixed(1))
 }
 
@@ -88,14 +88,16 @@ for (const v of JUDGED) console.log(v, mean(all.map((b) => result(b, v).state.fi
 // Added after the pilot, for the write-up: does the number agree with the judges about which draft is best?
 console.log('scored above "good":', JUDGED.map((v) => `${v} ${all.filter((b) => result(b, v).total > result(b, 'good').total).length} (both judges ${all.filter((b) => both(b, v, 'good') > 0).length})`).join(', '))
 for (const [name, of] of Object.entries(DESIGNS)) {
-  const items = all.flatMap((b) => JUDGED.map((v) => ({ b, v, id: `${b.slug}/${v}`, keyword: b.keyword }))), at = new Map(items.map((i) => [i.id, of(i.b, i.v)]))
+  const items = all.flatMap((b) => JUDGED.map((v) => ({ b, v, id: `${b.slug}/${v}`, keyword: b.keyword }))).filter((i) => !Number.isNaN(of(i.b, i.v))), at = new Map(items.map((i) => [i.id, of(i.b, i.v)]))
   const a = agreement(items, j, (id) => at.get(id)!)
   console.log(name, 'puts drafts in the judges\' order:', `${a.right} of ${a.pairs} (${Math.round((100 * a.right) / a.pairs)}%)`, 'correlation', correlation(items.map((i) => at.get(i.id)!), items.map((i) => j[i.id].grade)).toFixed(2))
 }
 
 console.log('\n# 4 page order')
-const pages = all.flatMap((b) => RANKING.filter((v) => has(b, v)).map((v) => ({ b, v, id: `${b.slug}/${v}`, keyword: b.keyword })))
+const every = all.flatMap((b) => RANKING.filter((v) => has(b, v)).map((v) => ({ b, v, id: `${b.slug}/${v}`, keyword: b.keyword })))
 for (const [name, of] of Object.entries(DESIGNS)) {
+  // The model grader left a few blank for good; those are left out of its own figures only.
+  const pages = every.filter((p) => !Number.isNaN(of(p.b, p.v)))
   const at = new Map(pages.map((p) => [p.id, of(p.b, p.v)]))
   const a = agreement(pages, j, (id) => at.get(id)!)
   console.log(name, `${a.right} of ${a.pairs} (${Math.round((100 * a.right) / a.pairs)}%), judges agree on ${a.pairs} of ${a.all}; correlation with grades`, correlation(pages.map((p) => at.get(p.id)!), pages.map((p) => j[p.id].grade)).toFixed(2))
@@ -108,7 +110,7 @@ for (const b of all) {
 }
 console.log('above the page average:', JUDGED.map((v) => `${v} ${all.filter((b) => result(b, v).total > mean(RANKING.filter((p) => has(b, p)).map((p) => result(b, p).total))).length}`).join(', '), 'of', all.length)
 
-console.log('\n# model grade moves')
+console.log('\n# model grade moves; blank after three tries:', Object.entries(rubric).filter(([, g]) => g === null).map(([k]) => k).join(', '))
 for (const m of ['again', 'third', 'edit', 'figure']) {
   const d = all.flatMap((b) => ['thin', 'twice', 'good'].map((v) => (rubric[`${b.slug}/${v}+${m}`] ?? NaN) - (rubric[`${b.slug}/${v}`] ?? NaN))).filter((x) => !Number.isNaN(x))
   console.log(m, 'average move', mean(d.map(Math.abs)).toFixed(1), 'most', Math.max(...d.map(Math.abs)), 'average change', mean(d).toFixed(1), 'of', d.length)
