@@ -58,3 +58,26 @@ npm run m2:pairs -- <NLI model id>   # runs a local model once and caches its sc
   outside the repository, since they hold page text.
 - Model scores and candidates are cached by hash under `.cache/ai-match-spike/`.
 - `stemmer` (MIT) is the one new dependency.
+
+## Spike 3
+
+The third test set, two independent labellers and every method again. The write-up is in
+[`docs/methodology/ai-match-spike-3.md`](../../docs/methodology/ai-match-spike-3.md), and the labelling rule in
+[`docs/methodology/ai-match-labels.md`](../../docs/methodology/ai-match-labels.md).
+
+- `set3/tune/` and `set3/held-out/`: facts, page addresses with hashes, and planted drafts. No page text.
+- `set3/labels-*.json`: the settled label, each labeller's own label, and the reason where they differed.
+- `set3/second-*.json`: the other model's own settling of the cases where the labellers differed.
+- `set3/settings.json`: each method's setting, frozen on the tuning keywords before the held-out ones were scored.
+- `src/m3/`: run in this order, with `DIR` outside any git repository, as its files hold page text.
+
+```bash
+node --experimental-strip-types src/m3/build.ts tune          # facts and pages, from the cache
+node --experimental-strip-types src/m3/labels.ts prep tune DIR   # then label, then: labels.ts merge tune DIR
+node --experimental-strip-types src/m3/passages.ts tune DIR/passages-tune.json
+python src/m3/score.py DIR/passages-tune.json DIR/scores-tune.json   # torch and transformers, revisions pinned
+python src/m3/combine.py DIR set3
+node --experimental-strip-types src/m3/compare.ts tune DIR    # and: compare.ts test DIR
+node --experimental-strip-types src/m3/suggest.ts DIR        # the same answers as suggestions, page by page
+node --experimental-strip-types src/m3/sheet.ts make DIR     # 100 cases for a person to check, under .cache/
+```
