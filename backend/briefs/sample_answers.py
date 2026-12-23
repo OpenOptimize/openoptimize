@@ -30,17 +30,6 @@ _ANSWERS: dict[str, list[str]] = {
         "- Rinse the gutters with a garden hose and check the downpipes drain.\n\n"
         "Gutter guards reduce how often gutters need cleaning, but they do not remove the job.",
     ],
-    "perplexity": [
-        "Gutters should be cleaned twice a year, usually in spring and late autumn [1]. "
-        "Homes under large trees may need cleaning three or four times a year [2]. "
-        "Always use a sturdy ladder on level ground and keep three points of contact [1].",
-        "Start by scooping leaves and debris out of the gutters with a gutter scoop [1]. "
-        "Then flush them with a garden hose so water runs freely to the downpipe [2]. "
-        "A sagging gutter that holds water needs its brackets adjusted [3].",
-        "Wear gloves, because gutter edges and screws are sharp [1]. "
-        "Clear blocked downpipes by running a garden hose up from the bottom [2]. "
-        "Clean gutters at least twice a year to prevent water damage [1].",
-    ],
     "gemini": [
         "**How to clean gutters**\n\n"
         "* Place your ladder on firm, level ground.\n"
@@ -55,17 +44,6 @@ _ANSWERS: dict[str, list[str]] = {
         "can clear loose leaves. Packed, wet debris still needs scooping out by hand from a ladder. "
         "Two-storey homes and steep roofs are best left to a professional gutter cleaner.",
     ],
-    "claude": [
-        "Cleaning gutters safely comes down to a stable ladder and a bit of patience. Set the ladder "
-        "on level ground and keep three points of contact at all times. Wear gloves, scoop the "
-        "debris into a bucket and flush the gutters with a garden hose when you are done.",
-        "Most gutters need cleaning twice a year, in late autumn after the leaves fall and again in "
-        "spring. Homes surrounded by trees may need it more often. Check the downpipes drain "
-        "freely by running a garden hose into the gutter.",
-        "A professional gutter cleaner is the safer choice for two-storey homes or steep roofs. "
-        "If you do it yourself, never lean out from the ladder: climb down and move it instead. "
-        "Gutter guards reduce how often you need to clean, but they do not remove the job.",
-    ],
 }
 
 _AI_MODE = (
@@ -76,27 +54,10 @@ _AI_MODE = (
 )
 
 
-def _website_task(text: str) -> dict:
-    result = {"items": [{"type": "chat_gpt_text", "markdown": text}]}
+def _website_task(engine: answers.Engine, text: str) -> dict:
+    result = {"items": [{"type": f"{engine.id}_text", "markdown": text}]}
+    # Nothing was paid for these.
     return {"status_code": 20000, "cost": 0, "result": [result]}
-
-
-def _llm_task(engine: answers.Engine, text: str) -> dict:
-    if engine.website:
-        return _website_task(text)
-    return {
-        "status_code": 20000,
-        # Nothing was paid for these.
-        "cost": 0,
-        "result": [
-            {
-                "model_name": engine.model,
-                "web_search": False,
-                "money_spent": 0,
-                "items": [{"type": "message", "sections": [{"type": "text", "text": text}]}],
-            }
-        ],
-    }
 
 
 def _ai_mode_task(text: str) -> dict:
@@ -113,7 +74,7 @@ def asked() -> answers.Asked:
     tasks = [("ai_mode", _ai_mode_task(_AI_MODE))]
     for engine in answers.ENGINES:
         tasks += [
-            (f"{engine.id}-{n}", _llm_task(engine, t)) for n, t in enumerate(_ANSWERS[engine.id], start=1)
+            (f"{engine.id}-{n}", _website_task(engine, t)) for n, t in enumerate(_ANSWERS[engine.id], start=1)
         ]
     samples = [answers.sample_from_task(sample_id, task) for sample_id, task in tasks]
     return answers.Asked([s for s in samples if s is not None], [])

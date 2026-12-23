@@ -39,7 +39,6 @@ following `latest`, set `OPENOPTIMIZE_VERSION` in `.env` (for example `1.0.0`).
 | --- | --- | --- |
 | `DATAFORSEO_LOGIN` and `DATAFORSEO_PASSWORD` | Yes | Search results. Use the API login and API password from your DataForSEO [API access page](https://app.dataforseo.com/api-access), not your account password. |
 | `FIRECRAWL_API_KEY` | No | Reading pages that a plain request cannot fetch. OpenOptimize always tries a plain request first. |
-| `OPENOPTIMIZE_AI_WEB_SEARCH` | No | On when unset or empty, or set to `true`, `1`, `yes` or `on`; any other value, such as `false`, turns it off. Lets Gemini and Claude search the web when a brief asks them about its keyword. See [What searches cost](#what-searches-cost). |
 | `OPENOPTIMIZE_CACHE_BACKEND` | No | Where searches, answers and pages are cached so nothing is paid for twice. `disk` (the default) keeps them with the app's data. `s3` keeps them in S3-compatible storage that several servers can share; set `OPENOPTIMIZE_CACHE_S3_BUCKET` too, and the other `OPENOPTIMIZE_CACHE_S3_*` settings in `.env.example` as your storage needs. |
 
 Keep `.env` private and never commit it. Without the DataForSEO keys the
@@ -90,20 +89,13 @@ for each one. A brief costs one search for the main keyword and one for each
 extra keyword you add, plus one more when the first results are thin. Reading
 the pages themselves costs nothing, unless a page needs Firecrawl.
 
-Each brief also asks ChatGPT, Perplexity, Gemini and Claude about its main
-keyword, three times each, and asks Google's AI Mode once, all through
-DataForSEO. ChatGPT is asked on its own website, for US$0.004 an answer
-whether or not it searches the web. DataForSEO does not say what kind of
-account it asks with, or exactly which model answers, so the answers may not
-be exactly what a free user sees. The other engines are asked to search the
-web where they can (Gemini decides for itself whether to), and DataForSEO
-charges that at each engine's own rate, so the answers can cost more than the
-searches: about US$0.15 a brief, from US$0.11 to US$0.20, going by ten
-keywords measured in December 2026. To stop Gemini and Claude searching, set `OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and run
-`docker compose up -d --force-recreate web worker` (a plain restart keeps the
-old setting).
-Perplexity's Sonar searches by default either way, so it can still be charged
-for searching. The brief's data records what its answers cost. The main
+Each brief also asks ChatGPT and Gemini about its main keyword, three times
+each, on their own websites, and asks Google's AI Mode once, all through
+DataForSEO. Each answer costs US$0.004, so a brief's answers cost about
+US$0.03. The engines decide for themselves whether to search the web, at no
+extra charge. DataForSEO does not say what kind of account it asks with, or
+exactly which model answers, so the answers may not be exactly what a free
+user sees. The brief's data records what its answers cost. The main
 keyword's search also waits for Google's AI Overview, which DataForSEO charges
 US$0.002 more for (refunded when there is none, or when the overview did not
 need the wait); that is counted with the

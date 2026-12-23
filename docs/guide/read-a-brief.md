@@ -96,8 +96,8 @@ A check passes or fails. Word count is shown but never scored.
 
 ## What AI answers say
 
-When a brief is built, OpenOptimize asks ChatGPT, Perplexity, Gemini and
-Claude the keyword, and reads Google's AI Overview and AI Mode. **What AI
+When a brief is built, OpenOptimize asks ChatGPT and Gemini the keyword on
+their own websites, and reads Google's AI Overview and AI Mode. **What AI
 answers say** lists the sentences that at least two of those answers said.
 Each shows which engines said it and how many answers.
 
@@ -111,8 +111,13 @@ duplicate the brief, and are in a workspace export. A writer with a share link
 that can edit the draft can tick facts too. A view-only link shows the ticks
 but cannot change them.
 
-ChatGPT often guesses where its reader is. If your keyword names no city or
-state, a sentence about one that only ChatGPT gave is left out.
+ChatGPT often guesses where its reader is, and Gemini could. If your keyword
+names no city or state, a sentence about one that only they gave is left out.
+A suburb or small town in your keyword may not be recognised, so add its city
+or state to keep local facts.
+
+A brief built before December 2026 may also list Perplexity and Claude. They
+are no longer asked, so a rebuild leaves them out.
 
 A brief built before AI answers were collected has no facts. Rebuild it from
 **Pages**, or add a term, to get them. If no two answers said the same thing,

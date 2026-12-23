@@ -54,9 +54,7 @@ class FakeDataForSEO:
         if "ai_mode" in url:
             data = _fixture("ai_mode.json")
         elif "llm_scraper" in url:
-            data = _fixture("chat_gpt_website.json")
-        elif "ai_optimization" in url:
-            data = _fixture("llm_response.json")
+            data = _fixture("gemini_website.json" if "gemini" in url else "chat_gpt_website.json")
         else:
             data = {"status_code": 20000, "cost": 0.006, "tasks": [_fixture("organic_with_ai_overview.json")]}
         return httpx.Response(200, json=data, request=httpx.Request("POST", url))
@@ -111,7 +109,7 @@ def test_every_provider_refuses_to_run_unless_the_cache_was_read_first(keys):
     with pytest.raises(providers.NotCached):
         providers.get("search").resolve_links(["https://www.google.com/goto?url=x"])
     with pytest.raises(providers.NotCached):
-        providers.get("answers").ask("chat_gpt", {"user_prompt": KEYWORD}, timeout=1)
+        providers.get("answers").ask("chat_gpt", {"keyword": KEYWORD}, timeout=1)
     with pytest.raises(providers.NotCached):
         asyncio.run(providers.get("page").read("https://article.example/"))
     with pytest.raises(providers.NotCached):
@@ -236,7 +234,7 @@ def test_a_miss_for_one_kind_of_entry_lets_no_other_call_through(keys, monkeypat
         with pytest.raises(providers.NotCached):
             asyncio.run(providers.get("page_fallback").read(url, deadline=None))
     with cache.missed("serp", "k"), pytest.raises(providers.NotCached):
-        providers.get("answers").ask("chat_gpt", {"user_prompt": KEYWORD}, timeout=1)
+        providers.get("answers").ask("chat_gpt", {"keyword": KEYWORD}, timeout=1)
     assert fake.calls == []
 
 

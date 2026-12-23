@@ -417,12 +417,12 @@ wrote them, so the odd one that is not about the topic comes through. See
 ### 9. Collect facts from AI answers
 
 For the AI search score, the brief keeps the facts AI engines give for the main
-keyword. ChatGPT, Perplexity, Gemini and Claude are each asked the keyword 3
-times through DataForSEO, with web search asked for where it is offered. From builder
-`0.12.0`, ChatGPT is asked on its own website, which decides for itself whether to
-search; the others are asked through their APIs. DataForSEO does not say what kind of
-account it asks ChatGPT with, or exactly which model answers, so these may not be
-exactly the answers a free user sees. Google's
+keyword, as people see them. From builder `0.12.0`, ChatGPT and Gemini are each asked
+the keyword 3 times on their own websites, through DataForSEO, and decide for
+themselves whether to search the web. Before that they were asked through their
+APIs, and so were Perplexity and Claude, which are no longer asked. DataForSEO does not
+say what kind of account it asks with, or exactly which model answers, so these
+may not be exactly the answers a free user sees. Google's
 AI Overview comes from the main keyword's search and AI Mode from one more
 request. Every answer is cached, and a rebuild with the same settings pays
 nothing more for answers already saved. A request that was paid for but failed
@@ -446,12 +446,13 @@ the brief lists which answers and engines did. An engine that gave no usable ans
 named beside the facts, and the brief is built without it. The answers themselves are kept
 too, with their citations and whether the engine searched the web.
 
-From builder `0.12.0`, a sentence from ChatGPT that names a state, region or larger
-city of the brief's country is left out when the keyword does not name that place, as
-ChatGPT guesses where its reader is ("In Melbourne, ..."). It is kept when another
-engine says much the same about the same place. A true local fact that only ChatGPT
-gives can be lost this way. Source links, and forms that ask about the reader, are
-taken out of ChatGPT's answers before they are split.
+From builder `0.12.0`, a sentence from ChatGPT or Gemini that names a state, region
+or larger city of the brief's country is left out when the keyword does not name that
+place, as a website can guess where its reader is ("In Melbourne, ..."). It is kept when
+it names three or more of them, or when AI Overview or AI Mode says much the same about the
+same place. A true local fact that only the websites give can be lost this way, also when the
+keyword names a suburb or town the list does not know. Source links, and forms that ask about the reader, are
+taken out of the websites' answers before they are split.
 
 From builder `0.10.0`, a fact must also read on its own. A bare list entry
 ("Weight of the chicken") or a sentence that points back at another ("This keeps

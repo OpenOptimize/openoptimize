@@ -47,25 +47,27 @@ class FakeDataForSEO:
             time.sleep(self.delay.get(engine, 0))
             if self.reply is not None:
                 return httpx.Response(200, json=self.reply(engine), request=httpx.Request("POST", url))
-            website = "llm_scraper" in url
-            data = _fixture("chat_gpt_website.json" if website else "llm_response.json")
-            if engine in self.texts and website:
+            data = _fixture(f"{engine}_website.json")
+            if engine in self.texts:
                 data["tasks"][0]["result"][0]["items"] = [
-                    {"type": "chat_gpt_text", "markdown": self.texts[engine]}
+                    {"type": f"{engine}_text", "markdown": self.texts[engine]}
                 ]
-            elif engine in self.texts:
-                data["tasks"][0]["result"][0]["items"][0]["sections"][0]["text"] = self.texts[engine]
             if engine in self.failing:
                 # DataForSEO charges nothing for a task it refused.
                 data["cost"] = 0
                 data["tasks"][0].update(
-                    status_code=self.code, status_message="Invalid Field: 'model_name'.", cost=0
+                    status_code=self.code, status_message="Invalid Field: 'keyword'.", cost=0
                 )
         return httpx.Response(200, json=data, request=httpx.Request("POST", url))
 
 
 def _source(url: str) -> str:
     return url.split("/ai_optimization/")[1].split("/")[0] if "ai_optimization" in url else "ai_mode"
+
+
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    monkeypatch.setattr(answers, "RETRY_AFTER", 0)
 
 
 @pytest.fixture
@@ -136,20 +138,18 @@ def test_different_quantities_are_different_facts():
     assert answers.facts(samples, "how to clean gutters") == []
 
 
-def test_each_engine_is_asked_with_web_search_and_the_country_where_offered(keys, monkeypatch):
+def test_each_engine_is_asked_on_its_website_and_not_made_to_search(keys, monkeypatch):
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     answers.ask(KEYWORD, "IE")
     bodies = {_source(url): body for url, body in fake.calls}
     assert len(fake.calls) == len(answers.ENGINES) * answers.SAMPLES + 1
-    # ChatGPT is asked on its website, live, and is not made to search.
-    assert bodies["chat_gpt"] == {"keyword": KEYWORD, "location_code": 2372, "language_code": "en"}
-    asked_at = {url for url, _ in fake.calls if "chat_gpt" in url}
-    assert asked_at == {"https://api.dataforseo.com/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced"}
-    assert bodies["perplexity"]["web_search_country_iso_code"] == "IE"
-    # Claude's web search cannot be pointed at Ireland, and Gemini's at no country.
-    assert "web_search_country_iso_code" not in bodies["claude"]
-    assert "web_search_country_iso_code" not in bodies["gemini"]
+    for engine in ("chat_gpt", "gemini"):
+        assert bodies[engine] == {"keyword": KEYWORD, "location_code": 2372, "language_code": "en"}
+        asked_at = {url for url, _ in fake.calls if engine in url}
+        assert asked_at == {
+            f"https://api.dataforseo.com/v3/ai_optimization/{engine}/llm_scraper/live/advanced"
+        }
     assert bodies["ai_mode"] == {
         "keyword": KEYWORD,
         "location_code": 2372,
@@ -170,7 +170,7 @@ def test_a_build_keeps_facts_answers_and_cost_and_a_rebuild_pays_nothing(keys, f
     chat = ai["samples"][1]
     assert chat["webSearch"] is True and chat["model"] == "gpt-6" and chat["cost"] == 0.004
     assert [c["title"] for c in chat["citations"]] == ["Starter basics"]
-    assert ai["cost"] == pytest.approx(4 * 0.004 + 9 * 0.00121)
+    assert ai["cost"] == pytest.approx(7 * 0.004)
     assert ai["facts"] and all(len(f["samples"]) >= answers.MIN_SAMPLES for f in ai["facts"])
     texts = [f["text"] for f in ai["facts"]]
     assert any("seven days" in t or "a week" in t for t in texts)
@@ -184,15 +184,15 @@ def test_a_build_keeps_facts_answers_and_cost_and_a_rebuild_pays_nothing(keys, f
 
 def test_a_failed_engine_is_listed_and_asked_again_next_time(keys, from_urls, monkeypatch):
     # A busy moment, not a refusal of what was asked.
-    fake = FakeDataForSEO(failing={"claude"}, code=50000)
+    fake = FakeDataForSEO(failing={"gemini"}, code=50000)
     monkeypatch.setattr(httpx, "post", fake)
     brief = build_mod.build(KEYWORD, urls=URLS)
-    assert [f["id"] for f in brief["ai"]["failed"]] == ["claude-1", "claude-2", "claude-3"]
+    assert [f["id"] for f in brief["ai"]["failed"]] == ["gemini-1", "gemini-2", "gemini-3"]
     assert brief["ai"]["failed"][0]["error"] == "DataForSEO refused the request (status 50000)"
-    assert not any(s["source"] == "claude" for s in brief["ai"]["samples"])
+    assert not any(s["source"] == "gemini" for s in brief["ai"]["samples"])
     before = len(fake.calls)
     build_mod.build(KEYWORD, urls=URLS)
-    assert len(fake.calls) - before == answers.SAMPLES
+    assert len(fake.calls) - before == answers.TRIES * answers.SAMPLES
 
 
 def test_without_keys_only_cached_answers_are_used(from_urls, monkeypatch):
@@ -319,15 +319,13 @@ def test_a_bold_sentence_is_a_claim_and_a_summing_up_opener_is_dropped():
 
 ENGINE_TEXTS = {
     "chat_gpt": "Feed the starter once a day with flour and water. Keep the jar somewhere warm.",
-    "perplexity": "Give your starter flour and water once a day. A starter takes a week to become active.",
     "gemini": "A starter becomes active after about a week. Keep the jar somewhere warm and draught free.",
-    "claude": "Discard half the starter before each feed. Feed it flour and water once a day.",
 }
 
 
 def test_facts_do_not_depend_on_which_answer_came_back_first(keys, from_urls, monkeypatch, tmp_path):
     briefs = []
-    for i, delays in enumerate([{"chat_gpt": 0.05}, {"claude": 0.05, "gemini": 0.03}]):
+    for i, delays in enumerate([{"chat_gpt": 0.05}, {"gemini": 0.05}]):
         monkeypatch.setenv("OPENOPTIMIZE_CACHE_DIR", str(tmp_path / f"cache{i}"))
         monkeypatch.setattr(httpx, "post", FakeDataForSEO(delay=delays, texts=ENGINE_TEXTS))
         briefs.append(build_mod.build(KEYWORD, urls=URLS)["ai"])
@@ -339,9 +337,8 @@ def test_an_odd_reply_is_listed_and_the_brief_is_still_built(keys, from_urls, mo
     def reply(engine):
         if engine == "chat_gpt":
             return []
-        task = _fixture("llm_response.json")
-        if engine == "gemini":
-            task["tasks"][0]["result"][0]["items"] = "not a list of items"
+        task = _fixture("gemini_website.json")
+        task["tasks"][0]["result"][0]["items"] = "not a list of items"
         return task
 
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(reply=reply))
@@ -349,11 +346,11 @@ def test_an_odd_reply_is_listed_and_the_brief_is_still_built(keys, from_urls, mo
     errors = {f["id"]: f["error"] for f in ai["failed"]}
     assert errors["chat_gpt-1"] == "DataForSEO sent a reply that could not be read"
     assert errors["gemini-1"] == "Unreadable answer: ValueError"
-    assert {s["source"] for s in ai["samples"]} == {"ai_mode", "perplexity", "claude"}
+    assert {s["source"] for s in ai["samples"]} == {"ai_mode"}
 
 
 def test_a_request_refused_for_what_was_asked_is_not_asked_again_for_a_day(keys, from_urls, monkeypatch):
-    fake = FakeDataForSEO(failing={"claude"}, code=40501)
+    fake = FakeDataForSEO(failing={"gemini"}, code=40501)
     monkeypatch.setattr(httpx, "post", fake)
     first = build_mod.build(KEYWORD, urls=URLS)["ai"]
     before = len(fake.calls)
@@ -362,79 +359,111 @@ def test_a_request_refused_for_what_was_asked_is_not_asked_again_for_a_day(keys,
     assert again["failed"] == first["failed"] and len(again["failed"]) == answers.SAMPLES
 
 
-# 40501 is what DataForSEO answers for a model it no longer lists; 50000 stands for one it
-# still lists but OpenAI has turned off, which is not known until it happens.
 @pytest.mark.parametrize("code", [40501, 50000])
-def test_a_retired_model_leaves_its_engine_out_and_the_brief_is_built(keys, from_urls, monkeypatch, code):
-    monkeypatch.setattr(httpx, "post", FakeDataForSEO(failing={"chat_gpt"}, code=code))
+def test_a_website_that_cannot_be_read_is_left_out_and_the_brief_is_built(keys, from_urls, monkeypatch, code):
+    fake = FakeDataForSEO(failing={"chat_gpt"}, code=code)
+    monkeypatch.setattr(httpx, "post", fake)
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
     error = f"DataForSEO refused the request (status {code})"
     assert ai["failed"] == [{"id": f"chat_gpt-{n}", "error": error} for n in range(1, answers.SAMPLES + 1)]
-    assert {s["source"] for s in ai["samples"]} == {"ai_mode", "perplexity", "gemini", "claude"}
+    assert {s["source"] for s in ai["samples"]} == {"ai_mode", "gemini"}
     assert ai["facts"]
+    # Never through the engine's API instead.
+    assert all("llm_scraper" in url or "ai_mode" in url for url, _ in fake.calls)
+
+
+def test_only_a_failure_that_cost_nothing_is_tried_again(keys, monkeypatch):
+    def tries(**failure) -> int:
+        calls = []
+
+        def post(url, json=None, auth=None, timeout=None):
+            if "gemini" not in url:
+                return FakeDataForSEO()(url, json=json, auth=auth, timeout=timeout)
+            calls.append(url)
+            if "raises" in failure:
+                raise failure["raises"]("no luck")
+            data = _fixture("gemini_website.json")
+            data["cost"] = failure["cost"]
+            data["tasks"][0].update(status_code=failure["code"], cost=failure["cost"])
+            return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+        monkeypatch.setattr(httpx, "post", post)
+        # A keyword of its own each time, so no failure is remembered.
+        keyword = f"{KEYWORD} {sorted(map(str, failure.values()))}"
+        assert len(answers.ask(keyword, "AU").failed) == answers.SAMPLES
+        return len(calls) // answers.SAMPLES
+
+    assert tries(code=50000, cost=0) == 2
+    assert tries(raises=httpx.ConnectError) == 2
+    # It may have been charged for, it was, or it would only be refused again.
+    assert tries(raises=httpx.ReadTimeout) == 1
+    assert tries(code=50000, cost=0.004) == 1
+    assert tries(code=40501, cost=0) == 1
+    assert tries(code=40200, cost=0) == 1
+
+
+def test_a_second_try_can_give_the_answer_and_stops_with_the_build(keys, monkeypatch):
+    monkeypatch.setattr(answers, "SAMPLES", 1)
+    calls = []
+    fake = FakeDataForSEO()
+
+    def post(url, json=None, auth=None, timeout=None):
+        calls.append(url)
+        if "gemini" in url and calls.count(url) == 1:
+            raise httpx.ConnectError("busy")
+        return fake(url, json=json, auth=auth, timeout=timeout)
+
+    monkeypatch.setattr(httpx, "post", post)
+    asked = answers.ask(KEYWORD, "AU")
+    assert asked.failed == [] and {s["source"] for s in asked.samples} == {"chat_gpt", "gemini", "ai_mode"}
+
+    checks = []
+
+    def stop():
+        checks.append(1)
+        if len(checks) > 2:  # before paying, twice; then before the second try
+            raise RuntimeError("deleted")
+
+    job = answers._Job("gemini-1", "ai-answer", "k", "gemini", {}, "x", stop)
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("busy")))
+    with pytest.raises(RuntimeError, match="deleted"):
+        answers._one(job)
+    # The first try cost nothing, so the next build may ask.
+    assert cache.get(answers.FAILED, "k") is None
 
 
 @pytest.mark.parametrize(
     "items", [[], [{"type": "chat_gpt_ad", "title": "Kit", "markdown": "Buy a starter kit today."}]]
 )
-def test_a_reply_with_no_text_is_listed_as_no_answer(keys, monkeypatch, items):
+def test_a_reply_with_no_text_is_listed_and_asked_again_after_a_day(keys, monkeypatch, items):
+    fake_calls = []
+
     def reply(engine):
-        task = _fixture("chat_gpt_website.json" if engine == "chat_gpt" else "llm_response.json")
+        fake_calls.append(engine)
+        task = _fixture(f"{engine}_website.json")
         if engine == "chat_gpt":
             task["tasks"][0]["result"][0]["items"] = items
         return task
 
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(reply=reply, empty_ai_mode=True))
-    for _ in range(2):  # fresh, then from the cache
+    for _ in range(2):  # fresh, then as remembered
         asked = answers.ask(KEYWORD, "AU")
         # AI Mode had no answer either, which is normal for some searches.
         assert asked.failed == [{"id": f"chat_gpt-{n}", "error": "Gave no answer"} for n in (1, 2, 3)]
-        assert {s["source"] for s in asked.samples} == {"perplexity", "gemini", "claude"}
-
-
-def test_a_reasoning_models_answer_is_read_without_its_notes_or_a_search():
-    # The shape of a reply that chose not to search: annotations are null.
-    result = {
-        "model_name": "a-reasoning-model",
-        "web_search": False,
-        "items": [
-            {"type": "reasoning", "sections": [{"type": "summary_text", "text": "Planning the answer."}]},
-            {
-                "type": "message",
-                "sections": [{"type": "text", "text": "Feed it once a day.", "annotations": None}],
-            },
-        ],
-    }
-    sample = answers.sample_from_task("gemini-1", {"cost": 0.001234, "result": [result]})
-    assert sample is not None
-    assert sample["text"] == "Feed it once a day." and sample["citations"] == []
-    assert (
-        sample["model"] == "a-reasoning-model" and sample["webSearch"] is False and sample["cost"] == 0.001234
-    )
+        assert {s["source"] for s in asked.samples} == {"gemini"}
+        assert asked.cost == pytest.approx(7 * 0.004)
+        assert len(fake_calls) == 2 * answers.SAMPLES
+    later = time.time() + answers.FAILURE_KEPT_FOR + 1
+    monkeypatch.setattr(answers.time, "time", lambda: later)
+    answers.ask(KEYWORD, "AU")
+    assert len(fake_calls) == 3 * answers.SAMPLES
 
 
 def test_the_cost_counts_requests_that_gave_no_answer(keys, from_urls, monkeypatch):
     monkeypatch.setattr(httpx, "post", FakeDataForSEO(empty_ai_mode=True))
     ai = build_mod.build(KEYWORD, urls=URLS)["ai"]
     assert "ai_mode" not in {s["id"] for s in ai["samples"]}
-    assert ai["cost"] == pytest.approx(4 * 0.004 + 9 * 0.00121)
-
-
-def test_changing_an_engine_setting_asks_again(keys, monkeypatch):
-    fake = FakeDataForSEO()
-    monkeypatch.setattr(httpx, "post", fake)
-    answers.ask(KEYWORD, "AU")
-    first = len(fake.calls)
-    changed = tuple(
-        answers.Engine(e.id, e.label, e.model, {**e.request, "max_output_tokens": 1024}, e.countries)
-        if e.id == "gemini"
-        else e
-        for e in answers.ENGINES
-    )
-    monkeypatch.setattr(answers, "ENGINES", changed)
-    answers.ask(KEYWORD, "AU")
-    assert len(fake.calls) - first == answers.SAMPLES
-    assert all("gemini" in url for url, _ in fake.calls[first:])
+    assert ai["cost"] == pytest.approx(7 * 0.004)
 
 
 def test_a_built_brief_takes_the_ai_overview_from_its_search_first(keys, from_urls, monkeypatch):
@@ -459,33 +488,6 @@ def test_the_scorer_is_not_sent_the_ai_answers(monkeypatch):
     scorer.score_doc(brief, {"type": "doc", "content": []})
     scorer.score_blocks(brief, [])
     assert all("ai" not in r["brief"] for r in sent) and "ai" in brief
-
-
-def test_web_search_can_be_turned_off_and_asks_again_when_it_is(keys, monkeypatch):
-    fake = FakeDataForSEO()
-    monkeypatch.setattr(httpx, "post", fake)
-    answers.ask(KEYWORD, "AU")
-    first = len(fake.calls)
-    monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", "false")
-    answers.ask(KEYWORD, "AU")
-    bodies = {_source(url): body for url, body in fake.calls[first:]}
-    assert bodies["gemini"] == {"user_prompt": KEYWORD, "model_name": "gemini-3.5-flash-lite"}
-    assert bodies["claude"] == {"user_prompt": KEYWORD, "model_name": "claude-haiku-4-5"}
-    # Perplexity always searches and ChatGPT's website decides for itself, so their
-    # requests are the same and they are not asked again.
-    assert bodies.keys() == {"gemini", "claude"}
-    assert len(fake.calls) - first == 2 * answers.SAMPLES
-
-
-@pytest.mark.parametrize(
-    ("value", "on"), [(None, True), ("true", True), ("1", True), ("false", False), ("0", False)]
-)
-def test_the_web_search_setting_is_on_unless_turned_off(monkeypatch, value, on):
-    if value is None:
-        monkeypatch.delenv("OPENOPTIMIZE_AI_WEB_SEARCH", raising=False)
-    else:
-        monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", value)
-    assert answers.web_search() is on
 
 
 def _sample(sid, text):
@@ -540,7 +542,7 @@ def test_a_corrupt_cache_entry_is_listed_and_not_bought_again(keys, monkeypatch)
 
 
 def test_nothing_is_bought_when_the_cache_cannot_note_it_and_the_brief_still_builds(keys, monkeypatch):
-    fake = FakeDataForSEO(failing={"claude"}, code=40501)
+    fake = FakeDataForSEO(failing={"gemini"}, code=40501)
     monkeypatch.setattr(httpx, "post", fake)
     real_put = cache.put
 
@@ -552,7 +554,7 @@ def test_nothing_is_bought_when_the_cache_cannot_note_it_and_the_brief_still_bui
     monkeypatch.setattr(cache, "put", put)
     result = answers.ask(KEYWORD, "AU")
     assert fake.calls == []
-    assert len(result.failed) == 4 * answers.SAMPLES + 1 and result.samples == []
+    assert len(result.failed) == 2 * answers.SAMPLES + 1 and result.samples == []
 
 
 def test_an_answer_is_kept_when_the_spend_tally_cannot_be_written(keys, monkeypatch):
@@ -595,34 +597,30 @@ LIVE = Path(__file__).parent / "fixtures" / "dataforseo" / "live"
 
 def _live(name):
     task = json.loads((LIVE / f"{name}.json").read_text("utf-8"))
-    if name != "chat_gpt":
+    if name == "ai_mode":
         return task
-    # Recorded from the API: the same words, in the shape the website's come in.
+    # Recorded from the engines' APIs: the same words, in the shape their websites' come in.
     result = task["result"][0]
     texts = ["".join(s["text"] for s in i["sections"]) for i in result["items"] if i["type"] == "message"]
     sources = [
         a for i in result["items"] for s in i.get("sections") or [] for a in s.get("annotations") or []
     ]
-    items = [{"type": "chat_gpt_text", "markdown": t} for t in texts]
+    items = [{"type": f"{name}_text", "markdown": t} for t in texts]
     return {**task, "result": [{"model": result["model_name"], "sources": sources, "items": items}]}
 
 
 def test_real_answers_give_samples_with_their_citations():
     found = {
         name: answers.sample_from_task(f"{name}-1" if name != "ai_mode" else "ai_mode", _live(name))
-        for name in ("chat_gpt", "perplexity", "gemini", "claude", "ai_mode")
+        for name in ("chat_gpt", "gemini", "ai_mode")
     }
+    # Gemini decides for itself whether to search, and did not for this keyword.
     assert {name: s["webSearch"] for name, s in found.items()} == {
         "chat_gpt": True,
-        "perplexity": True,
-        # Gemini decides for itself whether to search, and did not for this keyword.
         "gemini": False,
-        "claude": True,
         "ai_mode": True,
     }
-    assert all(found[name]["citations"] for name in ("chat_gpt", "perplexity", "claude", "ai_mode"))
-    # Claude sends its answer in many sections, one per cited passage.
-    assert "Set up your ladder on steady, level, and firm ground" in found["claude"]["text"]
+    assert found["chat_gpt"]["citations"] and found["ai_mode"]["citations"]
 
 
 def test_google_markup_is_left_out_of_claims():
@@ -637,27 +635,25 @@ def test_real_answers_give_facts_from_more_than_one_engine():
         answers.sample_from_task(sid, _live(name))
         for sid, name in [
             ("chat_gpt-1", "chat_gpt"),
-            ("perplexity-1", "perplexity"),
             ("gemini-1", "gemini"),
-            ("claude-1", "claude"),
             ("ai_mode", "ai_mode"),
         ]
     ]
     found = answers.facts(samples, "how to clean gutters")
     assert len(found) >= 4
     assert all(len(f["samples"]) >= answers.MIN_SAMPLES for f in found)
-    assert found[0]["samples"] == ["chat_gpt-1", "perplexity-1", "ai_mode"]
+    assert found[0]["samples"] == ["chat_gpt-1", "ai_mode"]
 
 
 def test_two_builds_at_once_buy_each_answer_once(keys, monkeypatch):
-    fake = FakeDataForSEO(delay={"chat_gpt": 0.2, "perplexity": 0.2, "gemini": 0.2, "claude": 0.2})
+    fake = FakeDataForSEO(delay={"chat_gpt": 0.2, "gemini": 0.2})
     monkeypatch.setattr(httpx, "post", fake)
     threads = [threading.Thread(target=answers.ask, args=(KEYWORD, "AU")) for _ in range(2)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
-    assert len(fake.calls) == 4 * answers.SAMPLES + 1
+    assert len(fake.calls) == 2 * answers.SAMPLES + 1
 
 
 def test_opposite_advice_is_never_one_fact():
@@ -686,7 +682,7 @@ def test_a_cache_entry_of_the_wrong_shape_is_listed_and_not_bought_again(keys, m
         path.write_text(entry, "utf-8")
     result = answers.ask(KEYWORD, "AU")
     assert len(fake.calls) == asked
-    assert len(result.failed) == 4 * answers.SAMPLES
+    assert len(result.failed) == 2 * answers.SAMPLES
 
 
 def test_a_malformed_ai_overview_is_listed_and_the_brief_still_built(keys, from_urls, monkeypatch):
@@ -707,10 +703,7 @@ def test_google_is_sent_plus_and_percent_as_written(keys, monkeypatch):
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     answers.ask("c++ jobs 100%", "AU")
-    sent = [body for url, body in fake.calls if "ai_mode" in url]
-    assert sent[0]["keyword"] == "c%2B%2B jobs 100%25"
-    llm = [body for url, body in fake.calls if "ai_optimization" in url]
-    assert llm[0]["user_prompt"] == "c++ jobs 100%"
+    assert {body["keyword"] for _, body in fake.calls} == {"c%2B%2B jobs 100%25"}
     assert serp.request_keyword("c++ jobs 100%") == "c%2B%2B jobs 100%25"
 
 
@@ -724,9 +717,9 @@ def test_a_refusal_of_the_whole_request_is_remembered(keys, monkeypatch):
 
     monkeypatch.setattr(httpx, "post", post)
     first = answers.ask(KEYWORD, "AU")
-    assert len(first.failed) == 4 * answers.SAMPLES + 1
+    assert len(first.failed) == 2 * answers.SAMPLES + 1
     answers.ask(KEYWORD, "AU")
-    assert len(calls) == 4 * answers.SAMPLES + 1
+    assert len(calls) == 2 * answers.SAMPLES + 1
 
 
 def test_dataforseos_own_message_is_kept_out_of_the_brief(keys, monkeypatch):
@@ -807,36 +800,6 @@ def test_a_failed_main_search_stops_the_answers_before_the_others_finish(keys, m
     assert seen["stopped"] is True
 
 
-def test_a_sentence_split_across_sections_is_one_claim():
-    task = {
-        "cost": 0,
-        "result": [
-            {
-                "model_name": "claude-haiku-4-5",
-                "web_search": True,
-                "items": [
-                    {
-                        "type": "message",
-                        "sections": [
-                            {"type": "text", "text": "The ladder should rest on "},
-                            {
-                                "type": "text",
-                                "text": "firm and level ground",
-                                "annotations": [{"url": "https://a.example", "title": "A"}],
-                            },
-                            {"type": "text", "text": " before you climb."},
-                        ],
-                    }
-                ],
-            }
-        ],
-    }
-    sample = answers.sample_from_task("claude-1", task)
-    assert answers.claims(sample["text"]) == [
-        "The ladder should rest on firm and level ground before you climb."
-    ]
-
-
 def test_decimal_quantities_stay_whole():
     samples = [
         _sample("x-1", "Apply 1.5 litres of sealant to the deck."),
@@ -857,19 +820,6 @@ def test_a_reply_without_items_is_listed_as_a_failure(keys, monkeypatch):
     result = answers.ask(KEYWORD, "AU")
     assert {f["error"] for f in result.failed if f["id"] != "ai_mode"} == {"Unreadable answer: ValueError"}
     assert result.cost > 0
-
-
-def test_gemini_citations_keep_the_page_not_googles_redirect():
-    cited = {}
-    redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc"
-    answers._citations(
-        [
-            {"url": redirect + "1", "direct_url": "https://page.example/a", "title": "A"},
-            {"url": redirect + "2", "direct_url": "https://page.example/a", "title": "A"},
-        ],
-        cited,
-    )
-    assert list(cited) == ["https://page.example/a"]
 
 
 def test_a_charged_failure_is_not_bought_again_that_day(keys, monkeypatch):
@@ -1414,7 +1364,7 @@ def test_answers_not_yet_started_are_not_asked_once_the_build_stops(keys, monkey
 
 
 def test_a_failed_check_in_one_answer_stops_the_others(keys, monkeypatch):
-    fake = FakeDataForSEO(delay={"chat_gpt": 0.3, "perplexity": 0.3, "gemini": 0.3, "claude": 0.3})
+    fake = FakeDataForSEO(delay={"chat_gpt": 0.3, "gemini": 0.3})
     monkeypatch.setattr(httpx, "post", fake)
     checks = {"n": 0}
     lock = threading.Lock()
@@ -1751,12 +1701,6 @@ def test_an_overview_inside_the_knowledge_panel_is_used_when_there_is_no_other()
     assert sample is not None and "downpipes" in sample["text"]
 
 
-@pytest.mark.parametrize(("value", "searching"), [("", True), ("  ", True), ("false", False), ("on", True)])
-def test_an_empty_web_search_setting_takes_the_default(monkeypatch, value, searching):
-    monkeypatch.setenv("OPENOPTIMIZE_AI_WEB_SEARCH", value)
-    assert answers.web_search() is searching
-
-
 def test_a_build_reports_the_failed_search_not_one_it_stopped(keys, monkeypatch):
     told = threading.Event()
 
@@ -1838,7 +1782,7 @@ def test_an_answer_whose_save_fails_entirely_is_not_bought_again(keys, monkeypat
     answers.ask(KEYWORD, "AU")
     asked = len(fake.calls)
     answers.ask(KEYWORD, "AU")
-    assert asked == 4 * answers.SAMPLES + 1 and len(fake.calls) == asked
+    assert asked == 2 * answers.SAMPLES + 1 and len(fake.calls) == asked
 
 
 def test_an_answer_without_the_amount_is_not_credited_with_it():
@@ -2256,7 +2200,7 @@ def test_a_build_waits_for_an_answer_another_build_is_buying(keys, monkeypatch):
     a, b = results["a"], results["b"]
     assert [s["id"] for s in b.samples] == [s["id"] for s in a.samples]
     assert b.failed == a.failed == [] and b.cost == a.cost
-    assert len(fake.calls) == 4 * answers.SAMPLES + 1
+    assert len(fake.calls) == 2 * answers.SAMPLES + 1
 
 
 @pytest.mark.parametrize(("low", "high"), [("≥", "≤"), (">=", "<="), (">", "<")])
@@ -2360,8 +2304,7 @@ def test_engines_are_asked_the_keyword_as_typed(keys, monkeypatch):
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     answers.ask("US tax rules", "AU")
-    prompts = {body.get("user_prompt") for url, body in fake.calls if "llm_responses" in url}
-    assert prompts == {"US tax rules"}
+    assert {body["keyword"] for _, body in fake.calls} == {"US tax rules"}
 
 
 def test_a_bound_at_the_start_of_a_line_is_not_a_quote():
@@ -2997,12 +2940,11 @@ def test_a_place_only_chatgpt_brought_up_is_not_a_fact():
     samples = [_from("chat_gpt", n, f"{guess} Wear thick gloves on the ladder.") for n in (1, 2, 3)]
     assert _facts_for(*samples) == ["Wear thick gloves on the ladder."]
     # It backs no other claim either: advice for one city is not advice for everyone.
-    general = _from("claude", 1, "Book a professional before the spring storms arrive.")
+    general = _from("ai_mode", 1, "Book a professional before the spring storms arrive.")
     assert _facts_for(samples[0], general) == []
     # Under a heading that names the place, too.
     under = [
-        _from("chat_gpt", n, "## Gutters in Perth\n\n- Clean them before the first winter rain.")
-        for n in (1, 2)
+        _from("chat_gpt", n, "## Gutters in Perth\n\n- Wear thick gloves on the ladder.") for n in (1, 2)
     ]
     assert _facts_for(*under) == []
 
@@ -3026,17 +2968,69 @@ def test_a_place_the_keyword_or_another_engine_names_is_kept():
         assert _facts_for(*chat, keyword=keyword) == [claim]
     assert _facts_for(*chat, keyword="gutter cleaning brisbane") == []
     # Another engine says it of the same place, not only names the place.
-    assert _facts_for(*chat, _from("claude", 1, claim)) == [claim]
-    assert _facts_for(*chat, _from("claude", 1, "Melbourne has four seasons in one day.")) == []
-    # The other engines do not guess, so what they agree on stays.
-    assert _facts_for(_from("claude", 1, claim), _from("gemini", 1, claim)) == [claim]
+    assert _facts_for(*chat, _from("ai_mode", 1, claim)) == [claim]
+    assert _facts_for(*chat, _from("ai_mode", 1, "Melbourne has four seasons in one day.")) == []
+    # Google's answers do not guess, so what they agree on stays.
+    assert _facts_for(_from("ai_overview", 1, claim), _from("ai_mode", 1, claim)) == [claim]
+    # Gemini's website can make the same guess as ChatGPT's.
+    assert _facts_for(*chat, _from("gemini", 1, claim)) == []
     # A place outside the brief's country is not a guess at where the reader is.
     assert _facts_for(*chat, country="US") == [claim]
+
+
+def test_a_claim_that_compares_places_is_not_a_guess():
+    def twice(claim, **kw):
+        return _facts_for(*(_from("gemini", n, claim) for n in (1, 2)), **kw)
+
+    survey = "Victoria, NSW and the ACT run their own rebates on top of it."
+    assert twice(survey) == [survey]
+    assert twice("Victoria and NSW run their own rebates on top of it.") == []
+    # The keyword's own city beside another.
+    both = "In Sydney and Melbourne, most homes need it done twice."
+    assert twice(both, keyword="gutter cleaning sydney") == [both] and twice(both) == []
+
+
+def test_only_the_guessed_place_is_left_out_of_an_answer():
+    line = "- Wear thick gloves on the ladder."
+    text = f"## Costs in Sydney\n\n{line}\n\n## Anywhere\n\n{line}"
+    assert _facts_for(*(_from("chat_gpt", n, text) for n in (1, 2))) == [line[2:]]
+    # A lone heading is a section, not the answer's title.
+    lone = "## Costs in Sydney\n\n**Two storeys**\n\n- Wear thick gloves on the ladder."
+    assert _facts_for(*(_from("chat_gpt", n, lone) for n in (1, 2))) == []
+
+
+@pytest.mark.parametrize(
+    ("keyword", "country", "place"),
+    [
+        ("gutter cleaning sa", "AU", "Adelaide"),
+        ("gutter cleaning nt", "AU", "Darwin"),
+        ("gutter cleaning tx", "US", "Texas"),
+        ("gutter cleaning st louis", "US", "St. Louis"),
+        ("gutter cleaning saint louis", "US", "St Louis"),
+        ("gutter cleaning dc", "US", "Washington, D.C."),
+        ("gutter cleaning hawkes bay", "NZ", "Hawke\u2019s Bay"),
+    ],
+)
+def test_a_keyword_can_name_its_place_in_short(keyword, country, place):
+    claim = f"In {place}, book a professional before the spring storms arrive."
+    samples = [_from("chat_gpt", n, claim) for n in (1, 2)]
+    assert len(_facts_for(*samples, keyword=keyword, country=country)) == 1
+    assert _facts_for(*samples, country=country) == []
 
 
 @pytest.mark.parametrize(
     ("text", "country", "found"),
     [
+        ("Victoria offers homes a rebate.", "AU", True),
+        ("Victoria's scheme gives more.", "AU", True),
+        ("WA homes get less.", "AU", True),
+        ("SA homes get less.", "AU", True),
+        ("Act quickly.", "AU", False),
+        ("Washington offers a rebate.", "US", True),
+        ("Wellington offers a rebate.", "NZ", True),
+        ("Sydney-based firms charge more.", "AU", True),
+        ("Queenslanders pay less.", "AU", True),
+        ("Mix Portland cement with sand.", "US", False),
         ("Clean them twice a year in Sydney.", "AU", True),
         ("Victorian households may get a rebate.", "AU", True),
         ("NSW rules differ.", "AU", True),
@@ -3060,44 +3054,112 @@ def test_places_cover_every_country_a_brief_can_be_for():
     assert data["areas"].keys() == serp.LOCATIONS.keys()
     names = {name for listed in data["areas"].values() for area in listed for name in area}
     assert set(data["words"]) <= names
+    for country, short in data["typed"].items():
+        assert set(short.values()) <= {n for area in data["areas"][country] for n in area}
+    for country, always in data["always"].items():
+        assert set(always) <= {n for area in data["areas"][country] for n in area} & set(data["words"])
 
 
-def test_the_website_has_its_own_time_limit(keys, monkeypatch):
-    limits: dict[str, set[float]] = {}
+def test_a_website_too_slow_to_answer_is_named_and_the_rest_is_kept(keys, monkeypatch):
+    limits = set()
     fake = FakeDataForSEO()
 
     def post(url, json=None, auth=None, timeout=None):
-        limits.setdefault(_source(url), set()).add(timeout)
+        limits.add(timeout)
         if "chat_gpt" in url:
             raise httpx.ReadTimeout("too slow")
         return fake(url, json=json, auth=auth, timeout=timeout)
 
     monkeypatch.setattr(httpx, "post", post)
     asked = answers.ask(KEYWORD, "AU")
-    assert limits["chat_gpt"] == {120} and limits["claude"] == {150}
-    # Named as missing, and the other engines' answers are kept.
+    # Past DataForSEO's own 120 seconds, so its reply that it gave up arrives.
+    assert limits == {150}
     assert [f["id"] for f in asked.failed] == ["chat_gpt-1", "chat_gpt-2", "chat_gpt-3"]
-    assert {s["source"] for s in asked.samples} == {"perplexity", "gemini", "claude", "ai_mode"}
+    assert {s["source"] for s in asked.samples} == {"gemini", "ai_mode"}
 
 
-def test_answers_saved_from_the_old_chatgpt_request_are_not_used(keys, monkeypatch):
-    old = {
-        "user_prompt": KEYWORD,
-        "model_name": "gpt-6-luna",
-        "web_search": True,
-        "web_search_country_iso_code": "AU",
-    }
-    for n in (1, 2, 3):
-        cache.put("ai-answer", answers._key("chat_gpt", n, old), _fixture("llm_response.json")["tasks"][0])
+def test_answers_saved_from_the_old_requests_are_not_used(keys, monkeypatch):
+    for engine, model in (("chat_gpt", "gpt-6-luna"), ("gemini", "gemini-3.5-flash-lite")):
+        old = {"user_prompt": KEYWORD, "model_name": model, "web_search": True}
+        for n in (1, 2, 3):
+            cache.put("ai-answer", answers._key(engine, n, old), {"cost": 0.02, "result": []})
     fake = FakeDataForSEO()
     monkeypatch.setattr(httpx, "post", fake)
     asked = answers.ask(KEYWORD, "AU")
-    assert sum("llm_scraper" in url for url, _ in fake.calls) == answers.SAMPLES
-    assert {s["model"] for s in asked.samples if s["source"] == "chat_gpt"} == {"gpt-6"}
+    assert sum("llm_scraper" in url for url, _ in fake.calls) == 2 * answers.SAMPLES
+    assert asked.failed == [] and asked.cost == pytest.approx(7 * 0.004)
 
 
-def test_the_website_is_sent_plus_and_percent_escaped(keys, monkeypatch):
-    fake = FakeDataForSEO()
-    monkeypatch.setattr(httpx, "post", fake)
-    answers.ask("c++ at 50% speed", "AU")
-    assert {b["keyword"] for url, b in fake.calls if "chat_gpt" in url} == {"c%2B%2B at 50%25 speed"}
+def test_a_gemini_answer_is_read_without_its_sources_pictures_or_maths_marks():
+    sample = answers.sample_from_task("gemini-1", _fixture("gemini_website.json")["tasks"][0])
+    assert sample is not None
+    assert sample["label"] == "Gemini" and sample["model"] == "3.5 Flash-Lite"
+    assert sample["webSearch"] is True and [c["title"] for c in sample["citations"]] == ["Oven notes"]
+    assert answers.claims(sample["text"]) == [
+        "A sourdough starter takes about a week to become active.",
+        "Because wild yeast is slow, it cannot be hurried.",
+        "Feeding: Give the starter flour and water once a day.",
+        "Keep the jar on a shelf of at least 25 cm².",
+    ]
+
+
+LINK = "(https://a.example/x#:~:text=The%20shed's%20size,is%20small.)"
+
+
+@pytest.mark.parametrize(
+    ("line", "shown"),
+    [
+        # A site named by the sentence stays, wherever it stands.
+        (
+            f"**[Rooms.example]{LINK}** has the widest choice.",
+            "**[Rooms.example]{L}** has the widest choice.",
+        ),
+        (f"Try [Rooms.example]{LINK}, [Beds.example]{LINK} and Inns.", None),
+        (f"Compare plans at **[a.example]{LINK}** before you buy.", None),
+        (f"See your state's portal: [a.example]{LINK} for the rebate.", None),
+        (f"- **[Rooms.example]{LINK}:** the widest choice.", None),
+        (f"Rooms are cheap. [Rooms.example]{LINK} has the most.", None),
+        (f"Compare the plans at [a.example]{LINK}.", None),
+        # A source goes, wherever the website put it.
+        (f"Paint dries within a day [a.example]{LINK}", "Paint dries within a day"),
+        (f"Paint dries.[a.example]{LINK}[b.example]{LINK} Sand it.", "Paint dries. Sand it."),
+        (f"Paint dries.[a.example]{LINK}Sand it.", "Paint dries. Sand it."),
+        (f"**August to September[a.example]{LINK}**", "**August to September**"),
+        (f"**Low: 0 to 459**[a.example]{LINK}", "**Low: 0 to 459**"),
+        (f"It has these parts:[a.example]{LINK}", "It has these parts:"),
+        (f"Doors, and[a.example]{LINK} trims", "Doors, and trims"),
+        # A measure in LaTeX, and prices that only look like one.
+        ("Up to $25\\text{ m}^2$ or $3 \\times 4$ m.", "Up to 25 m² or 3 × 4 m."),
+        (f"$20 to $50+ per [a.example]{LINK}$m^2$ of floor", "$20 to $50+ per m² of floor"),
+        ("Pay \\$100 to \\$200, or $5 to $9.", "Pay \\$100 to \\$200, or $5 to $9."),
+    ],
+)
+def test_a_source_goes_and_a_site_the_sentence_names_stays(line, shown):
+    assert answers._answer_only(line) == (line if shown is None else shown.replace("{L}", LINK))
+
+
+def test_cited_answers_to_a_question_are_not_a_form():
+    for end in (f".[a.example]{LINK}", f"[a.example]{LINK}", '."', ".)"):
+        text = f"## The cost?\n\nMost homes pay $9,000 for one{end}\n\nBig ones pay $18,000 for two{end}"
+        assert len(_website_claims(text)) == 2, end
+
+
+def test_one_part_that_cannot_be_read_does_not_lose_the_answer():
+    items = [
+        None,
+        "x",
+        {"type": "gemini_text", "markdown": 3},
+        {"type": "gemini_text", "markdown": "Dry it."},
+    ]
+    result = {"items": items, "sources": [None, "x", {"url": "https://a.example"}]}
+    sample = answers.sample_from_task("gemini-1", {"cost": 0.004, "result": [result]})
+    assert sample is not None and sample["text"] == "Dry it." and len(sample["citations"]) == 1
+
+
+@pytest.mark.parametrize(
+    "line", ["# " + "?" * 400_000 + "a", "# q?" + " " * 400_000 + "a", "[a.co](" * 60_000]
+)
+def test_a_very_long_line_does_not_slow_the_reader(line):
+    started = time.monotonic()
+    assert answers._answer_only(f"{line}\nSand it.") == "Sand it."
+    assert time.monotonic() - started < 1
