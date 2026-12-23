@@ -14,6 +14,8 @@ runs in one workspace, for two sites that overlap, never race to make the same p
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
+from datetime import datetime
 from urllib.parse import urlsplit
 
 from django.db import connection, transaction
@@ -26,6 +28,7 @@ from accounts.models import User, Workspace, hold_workspace
 from briefs import jobs
 from briefs.models import Job
 from engine import fetch, sitemaps
+from googledata import pages as search_pages
 
 from . import addresses
 from .models import Page, PageUrl, Site, SitePage, SiteScope, SiteSource
@@ -206,8 +209,29 @@ def run(job: Job) -> None:
 
     from_sitemaps = Rules(scopes, site.include, site.exclude, robots)
     by_hand = Rules(scopes, site.include, site.exclude, {})
-    kept: dict[str, tuple[str, str, str, str]] = {}  # key -> (address, host, path, kind)
-    for raw, rules in [*((a, from_sitemaps) for a in found.addresses), *((a, by_hand) for a in pasted)]:
+    # Pages with clicks in Search Console belong on the list too, in a sitemap or not.
+    clicked = search_pages.allowed(workspace_id, search_pages.clicked(workspace_id, site.id), by_hand)
+    kept = gather(
+        [
+            *((a, from_sitemaps) for a in found.addresses),
+            *((a, by_hand) for a in pasted),
+            *((a, by_hand) for a in clicked),
+        ]
+    )
+
+    if not pasted and found.sitemaps_read == 0:
+        # Not one sitemap could be read: say why, rather than report a site with no pages.
+        raise jobs.JobFailed(_first(problems) or FAILED)
+    complete = found.complete and not robots_missed
+    if not complete:
+        problems.insert(0, PARTIAL)
+    _write(job, site.id, kept, problems, complete=complete)
+
+
+def gather(found: Iterable[tuple[str, Rules]]) -> dict[str, tuple[str, str, str, str]]:
+    """The addresses their rules let in, by key: (address, host, path, kind)."""
+    kept: dict[str, tuple[str, str, str, str]] = {}
+    for raw, rules in found:
         try:
             address = addresses.page_address(raw)
         except addresses.Refused:
@@ -219,24 +243,92 @@ def run(job: Job) -> None:
         # The https address wins when both are listed.
         if key not in kept or kind == PageUrl.Kind.CURRENT:
             kept[key] = (address, host, path, kind)
-
-    if not pasted and found.sitemaps_read == 0:
-        # Not one sitemap could be read: say why, rather than report a site with no pages.
-        raise jobs.JobFailed(_first(problems) or FAILED)
-    complete = found.complete and not robots_missed
-    if not complete:
-        problems.insert(0, PARTIAL)
-    _write(job, site.id, kept, problems, complete=complete)
+    return kept
 
 
 def _first(problems: list[str]) -> str | None:
     return problems[0][:480] if problems else None
 
 
+def list_pages(workspace_id, site_id, kept: dict, *, complete: bool) -> datetime:
+    """Make these pages and put them on the site's list, and say when. A page the site listed
+    before and that is not among them leaves the list only when they are `complete`: one
+    sitemap that failed to load must not unlist the pages it holds. The caller's transaction
+    holds the site."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"pages {workspace_id}"])
+    now = timezone.now()
+    keys = sorted(kept)
+    known: dict[str, PageUrl] = {}
+    for n in range(0, len(keys), BATCH):
+        chunk = keys[n : n + BATCH]
+        for row in PageUrl.objects.in_workspace(workspace_id).filter(key__in=chunk):
+            known[row.key] = row
+    seen_ids = sorted({row.page_id for row in known.values()})
+    for n in range(0, len(seen_ids), BATCH):
+        chunk = seen_ids[n : n + BATCH]
+        list(Page.objects.in_workspace(workspace_id).select_for_update().filter(id__in=chunk).order_by("id"))
+        Page.objects.in_workspace(workspace_id).filter(id__in=chunk).update(last_seen=now)
+    # The https address wins when both are listed, even if the http one was seen first.
+    # Only the page's own http address: a variant that is another address's alias (a
+    # canonical) stays one.
+    for key in sorted(k for k, row in known.items() if kept[k][3] == PageUrl.Kind.CURRENT):
+        row = known[key]
+        if row.kind != PageUrl.Kind.VARIANT:
+            continue
+        address = (
+            Page.objects.in_workspace(workspace_id)
+            .filter(id=row.page_id)
+            .values_list("address", flat=True)
+            .first()
+        )
+        if address is None or not address.startswith("http://") or _page_key(address) != key:
+            continue
+        PageUrl.objects.in_workspace(workspace_id).filter(id=row.id).update(kind=PageUrl.Kind.CURRENT)
+        # Validators from the http address must never be sent to the https one.
+        Page.objects.in_workspace(workspace_id).filter(id=row.page_id).update(
+            address=kept[key][0], etag="", last_modified=""
+        )
+    listed = set(seen_ids)
+    fresh = [key for key in keys if key not in known]
+    for n in range(0, len(fresh), BATCH):
+        chunk = fresh[n : n + BATCH]
+        pages = Page.objects.bulk_create(
+            [
+                Page(workspace_id=workspace_id, address=kept[key][0], first_seen=now, last_seen=now)
+                for key in chunk
+            ]
+        )
+        listed.update(page.id for page in pages)
+        PageUrl.objects.bulk_create(
+            [
+                PageUrl(
+                    workspace_id=workspace_id,
+                    page=page,
+                    key=key,
+                    host=kept[key][1],
+                    path=kept[key][2],
+                    kind=kept[key][3],
+                )
+                for page, key in zip(pages, chunk, strict=True)
+            ]
+        )
+    own = SitePage.objects.in_workspace(workspace_id).filter(site_id=site_id)
+    before = dict(own.select_for_update().order_by("id").values_list("page_id", "id"))
+    add = sorted(listed - before.keys())
+    for n in range(0, len(add), BATCH):
+        SitePage.objects.bulk_create(
+            [SitePage(workspace_id=workspace_id, site_id=site_id, page_id=p) for p in add[n : n + BATCH]]
+        )
+    if complete:
+        gone = sorted(row for page, row in before.items() if page not in listed)
+        for n in range(0, len(gone), BATCH):
+            own.filter(id__in=gone[n : n + BATCH]).delete()
+    return now
+
+
 def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool) -> None:
-    """Make the pages this run found, and make them the site's list. A page the site listed
-    before and this run did not find leaves the list only when the run read everything:
-    one sitemap that failed to load must not unlist the pages it holds."""
+    """Make the pages this run found the site's list, and say how it went."""
     with jobs.leased(job):
         workspace_id = job.workspace_id
         site = (
@@ -245,80 +337,7 @@ def _write(job: Job, site_id, kept: dict, problems: list[str], *, complete: bool
         if site is None:
             jobs.finish(job)
             return
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"pages {workspace_id}"])
-        now = timezone.now()
-        keys = sorted(kept)
-        known: dict[str, PageUrl] = {}
-        for n in range(0, len(keys), BATCH):
-            chunk = keys[n : n + BATCH]
-            for row in PageUrl.objects.in_workspace(workspace_id).filter(key__in=chunk):
-                known[row.key] = row
-        seen_ids = sorted({row.page_id for row in known.values()})
-        for n in range(0, len(seen_ids), BATCH):
-            chunk = seen_ids[n : n + BATCH]
-            list(
-                Page.objects.in_workspace(workspace_id)
-                .select_for_update()
-                .filter(id__in=chunk)
-                .order_by("id")
-            )
-            Page.objects.in_workspace(workspace_id).filter(id__in=chunk).update(last_seen=now)
-        # The https address wins when both are listed, even if the http one was seen first.
-        # Only the page's own http address: a variant that is another address's alias (a
-        # canonical) stays one.
-        for key in sorted(k for k, row in known.items() if kept[k][3] == PageUrl.Kind.CURRENT):
-            row = known[key]
-            if row.kind != PageUrl.Kind.VARIANT:
-                continue
-            address = (
-                Page.objects.in_workspace(workspace_id)
-                .filter(id=row.page_id)
-                .values_list("address", flat=True)
-                .first()
-            )
-            if address is None or not address.startswith("http://") or _page_key(address) != key:
-                continue
-            PageUrl.objects.in_workspace(workspace_id).filter(id=row.id).update(kind=PageUrl.Kind.CURRENT)
-            # Validators from the http address must never be sent to the https one.
-            Page.objects.in_workspace(workspace_id).filter(id=row.page_id).update(
-                address=kept[key][0], etag="", last_modified=""
-            )
-        listed = set(seen_ids)
-        fresh = [key for key in keys if key not in known]
-        for n in range(0, len(fresh), BATCH):
-            chunk = fresh[n : n + BATCH]
-            pages = Page.objects.bulk_create(
-                [
-                    Page(workspace_id=workspace_id, address=kept[key][0], first_seen=now, last_seen=now)
-                    for key in chunk
-                ]
-            )
-            listed.update(page.id for page in pages)
-            PageUrl.objects.bulk_create(
-                [
-                    PageUrl(
-                        workspace_id=workspace_id,
-                        page=page,
-                        key=key,
-                        host=kept[key][1],
-                        path=kept[key][2],
-                        kind=kept[key][3],
-                    )
-                    for page, key in zip(pages, chunk, strict=True)
-                ]
-            )
-        own = SitePage.objects.in_workspace(workspace_id).filter(site_id=site.id)
-        before = dict(own.select_for_update().order_by("id").values_list("page_id", "id"))
-        add = sorted(listed - before.keys())
-        for n in range(0, len(add), BATCH):
-            SitePage.objects.bulk_create(
-                [SitePage(workspace_id=workspace_id, site_id=site.id, page_id=p) for p in add[n : n + BATCH]]
-            )
-        if complete:
-            gone = sorted(row for page, row in before.items() if page not in listed)
-            for n in range(0, len(gone), BATCH):
-                own.filter(id__in=gone[n : n + BATCH]).delete()
+        now = list_pages(workspace_id, site.id, kept, complete=complete)
         Site.objects.in_workspace(workspace_id).filter(id=site.id).update(
             find_status=Site.FindStatus.DONE,
             find_error="",

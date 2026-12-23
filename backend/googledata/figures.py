@@ -8,8 +8,8 @@ from django.db.models import Q, QuerySet
 
 from sites.models import SiteScope
 
-from .models import PageDay, QueryDay, SearchDay
-from .properties import domain_of, narrowness, of_site
+from .models import PageDay, Property, QueryDay, SearchDay
+from .properties import domain_of, in_use, narrowness, of_site
 
 
 def _within(scope: SiteScope) -> Q:
@@ -36,11 +36,10 @@ def _held_by(site_url: str) -> Q:
     return Q(address__host=domain) | Q(address__host__endswith="." + domain)
 
 
-def _of(model: type[PageDay] | type[QueryDay], workspace, site_id) -> QuerySet:
-    """An address's day is taken from the most specific of the site's properties that holds the
+def _of(model: type[PageDay] | type[QueryDay], workspace, properties: list[Property]) -> QuerySet:
+    """An address's day is taken from the most specific of the properties that holds the
     address and has that day imported. A broader one fills in the days it hasn't."""
-    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
-    properties = sorted(of_site(workspace, site_id), key=lambda p: narrowness(p.site_url), reverse=True)
+    properties = sorted(properties, key=lambda p: narrowness(p.site_url), reverse=True)
     counted = Q(pk__in=[])
     for n, prop in enumerate(properties):
         mine = Q(property_id=prop.id)
@@ -52,14 +51,29 @@ def _of(model: type[PageDay] | type[QueryDay], workspace, site_id) -> QuerySet:
     own = Q(address__workspace=workspace)
     if model is QueryDay:
         own &= Q(query__workspace=workspace)
-    return model.objects.in_workspace(workspace).filter(own & counted & in_scopes(scopes))
+    return model.objects.in_workspace(workspace).filter(own & counted)
+
+
+def scopes_of(workspace, site_id) -> Q:
+    return in_scopes(list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id)))
 
 
 def page_days(workspace, site_id) -> QuerySet[PageDay]:
     """The site's figures by page, day and country: what its totals are made of."""
-    return _of(PageDay, workspace, site_id)
+    return property_days(workspace, site_id).filter(scopes_of(workspace, site_id))
 
 
 def query_days(workspace, site_id) -> QuerySet[QueryDay]:
     """The same by query. These never add up to `page_days`: Google leaves rare queries out."""
-    return _of(QueryDay, workspace, site_id)
+    return _of(QueryDay, workspace, of_site(workspace, site_id)).filter(scopes_of(workspace, site_id))
+
+
+def property_days(workspace, site_id) -> QuerySet[PageDay]:
+    """Everything the site's properties hold, addresses outside its scopes included."""
+    return _of(PageDay, workspace, of_site(workspace, site_id))
+
+
+def workspace_days(model: type[PageDay] | type[QueryDay], workspace) -> QuerySet:
+    """The figures of every property the workspace's sites use. For what belongs to a page and
+    not to one site, as a page can be in several."""
+    return _of(model, workspace, in_use(workspace))

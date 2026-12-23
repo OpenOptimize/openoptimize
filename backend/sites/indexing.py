@@ -40,6 +40,8 @@ from briefs import jobs
 from briefs.models import Job
 from engine import extract, fetch, meter, pagefacts, sitemaps
 from engine import profile as profiling
+from googledata import joining
+from googledata import pages as search_pages
 from usage import budget, record
 
 from . import addresses, finding
@@ -715,6 +717,7 @@ def build_profiles(job: Job | None, site: Site, rules: finding.Rules | None = No
     for _attempt in range(3):
         built = _build_profiles(job, site, rules)
         if built is not None:
+            joining.refresh(site.workspace_id, search_pages.listed(site.workspace_id, site.id), job)
             return built
     raise jobs.JobFailed(SUFFIX_MOVED)
 
@@ -760,7 +763,7 @@ def _build_profiles(job: Job | None, site: Site, rules: finding.Rules | None) ->
     stale = [
         r
         for r in rows
-        if (r["profile"] or {}).get("version") != profiling.PROFILE_VERSION
+        if (r["profile"] or {}).get("version") not in profiling.SAME_TEXT_RULES
         or r["profile"].get("inputs") != r["inputs"]
         or r["profile"].get("suffix") != suffix
     ]
@@ -781,10 +784,14 @@ def _build_profiles(job: Job | None, site: Site, rules: finding.Rules | None) ->
             "words": m["words"],
             "anchors": m["anchors"],
             "candidates": m["candidates"],
+            # Joined once every profile is written (`googledata/joining.py`).
+            "search": None,
         }
     weighed = profiling.distinctive([r["profile"]["candidates"] for r in rows])
     for r, chosen in zip(rows, weighed, strict=True):
         r["profile"]["terms"] = chosen
+        r["profile"]["version"] = profiling.PROFILE_VERSION
+        r["profile"].setdefault("search", None)
     # A page that can no longer have a profile, such as one now marked noindex, loses it, and
     # so does one the owner now skips, unless another site lists it.
     left = list(

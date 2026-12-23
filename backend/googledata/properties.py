@@ -29,6 +29,7 @@ from .models import Property, SearchDay, SiteProperty
 
 IMPORT_JOB = "import_search_console"
 REMOVE_JOB = "remove_search_console"
+JOIN_JOB = "join_search_console"
 # Google keeps about this many months.
 MONTHS_MAX = 16
 # Google's days are Pacific time.
@@ -107,6 +108,23 @@ def of_site(workspace, site_id) -> list[Property]:
     links = SiteProperty.objects.in_workspace(workspace).filter(site_id=site_id)
     rows = Property.objects.in_workspace(workspace).filter(id__in=links.values("property_id"))
     return sorted(rows, key=lambda p: narrowness(p.site_url), reverse=True)
+
+
+def in_use(workspace) -> list[Property]:
+    """Every property a site of the workspace uses."""
+    links = SiteProperty.objects.in_workspace(workspace)
+    return list(Property.objects.in_workspace(workspace).filter(id__in=links.values("property_id")))
+
+
+def users_of(workspace, property_ids) -> list:
+    """The sites that use any of these properties."""
+    links = SiteProperty.objects.in_workspace(workspace).filter(property_id__in=property_ids)
+    return sorted(set(links.values_list("site_id", flat=True)), key=str)
+
+
+def queue_join(workspace: Workspace, site_ids: Iterable) -> None:
+    """Join the figures to pages again, now that they have changed (`joining.py`)."""
+    jobs.enqueue(workspace, JOIN_JOB, {"site_ids": [str(s) for s in site_ids]})
 
 
 def stored(workspace, ids) -> dict:
@@ -238,6 +256,8 @@ def choose(
                 SiteProperty.objects.create(workspace=workspace, site=site, property=row)
         dropped = [p.id for p in rows.values() if p.id in linked and p.site_url not in names]
         _unlink(workspace, [linked[p] for p in dropped], dropped)
+        if set(names) != set(now):
+            queue_join(workspace, [site.id])
 
 
 def _unlink(workspace: Workspace, link_ids: list, property_ids: list) -> None:
@@ -252,6 +272,9 @@ def leave(workspace: Workspace, site: Site) -> None:
     """Take a site that is being deleted off its properties. The caller holds the site."""
     linked = _linked(workspace, site)
     _unlink(workspace, list(linked.values()), list(linked))
+    if linked:
+        # Its pages may be in other sites, and what those say came from here too.
+        queue_join(workspace, [])
 
 
 def start(workspace: Workspace, user_id, site_id, months: int) -> None:
@@ -294,6 +317,8 @@ def stop(workspace: Workspace, user_id, site_id) -> None:
         Property.objects.in_workspace(workspace).filter(id__in=ids).update(
             status=Status.STOPPED, run=None, waiting_until=None
         )
+        if ids:
+            queue_join(workspace, users_of(workspace, ids))
 
 
 def _lock_properties(workspace: Workspace, site: Site) -> list[Property]:

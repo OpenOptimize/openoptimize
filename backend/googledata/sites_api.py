@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 from django.http import HttpRequest
-from ninja import Router, Schema
+from ninja import Query, Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
 from pydantic import Field
@@ -16,8 +16,9 @@ from pydantic import Field
 from accounts.access import Action
 from accounts.api import allowed, refusal
 from accounts.models import Workspace
+from sites.models import Site
 
-from . import connections, properties
+from . import connections, joining, pages, properties
 
 router = Router(auth=django_auth)
 
@@ -83,6 +84,29 @@ class AvailableOut(Schema):
     properties: list[AvailableProperty]
     # What is wrong with a connection that couldn't be asked, by level.
     problems: dict[str, str]
+
+
+class FiguresOut(Schema):
+    # Over the newest days held, both ends included. Nothing until a day is imported.
+    first: date | None = None
+    last: date | None = None
+    clicks: int = 0
+    impressions: int = 0
+
+
+class UnmatchedOut(Schema):
+    address: str
+    clicks: int
+    impressions: int
+    position: float
+    why: Literal["not-a-page", "left-out", "leads-elsewhere", "not-yet", "no-clicks"]
+
+
+class UnmatchedPage(Schema):
+    total: int
+    # Addresses in the site's properties that are outside its scopes: counted, not listed.
+    outside: int
+    rows: list[UnmatchedOut]
 
 
 def _manage(request: HttpRequest) -> Workspace:
@@ -167,3 +191,25 @@ def start_import(request: HttpRequest, site_id: UUID, payload: ImportIn):
 @router.post("/sites/{site_id}/search-console/stop", response=SearchConsoleOut)
 def stop_import(request: HttpRequest, site_id: UUID):
     return _change(request, site_id, properties.stop)
+
+
+def _site(workspace: Workspace, site_id: UUID) -> Site:
+    try:
+        return properties._site(workspace, site_id)
+    except properties.Gone:
+        raise HttpError(404, GONE) from None
+
+
+@router.get("/sites/{site_id}/search-console/figures", response=FiguresOut)
+def site_figures(request: HttpRequest, site_id: UUID):
+    """The site's clicks and impressions over the last 28 days held."""
+    workspace = _manage(request)
+    return pages.summary(workspace, _site(workspace, site_id).id) or {}
+
+
+@router.get("/sites/{site_id}/search-console/unmatched", response=UnmatchedPage)
+def unmatched(request: HttpRequest, site_id: UUID, offset: int = Query(0, ge=0)):
+    """Addresses Google shows for the site that match none of its pages, 50 at a time."""
+    workspace = _manage(request)
+    site = _site(workspace, site_id)
+    return pages.unmatched(workspace, site.id, joining.rules_of(workspace.id, site), offset, 50)

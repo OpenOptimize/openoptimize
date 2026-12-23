@@ -43,7 +43,7 @@ IMPORT_STALE_AFTER = timedelta(minutes=2)
 QUICK_KINDS = ("import_page",)
 # Jobs that can run for an hour, reading a whole site. The worker keeps a thread for these
 # alone, so a brief build never waits behind one (issue #259).
-LONG_KINDS = ("index_site", "import_search_console", "remove_search_console")
+LONG_KINDS = ("index_site", "import_search_console", "remove_search_console", "join_search_console")
 # A finished import's page is only needed while the editor collects it.
 KEEP_IMPORTS = timedelta(days=1)
 # A job out of attempts whose failure cannot be written whole is tried again by every recovery

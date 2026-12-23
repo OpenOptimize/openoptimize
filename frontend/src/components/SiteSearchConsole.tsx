@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { ChartLine, Download, ListChecks, Square } from 'lucide-react'
 import { GOOGLE_GUIDE } from '@/components/GoogleConnection'
 import { Notice } from '@/components/Head'
+import { SiteSearchFigures } from '@/components/SiteSearchFigures'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
 import type { GoogleLevel, SearchProperties, SearchProperty, SiteSearchConsole as State } from '@/lib/types'
@@ -203,6 +204,10 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             {properties.length > 0
               ? <div className="box divide-y">{properties.map((p) => <PropertyRow key={p.id} property={p} />)}</div>
               : data.connected && <div className="box px-3 py-4 text-muted-foreground">No properties chosen yet.</div>}
+            {/* While days are coming in the totals would only be part of the story. */}
+            {!running && properties.some((p) => p.days > 0) && (
+              <SiteSearchFigures siteId={site.id} held={properties.map((p) => `${p.id} ${p.days}`).join()} />
+            )}
             {problem && <Notice tone="over">{problem}</Notice>}
             <div className="flex flex-wrap items-center justify-end gap-2">
               {(data.connected || properties.length > 0) && (

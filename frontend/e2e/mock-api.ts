@@ -3,8 +3,8 @@
 // is not is recorded, and the test fails, so a new call cannot quietly reach a real backend.
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
-import type { PropertiesBody } from '../src/lib/types.ts'
-import type { Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
+import type { PropertiesBody, UnmatchedAddresses } from '../src/lib/types.ts'
+import type { Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, GoogleConnection, GoogleLevel, GoogleStatus, SearchFigures, SearchProperties, SearchProperty, SiteSearchConsole, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -252,6 +252,8 @@ export class MockApi {
   googleRevoked = true
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
+  searchFigures: SearchFigures = { first: null, last: null, clicks: 0, impressions: 0 }
+  searchUnmatched: UnmatchedAddresses = { total: 0, outside: 0, rows: [] }
   searchAvailable: SearchProperties = { properties: [], problems: {} }
   /** The workspace's access tokens and webhooks, as Settings → API and webhooks lists them. */
   automation: Pick<Automation, 'tokens' | 'webhooks'> & { base_url?: string } = { tokens: [], webhooks: [] }
@@ -463,6 +465,11 @@ export class MockApi {
     const searched = /^\/sites\/([^/]+)\/search-console(\/\w+)?$/.exec(path)
     if (searched) {
       const [, id, tail] = searched
+      if (tail === '/figures') return json(this.searchFigures)
+      if (tail === '/unmatched') {
+        const from = Number(new URL(request.url()).searchParams.get('offset'))
+        return json({ ...this.searchUnmatched, rows: this.searchUnmatched.rows.slice(from, from + 50) } satisfies UnmatchedAddresses)
+      }
       if (tail === '/available') return json(this.searchAvailable)
       const rows = (this.searchConsole[id] ??= [])
       if (method === 'PUT') {
