@@ -1,0 +1,346 @@
+{
+ "keyword": "how to sharpen a kitchen knife",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Wash and dry the knife after sharpening.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "The best way to sharpen a kitchen knife is with a whetstone.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Sharpen the other side – Repeat on the opposite side to keep the edge even.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Place the sharpener on a flat surface.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-4",
+    "gemini-3",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Keep a consistent sharpening angle.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Keep your fingers clear of the blade.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Use a stable, non-slip surface.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Pull the knife through the sharpening slot, following its instructions.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Soak the stone – If it's a soaking stone, place it in water for 5–10 minutes.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Convenient and quick, but some models remove more metal than necessary.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-6",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Move the blade across the stone with controlled strokes, covering the entire edge from heel to tip.",
+   "samples": [
+    "chat_gpt-5",
+    "gemini-1",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Use light, even pressure.",
+   "samples": [
+    "chat_gpt-5",
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Prep the stone: Check if yours is a water or oil stone (most home stones use water).",
+   "samples": [
+    "ai_overview",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Rinse and dry the blade and stone.",
+   "samples": [
+    "ai_overview",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Sharpen the Coarse Side: Starting with the coarse-grit side of the stone, begin at the heel of the blade (near the handle).",
+   "samples": [
+    "ai_mode",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Water, if using a water stone.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Sharpen one side – Move the blade smoothly across the stone, from heel to tip, maintaining the angle.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "Sharpen the other side – Repeat with the same angle.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Finish – Alternate lighter strokes on each side to refine the edge.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-20",
+   "text": "Repeat only as many times as recommended.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "Good for maintaining an existing edge by realigning it.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-22",
+   "text": "Hold the steel vertically with its tip on a stable surface.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "Never test sharpness by running your finger along the edge.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-24",
+   "text": "Soak your whetstone if the manufacturer recommends it.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-25",
+   "text": "Use lighter strokes to refine the edge and remove the remaining burr.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-26",
+   "text": "Standard Western chef's knife.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-27",
+   "text": "Work from heel to tip.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-28",
+   "text": "Remove the burr – Finish with a few very light alternating strokes.",
+   "samples": [
+    "chat_gpt-6",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-29",
+   "text": "Find the correct angle: Hold the knife by the handle with your dominant hand.",
+   "samples": [
+    "gemini-1",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-30",
+   "text": "Repeat and switch sides: Repeat this motion 10 to 15 times on one side, then flip the knife and do the same number of strokes for the other side.",
+   "samples": [
+    "gemini-1",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-31",
+   "text": "Push the blade forward and across the stone toward the tip in a smooth, sweeping motion.",
+   "samples": [
+    "gemini-2",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-32",
+   "text": "Test the sharpness by slicing through a piece of paper or a ripe tomato.",
+   "samples": [
+    "gemini-2",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-33",
+   "text": "Sharpening a kitchen knife safely restores its edge and makes cooking much easier.",
+   "samples": [
+    "gemini-3",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-34",
+   "text": "If using a soaking stone, submerge it until air bubbles stop rising.",
+   "samples": [
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-35",
+   "text": "You should feel a tiny, rough ridge of metal called a burr.",
+   "samples": [
+    "gemini-4",
+    "gemini-5"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 4,
+   "url": "https://www.mediocrechef.com/blog/how-to-sharpen-kitchen-knives",
+   "sha256": "54904459c679f7279843b24a51c90f8d349786993dec10a85533ce78ad3d1797",
+   "words": 2171
+  },
+  {
+   "rank": 5,
+   "url": "https://www.forbes.com/sites/forbes-personal-shopper/article/how-to-sharpen-kitchen-knives/",
+   "sha256": "346da3c05aa55a1eae07010aee7862d83dc5e2f4a82938863f6d5c061488e0c9",
+   "words": 1307
+  },
+  {
+   "rank": 6,
+   "url": "https://www.montanaknifecompany.com/blogs/news/how-to-sharpen-a-kitchen-knife",
+   "sha256": "9ff76eefbe56dec92bb46576f34ae8f249e59bc50ea49b17ca433b653e18bcbe",
+   "words": 1418
+  },
+  {
+   "rank": 7,
+   "url": "https://www.abc.net.au/news/2022-06-11/a-chef-guide-to-sharpening-your-knives-at-home/101141598",
+   "sha256": "df5e122ea73f20c4079c46d2f1d4b2e837ec3d4958f46308bb692876c37d39a6",
+   "words": 792
+  },
+  {
+   "rank": 8,
+   "url": "https://www.bbcgoodfood.com/howto/guide/how-to-sharpen-knives",
+   "sha256": "3da22d42ca0f7f2c465d764daa790ecbcf84e9b81278b49922dad02cae24ecd0",
+   "words": 1247
+  }
+ ],
+ "passedOver": []
+}

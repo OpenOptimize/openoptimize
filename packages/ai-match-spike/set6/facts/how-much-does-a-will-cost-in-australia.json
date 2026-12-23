@@ -1,0 +1,130 @@
+{
+ "keyword": "how much does a will cost in australia",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Bundled documents: Powers of attorney and enduring guardianship forms are often quoted separately or as packages.",
+   "samples": [
+    "ai_overview",
+    "ai_mode"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Your state or territory (rules and trustee fees differ).",
+   "samples": [
+    "ai_mode",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Have children from previous relationships.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Want to protect an inheritance for particular beneficiaries.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "In Australia, making a will generally costs from $0 (free) up to $3,000+, depending on how you prepare it and how complex your estate is.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Family structure: Blended families, estranged relatives, or dependents with special needs often require careful drafting to reduce the risk of family provision claims.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "In Australia, the cost of making a will varies widely depending on how you choose to write it and how complex your financial situation or family structure is.",
+   "samples": [
+    "gemini-2",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "If a will is filled out incorrectly, signed improperly, or ambiguous, it can be declared invalid by a court, causing costly legal disputes for your family later.",
+   "samples": [
+    "gemini-2",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Administration and management fees charged by Public Trustees after someone passes away can sometimes be quite high compared to private executors.",
+   "samples": [
+    "gemini-2",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "The Catch: These use automated software to generate documents based on your answers.",
+   "samples": [
+    "gemini-4",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Secure Storage: Some law firms store original documents for free, while others charge a minor annual fee.",
+   "samples": [
+    "gemini-4",
+    "gemini-6"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://www.canstar.com.au/life-insurance/will-cost/",
+   "sha256": "1e255fda1a6c5348339b5b5377b8af9858d97ca22c1bc0d735b05754b9871656",
+   "words": 1293
+  },
+  {
+   "rank": 2,
+   "url": "https://www.nsw.gov.au/family-and-relationships/planning-for-end-of-life/learn-about-wills",
+   "sha256": "6f38af89ca1251a4ae81f71ec38dfd647d0c720cefa084151a9ea889c90d8640",
+   "words": 2576
+  },
+  {
+   "rank": 3,
+   "url": "https://www.statetrustees.com.au/online-wills/",
+   "sha256": "75dd9e2520b9bb3217a5c6199947bad6017d9a7c99278192e6781cb280c0f5da",
+   "words": 910
+  },
+  {
+   "rank": 4,
+   "url": "https://saestatelawyers.com.au/how-much-does-a-will-cost-in-south-australia/",
+   "sha256": "42b72e550fb06b37f2ef7f8787f4ad2c88685c094e9f68976fe0d77a986f9283",
+   "words": 302
+  },
+  {
+   "rank": 5,
+   "url": "https://quillio.au/help/how-much-does-a-will-cost-in-australia/",
+   "sha256": "396729591830025d4cb0f1eb814c63a6492789a3f7b90eda7a351a86e41b6a0a",
+   "words": 339
+  }
+ ],
+ "passedOver": []
+}

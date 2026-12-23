@@ -1,0 +1,179 @@
+{
+ "keyword": "how long does it take to get a passport in australia",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Apply through a participating Australia Post office.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Collect your passport from a passport office rather than waiting for delivery.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Standard processing includes application lodgement, processing and postage.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Complex applications may take longer.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Extra fees are on top of the standard passport application fee.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Processing: Up to 20 business days.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "In Australia, you should allow at least 6 weeks to receive a new Australian passport using standard processing.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "The faster services include processing and postage estimates.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "You can collect your passport from a passport office to avoid postal delays.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "In Australia, you should allow at least 6 weeks to receive a new passport or a renewal through standard processing.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "You can check the official Australian Passport Office processing times.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Delivery: Up to 5 business days for Registered Post delivery.",
+   "samples": [
+    "gemini-1",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "If documentation or consent is missing, it will cause significant delays.",
+   "samples": [
+    "gemini-1",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "The Australian Passport Office (APO) advises allowing at least 6 weeks to receive a passport when using the routine processing service.",
+   "samples": [
+    "gemini-2",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Lodgement: Up to 5 business days for your application to be sent to the Passport Office.",
+   "samples": [
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Processing: Up to 20 business days for the application to be processed.",
+   "samples": [
+    "gemini-5",
+    "gemini-6"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://www.passports.gov.au/help/processing-times",
+   "sha256": "f4875ccfa94a03d0bfedf587403168702c48d0d3b666dc6059f5f263bbaa7615",
+   "words": 440
+  },
+  {
+   "rank": 2,
+   "url": "https://www.passports.gov.au/help/urgent-travel-and-faster-processing",
+   "sha256": "e69cce00e8cd9eb40ca6bbafeade2f55c835fd66c934a7794ed294ec51a7d7ca",
+   "words": 799
+  },
+  {
+   "rank": 3,
+   "url": "https://www.passports.gov.au/adult-passport",
+   "sha256": "e995828b9bd250538757c51cd21ac9eeef2bb11a30c3559dac1cc5801c0e44ac",
+   "words": 1696
+  },
+  {
+   "rank": 5,
+   "url": "https://auspost.com.au/personal/id-and-document-services/passport-and-identity-photos",
+   "sha256": "03705da61b7a7e19a7ab56d2163bfb6e5ba7a89c44fc141521de083be7b7e470",
+   "words": 306
+  },
+  {
+   "rank": 6,
+   "url": "https://www.smartraveller.gov.au/our-role/passport-services",
+   "sha256": "1c0183a93443e72119dacd8bc37d6ae7a597961c28eb576bd40da25e353ec8b4",
+   "words": 1140
+  }
+ ],
+ "passedOver": []
+}

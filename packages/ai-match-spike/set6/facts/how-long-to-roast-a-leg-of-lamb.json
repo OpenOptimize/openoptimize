@@ -1,0 +1,177 @@
+{
+ "keyword": "how long to roast a leg of lamb",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Rub with olive oil, garlic, rosemary, salt and pepper.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "The roasting time for a leg of lamb depends primarily on its weight, whether it is bone-in or boneless, and how well-done you prefer the meat.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "gemini-4",
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Take lamb out of the fridge 30–45 minutes before roasting.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Resting: Always tent your roasted leg of lamb loosely with foil and let it rest for 15 to 30 minutes before carving.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "The roasting time for a leg of lamb depends on its weight and how well-done you like it.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Take the lamb out of the fridge 30–60 minutes before roasting.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Let it rest: Always tent your roasted lamb loosely with foil and let it rest for 15 to 20 minutes before carving.",
+   "samples": [
+    "chat_gpt-2",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "See the Australian Lamb cooking time chart or RecipeTin Eats Roast Lamb Leg for full cut-by-cut timings and gravy steps.",
+   "samples": [
+    "ai_overview",
+    "ai_mode"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Keep in mind the meat will continue to cook slightly while resting.",
+   "samples": [
+    "ai_mode",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Rest loosely covered with foil for 20–30 minutes before carving.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Preheat oven to 180°C fan-forced (200°C conventional).",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Rest for 20–30 minutes under loose foil before carving.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "The most foolproof way to tell if your lamb is done is by using a digital meat thermometer inserted into the thickest part of the meat (avoiding the bone).",
+   "samples": [
+    "gemini-1",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Medium-Rare: 54°C to 57°C (130°F–135°F).",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Bone-In Leg of Lamb, Well-Done: About 30 minutes per pound (or ~60 minutes per kg).",
+   "samples": [
+    "gemini-3",
+    "gemini-6"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://www.recipetineats.com/roast-lamb-leg-with-gravy/",
+   "sha256": "fc25b875f75322f205749ce7a8ec59c568c107dccd6b32694d66f3a122c1a75d",
+   "words": 2315
+  },
+  {
+   "rank": 2,
+   "url": "https://www.bbcgoodfood.com/us/recipes/easy-roast-leg-of-lamb",
+   "sha256": "b35b3727fdabc4995e84ca1ed8df9bb6e1f95157679811a6178051c4957b4d00",
+   "words": 296
+  },
+  {
+   "rank": 3,
+   "url": "https://www.themediterraneandish.com/mediterranean-style-leg-of-lamb-recipe-with-potatoes/",
+   "sha256": "0c6273f3aa83c632d1833855a58712f59e6e50a82cde8ddd3ef1b1de8d3d8ede",
+   "words": 2967
+  },
+  {
+   "rank": 4,
+   "url": "https://www.australianbutchersguild.com.au/trade-tools/butchers-top-tips/perfect-lamb-roast/",
+   "sha256": "c356de3b4654b1c54a6d8028b4d212ccb2af3b938a5186cab49d26b19a8dad98",
+   "words": 277
+  },
+  {
+   "rank": 7,
+   "url": "https://www.thekitchn.com/how-to-roast-a-leg-of-lamb-cooking-lessons-from-the-kitchn-202391",
+   "sha256": "8330578612c83e585191af80d45108fabcbaebe546e5c0fb71404192fb8a5a2d",
+   "words": 1835
+  }
+ ],
+ "passedOver": []
+}

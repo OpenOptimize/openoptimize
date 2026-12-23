@@ -1,0 +1,144 @@
+{
+ "keyword": "how much does it cost to paint a house in australia",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "The cost to paint a house in Australia typically ranges from $4,000 to $25,000+, depending on the size of the house, whether you're painting inside or outside, the condition of the walls and the quality of paint.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Access: Double-storey homes and high ceilings cost more.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Height: double-storey houses often require scaffolding.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-6",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Paint quality: premium brands such as Dulux cost more.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Premium paint or changing from dark to light colours.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "If you tell me a little about the house, I can give you a much closer estimate.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "In Australia, the cost to paint a house varies widely depending on whether you are doing the interior, exterior, or both, as well as the size and condition of the property.",
+   "samples": [
+    "gemini-1",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Peeling paint, cracks, mould, or rotting timber weatherboards require extensive scraping, sanding, and priming before a brush even touches the wall.",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Surface Condition: Peeling paint, cracks, mould, or rotting timber require significant preparation work before a brush can touch the wall.",
+   "samples": [
+    "gemini-1",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Access and Height: Multi-storey homes, tight block boundaries, or sloped blocks requiring scaffolding will increase labour and equipment costs.",
+   "samples": [
+    "gemini-1",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "It is always recommended to gather at least 3 detailed, itemized quotes from licensed local painters to compare inclusions like paint brands, number of coats, and prep work.",
+   "samples": [
+    "gemini-1",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Compare DIY vs hiring a painter -> Compare the cost and pros and cons of DIY house painting versus hiring a professional painter in Australia.",
+   "samples": [
+    "gemini-3",
+    "gemini-4"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://www.threebirdsrenovations.com/blog/how-much-does-it-cost-to-paint-your-house",
+   "sha256": "2cc376c1a6aac228ff279faba559099c2056a60a918df09fe0742911008120dc",
+   "words": 1142
+  },
+  {
+   "rank": 2,
+   "url": "https://www.realestate.com.au/advice/how-much-does-it-cost-to-paint-a-house/",
+   "sha256": "584a418d9b531e73be4d01c078b47bd732aafb00c4af49b134979d6632821495",
+   "words": 1504
+  },
+  {
+   "rank": 5,
+   "url": "https://callapaintermelbourne.com.au/cost-to-paint-a-house-in-melbourne/",
+   "sha256": "3d340c17d135b9c8f5e838f5c829d2af81a6ff8de80befdce2e601dbcd216464",
+   "words": 1643
+  },
+  {
+   "rank": 6,
+   "url": "https://painters.edu.au/Consumer-Information/House-painting-cost-calculator.htm",
+   "sha256": "7086ff7ad8f71df946d487016e3bc82c5a35e33520429cad08d1a40817277603",
+   "words": 966
+  },
+  {
+   "rank": 7,
+   "url": "https://www.bjcpaintingservices.com.au/cost-to-paint-a-house-in-brisbane/",
+   "sha256": "7e377f30deb9d256517b0b4b8ed1d6d392b04bba78f4b336c3737827de947e50",
+   "words": 633
+  }
+ ],
+ "passedOver": [
+  "brushworks.com.au: 3702 words"
+ ]
+}

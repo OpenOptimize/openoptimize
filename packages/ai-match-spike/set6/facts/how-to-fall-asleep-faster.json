@@ -1,0 +1,382 @@
+{
+ "keyword": "how to fall asleep faster",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Hold your breath for 7 seconds.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Breathe in through your nose for 4 seconds.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Slowly breathe out for 8 seconds.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "If you want to fall asleep faster tonight, try these techniques.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Return to bed when you feel sleepy.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Turn off bright lights.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Put your phone away.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Looking at the clock can make you anxious about how much sleep you're losing.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Move to your legs, stomach, shoulders and face.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Try reading a physical book or listening to calm music instead.",
+   "samples": [
+    "gemini-2",
+    "gemini-3",
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "My mind won't stop thinking.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "I just need to rest.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Keep your room cool.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Keep the room as dark as possible.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "The blue light from phones, tablets, and computers tricks your brain into thinking it's still daytime, suppressing the sleep hormone melatonin.",
+   "samples": [
+    "gemini-2",
+    "gemini-3",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Cool down your room: Your body temperature naturally drops as you prepare for sleep.",
+   "samples": [
+    "gemini-4",
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Drop your shoulders and relax your arms.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-1"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "Cool down your bedroom.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "The light and stimulation can keep your brain alert.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-20",
+   "text": "Make your room slightly cool.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "Relax your forehead and jaw.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-22",
+   "text": "I keep checking my phone.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "The key is to calm your nervous system and stop your brain from trying so hard to sleep. 😴.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-24",
+   "text": "If holding your breath feels uncomfortable, just breathe slowly and gently instead.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-25",
+   "text": "Use a comfortable pillow.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-26",
+   "text": "Get out of bed and do something quiet in dim lighting, like reading a boring book.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-27",
+   "text": "I fall asleep but keep waking up.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-28",
+   "text": "If you're lying there thinking \"I need to fall asleep\", take the pressure off.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-29",
+   "text": "Picture each word briefly.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-30",
+   "text": "Falling asleep faster usually comes down to lowering your core body temperature, calming your nervous system, and resetting your internal clock.",
+   "samples": [
+    "gemini-1",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-31",
+   "text": "Build an evening wind-down checklist -> Create a step-by-step evening wind-down checklist to help me fall asleep faster.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-32",
+   "text": "Inhale quietly through your nose for a count of 4.",
+   "samples": [
+    "gemini-2",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-33",
+   "text": "Hold your breath for a count of 7.",
+   "samples": [
+    "gemini-2",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-34",
+   "text": "Exhale completely through your mouth, making a whoosh sound, for a count of 8.",
+   "samples": [
+    "gemini-2",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-35",
+   "text": "If needed, use a white noise machine to mask sudden sounds.",
+   "samples": [
+    "gemini-2",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-36",
+   "text": "Training your brain to associate your bed only with sleep makes it much easier to nod off when you get into it.",
+   "samples": [
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-37",
+   "text": "Keep a consistent sleep schedule: Go to bed and wake up at the same time every day—even on weekends.",
+   "samples": [
+    "gemini-3",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-38",
+   "text": "Even tiny amounts of light from electronics can disrupt melatonin production.",
+   "samples": [
+    "gemini-4",
+    "gemini-5"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://www.nhs.uk/every-mind-matters/mental-wellbeing-tips/how-to-fall-asleep-faster-and-sleep-better/",
+   "sha256": "90cefece5c16bdb5d8fa38b068971cee40f547868d9283279f93e39b4fbea8a2",
+   "words": 803
+  },
+  {
+   "rank": 3,
+   "url": "https://www.healthline.com/health/healthy-sleep/fall-asleep-fast",
+   "sha256": "7f223fb821b92c148d2688ae5357a8cf0d215652578cbea7057e1314fe425100",
+   "words": 1634
+  },
+  {
+   "rank": 4,
+   "url": "https://health.clevelandclinic.org/how-to-fall-asleep-fast",
+   "sha256": "892fe9f665db99e93a6fdf9d8a51c80b6a5d8743052b6b83e14f6e4074ce3775",
+   "words": 1771
+  },
+  {
+   "rank": 5,
+   "url": "https://www.sleepfoundation.org/sleep-hygiene/how-to-fall-asleep-fast",
+   "sha256": "fcbdc464bd1ce9671ccf2500757c3627b3f8ed66750ba52e9c1fd9c096dd9733",
+   "words": 2466
+  },
+  {
+   "rank": 7,
+   "url": "https://www.helpguide.org/wellness/sleep/how-to-fall-asleep-fast-tips-to-get-to-sleep-quickly",
+   "sha256": "ed1b1c70afa3fe4cf6f2f9191f6377c8ac9f1891cd3f7503640d379a2b02d77c",
+   "words": 3196
+  }
+ ],
+ "passedOver": []
+}

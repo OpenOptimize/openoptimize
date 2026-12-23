@@ -1,0 +1,132 @@
+{
+ "keyword": "best time to visit uluru",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "My pick would be August or September.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "The best time to visit Uluru is during the cooler months from May to September.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "gemini-4",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Ideal for the base walk and exploring Kata Tjuta.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "gemini-3",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Keep in mind: Because this is peak season, crowds are higher, and accommodation or tours should be booked well in advance.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "The best time to visit Uluru is May to September, when the weather is cooler, skies are generally clear and conditions are ideal for exploring the Red Centre.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Nights can get very cold.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Possible spectacular waterfalls on Uluru after rain.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "I'd lean towards late August for a first visit.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "You get a great balance of comfortable temperatures, beautiful scenery and the chance to see desert wildflowers.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "However, you will find fewer crowds and lower travel prices.",
+   "samples": [
+    "gemini-2",
+    "gemini-6"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://uluru.gov.au/plan/when-to-come/",
+   "sha256": "991dd60c4c72a647d6e61fdc03640ff8831a11cbcad44de5946aa064a67506aa",
+   "words": 267
+  },
+  {
+   "rank": 2,
+   "url": "https://www.intrepidtravel.com/au/australia/uluru/best-time-to-visit-uluru",
+   "sha256": "db2aedb6c90687a14401b1e0567f59675057d29525eca53d078e5c522c846d27",
+   "words": 336
+  },
+  {
+   "rank": 3,
+   "url": "https://www.ayersrockresort.com.au/stories/red-centre-seasons",
+   "sha256": "ed8aef5f21e27e0af9381d8fd916041b8a1d778ca8f496544c2b3c85689de18d",
+   "words": 1028
+  },
+  {
+   "rank": 4,
+   "url": "https://www.funover50holidays.com.au/information-centre/the-best-times-to-visit-uluru",
+   "sha256": "c493c0862c057570cbc493ccfea0c8bf796a1b5a3c65e66377a763ac9e62789c",
+   "words": 1235
+  },
+  {
+   "rank": 5,
+   "url": "https://seittours.com/blog/when-is-the-best-time-to-visit-uluru-kata-tjuta-national-park/",
+   "sha256": "7097dc2ee3e1dc4b1d677c4e2a55b56a4ac0ed2f8390057e0e5c6b35b5abf79a",
+   "words": 857
+  }
+ ],
+ "passedOver": []
+}

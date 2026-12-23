@@ -1,0 +1,463 @@
+{
+ "keyword": "how to get rid of fruit flies",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Throw away overripe fruit and vegetables.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6",
+    "gemini-1",
+    "gemini-3",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Rinse bottles, cans and recycling.",
+   "samples": [
+    "ai_overview",
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "gemini-3",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Pour a small amount of apple cider vinegar (or beer/wine) into a small bowl or jar.",
+   "samples": [
+    "ai_overview",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Cover the top tightly with plastic wrap and secure it with a rubber band.",
+   "samples": [
+    "ai_overview",
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Store fresh fruit in the fridge.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Scrub inside the drain opening.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "chat_gpt-6",
+    "gemini-4",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Pour the vinegar into the bowl.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Add a few drops of dishwashing liquid.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "The vinegar attracts them, and the dish soap makes them sink.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Empty and wash your rubbish bin.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "The dish soap breaks the surface tension, causing them to sink.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "You'll need: ½ cup apple cider vinegar.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "You'll need: 2–3 drops of dishwashing liquid.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Clean food scraps from the sink.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Clean drains and sink plugs.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "To get rid of fruit flies quickly, you need to eliminate both the adult flies and the source where they are breeding.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-3",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Poke a few small holes in the plastic with a toothpick.",
+   "samples": [
+    "gemini-1",
+    "gemini-3",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "Pour boiling water, a mixture of vinegar and baking soda, or a specialized drain cleaner down the drain.",
+   "samples": [
+    "gemini-1",
+    "gemini-2",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "Store fresh produce in the refrigerator or in sealed containers.",
+   "samples": [
+    "gemini-1",
+    "gemini-3",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-20",
+   "text": "Take out the kitchen trash and recycling regularly.",
+   "samples": [
+    "gemini-1",
+    "gemini-3",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-21",
+   "text": "Cover with plastic wrap and poke a few small holes.",
+   "samples": [
+    "ai_overview",
+    "chat_gpt-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-22",
+   "text": "Replace every couple of days.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-23",
+   "text": "Wipe up sticky spills, juice and sugary residue.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-24",
+   "text": "Flush with hot tap water.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-25",
+   "text": "Take rubbish out regularly.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-26",
+   "text": "Don't leave dirty dishes overnight.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-27",
+   "text": "Fruit flies feed and lay eggs in moist, fermenting organic matter.",
+   "samples": [
+    "gemini-1",
+    "gemini-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-28",
+   "text": "To get rid of fruit flies fast, remove what they're breeding in first, then set traps to knock down the adults.",
+   "samples": [
+    "ai_overview",
+    "ai_mode"
+   ]
+  },
+  {
+   "id": "fact-29",
+   "text": "Refrigerate ripe fruit: Move bananas, peaches, tomatoes, and cut produce into the fridge until the flies clear.",
+   "samples": [
+    "ai_mode",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-30",
+   "text": "Clean sticky spills, especially under appliances.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-31",
+   "text": "Fruit flies can be really annoying, but you can usually get rid of them within a few days if you tackle both the adult flies and where they're breeding.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-32",
+   "text": "Wipe benches every evening.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-33",
+   "text": "Keep kitchen surfaces dry and clean.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-34",
+   "text": "Fungus gnats and drain flies can look similar but need different treatments.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4"
+   ]
+  },
+  {
+   "id": "fact-35",
+   "text": "Recycling: Rinse juice, wine and soft drink bottles.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-36",
+   "text": "The best way to get rid of fruit flies is to remove what they're breeding in and trap the adults.",
+   "samples": [
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-37",
+   "text": "Fruit flies can sometimes breed in the organic residue inside drains.",
+   "samples": [
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-38",
+   "text": "Repeat for a few days if needed.",
+   "samples": [
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-39",
+   "text": "Avoid mixing bleach with vinegar or other cleaning products.",
+   "samples": [
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-40",
+   "text": "Check alternative breeding grounds: Empty and thoroughly clean recycling bins, garbage cans, mop buckets, and any damp sponges or cloths.",
+   "samples": [
+    "gemini-1",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-41",
+   "text": "Pour a pot of boiling water down the drain to kill any larvae or eggs.",
+   "samples": [
+    "gemini-1",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-42",
+   "text": "Roll a piece of paper into a cone shape, tape the edges, and place it small-end-down into the jar (ensure the tip stays above the liquid).",
+   "samples": [
+    "gemini-2",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-43",
+   "text": "To get rid of fruit flies, you need to eliminate both the adult flies and the breeding source (usually overripe or decaying fruit, damp areas, or organic matter in drains).",
+   "samples": [
+    "gemini-3",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-44",
+   "text": "Fruit flies frequently lay eggs in the organic slime inside kitchen and bathroom drains.",
+   "samples": [
+    "gemini-4",
+    "gemini-5"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 3,
+   "url": "https://www.thekitchn.com/diy-fruit-fly-traps-22942130",
+   "sha256": "59b52a355abb6375c492acca7da97cf5954f2b51926749e66ed4aad9ab55412f",
+   "words": 1102
+  },
+  {
+   "rank": 4,
+   "url": "https://www.coles.com.au/recipes-inspiration/home-ideas/how-to-get-rid-of-fruit-flies",
+   "sha256": "bf2b7f82af4201b7adc038a00342b8ba110d4148d9dd219b1bfc150c45482a71",
+   "words": 1287
+  },
+  {
+   "rank": 6,
+   "url": "https://www.abc.net.au/news/2022-03-23/how-to-get-rid-of-fruit-fly-safely-hack-diy/100927144",
+   "sha256": "7329c3a6f17c7f3f1ecb26ce9f30cff740ed916bbb9576dd676c2feff20bd02a",
+   "words": 610
+  },
+  {
+   "rank": 7,
+   "url": "https://www.mcgill.ca/oss/article/did-you-know-you-asked/how-beat-fruit-fly-infestation",
+   "sha256": "382dbf5be6631c92e52b62d7680041e756dec4389eb8f2b2b6b517b7bc2476b0",
+   "words": 802
+  },
+  {
+   "rank": 8,
+   "url": "https://www.taste.com.au/taste-test-kitchen/articles/get-rid-fruit-flies/9wuhmnuz",
+   "sha256": "deb63df8e30b75fd326f570d600466086d37325a387d036659c3a218757abfd5",
+   "words": 632
+  }
+ ],
+ "passedOver": [
+  "agriculture.vic.gov.au: could not be read"
+ ]
+}

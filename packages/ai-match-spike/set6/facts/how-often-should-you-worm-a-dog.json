@@ -1,0 +1,175 @@
+{
+ "keyword": "how often should you worm a dog",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "How often you should worm (deworm) your dog depends on their age, lifestyle, and exposure to parasites.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-5",
+    "chat_gpt-6",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "How often a dog needs to be wormed depends heavily on their age and lifestyle.",
+   "samples": [
+    "ai_mode",
+    "gemini-1",
+    "gemini-2",
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Puppies (2 to 12 weeks old): Every 2 weeks.",
+   "samples": [
+    "ai_overview",
+    "gemini-1",
+    "gemini-2",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Flea treatment is important because fleas can transmit tapeworm.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-4",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Adult dogs (6+ months): Every 3 months for routine intestinal worming.",
+   "samples": [
+    "ai_overview",
+    "gemini-1"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Dogs eating raw meat or hunting wildlife may need more frequent treatment.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Heartworm prevention is separate and generally needs monthly treatment or an appropriate annual injection.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Always dose according to your dog's current weight and the product instructions.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Roundworm – particularly important in puppies.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Hookworm: Can cause anaemia and intestinal problems.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Whipworm: Can cause diarrhoea and weight loss.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Tapeworm – often contracted through fleas or eating infected animals.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Puppies are extremely vulnerable to worms because they can contract them from their mother before birth or through her milk.",
+   "samples": [
+    "gemini-1",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "If your dog uses one of these, you may still need to give a separate tapeworm tablet every 3 months.",
+   "samples": [
+    "gemini-1",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Scavengers or Hunters: Dogs that eat wildlife, hunt, or scavenge on walks may need more frequent treatment because they have a higher risk of picking up tapeworms and other parasites.",
+   "samples": [
+    "gemini-2",
+    "gemini-4"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://www.petcircle.com.au/discover/how-often-should-i-worm-my-dog",
+   "sha256": "626db61560c926e3e9adec0704f4f11d3d88f2b6887d661d2eeb89e601527e03",
+   "words": 1948
+  },
+  {
+   "rank": 2,
+   "url": "https://www.pdsa.org.uk/pet-help-and-advice/pet-health-hub/conditions/worms-in-dogs",
+   "sha256": "8b30ec5ed74bc34c75158c42a28ac3b7a3fd79b0d52fc0fbd051f28197426d05",
+   "words": 1399
+  },
+  {
+   "rank": 3,
+   "url": "https://www.petbarn.com.au/advice/dog/dog-health/intestinal-worms-in-dogs",
+   "sha256": "b9b3395f4d41242c87b590dab8601a49c48d5183b039180c84d4d2b63ebf983f",
+   "words": 889
+  },
+  {
+   "rank": 4,
+   "url": "https://www.vetwest.com.au/pet-advice/worms-and-your-dog",
+   "sha256": "0829a73d54580336020e33ae1d2477b54248c7b49eaa7d2097957cf6fd85fb8f",
+   "words": 851
+  },
+  {
+   "rank": 6,
+   "url": "https://www.viovet.co.uk/blog/p3762-How-Often-to-Flea-and-Worm-Dogs---A-Vet-Approved-Guide",
+   "sha256": "ff5f7dda5708a40ddacae506e9b869a37442755506278fb71f85f7a70be4051c",
+   "words": 1026
+  }
+ ],
+ "passedOver": [
+  "tamworthvet.com.au: could not be read"
+ ]
+}

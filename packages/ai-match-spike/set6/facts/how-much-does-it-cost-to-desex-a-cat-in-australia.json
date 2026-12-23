@@ -1,0 +1,151 @@
+{
+ "keyword": "how much does it cost to desex a cat in australia",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Female cats cost more because the operation is more involved and requires abdominal surgery.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-4",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "National Desexing Network – discounted desexing for eligible concession and pension card holders.",
+   "samples": [
+    "chat_gpt-6",
+    "gemini-2",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "National Desexing Network (NDN): Connects eligible pension or concession cardholders with participating vets offering discounted rates.",
+   "samples": [
+    "gemini-4",
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Females generally cost more because the operation is more involved.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "The cost to desex a cat in Australia generally ranges from $100 to $500, depending on whether your cat is male or female, the veterinary clinic and your location.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "The cost to desex (sterilise) a cat in Australia typically ranges from $100 to $500, depending on whether your cat is male or female, your location and the vet clinic.",
+   "samples": [
+    "chat_gpt-4",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Because the procedure is less invasive, it is quicker and cheaper.",
+   "samples": [
+    "gemini-1",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Spaying is a major abdominal surgery, which makes it more expensive.",
+   "samples": [
+    "gemini-1",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "It is always best to call a couple of local clinics in your area to ask for an itemized quote so you know exactly what is included.",
+   "samples": [
+    "gemini-1",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "If you share your state or city and whether your cat is male or female, I can help narrow down what to expect locally.",
+   "samples": [
+    "gemini-2",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Microchipping and Vaccinations: If your cat isn't microchipped or up-to-date on vaccinations (like the F3 jab), vets will often bundle these in for an extra fee if done during the same visit.",
+   "samples": [
+    "gemini-3",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Surcharges can also apply if a female cat is pregnant or currently in heat.",
+   "samples": [
+    "gemini-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "Inclusions in the Quote: Always ask what is included.",
+   "samples": [
+    "gemini-5",
+    "gemini-6"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 2,
+   "url": "https://www.rspcansw.org.au/information-and-advice/caring-for-animals/costs-of-owning-a-pet/",
+   "sha256": "0706225da14c9531bbce8ed550fc85014dee98e3dfe95cb98e5feb0d29cc8a11",
+   "words": 1108
+  },
+  {
+   "rank": 3,
+   "url": "https://catassist.org.au/",
+   "sha256": "a4effbe7edbc09201eedbd57cbc88685282b1d48358c7d9969b7024f221e149b",
+   "words": 991
+  },
+  {
+   "rank": 5,
+   "url": "https://www.casey.vic.gov.au/news/city-of-casey-launches-discounted-cat-desexing-program",
+   "sha256": "f0e6e845b618e51b6738a3903a9f9ac957a0300a25554aa554ddbdb2820a94e0",
+   "words": 319
+  },
+  {
+   "rank": 6,
+   "url": "https://auscostguides.com.au/how-much-does-cat-desexing-cost-australia/",
+   "sha256": "7742f0b85f7c13db184e810678f1039731927b96fd6358cf9199eb531c6c5f4a",
+   "words": 2596
+  },
+  {
+   "rank": 7,
+   "url": "https://www.rspcasa.org.au/wp-content/uploads/2021/09/The-costs-of-owning-a-cat_2021.pdf",
+   "sha256": "79a72e35652ed854c91517a3768e7f908c98ccdb222cfff17ceafd7a796864c0",
+   "words": 216
+  }
+ ],
+ "passedOver": [
+  "ndn.org.au: 12776 words"
+ ]
+}

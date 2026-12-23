@@ -1,0 +1,152 @@
+{
+ "keyword": "how long does concrete take to cure",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "Cold weather slows curing.",
+   "samples": [
+    "ai_mode",
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "Concrete typically takes 28 days to fully cure, but it becomes usable well before then.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "Thickness: Thicker slabs retain moisture and heat for longer.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Moisture: Concrete needs moisture to cure properly.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Concrete mix: Different mixes gain strength at different rates.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Heavy vehicles: ideally wait 28 days or follow the engineer's specifications.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Cold snaps slow strength gain down.",
+   "samples": [
+    "ai_overview",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Curing isn't the same as drying.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Temperature: Hot weather can make concrete dry too quickly.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Keep new concrete damp for at least 7 days where practical.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Temperature: Warmer weather speeds up curing.",
+   "samples": [
+    "chat_gpt-5",
+    "gemini-2"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "Initial Setting (24 to 48 hours): Concrete hardens enough to walk on gently, but it is still fragile and susceptible to damage.",
+   "samples": [
+    "gemini-2",
+    "gemini-5"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 3,
+   "url": "https://www.holcim.com.au/products-and-services/tools-faqs-and-resources/do-it-yourself-diy/curing-of-concrete-techniques",
+   "sha256": "c7abf149c6c200aca439b9c0d9df48898ba58715d1a2530a8b709fb3fa8426a8",
+   "words": 1373
+  },
+  {
+   "rank": 5,
+   "url": "https://precast.org/blog/28-day-myth/",
+   "sha256": "2438edfda9fd5e9ef6a528f2d5debc7af08dc442036ca11c87378ebe09ca68a0",
+   "words": 1259
+  },
+  {
+   "rank": 6,
+   "url": "https://www.wagnermeters.com/concrete-moisture-test/concrete-info/how-to-speed-up-concrete-drying-time/",
+   "sha256": "5db23dd9d6a31d5154842b69311518fdc1e9ff8df57620a5250a1aebcc167654",
+   "words": 1651
+  },
+  {
+   "rank": 7,
+   "url": "https://www.concrete2you.com/blog/how-long-does-concrete-take-to-dry",
+   "sha256": "61770f1aa3233be383a79322a5ee0cd79ae3f0f98a8e6bf4b1d061607d5d4d69",
+   "words": 1037
+  },
+  {
+   "rank": 8,
+   "url": "https://www.cemex.co.uk/about-us/media/guides-advice/concrete-curing-guide",
+   "sha256": "e69b435b7e6df7c793e6ece8fef10500a81872204c8bf5e34945d37b278846ff",
+   "words": 689
+  }
+ ],
+ "passedOver": []
+}

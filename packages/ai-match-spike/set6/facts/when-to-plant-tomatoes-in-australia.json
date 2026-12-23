@@ -1,0 +1,204 @@
+{
+ "keyword": "when to plant tomatoes in australia",
+ "builder": "0.12.0",
+ "answers": 14,
+ "failed": [],
+ "answersCost": 0.052,
+ "facts": [
+  {
+   "id": "fact-1",
+   "text": "The best time to plant tomatoes in Australia depends on where you live, but generally spring and early summer are the best planting seasons.",
+   "samples": [
+    "chat_gpt-1",
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-2",
+   "text": "The best time to plant tomatoes in Australia depends on where you live, as tomatoes love warm weather and need plenty of sunshine.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5",
+    "chat_gpt-6"
+   ]
+  },
+  {
+   "id": "fact-3",
+   "text": "The best time to plant tomatoes in Australia depends heavily on where you live, as the country spans several distinct climate zones.",
+   "samples": [
+    "gemini-1",
+    "gemini-3",
+    "gemini-4",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-4",
+   "text": "Tropical Regions (e.g., Darwin, Cairns, far north Queensland), when to plant: During the Dry Season (February to July).",
+   "samples": [
+    "ai_overview",
+    "gemini-1",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-5",
+   "text": "Add compost to your soil before planting.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-6",
+   "text": "Mulch around plants to retain moisture.",
+   "samples": [
+    "chat_gpt-2",
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-7",
+   "text": "Details: Wait until all danger of frost has completely passed and the soil begins to warm up.",
+   "samples": [
+    "gemini-1",
+    "gemini-3",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-8",
+   "text": "Temperate (e.g., Sydney, Perth, Adelaide): Main planting window is August–November.",
+   "samples": [
+    "ai_overview",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-9",
+   "text": "Cool (e.g., Melbourne, Canberra, Hobart): Wait for October–November after the last frost.",
+   "samples": [
+    "ai_overview",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-10",
+   "text": "Plant out from September.",
+   "samples": [
+    "ai_mode",
+    "gemini-3"
+   ]
+  },
+  {
+   "id": "fact-11",
+   "text": "Water consistently, especially in hot weather.",
+   "samples": [
+    "chat_gpt-3",
+    "chat_gpt-5"
+   ]
+  },
+  {
+   "id": "fact-12",
+   "text": "When to plant: August to October (Primary spring crop).",
+   "samples": [
+    "chat_gpt-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-13",
+   "text": "When to plant: October to December (Late spring to early summer).",
+   "samples": [
+    "chat_gpt-4",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-14",
+   "text": "Gardeners in these areas often start seeds indoors in seed trays around August or September to give them a head start before planting them outside.",
+   "samples": [
+    "gemini-1",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-15",
+   "text": "Sunlight: Choose a spot that gets at least 6 to 8 hours of direct sunlight daily.",
+   "samples": [
+    "gemini-1",
+    "gemini-5"
+   ]
+  },
+  {
+   "id": "fact-16",
+   "text": "Plant Deep: When transplanting your seedlings into the ground, pinch off the lower leaves and bury the stem deeper (up to the first true leaves).",
+   "samples": [
+    "gemini-1",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-17",
+   "text": "Sunlight: Choose a spot that gets at least 6 hours of direct sun daily.",
+   "samples": [
+    "gemini-3",
+    "gemini-4"
+   ]
+  },
+  {
+   "id": "fact-18",
+   "text": "As a general rule, tomatoes are warm-season crops that need soil temperatures to reach around 15°C to 18°C and require all danger of frost to have passed.",
+   "samples": [
+    "gemini-4",
+    "gemini-6"
+   ]
+  },
+  {
+   "id": "fact-19",
+   "text": "You can start seeds indoors 6 to 8 weeks earlier.",
+   "samples": [
+    "gemini-4",
+    "gemini-5"
+   ]
+  }
+ ],
+ "pages": [
+  {
+   "rank": 1,
+   "url": "https://www.sgaonline.org.au/tomatoes/",
+   "sha256": "a9687259b8c2532c2d7a38b86ecb1a66ebd49f477bd3c308cf4eaacf5871ae69",
+   "words": 1915
+  },
+  {
+   "rank": 2,
+   "url": "https://www.richgro.com.au/garden-tips/how-to-grow-tomatoes/",
+   "sha256": "3fb0563d36eab53e72c1890668899dc10ead9285c7fc3a2fe75db15456bf4d1a",
+   "words": 2052
+  },
+  {
+   "rank": 3,
+   "url": "https://www.yates.com.au/how-to-grow/tomatoes/",
+   "sha256": "0273b5d80b58723e95ddbc3b3022b41141b7dc66570f6956f048998b6456e290",
+   "words": 2852
+  },
+  {
+   "rank": 4,
+   "url": "https://www.workshop.bunnings.com.au/discussion/171016/when-is-the-best-time-to-plant-tomatoes",
+   "sha256": "261084ff90252d372107e57db7ed42f4a58ddfa2b892c33fa994ca3cad0d52b7",
+   "words": 845
+  },
+  {
+   "rank": 5,
+   "url": "https://sophiespatch.com.au/are-we-there-yet-when-to-plant-tomatoes/",
+   "sha256": "e7508a487ee0b478de401e58da904736ba47faa8d2890d647899a15b2999f4cd",
+   "words": 534
+  }
+ ],
+ "passedOver": []
+}
