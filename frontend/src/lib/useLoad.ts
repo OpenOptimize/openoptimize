@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from './api'
 
 /** `asked` is the request the data answers, and `wanted` the latest one. */
-type State<T> = { data: T | null; error: ApiError | null; loading: boolean; asked: number; wanted: number }
+type State<T> = { data: T | null; error: ApiError | null; failed: number; loading: boolean; asked: number; wanted: number }
 
-/** Load something, and load it again every `every` ms while `every` is set. */
+/** Load something, and load it again every `every` ms while `every` is set, unless it answers 404. */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: number | null) {
-  const [state, setState] = useState<State<T>>({ data: null, error: null, loading: true, asked: 0, wanted: 0 })
+  const [state, setState] = useState<State<T>>({ data: null, error: null, failed: 0, loading: true, asked: 0, wanted: 0 })
   const latest = useRef(load)
   latest.current = load
   // Bumped when the deps change. An answer to an earlier request is dropped, so it never lands on top of a newer one.
@@ -29,7 +29,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
     } catch (e) {
       if (at !== asked.current || number < shown.current) return
       const error = e instanceof ApiError ? e : new ApiError(0, 'Something went wrong. Try again.')
-      setState((s) => ({ ...s, error, loading: false }))
+      setState((s) => ({ ...s, error, failed: at, loading: false }))
     }
   }, [])
 
@@ -40,11 +40,14 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
 
+  // What is not there will not turn up by asking again, and each ask of a dead shared link counts
+  // against the visitor. Other failures may pass, so they are still asked about.
+  const gone = state.error?.status === 404 && state.failed === state.wanted
   useEffect(() => {
-    if (!every) return
+    if (!every || gone) return
     const timer = window.setInterval(() => void reload(), every)
     return () => window.clearInterval(timer)
-  }, [every, reload])
+  }, [every, gone, reload])
 
   const set = useCallback((data: T) => {
     // A request already on its way was asked before this, and would undo it. Not one for
@@ -54,6 +57,6 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[], every?: numb
   }, [])
   // Whether the data was loaded for the deps as they are now. Data kept from earlier deps can match
   // what is asked for now and still be out of date: a brief left and come back to, say.
-  const { asked: loaded, wanted, ...rest } = state
+  const { asked: loaded, wanted, failed: _, ...rest } = state
   return { ...rest, fresh: loaded === wanted, reload, set }
 }
