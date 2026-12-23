@@ -95,7 +95,7 @@ keyword, three times each, and asks Google's AI Mode once, all through
 DataForSEO. Each engine is asked to search the web for its answer where it
 can (ChatGPT and Gemini decide for themselves whether to), and DataForSEO charges that at
 each engine's own rate, so the answers can cost more than the searches: about
-US$0.15 a brief, estimated from single answers priced in December 2026. To stop ChatGPT, Gemini and Claude
+US$0.17 a brief, the average of ten keywords measured in December 2026 (US$0.11 to US$0.24). To stop ChatGPT, Gemini and Claude
 searching, set `OPENOPTIMIZE_AI_WEB_SEARCH=false` in `.env` and run
 `docker compose up -d --force-recreate web worker` (a plain restart keeps the
 old setting).

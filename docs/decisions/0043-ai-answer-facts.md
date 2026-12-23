@@ -47,8 +47,8 @@ time, so one answer per engine is not enough to tell the two apart.
   asked for, one answer cost US$0.027 from ChatGPT (then `gpt-4o-mini`), US$0.026 from Claude and
   US$0.006 from Perplexity, which all searched, and US$0.003 from Gemini,
   which chose not to; AI Mode, a separate request, cost US$0.004:
-  about US$0.19 a brief for three of each, and about US$0.15 since ChatGPT's
-  model changed (below). Gemini decides for itself whether
+  about US$0.19 a brief for three of each. That was low, since Gemini costs
+  more when it searches; the measured cost is below. Gemini decides for itself whether
   to search (DataForSEO does not accept `force_web_search` for it) and did
   not that time, so its cost can rise. Each sample records whether its
   engine searched.
@@ -64,11 +64,16 @@ time, so one answer per engine is not enough to tell the two apart.
   one ask each of five keywords: four searched and cost US$0.012 each, and one
   ("sourdough starter") answered from memory for US$0.001. Those asks did not
   set a country. One more, for "how to clean gutters" with Australia set, was
-  accepted, searched for Australian pages and cost US$0.012. A brief's answers are **estimated** at US$0.15 when ChatGPT
-  searches every time: US$0.012 for each of its three answers, and the 19
-  December prices for the rest (US$0.145, rounded up). The budget's estimate stays at US$0.25, since
-  it is the most the answers could cost and an engine may search more than once.
-  Answers saved from `gpt-4o-mini` stay in the cache but are not used again,
+  accepted, searched for Australian pages and cost US$0.012.
+- **What a brief's answers cost** (measured 2026-12-23). All 13 requests for
+  each of ten keywords, with Australia set, cost US$0.17 a brief on average,
+  from US$0.11 to US$0.24. An answer averaged US$0.025 from Claude, US$0.014
+  from Gemini, US$0.011 from ChatGPT and US$0.006 from Perplexity. Gemini
+  searched for 19 of its 30 answers and cost US$0.020 when it did, against
+  US$0.002 when it did not. With `gpt-4o-mini` the same briefs would have cost
+  about US$0.22 (estimated from its price above). The budget's estimate stays
+  at US$0.25, above the dearest of the ten.
+- **Answers already saved.** Those from `gpt-4o-mini` stay in the cache but are not used again,
   as the model is in the key: the first rebuild of an older brief asks ChatGPT
   three more times (about US$0.04) and reads the other engines' answers from
   the cache. Briefs already built keep the answers they have.
@@ -203,7 +208,7 @@ time, so one answer per engine is not enough to tell the two apart.
 
 ## Consequences
 
-- Facts cost about US$0.15 a brief with web search on (estimated above). A
+- Facts cost about US$0.17 a brief with web search on (measured above). A
   rebuild with the same settings pays nothing more for answers already
   saved.
 - Splitting is free, fast and repeatable, but rougher than a model's
