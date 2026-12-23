@@ -210,6 +210,11 @@ on 15 drafts, and more than 10 out on three. The worst is the last row, 23 point
 - Sonnet ran as an agent on whole drafts, not through the app, so it has no cost or time here.
 - For the new keywords, and ten of the 17 practice ones, the language models answered with their web search switched off, to
   save money. Google's own AI answers were still used, and those do draw on the web.
+- **Where facts come from has changed since.** Briefs will use ChatGPT and Gemini through DataForSEO's LLM Scraper, with
+  Google's AI Overview and AI Mode, and drop Claude and Perplexity. The facts here were collected before that, through the
+  models' own interfaces. Of the 80 facts tested on the new keywords, 20 came only from Claude or Perplexity. On the other
+  60, Gemini gets 83% (109/131) / 87% (109/125), so the result does not rest on the dropped sources. Facts from the
+  scraper may be worded differently, and that was not tested.
 - Local models used Ollama. Qwen 3.5 4B left out fact letters when given four facts at a time, so it was asked one at a
   time. It still left two of the 320 unanswered, counted as missing. It would fail with both right.
 - Spent: US$2.83 of the US$3 allowed. Facts and pages for the new keywords US$0.21, choosing settings US$2.12, the final
