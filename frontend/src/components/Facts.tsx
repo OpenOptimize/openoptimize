@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { Brief } from '@openoptimize/scorer'
 import { ApiError } from '@/lib/api'
-import { engineName, factsOf, tickedSummary, unavailableNote } from '@/lib/facts'
+import { engineName, factsOf, missingNote, tickedSummary } from '@/lib/facts'
 import { Notice } from './Head'
 
 /** Sends one tick and gives back every tick the draft now has. */
@@ -49,8 +49,8 @@ export type FactsControl = {
 }
 
 export function FactsEvidence({ brief, control }: { brief: Brief; control: FactsControl }) {
-  const { collected, facts, unavailable } = factsOf(brief)
-  const missing = unavailableNote(unavailable)
+  const { collected, answered, facts, missing } = factsOf(brief)
+  const note = missingNote(missing)
   const on = new Set(control.ticked)
   const { tick } = control
 
@@ -60,11 +60,13 @@ export function FactsEvidence({ brief, control }: { brief: Brief; control: Facts
       <div className="ev">
         <div className="ev-title">What AI answers say</div>
         <p className="ev-sub">
-          {collected
+          {collected && !answered
+            ? 'No AI answers came back for this keyword, so there are no facts to list.'
+            : collected
             ? 'No two AI answers said the same thing for this keyword, so there are no facts to list.'
             : `This brief was built before AI answers were collected, so it has no facts. ${how}`}
         </p>
-        {missing && <p className="ev-note">{missing}</p>}
+        {note && <p className="ev-note">{note}</p>}
       </div>
     )
   }
@@ -96,7 +98,7 @@ export function FactsEvidence({ brief, control }: { brief: Brief; control: Facts
           </li>
         ))}
       </ul>
-      {missing && <p className="ev-note">{missing}</p>}
+      {note && <p className="ev-note">{note}</p>}
       <p className="ev-note">
         Facts are sentences that at least two answers from ChatGPT, Perplexity, Gemini, Claude and Google’s AI Overview and AI Mode said when the brief was built. Answers vary, so a fact can be worded loosely. Ticks are kept with the draft.
       </p>

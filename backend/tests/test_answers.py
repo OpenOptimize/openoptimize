@@ -367,6 +367,22 @@ def test_a_retired_model_leaves_its_engine_out_and_the_brief_is_built(keys, from
     assert ai["facts"]
 
 
+@pytest.mark.parametrize("items", [[], [{"type": "reasoning", "sections": [{"text": "Still thinking."}]}]])
+def test_a_reply_with_no_text_is_listed_as_no_answer(keys, monkeypatch, items):
+    def reply(engine):
+        task = _fixture("llm_response.json")
+        if engine == "chat_gpt":
+            task["tasks"][0]["result"][0]["items"] = items
+        return task
+
+    monkeypatch.setattr(httpx, "post", FakeDataForSEO(reply=reply, empty_ai_mode=True))
+    for _ in range(2):  # fresh, then from the cache
+        asked = answers.ask(KEYWORD, "AU")
+        # AI Mode had no answer either, which is normal for some searches.
+        assert asked.failed == [{"id": f"chat_gpt-{n}", "error": "Gave no answer"} for n in (1, 2, 3)]
+        assert {s["source"] for s in asked.samples} == {"perplexity", "gemini", "claude"}
+
+
 def test_a_reasoning_models_answer_is_read_without_its_notes_or_a_search():
     # The shape of a gpt-6-luna reply that chose not to search: annotations are null.
     result = {

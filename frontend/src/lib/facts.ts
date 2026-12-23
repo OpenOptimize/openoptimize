@@ -7,9 +7,10 @@ export type Fact = { id: string; text: string; sources: string[]; answers: numbe
 
 /**
  * The brief's facts, whether the build collected AI answers at all (builder 0.8.0 and later),
- * and the engines whose every request failed, so none of the facts can be theirs.
+ * whether any came back, and the engines with a failed request and no answer, so none of the
+ * facts can be theirs.
  */
-export type Facts = { collected: boolean; facts: Fact[]; unavailable: string[] }
+export type Facts = { collected: boolean; answered: boolean; facts: Fact[]; missing: string[] }
 
 const ENGINES: Record<string, string> = {
   chat_gpt: 'ChatGPT',
@@ -28,7 +29,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 export function factsOf(brief: Brief): Facts {
   // `ai` is evidence the builder stores beside the brief; the scorer's own type leaves it out.
   const ai = (brief as Brief & { ai?: unknown }).ai
-  if (!isRecord(ai)) return { collected: false, facts: [], unavailable: [] }
+  if (!isRecord(ai)) return { collected: false, answered: false, facts: [], missing: [] }
   const raw = Array.isArray(ai.facts) ? ai.facts : []
   const facts = raw.flatMap((f): Fact[] => {
     if (!isRecord(f) || typeof f.text !== 'string' || !f.text) return []
@@ -36,24 +37,24 @@ export function factsOf(brief: Brief): Facts {
     const answers = Array.isArray(f.samples) ? f.samples.length : 0
     return [{ id: typeof f.id === 'string' ? f.id : f.text, text: f.text, sources, answers }]
   })
-  return { collected: true, facts, unavailable: unavailableEngines(ai) }
+  return { collected: true, answered: idsOf(ai.samples).length > 0, facts, missing: missingEngines(ai) }
 }
 
 const idsOf = (list: unknown) => (Array.isArray(list) ? list : []).flatMap((x) => (isRecord(x) && typeof x.id === 'string' ? [x.id] : []))
 // "chat_gpt-2" is ChatGPT's second answer.
 const engineOf = (id: string) => id.replace(/-\d+$/, '')
 
-function unavailableEngines(ai: Record<string, unknown>): string[] {
+function missingEngines(ai: Record<string, unknown>): string[] {
   const answered = new Set(idsOf(ai.samples).map(engineOf))
   return [...new Set(idsOf(ai.failed).map(engineOf))].filter((engine) => !answered.has(engine))
 }
 
 /** Says which engines are missing from the facts, or nothing when none are. */
-export function unavailableNote(engines: string[]): string {
+export function missingNote(engines: string[]): string {
   if (engines.length === 0) return ''
   const names = engines.map(engineName)
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-  return `${list} ${names.length === 1 ? 'was' : 'were'} unavailable when this brief was built, so no facts come from ${names.length === 1 ? 'it' : 'them'}.`
+  return `${list} gave no usable answer when this brief was built, so no facts come from ${names.length === 1 ? 'it' : 'them'}.`
 }
 
 /** "4 of 6 ticked". A count of the writer's own ticks: never a score, and never called one. */

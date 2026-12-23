@@ -66,7 +66,7 @@ time, so one answer per engine is not enough to tell the two apart.
   set a country. One more, for "how to clean gutters" with Australia set, was
   accepted, searched for Australian pages and cost US$0.012. A brief's answers are **estimated** at US$0.15 when ChatGPT
   searches every time: US$0.012 for each of its three answers, and the 19
-  December prices for the rest. The budget's estimate stays at US$0.25, since
+  December prices for the rest (US$0.145, rounded up). The budget's estimate stays at US$0.25, since
   it is the most the answers could cost and an engine may search more than once.
   Answers saved from `gpt-4o-mini` stay in the cache but are not used again,
   as the model is in the key: the first rebuild of an older brief asks ChatGPT
@@ -77,8 +77,11 @@ time, so one answer per engine is not enough to tell the two apart.
   retired). That is a refusal of what was asked, so it is remembered for a day
   and the brief is built without that engine. What DataForSEO does between
   OpenAI's shutdown and taking the model off its list is not known; any
-  refusal is handled as below. The facts panel names an engine whose requests
-  all failed.
+  refusal is handled as below. The facts panel names an engine
+  that gave no usable answer, whatever the reason: a reply with no text is
+  listed as a failure too, which matters more now that ChatGPT's model can
+  spend its limit thinking. AI Mode having no answer is normal for some
+  searches, so that is not listed.
 - **Failures.** A failed request is listed in the brief with DataForSEO's
   status code only: its own message can speak of the account, and briefs are
   shared with writers. One DataForSEO

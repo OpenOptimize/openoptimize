@@ -448,6 +448,10 @@ def ask(
                 continue
         if outcome.error is not None:
             asked.failed.append({"id": outcome.id, "error": outcome.error})
+        elif outcome.task is not None and found is None and outcome.id != "ai_mode":
+            # A reply with no text, as from a reasoning model that spent its whole limit
+            # thinking. Google having no AI Mode answer for a search is not a failure.
+            asked.failed.append({"id": outcome.id, "error": "Gave no answer"})
         if found is not None:
             asked.samples.append(found)
     return asked

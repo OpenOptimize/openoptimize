@@ -20,7 +20,7 @@ A brief keeps the builder version it was built with until you rebuild it.
   about US$0.15 instead of US$0.19 (estimated). ChatGPT decides for itself
   whether to search the web. The first rebuild of an older brief asks ChatGPT
   again, for about US$0.04. See decision 0043.
-- **What AI answers say** names an engine that gave no answer when the brief
+- **What AI answers say** names an engine that gave no usable answer when the brief
   was built.
 - **Cleaner facts from AI answers** (builder 0.10.0). A fact now says what it is
   about: "Oil-Based Paints, touch dry: 6-8 hours" instead of "Touch Dry: 6-8
