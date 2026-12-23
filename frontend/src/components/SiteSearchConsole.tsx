@@ -141,6 +141,8 @@ function Choose({ siteId, chosen, onCancel, change, onSaved }: {
 
 function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: string }; onClose: () => void }) {
   const [working, setWorking] = useState(false)
+  // When a change's answer was lost: it looks again until a look sent after that is answered.
+  const [unsure, setUnsure] = useState(0)
   // The latest answer, and when it was asked for: an earlier look, answered late, says what is no longer so.
   const sent = useRef(0)
   const latest = useRef<{ at: number; state: State } | null>(null)
@@ -148,8 +150,9 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
     const at = ++sent.current
     const state = await api.get<State>(`/sites/${site.id}/search-console`)
     if (!latest.current || latest.current.at < at) latest.current = { at, state }
+    setUnsure((since) => (at > since ? 0 : since))
     return latest.current.state
-  }, [site.id], working ? 3000 : null)
+  }, [site.id], working || unsure > 0 ? 3000 : null)
   const change = async (ask: () => Promise<State>) => {
     const at = ++sent.current
     try {
@@ -158,6 +161,9 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
         latest.current = { at: ++sent.current, state }
         set(state)
       }
+    } catch (e) {
+      setUnsure(sent.current)
+      throw e
     } finally {
       // Looks sent before this answer say what was so before, or may already know more, and an answer
       // that was lost may still have changed something. So one is always sent after it.
