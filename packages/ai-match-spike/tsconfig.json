@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src/m2/*.ts", "src/m5/*.ts", "src/*.d.mts"]
+  "include": ["src/m2/*.ts", "src/m5/*.ts", "src/m6/*.ts", "src/*.d.mts"]
 }
