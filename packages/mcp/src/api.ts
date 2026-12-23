@@ -52,6 +52,8 @@ export type Brief = BriefSummary & {
   questions: string[]
   words_guide: { min: number; max: number; median: number } | null
   facts?: FactOut[]
+  // Engines that gave no usable answer at the build. Absent from older servers.
+  unanswered_engines?: string[]
   data: Record<string, unknown> | null
   slug?: string
   properties?: PageProperties | null

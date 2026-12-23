@@ -6,6 +6,8 @@ matches a fact against the draft, and a tick never feeds the score.
 
 from __future__ import annotations
 
+import re
+
 # Longer than any fact the builder keeps (40 words at most): a guard on what a request may send.
 FACT_MAX = 2000
 
@@ -17,6 +19,24 @@ def facts_of(data: dict | None) -> list[dict]:
     if not isinstance(facts, list):
         return []
     return [f for f in facts if isinstance(f, dict) and isinstance(f.get("text"), str) and f["text"]]
+
+
+def unanswered_of(data: dict | None) -> list[str]:
+    """The engines with a failed request and no answer, so none of the facts can be theirs.
+    The app works out the same from the brief it loads (frontend/src/lib/facts.ts)."""
+    ai = (data or {}).get("ai")
+    if not isinstance(ai, dict):
+        return []
+
+    def engines(key: str) -> list[str]:
+        listed = ai.get(key)
+        rows = listed if isinstance(listed, list) else []
+        ids = [r["id"] for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)]
+        # "chat_gpt-2" is ChatGPT's second answer.
+        return [re.sub(r"-\d+$", "", i) for i in ids]
+
+    answered = set(engines("samples"))
+    return [e for e in dict.fromkeys(engines("failed")) if e not in answered]
 
 
 def ticked_of(data: dict | None, ticked) -> list[str]:
