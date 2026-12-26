@@ -350,7 +350,8 @@ its longer terms on enough pages. "Yeast" in sourdough pages is nearly always
 An added word gets its spellings, range, weight and tier like any other term.
 Added words come after the limit of 60 and never set the brief's highest
 TF × IDF, so no other term is lost or weighed differently. The list is longer,
-so a term near the edge of a tier can change tier.
+so a term near the edge of a tier can change tier, and the target for terms in
+subheadings can rise. The scorer must also find an added word on three pages.
 
 Every term Google recognises is marked, including those found without it. The
 brief also keeps the words that did not become terms, with the reason. Words

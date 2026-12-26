@@ -31,11 +31,12 @@ outside model, so the same text could get a different answer next year.
   every term must. Without this "yeast" would still be lost.
 - **Google only adds.** Its words come after the limit of 60 and never set the highest TF-IDF in the brief, so no other
   term is dropped or gets a new weight or range. Tiers are shares of the list, so a longer list can move a term near an
-  edge into another tier.
+  edge into another tier, and more terms can raise the target for terms in subheadings by one.
 - **An added word is a term like any other**, with spellings, a range, a weight and a tier.
 - **All the pages or none.** If one page fails, the brief is built without Google and says why. A brief made from some of
   the pages would change when the rest arrived. Replies that did come stay cached, so trying again pays only for the
-  others. A request that timed out is not sent again in the same build, as it may have been charged.
+  others. A request that got no reply is not sent again in the same build and
+  is recorded, as it may have been charged. A reply that was paid for but cannot be used is not asked for again for a day.
 - **The key goes in a header, never in an address**, since addresses are logged. Errors are our own fixed words: nothing
   Google or the HTTP library said is repeated.
 - **No price is recorded.** Google does not say what a call cost, so a call is recorded as units of 1,000 characters at
@@ -57,5 +58,5 @@ Builder version `0.17.0`. The scorer is unchanged.
 - 5 to 22 words were added per keyword. Most are useful ("yeast", "blockage", "insecticide"). Some are weak
   ("circumstances", "premium", "consistency"): they pass every rule. Anyone can leave a term out.
 - The competitor-name filter still costs some good words, such as "plumber" when a competitor's address contains it.
-- A brief is up to about three times larger with Google's words in it.
+- A brief is up to about three and a half times larger with Google's words in it.
 - Two installs with and without a key build different briefs for the same keyword.

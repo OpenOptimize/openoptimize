@@ -836,8 +836,10 @@ def choose(
         scored.append(Chosen(key, forms[0], forms[:8], idf(key), signals, from_pages=True))
 
     ours = list(scored)
+    # Google's words go in a copy, so they are never weighed up against our own terms.
+    wider = dict(kept)
     recognised = (
-        _recognised(google, cands, kept, pages, n_pages, brands, kw_lemmas, word_spec) if google else {}
+        _recognised(google, cands, wider, pages, n_pages, brands, kw_lemmas, word_spec) if google else {}
     )
     known = {s.key for s in ours}
     scored += [c for key, (_, c) in recognised.items() if key not in known]
@@ -847,6 +849,8 @@ def choose(
         counts, lengths = scorer.count([{"variants": s.variants} for s in scored], [p.blocks for p in pages])
         for i, s in enumerate(scored):
             s.tfidf = tf([page[i] for page in counts], lengths) * s.idf
+    found_on = {s.key: sum(1 for page in counts if page[i]) for i, s in enumerate(scored)} if scored else {}
+    shared = min(GOOGLE_PAGES, n_pages)
 
     by_key = _without_repeats(ours, kept, word_totals, word_spec, kw_lemmas, min_df)
 
@@ -951,12 +955,21 @@ def choose(
         return _merge_equivalent(added + picked, match_keys)
 
     ranked = sorted(by_key.values(), key=lambda s: (-s.tfidf, s.key))[:limit]
+    joining: set[tuple[str, ...]] = set()
     if recognised:
-        # Judged beside our own terms, which are settled already and never change for it.
-        everything = _without_repeats(
-            scored, kept, word_totals, word_spec, kw_lemmas, min_df, named=recognised
-        )
         have = {s.key for s in ranked}
+        for key, (word, _) in list(recognised.items()):
+            # Google can join words over a line break. What the scorer cannot find is no term.
+            if key not in have and found_on[key] < shared:
+                word.out = "pages"
+                del recognised[key]
+        # Judged beside the terms that will be in the brief, which are settled already and
+        # never change for it. One that will not be cannot make a word a repeat.
+        beside = [s for s in ranked if found_on[s.key] >= shared]
+        beside += [s for s in scored if s.key in recognised and s.key not in have]
+        everything = _without_repeats(
+            beside, wider, word_totals, word_spec, kw_lemmas, min_df, named=recognised
+        )
         for key, (word, _) in recognised.items():
             if key in have:
                 continue
@@ -965,6 +978,7 @@ def choose(
                 chosen = everything[key]
                 chosen.google, chosen.from_pages = True, False
                 ranked.append(chosen)
+                joining.add(key)
             else:
                 word.out = "repeat"
     if min_df <= LONG_TAIL_PAGES:
@@ -977,7 +991,7 @@ def choose(
     main = [c.key for c in ranked if not c.google]
     tail: dict[tuple[str, ...], Chosen] = {}
     for key, c in cands.items():
-        if key in recognised or c.df != LONG_TAIL_PAGES or len(key) < 2 or c.linked or _is_fragment(c):
+        if c.df != LONG_TAIL_PAGES or len(key) < 2 or c.linked or _is_fragment(c):
             continue
         if " ".join(key) in _places():
             continue
@@ -1005,7 +1019,8 @@ def choose(
         if any(_contains(b, a) and cands[b].uses >= cands[a].uses for b in tail if b != a):
             del tail[a]
     tail_ranked = sorted(tail.values(), key=lambda s: (-cands[s.key].uses, -s.idf, s.key))
-    return with_added(ranked + tail_ranked[:LONG_TAIL_LIMIT])
+    # One that Google's words brought into the main list is not listed twice.
+    return with_added(ranked + [s for s in tail_ranked[:LONG_TAIL_LIMIT] if s.key not in joining])
 
 
 _STOPISH = {
