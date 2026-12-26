@@ -12,7 +12,7 @@ const site: Site = {
   index_status: 'idle', index_error: '', index_total: 0, index_read: 0, index_failed: 0, index_excluded: 0, index_refused: 0, index_cost: 0, indexed_at: null, title_suffix: '', title_suffix_set: false,
 }
 const property = (over: Partial<SearchProperty> = {}): SearchProperty => ({
-  id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', stage: 'web', parts: [], days_total: 480, days_done: 480, waiting_until: null,
+  id: 'p1', level: 'workspace', site_url: 'sc-domain:example.com', status: 'done', error: '', stage: 'web', parts: [], daily: true, by_itself: false, next_due: '2026-12-23T03:20:00Z', shared: 0, days_total: 480, days_done: 480, waiting_until: null,
   final_until: '2026-12-20', imported_at: '2026-12-22T02:00:00Z', days: 480, first: '2025-08-23', last: '2026-12-20', capped: 0, ...over,
 })
 const live = { connected: '2026-12-20T02:00:00Z', connected_by: 'Sam Owner', problem: '' as const, checked: null, revision: 'r1' }
@@ -60,7 +60,7 @@ test('choosing a property, importing it and stopping', async ({ page, api }) => 
   await expect(dialog.getByText('Importing web search… 12 of 90 days')).toBeVisible()
   await expect(dialog.getByText('12 days of figures, 9 Dec 2026 to 20 Dec 2026')).toBeVisible()
   await dialog.getByRole('button', { name: 'Stop' }).click()
-  await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
+  await expect(dialog.getByText('Stopped. Import again to carry on now, or the next daily import will.')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Import' })).toBeVisible()
 })
 
@@ -83,11 +83,11 @@ test('a look answered after Stop does not bring the import back', async ({ page,
   })
   await page.waitForRequest('**/api/sites/au/search-console')
   await dialog.getByRole('button', { name: 'Stop' }).click()
-  await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
+  await expect(dialog.getByText('Stopped. Import again to carry on now, or the next daily import will.')).toBeVisible()
   const late = page.waitForResponse('**/api/sites/au/search-console')
   answer()
   await late
-  await expect(dialog.getByText('Stopped. Import again to carry on from here.')).toBeVisible()
+  await expect(dialog.getByText('Stopped. Import again to carry on now, or the next daily import will.')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Stop' })).toHaveCount(0)
 })
 
@@ -286,12 +286,76 @@ test('what else is imported says what Google cut short or wouldn’t give', asyn
   await expect(dialog.getByText(/^No figures at Google: Generative AI in multimodal search, Video search/)).toBeVisible()
 })
 
+test('importing every day is on from the first import and can be turned off', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'idle', daily: false, next_due: null, days: 0, first: null, last: null, imported_at: null, shared: 1 })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  const daily = dialog.getByRole('checkbox', { name: 'Import example.com (whole domain) every day' })
+  await expect(dialog.getByText('No figures yet')).toBeVisible()
+  await expect(daily).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Import' }).click()
+  await expect(daily).toBeChecked()
+  await expect(dialog.getByText(/Import every day · next/)).toBeVisible()
+  await expect(dialog.getByText('Another site uses this property, so this changes it there too.')).toBeVisible()
+  const sent = page.waitForRequest('**/search-console/daily')
+  await daily.click()
+  expect((await sent).postDataJSON()).toEqual({ property_id: 'p1', on: false })
+  await expect(daily).not.toBeChecked()
+})
+
+test('Import takes over from a daily import under way', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing', by_itself: true })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Stop' })).toBeVisible()
+  const sent = page.waitForRequest('**/search-console/import')
+  await dialog.getByRole('button', { name: 'Import' }).click()
+  await sent
+  await expect(dialog.getByRole('button', { name: 'Import' })).toHaveCount(0)
+})
+
+test('Import stays when only one property is under way by hand', async ({ page, api }) => {
+  api.searchConsole.au = [property({ status: 'importing' }), property({ id: 'p2', site_url: 'https://www.example.com/', status: 'importing', by_itself: true })]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Import' })).toBeVisible()
+})
+
+test('with the install’s keys gone, a site with trouble can still be opened to turn it off', async ({ page, api }) => {
+  api.google.configured = false
+  api.searchConsole.au = [property()]
+  api.searchWarnings = [warnings[0]]
+  await page.goto('/settings/sites')
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  await expect(page.getByRole('dialog').getByRole('checkbox', { name: /every day/ })).toBeVisible()
+})
+
+const warnings = [
+  { site_id: 'au', site_url: 'sc-domain:example.com', message: 'Google no longer accepts the connection, so no new figures come in. Press Reconnect under Google Search Console.', imported_at: '2026-12-16T02:00:00Z', under_way: false, next_due: '2026-12-23T03:20:00Z' },
+  { site_id: 'au', site_url: 'https://www.example.com/a-long-section-name/', message: 'The connected Google account can’t read this property. Give it access in Search Console, or connect an account that has it.', imported_at: null, under_way: false, next_due: null },
+]
+
+test('an import that isn’t working is said on the site’s own row', async ({ page, api }) => {
+  api.searchWarnings = [warnings[0], { ...warnings[1], site_id: 'another' }]
+  await page.goto('/settings/sites')
+  const said = page.getByRole('alert').filter({ hasText: 'Search Console, example.com (whole domain): Google no longer accepts the connection' })
+  await expect(said).toContainText(/Last imported on 16 .* next try/)
+  await expect(page.getByText(/can’t read this property/)).toHaveCount(0)
+  // Put right, it goes when the window closes.
+  await page.getByRole('button', { name: 'Search Console for Example AU' }).click()
+  api.searchWarnings = []
+  await page.keyboard.press('Escape')
+  await expect(page.getByText(/no longer accepts the connection/)).toHaveCount(0)
+})
+
 for (const width of [390, 1440]) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`it fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
       api.searchConsole.au = [
         property({ status: 'waiting', waiting_until: '2026-12-22T04:15:00Z', days_done: 200, days: 200, first: '2026-06-04' }),
-        property({ id: 'p2', site_url: 'https://www.example.com/a-long-section-name/another-long-section-name/', capped: 3 }),
+        property({ id: 'p2', site_url: 'https://www.example.com/a-long-section-name/another-long-section-name/', capped: 3, shared: 1 }),
       ]
       await page.emulateMedia({ colorScheme })
       await page.setViewportSize({ width, height: 900 })
@@ -303,6 +367,16 @@ for (const width of [390, 1440]) {
       await expectNoPageOverflow(page)
       expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true)
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/import-${width}-${colorScheme}.png` })
+    })
+
+    test(`warnings fit at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {
+      api.searchWarnings = warnings
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/settings/sites')
+      await expect(page.getByText(/Never finished an import · not imported every day/)).toBeVisible()
+      await expectNoPageOverflow(page)
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/warnings-${width}-${colorScheme}.png` })
     })
 
     test(`what else is imported fits at ${width} px in the ${colorScheme} theme`, async ({ page, api }) => {

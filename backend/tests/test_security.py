@@ -153,6 +153,7 @@ BODIES = {
     ("POST", "/api/google/disconnect"): {"level": "workspace", "revision": "x"},
     ("PUT", "/api/sites/{site_id}/search-console"): {"properties": [], "seen": []},
     ("POST", "/api/sites/{site_id}/search-console/import"): {"months": 1},
+    ("POST", "/api/sites/{site_id}/search-console/daily"): {"property_id": "0" * 32, "on": True},
     ("POST", "/api/sites"): {
         "name": "A site",
         "home": "https://example.com/",

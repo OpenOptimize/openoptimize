@@ -83,6 +83,12 @@ export type SearchProperty = {
   /** Web search comes first, then everything else. */
   stage: '' | 'web' | 'rest'
   parts: SearchPart[]
+  /** Whether it is imported every day by itself, when next, and how many other sites share that (decision 0082). */
+  daily: boolean
+  /** Whether what is under way is the daily import: Import takes over from it. */
+  by_itself: boolean
+  next_due: string | null
+  shared: number
   days_total: number
   days_done: number
   waiting_until: string | null
@@ -94,6 +100,9 @@ export type SearchProperty = {
   last: string | null
   capped: number
 }
+/** What is keeping figures from coming in for one of a site's properties. */
+export type SearchWarning = { site_id: string; site_url: string; message: string; imported_at: string | null; under_way: boolean
+  next_due: string | null }
 /** `joining`: new figures are still to be matched to pages. */
 export type SiteSearchConsole = { connected: boolean; joining: boolean; properties: SearchProperty[] }
 /** A site's clicks and impressions over the last 28 days held, nothing before a first import (decision 0072). */

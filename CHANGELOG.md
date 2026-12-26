@@ -57,8 +57,14 @@ A brief keeps the builder version it was built with until you rebuild it.
   totals, search appearance, image, video, news, Discover and Google News, and
   Google's generative AI figures. Nothing shows them yet, but Google deletes each day
   after 16 months, so they are kept now. The totals you see stay web search only. If
-  you have already imported, press **Import** once with 16 months to fill them in. It
-  can take many hours and several gigabytes on a big site. See decision 0081.
+  you have already imported, they are filled in for the days you have; press **Import**
+  with 16 months to go further back. It can take many hours and several gigabytes on a
+  big site. See decision 0081.
+- **Search Console figures come in every day by themselves**, once a first import has been
+  started. It can be turned off for each property. Settings, Sites warns when Google is
+  disconnected, access is lost or nothing has finished for three days. Upgrading turns it
+  on for properties already imported, and the first run can take hours in the background.
+  See decision 0082.
 - **See what Search Console says about a site**: its last 28 days, and every
   address Google shows that matches none of its pages, with why. A page that gets
   clicks but is missing from the sitemap joins the site's pages. Page profiles gain

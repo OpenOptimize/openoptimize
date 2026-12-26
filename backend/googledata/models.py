@@ -11,6 +11,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from accounts.models import Organisation
 from briefs.models import WorkspaceOwned
@@ -124,6 +125,12 @@ class Property(WorkspaceOwned):
 
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.IDLE)
     error = models.CharField(max_length=500, blank=True, default="")
+    # The furthest back anyone has asked for, which is how far back a daily import looks for days
+    # it hasn't got. And when anyone first did.
+    since = models.DateField(null=True, blank=True)
+    first_asked_at = models.DateTimeField(null=True, blank=True)
+    # Whether the import under way is the daily one, or somebody's.
+    by_itself = models.BooleanField(default=False)
     # The import now under way. Stopping clears it, so a job for an older one ends unheard.
     run = models.UUIDField(null=True, blank=True)
     # What the import is on: web search first, then everything else. Empty before the first one.
@@ -316,6 +323,8 @@ class SearchGap(WorkspaceOwned):
     times = models.IntegerField(default=1)
     # Not asked for again before then, once it has happened too often.
     until = models.DateTimeField(null=True, blank=True)
+    # When it was asked for: what Google said before the connection was made anew no longer counts.
+    asked = models.DateTimeField(default=timezone.now)
 
     class Meta:
         constraints = [

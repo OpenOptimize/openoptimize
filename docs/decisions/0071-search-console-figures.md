@@ -49,7 +49,9 @@ keeps 16 months, limits how much can be asked for, and leaves rare queries out.
   answer, and with no day finished between them, are given up on.
 - **An import waiting for its turn uses the connection there is when it runs.**
   Reconnecting lets it carry on. With none, it stops and says so.
-- **Started by hand**, as there is no scheduler (0005).
+- **Started by hand** the first time, then daily by itself
+  ([0082](0082-work-that-comes-round-again.md)). What follows about the person who asked is
+  for imports started by hand.
 - **Stopping changes a mark.** Each import has an id on the property. Stopping
   clears it, and a job whose id is no longer there writes nothing.
 - **Choosing a property checks Google**: the account named has to be able to

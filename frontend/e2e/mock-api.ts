@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses } from '../src/lib/types.ts'
+import type { FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SearchWarning, SiteSearchConsole, SearchFigures, UnmatchedAddresses } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -266,6 +266,8 @@ export class MockApi {
   googleRevoked = true
   /** Each site's Search Console properties, and what the connected account can read. */
   searchConsole: Record<string, SearchProperty[]> = {}
+  /** What is said on the sites' rows about imports that aren't working. */
+  searchWarnings: SearchWarning[] = []
   searchJoining = false
   searchFigures: SearchFigures = { first: null, last: null, clicks: 0, impressions: 0 }
   searchUnmatched: UnmatchedAddresses = { total: 0, outside: 0, rows: [] }
@@ -492,6 +494,7 @@ export class MockApi {
       this.google = { ...this.google, [(request.postDataJSON() as { level: GoogleLevel }).level]: null }
       return json({ ...this.google, revoked: this.googleRevoked })
     }
+    if (method === 'GET' && path === '/search-console/warnings') return json(this.searchWarnings)
     const searched = /^\/sites\/([^/]+)\/search-console(\/\w+)?$/.exec(path)
     if (searched) {
       const [, id, tail] = searched
@@ -505,10 +508,14 @@ export class MockApi {
       if (method === 'PUT') {
         const { properties } = request.postDataJSON() as { properties: { level: GoogleLevel; site_url: string }[] }
         this.searchConsole[id] = properties.map((p, n) => rows.find((r) => r.site_url === p.site_url) ?? {
-          ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0,
+          ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], daily: false, by_itself: false, next_due: null, shared: 0, days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0,
         })
       }
-      if (tail === '/import') rows.forEach((r) => { r.status = 'queued' })
+      if (tail === '/import') rows.forEach((r) => { Object.assign(r, { status: 'queued', by_itself: false, daily: true, next_due: '2026-12-23T03:20:00Z' }) })
+      if (tail === '/daily') {
+        const { property_id, on } = request.postDataJSON() as { property_id: string; on: boolean }
+        rows.filter((r) => r.id === property_id).forEach((r) => { Object.assign(r, { daily: on, next_due: on ? '2026-12-23T03:20:00Z' : null }) })
+      }
       if (tail === '/stop') rows.forEach((r) => { r.status = 'stopped' })
       return json({ connected: Boolean(this.google.organisation || this.google.workspace), joining: this.searchJoining, properties: this.searchConsole[id] } satisfies SiteSearchConsole)
     }

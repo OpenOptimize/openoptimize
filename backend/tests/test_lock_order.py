@@ -88,6 +88,7 @@ ORDER = [
     "publishing_publishconnection",
     "googledata_siteproperty",
     "googledata_property",
+    "briefs_schedule",
     "briefs_brief",
     "briefs_sharelink",
     "briefs_brieftag",

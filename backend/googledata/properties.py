@@ -12,15 +12,17 @@ import uuid
 from collections.abc import Iterable
 from datetime import date, datetime
 from urllib.parse import urlsplit
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from django.db import connection, transaction
 from django.db.models import Count, Max, Min, Q
+from django.utils import timezone
 
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
-from briefs import jobs
+from briefs import jobs, schedules
 from briefs.models import Job
 from sites.models import Site, SiteScope
 
@@ -31,6 +33,7 @@ from .models import Kind, Property, SearchDay, SearchGap, SearchPart, SiteProper
 IMPORT_JOB = "import_search_console"
 REMOVE_JOB = "remove_search_console"
 JOIN_JOB = "join_search_console"
+DAILY_JOB = "import_search_console_daily"
 # Google keeps about this many months.
 MONTHS_MAX = 16
 # Google's days are Pacific time.
@@ -127,6 +130,12 @@ def users_of(workspace, property_ids) -> list:
     """The sites that use any of these properties."""
     links = SiteProperty.objects.in_workspace(workspace).filter(property_id__in=property_ids)
     return sorted(set(links.values_list("site_id", flat=True)), key=str)
+
+
+def user_counts(workspace, property_ids) -> dict:
+    """How many sites use each property."""
+    links = SiteProperty.objects.in_workspace(workspace).filter(property_id__in=property_ids)
+    return dict(links.values_list("property_id").annotate(n=Count("id")).order_by())
 
 
 def queue_join(workspace: Workspace, site_ids: Iterable) -> None:
@@ -305,6 +314,9 @@ def choose(
                 row = Property.objects.create(workspace=workspace, site_url=site_url, level=level)
             elif row.level != level:
                 Property.objects.in_workspace(workspace).filter(id=row.id).update(level=level)
+                # What Google refused the other account says nothing about this one.
+                gaps = SearchGap.objects.in_workspace(workspace).filter(property_id=row.id)
+                gaps._raw_delete(gaps.db)
             if row.id not in linked:
                 SiteProperty.objects.create(workspace=workspace, site=site, property=row)
         dropped = [p.id for p in rows.values() if p.id in linked and p.site_url not in names]
@@ -316,6 +328,11 @@ def choose(
 def _unlink(workspace: Workspace, link_ids: list, property_ids: list) -> None:
     gone = SiteProperty._base_manager.filter(workspace_id=workspace.id, id__in=link_ids)
     gone._raw_delete(gone.db)
+    # No site uses these any more, so nothing more is read for them, even before the job runs.
+    used = SiteProperty.objects.in_workspace(workspace).filter(property_id__in=property_ids)
+    left = set(property_ids) - set(used.values_list("property_id", flat=True))
+    held = Property.objects.in_workspace(workspace).select_for_update().filter(id__in=left).order_by("id")
+    _halt(workspace, [row.id for row in held if row.status in BUSY])
     for property_id in property_ids:
         # Whether another site still uses it is decided by the job, once this has committed.
         jobs.enqueue(workspace, REMOVE_JOB, {"property_id": str(property_id)})
@@ -332,39 +349,57 @@ def leave(workspace: Workspace, site: Site) -> None:
 
 
 def start(workspace: Workspace, user_id, site_id, months: int) -> None:
-    """Import the site's properties, going back this many months. One already importing is left
-    to carry on."""
+    """Import the site's properties, going back this many months, and every day from then on. One
+    already importing is left to carry on, unless that is a daily import: this one takes over."""
     with transaction.atomic():
         site = _begin(workspace, user_id, site_id)
         for row in _lock_properties(workspace, site):
-            if row.status in BUSY:
+            if row.status in BUSY and not row.by_itself:
                 continue
-            run = uuid.uuid4()
-            Property.objects.in_workspace(workspace).filter(id=row.id).update(
-                status=Status.QUEUED,
-                run=run,
-                error="",
-                stage=Stage.WEB,
-                days_total=0,
-                days_done=0,
-                pauses=0,
-                misses=0,
-                waiting_until=None,
-            )
+            # Fixed now, so an import that runs past midnight still covers all of it.
+            begin(workspace, row, first_day(google_today(), months), user_id)
             # Someone is asking, so what Google wouldn't give before is asked for again.
             gaps = SearchGap.objects.in_workspace(workspace).filter(property_id=row.id)
             gaps._raw_delete(gaps.db)
-            jobs.enqueue(
-                workspace,
-                IMPORT_JOB,
-                {
-                    "property_id": str(row.id),
-                    "run": str(run),
-                    # Fixed now, so an import that runs past midnight still covers all of it.
-                    "since": first_day(google_today(), months).isoformat(),
-                    "requested_by": str(user_id),
-                },
-            )
+            schedules.add(workspace, DAILY_JOB, row.id)
+
+
+def begin(workspace: Workspace, row: Property, since: date, user_id) -> None:
+    """Queue an import of a property the caller holds, for the person who asked or, for nobody,
+    as the daily one."""
+    run = uuid.uuid4()
+    asked = {} if user_id is None else {"since": min(row.since or since, since)}
+    Property.objects.in_workspace(workspace).filter(id=row.id).update(
+        status=Status.QUEUED,
+        run=run,
+        by_itself=user_id is None,
+        first_asked_at=row.first_asked_at or timezone.now(),
+        error="",
+        stage=Stage.WEB,
+        days_total=0,
+        days_done=0,
+        pauses=0,
+        misses=0,
+        waiting_until=None,
+        **asked,
+    )
+    payload = {"property_id": str(row.id), "run": str(run), "since": since.isoformat()}
+    if user_id is not None:
+        payload["requested_by"] = str(user_id)
+    jobs.enqueue(workspace, IMPORT_JOB, payload)
+
+
+def set_daily(workspace: Workspace, user_id, site_id, property_id: UUID, on: bool) -> None:
+    """Import one of the site's properties every day, or no more. It is the property's, so it
+    changes for every site that uses it."""
+    with transaction.atomic():
+        site = _begin(workspace, user_id, site_id)
+        row = next((p for p in _lock_properties(workspace, site) if p.id == property_id), None)
+        if row is None:
+            raise Changed
+        schedules.switch(workspace, DAILY_JOB, row.id, on)
+        if not on and row.by_itself and row.status in BUSY:
+            _end(workspace, [row.id])
 
 
 def stop(workspace: Workspace, user_id, site_id) -> None:
@@ -372,11 +407,19 @@ def stop(workspace: Workspace, user_id, site_id) -> None:
     with transaction.atomic():
         site = _begin(workspace, user_id, site_id)
         ids = [row.id for row in _lock_properties(workspace, site) if row.status in BUSY]
-        Property.objects.in_workspace(workspace).filter(id__in=ids).update(
-            status=Status.STOPPED, run=None, waiting_until=None
-        )
         if ids:
-            queue_join(workspace, users_of(workspace, ids))
+            _end(workspace, ids)
+
+
+def _halt(workspace: Workspace, ids: list) -> None:
+    Property.objects.in_workspace(workspace).filter(id__in=ids).update(
+        status=Status.STOPPED, run=None, waiting_until=None
+    )
+
+
+def _end(workspace: Workspace, ids: list) -> None:
+    _halt(workspace, ids)
+    queue_join(workspace, users_of(workspace, ids))
 
 
 def _lock_properties(workspace: Workspace, site: Site) -> list[Property]:
