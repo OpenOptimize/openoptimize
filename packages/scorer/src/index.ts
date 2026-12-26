@@ -6,6 +6,6 @@ export { blocksFromDoc, sourcedBlocksFromDoc, type PMNode, type Run, type Source
 export { locate, type Piece, type TermUse } from './locate.ts'
 export { readiness, readinessFromDoc, isQuestion, tablesInDoc, listsInDoc, ANSWER_WORDS, MIN_SECTIONS, QUESTION_SHARE, type Readiness, type ReadinessCheck, type ReadinessCheckId } from './readiness.ts'
 export { reading, sentencesOf, LONG_SENTENCE } from './reading.ts'
-export { aiScore, AI_WEIGHTS, MIN_POINTS, MIN_DIRECT, type AiScore, type AiInput, type AiWeights, type AiChoice, type AiState, type AiPointResult, type AiCheckResult, type AiCheckId, type AiNoScore } from './ai/score.ts'
+export { aiScore, aiAverage, AI_WEIGHTS, type AiPageParts, type AiAverage, MIN_POINTS, MIN_DIRECT, type AiScore, type AiInput, type AiWeights, type AiChoice, type AiState, type AiPointResult, type AiCheckResult, type AiCheckId, type AiNoScore } from './ai/score.ts'
 export { pointsOf, type AiFact, type AiPoint } from './ai/points.ts'
 export { requestsFor, readReply, type AiLabel, type AiTick, type AiRequest } from './ai/check.ts'

@@ -57,10 +57,11 @@ def test_a_tick_is_saved_on_the_draft_and_comes_back_on_reload(owner, offline_bu
 
     ticked = _tick(owner, path, FACTS[2]["text"])
     assert ticked.status_code == 200, ticked.content
-    assert ticked.json() == {"facts_ticked": [FACTS[2]["text"]]}
+    assert ticked.json() == {"facts_ticked": [FACTS[2]["text"]], "facts_missing": []}
     # In the brief's order, whatever order they were ticked in.
     assert _tick(owner, path, FACTS[0]["text"]).json() == {
-        "facts_ticked": [FACTS[0]["text"], FACTS[2]["text"]]
+        "facts_ticked": [FACTS[0]["text"], FACTS[2]["text"]],
+        "facts_missing": [],
     }
     # Ticking twice is the same as once.
     assert _tick(owner, path, FACTS[0]["text"]).json()["facts_ticked"] == [FACTS[0]["text"], FACTS[2]["text"]]
@@ -68,7 +69,10 @@ def test_a_tick_is_saved_on_the_draft_and_comes_back_on_reload(owner, offline_bu
     reloaded = owner.get(f"/api/briefs/{brief_id}").json()
     assert reloaded["draft"]["facts_ticked"] == [FACTS[0]["text"], FACTS[2]["text"]]
 
-    assert _tick(owner, path, FACTS[0]["text"], ticked=False).json() == {"facts_ticked": [FACTS[2]["text"]]}
+    assert _tick(owner, path, FACTS[0]["text"], ticked=False).json() == {
+        "facts_ticked": [FACTS[2]["text"]],
+        "facts_missing": [],
+    }
     assert owner.get(f"/api/briefs/{brief_id}").json()["draft"]["facts_ticked"] == [FACTS[2]["text"]]
 
 
@@ -138,7 +142,7 @@ def test_an_editing_link_ticks_and_a_view_only_link_only_sees(owner, offline_bui
 
     ticked = _tick(writer, f"/api/shared/{editing['token']}/draft/facts", FACTS[1]["text"])
     assert ticked.status_code == 200, ticked.content
-    assert ticked.json() == {"facts_ticked": [FACTS[1]["text"]]}
+    assert ticked.json() == {"facts_ticked": [FACTS[1]["text"]], "facts_missing": []}
     # The owner sees the writer's tick, and so does the view-only link.
     assert owner.get(f"/api/briefs/{brief_id}").json()["draft"]["facts_ticked"] == [FACTS[1]["text"]]
     seen = Client().get(f"/api/shared/{viewing['token']}").json()

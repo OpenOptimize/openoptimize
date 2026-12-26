@@ -3,7 +3,8 @@
 There are four roles, each filled by one provider chosen in the environment:
 
 - search: search results, and the targets of Google's wrapped links (DataForSEO)
-- answers: what AI engines say about a keyword (DataForSEO)
+- answers: what AI engines say about a keyword, and a small model's labels for a draft
+  someone asked to check (DataForSEO)
 - page: a plain request for a page (this server, free)
 - page_fallback: a page the plain request could not read (Firecrawl)
 
@@ -81,6 +82,7 @@ SEARCHES = ("serp",)
 LINKS = ("serp-goto",)
 ANSWERS = ("ai-answer",)
 AI_MODE = ("ai-mode",)
+CHECKS = ("ai-check",)
 PAGES = ("page", "page-import")
 PAID_PAGES = ("page-paid",)
 
@@ -88,6 +90,9 @@ DATAFORSEO_SERP = "https://api.dataforseo.com/v3/serp/google/organic/live/advanc
 DATAFORSEO_CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
 # An AI engine's own website, not its API (decision 0043).
 DATAFORSEO_WEBSITE = "https://api.dataforseo.com/v3/ai_optimization/{engine}/llm_scraper/live/advanced"
+# A small model's API, asked only which facts a draft covers (decision 0077). Never what an
+# engine says about a keyword: that is read from its website.
+DATAFORSEO_CHECK = "https://api.dataforseo.com/v3/ai_optimization/gemini/llm_responses/live"
 DATAFORSEO_AI_MODE = "https://api.dataforseo.com/v3/serp/google/ai_mode/live/advanced"
 
 
@@ -126,7 +131,9 @@ class DataForSEO(Provider):
         return self._post(DATAFORSEO_CONVERTER, {"goto_urls": urls}, timeout=300, kinds=LINKS)
 
     def ask(self, source: str, task: dict, timeout: float) -> Reply:
-        """`source` is an engine id (chat_gpt, gemini) or "ai_mode"."""
+        """`source` is an engine id (chat_gpt, gemini), "ai_mode", or "check" for a draft's facts."""
+        if source == "check":
+            return self._post(DATAFORSEO_CHECK, task, timeout=timeout, kinds=CHECKS)
         if source == "ai_mode":
             return self._post(DATAFORSEO_AI_MODE, task, timeout=timeout, kinds=AI_MODE)
         return self._post(DATAFORSEO_WEBSITE.format(engine=source), task, timeout=timeout, kinds=ANSWERS)

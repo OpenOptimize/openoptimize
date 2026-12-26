@@ -261,6 +261,7 @@ class _Entry:
     description: str
     revision: int
     facts_ticked: list[str]
+    facts_missing: list[str]
     done: dict | None
     done_at: datetime | None
 
@@ -331,6 +332,9 @@ def _entry(raw) -> _Entry:
         revision=revision,
         # Kept only where they name a fact this brief has, as a save would keep them.
         facts_ticked=facts.ticked_of(data, _strings(ticked, f"{keyword}: facts_ticked")),
+        facts_missing=facts.ticked_of(
+            data, _strings(draft.get("facts_missing") or [], f"{keyword}: facts_missing")
+        ),
         done=done,
         done_at=_when(done, keyword) if done is not None else None,
     )
@@ -467,6 +471,7 @@ def _add(
         description=entry.description,
         revision=entry.revision,
         facts_ticked=entry.facts_ticked,
+        facts_missing=entry.facts_missing,
     )
     if scored is not None:
         draft.score, draft.words, draft.scorer = scored["score"], scored["words"], scored["scorer"]

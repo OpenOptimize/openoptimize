@@ -101,7 +101,7 @@ given the ticks. The editor, API and MCP all show its number. Building it bumps 
 1. Close the hole in the paste guard: a pasted line must not earn a point through a similar fact that was not pasted. The
    trial's pasted drafts are the test, and none should gain more than about 6 points, down from 23. *Done in scorer 0.7.0:
    the most any gains is 5.4. A draft loses points when the model points at the pasted line rather than the writer's own.*
-2. Drop chatbot offers ("If you tell me about the house…") from the facts.
+2. Drop chatbot offers ("If you tell me about the house…") from the facts. *Done in builder 0.16.0.*
 3. Hide "check this" warnings that point at no sentence. *Done in scorer 0.7.0, along with those whose sentence has gone.*
 4. Check the first real briefs. The trial used builder 0.12.0, and later builders make longer lists.
 

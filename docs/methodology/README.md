@@ -35,7 +35,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.15.0`.
+`backend/engine`, in Python. Builder version `0.16.0`.
 
 ### 1. Find the pages
 
@@ -463,6 +463,9 @@ the brief lists which answers and engines did. An engine that gave no usable ans
 named beside the facts, and the brief is built without it. The answers themselves are kept
 too, with their citations and whether the engine searched the web.
 
+From builder `0.16.0`, an offer to the reader ("If you tell me about the house, I can give a
+closer estimate") or a prompt written for them ("... to help me fall asleep") is left out too.
+
 From builder `0.13.0`, amounts that are close count as the same: two ranges that share at
 least half of what they cover together, with neither end more than 1.5 times the other's (except
 for temperatures);
@@ -672,11 +675,15 @@ never reads it. The app does not show it yet. Why it is built this way:
   point when they share at least 60% of the shorter one's main words, at least two of those are not in the keyword (one, for facts that
   give the amount asked for), and both or neither answer the question. A point that answers the question weighs 3, any other 1.
 - **The model gives no number.** It labels each fact covered, contradicted or missing and names the sentences that
-  decide it. The scorer writes the requests, picking the sentences closest to each fact, and reads the replies. The server sends them.
+  decide it. The scorer writes the requests, picking the sentences closest to each fact, and reads the replies. The server
+  sends them when the writer asks, to one tested model ([decision 0077](../decisions/0077-ai-check.md)). A request that fails
+  fails the check: it is never read as missing.
 - **The writer's choice beats the label**, for the fact it was made on.
 - **A contradiction earns nothing.** It is shown only while the sentence it names is still in the draft.
 - **Pasted facts do not count.** When three or more facts of five words or more stand in the draft word for word, those
   facts earn nothing, and the model has to point at a sentence of the writer's own, about the fact, for any other to count. The writer can still tick one that was not pasted.
+- **The ranking pages' average** is the mean of each part over up to five pages, checked as a draft is, then weighted by the
+  workspace's split. Fewer than three pages give no average.
 - **No score** is given for a language other than English, for fewer than 8 points or fewer than 2 that answer the
   question, or before the first check.
 

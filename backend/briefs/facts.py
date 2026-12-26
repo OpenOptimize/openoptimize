@@ -1,7 +1,7 @@
 """The facts AI answers repeat for a brief's keyword, and which of them a writer ticked.
 
 A tick is the writer's own say that the draft covers a fact (decision 0049). Nothing here
-matches a fact against the draft, and a tick never feeds the score.
+matches a fact against the draft. A tick counts in the AI search score and never in the content score.
 """
 
 from __future__ import annotations

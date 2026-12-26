@@ -111,12 +111,12 @@ def _passing(code: object) -> bool:
     return isinstance(code, int) and code >= 50000
 
 
-def _post(source: str, body: dict, what: str) -> dict:
+def _post(source: str, body: dict, what: str, timeout: float = TIMEOUT) -> dict:
     provider = providers.get("answers")
     if not provider.ready():
         raise AnswerError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set")
     try:
-        reply = provider.ask(source, body, timeout=TIMEOUT)
+        reply = provider.ask(source, body, timeout=timeout)
         data = reply.json()
     except (httpx.ConnectError, httpx.ConnectTimeout) as e:
         raise AnswerError(f"DataForSEO request failed: {type(e).__name__}", passing=True) from e
@@ -781,6 +781,19 @@ _FILLER = re.compile(
     r"here are|here's|here is|feel free|if you have any|these steps|this guide|following these)\b",
     re.I,
 )
+# An offer to the reader, or a prompt written for them, and never in quotation marks. "Tell me about
+# yourself" and "Tell me about a mistake: ..." are interview questions, "class I will" is a class, and
+# "Help Me Grow" is a name.
+_TO_READER = re.compile(
+    r"(?:^|[,;:>→–—]\s*|\b[Pp]lease\s+)(?i:(?:please|just|then|and|so)\s+)?"
+    r"(?:[Tt]ell me(?!\s+about\s+(?:yourself|a time|[^.:]{1,60}:\s))|[Ll]et me know|[Ss]end me|[Hh]elp me)\b"
+    r"|\b[Yy]ou (?:(?:can|could|just|also|always) )*(?:tell|send|give|let|show) me\b"
+    r"|^(?i:if you)\b(?:.*[^\w\s]\s*|.*\b(?!(?i:class|type|phase|grade|stage|group|category|level|part"
+    r"|schedule|tier|division|title|war|act|chapter|section|article)\s)\w+\s+)"
+    r"I(?: can| will| could|['’]ll|['’]d)\b"
+    r"|\bto help me\b|^(?:This|That|It|These|Those)\b.{0,40}\b(?:will|can|could|would) help me\b"
+)
+_QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”|(?<!\w)[‘'][^‘’']*[’'](?!\w)")
 # A summing-up opener: the sentence after it is often the answer's main claim.
 _LEAD_IN = re.compile(r"^(in summary|in short|in conclusion|overall|to summarise|to summarize)\s*,?\s*", re.I)
 _EDGE_DASH = re.compile(r"^(?:[\s–—]|-(?![$€£¥]?\d))+")
@@ -1199,7 +1212,12 @@ def _read(text: str) -> list[_Claim]:
     out: list[_Claim] = []
     for line, pieces in lines:
         for s in pieces:
-            if s.endswith(("?", ":")) or _FILLER.match(s) or _LATEX_LEFT.search(s):
+            if (
+                s.endswith(("?", ":"))
+                or _FILLER.match(s)
+                or _TO_READER.search(_QUOTED.sub('""', s))
+                or _LATEX_LEFT.search(s)
+            ):
                 continue
             label = _LABEL.match(s)
             about, unclear = "", False

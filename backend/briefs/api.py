@@ -7,6 +7,7 @@ import json
 import os
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 from django.conf import settings
@@ -30,7 +31,7 @@ from accounts import api as people_api
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
-from engine import BUILDER_VERSION, scorer
+from engine import BUILDER_VERSION, ai_check, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
@@ -44,7 +45,7 @@ from usage import api as usage_api
 from usage import budget
 from workspaces import api as workspaces_api
 
-from . import facts, groups, jobs, limits, linktokens, signals, uploads
+from . import aicheck, facts, groups, jobs, limits, linktokens, signals, uploads
 from . import properties as page_properties
 from .done import DoneIn, DoneOut, can_edit_draft, done_out, person_name
 from .groups import GroupOut, SiteRef
@@ -186,6 +187,33 @@ class BriefRow(Schema):
     updated: datetime
 
 
+class AiTickOut(Schema):
+    label: Literal["covered", "contradicted", "missing"]
+    quotes: list[str]
+
+
+class AiCheckOut(Schema):
+    """The last AI check: each fact's label by its text, and the revision it was made on."""
+
+    ticks: dict[str, AiTickOut]
+    model: str
+    revision: int
+    at: datetime
+
+
+class AiPageOut(Schema):
+    url: str
+    coverage: float
+    opening: float
+    quotable: float
+
+
+class AiWeightsOut(Schema):
+    coverage: int
+    opening: int
+    quotable: int
+
+
 class DraftOut(Schema):
     doc: dict
     seo_title: str
@@ -197,8 +225,11 @@ class DraftOut(Schema):
     score: int | None
     words: int
     scorer: str
-    # The brief's facts the writer ticked, by their text. A checklist: never part of the score.
+    # The facts the writer says are covered, and those they say are not, by their text. Their say
+    # beats the model's label in the AI search score. Never part of the content score.
     facts_ticked: list[str]
+    facts_missing: list[str]
+    ai_check: AiCheckOut | None
     updated: datetime
     done: DoneOut | None = None
 
@@ -226,6 +257,11 @@ class BriefOut(BriefRow):
     pages: list[str]
     terms_added: list[str]
     draft: DraftOut
+    ai_weights: AiWeightsOut
+    # The ranking pages' parts of the AI search score. Null until the first check.
+    ai_pages: list[AiPageOut] | None
+    # Whether whoever is asking may start a check, which is paid for.
+    can_check: bool
 
 
 class TermsIn(Schema):
@@ -283,8 +319,32 @@ class FactTickIn(Schema):
     ticked: bool
 
 
+class FactChoiceIn(Schema):
+    # Every fact of one point of the score, so similar facts never disagree.
+    facts: list[str] = Field(min_length=1, max_length=200)
+    # Null takes the writer's say away, so the model's label stands again.
+    choice: Literal["covered", "missing"] | None
+
+
 class FactsTicked(Schema):
     facts_ticked: list[str]
+    facts_missing: list[str]
+
+
+class CheckIn(Schema):
+    # The draft as the writer sees it: an older one is refused, so nobody pays to check text that has gone.
+    revision: int
+
+
+class CheckOut(Schema):
+    """A check running in the background. `checked` is true once the draft's own labels are saved;
+    the ranking pages can still be going."""
+
+    id: UUID
+    status: str
+    progress: str
+    checked: bool
+    error: str
 
 
 class WriterBriefSaved(Schema):
@@ -354,6 +414,8 @@ class SharedOut(Schema):
     weights: WeightsOut | None
     data: dict | None
     draft: DraftOut
+    ai_weights: AiWeightsOut
+    ai_pages: list[AiPageOut] | None
     writer_brief: WriterBriefOut
     max_upload_bytes: int
     images: dict[str, str]
@@ -475,6 +537,10 @@ def _full(brief: Brief, host: str, keyed: bool = True) -> dict:
         "found": brief.found if brief.status == Brief.Status.CHOOSING else [],
         "pages": brief.pages,
         "terms_added": brief.terms_added,
+        "ai_weights": brief.workspace.ai_split(),
+        "ai_pages": aicheck.pages_of(brief),
+        # `keyed` is whether they can change the brief, and so spend on it.
+        "can_check": keyed and ai_check.ready(),
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         "images": uploads.outside_addresses(brief) if keyed else {},
         "draft_images": page_properties.own_shown(brief, brief.draft, host),
@@ -503,6 +569,8 @@ def _draft(brief: Brief, host: str) -> dict:
         "words": draft.words,
         "scorer": draft.scorer,
         "facts_ticked": facts.ticked_of(brief.data, draft.facts_ticked),
+        "facts_missing": facts.ticked_of(brief.data, draft.facts_missing),
+        "ai_check": aicheck.check_of(brief, draft),
         "updated": draft.updated,
         "done": done_out(draft),
     }
@@ -621,30 +689,35 @@ def _save_draft(
         }
 
 
-def _tick_fact(brief: Brief, payload: FactTickIn, link: ShareLink | None = None, by: By = None) -> dict:
-    """Tick a fact, or untick it. One fact at a time, so two tabs ticking different facts
-    both stand, and a tick never waits on, or conflicts with, a save of the text.
+def _choose_facts(
+    brief: Brief, wanted: list[str], choice: str | None, link: ShareLink | None = None, by: By = None
+) -> dict:
+    """Save the writer's say on one fact, or on the facts of one point. Never the whole list, so two
+    tabs choosing for different facts both stand, and a choice never waits on, or conflicts with, a
+    save of the text.
 
-    A tick through a share link holds the link for the whole write (see `_lock`).
+    A choice through a share link holds the link for the whole write (see `_lock`).
     """
     with transaction.atomic():
         # Brief, link, draft: the order every write takes (docs/decisions/0038).
         brief = _lock(brief, link, by)
         known = {f["text"] for f in facts.facts_of(brief.data)}
-        if payload.fact not in known:
+        if not known.issuperset(wanted):
             raise HttpError(409, "That fact is not in this brief any more. Reload to get the latest.")
         draft = Draft.objects.in_workspace(brief.workspace).select_for_update().filter(brief=brief).first()
         if draft is None:
             raise HttpError(404, "Brief not found")
-        held = set(facts.ticked_of(brief.data, draft.facts_ticked))
-        if payload.ticked:
-            held.add(payload.fact)
-        else:
-            held.discard(payload.fact)
-        # Ticks for facts a rebuild dropped go with this write.
-        draft.facts_ticked = facts.ticked_of(brief.data, list(held))
-        draft.save(update_fields=["facts_ticked", "updated"])
-        return {"facts_ticked": draft.facts_ticked}
+        chosen = {f: c for f, c in aicheck.choices_of(brief.data, draft).items() if f not in wanted}
+        if choice is not None:
+            chosen |= dict.fromkeys(wanted, choice)
+        # Choices for facts a rebuild dropped go with this write.
+        draft.facts_ticked = [f for f in chosen if chosen[f] == "covered"]
+        draft.facts_missing = [f for f in chosen if chosen[f] == "missing"]
+        # In the brief's order, whatever order they were chosen in.
+        draft.facts_ticked = facts.ticked_of(brief.data, draft.facts_ticked)
+        draft.facts_missing = facts.ticked_of(brief.data, draft.facts_missing)
+        draft.save(update_fields=["facts_ticked", "facts_missing", "updated"])
+        return {"facts_ticked": draft.facts_ticked, "facts_missing": draft.facts_missing}
 
 
 def _set_done(
@@ -1075,6 +1148,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             status=Brief.Status.READY,
             data=source.data,
             builder=source.builder,
+            ai_pages=source.ai_pages,
             also=source.also,
             choose_pages=source.choose_pages,
             found=source.found,
@@ -1107,6 +1181,7 @@ def duplicate_brief(request: HttpRequest, brief_id: UUID):
             workspace=source.workspace,
             brief=copy,
             facts_ticked=facts.ticked_of(source.data, source_draft.facts_ticked),
+            facts_missing=facts.ticked_of(source.data, source_draft.facts_missing),
             **page_properties.copied_into(source_draft, source.workspace_id, moved),
         )
         return Status(201, _full(copy, request.get_host()))
@@ -1287,7 +1362,64 @@ def save_draft(request: HttpRequest, brief_id: UUID, payload: DraftIn):
 
 @private.put("/briefs/{brief_id}/draft/facts", response=FactsTicked)
 def tick_fact(request: HttpRequest, brief_id: UUID, payload: FactTickIn):
-    return _tick_fact(_brief(request, brief_id, Action.WRITE), payload, by=(request.user.pk, Action.WRITE))
+    brief = _brief(request, brief_id, Action.WRITE)
+    choice = "covered" if payload.ticked else None
+    return _choose_facts(brief, [payload.fact], choice, by=(request.user.pk, Action.WRITE))
+
+
+@private.put("/briefs/{brief_id}/draft/facts/choice", response=FactsTicked)
+def choose_facts(request: HttpRequest, brief_id: UUID, payload: FactChoiceIn):
+    """Say a fact is covered or missing, whatever the last check said, or take that back."""
+    brief = _brief(request, brief_id, Action.WRITE)
+    return _choose_facts(brief, payload.facts, payload.choice, by=(request.user.pk, Action.WRITE))
+
+
+def _check_out(job: Job) -> dict:
+    result = job.result or {}
+    failed = job.status == Job.Status.FAILED
+    return {
+        "id": job.id,
+        "status": job.status,
+        "progress": job.progress,
+        "checked": job.status == Job.Status.DONE or result.get("checked") is True,
+        "error": (result.get("error") or jobs.CHECK_FAILED) if failed else "",
+    }
+
+
+@private.post("/briefs/{brief_id}/draft/check", response={202: CheckOut})
+def check_draft(request: HttpRequest, brief_id: UUID, payload: CheckIn, over_budget: bool = False):
+    """Have a small model say which facts the saved draft covers. Each check is paid for, so it
+    takes the role that builds and imports do, and never runs by itself."""
+    brief = _brief(request, brief_id, Action.CHANGE)
+    if payload.revision != brief.draft.revision:
+        raise HttpError(409, "This draft was changed somewhere else. Reload to get the latest.")
+    if not ai_check.ready():
+        raise HttpError(409, "AI checks need a DataForSEO login on this install.")
+    try:
+        why = aicheck.why_not(brief, brief.draft)
+    except scorer.ScorerError as e:
+        raise HttpError(503, "The scorer could not run. Try again.") from e
+    if why is not None:
+        raise HttpError(409, why)
+    estimate = budget.estimate_check(aicheck.fact_count(brief), aicheck.pages_to_check(brief))
+    budget.guard(brief.workspace, request.user.pk, estimate, over_budget)
+    with transaction.atomic():
+        _still((request.user.pk, Action.CHANGE), brief.workspace, brief.id)
+        job = jobs.enqueue_check(brief, request.user)
+    return Status(202, _check_out(job))
+
+
+@private.get("/briefs/{brief_id}/draft/check/{job_id}", response=CheckOut)
+def check_status(request: HttpRequest, brief_id: UUID, job_id: UUID):
+    brief = _brief(request, brief_id)
+    job = (
+        Job.objects.in_workspace(brief.workspace)
+        .filter(id=job_id, kind="check_draft", payload__brief_id=str(brief.id))
+        .first()
+    )
+    if job is None:
+        raise HttpError(404, "Check not found")
+    return _check_out(job)
 
 
 IMPORT_FAILED = "We couldn’t import that page. Try again."
@@ -1626,6 +1758,8 @@ def get_shared(request: HttpRequest, token: str):
         "weights": _weights_of(brief),
         "data": brief.data,
         "draft": {**_draft(brief, request.get_host()), "done": done_out(brief.draft, shared=True)},
+        "ai_weights": brief.workspace.ai_split(),
+        "ai_pages": aicheck.pages_of(brief),
         "writer_brief": _writer_brief(brief, request.get_host()),
         "max_upload_bytes": settings.MAX_UPLOAD_BYTES,
         # What a writer's copy carries: never the link's token, and only while the link is live.
@@ -1652,7 +1786,15 @@ def tick_shared_fact(request: HttpRequest, token: str, payload: FactTickIn):
     if not link.can_edit:
         raise HttpError(403, "This link is view only")
     # Checked again under the link's lock inside the write: a link made view only meanwhile ticks nothing.
-    return _tick_fact(_linked_brief(link), payload, link)
+    return _choose_facts(_linked_brief(link), [payload.fact], "covered" if payload.ticked else None, link)
+
+
+@shared.put("/{token}/draft/facts/choice", response=FactsTicked)
+def choose_shared_facts(request: HttpRequest, token: str, payload: FactChoiceIn):
+    link = _link(request, token, "save")
+    if not link.can_edit:
+        raise HttpError(403, "This link is view only")
+    return _choose_facts(_linked_brief(link), payload.facts, payload.choice, link)
 
 
 @shared.put("/{token}/done", response=DoneState)
