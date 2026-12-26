@@ -13,6 +13,7 @@ import asyncio
 import ipaddress
 import json
 import socket
+import ssl
 import time
 from base64 import b64encode
 from collections.abc import Mapping
@@ -47,6 +48,10 @@ class Unreachable(Exception):
 
 class NotConnected(Unreachable):
     """Nothing answered at the address at all."""
+
+
+class BadCertificate(NotConnected):
+    """Something answered, with a certificate that can't be trusted."""
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,10 @@ HTTP_ONLY = (
     "turn on https for the site first."
 )
 OFFLINE = "OpenOptimize couldn't connect to the site. Check it's online, then try again."
+BAD_CERTIFICATE = (
+    "This site's https certificate isn't trusted or has expired, so OpenOptimize didn't connect. "
+    "Ask your web host to fix it."
+)
 PRIVATE = "That address is inside a private network, so OpenOptimize can't connect to it."
 
 
@@ -159,6 +168,8 @@ def send(
     except TimeoutError as e:
         raise Unreachable("The site took too long to answer. Try again.") from e
     except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+        if _bad_certificate(e):
+            raise BadCertificate(BAD_CERTIFICATE) from e
         raise NotConnected(OFFLINE) from e
     except httpx.HTTPError as e:
         # The type only: what httpx says can name the address it was given.
@@ -169,6 +180,7 @@ async def _exchange(method, url, deadline, headers, payload, content, max_bytes,
     async with asyncio.timeout(max(deadline - time.monotonic(), 0)):
         found = await asyncio.get_running_loop().run_in_executor(_DNS, check_destination, url)
         async with _client(max(deadline - time.monotonic(), 0.1)) as client:
+            failed = untrusted = None
             for address in found:
                 target, host, extensions = pinned_request(url, address)
                 request = client.build_request(
@@ -181,16 +193,27 @@ async def _exchange(method, url, deadline, headers, payload, content, max_bytes,
                 )
                 try:
                     response = await client.send(request, stream=True)
-                except (httpx.ConnectError, httpx.ConnectTimeout):
-                    if address == found[-1]:
-                        raise
+                except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+                    failed = e
+                    if _bad_certificate(e):
+                        untrusted = e
                     continue
                 try:
                     body = await _body(response, max_bytes, truncate)
                     return Answer(url, response.status_code, response.headers, body)
                 finally:
                     await response.aclose()
-    raise httpx.ConnectError("No address to connect to")
+    # An address that can't be reached at all says less than one whose certificate is bad.
+    raise untrusted or failed or httpx.ConnectError("No address to connect to")
+
+
+def _bad_certificate(error: BaseException | None) -> bool:
+    """Whether a failed connection was a certificate, which httpx only says further down."""
+    while error is not None:
+        if isinstance(error, ssl.SSLCertVerificationError):
+            return True
+        error = error.__cause__ or error.__context__
+    return False
 
 
 def _client(timeout: float) -> httpx.AsyncClient:
