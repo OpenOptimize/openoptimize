@@ -243,7 +243,7 @@ export function EditLink({ editor, on }: { editor: TEditor; on: boolean }) {
   return (
     <Popover open={open} onOpenChange={show}>
       <PopoverTrigger render={<button type="button" aria-label="Link" title="Link" aria-pressed={on} className="tool" />}><Link2 className="size-4" /></PopoverTrigger>
-      <PopoverContent align="start" finalFocus={back.finalFocus} className="w-80 p-3 text-[13.5px]">
+      <PopoverContent data-closes-first align="start" finalFocus={back.finalFocus} className="w-80 p-3 text-[13.5px]">
         <form onSubmit={apply} className="grid gap-2.5">
           <label className="grid gap-1">
             <span>Link address</span>

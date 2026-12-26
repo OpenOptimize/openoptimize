@@ -1,5 +1,5 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test'
-import { MockApi } from './mock-api.ts'
+import { BRIEF_ID, MockApi, VIEW_TOKEN } from './mock-api.ts'
 
 export { expect }
 
@@ -54,9 +54,17 @@ declare global {
 
 /** Each test gets its own stand-in API, and fails if the app asked it for anything it does not answer. */
 // Automatic, so no test can reach past it to a real server by forgetting to ask for it.
-export const test = base.extend<{ api: MockApi }>({
-  api: [async ({ page, baseURL }, use) => {
+export const test = base.extend<{ api: MockApi; briefRead: number | null }>({
+  // The writer's brief opens by itself until it has been read, over the scores most tests look at.
+  // The revision read on an earlier visit, or null for a first visit.
+  briefRead: [1, { option: true }],
+  api: [async ({ page, baseURL, briefRead }, use) => {
     await page.addInitScript(MEASURE)
+    if (briefRead !== null) {
+      await page.addInitScript(({ keys, revision }) => {
+        for (const key of keys) if (localStorage.getItem(key) === null) localStorage.setItem(key, String(revision))
+      }, { keys: [BRIEF_ID, VIEW_TOKEN.slice(0, 8)].map((id) => `openoptimize.brief-read.${id}`), revision: briefRead })
+    }
     const api = new MockApi()
     await api.install(page.context(), new URL(baseURL!).origin)
     await use(api)

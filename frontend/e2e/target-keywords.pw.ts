@@ -9,8 +9,6 @@ const three = (b: Parameters<typeof withKeywords>[0]) => withGoogle(withKeywords
 
 test('at 1366 × 768 with three target keywords the first terms show without scrolling, and the controls sit on one line', async ({ page, api }) => {
   api.shapeBrief = three
-  // The writer's brief folded, as a writer leaves it once read.
-  await page.addInitScript(() => localStorage.setItem('openoptimize.writer-brief', 'closed'))
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto(`/briefs/${BRIEF_ID}`)
   const brief = page.getByRole('complementary', { name: 'Brief' })
@@ -133,7 +131,6 @@ test('the entity list fits a phone, says why a word was left out and adds it as 
 
 test('a term Google recognises shows its NLP badge, Google NLP section and salience by page', async ({ page, api }) => {
   api.shapeBrief = three
-  await page.addInitScript(() => localStorage.setItem('openoptimize.writer-brief', 'closed'))
   await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto(`/briefs/${BRIEF_ID}`)
   const brief = page.getByRole('complementary', { name: 'Brief' })

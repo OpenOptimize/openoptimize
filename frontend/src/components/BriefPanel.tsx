@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, Readiness, Result } from '@openoptimize/scorer'
 import { ArrowLeft, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { addedIn, pts, termHint, withoutAdded } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { useEditorState } from '@tiptap/react'
 import { useTicker } from '@/score/useScore'
 import { useGoogleNote } from '@/lib/google'
+import { markRead, readRevision } from '@/lib/brief-read'
+import { isBlank } from '@/lib/writer-brief'
 import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
 import { AiScoreEvidence, type AiControl } from './AiScore'
 import { aiSummary } from '@/lib/ai-score'
+import { WriterBriefView, type WriterBriefPanel } from './WriterBrief'
 import { ReadabilityEvidence, readabilitySummary } from './Readability'
 import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { KeywordEvidence, KeywordRows } from './Keywords'
@@ -24,8 +28,10 @@ const TERM = 'term:'
 const KEYWORD = 'keyword:'
 const ENTITY = 'entity:'
 // The panel's own views. Anything else open is a term, a keyword or an entity, which a rebuild can take away.
-const VIEWS = ['score', 'ai', 'entities', 'pages', 'outline', 'readability']
-const PILL = 'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
+const VIEWS = ['writer', 'score', 'ai', 'entities', 'pages', 'outline', 'readability']
+// What sits over a view and closes before it on Escape.
+const OVER = '[data-explains], [data-closes-first]'
+const PILL = 'relative inline-flex h-7 items-center gap-1.5 rounded-full border px-2 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground'
 const TABS = [
   ['all', 'All', 'Every term. All of them count in the score.'],
   ['nlp', 'NLP', 'Terms Google NLP also recognises on the ranking pages.'],
@@ -61,7 +67,7 @@ function ScoreCard({ opens, name, score, shown, numberLabel, label, line, good, 
   )
 }
 
-export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, ai }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; ai?: AiControl }) {
+export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, ai, writer }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; ai?: AiControl; writer?: WriterBriefPanel }) {
   // The views opened one from another, the last one showing: the entity list, then a word in it.
   const [stack, setStack] = useState<string[]>([])
   const open = stack.at(-1) ?? null
@@ -80,7 +86,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     pressed.current = null
     return from && panel.current?.contains(from) ? (from.closest<HTMLElement>('[data-opens]')?.dataset.opens ?? null) : null
   }
+  // The writer's brief opened by itself: nobody pressed a row, so going back goes to its button.
+  const byItself = useRef(false)
   const setOpen = (view: string | null) => {
+    byItself.current = false
     if (view === null) {
       // Closing every view returns to the row in the list that opened the first.
       if (openers.current.length) returnTo.current = openers.current[0] ?? null
@@ -95,7 +104,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   }
   const back = () => {
     if (!openers.current.length) return
-    returnTo.current = openers.current.pop() ?? null
+    returnTo.current = openers.current.pop() ?? (byItself.current ? 'writer' : null)
+    byItself.current = false
     setStack((views) => views.slice(0, -1))
   }
   // The panel row that has focus. It can go from under it: a Do next row once the draft is scored
@@ -136,6 +146,20 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     const row = panel.current?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(key)}"]`)
     ;(row ?? (open === null ? listSwitch() : backButton.current))?.focus()
   }, [stack])
+  const writerEditor = writer?.editor ?? null
+  const writerBlank = useEditorState({ editor: writerEditor, selector: ({ editor: e }) => (e ? isBlank(e.getJSON()) : true) }) ?? true
+  // A reader with nothing to read has no button for it.
+  const hasWriter = Boolean(writer && writerEditor && (writer.canEdit || !writerBlank))
+  // Before the panel is painted, so the scores do not flash past first.
+  useLayoutEffect(() => {
+    if (!writer?.asked || !hasWriter) return
+    setOpen('writer')
+    byItself.current = true
+    writer.answered()
+  }, [writer?.asked, hasWriter])
+  useEffect(() => {
+    if (open === 'writer' && writer) markRead(writer.readAs, writer.revision)
+  }, [open, writer?.readAs, writer?.revision])
   const [place, setPlace] = useState({ at: 0, of: 0 })
   // Opening a term shows where it is used in the draft; leaving it clears the marks.
   const keywords = useMemo(() => targetKeywords(brief), [brief])
@@ -191,7 +215,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
   useEffect(() => {
     // The panel answers an Escape pressed inside it, a step at a time; this one is for a key pressed anywhere else.
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[data-explains]')) back() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(OVER)) back() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
@@ -202,6 +226,38 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const gone = Boolean(result) && open !== null && !VIEWS.includes(open) && !entity && !keyword && !brief.terms.some((t) => TERM + t.id === open)
   useEffect(() => { if (gone) back() })
 
+  // One frame for every state of the panel, so a view stays as it is when the first score arrives.
+  const frame = (children: ReactNode) => (
+    <div
+      ref={panel}
+      className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden"
+      data-view-open={open ? '' : undefined}
+      // Escape inside an open view goes back one step; the drawer around the panel closes only on the next.
+      // An explanation opened by hovering is closed first, wherever the focus is.
+      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); if (!document.querySelector(OVER)) back() } }}
+      onClickCapture={(e) => { pressed.current = e.target instanceof HTMLElement ? e.target : null }}
+      onClick={() => { pressed.current = null }}
+    >
+      {children}
+    </div>
+  )
+  const bar = (name: string, note?: ReactNode) => (
+    <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
+      <button ref={backButton} onClick={back} aria-label="Back" className="grid size-8 flex-none place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
+      <span className="flex-none font-semibold">{name}</span>
+      {note}
+      <kbd className="ml-auto">Esc</kbd>
+    </div>
+  )
+  // The writer's brief needs no score, so it shows while the draft is still being scored.
+  if (open === 'writer' && writer && writerEditor) {
+    return frame(
+      <>
+        {bar('Writer’s brief', <span className="min-w-0 truncate text-[12px] text-muted-foreground" role="status">{writer.canEdit ? writer.saving : 'View only'} · not scored</span>)}
+        <WriterBriefView editor={writerEditor} canEdit={writer.canEdit} />
+      </>,
+    )
+  }
   if (!result) return <div className="card grid min-h-0 flex-1 place-items-center text-muted-foreground">Scoring…</div>
   // The target keywords are listed above the terms, so the terms list is the coverage terms alone.
   const keywordIds = keywordTermIds(keywords)
@@ -224,27 +280,14 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       To do only<span className="toggle" />
     </button>
   )
+  const unread = Boolean(writer) && !writerBlank && readRevision(writer!.readAs) !== writer!.revision
   const contentLine = met ? 'Target reached' : `${target - result.score} to reach ${target}`
   const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : 'Content score'
 
-  return (
-    <div
-      ref={panel}
-      className="card brief-panel flex min-h-0 flex-1 flex-col overflow-hidden"
-      data-view-open={open ? '' : undefined}
-      // Escape inside an open view goes back one step; the drawer around the panel closes only on the next.
-      // An explanation opened by hovering is closed first, wherever the focus is.
-      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); if (!document.querySelector('[data-explains]')) back() } }}
-      onClickCapture={(e) => { pressed.current = e.target instanceof HTMLElement ? e.target : null }}
-      onClick={() => { pressed.current = null }}
-    >
-      {open ? (
+  return frame(
+      open ? (
         <>
-          <div className="flex h-12 flex-none items-center gap-2 border-b px-3">
-            <button ref={backButton} onClick={back} aria-label="Back" className="grid size-8 place-items-center rounded-lg border hover:bg-accent"><ArrowLeft className="size-4" /></button>
-            <span className="font-semibold">{title}</span>
-            <kbd className="ml-auto">Esc</kbd>
-          </div>
+          {bar(title)}
           {/* Each view starts at its top: the scroller is not shared between them. It is `relative` so text for screen
               readers only, which is taken out of the flow, stays inside it and cannot make the page itself taller. */}
           <div key={open} className="relative min-h-0 flex-1 overflow-y-auto p-5">
@@ -289,15 +332,16 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           </div>
 
           <TooltipProvider delay={300}>
-            <nav className="flex flex-none flex-wrap gap-1.5 px-4 pb-1" aria-label="More in this brief">
+            <nav className="flex flex-none flex-wrap gap-1 px-4 pb-1" aria-label="More in this brief">
               {[
+                ...(writer && hasWriter ? [{ key: 'writer', label: 'Writer’s brief', summary: unread ? 'Changed since you read it' : writerBlank ? 'Nothing written yet' : 'Instructions for the writer', changed: unread }] : []),
                 { key: 'outline', label: 'Outline', summary: `${outlineQuestions} ${outlineQuestions === 1 ? 'question' : 'questions'} · ${outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}` },
                 ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read`, alert: Boolean(pages.error) }] : []),
                 ...(result.reading ? [{ key: 'readability', label: 'Readability', summary: readabilitySummary(result.reading, brief) }] : []),
-              ].map((link: { key: string; label: string; summary: string; alert?: boolean }) => (
+              ].map((link: { key: string; label: string; summary: string; alert?: boolean; changed?: boolean }) => (
                 <Tooltip key={link.key}>
                   <TooltipTrigger className={PILL} data-opens={link.key} aria-label={`${link.label}: ${link.summary}`} onClick={() => setOpen(link.key)}>
-                    {link.alert && <span className="ev-dot" data-pass="false" />}{link.label}
+                    {link.alert && <span className="ev-dot" data-pass="false" />}{/* On the corner, so it takes none of the row's width. */link.changed && <span className="absolute -top-px right-1 size-2 rounded-full bg-(--brand) ring-2 ring-(--panel)" />}{link.label}
                   </TooltipTrigger>
                   <TooltipContent side="bottom">{link.summary}</TooltipContent>
                 </Tooltip>
@@ -395,7 +439,6 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
           </div>
           </TooltipProvider>
         </div>
-      )}
-    </div>
+      ),
   )
 }

@@ -51,6 +51,8 @@ beforeEach(() => {
   // jsdom runs no workers, and the score is not what these tests look at.
   vi.stubGlobal('Worker', class { onmessage = null; postMessage() {} terminate() {} })
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }))
+  // A first visit, so the writer's brief opens by itself.
+  localStorage.clear()
   puts = []
   refuse = () => false
   hold = () => null
@@ -302,6 +304,8 @@ describe('coming back to a brief before the next one has loaded', () => {
     const router = await mount([{ path: '/briefs/:id', element: <BriefEditor /> }], ['/briefs/a'])
     revision = 2
     await act(async () => { await router.navigate('/briefs/b') })
+    // Nothing scores here, so only a first visit shows the writer's brief.
+    localStorage.clear()
     await act(async () => { await router.navigate('/briefs/a') })
     await settle()
     expect(writerEditor()!.getText()).toContain('due Friday')
