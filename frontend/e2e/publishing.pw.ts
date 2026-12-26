@@ -73,7 +73,7 @@ for (const width of [390, 1366]) {
     test('a role that cannot connect sites is told, not left on an error', async ({ page, api }) => {
       api.role = 'member'
       await page.goto('/settings/publishing?problem=workspace')
-      await expect(page.getByRole('alert')).toContainText("your role in this workspace can't connect websites")
+      await expect(page.getByRole('alert')).toContainText("your role in this workspace can't connect WordPress sites")
     })
 
     test('a password that cannot be read is explained', async ({ page, api }) => {

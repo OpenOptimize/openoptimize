@@ -36,7 +36,7 @@ export function SiteSearchFigures({ siteId, held, joining }: { siteId: string; h
       {figures.data?.last && figures.data.first && (
         <div className="box px-3 py-2.5">
           <div className="font-medium tabular-nums">{count(figures.data.clicks, 'click')} · {count(figures.data.impressions, 'impression')}</div>
-          <p className="text-[12.5px] text-muted-foreground">28 days of data, {day(figures.data.first)} to {day(figures.data.last)}</p>
+          <p className="text-[12.5px] text-muted-foreground">28 days of figures, {day(figures.data.first)} to {day(figures.data.last)}</p>
         </div>
       )}
       {found && found.total > 0 && (
@@ -58,7 +58,7 @@ export function SiteSearchFigures({ siteId, held, joining }: { siteId: string; h
                 ))}
               </ul>
               <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
-                <span className="mr-auto">Over the last 90 days of data, most clicks first</span>
+                <span className="mr-auto">Over the last 90 days of figures, most clicks first</span>
                 {offset > 0 && <button type="button" className="btn" disabled={unmatched.loading} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</button>}
                 {offset + PAGE < found.total && <button type="button" className="btn" disabled={unmatched.loading} onClick={() => setOffset(offset + PAGE)}>Next</button>}
               </div>

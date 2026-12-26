@@ -275,12 +275,12 @@ export function Automation() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <Head title="API and webhooks" sub="Let scripts and other tools build briefs and score drafts, and tell them when a brief is done." />
+      <Head title="API and webhooks" sub="Let scripts and other tools build briefs and score drafts, and tell them when something happens to a brief or its draft." />
       {(error || problem) && <div className="mx-6 mb-3"><Notice tone="over">{problem || error?.message}</Notice></div>}
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {data && (
           <p className="px-3 pb-4 text-muted-foreground">
-            API address <code className="font-mono text-[12.5px] wrap-anywhere text-foreground">{data.base_url}/api/v1</code>. How to use it: <a href={`${GUIDE}api`} target="_blank" rel="noreferrer" className="text-foreground underline">the API guide</a>.
+            API address <code className="font-mono text-[12.5px] wrap-anywhere text-foreground">{data.base_url}/api/v1</code>. See <a href={`${GUIDE}api`} target="_blank" rel="noreferrer" className="text-foreground underline">the API guide</a>.
           </p>
         )}
         {data && !manage && <div className="mx-3"><Notice>Only an owner or admin can make tokens and webhooks. Ask one of them if you need one.</Notice></div>}
@@ -296,7 +296,7 @@ export function Automation() {
               <div tabIndex={0} role="region" aria-label="Access tokens list" className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                 <div className="min-w-[900px]">
                   <div className={columns}>
-                    <span className="flex-1">Name</span><span className="w-[110px]">Token</span><span className="w-[150px]">Made by</span><span className="w-[120px]">Last used</span><span className="w-[90px]">State</span><span className="w-[200px]" />
+                    <span className="flex-1">Name</span><span className="w-[110px]">Token</span><span className="w-[150px]">Made by</span><span className="w-[120px]">Last used</span><span className="w-[90px]">Status</span><span className="w-[200px]" />
                   </div>
                   {data.tokens.map((t) => {
                     const revoked = Boolean(t.revoked)

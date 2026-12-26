@@ -178,7 +178,7 @@ export function WorkspaceData({ signedIn }: { signedIn?: Target }) {
       {canDelete && <section className="mt-10" aria-labelledby="delete-heading">
         <h2 id="delete-heading" className="font-semibold">Delete this workspace</h2>
         <p className="mt-1 text-muted-foreground">
-          Deletes everything in <strong className="font-semibold wrap-anywhere text-foreground">{name}</strong> for good and signs everyone out. People in no other workspace lose their account. This cannot be undone, so export the workspace first if you might want anything back.
+          Deletes everything in <strong className="font-semibold wrap-anywhere text-foreground">{name}</strong> for good. People in no other workspace are signed out and lose their account. This cannot be undone, so export the workspace first if you might want anything back.
         </p>
         <div className="mt-4">
           <button type="button" className="btn flex items-center gap-1.5 text-(--over-fg)" disabled={!name || !id || stale} onClick={() => setDeleting({ id: signedIn?.id ?? id, name })}>

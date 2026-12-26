@@ -462,12 +462,12 @@ test('a slug WordPress changed is offered, and taken only when asked', async ({ 
   api.publications = [publication('c1', { post: { ...POST, slug: 'how-to-clean-gutters-2' }, sent_at: WHEN })]
   await page.goto(`/briefs/${BRIEF_ID}`)
   const section = await openSection(page)
-  await expect(section).toContainText('WordPress made it how-to-clean-gutters-2')
+  await expect(section).toContainText('WordPress changed the slug to how-to-clean-gutters-2')
   const slug = page.getByRole('textbox', { name: 'Slug' })
   await expect(slug).not.toHaveValue('how-to-clean-gutters-2')
   await section.getByRole('button', { name: 'Use this' }).click()
   await expect(slug).toHaveValue('how-to-clean-gutters-2')
-  await expect(section).not.toContainText('WordPress made it')
+  await expect(section).not.toContainText('WordPress changed the slug')
 })
 
 test('SEO fields the site can’t take can be copied', async ({ page, api, context }) => {

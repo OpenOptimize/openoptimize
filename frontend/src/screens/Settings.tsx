@@ -167,7 +167,7 @@ function ScoringSection({ draft, setDraft }: Draft) {
   return (
     <Panel
       title="Scoring"
-      sub={manage ? 'How new and rebuilt briefs split the 100 points.' : 'How new and rebuilt briefs split the 100 points. Only an owner or admin can change this.'}
+      sub="How new and rebuilt briefs split the 100 points."
     >
       {error && <div className="mb-4"><Notice tone="over">{error.message}</Notice></div>}
       {!data && loading ? (
@@ -181,7 +181,7 @@ function ScoringSection({ draft, setDraft }: Draft) {
             </span>
           </div>
           <p className="mt-1 text-muted-foreground">
-            Choose how the 100 points are split between coverage, usage and structure. New and rebuilt briefs store this split at build time; existing briefs keep the split they were built with.
+            Existing briefs keep the split they were built with.
           </p>
 
           <div className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-track">
@@ -356,7 +356,7 @@ export function Settings() {
   if (section === 'publishing' && query.has('problem') && !sections.some((s) => s.slug === section)) {
     return (
       <Panel title="Publishing">
-        <Notice tone="over">Nothing was connected: your role in this workspace can't connect websites. If you started from another workspace, switch back to it and connect the site again. Revoke the password WordPress just made.</Notice>
+        <Notice tone="over">Nothing was connected: your role in this workspace can't connect WordPress sites. If you started from another workspace, switch back to it and connect the site again. Revoke the password WordPress just made.</Notice>
       </Panel>
     )
   }
