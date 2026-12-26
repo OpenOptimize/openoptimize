@@ -4,7 +4,7 @@
 import type { BrowserContext, Route } from '@playwright/test'
 import type { Brief, Term, Tier } from '../../packages/scorer/src/index.ts'
 import type { PropertiesBody } from '../src/lib/types.ts'
-import type { FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses } from '../src/lib/types.ts'
+import type { AiCheck, AiPage, FoundWordPress, PublishConnection, PublishConnections, Publication, SendAttempt, SendChoice, SendingInfo, SentPost, SiteTerm, Automation, BriefFull, BriefPage, FoundPage, BriefRow, Cost, DoneInfo, Guest, Meta, MyBrief, People, Role, Session, SharedBrief, ShareLink, Site, SiteScope, Sites, Usage, WorkspaceExport, WorkspaceExports, WorkspaceSettings, GoogleConnection, GoogleLevel, GoogleStatus, SearchProperties, SearchProperty, SiteSearchConsole, SearchFigures, UnmatchedAddresses } from '../src/lib/types.ts'
 
 const WHEN = '2026-12-01T00:00:00Z'
 export const BRIEF_ID = 'b0000000-0000-4000-8000-000000000001'
@@ -54,7 +54,21 @@ export const FACTS = [
   { id: 'fact-2', text: 'Use a sturdy ladder on firm, level ground and have someone hold it.', samples: ['claude-1', 'gemini-2'], sources: ['claude', 'gemini'] },
   { id: 'fact-3', text: 'Flush the downpipes with a garden hose to check the water drains.', samples: ['chat_gpt-2', 'ai_mode'], sources: ['chat_gpt', 'ai_mode'] },
   { id: 'fact-4', text: 'Wear gloves, because gutters hold sharp debris and droppings.', samples: ['perplexity-2', 'claude-3'], sources: ['perplexity', 'claude'] },
+  { id: 'fact-5', text: 'Scoop the leaves out of the gutters by hand or with a small trowel.', samples: ['chat_gpt-1', 'chat_gpt-3', 'gemini-1', 'ai_mode'], sources: ['chat_gpt', 'gemini', 'ai_mode'] },
+  { id: 'fact-6', text: 'Start near the downpipe and work away from it.', samples: ['chat_gpt-2', 'gemini-2', 'ai_overview'], sources: ['chat_gpt', 'gemini', 'ai_overview'] },
+  { id: 'fact-7', text: 'Bag the debris instead of dropping it on the garden.', samples: ['gemini-1', 'gemini-3'], sources: ['gemini'] },
+  { id: 'fact-8', text: 'Fit a mesh guard to keep most leaves out.', samples: ['chat_gpt-3', 'gemini-3'], sources: ['chat_gpt', 'gemini'] },
+  { id: 'fact-9', text: 'Check the brackets for rust while you are up there.', samples: ['chat_gpt-1', 'ai_mode'], sources: ['chat_gpt', 'ai_mode'] },
 ]
+/** The labels a check gives those facts: some covered, one the draft disagrees with, the rest missing. */
+export const TICKS: AiCheck['ticks'] = Object.fromEntries(FACTS.map((f, i) => [
+  f.text,
+  i === 5 ? { label: 'covered', quotes: ['Start at the downpipe and work along the gutter.'] }
+    : i === 0 ? { label: 'contradicted', quotes: ['Start at the downpipe and work along the gutter.'] }
+      : { label: 'missing', quotes: [] },
+]))
+const AI_PAGES: AiPage[] = [1, 2, 3].map((n) => ({ url: `https://site${n}.example/`, coverage: 0.5, opening: 0.5, quotable: 0.5 }))
+const AI_SPLIT = { coverage: 70, opening: 20, quotable: 10 }
 /** The token of a view-only share link of the brief. */
 export const VIEW_TOKEN = 'view-only-token'
 
@@ -93,11 +107,11 @@ function row(i: number): BriefRow {
   }
 }
 
-function fullBrief(ticked: string[], shape: (b: Brief) => Brief = (b) => b): BriefFull {
+function fullBrief(kept: Pick<MockApi, 'ticked' | 'unticked' | 'check' | 'aiPages' | 'aiSplit'>, shape: (b: Brief) => Brief = (b) => b): BriefFull {
   return {
     ...row(1),
     keyword: 'how to clean gutters',
-    data: { ...shape(longBrief()), ai: { facts: FACTS, samples: [], cost: 0 } } as Brief,
+    data: { ...shape(longBrief()), ai: { facts: FACTS, samples: Array.from({ length: 9 }, (_, i) => ({ id: `answer-${i + 1}` })), cost: 0 } } as Brief,
     draft: {
       doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'How to clean gutters' }] }, paragraph('Start at the downpipe and work along the gutter.')] },
       seo_title: '',
@@ -107,7 +121,9 @@ function fullBrief(ticked: string[], shape: (b: Brief) => Brief = (b) => b): Bri
       words: 9,
       scorer: 'test',
       updated: WHEN,
-      facts_ticked: ticked,
+      facts_ticked: kept.ticked,
+      facts_missing: kept.unticked,
+      ai_check: kept.check,
     },
     also: [],
     found: [],
@@ -118,6 +134,9 @@ function fullBrief(ticked: string[], shape: (b: Brief) => Brief = (b) => b): Bri
     writer_brief: { doc: { type: 'doc', content: Array.from({ length: 30 }, (_, i) => paragraph(`Writer note ${i + 1}: keep it practical and plain.`)) }, revision: 1 },
     images: {},
     draft_images: [],
+    ai_weights: kept.aiSplit,
+    ai_pages: kept.aiPages,
+    can_check: true,
   }
 }
 
@@ -197,6 +216,15 @@ export class MockApi {
   unhandled: string[] = []
   /** The draft's ticked facts, as the server keeps them between reloads. */
   ticked: string[] = []
+  /** The facts the writer says the check got wrong. */
+  unticked: string[] = []
+  /** The last AI check, and what each press of the button sent. */
+  check: AiCheck | null = null
+  aiPages: AiPage[] | null = null
+  aiSplit = { ...AI_SPLIT }
+  checks: { revision: number }[] = []
+  /** Set to have the next check fail with this. */
+  checkError = ''
   /** Whether the first brief's draft is marked done, and who by, as the server keeps it. */
   done: DoneInfo | null = null
   /** Link ids ended through the API, in order. */
@@ -365,8 +393,8 @@ export class MockApi {
     if (method === 'GET' && path === `/briefs/${BRIEF_ID}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
       // Not built yet, so there is no data.
-      if (this.building) return json({ ...fullBrief(this.ticked), status: 'building', progress: 'Reading the ranking pages', data: null })
-      const full = fullBrief(this.ticked, this.shapeBrief)
+      if (this.building) return json({ ...fullBrief(this), status: 'building', progress: 'Reading the ranking pages', data: null })
+      const full = fullBrief(this, this.shapeBrief)
       const draft = { ...full.draft, done: this.done }
       if (this.withImages) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), picture(IMAGE_ONE, 'A gutter full of leaves'), picture(IMAGE_TWO, 'A clean downpipe')] }
       if (this.blocks.length) draft.doc = { ...draft.doc, content: [...(draft.doc.content ?? []), ...this.blocks] }
@@ -393,30 +421,40 @@ export class MockApi {
         return { ...was, terms: was.terms.filter((t) => !off.includes(t.term)), off: was.terms.filter((t) => off.includes(t.term)).map((t) => ({ ...t, at: 0 })) }
       }
       if (this.termsDelay) await new Promise((r) => setTimeout(r, this.termsDelay))
-      return json(fullBrief(this.ticked, this.shapeBrief))
+      return json(fullBrief(this, this.shapeBrief))
     }
     if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/done`) {
       const { done } = request.postDataJSON() as { done: boolean }
       this.done = done ? { at: new Date().toISOString(), by: 'Sam Owner', edited_since: false } : null
       return json({ done: this.done })
     }
-    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft/facts`) {
-      const { fact, ticked } = request.postDataJSON() as { fact: string; ticked: boolean }
-      const held = new Set(this.ticked)
-      if (ticked) held.add(fact)
-      else held.delete(fact)
-      this.ticked = FACTS.map((f) => f.text).filter((t) => held.has(t))
-      return json({ facts_ticked: this.ticked })
+    if (method === 'PUT' && path === `/briefs/${BRIEF_ID}/draft/facts/choice`) {
+      const { facts, choice } = request.postDataJSON() as { facts: string[]; choice: 'covered' | 'missing' | null }
+      this.ticked = this.ticked.filter((f) => !facts.includes(f))
+      this.unticked = this.unticked.filter((f) => !facts.includes(f))
+      if (choice === 'covered') this.ticked.push(...facts)
+      if (choice === 'missing') this.unticked.push(...facts)
+      return json({ facts_ticked: this.ticked, facts_missing: this.unticked })
+    }
+    if (method === 'POST' && path === `/briefs/${BRIEF_ID}/draft/check`) {
+      this.checks.push(request.postDataJSON() as { revision: number })
+      return json({ id: 'check-1', status: 'queued', progress: '', checked: false, error: '' }, 202)
+    }
+    if (method === 'GET' && path === `/briefs/${BRIEF_ID}/draft/check/check-1`) {
+      if (this.checkError) return json({ id: 'check-1', status: 'failed', progress: '', checked: false, error: this.checkError })
+      this.check = { ticks: TICKS, model: 'test', revision: this.checks.at(-1)!.revision, at: WHEN }
+      this.aiPages = AI_PAGES
+      return json({ id: 'check-1', status: 'done', progress: '', checked: true, error: '' })
     }
     if (method === 'GET' && path === `/shared/${VIEW_TOKEN}`) {
       if (this.missing) return json({ detail: 'Not found.' }, 404)
       if (this.building) {
-        const { keyword, target, draft, writer_brief, max_upload_bytes } = fullBrief(this.ticked)
-        return json({ keyword, country: 'AU', status: 'building', target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {} } satisfies SharedBrief)
+        const { keyword, target, draft, writer_brief, max_upload_bytes } = fullBrief(this)
+        return json({ keyword, country: 'AU', status: 'building', target, can_edit: false, can_edit_brief: false, label: 'Client', data: null, draft, writer_brief, max_upload_bytes, images: {}, ai_weights: this.aiSplit, ai_pages: null } satisfies SharedBrief)
       }
-      const full = { ...fullBrief(this.ticked, this.shapeBrief) }
+      const full = { ...fullBrief(this, this.shapeBrief) }
       full.draft = { ...full.draft, done: this.done, slug: this.viewSlug, ...(this.viewProperties ? { properties: this.viewProperties } : {}) }
-      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {} }
+      const shared: SharedBrief = { keyword: full.keyword, country: 'AU', status: 'ready', target: full.target, can_edit: false, can_edit_brief: false, label: 'Client', data: full.data, draft: full.draft, writer_brief: full.writer_brief, max_upload_bytes: full.max_upload_bytes, images: {}, ai_weights: full.ai_weights, ai_pages: full.ai_pages }
       if (this.blocks.length) shared.draft = { ...shared.draft, doc: { ...full.draft.doc, content: [...(full.draft.doc.content ?? []), ...this.blocks] } }
       return json(shared)
     }
@@ -625,7 +663,7 @@ export class MockApi {
     if (method === 'GET' && path === '/settings') {
       // As the server: settings need see_all, which a guest lacks.
       if (this.role === 'guest') return json({ detail: 'You do not have access to this.' }, 403)
-      return json({ can_manage: this.role === 'owner' || this.role === 'admin', score_split: this.split, default_score_split: split } satisfies WorkspaceSettings)
+      return json({ can_manage: this.role === 'owner' || this.role === 'admin', score_split: this.split, default_score_split: split, ai_score_split: this.aiSplit, default_ai_score_split: AI_SPLIT } satisfies WorkspaceSettings)
     }
 
     this.unhandled.push(`${method} ${path}${url.search}`)

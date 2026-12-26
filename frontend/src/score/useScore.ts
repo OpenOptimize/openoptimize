@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Brief, PageMeta, PMNode, Readiness, Result } from '@openoptimize/scorer'
+import type { AiInput, AiScore, Brief, PageMeta, PMNode, Readiness, Result } from '@openoptimize/scorer'
 import type { JSONContent } from '@tiptap/react'
 import type { FromWorker, ToWorker } from './worker'
 
-type Draft = { doc: JSONContent; meta: PageMeta }
+type Draft = { doc: JSONContent; meta: PageMeta; ai: AiInput | null }
 
-export type Scored = { result: Result; readiness: Readiness }
+export type Scored = { result: Result; readiness: Readiness; ai: AiScore | null }
 
-/** The brief as the scorer reads it: the AI answers it keeps are evidence for later, not something the scorer reads, and they run to tens of kilobytes. */
+/** The brief as the content score reads it: the AI answers it keeps are for the AI search score, which is sent only its facts, and they run to tens of kilobytes. */
 export function forScoring(brief: Brief): Brief {
   const copy: Brief & { ai?: unknown } = { ...brief }
   delete copy.ai
   return copy
 }
 
-/** The live score and AI search readiness of `doc` and its SEO title and description against `brief`. Only the newest draft is ever waiting to be scored. */
-export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta): Scored | null {
+/** The live content score, AI search score and tips of `doc` and its SEO title and description against `brief`. Only the newest draft is ever waiting to be scored. */
+export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta, ai: AiInput | null = null): Scored | null {
   const [result, setResult] = useState<Scored | null>(null)
   const worker = useRef<Worker | null>(null)
   const busy = useRef(false)
@@ -29,10 +29,10 @@ export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta): Scored
     busy.current = false
     post({ type: 'brief', brief: forScoring(brief) })
     w.onmessage = (event: MessageEvent<FromWorker>) => {
-      setResult({ result: event.data.result, readiness: event.data.readiness })
+      setResult({ result: event.data.result, readiness: event.data.readiness, ai: event.data.ai })
       const next = waiting.current
       waiting.current = null
-      if (next) post({ type: 'doc', id: ++sent.current, doc: next.doc as PMNode, meta: next.meta })
+      if (next) post({ type: 'doc', id: ++sent.current, doc: next.doc as PMNode, meta: next.meta, ai: next.ai })
       else busy.current = false
     }
     return () => {
@@ -45,13 +45,13 @@ export function useScore(brief: Brief, doc: JSONContent, meta: PageMeta): Scored
     const w = worker.current
     if (!w) return
     if (busy.current) {
-      waiting.current = { doc, meta }
+      waiting.current = { doc, meta, ai }
       return
     }
     busy.current = true
-    const message: ToWorker = { type: 'doc', id: ++sent.current, doc: doc as PMNode, meta }
+    const message: ToWorker = { type: 'doc', id: ++sent.current, doc: doc as PMNode, meta, ai }
     w.postMessage(message)
-  }, [doc, meta, brief])
+  }, [doc, meta, ai, brief])
 
   return result
 }

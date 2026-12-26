@@ -41,6 +41,10 @@ Word count is shown but carries no weight. Length targets only reward padding.
 
 ## Changing the score split
 
+This section is about the content score. The AI search score has its own split
+below it in **Settings → Scoring** (70, 20 and 10 to start with). A change to that
+one applies to every draft at once.
+
 An owner or admin can change how the 100 points are split in **Settings**, in
 **Scoring**. Members and viewers see the workspace's split on **How scores work**;
 a guest sees a brief's split in its score's **Explain** panel.
@@ -84,28 +88,68 @@ The terms are sorted into essential, important and nice to have. Phrases that
 only two pages use appear after them as a long tail. They carry the lowest
 weight and prompt you without steering the score.
 
-## AI search advice
+## AI search score
 
-Under the score is **AI search advice**: five plain checks on how easy your
-draft is for an AI answer to quote. It is advice only. It gives no number, it
-never changes the score, and changing the score split never changes it.
+Under the score is a second one, the **AI search score**. It is also out of
+100, and the two never affect each other. It asks how much of what AI answers
+say is in your draft, and how easy the draft is to read and quote.
 
-| Check | What it asks |
-| --- | --- |
-| **Answers first** | Does the opening paragraph answer the question on its own, in 10 to 60 words, before the first subheading? |
-| **Sections** | Are there at least two H2 sections, each with text under it? |
-| **Question headings** | Are a quarter of the subheadings, at least one, phrased as questions? |
-| **Lists or tables** | Is there at least one list or table? |
-| **Title and description** | Are the SEO title and meta description both a length in range? |
+| Part | Points | What it asks |
+| --- | ---: | --- |
+| **Coverage** | 70 | How many of the facts AI answers agree on does the draft cover? Facts that answer the question count three times. |
+| **Answer up front** | 20 | Do the first 100 words answer the question, give something specific and skip the warm-up? |
+| **Clear and quotable** | 10 | Do headings say what each section covers, are sections 300 words or fewer, and do sentences make sense on their own? |
 
-The row shows how many suggestions are open. Click it to see what each check
-found and how to fix it. Like the score, it uses no language model and the
-same draft always gets the same advice. It checks form, not meaning: a draft
-can pass every check and still not answer the question well.
+It does not say whether your page is right, and it does not promise a ranking
+or a citation. No one outside the AI companies knows how they choose what to
+quote. What each check rests on is in
+[the evidence](../methodology/ai-score-evidence.md).
+
+### Check a draft
+
+1. Open the **AI search score** row and choose **Check the draft**. Your draft
+   is saved first.
+2. A small language model reads your draft and ticks the facts it covers. It
+   takes a few seconds. It never gives a number: fixed rules turn the ticks
+   into points.
+3. Work down **What AI answers say**. Each open fact shows the points it is worth.
+
+- **Check this.** If a line in your draft disagrees with the AI answers, it is
+  shown at the top. Either could be wrong, so check before you change it.
+- **Change a tick** the check got wrong. Your tick is kept, even after another
+  check.
+- **Check again** after you edit. Until then the view says the ticks are from an
+  earlier version. The other two parts update as you type.
+- **Say it in your own words.** Facts pasted from the list word for word do not
+  count.
+- **Ranking pages average** shows what the pages already ranking score, so you
+  know what is normal for the keyword. It comes with a brief's first check, when
+  at least three of those pages could be read.
+
+The first check on a brief costs about 4 US cents and later ones about 1. It
+needs a DataForSEO login. Owners, admins and members can start a check. Guests
+and people with a share link see the result, and can change ticks if they can
+edit the draft.
+
+There is no score when the draft is not in English, or when AI answers agreed
+on too few facts for a fair one.
+
+### What leaves your install
+
+When someone presses the button, and only then, lines from the draft go to
+Google's Gemini through your DataForSEO account. OpenOptimize keeps the ticks
+and, with the draft, the lines each tick rests on. The next check replaces them.
+
+### Tips
+
+Under the score are tips with no points: use a list or table, split very long
+paragraphs, replace vague claims with facts, phrase some subheadings as
+questions, keep headings in order, and keep the SEO title and description to
+length. Only the ones worth changing are shown.
 
 ## Readability
 
-Under the advice is **Readability**: how long your sentences run beside the
+Under it is **Readability**: how long your sentences run beside the
 ranking pages. For example, "Your sentences average 24 words; ranking pages
 14 to 19". It also gives the share of long sentences, those over 25 words. It
 is a guide only and never changes the score.

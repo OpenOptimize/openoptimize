@@ -1,4 +1,4 @@
-"""The server reads AI search readiness from the same scorer the browser runs."""
+"""The server reads the AI search tips from the same scorer the browser runs."""
 
 from engine import scorer
 
@@ -33,14 +33,16 @@ def test_readiness_is_advice_with_no_number():
     assert all(c["pass"] for c in ready["checks"])
     assert ready["scorer"] == scorer.version()["scorer"]
     assert [c["id"] for c in ready["checks"]] == [
-        "answer_first",
-        "sections",
-        "question_headings",
         "lists_or_tables",
+        "long_paragraphs",
+        "vague_claims",
+        "question_headings",
+        "heading_order",
         "title_and_description",
     ]
 
 
 def test_readiness_explains_what_is_missing():
     empty = scorer.readiness_doc(BRIEF, {"type": "doc", "content": []})
-    assert all(c["fix"] and not c["pass"] for c in empty["checks"])
+    open_tips = {c["id"] for c in empty["checks"] if c["fix"] and not c["pass"]}
+    assert open_tips == {"lists_or_tables", "question_headings", "title_and_description"}

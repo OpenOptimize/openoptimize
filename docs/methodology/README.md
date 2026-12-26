@@ -658,29 +658,25 @@ Each open item has a **gain**: the points it would add if fixed. Gains across
 all open items sum exactly to the points missing from 100. "Do next" is the
 list sorted by gain.
 
-## AI search advice
+## AI search tips
 
-A second result from the same package, `readiness()`, shown as advice beside
-the score and never part of it. It gives no number. It reads the draft and the
-SEO title and meta description, never the content score, and the content score
-never reads it: scorer `0.5.0` scores every draft exactly as `0.4.0` did.
+A separate result from the same package, `readiness()`, shown under the AI search
+score with no points. It reads the draft and the SEO title and meta description,
+never either score, and neither score reads it.
 
-Five pass or fail checks:
-
-| Check | Passes when |
+| Tip | Passes when |
 | --- | --- |
-| Answers first | The first block after the first H1 (or from the top with no H1; only images skipped) is a paragraph of 10 to 60 words, with no subheading anywhere before it, that does not open by leaning on earlier text ("This", "It", "But" and the like; English only). |
-| Sections | At least 2 H2 sections, each with text under it before the next H2. |
-| Question headings | A quarter of the subheadings (H2 to H6), at least one, are questions: a question mark (?, ？ or ؟) in any language, or a question word first in English. |
 | Lists or tables | At least one list item or table. |
+| Short paragraphs | No paragraph is over 120 words. |
+| Facts, not vague claims | None of a short list of phrases, such as "cutting-edge" or "studies show" (English only). |
+| Question headings | A quarter of the subheadings (H2 to H6), at least one, are questions: a question mark (?, ？ or ؟) in any language, or a question word first in English. |
+| Headings in order | One H1 at most, before any subheading, and an H2 before any H3. |
 | Title and description | Both lengths are in the brief's own ranges, or the general guides when it has none. |
 
 Words are counted as everywhere else in the scorer. Tables and list items are
 counted from the editor document, since the blocks alone cannot always tell
 them apart. No language model, randomness or clock; the browser and the server
-get the same result. Why each check and threshold, and why there is no number:
-[decision 0039](../decisions/0039-ai-search-readiness.md). How well a draft
-covers what AI answers actually say is a separate, later feature (#203 to #207).
+get the same result. Why these tips: [decision 0078](../decisions/0078-ai-score-screen.md).
 
 ## Readability guide
 
@@ -707,8 +703,8 @@ these rules: [decision 0048](../decisions/0048-readability-guide.md).
 ## AI search score
 
 A second score out of 100, in `packages/scorer/src/ai`. It never reads the content score, and the content score
-never reads it. The app does not show it yet. Why it is built this way:
-[decision 0074](../decisions/0074-ai-search-score.md). What each check rests on:
+never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-search-score.md). How it is shown:
+[decision 0078](../decisions/0078-ai-score-screen.md). What each check rests on:
 [the evidence](ai-score-evidence.md).
 
 | Part | Points | From |

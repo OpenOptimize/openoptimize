@@ -14,6 +14,15 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
+- **AI search score.** A second score out of 100 in the brief panel, separate from the content score:
+  70 for how much of what AI answers say is in the draft, 20 for answering up front and 10 for
+  being clear and quotable. Press **Check the draft** to have a small language model tick the facts;
+  fixed rules turn the ticks into the number, and you can change any tick. The first check on a brief
+  costs about 4 US cents and later ones about 1. **Lines of the draft go to Google's Gemini through your
+  DataForSEO account, only when someone presses the button.** Owners and admins can change the split in
+  **Settings → Scoring**. It replaces the AI search advice and the facts checklist; ticks already made are
+  kept. It can also be read through the API and by AI agents. See decisions 0074, 0077 and 0078.
+- Scorer 0.7.0 adds the AI search score. Content scores do not change.
 - **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
   briefs also use the words Google's Natural Language service finds on at least three ranking
   pages. They get an amount and a weight and count in the score. Only the ranking pages' text is
