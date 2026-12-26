@@ -365,6 +365,32 @@ def test_a_rebuild_during_a_check_stops_it_before_the_pages_are_paid_for(owner, 
     assert Draft.objects.get(brief=brief).ai_check is None
 
 
+def test_a_rebuild_while_the_pages_are_checked_stops_paying_for_them(owner, brief, model):
+    def rebuilt(body):
+        # The draft's own labels are saved by the time a ranking page is asked about.
+        if Draft.objects.get(brief=brief).ai_check and not sent:
+            sent.append(len(model.bodies))
+            other = {**brief.data, "ai": {"facts": FACTS[1:], "samples": SAMPLES}}
+            Brief.objects.filter(id=brief.id).update(data=other)
+
+    sent = []
+    model.fail = rebuilt
+    done = _check(owner, brief)
+    assert (done["status"], done["checked"]) == ("done", True)
+    assert sent and len(model.bodies) <= sent[0] + ai_check.REQUESTS_AT_ONCE
+    assert Brief.objects.get(id=brief.id).ai_pages is None
+
+
+def test_a_requeued_check_moved_to_a_newer_draft_does_not_pass_for_checked(owner, brief):
+    first = _start(owner, brief).json()
+    Job.objects.filter(id=first["id"]).update(result={"checked": True})
+    assert _start(owner, brief).json()["checked"] is True
+    send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": DOC, "revision": 1})
+    _start(owner, brief, revision=2)
+    status = owner.get(f"/api/briefs/{brief.id}/draft/check/{first['id']}").json()
+    assert (status["status"], status["checked"]) == ("queued", False)
+
+
 def test_what_the_draft_cost_is_recorded_before_the_pages_are_checked(owner, brief, monkeypatch):
     monkeypatch.setattr(answers, "_post", _charging(answers._post))
     seen = []

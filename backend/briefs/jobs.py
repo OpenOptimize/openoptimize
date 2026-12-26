@@ -582,8 +582,11 @@ def enqueue_check(brief: Brief, user: User) -> Job:
     if going is not None:
         # One still waiting checks the draft as it is now, for whoever pressed last. One that has
         # started, even since it was looked up, is only for the draft it was asked about.
-        waiting = Job.objects.filter(id=going.id, status=Job.Status.QUEUED).update(payload=asked)
-        if waiting or going.payload["revision"] == asked["revision"]:
+        # An interrupted one put back in the queue may have saved labels, but not for this draft.
+        same = going.payload["revision"] == asked["revision"]
+        kept = {} if same else {"result": None}
+        waiting = Job.objects.filter(id=going.id, status=Job.Status.QUEUED).update(payload=asked, **kept)
+        if waiting or same:
             return going
     _clear_finished(brief.workspace, "check_draft")
     return enqueue(brief.workspace, "check_draft", asked)
@@ -662,6 +665,10 @@ CHECK_MOVED = "The draft changed before the check started, so nothing was checke
 CHECK_REBUILT = "The brief was rebuilt during the check. Check the draft again."
 
 
+class _Rebuilt(Exception):
+    """The brief was rebuilt while its ranking pages were being checked."""
+
+
 def check_draft(job: Job) -> None:
     """Have the small model say which facts the draft covers, then, once per brief, the ranking pages."""
     from usage import record
@@ -727,8 +734,17 @@ def check_draft(job: Job) -> None:
         _current(job).update(result={"checked": True})
     if job.payload["pages"] and aicheck.pages_of(brief) is None:
         progress("Checking the ranking pages")
+
+        def before_page() -> None:
+            before_send()
+            now = mine.first()
+            if now is None or aicheck.made_from(now) != made_from:
+                raise _Rebuilt
+
         try:
-            pages = aicheck.check_pages(brief, before_send, job.payload["pages"])
+            pages = aicheck.check_pages(brief, before_page, job.payload["pages"])
+        except _Rebuilt:
+            return  # the average would be for facts or pages the brief no longer has
         except (Gone, LeaseLost, JobFailed):
             raise
         except Exception:
