@@ -159,36 +159,35 @@ describe('narrow-window layout', () => {
   })
 
   it('keeps BriefPanel interactive and scopes full-panel scrolling to the narrow drawer', async () => {
-    const result = score(built, [{ kind: 'p', text: 'Feed the sourdough starter with flour and water.' }])
+    const result = score(built, [{ kind: 'p', text: 'Feed the sourdough starter with flour and water. Stir the flour in well.' }])
     const host = await mount(<BriefPanel brief={built} result={result} target={70} />)
     expect(host.querySelector('.brief-panel')).not.toBeNull()
     const termsBefore = host.querySelectorAll('.brief-terms .tag').length
     expect(termsBefore).toBeGreaterThan(0)
 
-    // Filtering switches between all terms and only those not yet in range.
-    const buttons = () => [...host.querySelectorAll('button')]
-    const todo = buttons().find((b) => b.textContent === 'To do')!
-    const all = buttons().find((b) => b.textContent === 'Terms')!
+    // The switch lists only the terms not yet in range, and puts them all back.
+    const todo = host.querySelector('.brief-filter [role="switch"]') as HTMLButtonElement
     await act(async () => { todo.click() })
-    expect(todo.getAttribute('aria-pressed')).toBe('true')
-    const todoCount = host.querySelectorAll('.brief-terms .tag').length
-    expect(todoCount).toBeLessThanOrEqual(termsBefore)
-    await act(async () => { all.click() })
+    expect(todo.getAttribute('aria-checked')).toBe('true')
+    // The draft uses some of the terms and not others, so the list gets shorter without emptying.
+    const stillToDo = host.querySelectorAll('.brief-terms .tag').length
+    expect(stillToDo).toBeGreaterThan(0)
+    expect(stillToDo).toBeLessThan(termsBefore)
+    expect(host.querySelector('.brief-terms .tag[data-status="ok"]')).toBeNull()
+    await act(async () => { todo.click() })
     expect(host.querySelectorAll('.brief-terms .tag').length).toBe(termsBefore)
 
-    // The target keywords have their own tab, and the terms come back on the Terms tab.
-    const keywordsTab = host.querySelector('button[aria-label="Target keywords"]') as HTMLButtonElement
-    await act(async () => { keywordsTab.click() })
-    expect(keywordsTab.getAttribute('aria-pressed')).toBe('true')
-    expect(host.querySelector('.brief-terms')?.textContent).toContain('Main keyword')
-    expect(host.querySelector('.brief-terms')?.textContent).not.toContain('Add a term')
-    await act(async () => { all.click() })
+    // The target keyword sits above the terms and opens its own view.
+    const keyword = host.querySelector('[data-opens="keyword:0"]') as HTMLButtonElement
+    await act(async () => { keyword.click() })
+    expect(host.textContent).toContain('Main keyword')
+    await act(async () => { (host.querySelector('button[aria-label="Back"]') as HTMLButtonElement).click() })
     expect(host.querySelectorAll('.brief-terms .tag').length).toBe(termsBefore)
 
     // Opening a term shows its evidence and Back returns to the scrollable brief body.
     const firstTerm = host.querySelector('.brief-terms .tag') as HTMLButtonElement
     await act(async () => { firstTerm.click() })
-    expect(host.textContent).toContain('Why this term')
+    expect(host.querySelector('.h-12 .font-semibold')?.textContent).toBe('Term')
     const back = host.querySelector('button[aria-label="Back"]') as HTMLButtonElement
     await act(async () => { back.click() })
     expect(host.querySelector('.brief-body .brief-terms')).not.toBeNull()

@@ -1,6 +1,6 @@
 ---
 title: Read a brief
-description: The score, the terms and their ranges, structure checks, what AI answers say, the pages panel and the outline.
+description: The score, the target keywords, the terms and their ranges, structure checks, what AI answers say, the pages panel and the outline.
 ---
 
 Open a brief and the editor shows your draft on the left and the brief on the
@@ -11,18 +11,47 @@ In a narrow window the brief starts hidden and opens over the draft. Press
 Escape or click the draft to close it. With a term or score explanation open,
 the first Escape goes back to the list and the next closes the brief. The menu on the left shrinks to icons.
 
-## The score
+## The scores
 
-The big number is your draft's score out of 100. The marker on the bar is the
-target. The line beside the number says how far you are from it.
+The panel opens with two scores out of 100, side by side.
 
-Click the score card, or **Explain**, to see how the score adds up from
-coverage, usage and structure. See [How the score works](score.md).
+The **content score** is the one the brief is built around. The marker on its
+bar is the target, and the line under the number says how far you are from it.
+Click it to see how it adds up from coverage, usage and structure. See
+[How the score works](score.md).
+
+The **AI search score** says how much of what AI answers say is in your draft.
+The line under it says what to do next, such as "Not checked yet" or
+"3 suggestions". Click it to check the draft and see the facts. See
+[AI search score](score.md#ai-search-score). A brief with no facts from AI
+answers has no AI search score, and its card says so.
 
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.
 
-![The brief panel showing a score of 22 of 100 against a target of 80, Coverage, Usage and Structure percentages, an AI search score of 73, Readability, Pages and Outline rows, Do next actions, the Keywords, Terms and To do switch, and term chips grouped by tier.](./images/brief-score-panel.webp)
+![The brief panel with the content score of 58 and the AI search score of 46 side by side, Outline, Pages and Readability buttons, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do only switch.](./images/brief-score-panel.webp)
+
+## Target keywords
+
+The brief's main keyword comes first, then each "also cover" keyword it was
+built with. Each shows how often your draft uses it against its range. Click
+one to see which search it came from, how many pages are listed under it, and
+its figures. The main keyword also shows its checks: in the title, in the
+first 100 words, in the SEO title and in the meta description.
+
+The keywords count towards the score like any term. They are listed apart, so
+**Terms** holds only the coverage terms.
+
+A keyword with no count says why. A brief built before keywords were kept as
+terms needs a rebuild: change its pages or add a term. A keyword you left out
+can be used again from **Left out**. Either way, the main keyword's checks
+still apply.
+
+Each page is listed once, under the first keyword that found it. So an "also
+cover" keyword shows how many pages its search added, not every page it
+returned. With "also cover" keywords, the main keyword says how many pages are
+listed under it: a page kept through a rebuild is listed there whichever search
+found it.
 
 ## Do next
 
@@ -35,44 +64,28 @@ Terms are the words and phrases the ranking pages share. They are grouped by
 how much they matter, and each shows how often your draft uses it against its
 target range, for example `2/4–9`.
 
-- **Terms** or **To do** switches between every coverage term and what is not yet in
-  range. **Keywords** shows the keywords the page targets instead (see below).
-- Hover a term for a one-line hint. Click it for **Why this term**: which
-  pages use it, how often, what makes up its weight (TF and IDF), how many use
-  it in a heading, and how its range was set.
+- **To do only** hides the terms already in range.
+- Hover a term for a one-line hint. Click it for its figures: how often you
+  use it, the target, how many pages use it, its weight, and what to do next.
+  Below are the ranking pages with their own counts, and what makes up the
+  weight (TF and IDF).
 
 A term is covered once your draft uses it as often as the bottom of its range.
 Going over the top of the range costs a little, so use the range as a guide
 rather than a goal.
 
-![Clicking the term "downpipes" opens the Why this term panel with draft use navigation, Leave this term out, per-page counts and weight breakdown, while highlighting both uses in the draft.](./images/brief-term-evidence.webp)
+![Clicking the term "downpipes" opens its view: where it is used in the draft, Used, Target, Pages and Weight, Google's salience and type for it, and its uses on each ranking page. Both uses are highlighted in the draft.](./images/brief-term-evidence.webp)
 
-### Target keywords
+### NLP and Other
 
-**Keywords**, beside **Terms** above the term list, lists the brief's main
-keyword, then each "also cover" keyword it was built with. Each shows how
-often your draft uses it against its range, and how many pages were read for
-it. The main keyword also shows its checks: in the title, in the first 100
-words, in the SEO title and in the meta description. Click a keyword for
-**Why this term**.
+If the install has a Google key, the terms have three tabs. **NLP** holds the
+terms Google's Natural Language service also recognises on the ranking pages.
+**Other** holds the rest. **All** shows both. A term in **NLP** shows Google's
+salience for it: how central Google reads the word as being to a page.
 
-![The Keywords list: the main keyword "how to clean gutters" used 1 time against a range of 1 to 2, 5 pages read, and its four checks, three met and one not.](./images/brief-keywords.webp)
-
-The keywords count towards the score like any term. They are listed apart so
-**Terms** holds only the coverage terms: those taken from the ranking pages
-and any you added. **To do** works the same way, so check **Keywords** for a
-keyword you have not used enough.
-
-A keyword with no count says why. A brief built before keywords were kept as
-terms needs a rebuild: change its pages or add a term. A keyword you left out
-can be used again from **Left out**. Either way, the main keyword's checks
-still apply.
-
-Each page is listed once, under the first keyword that found it. So an "also
-cover" keyword shows how many pages its search added, not every page it
-returned. With "also cover" keywords, the main keyword says how many pages are
-listed under it: a page kept through a rebuild is listed there whichever search
-found it.
+**View all entities**, on the **NLP** tab, lists every word Google recognised
+on two or more pages, and any of your terms it recognised on one. A word that
+is not a term has the reason beside it. Open one to add it as a term.
 
 ### Words from Google
 
@@ -87,8 +100,8 @@ says so, because rebuilding can change your draft's score.
 
 ### Leave a term out
 
-If a term does not belong in your piece, open it and choose **Leave this term
-out**. It stops counting towards the score, and the other terms keep their
+If a term does not belong in your piece, open it and choose **Leave out**, at the
+bottom. It stops counting towards the score, and the other terms keep their
 weights. Left-out terms are listed at the bottom under **Left out**. Click one
 to use it again.
 

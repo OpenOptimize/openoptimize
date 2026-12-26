@@ -643,7 +643,7 @@ owner or admin can choose a different split (from presets or any whole numbers
 that add up to 100) in **Settings → Scoring**; new and rebuilt briefs store the workspace's
 split at build time, while existing briefs keep the split they were built with
 so scores never shift mid-draft. Briefs built before 0.6.0 keep 70/20/10. When a
-brief's split differs from 65/10/25, the score's Explain panel gives it as one
+brief's split differs from 65/10/25, opening the content score gives it as one
 plain line of numbers, with no label
 ([decision 0038](../decisions/0038-workspace-score-split.md)). Going over a
 range costs half of that term's usage share and nothing else: a warning, not
@@ -676,7 +676,7 @@ never either score, and neither score reads it.
 Words are counted as everywhere else in the scorer. Tables and list items are
 counted from the editor document, since the blocks alone cannot always tell
 them apart. No language model, randomness or clock; the browser and the server
-get the same result. Why these tips: [decision 0078](../decisions/0078-ai-score-screen.md).
+get the same result. Why these tips: [decision 0084](../decisions/0084-ai-score-screen.md).
 
 ## Readability guide
 
@@ -704,7 +704,7 @@ these rules: [decision 0048](../decisions/0048-readability-guide.md).
 
 A second score out of 100, in `packages/scorer/src/ai`. It never reads the content score, and the content score
 never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-search-score.md). How it is shown:
-[decision 0078](../decisions/0078-ai-score-screen.md). What each check rests on:
+[decision 0084](../decisions/0084-ai-score-screen.md). What each check rests on:
 [the evidence](ai-score-evidence.md).
 
 | Part | Points | From |

@@ -95,6 +95,21 @@
 .ev-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--good); flex: none; }
 .ev-checks li[data-pass='false'] .ev-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
 .ev-dot[data-pass='false'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
+.ev-h { margin-top: 18px; font-weight: 600; }
+.ev-box { margin-top: 14px; padding: 12px 14px; border-radius: var(--radius); background: var(--muted); }
+.ev-rows { margin-top: 6px; display: grid; }
+.ev-rows > div { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr); gap: 12px; padding-block: 5px; }
+.ev-rows dt { color: var(--muted-foreground); }
+.ev-table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.ev-table th { padding: 0 0 6px; text-align: left; font-size: 11.5px; font-weight: 400; color: var(--muted-foreground); }
+.ev-table td { padding: 5px 0; border-top: 1px solid var(--border); vertical-align: top; }
+.ev-table .n { padding-left: 12px; text-align: right; white-space: nowrap; font-family: var(--num-font, var(--font-code)); font-variant-numeric: tabular-nums; }
+.ev-table tr[data-zero='true'], .ev-table tr[data-zero='true'] a { color: var(--muted-foreground); }
+.ev-table th button { font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.ev-table th button[aria-pressed='true'] { color: var(--foreground); font-weight: 500; }
+/* A two or three letter label beside a name, such as NLP on a term Google also recognises. */
+.badge { flex: none; height: 18px; padding: 0 6px; border-radius: 5px; background: var(--primary); color: var(--primary-foreground); font-family: var(--font-ui); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.badge[data-quiet] { background: transparent; color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); }
 
 /* An icon button a thumb has to find: 40 px square on a touch screen or a phone-width window. */
 @media (any-pointer: coarse), (width < 40rem) { .tool.tool-touch { width: 40px; height: 40px; } }

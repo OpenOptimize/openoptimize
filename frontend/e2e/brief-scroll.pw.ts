@@ -28,7 +28,7 @@ for (const size of DRAWER_SIZES) {
 
     // The term still opens once scrolled to.
     await last.click()
-    await expect(drawer.getByText('Why this term')).toBeVisible()
+    await expect(drawer.locator('.brief-panel .h-12')).toContainText('Term')
   })
 }
 
@@ -45,7 +45,7 @@ for (const size of DESKTOPS) {
 
     const panel = page.getByRole('complementary', { name: 'Brief' })
     const score = panel.getByLabel(/^Score \d+ of 100$/)
-    const filter = panel.getByRole('button', { name: 'Terms', exact: true })
+    const filter = panel.getByRole('switch', { name: 'To do only' })
     const list = panel.locator('.brief-terms')
     await expect(score).toBeVisible()
     await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', 'false')
@@ -89,10 +89,10 @@ for (const size of DESKTOPS) {
     const panel = page.getByRole('complementary', { name: 'Brief' })
     await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
     // On a short panel the whole body scrolls, so scroll it before judging.
-    await wheelUntilVisible(page, panel.locator('.brief-panel'), panel.getByRole('button', { name: 'Terms', exact: true }))
+    await wheelUntilVisible(page, panel.locator('.brief-panel'), panel.getByRole('switch', { name: 'To do only' }))
     // Wheel over the term list: it scrolls the list, or the whole panel if that is what scrolls.
     expect(await reachableWhileScrolling(page, panel.locator('.brief-terms'), panel.locator('.brief-terms .tag'))).toBe(80)
     // Down among the last terms, the filter bar is still pinned in view.
-    expect(await reachable(panel.getByRole('button', { name: 'Terms', exact: true }))).toBe(true)
+    expect(await reachable(panel.getByRole('switch', { name: 'To do only' }))).toBe(true)
   })
 }

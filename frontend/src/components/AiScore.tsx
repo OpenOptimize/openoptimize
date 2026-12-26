@@ -26,9 +26,12 @@ export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, 
   const confirmed = useRef(initial)
   const waiting = useRef(0)
   const dropped = useRef(false)
+  // A tick that was not saved is still unsaved work: leaving asks first, until the person ticks again or agrees to lose it.
+  const failed = useRef(false)
   const choose = useCallback((facts: string[], choice: AiChoice | null) => {
     if (!send) return
     setError('')
+    failed.current = false
     setChoices((now) => {
       const rest = Object.fromEntries(Object.entries(now).filter(([f]) => !facts.includes(f)))
       return choice ? { ...rest, ...Object.fromEntries(facts.map((f) => [f, choice])) } : rest
@@ -43,6 +46,7 @@ export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, 
         if (n === latest.current) setChoices(confirmed.current)
       } catch (err) {
         if (n === latest.current) setChoices(confirmed.current)
+        failed.current = true
         setError(err instanceof ApiError ? err.message : 'That tick was not saved. Try again.')
       } finally {
         waiting.current--
@@ -53,7 +57,7 @@ export function useFactChoices(initial: Choices, send: ChooseFacts | undefined, 
   // top of a newer one made once the brief is open again.
   const [saver] = useState(() => ({
     settle: async () => { await queue.current },
-    pending: () => !dropped.current && waiting.current > 0,
+    pending: () => !dropped.current && (waiting.current > 0 || failed.current),
     discard: () => { dropped.current = true },
   }))
   useEffect(() => {
@@ -140,10 +144,11 @@ const PARTS = [
  * What a tick or an untick means for a point: the writer's word only where it differs from the check's.
  * Ticking back what the writer had unticked returns it to the check, so the next one can change it.
  */
-export function choiceFor(p: AiPointResult, on: boolean, check: AiCheck | null, choices: Choices = {}): AiChoice | null {
+export function choiceFor(p: AiPointResult, on: boolean, check: AiCheck | null, choices: Choices = {}, pasted = false): AiChoice | null {
   const found = p.facts.some((f) => check?.ticks[f]?.label === 'covered')
   if (!on) return found ? 'missing' : null
-  return found && p.facts.some((f) => choices[f] === 'missing') ? null : 'covered'
+  // With pasted facts in the draft the check's own label may no longer count, so the tick is the writer's.
+  return found && !pasted && p.facts.some((f) => choices[f] === 'missing') ? null : 'covered'
 }
 
 /** Whether a point shows as ticked: what was just pressed, before the score has caught up. */
@@ -167,7 +172,7 @@ function Point({ p, control, onPress }: { p: AiPointResult; control: AiControl; 
           data-point={p.lead}
           checked={ticked(p, choices)}
           disabled={!choose}
-          onChange={(e) => { onPress(p.lead); choose?.(p.facts, choiceFor(p, e.target.checked, check, choices)) }}
+          onChange={(e) => { onPress(p.lead); choose?.(p.facts, choiceFor(p, e.target.checked, check, choices, control.score?.pasted)) }}
         />
         <span className="min-w-0 flex-1">
           <span className="block text-[13px]">{p.lead}</span>
@@ -222,7 +227,7 @@ export function AiScoreEvidence({ brief, control, tips }: { brief: Brief; contro
       <div className="ev-title">{scored ? `AI search score ${ai.score} of 100` : 'AI search score'}</div>
       <div className="ev-sub">
         {scored
-          ? average ? `Ranking pages average ${average.score}, from ${average.pages} of them.` : 'Separate from the content score, which it never changes.'
+          ? average ? `Ranking pages average ${average.score}, from ${average.pages} of them.` : 'It does not change the content score.'
           : noScore(ai, brief, control)}
       </div>
 

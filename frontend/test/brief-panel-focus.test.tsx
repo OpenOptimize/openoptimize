@@ -45,13 +45,12 @@ const back = (host: HTMLElement) => host.querySelector('button[aria-label="Back"
 
 it('moves focus to Back when a keyword opens, and back to that keyword when it closes', async () => {
   const { host } = await mount()
-  await press(host.querySelector('button[aria-label="Target keywords"]'))
-  const chip = () => host.querySelector('[data-opens="keyword:gutter guards:gutter-guards"]')
-  await press(chip())
+  const row = () => host.querySelector('[data-opens="keyword:1"]')
+  await press(row())
+  expect(host.textContent).toContain('Target keyword')
   expect(document.activeElement).toBe(back(host))
   await press(back(host))
-  expect(host.querySelector('button[aria-label="Target keywords"]')?.getAttribute('aria-pressed')).toBe('true')
-  expect(document.activeElement).toBe(chip())
+  expect(document.activeElement).toBe(row())
 })
 
 it('returns focus to the term after Escape', async () => {
@@ -76,64 +75,69 @@ it('leaves focus alone when the view closes while you type elsewhere', async () 
 it('takes Escape on Back as one step back, not as closing the drawer', async () => {
   let closed = 0
   const { host } = await mount(undefined, () => { closed += 1 })
-  await press(host.querySelector('button[aria-label="Target keywords"]'))
-  await press(host.querySelector('[data-opens="keyword:gutter guards:gutter-guards"]'))
-  await act(async () => { back(host)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  await press(host.querySelector('[data-opens="keyword:1"]'))
+  await act(async () => { back(host)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
   expect(back(host)).toBeNull()
   expect(closed).toBe(0)
-  expect(host.querySelector('button[aria-label="Target keywords"]')?.getAttribute('aria-pressed')).toBe('true')
   // With no view open, Escape is the drawer's again.
   await act(async () => { (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
   expect(closed).toBe(1)
 })
 
-it('puts focus on the switch when the keyword that opened the view is left out', async () => {
+it('puts focus back on the keyword when its term is left out, as its row stays', async () => {
   const left: Brief = { ...brief, terms: brief.terms.filter((t) => t.id !== 'gutter-guards'), off: [{ ...brief.terms[1]!, at: 1 }] }
   let ctl: Awaited<ReturnType<typeof mount>> | null = null
   ctl = await mount({ added: [], set: async () => { ctl!.show(left) } })
   const host = ctl.host
-  await press(host.querySelector('button[aria-label="Target keywords"]'))
-  await press(host.querySelector('[data-opens="keyword:gutter guards:gutter-guards"]'))
-  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave this term out'))
-  expect(host.querySelector('[data-opens="keyword:gutter guards:gutter-guards"]')).toBeNull()
-  expect(document.activeElement).toBe(host.querySelector('button[aria-label="Target keywords"]'))
+  await press(host.querySelector('[data-opens="keyword:1"]'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave out'))
+  expect(host.querySelector('[data-opens="keyword:1"]')?.textContent).toContain('No count')
+  expect(document.activeElement).toBe(host.querySelector('[data-opens="keyword:1"]'))
+})
+
+it('puts focus on the To do only switch when the term that opened the view is left out', async () => {
+  const left: Brief = { ...brief, terms: brief.terms.filter((t) => t.id !== 'ladder'), off: [{ ...brief.terms[2]!, at: 2 }] }
+  let ctl: Awaited<ReturnType<typeof mount>> | null = null
+  ctl = await mount({ added: [], set: async () => { ctl!.show(left) } })
+  const host = ctl.host
+  await press(host.querySelector('[data-opens="term:ladder"]'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave out'))
+  expect(host.querySelector('[data-opens="term:ladder"]')).toBeNull()
+  expect(document.activeElement).toBe(host.querySelector('.brief-filter [role="switch"]'))
 })
 
 it('finds the opener from the click when the browser does not focus a clicked button', async () => {
   const { host } = await mount()
-  await press(host.querySelector('button[aria-label="Target keywords"]'))
-  ;(document.activeElement as HTMLElement).blur()
   // Safari leaves focus where it was when a button is clicked with the mouse.
-  await act(async () => { host.querySelector<HTMLElement>('[data-opens="keyword:gutter guards:gutter-guards"]')!.click() })
+  await act(async () => { host.querySelector<HTMLElement>('[data-opens="keyword:1"]')!.click() })
   expect(document.activeElement).toBe(back(host))
   await press(back(host))
-  expect(document.activeElement).toBe(host.querySelector('[data-opens="keyword:gutter guards:gutter-guards"]'))
+  expect(document.activeElement).toBe(host.querySelector('[data-opens="keyword:1"]'))
 })
 
-it('shows a failed edit under Keywords when the view was closed while it ran', async () => {
+it('shows a failed edit under the terms when the view was closed while it ran', async () => {
   let fail: (e: Error) => void = () => {}
   const { host } = await mount({ added: [], set: () => new Promise<void>((_, reject) => { fail = reject }) })
-  await press(host.querySelector('button[aria-label="Target keywords"]'))
-  await press(host.querySelector('[data-opens="keyword:gutter guards:gutter-guards"]'))
-  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave this term out'))
-  await act(async () => { back(host)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  await press(host.querySelector('[data-opens="keyword:1"]'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave out'))
+  await act(async () => { back(host)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
   expect(back(host)).toBeNull()
   await act(async () => { fail(new Error('down')) })
   expect(host.querySelector('[role="alert"]')?.textContent).toBe('Something went wrong. Try again.')
 })
 
-it('puts focus on the switch, not on the other twin, when the first of two twin terms is left out', async () => {
+it('keeps the keyword counting with its other twin when the first of two twin terms is left out', async () => {
   const twins: Brief = { ...brief, builder: '0.7.0', also: ['gutter guard'], terms: [...brief.terms, term('gutter-guard', 'gutter guard')] }
   const left: Brief = { ...twins, terms: twins.terms.filter((t) => t.id !== 'gutter-guards'), off: [{ ...twins.terms[1]!, at: 1 }] }
   let ctl: Awaited<ReturnType<typeof mount>> | null = null
   ctl = await mount({ added: [], set: async () => { ctl!.show(left) } })
   await act(async () => ctl!.show(twins))
   const host = ctl.host
-  await press(host.querySelector('button[aria-label="Target keywords"]'))
-  await press(host.querySelector('[data-opens="keyword:gutter guard:gutter-guards"]'))
-  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave this term out'))
-  expect(host.querySelector('[data-opens="keyword:gutter guard:gutter-guard"]')).not.toBeNull()
-  expect(document.activeElement).toBe(host.querySelector('button[aria-label="Target keywords"]'))
+  await press(host.querySelector('[data-opens="keyword:1"]'))
+  expect(host.textContent).toContain('Also counted as')
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Leave out'))
+  expect(host.querySelector('[data-opens="keyword:1"]')?.textContent).not.toContain('No count')
+  expect(document.activeElement).toBe(host.querySelector('[data-opens="keyword:1"]'))
 })
 
 it('closes an open explanation before the term, wherever the focus is', async () => {
@@ -148,4 +152,88 @@ it('closes an open explanation before the term, wherever the focus is', async ()
   expect(back(host)).not.toBeNull()
   await escape()
   expect(back(host)).toBeNull()
+})
+
+const google = (): Brief => ({ ...brief, google: { entities: [{ name: 'ladder', type: 'OTHER', salience: 0.03, pages: [{ page: 0, salience: 0.03 }], term: 'ladder' }, { name: 'roof', type: 'OTHER', salience: 0.02, pages: [{ page: 0, salience: 0.02 }], out: 'common' }] } } as Brief)
+
+it('goes back a step at a time from a word in the entity list', async () => {
+  const { host, show } = await mount()
+  await act(async () => show(google()))
+  await press(host.querySelector('button[aria-label^="NLP"]'))
+  await press(host.querySelector('[data-opens="entities"]'))
+  expect(host.textContent).toContain('2 entities')
+  await press(host.querySelector('[data-opens="entity:1"]'))
+  expect(host.textContent).toContain('Not in terms')
+  expect(document.activeElement).toBe(back(host))
+  await press(back(host))
+  expect(host.textContent).toContain('2 entities')
+  // Back lands on the row it came from, not at the top of the list.
+  expect(document.activeElement).toBe(host.querySelector('[data-opens="entity:1"]'))
+  await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+  expect(back(host)).toBeNull()
+  expect(document.activeElement).toBe(host.querySelector('[data-opens="entities"]'))
+})
+
+it('opens the term from the entity list when the word is one', async () => {
+  const { host, show } = await mount()
+  await act(async () => show(google()))
+  await press(host.querySelector('button[aria-label^="NLP"]'))
+  await press(host.querySelector('[data-opens="entities"]'))
+  await press(host.querySelector('[data-opens="entity:0"]'))
+  expect(host.querySelector('.badge')?.textContent).toBe('NLP')
+  expect(host.textContent).toContain('Google NLP')
+  expect(host.textContent).not.toContain('Not in terms')
+})
+
+it('says a term the person left out was left out by them, with nothing to add', async () => {
+  const { host, show } = await mount({ added: [], set: async () => {} })
+  const b = google()
+  await act(async () => show({ ...b, terms: b.terms.filter((t) => t.id !== 'ladder'), off: b.terms.filter((t) => t.id === 'ladder') }))
+  await press(host.querySelector('button[aria-label^="NLP"]'))
+  await press(host.querySelector('[data-opens="entities"]'))
+  const row = host.querySelector('[data-opens="entity:0"]')!.closest('tr')!
+  expect(row.textContent).toContain('Left out by you')
+  expect(row.lastElementChild?.textContent).toBe('No')
+  await press(host.querySelector('[data-opens="entity:0"]'))
+  expect(host.textContent).toContain('Left out by you')
+  expect([...host.querySelectorAll('button')].some((x) => x.textContent === 'Add term')).toBe(false)
+})
+
+it('steps back when a rebuild takes the open word away', async () => {
+  const { host, show } = await mount()
+  await act(async () => show(google()))
+  await press(host.querySelector('button[aria-label^="NLP"]'))
+  await press(host.querySelector('[data-opens="entities"]'))
+  await press(host.querySelector('[data-opens="entity:1"]'))
+  expect(host.textContent).toContain('Not in terms')
+  const b = google() as Brief & { google: { entities: unknown[] } }
+  await act(async () => show({ ...b, google: { entities: b.google.entities.slice(0, 1) } } as Brief))
+  expect(host.textContent).toContain('1 entity')
+  expect(host.textContent).not.toContain('How the score adds up')
+})
+
+it('adds a left-out word as a term from its own view', async () => {
+  const sent: string[][] = []
+  const { host, show } = await mount({ added: ['gutter guards'], set: async (_off, added) => { sent.push(added) } })
+  await act(async () => show(google()))
+  await press(host.querySelector('button[aria-label^="NLP"]'))
+  await press(host.querySelector('[data-opens="entities"]'))
+  await press(host.querySelector('[data-opens="entity:1"]'))
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent === 'Add term'))
+  expect(sent).toEqual([['gutter guards', 'roof']])
+  expect(back(host)).toBeNull()
+})
+
+it('lists only the terms still to do on whichever tab is open', async () => {
+  const { host, show } = await mount()
+  await act(async () => show(google()))
+  const chips = () => [...host.querySelectorAll('.brief-terms .tag')].map((c) => c.getAttribute('data-opens'))
+  expect(chips()).toEqual(['term:ladder'])
+  await press(host.querySelector('.brief-filter [role="switch"]'))
+  // "ladder" is in range in the draft, so nothing is left to do.
+  expect(chips()).toEqual([])
+  expect(host.textContent).toContain('All in range.')
+  await press(host.querySelector('button[aria-label^="Other"]'))
+  expect(host.querySelector('.brief-filter [role="switch"]')?.getAttribute('aria-checked')).toBe('true')
+  expect(host.textContent).toContain('No terms here.')
 })

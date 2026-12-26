@@ -53,7 +53,7 @@ it('opens the term, not the view, when a term shares a view\'s name', async () =
   const host = await mount()
   for (const id of ['ai', 'pages', 'outline', 'score']) {
     await click([...host.querySelectorAll('.tag')].find((t) => t.textContent?.startsWith(id)))
-    expect(title(host), id).toBe('Why this term')
+    expect(title(host), id).toBe('Term')
     expect(host.querySelector('.ev-title')?.textContent).toBe(id)
     await click(host.querySelector('[aria-label="Back"]'))
   }

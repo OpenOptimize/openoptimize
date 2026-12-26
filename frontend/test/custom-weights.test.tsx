@@ -355,7 +355,7 @@ it('never asks for the workspace split for a guest who opens How scores work, an
     await act(async () => { await Promise.resolve() })
     expect(settings).not.toHaveBeenCalled()
     const text = host.textContent ?? ''
-    expect(text).toContain("These are the default shares. Each brief's Explain panel gives the split its score uses.")
+    expect(text).toContain("These are the default shares. Open a brief's content score to see the split it uses.")
     expect(text).not.toContain('This workspace uses')
     expect(host.querySelector('a[href="/settings/scoring"]')).toBeNull()
   } finally {

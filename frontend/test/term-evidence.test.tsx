@@ -36,14 +36,14 @@ it('shows TF, IDF and headings for a brief weighed by TF-IDF, and explains each 
   expect(host.textContent).toContain('4.2 per 1,000 words')
   expect(host.textContent).toContain('11.3')
   expect(host.textContent).toContain('1 of 2 pages')
-  expect(host.textContent).not.toContain('Close to the keyword')
+  expect(host.textContent).not.toContain('Keyword match')
   await act(async () => { host.querySelector<HTMLButtonElement>('button[aria-label="About IDF"]')!.click() })
   expect(document.body.textContent).toContain('how rare this term is in everyday English')
 })
 
 it('keeps the four signals for a brief built before TF-IDF', async () => {
   const host = await show(old)
-  expect(host.textContent).toContain('Why it carries weight 1.3')
-  expect(host.textContent).toContain('Close to the keyword')
+  expect(host.textContent).toContain('Keyword match')
+  expect(host.textContent).toContain('Specificity')
   expect(host.textContent).not.toContain('IDF')
 })

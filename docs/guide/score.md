@@ -31,7 +31,7 @@ Of the 25 structure points, 15 are for the SEO title and meta description:
 the description and the description's length. The other 10 are the checks on
 the draft, half of them for the keyword in its title.
 
-![The How the score adds up panel showing weighted bars for Coverage, Usage and Structure, individual passed and pending structure checks, and how the ranking pages score.](./images/score-breakdown.webp)
+![The Content score view: Coverage, Usage and Structure each as points of their share with a bar, the structure checks passed and still to do, and how the ranking pages score.](./images/score-breakdown.webp)
 
 Briefs built before version 0.6 split the score 70, 20 and 10 and do not
 score the SEO title or description. Each brief keeps the split and checks it
@@ -47,7 +47,7 @@ one applies to every draft at once.
 
 An owner or admin can change how the 100 points are split in **Settings**, in
 **Scoring**. Members and viewers see the workspace's split on **How scores work**;
-a guest sees a brief's split in its score's **Explain** panel.
+a guest sees a brief's split by opening its content score.
 
 You can pick a preset or enter any three whole numbers that add up to 100, and
 reset back to the defaults (65, 10 and 25) at any time:
@@ -63,7 +63,7 @@ reset back to the defaults (65, 10 and 25) at any time:
 - **Existing briefs** keep the split they were built with, so a writer's score
   never jumps mid-draft when the setting changes.
 - **The split is the workspace's choice, so writers aren't reminded of it.**
-  When a brief's split isn't 65, 10 and 25, the score's **Explain** panel gives
+  When a brief's split isn't 65, 10 and 25, opening the content score gives
   it as one plain line, such as "This brief weights coverage 70, usage 10,
   structure 20." Nothing labels it. **Settings → Scoring** says when your
   workspace uses its own split, beside **Reset to defaults**.
@@ -90,7 +90,7 @@ weight and prompt you without steering the score.
 
 ## AI search score
 
-Under the score is a second one, the **AI search score**. It is also out of
+Beside the content score is a second one, the **AI search score**. It is also out of
 100, and the two never affect each other. It asks how much of what AI answers
 say is in your draft, and how easy the draft is to read and quote.
 
@@ -107,7 +107,7 @@ quote. What each check rests on is in
 
 ### Check a draft
 
-1. Open the **AI search score** row and choose **Check the draft**. Your draft
+1. Open the **AI search score** and choose **Check the draft**. Your draft
    is saved first.
 2. A small language model reads your draft and ticks the facts it covers. It
    takes a few seconds. It never gives a number: fixed rules turn the ticks
