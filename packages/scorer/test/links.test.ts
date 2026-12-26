@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { addressKey, blocksFromDoc, linkTargets, readiness, score, suggestLinks, suggestLinksFromDoc, type Block, type Brief, type LinkSuggestion, type PageProfile, type PMNode, type SitePage } from '../src/index.ts'
-import { coreOf, sameWords } from '../src/links/phrases.ts'
+import { coreOf, partsOf, sameWords } from '../src/links/phrases.ts'
 import { brief } from './fixture.ts'
 
 const SITE = 'https://www.bakery.example'
@@ -88,6 +88,12 @@ describe('the words a page can be linked by', () => {
     expect(core('Sourdough starter: what it costs')).toBe('Sourdough starter')
     expect(core('How to feed your sourdough starter')).toBe('feed your sourdough starter')
     expect(core('Rye Flour - 5 kg bag')).toBe('Rye Flour')
+    expect(core('Rye Flour • Shop')).toBe('Rye Flour')
+    expect(core('How much does rye flour cost?')).toBe('How much does rye flour cost')
+    expect(core('How often should you feed a starter?')).toBeNull()
+    expect(core('What is rye flour?')).toBe('rye flour')
+    expect(core('rye flour near me')).toBe('rye flour')
+    expect(partsOf('Shop | Case study: a bakery (2026)').map((x) => x.core?.text)).toEqual(['Shop', 'Case study', 'bakery', '2026'])
     expect(core('“Crème brûlée” for beginners')).toBe('Crème brûlée')
     expect(core('What is it?')).toBeNull()
     expect(core('One two three four five six seven')).toBeNull()
@@ -153,11 +159,13 @@ describe('the words a page can be linked by', () => {
     expect(targetsOf(pages).map((t) => t.phrases.map((x) => x.text))).toEqual([['Flour and feed', 'flour prices'], ['Rye flour', 'flour prices']])
   })
 
-  it('takes the site’s name off the front of titles, but not a start only a few share', () => {
-    const named = ['Rye flour', 'Feeding', 'About'].map((x, i) => page(`/${i}`, [title(`Flour Shed | ${x}`)]))
-    expect(targetsOf(named).map((t) => [t.relevance, ...t.phrases.map((x) => x.text)])).toEqual([[4, 'Feeding'], [2, 'Rye flour']])
-    const few = [...named.slice(0, 1), ...Array.from({ length: 6 }, (_, i) => page(`/x${i}`, [title(`Flour ${i} | Shop`)]))]
-    expect(targetsOf(few).find((x) => x.address.endsWith('/0'))!.phrases.map((x) => x.text)).toEqual(['Flour Shed'])
+  it('takes a label several pages start with off, wherever it stands, unless the brief is about it', () => {
+    const list = (...titles: string[]) => Object.fromEntries(targetsOf(titles.map((x, i) => page(`/${i}`, [title(x)]))).map((t) => [t.title, t.phrases.map((x) => x.text)]))
+    expect(list('Flour Shed | Rye flour', 'Flour Shed: Spelt flour', 'About')).toEqual({ 'Flour Shed | Rye flour': ['Rye flour'], 'Flour Shed: Spelt flour': ['Spelt flour'] })
+    expect(list('Case study: rye flour', 'Flour case', 'Case studies')).toEqual({ 'Case study: rye flour': ['rye flour'], 'Flour case': ['Flour case'] })
+    // One page only: nothing says it is a label.
+    expect(list('Flour Shed | Rye flour', 'About')).toEqual({ 'Flour Shed | Rye flour': ['Flour Shed'] })
+    expect(list('Sourdough starter - Bondi', 'Sourdough starter - Manly')).toEqual({ 'Sourdough starter - Bondi': ['Sourdough starter'], 'Sourdough starter - Manly': ['Sourdough starter'] })
   })
 
   it('uses no subheading or term that another page goes by', () => {
@@ -192,6 +200,11 @@ describe('which words to link', () => {
     expect(sameWords('RYE FLOUR', 'rye flours')).toBe(true)
     const it_ = page('/it/', [title('IT flour')])
     expect(suggestLinks(targetsOf([it_]), [p('Mix it. Is it flour?'), p('Our IT flour.')]).suggestions).toMatchObject([{ state: 'suggested', anchor: { block: 1, text: 'IT flour' } }])
+  })
+
+  it('takes phrases of one length and source in the page’s order, not the draft’s', () => {
+    const pages = [page('/x/', [title('Flour'), h2('Rye flour'), h2('Spelt flour')])]
+    expect(suggest(pages, p('Spelt flour is light. Rye flour is dark.'))).toEqual([['/x/', 'suggested', 'Rye flour']])
   })
 
   it('counts words the writer linked with a word before them as used', () => {
@@ -352,6 +365,20 @@ describe('a made-up site of 30 pages', () => {
       ['/warranty/', 'workmanship warranty', 'title'],
       ['/blog/clean-rainwater-tanks/', 'rainwater tank', 'term'],
     ])
+    expect(result.suggestions.flatMap((s) => (s.state === 'no_anchor' ? [[at(s), s.phrase]] : []))).toEqual([
+      ['/faq/', 'Frequently Asked Questions'],
+      ['/pricing/', null],
+      ['/blog/gutter-guard-myths/', '7 Gutter Guard Myths'],
+      ['/blog/colorbond-colours/', 'Choosing a Colorbond Colour'],
+      ['/blog/do-gutter-guards-work/', 'Do Gutter Guards Work'],
+      ['/', 'Gutter Specialists in Sydney'],
+      ['/roof-repairs/', 'Roof Repairs Sydney'],
+      ['/contact/', null],
+      ['/fascia-and-soffit/', 'Fascia and Soffit Repairs'],
+      ['/blog/water-in-ceiling/', 'Water Dripping From the Ceiling'],
+      ['/about/', null],
+      ['/reviews/', 'Customer Reviews'],
+    ])
     expect(result.suggestions.filter((s) => s.state === 'linked').map(at)).toEqual(['/blog/how-to-clean-gutters/'])
   })
 
@@ -373,7 +400,7 @@ describe('a made-up site of 30 pages', () => {
     expect(readiness(site.brief, blocks).checks.map((c) => c.pass)).toEqual([true, true, true, true, false])
   })
 
-  it('gives the same result from the command line', () => {
+  it('gives the same result from the command line', { timeout: 30_000 }, () => {
     const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
     const run = (request: object) => {
       const done = spawnSync(process.execPath, [cli], { input: JSON.stringify(request), encoding: 'utf8' })

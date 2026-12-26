@@ -701,7 +701,9 @@ the score uses.
 
 - up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
   gives "clean your gutters"), and a longer phrase than six words is not used;
-- the site's name off the front of titles, when at least two titles and 30% of them start with it ("Acme Roofing | Gutter guards");
+- a question that needs its first word is kept whole ("How much do gutter guards cost?");
+- a start that more than one page's title or H1 has is a label, such as "Acme Roofing" in "Acme Roofing | Gutter guards" or "Case study"
+  in "Case study: a bakery", so what follows it is used, unless the start is itself a term of the brief;
 - a word in capitals stays, such as "IT" in "IT support", and the draft has to have it in capitals too;
 - a lone word only when it is all that is left of the title or H1, and a term of the brief;
 - an H2 or a distinctive term only when it shares a main word with the page's title, H1 or address, and no other page
@@ -712,7 +714,9 @@ the score uses.
 
 1. its longest phrase the draft uses, counted in words;
 2. of the same length, by source: title, H1, search, H2, address, distinctive term;
-3. the earliest place in the draft.
+3. then in the profile's order: headings as the page has them, searches and terms best first.
+
+Its link goes at the first free place the phrase is used.
 
 Words are never taken from the title, a subheading (unless asked for), code, an existing link or words already given
 to another page. The same words never lead to two pages, wherever they appear, and are never offered as wording for

@@ -111,6 +111,14 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     else uses.set(use.term, [{ ...use, to }])
   }
 
+  // The uses that are a phrase's own words, worked out once however many pages have the phrase.
+  const fitting = new Map<string, Use[]>()
+  const usesOf = (index: number, phrase: string): Use[] => {
+    let list = fitting.get(phrase)
+    if (!list) fitting.set(phrase, (list = (uses.get(index) ?? []).filter((u) => sameWords(phrase, textAt(u).text))))
+    return list
+  }
+
   const textAt = (p: Place): LinkPlace => ({ block: p.block, from: p.from, to: p.to, text: blocks[p.block]!.text.slice(p.from, p.to) })
   // The same words never lead to two pages, whether the writer linked them or we do.
   // "Our gutter guards" uses up "gutter guards".
@@ -136,7 +144,7 @@ export function suggestLinks(targets: LinkTarget[], blocks: Block[], links: Draf
     for (const [n, { index, key }] of phrases[i]!.entries()) {
       if (taken.has(key)) continue
       const phrase = target.phrases[n]!
-      const use = uses.get(index)?.find((u) => !busy.some((b) => overlaps(u, b)) && sameWords(phrase.text, textAt(u).text))
+      const use = usesOf(index, phrase.text).find((u) => !busy.some((b) => overlaps(u, b)))
       if (!use) continue
       taken.add(key)
       busy.push(use)

@@ -12,7 +12,7 @@ export const MAX_PHRASE_WORDS = 6
 // "WA". English only, as briefs are.
 const EDGE = new Set(
   tokenize(
-    'a an the and or but if so as of in on at to for from by with without into about vs versus ' +
+    'a an the and or but if so as of in on at to for from by with without into near about vs versus ' +
       'is are it its this that these those there here i you we they my your our their us me them ' +
       'who which what when where why how',
   ),
@@ -47,40 +47,54 @@ function wordsOf(text: string): string[] {
 }
 
 /** The separators titles use that the tokeniser does not already end a phrase at. */
-const SEPARATOR = /\s(?:-|·|»|::)\s/
+const SEPARATOR = /\s(?:-|·|•|»|::)\s/
 
-// The same separators as the site index looks for (`SEPARATORS` in `engine/profile.py`).
-const TITLE_SEPARATOR = /\s(?:\||-|–|—|·|::|»|\/)\s/
-
-/** A title in two: what comes before its first separator, and what comes after. Null with no separator. */
-export function splitTitle(title: string): { lead: string; rest: string } | null {
-  const found = TITLE_SEPARATOR.exec(title)
-  if (!found || !title.slice(0, found.index).trim()) return null
-  return { lead: title.slice(0, found.index).trim(), rest: title.slice(found.index + found[0].length).trim() }
-}
+const ASKING = new Set(tokenize('who which what when where why how'))
+/** "How to feed it" is about feeding, and "what is rye" about rye. "How much does it cost" says nothing with its start gone. */
+const AFTER_ASKING = new Set(tokenize('to is are'))
 
 export type Core = { text: string; key: string; words: number }
+/** One part of a title: its core, or null when it has none fit for a link, and its words as the matcher reads them. */
+export type Part = { core: Core | null; tokens: string[] }
 
 /**
- * The part of a title, heading or search that names the page: up to its first colon, bracket,
- * dash or other break, without the function words at its ends. Null when nothing is left, or
- * more than six words are. `key` is the text as the matcher reads it: equal keys match the same uses.
+ * A title, heading or search in parts, split at each colon, bracket, dash or other break. A part's
+ * core leaves out the function words at its ends, unless it asks a question that needs them, and
+ * holds at most six words. `key` is the text as the matcher reads it: equal keys match the same uses.
  */
-export function coreOf(text: string): Core | null {
-  const part = text.split(SEPARATOR).find((p) => tokenize(p).some((t) => t !== BREAK)) ?? ''
-  const { tokens, at } = tokenizeSpans(part)
-  let start = tokens[0] === BREAK ? 1 : 0
-  let end = tokens.indexOf(BREAK, start)
-  if (end < 0) end = tokens.length
+export function partsOf(text: string): Part[] {
   // "IT support" and "US visa" are named by their capitals, unless everything is in capitals.
-  const shouted = part === part.toUpperCase()
-  const wordAt = (i: number) => (at ? part.slice(at[2 * i]!, at[2 * i + 1]!) : '')
+  const shouted = text === text.toUpperCase()
+  const parts: Part[] = []
+  for (const piece of text.split(SEPARATOR)) {
+    const { tokens, at } = tokenizeSpans(piece)
+    for (let from = 0; from < tokens.length; from++) {
+      if (tokens[from] === BREAK) continue
+      let to = tokens.indexOf(BREAK, from)
+      if (to < 0) to = tokens.length
+      parts.push({ core: coreIn(piece, tokens, at, from, to, shouted), tokens: tokens.slice(from, to) })
+      from = to
+    }
+  }
+  return parts
+}
+
+function coreIn(piece: string, tokens: string[], at: number[] | null, from: number, to: number, shouted: boolean): Core | null {
+  let start = from
+  let end = to
+  const wordAt = (i: number) => (at ? piece.slice(at[2 * i]!, at[2 * i + 1]!) : '')
   const edge = (i: number) => EDGE.has(tokens[i]!) && (shouted || !/^[A-Z]{2,}$/.test(wordAt(i)))
-  while (start < end && edge(start)) start++
-  // So is a closing "A" ("vitamin A").
-  while (end > start && (shouted || wordAt(end - 1) !== 'A') && edge(end - 1)) end--
+  const question = to - from > 1 && ASKING.has(tokens[from]!) && !AFTER_ASKING.has(tokens[from + 1]!)
+  if (!question) {
+    while (start < end && edge(start)) start++
+    // So is a closing "A" ("vitamin A").
+    while (end > start && (shouted || wordAt(end - 1) !== 'A') && edge(end - 1)) end--
+  }
   const words = end - start
   if (words < 1 || words > MAX_PHRASE_WORDS) return null
   const key = tokens.slice(start, end).join(' ')
-  return { text: at ? part.slice(at[2 * start]!, at[2 * end - 1]!) : key, key, words }
+  return { text: at ? piece.slice(at[2 * start]!, at[2 * end - 1]!) : key, key, words }
 }
+
+/** The part that names the page when nothing says otherwise: the first. */
+export const coreOf = (text: string): Core | null => partsOf(text)[0]?.core ?? null
