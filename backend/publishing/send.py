@@ -1025,12 +1025,13 @@ def _by_rank_math(sent: dict) -> bool:
 
 
 def _as_reported(post: Post) -> dict:
-    return {
+    # A binned post's slug is renamed `…__trashed` by WordPress. It isn't one to keep.
+    slug = {} if post.status == "trash" else {"post_slug": post.slug}
+    return slug | {
         "post_id": post.id,
         "post_link": post.link,
         "post_type": post.type,
         "post_status": post.status,
-        "post_slug": post.slug,
         "post_modified": post.modified,
         "post_date": post.date if post.status == SCHEDULED else None,
     }

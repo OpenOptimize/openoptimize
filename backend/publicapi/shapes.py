@@ -150,7 +150,8 @@ def publication_out(row: Publication) -> dict:
             "id": row.post_id,
             "status": (status := stands(row)),
             "link": row.post_link or "",
-            "slug": row.post_slug or "",
+            # As on screen: none for a post that is no longer there.
+            "slug": "" if status in ("trash", "deleted") else row.post_slug or "",
             "date": times.wall(row.post_date, zone) if row.post_date and status == SCHEDULED else None,
             "sent_at": row.sent_at,
         }
