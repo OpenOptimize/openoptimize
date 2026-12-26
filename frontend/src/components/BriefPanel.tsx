@@ -245,8 +245,9 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
             <span className="font-semibold">{title}</span>
             <kbd className="ml-auto">Esc</kbd>
           </div>
-          {/* Each view starts at its top: the scroller is not shared between them. */}
-          <div key={open} className="min-h-0 flex-1 overflow-y-auto p-5">
+          {/* Each view starts at its top: the scroller is not shared between them. It is `relative` so text for screen
+              readers only, which is taken out of the flow, stays inside it and cannot make the page itself taller. */}
+          <div key={open} className="relative min-h-0 flex-1 overflow-y-auto p-5">
             {term && showTerm && (
               <div className="mb-4 flex h-9 items-center gap-1 rounded-[10px] bg-muted pr-1 pl-3.5">
                 <span role="status">{term.count === 0 ? 'Not in your draft yet' : `Showing use ${Math.min(Math.max(place.at, 1), term.count)} of ${term.count}`}</span>

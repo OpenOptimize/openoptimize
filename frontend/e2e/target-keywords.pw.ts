@@ -218,3 +218,19 @@ test('a brief built before keywords were kept as terms says why there is no coun
   await expect(brief.locator('.ev')).toContainText('No count: this brief was built before keywords were kept as terms.')
   await expect(brief.locator('.ev')).toContainText('The checks below still apply.')
 })
+
+test('opening a keyword or a term never scrolls the page itself', async ({ page, api }) => {
+  api.shapeBrief = three
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  const brief = page.getByRole('complementary', { name: 'Brief' })
+  const still = () => page.evaluate(() => ({ y: window.scrollY, taller: document.documentElement.scrollHeight - window.innerHeight }))
+  // The view is longer than the panel, so its last lines sit below the window until it is scrolled.
+  await brief.locator('[data-opens="keyword:0"]').click()
+  await expect(brief.getByRole('heading', { name: 'Checks' })).toBeAttached()
+  expect(await still()).toEqual({ y: 0, taller: 0 })
+  await brief.getByRole('button', { name: 'Back' }).click()
+  await brief.locator('.brief-terms .tag').first().click()
+  await expect(brief.getByRole('heading', { name: 'Ranking pages' })).toBeAttached()
+  expect(await still()).toEqual({ y: 0, taller: 0 })
+})
