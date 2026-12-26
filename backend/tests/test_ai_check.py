@@ -1,4 +1,4 @@
-"""The AI search score's check (decisions 0074 and 0076): a small model labels the facts when
+"""The AI search score's check (decisions 0074 and 0077): a small model labels the facts when
 asked, the labels and the writer's own choices are kept on the draft, and the scorer does the rest."""
 
 import json

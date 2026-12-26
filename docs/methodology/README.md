@@ -676,7 +676,7 @@ never reads it. The app does not show it yet. Why it is built this way:
   give the amount asked for), and both or neither answer the question. A point that answers the question weighs 3, any other 1.
 - **The model gives no number.** It labels each fact covered, contradicted or missing and names the sentences that
   decide it. The scorer writes the requests, picking the sentences closest to each fact, and reads the replies. The server
-  sends them when the writer asks, to one tested model ([decision 0076](../decisions/0076-ai-check.md)). A request that fails
+  sends them when the writer asks, to one tested model ([decision 0077](../decisions/0077-ai-check.md)). A request that fails
   fails the check: it is never read as missing.
 - **The writer's choice beats the label**, for the fact it was made on.
 - **A contradiction earns nothing.** It is shown only while the sentence it names is still in the draft.

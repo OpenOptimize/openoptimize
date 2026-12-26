@@ -1,4 +1,4 @@
-# 0076: The check behind the AI search score
+# 0077: The check behind the AI search score
 
 **Status:** accepted (2026-12-26). Builds [0074](0074-ai-search-score.md). Amends [0043](0043-ai-answer-facts.md) and
 [0047](0047-providers-and-shared-cache.md), under which no model read a draft, and [0049](0049-fact-checklist.md).

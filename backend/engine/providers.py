@@ -90,7 +90,7 @@ DATAFORSEO_SERP = "https://api.dataforseo.com/v3/serp/google/organic/live/advanc
 DATAFORSEO_CONVERTER = "https://api.dataforseo.com/v3/appendix/goto_url_converter"
 # An AI engine's own website, not its API (decision 0043).
 DATAFORSEO_WEBSITE = "https://api.dataforseo.com/v3/ai_optimization/{engine}/llm_scraper/live/advanced"
-# A small model's API, asked only which facts a draft covers (decision 0076). Never what an
+# A small model's API, asked only which facts a draft covers (decision 0077). Never what an
 # engine says about a keyword: that is read from its website.
 DATAFORSEO_CHECK = "https://api.dataforseo.com/v3/ai_optimization/gemini/llm_responses/live"
 DATAFORSEO_AI_MODE = "https://api.dataforseo.com/v3/serp/google/ai_mode/live/advanced"
