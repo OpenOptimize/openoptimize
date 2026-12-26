@@ -131,11 +131,11 @@ def _origin(request: HttpRequest) -> str:
     for origin in settings.CSRF_TRUSTED_ORIGINS:
         if urlsplit(origin).netloc == host:
             return origin.rstrip("/")
-    # The person's own computer is somewhere WordPress returns to over http, whether or not it
-    # is listed, and only there are they signed in. By what the browser says it is open at, so
-    # a proxy's rewritten Host won't do.
+    # They are signed in where the browser says it is open, so over http, or on their own
+    # computer, another listed address is no use to come back to. WordPress then takes a loopback
+    # address, and nothing else over http. A proxy's rewritten Host won't match the browser's.
     opened = urlsplit(request.headers.get("origin", ""))
-    if opened.netloc == host and opened.hostname in LOOPBACK:
+    if opened.netloc == host and (opened.scheme == "http" or opened.hostname in LOOPBACK):
         return f"{opened.scheme}://{host}"
     return install_address(request)
 

@@ -202,6 +202,10 @@ def test_the_approval_screen_is_only_offered_where_wordpress_will_return(
         (["http://nas.local:8000"], "[::1]:8000", True),
         (["http://nas.local:8000"], "nas.local:8000", False),
         (["https://briefs.example.com", "http://localhost:8000"], "127.0.0.1:8000", True),
+        # An https install opened some other way: sent to the https address, they would arrive
+        # signed out, with a password already made.
+        (["https://briefs.example.com"], "localhost:8000", False),
+        (["https://briefs.example.com"], "192.168.1.10:8000", False),
     ],
 )
 def test_the_approval_screen_at_the_persons_own_computer(settings, rf, trusted, host, offered):
