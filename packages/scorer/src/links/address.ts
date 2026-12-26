@@ -54,11 +54,19 @@ function readable(part: string): string {
   }
 }
 
-/** The name in an address's host, as "acmeroofing" in "www.acme-roofing.com.au": its longest part before the ending. */
+/** Second parts of a two-part ending, as in ".com.au" and ".co.uk". */
+const ENDINGS = new Set(['com', 'co', 'net', 'org', 'edu', 'gov', 'asn', 'id', 'ac'])
+/** Hosts that give each site a name of its own in front of theirs. */
+const SHARED_HOSTS = new Set(['wordpress', 'blogspot', 'myshopify', 'wixsite', 'squarespace', 'webflow', 'github', 'netlify', 'vercel'])
+
+/** The name in an address's host: "acmeroofing" for "www.acme-roofing.com.au", "acme" for "support.acme.com". */
 export function hostName(address: string): string {
   const key = addressKey(address) ?? ''
-  const parts = key.slice(0, Math.max(0, key.indexOf('/'))).split(':')[0]!.split('.').slice(0, -1)
-  return parts.reduce((best, part) => (part.length >= best.length ? part : best), '').replaceAll('-', '')
+  const parts = key.slice(0, Math.max(0, key.indexOf('/'))).split(':')[0]!.split('.')
+  const ending = parts.pop() ?? ''
+  if (ending.length === 2 && parts.length > 1 && ENDINGS.has(parts[parts.length - 1]!)) parts.pop()
+  if (parts.length > 1 && SHARED_HOSTS.has(parts[parts.length - 1]!)) parts.pop()
+  return (parts.pop() ?? '').replaceAll('-', '')
 }
 
 /** The path of a key, for a link that names no host. */

@@ -701,6 +701,8 @@ the score uses.
 
 - up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
   gives "clean your gutters"), and a longer phrase than six words is not used;
+- "in", "on" or "at" at the start stays ("in ground pools"), and so does the end of a question ("Are gutter guards worth it?" gives
+  "gutter guards worth it");
 - nothing when that part ends at a full stop inside the title, as in "Veneers vs. Crowns" or "St. Kilda plumber", nor a lone word before a
   comma or slash: what comes before is half a name. The page's address usually has the rest;
 - a question that needs its first word is kept whole ("How much do gutter guards cost?"). One with more after it, such as "Which is better:

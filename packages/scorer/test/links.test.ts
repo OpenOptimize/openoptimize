@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { addressKey, blocksFromDoc, linkTargets, readiness, score, suggestLinks, suggestLinksFromDoc, type Block, type Brief, type LinkSuggestion, type PageProfile, type PMNode, type SitePage } from '../src/index.ts'
+import { hostName } from '../src/links/address.ts'
 import { coreOf, partsOf, sameWords } from '../src/links/phrases.ts'
 import { brief } from './fixture.ts'
 
@@ -97,7 +98,7 @@ describe('the words a page can be linked by', () => {
     expect(core('Why is rye flour dense?')).toBe('Why is rye flour dense')
     expect(core('Single sign-on')).toBe('Single sign-on')
     expect(core('In-ground pools')).toBe('In-ground pools')
-    expect(core('In ground - pools')).toBe('ground')
+    expect(core('Of ground - pools')).toBe('ground')
     expect(core('24/7 emergency plumber')).toBe('emergency plumber')
     for (const cutNumber of ['10,000 litre tanks', '2.5 kW split system', '1/2 inch copper pipe', 'WCAG 2.2 checklist']) expect(core(cutNumber), cutNumber).toBeNull()
     for (const half of ['Veneers vs. Crowns: which?', 'Emergency plumber St. Albans', 'Meet Dr. Smith', 'Veneers, crowns and bridges', 'Veneers/crowns']) expect(core(half), half).toBeNull()
@@ -187,6 +188,14 @@ describe('the words a page can be linked by', () => {
     ])
     // A site named after what the brief is about keeps those searches, and a search needs a word of the page's or the brief's.
     expect(phrases([{ ...page('/a', [title('Feeding it'), search('sourdough starter'), search('opening hours')]), address: 'https://sourdoughstarter.example/a' }])).toEqual([['sourdough starter', 'Feeding']])
+  })
+
+  it('keeps a first or last word the phrase means something else without', () => {
+    const cores = (...texts: string[]) => texts.map((t) => coreOf(t)?.text ?? null)
+    expect(cores('in ground pools', 'what is on page seo', 'at home teeth whitening', 'a b testing', 'what is a b testing', 'a guide to rye')).toEqual(['in ground pools', 'on page seo', 'at home teeth whitening', 'a b testing', 'a b testing', 'guide to rye'])
+    expect(cores('Are gutter guards worth it?', 'gutter guards worth it', 'what is sourdough bread made of', 'How to feed it')).toEqual(['gutter guards worth it', 'gutter guards worth it', 'sourdough bread made of', 'feed'])
+    const mill = [page('/a', [title('In-ground flour mills Sydney'), slug('in ground flour mills')])]
+    expect(suggest(mill, p('Above ground flour mills are cheap.'), p('In ground flour mills last.'))).toEqual([['/a', 'suggested', 'In ground flour mills']])
   })
 
   it('does not name a page by a vague question or by half its name', () => {
@@ -417,6 +426,12 @@ describe('a document', () => {
 })
 
 describe('comparing addresses', () => {
+  it('reads the site’s own name from its host', () => {
+    const hosts = ['www.acme-roofing.com.au', 'nib.com.au', 'hp.co.uk', 'support.acme.com', 'mybakery.wordpress.com', 'acme.io:8080', 'co.com']
+    expect(hosts.map((h) => hostName(`https://${h}/a`))).toEqual(['acmeroofing', 'nib', 'hp', 'acme', 'mybakery', 'acme', 'co'])
+    expect(hostName('mailto:a@b.example')).toBe('')
+  })
+
   it('folds what does not change the page and keeps what might', () => {
     expect(addressKey('https://www.example.com/caf%C3%A9/')).toBe(addressKey('http://example.com/café'))
     expect(addressKey('https://example.com')).toBe('example.com/')

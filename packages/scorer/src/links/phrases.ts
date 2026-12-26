@@ -51,6 +51,9 @@ function wordsOf(text: string): string[] {
 const SEPARATOR = /\s(?:-|·|•|»|::)\s|-{2,}/
 
 const NAMES = new Set(['it', 'us'])
+/** Kept at the start: an address and most searches write "in-ground pools" with no hyphen, and "ground pools" is also in "above ground pools". */
+const LEADING = new Set(['in', 'on', 'at'])
+const YES_NO = new Set(['is', 'are'])
 const ASKING = new Set(tokenize('who which what when where why how'))
 /** "How to feed it" is about feeding, and "what is rye" about rye. "How much does it cost" says nothing with its start gone. */
 const leadsIn = (word: string, next: string): boolean => next === 'to' || ((word === 'what' || word === 'who') && (next === 'is' || next === 'are'))
@@ -125,9 +128,14 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
   }
   if (!asks(tokens, from, to)) {
     // Few titles or searches start with the pronouns "it" and "us": those are "IT support" and "US visa" in lower case.
-    while (start < end && edge(start) && !(start === from && NAMES.has(tokens[start]!))) start++
+    // "A" before a single letter is no article: "a b testing" is how an address writes "A/B testing".
+    const letters = (i: number) => tokens[i] === 'a' && i + 1 < to && /^[a-z]$/.test(tokens[i + 1]!)
+    while (start < end && edge(start) && !LEADING.has(tokens[start]!) && !letters(start) && !(start === from && NAMES.has(tokens[start]!))) start++
     // So is a closing "A" ("vitamin A").
-    while (end > start && (shouted || wordAt(end - 1) !== 'A') && edge(end - 1)) end--
+    // The end of a question is part of what it says: "worth it", "made of".
+    const asked = tokens.slice(from, start).some((t) => YES_NO.has(t))
+    const worthIt = (i: number) => tokens[i] === 'it' && tokens[i - 1] === 'worth'
+    while (!asked && end > start && !worthIt(end - 1) && (shouted || wordAt(end - 1) !== 'A') && edge(end - 1)) end--
   }
   const words = end - start
   if (words < 1 || words > MAX_PHRASE_WORDS) return null
