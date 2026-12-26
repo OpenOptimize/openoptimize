@@ -701,7 +701,7 @@ the score uses.
 
 - up to the first colon, dash, bracket or other break, without function words at the ends ("How to clean your gutters: a guide"
   gives "clean your gutters"), and a longer phrase than six words is not used;
-- "in", "on" or "at" at the start stays ("in ground pools"), and so does the end of a question ("Are gutter guards worth it?" gives
+- "in", "on" or "at" at the start stays ("in ground pools"), as does "in" or "on" at the end ("online check in"), and so does the end of a question ("Are gutter guards worth it?" gives
   "gutter guards worth it");
 - nothing when that part ends at a full stop inside the title, as in "Veneers vs. Crowns" or "St. Kilda plumber", nor a lone word before a
   comma or slash: what comes before is half a name. The page's address usually has the rest;
@@ -718,8 +718,10 @@ the score uses.
   has it as a title, heading, search or address;
 - an H2, term or search never when another page's title, H1 or address starts with it and this page's has it nowhere: "hot water systems"
   belongs to "Hot Water Systems Sydney", not to a home page that lists it;
+- nor the first part of a longer title or H1, when another page's whole title, H1 or address starts with it: "Gutter cleaning, gutter guards and
+  roof repairs" on a home page leaves "gutter cleaning" to the page about it;
 - a search only when it has a word of this page's title, H1 or address or of the brief's
-  terms, any label aside. A search with the site's own name in it, as its web address has it, is not used unless it is a term of the brief.
+  terms, any label aside. A search with the site's own name in it, as its web address has it, is not used, unless that name is a term of the brief.
 
 **Which words to link** (`suggestLinks`). Pages choose in order of relevance. Each takes the first that fits:
 
@@ -734,6 +736,7 @@ Words are never part of a hyphenated word ("ground pools" in "in-ground pools"),
 to another page. The same words never lead to two pages, wherever they appear (a contents list in the draft doesn't count), and are never offered as wording for
 two. The matcher decides what counts as the same: plurals and, mostly, capitals don't matter, and a phrase can't cross
 a full stop or any other mark the matcher stops at. So a name with one inside, such as "Node.js hosting", is never found whole.
+Nor does "&" match "and": "Heating & Cooling" is not found in "heating and cooling".
 
 Each page is then one of:
 

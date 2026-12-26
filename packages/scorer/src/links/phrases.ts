@@ -55,6 +55,8 @@ const SEPARATOR = /\s(?:-|·|•|»|::)\s|-{2,}/
 const NAMES = new Set(['it', 'us'])
 /** Kept at the start: an address and most searches write "in-ground pools" with no hyphen, and "ground pools" is also in "above ground pools". */
 const LEADING = new Set(['in', 'on', 'at'])
+/** Kept at the end: "online check in", "single sign on". */
+const CLOSING = new Set(['in', 'on'])
 const YES_NO = new Set(['is', 'are'])
 const ASKING = new Set(tokenize('who which what when where why how'))
 /** "How to feed it" is about feeding, and "what is rye" about rye. "How much does it cost" says nothing with its start gone. */
@@ -142,7 +144,7 @@ function coreIn(piece: string, tokens: string[], at: number[] | null, from: numb
     // The end of a question is part of what it says: "worth it", "made of".
     const asked = tokens.slice(from, start).some((t) => YES_NO.has(t))
     const worthIt = (i: number) => tokens[i] === 'it' && tokens[i - 1] === 'worth'
-    while (!asked && end > start && !worthIt(end - 1) && (shouted || wordAt(end - 1) !== 'A') && edge(end - 1)) end--
+    while (!asked && end > start && !worthIt(end - 1) && !(CLOSING.has(tokens[end - 1]!) && end - start > 1) && (shouted || wordAt(end - 1) !== 'A') && edge(end - 1)) end--
   }
   const words = end - start
   if (words < 1 || words > MAX_PHRASE_WORDS) return null

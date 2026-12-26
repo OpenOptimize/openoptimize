@@ -179,6 +179,11 @@ describe('the words a page can be linked by', () => {
     const mill = page('/rye-flour-sydney/', [title('Rye Flour Sydney'), search('rye flour')])
     // The home page has it as a subheading and a search, which its own name does not back up.
     expect(phrases([page('/', [title('Flour mill Newtown'), h2('Rye flour'), search('rye flour')]), mill])).toEqual({ '/': ['Flour mill Newtown'], '/rye-flour-sydney/': ['Rye Flour Sydney', 'rye flour'] })
+    // A title that lists services gives each to the page of its own, however the list is written.
+    for (const list of ['Rye Flour, Feeding & Sourdough Starter in Sydney', 'Rye Flour | Feeding | Sourdough Starter']) {
+      expect(phrases([page('/', [title(list), h2('Rye flour')]), mill])).toEqual({ '/': [], '/rye-flour-sydney/': ['Rye Flour Sydney', 'rye flour'] })
+      expect(phrases([page('/', [title(list)])])).toEqual({ '/': ['Rye Flour'] })
+    }
     // A page with the words in its own name keeps them.
     expect(phrases([page('/a', [title('Organic rye flour'), search('rye flour')]), mill])['/a']).toEqual(['Organic rye flour', 'rye flour'])
   })
@@ -197,12 +202,13 @@ describe('the words a page can be linked by', () => {
       ['acme millers rye', 'Rye flour'],
     ])
     // A site named after what the brief is about keeps those searches, and a search needs a word of the page's or the brief's.
-    expect(phrases([{ ...page('/a', [title('Feeding it'), search('sourdough starter'), search('opening hours')]), address: 'https://sourdoughstarter.example/a' }])).toEqual([['sourdough starter', 'Feeding']])
+    expect(phrases([{ ...page('/a', [title('Feeding it'), search('sourdough starter'), search('sourdough starter jars'), search('opening hours')]), address: 'https://sourdoughstarter.example/a' }])).toEqual([['sourdough starter jars', 'sourdough starter', 'Feeding']])
   })
 
   it('keeps a first or last word the phrase means something else without', () => {
     const cores = (...texts: string[]) => texts.map((t) => coreOf(t)?.text ?? null)
     expect(cores('in ground pools', 'what is on page seo', 'at home teeth whitening', 'a b testing', 'what is a b testing', 'a guide to rye')).toEqual(['in ground pools', 'on page seo', 'at home teeth whitening', 'a b testing', 'a b testing', 'guide to rye'])
+    expect(cores('Online Check In', 'single sign on', 'How to sign in')).toEqual(['Online Check In', 'single sign on', 'sign in'])
     expect(cores('Are gutter guards worth it?', 'gutter guards worth it', 'what is sourdough bread made of', 'How to feed it')).toEqual(['gutter guards worth it', 'gutter guards worth it', 'sourdough bread made of', 'feed'])
     const mill = [page('/a', [title('In-ground flour mills Sydney'), slug('in ground flour mills')])]
     expect(suggest(mill, p('Above ground flour mills are cheap.'), p('In ground flour mills last.'))).toEqual([['/a', 'suggested', 'In ground flour mills']])
