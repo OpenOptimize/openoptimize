@@ -535,6 +535,58 @@ def as_it_is(post: Post) -> dict:
     }
 
 
+def unchanged(post: Post, left: dict, sent: dict) -> bool:
+    """Whether the post is as a send left it. `sent` is what that send held."""
+    now = as_it_is(post)
+    # Rank Math shows none of its fields, so only what was sent says what a copy of them holds.
+    seo = sent.get("seo", {})
+    unread = [seo["title"], seo["description"]] if seo.get("plugin") == SeoPlugin.RANK_MATH else []
+    copies = {(n == 0, _words(words)) for n, words in enumerate(unread)}
+    return now | {"seo": None} == left | {"seo": None} and _same_seo(post, left["seo"], copies)
+
+
+def seo_sent(sent: dict) -> dict[str, str]:
+    """The SEO fields a send wrote, by the names a post holds them under."""
+    seo = sent["seo"]
+    return _seo_held(seo_payload(seo["plugin"], seo["title"], seo["description"]))
+
+
+def seo_emptied(sent: dict) -> set[str]:
+    """The SEO fields a send emptied, by the names a post holds them under."""
+    plugin, cleared = sent["seo"]["plugin"], sent.get("cleared", [])
+    return {_seo_name(plugin, n.removeprefix("seo_")) for n in cleared if n.startswith("seo_")}
+
+
+def out_of_sight(post: Post, seo: dict[str, str]) -> dict[str, str]:
+    """Which of these SEO fields WordPress no longer answers with at all, as when their plugin has
+    been switched off. One that is there and empty is not among them: someone emptied it."""
+    meta = post.data.get("meta")
+    meta = meta if isinstance(meta, dict) else {}
+
+    def answered(name: str) -> bool:
+        return "aioseo_meta_data" in post.data if name.startswith("aioseo_") else name in meta
+
+    return {name: words for name, words in seo.items() if not answered(name)}
+
+
+def _same_seo(post: Post, expected: dict[str, str], known: set[tuple[bool, str]] = frozenset()) -> bool:
+    """Whether the post holds the SEO fields it should. A change of plugin is not an edit: the old
+    one's fields go out of sight, and the new one may show a copy of them, or of `known`."""
+    gone = out_of_sight(post, expected)
+    copies = known | {(_is_title(name), words) for name, words in gone.items()}
+    now = {
+        name: words
+        for name, words in _seo_held(post.data).items()
+        if name in expected or (_is_title(name), words) not in copies
+    }
+    return now == {name: words for name, words in expected.items() if name not in gone}
+
+
+def _is_title(name: str) -> bool:
+    """Which of the two fields one of `_seo_held`'s names is, whichever plugin's."""
+    return name.endswith("title")
+
+
 def version(post: Post) -> str:
     """A name for the post exactly as it is now."""
     return _hash(json.dumps(as_it_is(post), sort_keys=True))
@@ -554,14 +606,16 @@ def holds(post: Post, sent: dict, left: dict) -> bool:
         wanted["featured_media"] = sent["featured_media"] or 0
     if not sent["slug_kept"] and _same_slug(sent["slug"], now["slug"]):
         wanted["slug"] = now["slug"]
-    seo = sent["seo"]
-    emptied = {_seo_name(seo["plugin"], n.removeprefix("seo_")) for n in cleared if n.startswith("seo_")}
-    kept = {name: value for name, value in left["seo"].items() if name not in emptied}
-    wanted["seo"] = kept | _seo_held(seo_payload(seo["plugin"], seo["title"], seo["description"]))
+    kept = {name: value for name, value in left["seo"].items() if name not in seo_emptied(sent)}
+    wanted["seo"] = kept | seo_sent(sent)
+    # A plugin that took over since may show what was there before this update.
+    before = {(_is_title(name), words) for name, words in out_of_sight(post, left["seo"]).items()}
     if sent.get("date_gmt") and post.date != datetime.fromisoformat(sent["date_gmt"]).replace(microsecond=0):
         return False
-    return post.status == sent["status"] and all(
-        now[name] == wanted[name] for name in now if name != "modified"
+    return (
+        post.status == sent["status"]
+        and all(now[name] == wanted[name] for name in now if name not in ("modified", "seo"))
+        and _same_seo(post, wanted["seo"], before)
     )
 
 

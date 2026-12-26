@@ -146,7 +146,8 @@ If someone changed the post in WordPress since your last send, nothing is
 written, and you choose:
 
 - **Overwrite** puts your draft over theirs. WordPress keeps the text that was
-  there among the post's revisions. The dialog says if the site keeps none.
+  there among the post's revisions. The dialog says when WordPress has no old
+  version of the post to go back to.
 - **Send as a new draft** leaves their post alone and makes another beside it.
   From then on, updates go to the new one. Its address may get a number, as the
   first post has the original. **Status** in Properties changes to Draft, so
