@@ -95,20 +95,6 @@ jobs:
       fail-fast: false
       matrix:
         part: [1, 2, 3, 4]
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17-alpine
-        env:
-          POSTGRES_USER: openoptimize
-          POSTGRES_PASSWORD: openoptimize
-          POSTGRES_DB: openoptimize
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U openoptimize"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgres://openoptimize:openoptimize@localhost:5432/openoptimize
     defaults:
@@ -116,6 +102,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
       # Some tests run the scorer, which needs Node and none of its packages.
       - uses: actions/setup-node@v4
         with:
@@ -129,20 +116,6 @@ jobs:
   python-checks:
     name: Backend lint, migrations and browser tests
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17-alpine
-        env:
-          POSTGRES_USER: openoptimize
-          POSTGRES_PASSWORD: openoptimize
-          POSTGRES_DB: openoptimize
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U openoptimize"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       DATABASE_URL: postgres://openoptimize:openoptimize@localhost:5432/openoptimize
     defaults:
@@ -150,6 +123,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/postgres
       - uses: actions/setup-node@v4
         with:
           node-version: 22

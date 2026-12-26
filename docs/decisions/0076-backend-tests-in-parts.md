@@ -20,6 +20,10 @@ pytest process (issue #385).
   Branch protection requires that name. It always runs, and passes only when every
   part and the backend lint, migration and browser checks succeeded. A failed,
   cancelled or skipped part fails it.
+- **Docker Hub is the fallback for the Postgres image.** Amazon's registry
+  (decision [0035](0035-official-images-from-amazon-mirror.md)) had already refused
+  this check nine times with "Data limit exceeded", and more jobs mean more
+  downloads. The backend jobs still ask Amazon first.
 - **No pytest-xdist.** It would run the parts as worker processes on one machine.
   Our time limits end a stuck process from inside (`backend/tests/timelimit.py`),
   and separate jobs keep that, and the lock-order check, exactly as they were.
