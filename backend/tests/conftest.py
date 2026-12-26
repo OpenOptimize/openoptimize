@@ -8,6 +8,7 @@ from django.test import Client
 
 from . import helpers
 from .helpers import OWNER, send
+from .parts import pytest_addoption, pytest_collection_modifyitems  # noqa: F401 - hooks
 from .timelimit import pytest_configure as _limit_time
 from .timelimit import (  # noqa: F401 - hooks
     pytest_runtest_call,

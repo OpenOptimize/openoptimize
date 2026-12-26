@@ -76,8 +76,13 @@ change the split has a **Change** link to **Settings → Scoring**.
 
 Terms are the words and phrases the ranking pages share that are particular
 to the topic, compared against everyday English. Each has a weight from 0.5 to
-3.0 and a target range taken from the pages that use it. Page position does
-not change a term's weight.
+3.0 and a target range taken from the pages that use it.
+
+The weight comes from TF-IDF: how often the ranking pages use the term (TF),
+against how rare it is in everyday English (IDF). Target keywords and terms
+you add count for at least 2.0. Page position and headings do not change a
+term's weight. A brief built before builder 0.15.0 keeps its old weights until
+you rebuild it, and a rebuild can move a draft's score by a few points.
 
 The terms are sorted into essential, important and nice to have. Phrases that
 only two pages use appear after them as a long tail. They carry the lowest

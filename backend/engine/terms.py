@@ -2,8 +2,9 @@
 
 The method and its sources are in docs/methodology. In short: a term must be
 used by several of the pages (consensus), must be more particular to this
-topic than to English in general (specificity), and earns more for appearing
-in headings and for relating to the keyword. Nothing here is random.
+topic than to English in general (specificity), and is weighed by TF-IDF: how
+often the pages use it, against how rare it is in English in general. Nothing
+here is random.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -22,7 +24,6 @@ from . import scorer
 from .extract import Page
 
 MAX_N = 4
-SIGNAL_WEIGHTS = {"prevalence": 0.45, "specificity": 0.25, "headings": 0.15, "relevance": 0.15}
 # A phrase needs at least one word this much more common on these pages than
 # in everyday English.
 MIN_SPECIFICITY = 0.4
@@ -457,6 +458,19 @@ def specificity(word: str, fg_per_million: float) -> float:
     return max(0.0, min(1.0, math.log2(ratio) / 6.0))
 
 
+def idf(words: Sequence[str]) -> float:
+    """How rare a term is in general English: the natural log of one over the word's
+    share of all words. A phrase takes the average of its words."""
+    table, floor = _background()
+    return sum(math.log(1e6 / table.get(w, floor)) for w in words) / len(words)
+
+
+def tf(uses: Sequence[int], words: Sequence[int]) -> float:
+    """How often the pages use a term: its share of each page's words, averaged over
+    every page, so a page that never uses it counts as nought."""
+    return sum(u / max(1, w) for u, w in zip(uses, words, strict=True)) / len(words)
+
+
 def _is_fragment(c: Candidate) -> bool:
     """True for a piece of a longer name ("all purpose" from "all purpose flour").
 
@@ -497,8 +511,10 @@ class Chosen:
     key: tuple[str, ...]
     term: str
     variants: list[str]
-    raw: float
+    idf: float
     signals: dict[str, float]
+    tfidf: float = 0.0  # set for the terms the pages share, to rank them
+    from_pages: bool = False  # passed every test on the pages, whoever else asked for it
     long_tail: bool = False
     added: bool = False  # asked for by the person, not chosen from the pages
     keyword: bool = False  # the keyword: always kept
@@ -536,6 +552,7 @@ def _merge_equivalent(picked: list[Chosen], match_keys: dict[str, str]) -> list[
         kept.keyword |= term.keyword
         kept.keyword_part |= term.keyword_part
         kept.added |= term.added
+        kept.from_pages |= term.from_pages
         kept.counted_later = True
     return out
 
@@ -657,9 +674,14 @@ def choose(
             "headings": len(c.heading_pages) / n_pages,
             "relevance": overlap,
         }
-        raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
         forms = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0]))]
-        scored.append(Chosen(key, forms[0], forms[:8], raw, signals))
+        scored.append(Chosen(key, forms[0], forms[:8], idf(key), signals, from_pages=True))
+
+    # The scorer counts the uses, so a term is ranked on the same counts the brief shows.
+    if scored:
+        counts, lengths = scorer.count([{"variants": s.variants} for s in scored], [p.blocks for p in pages])
+        for i, s in enumerate(scored):
+            s.tfidf = tf([page[i] for page in counts], lengths) * s.idf
 
     # Nested terms (C-value's idea): a shorter term survives only if enough
     # pages use it outside the longer terms that contain it.
@@ -696,7 +718,7 @@ def choose(
     # stronger shorter term is that term again, not a new one.
     for b in list(by_key):
         for a in by_key:
-            if _contains(b, a) and by_key[a].raw >= by_key[b].raw:
+            if _contains(b, a) and by_key[a].tfidf >= by_key[b].tfidf:
                 extra = [w for w in b if w not in a and w not in _STOPISH]
                 filler = all(word_spec(w) < MIN_SPECIFICITY and w not in kw_lemmas for w in extra)
                 set_phrase = extra and all(
@@ -770,8 +792,9 @@ def choose(
                     "headings": 0.0,
                     "relevance": sum(1 for w in content if w in kw_lemmas) / len(content),
                 }
-                raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
-                chosen = Chosen(key, text, [text, *guesses[text]], raw, signals, counted_later=True)
+                chosen = Chosen(
+                    key, text, [text, *guesses[text]], idf(lemmas or key), signals, counted_later=True
+                )
             else:
                 c = matches[0]
                 content = [w for w in c.key if w not in _STOPISH] or list(c.key)
@@ -781,21 +804,22 @@ def choose(
                     "headings": len(c.heading_pages) / n_pages,
                     "relevance": sum(1 for w in content if w in kw_lemmas) / len(content),
                 }
-                raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
                 seen_forms: Counter = Counter()
                 for match in matches:
                     seen_forms.update(match.forms)
                 forms = [
                     f for f, _ in sorted(seen_forms.items(), key=lambda kv: (-kv[1], kv[0])) if f != text
                 ]
-                chosen = Chosen(c.key, text, [text, *forms[:7]], raw, signals, counted_later=len(matches) > 1)
+                chosen = Chosen(
+                    c.key, text, [text, *forms[:7]], idf(c.key), signals, counted_later=len(matches) > 1
+                )
             chosen.keyword = text == main
             chosen.keyword_part = text in pinned[1:]
             chosen.added = text in requested
             added.append(chosen)
         return _merge_equivalent(added + picked, match_keys)
 
-    ranked = sorted(by_key.values(), key=lambda s: (-s.raw, s.key))[:limit]
+    ranked = sorted(by_key.values(), key=lambda s: (-s.tfidf, s.key))[:limit]
     if min_df <= LONG_TAIL_PAGES:
         return with_added(ranked)
 
@@ -827,14 +851,13 @@ def choose(
             "headings": len(c.heading_pages) / n_pages,
             "relevance": sum(1 for w in content if w in kw_lemmas) / max(1, len(content)),
         }
-        raw = sum(SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
         forms = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0]))]
-        tail[key] = Chosen(key, forms[0], forms[:8], raw, signals, long_tail=True)
+        tail[key] = Chosen(key, forms[0], forms[:8], idf(key), signals, long_tail=True)
     # Of two nested phrases used equally often, the longer one is the term.
     for a in list(tail):
         if any(_contains(b, a) and cands[b].uses >= cands[a].uses for b in tail if b != a):
             del tail[a]
-    tail_ranked = sorted(tail.values(), key=lambda s: (-cands[s.key].uses, -s.raw, s.key))
+    tail_ranked = sorted(tail.values(), key=lambda s: (-cands[s.key].uses, -s.idf, s.key))
     return with_added(ranked + tail_ranked[:LONG_TAIL_LIMIT])
 
 

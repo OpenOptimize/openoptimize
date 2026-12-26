@@ -222,22 +222,36 @@ Then noise is removed:
 - **Competitor names.** A term that spells out part of a competitor's domain
   is dropped unless most pages use it.
 
-Why not TF-IDF within the ten pages? Because it is backwards for this job: it
-gives the lowest weight to exactly the terms every page uses.
+Why not measure rarity within the ten pages? Because it is backwards for this
+job: it marks down exactly the terms every page uses. Step 5 uses TF-IDF with
+rarity measured in general English instead.
 
 ### 5. Weigh them
 
-Each kept term gets four signals between 0 and 1:
+Each kept term is weighed by TF-IDF (builder `0.15.0`, decision
+[0075](../decisions/0075-tf-idf-weights.md)):
 
-| Signal | What it is | Share |
-|---|---|---|
-| Prevalence | Share of pages that use the term | 0.45 |
-| Specificity | How particular the term is to this topic (above) | 0.25 |
-| Headings | Share of pages that use it in a title or subheading | 0.15 |
-| Relevance | Share of the term's words that are in the keyword | 0.15 |
+    TF     = average over every page read of (uses ÷ words on the page)
+    IDF    = average over the term's words of ln(1,000,000 ÷ uses per million in general English)
+    weight = 0.5 + 2.5 × √(TF × IDF ÷ the highest TF × IDF in the brief)
 
-The weight is `0.5 + 2.5 × (weighted sum)`, so between 0.5 and 3.0. The top
-terms by weight are kept (60 by default). The first quarter are **essential**,
+- **TF** uses the scorer's counts, the ones the brief shows. A page that never
+  uses the term counts as nought, which favours terms the pages share. There is
+  no cap per page, so one page that repeats a term many times can still lift it.
+- **IDF** uses the same general English list as step 4. A word not on the list
+  is taken to be half as common as the rarest word on it. The list has no
+  numbers, so "24" in "24 hours" counts as a rare word. This is rarity by
+  rate of use in outside text, not by number of documents, which is the
+  textbook definition.
+- **The highest value** is taken from the keyword and the terms that passed
+  step 4. A term someone typed in counts towards it only if the pages share it
+  anyway, and no weight goes above 3.0, so adding a term does not move the
+  other weights. It can move a term near the edge into the next group.
+- **The square root** spreads the terms out. TF × IDF falls away quickly after
+  the first few terms, and without it most would sit near 0.5.
+
+Weights are between 0.5 and 3.0. The top terms by TF × IDF are kept (60 by
+default). The first quarter are **essential**,
 the next 40 per cent **important**, the rest **nice to have**.
 
 **The long tail.** When six or more pages were read, phrases that exactly
@@ -247,7 +261,7 @@ words: it must be a phrase of two to four words ending in a noun, with at
 least one word that is not everyday English and not a keyword word ("terracotta
 tiles" passes, "whole thing" does not), and must not be a piece of a main
 term or a main term with a word added. Long-tail terms always carry the
-lowest weight, 0.5, whatever their signals, so they prompt the writer without
+lowest weight, 0.5, whatever their TF-IDF, so they prompt the writer without
 steering the score. Their range runs from one use to the page that uses the
 phrase most.
 
@@ -274,23 +288,21 @@ tests as any other phrase.
 
 The top 60 can leave out a term that passes every test. "continuous flow"
 was on five of ten pages for "hot water system installation cost" and was
-never marked as a piece of a longer name; it ranked 69th, because both of its
-words are common in everyday English and so its specificity is low.
+never marked as a piece of a longer name; before builder `0.15.0` it ranked
+69th, because both of its words are common in everyday English.
 
 **"Also cover" keywords as terms.** Each extra keyword (step 1) is also kept
 as a term at the head of the list, whatever the pages say, and is marked as
 added. Its forms, signals and range come from the pages as for any term, and
 its weight is the usual one or 2.0, whichever is higher. In the rare case
 that no page uses the phrase, its weight is 2.0, it counts the phrase as
-typed plus a plain singular or plural, and its range is one to two uses. A
-term close to any of the keywords, not only the main one, earns the
-relevance share.
+typed plus a plain singular or plural, and its range is one to two uses.
 
 **Terms you add or leave out.** On a built brief a person can type in a term
 of their own. It is kept exactly like an "also cover" keyword's term (head of
 the list, marked as added, the same weight and range rules) but it is not a
-keyword: it gets no search, adds no pages and earns no relevance share for
-other terms. Adding or removing one rebuilds the brief from the same pages.
+keyword: it gets no search and adds no pages. Adding or removing one rebuilds
+the brief from the same pages.
 
 Any term can also be left out. A term left out is chosen as usual and then
 set aside, so the scorer never sees it: it counts toward nothing, the other
@@ -679,7 +691,7 @@ wrong ones 44 and off-topic ones 14, and pasting the list adds at most 6 points.
 | | The field | OpenOptimize |
 |---|---|---|
 | Corpus | The top 10 to 30 results | Same: the first ten readable results |
-| Term importance | Agreement across pages | Same, plus specificity against general English |
+| Term importance | Agreement across pages, or TF-IDF among them | Agreement decides what is kept; TF-IDF against general English sets the weight |
 | Ranges | From competitor average to the highest competitor | First quartile to second-highest, length-normalised: robust to one outlier |
 | Score family | Either range-matching or capped coverage | Mostly capped coverage (65), some range-matching (10) |
 | Word count | Often scored | Shown, never scored |
@@ -714,8 +726,8 @@ research or the first real briefs disagreed with it, the method changed:
    length-normalised, which the note did not cover.
 4. **Term weighting.** The note warned that IDF on ten pages rewards junk and
    that plain document frequency rewards boilerplate, and proposed combining
-   them. Confirmed: prevalence and specificity are separate signals, with
-   specificity measured against outside English, not within the ten pages.
+   them. Confirmed: agreement across pages decides which terms are kept, and
+   rarity is measured against outside English, not within the ten pages.
 5. **Nested terms and brand names** were not covered; both are now handled.
 6. **Embeddings, MMR and BM25 diagnostics** were proposed as optional. They
    are left out: a model whose output changes between versions conflicts with

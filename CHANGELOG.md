@@ -24,6 +24,11 @@ A brief keeps the builder version it was built with until you rebuild it.
   kept. It can also be read through the API and by AI agents. See decisions 0074, 0076 and 0077.
 - Offers a chatbot makes to its reader are left out of the facts from AI answers (builder 0.16.0).
 - Scorer 0.7.0 adds the AI search score. Content scores do not change.
+- **Terms are weighed by TF-IDF** (builder 0.15.0). A term's weight now comes from how often
+  the ranking pages use it, against how rare it is in everyday English, instead of a mix of
+  four signals. **Why this term** shows both figures. Existing briefs keep their weights until
+  you rebuild them. On 62 saved ranking pages a rebuild moved the score by 1 point
+  typically and 6 at most, and some terms changed group. See decision 0075.
 - **About twice as many facts from AI answers** (builder 0.14.0). ChatGPT and Gemini are each
   asked the main keyword 6 times instead of 3. On ten test keywords a brief went from about
   12 facts to about 27, and the shortest list from about 6 to 14. A brief's AI answers cost

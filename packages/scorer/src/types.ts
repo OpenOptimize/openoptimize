@@ -22,8 +22,13 @@ export type Term = {
   /** How many competitors use it at all, and how many in a heading. Evidence only. */
   usedBy: number
   inHeadings: number
-  /** The parts of the weight, each 0 to 1. Evidence only. */
+  /** Facts about the term, each 0 to 1. Before builder 0.15.0 they made up the weight. Evidence only. */
   signals: { prevalence: number; headings: number; specificity: number; relevance: number }
+  /**
+   * What the weight is made of since builder 0.15.0: the term's share of a page's words, how rare
+   * it is in everyday English, and the two multiplied as a share of the brief's highest. Evidence only.
+   */
+  tfidf?: { tf: number; idf: number; share: number }
   /** Set when the person asked for this term ("also cover"). Evidence only. */
   added?: boolean
 }
