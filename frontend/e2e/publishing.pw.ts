@@ -7,7 +7,8 @@ const site = { id: 's1', name: 'Example AU', home: 'https://example.com/', scope
 
 const port = process.env.E2E_PORT ?? 5181
 
-// The install guide opens it at localhost, which WordPress won't send a password back to.
+// The install guide opens it at localhost, which WordPress won't send a password back to. The
+// other wording is for any other http address, shown here at the one the tests can reach.
 for (const [host, said] of [
   ['localhost', `open OpenOptimize at http://127.0.0.1:${port} and sign in to OpenOptimize there`],
   ['127.0.0.1', 'needs OpenOptimize to be open over https or at 127.0.0.1'],

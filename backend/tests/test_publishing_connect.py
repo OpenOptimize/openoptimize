@@ -201,6 +201,7 @@ def test_the_approval_screen_is_only_offered_where_wordpress_will_return(
         (["http://localhost:8000"], "127.0.0.1:8000", True),
         (["http://nas.local:8000"], "[::1]:8000", True),
         (["http://nas.local:8000"], "nas.local:8000", False),
+        (["https://briefs.example.com", "http://localhost:8000"], "127.0.0.1:8000", True),
     ],
 )
 def test_the_approval_screen_at_the_persons_own_computer(settings, rf, trusted, host, offered):
@@ -212,6 +213,16 @@ def test_the_approval_screen_at_the_persons_own_computer(settings, rf, trusted, 
     assert (url is not None) is offered
     if url:
         assert dict(parse_qs(urlsplit(url).query))["success_url"][0].startswith(f"http://{host}/")
+
+
+def test_a_proxys_rewritten_host_is_not_where_the_person_is(settings, rf):
+    settings.CSRF_TRUSTED_ORIGINS, settings.ALLOWED_HOSTS = ["https://briefs.example.com"], ["*"]
+    screen = f"{SITE}/wp-admin/authorize-application.php"
+    found = wordpress.Site(root=ROOT, address=f"{SITE}/", authorise=screen)
+    request = rf.post("/", HTTP_HOST="127.0.0.1:8000", HTTP_ORIGIN="https://other.example.com")
+    url = connect.authorise_url(request, found, "a-state")
+    back = dict(parse_qs(urlsplit(url).query))["success_url"][0]
+    assert back.startswith("https://briefs.example.com/")
 
 
 def test_a_site_cant_send_people_to_another_sites_approval_screen(owner, wp, site, settings):
