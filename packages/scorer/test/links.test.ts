@@ -597,11 +597,11 @@ describe('a made-up site of 30 pages', () => {
   })
 
   it('leaves the draft scoring as it did under scorer 0.7.0', () => {
-    // Pinned from scorer 0.7.0 on the same brief and draft.
+    // Pinned from scorer 0.7.0, before links were added, on the same brief and draft.
     const blocks = blocksFromDoc(site.doc)
     const r = score(site.brief, blocks)
     expect([r.score, r.coverage, r.usage]).toEqual([91, 0.882716049382716, 0.8641975308641976])
-    expect(readiness(site.brief, blocks).checks.map((c) => c.pass)).toEqual([true, true, true, true, false])
+    expect(readiness(site.brief, blocks).checks.map((c) => c.pass)).toEqual([true, true, true, true, true, false])
   })
 
   it('gives the same result from the command line', { timeout: 30_000 }, () => {
