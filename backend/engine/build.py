@@ -11,7 +11,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from . import BUILDER_VERSION, answers, meter, scorer, serp, terms
+from . import BUILDER_VERSION, answers, meter, nlp, scorer, serp, terms
 from .extract import Page, extract
 from .fetch import fetch
 
@@ -686,9 +686,21 @@ def _build(
     if len(used) < 3:
         raise BuildError(f"Only {len(used)} of the ranking pages could be read. A brief needs at least 3.")
 
-    progress("Choosing terms")
     pages = [s.page for s in used]
-    chosen = terms.choose(pages, [s.url for s in used], keyword, limit=term_limit, also=also, add=add)
+    google = None
+    if nlp.ready(language):
+        progress("Reading Google's language data")
+        google = nlp.ask(pages, still_wanted)
+    progress("Choosing terms")
+    chosen = terms.choose(
+        pages,
+        [s.url for s in used],
+        keyword,
+        limit=term_limit,
+        also=also,
+        add=add,
+        google=google.words if google else None,
+    )
     if not chosen:
         raise BuildError("No shared terms were found across the ranking pages")
 
@@ -886,6 +898,13 @@ def _build(
     samples = first + sorted(asked.samples, key=lambda s: s["id"] != "ai_mode")
     # Evidence for the AI search score. Nothing scores against it yet.
     brief["ai"] = answers.summary(samples, failed, keyword, asked.cost, country)
+    if google:
+        # Words, or why there are none. A brief built without a key says nothing of Google.
+        brief["google"] = (
+            {"error": google.error}
+            if google.words is None
+            else nlp.summary(google.words, out_terms, len(pages))
+        )
     # Before the pages are scored, so their scores are against the terms in force.
     leave_out(brief, off or [])
     # `uses` lists follow the order of the pages that were read.

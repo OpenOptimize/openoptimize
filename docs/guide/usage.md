@@ -20,6 +20,10 @@ the person or API token that started it:
 - **Pages**: a page that a plain request could not read, fetched through the
   paid page service. Reading a page directly costs nothing.
 
+With a Google key, the text sent to Google is shown as **units** of 1,000
+characters. Google does not report what a call cost, so it is **not in the
+totals, the estimates or the budget**. Check it in your Google Cloud billing.
+
 A search, answer or page that was already saved is used again and costs
 nothing. It is still listed, as a saved call, so you can see how much the
 saving did.

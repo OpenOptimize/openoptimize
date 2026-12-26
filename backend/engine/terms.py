@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 import spacy
 
-from . import scorer
+from . import nlp, scorer
 from .extract import Page
 
 MAX_N = 4
@@ -50,6 +50,8 @@ MIN_ALONE = 0.3
 # the lowest weight, so they prompt without steering the score.
 LONG_TAIL_PAGES = 2
 LONG_TAIL_LIMIT = 20
+# A word Google recognises is added when it finds the word on this many pages.
+GOOGLE_PAGES = 3
 # Per-page cap on counted uses, so one page that repeats a word cannot carry it.
 PAGE_CAP = 10
 NOTIONAL_PAGE_WORDS = 1500
@@ -521,6 +523,158 @@ class Chosen:
     keyword_part: bool = False  # the longest part of a keyword over four words: always kept
     # Candidate evidence is missing or split across spellings. Use the scorer's counts instead.
     counted_later: bool = False
+    google: bool = False  # only here because Google recognises it (decision 0078)
+
+
+def _without_repeats(
+    scored: list[Chosen],
+    kept: dict[tuple[str, ...], Candidate],
+    word_totals: Counter,
+    word_spec: Callable[[str], float],
+    kw_lemmas: set[str],
+    min_df: int,
+    named: Collection[tuple[str, ...]] = (),
+) -> dict[tuple[str, ...], Chosen]:
+    """The terms left once pieces and padded versions of one another are taken out.
+
+    Google reads each word in `named` as a thing of its own on enough pages, so one that is
+    mostly used inside a phrase ("yeast" beside "wild yeast") is not a piece of it. It must
+    still turn up outside its longer terms on enough pages, as every term must.
+    """
+    # Nested terms (C-value's idea): a shorter term survives only if enough
+    # pages use it outside the longer terms that contain it.
+    by_key = {s.key: s for s in scored}
+    longer_of: dict[tuple[str, ...], list[tuple[str, ...]]] = defaultdict(list)
+    for a in by_key:
+        for b in by_key:
+            if _contains(b, a):
+                longer_of[a].append(b)
+    for a, longers in longer_of.items():
+        maximal = [b for b in longers if not any(_contains(x, b) for x in longers)]
+        residual = sum(
+            1 for p, n in kept[a].pages.items() if n > sum(kept[b].pages.get(p, 0) for b in maximal)
+        )
+        if residual < min_df:
+            by_key.pop(a, None)
+    # A single word that nearly always appears inside one phrase is covered by
+    # it ("water" under "hot water"). One used widely on its own ("wasp") stays.
+    phrases_with: dict[str, list[tuple[str, ...]]] = defaultdict(list)
+    for k in kept:
+        if len(k) > 1:
+            for w in set(k):
+                phrases_with[w].append(k)
+    for a in [k for k in by_key if len(k) == 1 and k not in named]:
+        around = phrases_with.get(a[0])
+        if not around:
+            continue
+        alone = sum(
+            max(0, n - max(kept[b].pages.get(p, 0) for b in around)) for p, n in kept[a].pages.items()
+        )
+        if alone < MIN_ALONE * kept[a].uses:
+            by_key.pop(a)
+    # And the other way: a longer phrase that only adds a filler word to a
+    # stronger shorter term is that term again, not a new one.
+    for b in list(by_key):
+        for a in by_key:
+            if _contains(b, a) and by_key[a].tfidf >= by_key[b].tfidf:
+                extra = [w for w in b if w not in a and w not in _STOPISH]
+                filler = all(word_spec(w) < MIN_SPECIFICITY and w not in kw_lemmas for w in extra)
+                set_phrase = extra and all(
+                    kept[b].uses >= MIN_SET_PHRASE * max(1, word_totals[w]) for w in extra
+                )
+                if filler and not set_phrase:
+                    by_key.pop(b, None)
+                    break
+    return by_key
+
+
+def _rate(key: Sequence[str]) -> float:
+    """Uses per million in general English. A phrase cannot be more common than its rarest word."""
+    table = _background()[0]
+    return min(table.get(w, 0.0) for w in key)
+
+
+def _recognised(
+    google: list[nlp.Word],
+    cands: dict[tuple[str, ...], Candidate],
+    kept: dict[tuple[str, ...], Candidate],
+    pages: list[Page],
+    n_pages: int,
+    brands: list[str],
+    kw_lemmas: set[str],
+    word_spec: Callable[[str], float],
+) -> dict[tuple[str, ...], tuple[nlp.Word, Chosen]]:
+    """Google's words that pass every test but the one for repeats, by candidate key.
+
+    Words that are forms of one candidate ("glove", "gloves") are joined, in place. A word
+    the pages use that never had the shape of a candidate ("PC") is given one, in `kept`.
+    """
+    ordered = sorted(cands.values(), key=lambda c: (-c.uses, c.key))
+    forms = list(dict.fromkeys(form for c in ordered for form in c.forms))
+    by_match: dict[str, Candidate] = {}
+    match_keys = dict(zip(forms, scorer.keys(forms), strict=True))
+    for c in ordered:
+        for form in c.forms:
+            by_match.setdefault(match_keys[form], c)
+
+    joined: dict[tuple[str, ...], nlp.Word] = {}
+    for word in list(google):
+        found = next((by_match[k] for k in sorted(word.keys) if k in by_match), None)
+        key = found.key if found else tuple(word.name.lower().split())
+        if key in joined:
+            joined[key].add(word)
+            google.remove(word)
+        else:
+            joined[key] = word
+
+    out: dict[tuple[str, ...], tuple[nlp.Word, Chosen]] = {}
+    fresh: list[tuple[tuple[str, ...], list[str]]] = []
+    for key, word in joined.items():
+        c = cands.get(key)
+        content = [w for w in key if w not in _STOPISH] or list(key)
+        overlap = sum(1 for w in content if w in kw_lemmas) / len(content)
+        spelled = "".join(key)
+        df = len(word.pages)
+        singular = [*key[:-1], *(_singulars(key[-1]) or [key[-1]])[:1]] if c is None else content
+        if df < GOOGLE_PAGES:
+            word.out = "pages"
+        elif max(_rate(content), _rate(singular)) > EVERYDAY_PER_MILLION:
+            word.out = "common"
+        elif overlap < 1 and (
+            " ".join(key) in _places() or (word.type == "LOCATION" and 2 * word.proper > word.mentions)
+        ):
+            word.out = "place"
+        elif len(spelled) >= 5 and df <= n_pages / 2 and any(spelled in b or b in spelled for b in brands):
+            word.out = "brand"
+        elif c is None and len(key) > 1:
+            # Longer than a term can be, or a string of words with no shape of a name.
+            word.out = "repeat"
+        elif c is not None and len(key) > 1 and (_is_fragment(c) or c.linked):
+            word.out = "repeat"
+        else:
+            if c is None:
+                fresh.append(
+                    (key, [f for f, _ in sorted(Counter(f.lower() for f in word.forms.elements()).items())])
+                )
+                c = Candidate(key)
+                c.forms.update({f.lower(): n for f, n in word.forms.items()})
+            signals = {
+                "prevalence": c.df / n_pages,
+                "specificity": min(1.0, max(word_spec(w) for w in content) + 0.1 * (len(key) - 1)),
+                "headings": len(c.heading_pages) / n_pages,
+                "relevance": overlap,
+            }
+            names = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0]))]
+            kept[key] = c
+            out[key] = (word, Chosen(key, names[0], names[:8], idf(key), signals))
+    if fresh:
+        counts, _ = scorer.count([{"variants": f} for _, f in fresh], [p.blocks for p in pages])
+        for i, (key, _) in enumerate(fresh):
+            c = kept[key]
+            c.pages = {p: page[i] for p, page in enumerate(counts) if page[i]}
+            c.uses = sum(c.pages.values())
+            out[key][1].counted_later = True
+    return out
 
 
 def _merge_equivalent(picked: list[Chosen], match_keys: dict[str, str]) -> list[Chosen]:
@@ -584,11 +738,15 @@ def choose(
     limit: int = 60,
     also: list[str] | None = None,
     add: list[str] | None = None,
+    google: list[nlp.Word] | None = None,
 ) -> list[Chosen]:
     """The brief's terms, best first.
 
     Terms from `also` (keywords) and `add` (terms the person typed in) are
     always kept and come first. Only `also` counts as a keyword.
+
+    Words in `google` that pass the tests are added after the limit, so they never take
+    another term's place. The rest are told why, in `Word.out`.
     """
     n_pages = len(pages)
     min_df = 3 if n_pages >= 6 else 2
@@ -677,56 +835,20 @@ def choose(
         forms = [f for f, _ in sorted(c.forms.items(), key=lambda kv: (-kv[1], kv[0]))]
         scored.append(Chosen(key, forms[0], forms[:8], idf(key), signals, from_pages=True))
 
+    ours = list(scored)
+    recognised = (
+        _recognised(google, cands, kept, pages, n_pages, brands, kw_lemmas, word_spec) if google else {}
+    )
+    known = {s.key for s in ours}
+    scored += [c for key, (_, c) in recognised.items() if key not in known]
+
     # The scorer counts the uses, so a term is ranked on the same counts the brief shows.
     if scored:
         counts, lengths = scorer.count([{"variants": s.variants} for s in scored], [p.blocks for p in pages])
         for i, s in enumerate(scored):
             s.tfidf = tf([page[i] for page in counts], lengths) * s.idf
 
-    # Nested terms (C-value's idea): a shorter term survives only if enough
-    # pages use it outside the longer terms that contain it.
-    by_key = {s.key: s for s in scored}
-    longer_of: dict[tuple[str, ...], list[tuple[str, ...]]] = defaultdict(list)
-    for a in by_key:
-        for b in by_key:
-            if _contains(b, a):
-                longer_of[a].append(b)
-    for a, longers in longer_of.items():
-        maximal = [b for b in longers if not any(_contains(x, b) for x in longers)]
-        residual = sum(
-            1 for p, n in kept[a].pages.items() if n > sum(kept[b].pages.get(p, 0) for b in maximal)
-        )
-        if residual < min_df:
-            by_key.pop(a, None)
-    # A single word that nearly always appears inside one phrase is covered by
-    # it ("water" under "hot water"). One used widely on its own ("wasp") stays.
-    phrases_with: dict[str, list[tuple[str, ...]]] = defaultdict(list)
-    for k in kept:
-        if len(k) > 1:
-            for w in set(k):
-                phrases_with[w].append(k)
-    for a in [k for k in by_key if len(k) == 1]:
-        around = phrases_with.get(a[0])
-        if not around:
-            continue
-        alone = sum(
-            max(0, n - max(kept[b].pages.get(p, 0) for b in around)) for p, n in kept[a].pages.items()
-        )
-        if alone < MIN_ALONE * kept[a].uses:
-            by_key.pop(a)
-    # And the other way: a longer phrase that only adds a filler word to a
-    # stronger shorter term is that term again, not a new one.
-    for b in list(by_key):
-        for a in by_key:
-            if _contains(b, a) and by_key[a].tfidf >= by_key[b].tfidf:
-                extra = [w for w in b if w not in a and w not in _STOPISH]
-                filler = all(word_spec(w) < MIN_SPECIFICITY and w not in kw_lemmas for w in extra)
-                set_phrase = extra and all(
-                    kept[b].uses >= MIN_SET_PHRASE * max(1, word_totals[w]) for w in extra
-                )
-                if filler and not set_phrase:
-                    by_key.pop(b, None)
-                    break
+    by_key = _without_repeats(ours, kept, word_totals, word_spec, kw_lemmas, min_df)
 
     def with_added(picked: list[Chosen]) -> list[Chosen]:
         # A term the person asked for is kept whatever the pages say. When the
@@ -750,7 +872,16 @@ def choose(
         # including the guessed forms of terms with no candidate on the pages.
         guesses = {text: _other_number(text) for text in [main, *requested]}
         texts = list(
-            dict.fromkeys([main, *parts, *requested, *by_form, *(v for vs in guesses.values() for v in vs)])
+            dict.fromkeys(
+                [
+                    main,
+                    *parts,
+                    *requested,
+                    *by_form,
+                    *(v for vs in guesses.values() for v in vs),
+                    *(v for c in picked for v in c.variants),
+                ]
+            )
         )
         match_keys = dict(zip(texts, scorer.keys(texts), strict=True))
         by_match: dict[str, dict[tuple[str, ...], Candidate]] = defaultdict(dict)
@@ -820,6 +951,22 @@ def choose(
         return _merge_equivalent(added + picked, match_keys)
 
     ranked = sorted(by_key.values(), key=lambda s: (-s.tfidf, s.key))[:limit]
+    if recognised:
+        # Judged beside our own terms, which are settled already and never change for it.
+        everything = _without_repeats(
+            scored, kept, word_totals, word_spec, kw_lemmas, min_df, named=recognised
+        )
+        have = {s.key for s in ranked}
+        for key, (word, _) in recognised.items():
+            if key in have:
+                continue
+            if key in everything:
+                # Never the brief's highest value, so a key does not lower the other weights.
+                chosen = everything[key]
+                chosen.google, chosen.from_pages = True, False
+                ranked.append(chosen)
+            else:
+                word.out = "repeat"
     if min_df <= LONG_TAIL_PAGES:
         return with_added(ranked)
 
@@ -827,10 +974,10 @@ def choose(
     # about the words instead: it must be a phrase, and name something that
     # is not everyday English ("terracotta tiles", not "whole thing").
     everyday = _background()[0]
-    main = [c.key for c in ranked]
+    main = [c.key for c in ranked if not c.google]
     tail: dict[tuple[str, ...], Chosen] = {}
     for key, c in cands.items():
-        if c.df != LONG_TAIL_PAGES or len(key) < 2 or c.linked or _is_fragment(c):
+        if key in recognised or c.df != LONG_TAIL_PAGES or len(key) < 2 or c.linked or _is_fragment(c):
             continue
         if " ".join(key) in _places():
             continue

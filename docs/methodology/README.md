@@ -30,12 +30,14 @@ Two properties are fixed:
 
 - **Deterministic.** The same brief and the same draft always give the same
   score, in every browser and on the server. No model calls, no randomness.
+  Building a brief can use Google's language data (step 5a), and what it said
+  is saved with the brief.
 - **Explainable.** Every term carries the evidence for why it is there: which
   pages use it, how often, what makes up its weight, and how its range was set.
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.15.0`.
+`backend/engine`, in Python. Builder version `0.16.0`.
 
 ### 1. Find the pages
 
@@ -254,6 +256,9 @@ Weights are between 0.5 and 3.0. The top terms by TF × IDF are kept (60 by
 default). The first quarter are **essential**,
 the next 40 per cent **important**, the rest **nice to have**.
 
+**Google's language data.** See step 5a. It adds terms after this limit and
+changes no other term's weight.
+
 **The long tail.** When six or more pages were read, phrases that exactly
 two pages use are listed after the main terms as a fourth tier, up to 20 of
 them, most used first. Two pages is weak evidence, so the test is on the
@@ -313,6 +318,46 @@ pages' own scores are worked out again at the next rebuild.
 
 These shares are a product default, not a fitted model. They are shown per
 term in the scoring explorer.
+
+### 5a. Add words Google recognises
+
+Optional (builder `0.16.0`, decision
+[0078](../decisions/0078-google-language-data.md)). It runs only when the
+install has a Google key and the brief is in English. Without a key a brief is
+the same as one built before, apart from its version.
+
+The main text of each page read is sent to version 1 of Google's Natural
+Language service, which lists the things it recognises, what type each is, how
+central each is to the page (*salience*, 0 to 1) and each mention. The draft is
+never sent. Each reply is cached by the exact text sent, so a rebuild from the
+same pages reads the same words and makes no new call.
+
+A word becomes a term when all of these hold:
+
+- Google finds it on at least **three pages**;
+- it is used 22 times per million or less in general English, the same line as
+  for everyday words in step 4. A phrase is as rare as its rarest word;
+- it is not a place, a competitor's name or a repeat of another term, by the
+  rules in step 4. A word Google mostly reads as the name of a place counts as
+  a place too;
+- it is not a number, price, date, phone number or address.
+
+One rule is looser. In step 4 a single word needs 30 per cent of its uses
+outside longer phrases. A word Google recognises needs only to appear outside
+its longer terms on enough pages. "Yeast" in sourdough pages is nearly always
+"wild yeast", and is still worth a term.
+
+An added word gets its spellings, range, weight and tier like any other term.
+Added words come after the limit of 60 and never set the brief's highest
+TF × IDF, so no other term is lost or weighed differently. The list is longer,
+so a term near the edge of a tier can change tier.
+
+Every term Google recognises is marked, including those found without it. The
+brief also keeps the words that did not become terms, with the reason. Words
+found on one page are counted but not listed.
+
+If Google refuses the key, is over its limit or cannot be reached, the brief is
+built without it and says so.
 
 ### 6. Set target ranges
 

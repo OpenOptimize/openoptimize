@@ -42,6 +42,7 @@ def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.delenv("DATAFORSEO_LOGIN", raising=False)
     monkeypatch.delenv("DATAFORSEO_PASSWORD", raising=False)
     monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_LANGUAGE_API_KEY", raising=False)
 
 
 @pytest.fixture(autouse=True)

@@ -30,7 +30,7 @@ from accounts import api as people_api
 from accounts.access import Action
 from accounts.models import User, Workspace, hold_workspace
 from accounts.setup import create_first_owner
-from engine import BUILDER_VERSION, scorer
+from engine import BUILDER_VERSION, nlp, scorer
 from engine.build import UNRESOLVED, leave_out
 from engine.fetch import Blocked, web_url
 from engine.serp import LOCATIONS
@@ -136,6 +136,7 @@ class MetaOut(Schema):
     markets: list[MarketOut]
     search_ready: bool
     fallback_fetch_ready: bool
+    language_ready: bool
 
 
 class BriefIn(Schema):
@@ -802,6 +803,7 @@ def meta(request: HttpRequest):
         "markets": [{"code": code, "name": name} for code, (_, name, _) in LOCATIONS.items()],
         "search_ready": bool(os.environ.get("DATAFORSEO_LOGIN") and os.environ.get("DATAFORSEO_PASSWORD")),
         "fallback_fetch_ready": bool(os.environ.get("FIRECRAWL_API_KEY")),
+        "language_ready": nlp.ready(),
     }
 
 

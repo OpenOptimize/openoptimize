@@ -108,6 +108,7 @@ const usage: UsageData = {
     { brief_id: 'b2', label: 'rye bread', exists: false, total: 0.02, kinds: { search: 0, answers: 0.02, pages: 0 }, calls: 2, cached: 1 },
   ],
   people: [{ user_id: 'u1', token_id: null, label: 'Sam Owner', total: 0.42, kinds: { search: 0.02, answers: 0.39, pages: 0.01 }, calls: 16, cached: 3 }],
+  google_units: 0,
   months: [{ month: '2026-11', total: 3.1 }],
   budget: { usd: 10, spent: 0.42, left: 9.58 },
   can_manage_budget: true,
@@ -132,6 +133,17 @@ it('shows the month so far by brief and person, earlier months, and lets an owne
     await act(async () => { (host.querySelector('form[aria-label="Monthly budget"] button') as HTMLButtonElement).click() })
     expect(put).toHaveBeenCalledWith('/usage/budget', { workspace: 'ws', usd: 25 })
     expect(host.textContent).toContain('Budget set to US$25.00 a month.')
+  } finally {
+    done()
+  }
+})
+
+it('shows what was sent to Google as units, since Google does not report a cost', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ ...usage, google_units: 1240 })
+  const { host, done } = await mount(<Usage />)
+  try {
+    expect(host.textContent).toContain('Google language data: 1,240 units of 1,000 characters.')
+    expect(host.textContent).toContain('not in these totals or the budget')
   } finally {
     done()
   }

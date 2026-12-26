@@ -253,7 +253,8 @@ The score is feedback on coverage, not a prediction of rankings.
 
 OpenOptimize uses [DataForSEO](https://dataforseo.com) for search results, and
 optionally [Firecrawl](https://firecrawl.dev) for pages that cannot be read
-with a plain request. You supply your own keys; see `.env.example`.
+with a plain request, and [Google's Natural Language service](https://cloud.google.com/natural-language)
+for words to add to a brief. You supply your own keys; see `.env.example`.
 
 ## Licence
 
