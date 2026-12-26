@@ -14,7 +14,7 @@ A brief keeps the builder version it was built with until you rebuild it.
 
 ## Unreleased
 
-- **Words Google recognises can become terms** (builder 0.16.0). Add a Google key and English
+- **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
   briefs also use the words Google's Natural Language service finds on at least three ranking
   pages. They get an amount and a weight and count in the score. Only the ranking pages' text is
   sent, never your draft. Adding a key can change a draft's score once its brief is rebuilt: on

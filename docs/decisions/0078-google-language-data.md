@@ -47,7 +47,7 @@ every page read), `pages` (`page` counts from 0 in the order the pages were read
 `common`, `place`, `brand` or `repeat`). A term Google recognises has `google`, its entity's id, whether or not our own
 rules had found it. Words found on one page are only counted, in `unlisted`: they are most of what Google returns.
 
-Builder version `0.16.0`. The scorer is unchanged.
+Builder version `0.17.0`. The scorer is unchanged.
 
 ## Consequences
 

@@ -37,7 +37,7 @@ Two properties are fixed:
 
 ## Building a brief
 
-`backend/engine`, in Python. Builder version `0.16.0`.
+`backend/engine`, in Python. Builder version `0.17.0`.
 
 ### 1. Find the pages
 
@@ -321,7 +321,7 @@ term in the scoring explorer.
 
 ### 5a. Add words Google recognises
 
-Optional (builder `0.16.0`, decision
+Optional (builder `0.17.0`, decision
 [0078](../decisions/0078-google-language-data.md)). It runs only when the
 install has a Google key and the brief is in English. Without a key a brief is
 the same as one built before, apart from its version.

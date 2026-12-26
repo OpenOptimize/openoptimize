@@ -185,6 +185,8 @@ export function publication(connection: string, more: Partial<Publication> = {})
 export class MockApi {
   /** The signed-in person's role in the workspace. */
   role: Role = 'owner'
+  /** Whether the server has a Google language key. */
+  languageReady = false
   links = shareLinks(20)
   briefs = Array.from({ length: 30 }, (_, i) => row(i + 1))
   /** When true, every draft save answers 503, as when the server is down. */
@@ -342,7 +344,7 @@ export class MockApi {
       return json({ setup_needed: false, user: { id: 'u1', email: 'owner@example.com', name: 'Sam Owner' }, workspace: { id: 'w1', name: this.workspaceName, role: this.role } } satisfies Session)
     }
     if (method === 'GET' && path === '/meta') {
-      return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false, language_ready: false } satisfies Meta)
+      return json({ builder: 'test', scorer: 'test', markets: [{ code: 'AU', name: 'Australia' }], search_ready: false, fallback_fetch_ready: false, language_ready: this.languageReady } satisfies Meta)
     }
     if (method === 'GET' && path === '/briefs') {
       const doneRows = this.briefs.map((b) => (b.id === BRIEF_ID ? { ...b, done: this.done } : b))
