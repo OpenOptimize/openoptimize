@@ -548,7 +548,7 @@ export class MockApi {
       if (method === 'PUT') {
         const { properties } = request.postDataJSON() as { properties: { level: GoogleLevel; site_url: string }[] }
         this.searchConsole[id] = properties.map((p, n) => rows.find((r) => r.site_url === p.site_url) ?? {
-          ...p, id: `p${n}`, status: 'idle', error: '', days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0,
+          ...p, id: `p${n}`, status: 'idle', error: '', stage: 'web', parts: [], days_total: 0, days_done: 0, waiting_until: null, final_until: null, imported_at: null, days: 0, first: null, last: null, capped: 0,
         })
       }
       if (tail === '/import') rows.forEach((r) => { r.status = 'queued' })

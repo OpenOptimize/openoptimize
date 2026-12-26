@@ -1,10 +1,16 @@
 """A site's own figures, from every property it uses, with nothing counted twice. Everything
-that shows or ranks by Search Console reads it here. See docs/decisions/0071.
+that shows or ranks by Search Console reads it here. See docs/decisions/0071 and 0081.
+
+Never add up what two of these functions give, or one of them for two sources: generative AI
+is part of the source it is named for, and pages, searches and devices are the same clicks
+split in different ways.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
+from enum import StrEnum
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -12,28 +18,48 @@ from django.db.models import Q, QuerySet
 
 from sites.models import SiteScope
 
-from .models import PageDay, Property, QueryDay, SearchDay
+from . import kinds
+from .models import (
+    AppearanceDay,
+    Kind,
+    OwnQueryDay,
+    OwnQueryDeviceDay,
+    PageDay,
+    PageDeviceDay,
+    Property,
+    PropertyDay,
+    PropertyTotal,
+    QueryDay,
+    QueryDeviceDay,
+    SearchAddress,
+    SearchDay,
+    SearchPart,
+    Source,
+    SourceFigures,
+    SourceQueryDay,
+)
 from .properties import domain_of, in_use, narrowness, of_site
 
 
-def _within(scope: SiteScope) -> Q:
+def _within(scope: SiteScope, at: str) -> Q:
     """The addresses a scope covers, as `sites.finding.Rules` decides it."""
     under = scope.path if scope.path.endswith("/") else scope.path + "/"
-    return Q(address__host=scope.host) & (
-        Q(address__path=scope.path)
-        | Q(address__path__startswith=under)
+    return Q((f"{at}host", scope.host)) & (
+        Q((f"{at}path", scope.path))
+        | Q((f"{at}path__startswith", under))
         # A path is kept with its query.
-        | Q(address__path__startswith=scope.path + "?")
+        | Q((f"{at}path__startswith", scope.path + "?"))
     )
 
 
-def in_scopes(scopes: list[SiteScope]) -> Q:
+def in_scopes(scopes: list[SiteScope], at: str = "address__") -> Q:
+    """For figures, which name an address, or with an empty `at` for addresses themselves."""
     inside, outside = Q(pk__in=[]), Q(pk__in=[])
     for scope in scopes:
         if scope.kind == SiteScope.Kind.INCLUDE:
-            inside |= _within(scope)
+            inside |= _within(scope, at)
         else:
-            outside |= _within(scope)
+            outside |= _within(scope, at)
     return inside & ~outside
 
 
@@ -55,15 +81,25 @@ def _overlap(narrower: str, broader: str) -> bool:
     return host == domain or host.endswith("." + domain)
 
 
+def _days(model, workspace, source: Source | None) -> QuerySet:
+    """The days held of what the model keeps."""
+    if source is None:
+        return SearchDay.objects.in_workspace(workspace)
+    kind = next(k for k, (table, _split) in kinds.TABLES.items() if table is model)
+    return SearchPart.objects.in_workspace(workspace).filter(source=source, kind=kind)
+
+
 def _of(
-    model: type[PageDay] | type[QueryDay],
+    model: type[PageDay] | type[QueryDay] | type[SourceFigures],
     workspace,
     properties: list[Property],
     held: dict[UUID, list[date]] | None = None,
+    source: Source | None = None,
 ) -> QuerySet:
     """An address's day is taken from the most specific of the properties that holds the
     address and has that day imported. A broader one fills in the days it hasn't. With `held`,
-    each property has only those days, whatever is imported meanwhile."""
+    each property has only those days, whatever is imported meanwhile. Tables that hold several
+    sources are always read for one `source`, by the days that kind of it is held."""
     properties = sorted(properties, key=lambda p: narrowness(p.site_url), reverse=True)
     counted = Q(pk__in=[])
     for n, prop in enumerate(properties):
@@ -74,15 +110,17 @@ def _of(
             if not _overlap(narrower.site_url, prop.site_url):
                 continue
             if held is None:
-                days = SearchDay.objects.in_workspace(workspace).filter(property_id=narrower.id).values("day")
+                days = _days(model, workspace, source).filter(property_id=narrower.id).values("day")
             else:
                 days = held.get(narrower.id, [])
             mine &= ~(_held_by(narrower.site_url) & Q(day__in=days))
         counted |= mine
     # The foreign keys don't hold a figure's address and query to its workspace: this does.
     own = Q(address__workspace=workspace)
-    if model is QueryDay:
+    if hasattr(model, "query"):
         own &= Q(query__workspace=workspace)
+    if source is not None:
+        own &= Q(source=source)
     return model.objects.in_workspace(workspace).filter(own & counted)
 
 
@@ -111,3 +149,169 @@ def workspace_days(
     """The figures of every property the workspace's sites use, from the days `held`. For what
     belongs to a page and not to one site, as a page can be in several."""
     return _of(model, workspace, in_use(workspace), held)
+
+
+# --- everything else Search Console has (docs/decisions/0081) -----------------------------
+
+
+def source_days(
+    model: type[PageDeviceDay] | type[SourceQueryDay] | type[QueryDeviceDay] | type[AppearanceDay],
+    workspace,
+    site_id,
+    source: Source,
+) -> QuerySet:
+    """The site's figures of one kind from one source, with nothing counted twice. Those of
+    `AppearanceDay` are only ever added up for one appearance: a result can have several."""
+    found = _of(model, workspace, of_site(workspace, site_id), source=source)
+    return found.filter(scopes_of(workspace, site_id))
+
+
+def property_totals(
+    model: type[PropertyTotal] | type[PropertyDay] | type[OwnQueryDay] | type[OwnQueryDeviceDay],
+    workspace,
+    property_id: UUID,
+    source: Source,
+) -> QuerySet:
+    """A property's own figures, as Search Console's chart and list of queries show them. For
+    one property only: they name no page, so they can't be cut down to a site or added to
+    another property's. For a site, ask `site_figures`."""
+    own = Q(property__workspace=workspace, property_id=property_id, source=source)
+    if hasattr(model, "query"):
+        own &= Q(query__workspace=workspace)
+    return model.objects.in_workspace(workspace).filter(own)
+
+
+# --- a site's totals and searches ---------------------------------------------------------
+
+
+class By(StrEnum):
+    """What a site's figures are split by, besides the day."""
+
+    NOTHING = "nothing"
+    COUNTRY_DEVICE = "country-device"
+    QUERY_COUNTRY = "query-country"
+    QUERY_DEVICE = "query-device"
+
+
+class Counted(StrEnum):
+    # Google's own figures for the whole property. In most kinds of search, two of its pages in
+    # one result are one impression.
+    PROPERTY = "property"
+    # Added up from pages: two pages in one result are two impressions.
+    PAGE = "page"
+
+
+@dataclass(frozen=True)
+class SiteFigures:
+    """`counted` says how, so a screen can. The two differ, so never compare one with the other."""
+
+    counted: Counted
+    rows: QuerySet
+
+
+# Of each split: the property's own table, and the table by page to fall back to.
+_OWN: dict[By, tuple[type[SourceFigures], type[SourceFigures]]] = {
+    By.NOTHING: (PropertyTotal, PageDeviceDay),
+    By.COUNTRY_DEVICE: (PropertyDay, PageDeviceDay),
+    By.QUERY_COUNTRY: (OwnQueryDay, SourceQueryDay),
+    By.QUERY_DEVICE: (OwnQueryDeviceDay, QueryDeviceDay),
+}
+# Web search by page and country is kept apart, and is what everything else shows.
+_WEB = {By.NOTHING: PageDay, By.QUERY_COUNTRY: QueryDay}
+
+
+def site_figures(workspace, site_id, source: Source, by: By, first: date, last: date) -> SiteFigures:
+    """The site's figures between two days, all counted in one way. The property's own when one
+    of its properties covers exactly what the site does and has every day, or else by page.
+    Totals of two properties are never added up: they can overlap, and don't say where.
+
+    There is no such choice for search appearance, which is only had by page (`source_days`)."""
+    own, paged = _OWN[by]
+    properties = of_site(workspace, site_id)
+    scopes = list(SiteScope.objects.in_workspace(workspace).filter(site_id=site_id))
+    within = {"day__gte": first, "day__lte": last}
+
+    def by_page(model: type[PageDay] | type[QueryDay] | type[SourceFigures]) -> QuerySet:
+        named = None if model in (PageDay, QueryDay) else source
+        return _of(model, workspace, properties, source=named).filter(in_scopes(scopes), **within)
+
+    rows = by_page(_WEB[by] if source == Source.WEB and by in _WEB else paged)
+    likely = [p for p in properties if _same_folder(p.site_url, scopes)]
+    if not likely:
+        return SiteFigures(Counted.PAGE, rows)
+    kind = next((k for k, (table, _split) in kinds.TABLES.items() if table is own), Kind.TOTAL)
+    stored = {"property_id__in": [p.id for p in properties], **within}
+    parts = SearchPart.objects.in_workspace(workspace).filter(source=source, **stored)
+    # Which days each has, read before anything else is: what an import adds meanwhile then only
+    # ever leads to counting by page.
+    held: dict[UUID, tuple[set[date], set[date]]] = {
+        p.id: tuple(
+            set(parts.filter(property=p, kind=k).values_list("day", flat=True)) for k in (Kind.TOTAL, kind)
+        )
+        for p in likely
+    }
+    # Every stored row of this source that names a page, whichever property has it. What is counted
+    # leaves out what a narrower property holds, and Google can cut that short or refuse it.
+    named_by = [table for table, _split in kinds.TABLES.values() if hasattr(table, "address")]
+    seen = [m.objects.in_workspace(workspace).filter(source=source, **stored) for m in named_by]
+    known = set(parts.values_list("day", flat=True).distinct())
+    if source == Source.WEB:
+        seen += [m.objects.in_workspace(workspace).filter(**stored) for m in (PageDay, QueryDay)]
+        known |= set(
+            SearchDay.objects.in_workspace(workspace)
+            .filter(**stored)
+            .values_list("day", flat=True)
+            .distinct()
+        )
+    here = in_scopes(scopes)
+    for prop in likely:
+        listed, have = held[prop.id]
+        if not listed or not listed <= have:
+            continue
+        # A day it hasn't is only one the site had nothing on if no other property has any of it.
+        lacks = known - have
+        if lacks and any(found.filter(here, day__in=lacks).exists() for found in seen):
+            continue
+        # A site covers `http` beside `https`, and a property one of them. Looked up by address
+        # first: most sites have none outside, and the tables are big.
+        outside = list(
+            SearchAddress.objects.in_workspace(workspace)
+            .filter(in_scopes(scopes, at=""))
+            .exclude(address__startswith=prop.site_url)
+            .values_list("id", flat=True)
+        )
+        if not outside or not any(found.filter(address__in=outside).exists() for found in seen):
+            named = property_totals(own, workspace, prop.id, source)
+            return SiteFigures(Counted.PROPERTY, named.filter(day__in=have))
+    return SiteFigures(Counted.PAGE, rows)
+
+
+def _same_folder(site_url: str, scopes: list[SiteScope]) -> bool:
+    """Whether the property and the site are the same folder of one host. A domain property never
+    is: it has every subdomain, and a site has the hosts it names. Nor is an address that doesn't
+    end in a slash: `/au` has `/australia` too."""
+    if domain_of(site_url) is not None or not site_url.endswith("/"):
+        return False
+    parts = urlsplit(site_url)
+    host, under = parts.hostname or "", parts.path
+
+    def slashed(path: str) -> str:
+        return path if path.endswith("/") else path + "/"
+
+    gone = [(s.host, s.path) for s in scopes if s.kind == SiteScope.Kind.EXCLUDE]
+    # A folder taken out whole again adds nothing. Taking out `/us/` leaves `/us` in.
+    includes = [
+        s
+        for s in scopes
+        if s.kind == SiteScope.Kind.INCLUDE
+        and not any(s.host == h and (s.path == p or s.path.startswith(slashed(p))) for h, p in gone)
+    ]
+    paths = [slashed(s.path) for s in includes if s.host == host]
+    # One that takes out part of another host or folder changes nothing here.
+    out = [slashed(path) for other, path in gone if other == host]
+    return (
+        under in paths
+        and len(paths) == len(includes)
+        and all(path.startswith(under) for path in paths)
+        and not any(path.startswith(under) or under.startswith(path) for path in out)
+    )

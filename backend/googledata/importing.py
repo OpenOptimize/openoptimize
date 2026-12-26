@@ -1,9 +1,11 @@
 """Importing a property's figures, and deleting them once no site uses it: two jobs on the
 thread kept for long ones. See docs/decisions/0071.
 
-Each day is written whole in its own transaction, newest first, so stopping at any moment
-loses nothing finished and starting again asks Google only for the days not held. The job
-hands over to a new one after a while, and when Google asks for a pause, so it never keeps
+Web search comes first (`_web`): each day is written whole in its own transaction, newest
+first. Then everything else Google has (`_rest`, docs/decisions/0081), oldest day first, as
+those are the next Google drops, with each kind of a day in a transaction of its own. So
+stopping at any moment loses nothing finished, and starting again asks Google only for what
+isn't held. The job hands over to a new one after a while, and when Google asks for a pause, so it never keeps
 the thread from other work or sits waiting on it.
 
 Locks: the workspace and the job (`jobs.leased`), then the property. Only the job that holds
@@ -14,8 +16,13 @@ from __future__ import annotations
 
 import hashlib
 import time
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from typing import NoReturn
 
+from django.db.models import F
 from django.utils import timezone
 
 from accounts import access
@@ -25,17 +32,37 @@ from briefs import jobs
 from briefs.models import Job
 from sites import addresses
 
-from . import connections, console, google
+from . import connections, console, google, kinds
 from .models import (
+    SOURCE_FIGURES,
+    Kind,
     PageDay,
     Property,
+    PropertyTotal,
     QueryDay,
     SearchAddress,
     SearchDay,
+    SearchGap,
+    SearchPart,
     SearchQuery,
     SiteProperty,
+    Source,
 )
-from .properties import BUSY, IMPORT_JOB, REMOVE_JOB, Status, google_today, queue_join, users_of
+from .properties import (
+    BUSY,
+    IMPORT_JOB,
+    MONTHS_MAX,
+    REMOVE_JOB,
+    Stage,
+    Status,
+    first_day,
+    google_today,
+    queue_join,
+    users_of,
+)
+
+# How often an import waits for what it had to put off, before it ends without it.
+WAITS_MAX = 5
 
 # How long one job works before it goes to the back of the queue.
 SLICE_SECONDS = 10 * 60
@@ -45,6 +72,14 @@ PAUSE = timedelta(minutes=15)
 PAUSE_MAX = timedelta(hours=4)
 # How many times in a row Google may give no answer at all before the import gives up.
 UNREACHABLE_MAX = 5
+# A kind Google refuses, or doesn't answer for, this many times in a row is left alone for a while,
+# so it never holds up the others: a day when Google has given it before, or may just be
+# having trouble, and a month when it never has.
+GAP_TIMES = 3
+GAP_SHORT = timedelta(days=1)
+GAP_LONG = timedelta(days=30)
+# How near the oldest day Google keeps a day has to be to be looked for again once it is read.
+EDGE = timedelta(days=3)
 BATCH = 2000
 # Addresses and searches deleted in one transaction, so it never holds the property for long.
 REMOVE_BATCH = 20_000
@@ -60,6 +95,22 @@ NO_ACCESS = "The connected Google account can't read this property."
 REFUSED = "Google didn't accept the request for this property's figures."
 UNREACHABLE = "Google didn't answer. Import again later: it carries on from where it stopped."
 FAILED = "The import stopped before it finished. Import again: it carries on from where it stopped."
+
+
+class _HandedOver(Exception):
+    """This job has done its share, and queued another for the rest."""
+
+
+class _Dropped(Exception):
+    """Google let go of the day while it was read."""
+
+
+class _Unsure(Exception):
+    """Google gave the day, but not whether that was all of it."""
+
+
+class _Later(Exception):
+    """Google answers, but not yet for all that was asked."""
 
 
 class _Stopped(Exception):
@@ -90,9 +141,13 @@ def _update(job: Job, **fields) -> None:
 def run(job: Job) -> None:
     try:
         _import(job)
-    except _Stopped:
+    except (_Stopped, _HandedOver):
         return
     except console.QuotaUsed:
+        _pause(job)
+    except _Later:
+        job.payload.pop("later", None)
+        job.payload.pop("days_later", None)
         _pause(job)
     except google.Withdrawn:
         raise jobs.JobFailed(WITHDRAWN) from None
@@ -144,51 +199,382 @@ def _check_connected(workspace: Workspace, level: str) -> connections.Connection
     return row
 
 
+class _Run:
+    """One job's share of an import."""
+
+    def __init__(self, job: Job, found: Property, workspace: Workspace) -> None:
+        self.job, self.found, self.workspace = job, found, workspace
+        self.started = time.monotonic()
+        self.source = _Google(workspace, found.level)
+        self.since = date.fromisoformat(job.payload["since"])
+        self.today = google_today()
+        # Whether it has got anywhere yet: written something, or found what can't be had.
+        self.moved = False
+        # What Google gave no answer for, as source, kind and day, tried again once the rest is
+        # in. The jobs that carry on from this one are told, or each would start with it.
+        self.later: set[tuple[str, str, str]] = {tuple(x) for x in job.payload.get("later", [])}
+        # The same for what it refused, which this import doesn't ask for again.
+        self.refused: set[tuple[str, str, str]] = {tuple(x) for x in job.payload.get("refused", [])}
+        # The days of a source Google let go of since it listed them.
+        self.gone: set[tuple[str, str]] = {tuple(x) for x in job.payload.get("gone", [])}
+
+    def alive(self) -> None:
+        jobs.heartbeat(self.job)
+        if not _mine(self.job).exists():
+            raise _Stopped
+        _check_person(self.job)
+        _check_connected(self.workspace, self.found.level)
+
+    def days(self, feed: console.Feed = console.WEB, since: date = date.min) -> dict[date, console.Row]:
+        """The days with figures, from one request, so a quiet day is never asked for."""
+        first = max(self.since, since)
+        if first > self.today:
+            return {}
+        site_url = self.found.site_url
+        found = self.source.ask(
+            lambda token: console.days(token, site_url, first, self.today, self.alive, feed)
+        )
+        self.alive()
+        return found
+
+    def read(
+        self, day: date, dimensions: list[str], feed: console.Feed = console.WEB, appearance: str = ""
+    ) -> tuple[list[console.Row], bool]:
+        site_url = self.found.site_url
+        return self.source.ask(
+            lambda token: console.day_rows(token, site_url, day, dimensions, self.alive, feed, appearance)
+        )
+
+    def without(self, source: str, kind: str, day: date | None, *, refused: bool) -> None:
+        """Go on without this, and tell the jobs that carry on."""
+        what = self.refused if refused else self.later
+        what.add((source, kind, day.isoformat() if day else ""))
+        self.job.payload["refused" if refused else "later"] = sorted(what)
+        self.moved = True
+
+    def let_go(self, source: str, day: date | None) -> None:
+        """Google dropped this day of the source, so there is nothing of it left to wait for."""
+        gone = day.isoformat() if day else ""
+        self.gone.add((source, gone))
+        self.later = {x for x in self.later if (x[0], x[2]) != (source, gone)}
+        self.job.payload["gone"], self.job.payload["later"] = sorted(self.gone), sorted(self.later)
+
+    def dropped(self, day: date, feed: console.Feed = console.WEB) -> bool:
+        """Whether Google has let go of the day since it was listed. It answers for such a day
+        with nothing, or with part of it, and that must never pass for all there was."""
+        if day > first_day(self.today, MONTHS_MAX) + EDGE:
+            return False
+        site_url = self.found.site_url
+        return day not in self.source.ask(
+            lambda token: console.days(token, site_url, day, day, self.alive, feed)
+        )
+
+    def begin(self, stage: str, left: int) -> None:
+        """Say how far this stage is, carrying on the count of an earlier job. By what is left,
+        as a day can be left again when only part of it could be had."""
+        total = max(self.found.days_total, left) if self.found.stage == stage else left
+        _update(self.job, stage=stage, days_done=total - left, days_total=total)
+        self.found.stage, self.found.days_total = stage, total
+
+    def share(self) -> None:
+        """Hand over once this job has had its time. Never before it has got somewhere, or slow
+        answers about which days there are could use up every job's time."""
+        if self.moved and time.monotonic() - self.started > SLICE_SECONDS:
+            self.hand_over()
+
+    def hand_over(self) -> NoReturn:
+        _again(self.job, timezone.now(), status=Status.QUEUED)
+        raise _HandedOver
+
+
 def _import(job: Job) -> None:
-    started = time.monotonic()
     found = _mine(job).first()
     if found is None:
         return
     workspace = Workspace.objects.select_related("organisation").get(id=job.workspace_id)
     _check_person(job)
     _update(job, status=Status.IMPORTING, waiting_until=None)
-    source = _Google(workspace, found.level)
-    today = google_today()
-    since = date.fromisoformat(job.payload["since"])
-
-    def alive() -> None:
-        jobs.heartbeat(job)
-        if not _mine(job).exists():
-            raise _Stopped
-        _check_person(job)
-        _check_connected(workspace, found.level)
-
-    # One request says which days have figures, so a quiet day is never asked for.
-    listed = source.ask(lambda token: console.days(token, found.site_url, since, today, alive))
-    held = set(SearchDay.objects.in_workspace(workspace).filter(property=found).values_list("day", flat=True))
-    missing = sorted(set(listed) - held, reverse=True)
-    fields = {"days_total": found.days_done + len(missing)}
-    if listed:
-        fields["final_until"] = max(listed[-1], found.final_until or listed[-1])
-    _update(job, **fields)
-
-    for day in missing:
-        if time.monotonic() - started > SLICE_SECONDS:
-            _again(job, timezone.now(), status=Status.QUEUED)
-            return
-
-        def read(dimensions: list[str], on: date = day) -> tuple[list[console.Row], bool]:
-            return source.ask(lambda token: console.day_rows(token, found.site_url, on, dimensions, alive))
-
-        pages, pages_cut = read(["page", "country"])
-        queries, queries_cut = read(["page", "query", "country"])
-        _write_day(job, day, pages, queries, capped=pages_cut or queries_cut)
+    share = _Run(job, found, workspace)
+    listed = share.days()
+    _write_totals(job, Source.WEB, listed)
+    _web(share, listed)
+    _rest(share, listed)
     with jobs.leased(job):
         now = timezone.now()
         if not _mine(job).update(status=Status.DONE, run=None, error="", imported_at=now):
             raise _Stopped
-        queue_join(job.workspace, users_of(workspace, [found.id]))
         jobs.finish(job)
+
+
+def _web(share: _Run, listed: dict[date, console.Row]) -> None:
+    """Web search: what the app shows and ranks by, so all of it comes before anything else."""
+    job, found = share.job, share.found
+    days = SearchDay.objects.in_workspace(job.workspace_id).filter(property=found)
+    held = set(days.values_list("day", flat=True))
+    lacking = sorted(set(listed) - held, reverse=True)
+    # One put off that Google has let go of since is not worth waiting for.
+    put_off = set(job.payload.get("days_later", [])) & {d.isoformat() for d in lacking}
+    job.payload["days_later"] = sorted(put_off)
+    missing = [d for d in lacking if d.isoformat() not in put_off]
+    if listed:
+        newest = max(listed)
+        _update(job, final_until=max(newest, found.final_until or newest))
+    if missing or found.stage != Stage.REST:
+        share.begin(Stage.WEB, len(missing))
+    for day in missing:
+        share.share()
+        try:
+            pages, pages_cut = share.read(day, ["page", "country"])
+            queries, queries_cut = share.read(day, ["page", "query", "country"])
+            dropped = share.dropped(day)
+        except google.Unreachable:
+            # Everything, or only this day? One never holds up those before it, which Google
+            # drops first.
+            share.days()
+            put_off.add(day.isoformat())
+            job.payload["days_later"] = sorted(put_off)
+            share.moved = True
+            continue
+        if dropped:
+            continue
+        _write_day(job, day, pages, queries, capped=pages_cut or queries_cut)
+        share.moved = True
+    if found.stage == Stage.WEB:
+        # Now, not once the rest is in: that can take hours, and nothing in it is joined to pages.
+        with jobs.leased(job):
+            if not _mine(job).exists():
+                raise _Stopped
+            queue_join(job.workspace, users_of(job.workspace_id, [found.id]))
+            _mine(job).update(stage=Stage.REST, days_done=0, days_total=0)
+        found.stage, found.days_total = Stage.REST, 0
+        # Behind that join, which would wait for the rest if this job went on.
+        share.hand_over()
+
+
+# --- everything else ---------------------------------------------------------------------
+
+
+def _rest(share: _Run, web: dict[date, console.Row]) -> None:
+    job, found = share.job, share.found
+    resting = _resting(found)
+    listed: dict[Source, dict[date, console.Row]] = {Source.WEB: web}
+    for source, spec in kinds.SOURCES.items():
+        if source == Source.WEB or (source, "") in resting or (source, "", "") in share.later:
+            continue
+        share.share()
+        days = _try(share, source, "", lambda spec=spec: share.days(spec.feed, spec.since))
+        if days is not None:
+            listed[source] = days
+            share.moved = _write_totals(job, source, days) or share.moved
+
+    # A day put off that Google has let go of since is not worth waiting for.
+    shown = {(source, day.isoformat()) for source, days in listed.items() for day in days}
+    share.later = {x for x in share.later if x[0] not in listed or (x[0], x[2]) in shown}
+    parts = SearchPart.objects.in_workspace(job.workspace_id).filter(property=found)
+    held = set(parts.values_list("source", "kind", "day"))
+    known: dict[str, Iterable[date]] = {**listed}
+    for source, kind, _day in share.later:
+        if not kind:
+            # Not listed this time, but the oldest of the days it had before may not last until it is.
+            known[source] = [d for s, k, d in held if (s, k) == (source, Kind.TOTAL) and d >= share.since]
+    todo: dict[date, list[tuple[Source, Kind]]] = defaultdict(list)
+    for source, days in known.items():
+        for kind in kinds.SOURCES[source].kinds:
+            if (source, kind) in resting:
+                continue
+            for day in days:
+                if (source, kind, day) not in held:
+                    todo[day].append((source, kind))
+    share.begin(Stage.REST, len(todo))
+    for day in sorted(todo):
+        whole = True
+        for source, kind in todo[day]:
+            if (source, day.isoformat()) in share.gone:
+                continue
+            share.share()
+            if (source, kind, day.isoformat()) in share.later:
+                whole = False
+                continue
+            if (source, kind) in resting or (source, kind, day.isoformat()) in share.refused:
+                continue
+            read = _try(share, source, kind, lambda s=source, k=kind, d=day: _read_part(share, s, k, d), day)
+            if read is None:
+                whole = whole and (source, kind, day.isoformat()) not in share.later
+                resting = _resting(found)
+                continue
+            rows, capped = read
+            _write_part(job, source, kind, day, rows, capped=capped)
+            share.moved = True
+        if whole:
+            _update(job, days_done=F("days_done") + 1)
+    resting = _resting(found)
+    left = {(s, k) for s, k, _ in share.later if (s, k) not in resting and (s, "") not in resting}
+    days_left = job.payload.get("days_later")
+    if not left and not days_left:
+        return
+    waits = job.payload.get("waits", 0)
+    if waits < WAITS_MAX:
+        # Everything else is in, so now there is nothing to hold up by waiting.
+        job.payload["waits"] = waits + 1
+        raise _Later
+    # Waiting on would keep the days since from being asked for. The next import tries again.
+    for source, kind in sorted(left):
+        _gap(job, Source(source), kind, SearchGap.Why.NO_ANSWER)
+    if days_left:
+        # Web search is what the app shows, so an import without all of it hasn't finished.
+        raise jobs.JobFailed(UNREACHABLE)
+
+
+def _resting(found: Property) -> set[tuple[str, str]]:
+    """The kinds left alone for now, and the sources, as a kind of nothing."""
+    rows = SearchGap.objects.in_workspace(found.workspace_id).filter(property=found, until__gt=timezone.now())
+    return set(rows.values_list("source", "kind"))
+
+
+def _read_part(share: _Run, source: Source, kind: Kind, day: date) -> tuple[list[console.Row], bool]:
+    read = _read_rows(share, source, kind, day)
+    try:
+        dropped = share.dropped(day, kinds.SOURCES[source].feed)
+    except google.Unreachable:
+        raise _Unsure from None
+    if dropped:
+        raise _Dropped
+    return read
+
+
+def _read_rows(share: _Run, source: Source, kind: Kind, day: date) -> tuple[list[console.Row], bool]:
+    feed = kinds.SOURCES[source].feed
+    if kind != Kind.APPEARANCE:
+        return share.read(day, kinds.dimensions(source, kind), feed)
+    # Google won't split by appearance and page at once: which there are, then the pages of each.
+    shown, capped = share.read(day, ["searchAppearance"], feed)
+    rows: list[console.Row] = []
+    for appearance in sorted(row.keys[0] for row in shown):
+        pages, cut = share.read(day, ["page"], feed, appearance)
+        rows += [console.Row((r.keys[0], appearance), r.clicks, r.impressions, r.position) for r in pages]
+        capped = capped or cut
+    return rows, capped
+
+
+def _try(share: _Run, source: Source, kind: str, ask, day: date | None = None):
+    """What Google gives, or None when it won't: then the next day of the kind is tried, until it
+    has failed too many times in a row and is left alone for a while. Google having trouble
+    with everything still pauses the import."""
+    # A connection's own trouble is never put down to the kind.
+    share.source.check()
+    try:
+        return ask()
+    except _Dropped:
+        share.let_go(source, day)
+    except _Unsure:
+        # No fault of the kind's, so its later days are still read.
+        share.days()
+        share.without(source, kind, day, refused=False)
+    except console.BadRequest:
+        _gap(share.job, source, kind, SearchGap.Why.REFUSED)
+        share.without(source, kind, day, refused=True)
+    except console.NoAccess:
+        # The whole property, or only this? It could be read when this job began.
+        share.days()
+        _gap(share.job, source, kind, SearchGap.Why.REFUSED)
+        share.without(source, kind, day, refused=True)
+    except google.Unreachable:
+        # Everything, or only this?
+        share.days()
+        _gap(share.job, source, kind, SearchGap.Why.NO_ANSWER)
+        share.without(source, kind, day, refused=False)
+    return None
+
+
+def _gap(job: Job, source: Source, kind: str, why: str) -> None:
+    """Note that Google gave nothing for this kind, and leave it alone if that keeps happening."""
+    with _holding(job) as found:
+        own = {"workspace_id": job.workspace_id, "property_id": found.id}
+        gap = SearchGap.objects.in_workspace(job.workspace_id).filter(
+            property=found, source=source, kind=kind
+        ).first() or SearchGap(**own, source=source, kind=kind, times=0)
+        gap.why, gap.times = why, gap.times + 1
+        if gap.times >= GAP_TIMES or (not kind and why == SearchGap.Why.REFUSED):
+            given = SearchPart.objects.in_workspace(job.workspace_id).filter(property=found, source=source)
+            given = given.filter(kind=kind) if kind else given
+            brief = why == SearchGap.Why.NO_ANSWER or given.exists()
+            gap.until = timezone.now() + (GAP_SHORT if brief else GAP_LONG)
+        gap.save()
+
+
+def _write_totals(job: Job, source: Source, days: dict[date, console.Row]) -> bool:
+    """The property's own total for each day, which came with the list of days: kept at once, so
+    it is there whatever Google says about the rest. Whether any was new."""
+    with _holding(job) as found:
+        _delete(SearchGap, job.workspace_id, property_id=found.id, source=source, kind="")
+        own = {"workspace_id": job.workspace_id, "property_id": found.id, "source": source}
+        parts = SearchPart.objects.in_workspace(job.workspace_id).filter(
+            property=found, source=source, kind=Kind.TOTAL
+        )
+        held = set(parts.values_list("day", flat=True))
+        fresh = [(day, row) for day, row in days.items() if day not in held]
+        PropertyTotal.objects.bulk_create(
+            PropertyTotal(
+                **own, day=day, clicks=row.clicks, impressions=row.impressions, position=row.position
+            )
+            for day, row in fresh
+        )
+        now = timezone.now()
+        SearchPart.objects.bulk_create(
+            SearchPart(**own, kind=Kind.TOTAL, day=day, imported=now, capped=False) for day, _row in fresh
+        )
+        return bool(fresh)
+
+
+def _write_part(
+    job: Job, source: Source, kind: Kind, day: date, rows: list[console.Row], *, capped: bool
+) -> None:
+    """One kind of a source's figures for a day, whole."""
+    model, _split = kinds.TABLES[kind]
+    names = ["page", "appearance"] if kind == Kind.APPEARANCE else kinds.dimensions(source, kind)
+    with _holding(job) as found:
+        own = {"workspace_id": job.workspace_id, "property_id": found.id}
+        figures = {**own, "day": day, "source": source}
+        columns = [_column(name, [r.keys[n] for r in rows], own) for n, name in enumerate(names)]
+        model.objects.bulk_create(
+            (
+                model(
+                    **figures,
+                    **{field: values[n] for field, values in columns},
+                    clicks=row.clicks,
+                    impressions=row.impressions,
+                    position=row.position,
+                )
+                for n, row in enumerate(rows)
+            ),
+            batch_size=BATCH,
+        )
+        SearchPart.objects.create(
+            **own, source=source, kind=kind, day=day, imported=timezone.now(), capped=capped
+        )
+        # Not in a row any more. What an earlier day was refused for is still why it is missing.
+        gaps = SearchGap.objects.in_workspace(job.workspace_id).filter(property=found)
+        gaps.filter(source=source, kind=kind).update(times=0, until=None)
+        _mine(job).update(pauses=0, misses=0)
+
+
+def _column(name: str, said: list[str], own: dict) -> tuple[str, list]:
+    """What Google said for one dimension, as the field that keeps it and its values."""
+    if name == "page":
+        said = [_clean(s) for s in said]
+        ids = _numbers(SearchAddress, own["property_id"], own["workspace_id"], set(said), _address)
+        return "address_id", [ids[s] for s in said]
+    if name == "query":
+        said = [_clean(s) for s in said]
+        ids = _numbers(
+            SearchQuery, own["property_id"], own["workspace_id"], set(said), lambda q: {"query": q}
+        )
+        return "query_id", [ids[s] for s in said]
+    if name == "country":
+        return name, [s[:3].lower() for s in said]
+    if name == "device":
+        return name, [s[:8].lower() for s in said]
+    return name, [_clean(s)[:100] for s in said]
 
 
 def _again(job: Job, when: datetime, **fields) -> None:
@@ -258,9 +644,9 @@ def _address(text: str) -> dict:
     return {"address": text, "key": key, "host": host, "path": path}
 
 
-def _write_day(
-    job: Job, day: date, pages: list[console.Row], queries: list[console.Row], *, capped: bool
-) -> None:
+@contextmanager
+def _holding(job: Job) -> Iterator[Property]:
+    """The job and its property held for a write, while the import may still go on."""
     with jobs.leased(job):
         found = _mine(job).select_for_update(no_key=True).first()
         if found is None:
@@ -268,6 +654,13 @@ def _write_day(
         # Once the property is held: they may have been demoted while this waited for it.
         _check_person(job)
         _check_connected(job.workspace, found.level)
+        yield found
+
+
+def _write_day(
+    job: Job, day: date, pages: list[console.Row], queries: list[console.Row], *, capped: bool
+) -> None:
+    with _holding(job) as found:
         workspace_id = job.workspace_id
         own = {"workspace_id": workspace_id, "property_id": found.id}
         texts = {_clean(r.keys[0]) for r in (*pages, *queries)}
@@ -344,12 +737,21 @@ def remove(job: Job) -> None:
                 Property.objects.in_workspace(workspace_id).filter(id=row.id).update(
                     run=None, status=Status.STOPPED
                 )
-            days = SearchDay.objects.in_workspace(workspace_id).filter(property=row)
-            day = days.order_by("day").values_list("day", flat=True).first()
+            # A day can hold other figures and none of web search, and the reverse.
+            held = [
+                model.objects.in_workspace(workspace_id)
+                .filter(property=row)
+                .order_by("day")
+                .values_list("day", flat=True)
+                .first()
+                for model in (SearchDay, SearchPart)
+            ]
+            day = min((d for d in held if d is not None), default=None)
             if day is not None:
-                for model in (QueryDay, PageDay, SearchDay):
+                for model in (QueryDay, PageDay, *SOURCE_FIGURES, SearchDay, SearchPart):
                     _delete(model, workspace_id, property_id=row.id, day=day)
             elif not any(_delete_some(m, workspace_id, row.id) for m in (SearchQuery, SearchAddress)):
+                _delete(SearchGap, workspace_id, property_id=row.id)
                 _delete(Property, workspace_id, id=row.id)
                 jobs.finish(job)
                 return

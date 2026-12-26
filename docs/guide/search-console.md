@@ -38,11 +38,17 @@ who connected and when.
 3. Choose how far back to go, up to the 16 months Google keeps, and press
    **Import**.
 
-The import runs in the background, newest day first. You can close the window,
-or press **Stop** and carry on later: finished days are kept, and only missing
-days are fetched. A big site can take hours, because Google limits how much can
-be read at once. When it asks for a pause, the import waits and carries on by
-itself.
+The import runs in the background. You can close the window, or press **Stop** and
+carry on later: finished days are kept, and only missing ones are fetched. It goes
+in two steps:
+
+1. **Web search**, newest day first. This is what OpenOptimize uses now, and it's ready
+   as soon as this step ends.
+2. **Everything else** Google has, oldest day first, because Google deletes a day
+   after 16 months. This step is the longer one.
+
+A big site can take many hours, because Google limits how much can be read at once.
+When it asks for a pause, the import waits and carries on by itself.
 
 There is no schedule. Press **Import** again when you want newer days. The window
 says which days you have. Google's final figures run two or three days behind.
@@ -56,9 +62,41 @@ says which days you have. Google's final figures run two or three days behind.
 - A page in two of the site's properties is counted once, from the narrower one.
 - Google leaves out searches that very few people make. Page totals still
   include them, so a page's searches add up to less than its total.
-- Google gives out up to 50,000 rows a day for a property. On a bigger site the
-  smallest rows are missing, and the window says on how many days. Adding a
+- Google gives out up to 50,000 rows a day for each kind of search. On a bigger
+  site the smallest rows are missing, and the window says on how many days. Adding a
   property for just a section in Search Console gets more of them.
+
+### What else is imported
+
+These are kept for later reports, so you don't lose days Google deletes. Nothing
+shows them yet, and they are never added to the totals above. Open **What else is
+imported** in the window to see how many days there are of each.
+
+| Kind | What is kept |
+| --- | --- |
+| Web search | The property's own daily totals, by country and device. Searches of the whole property, by country and by device. Pages by device. Searches for each page by device. How a page appeared, such as with a review snippet. |
+| Generative AI in web search, multimodal search and Discover | Daily totals and pages, from 18 May 2026. Searches too, if Google gives them. |
+| Multimodal, image and video search, and the News tab | The same as web search |
+| Discover | Daily totals, pages by country, and how a page appeared |
+| Google News | Daily totals, pages by country and device, and how a page appeared |
+
+- The property's own totals are the ones that match the chart in Search Console.
+  Adding up pages gives more impressions, because two pages in one result
+  count twice. Searches of the whole property match its list of queries the same way.
+- Totals of two properties are never added together, as they can hold the same pages. A
+  property's own totals stand for a site only when it covers exactly what the site covers.
+  Otherwise the site's figures are added up from its pages.
+- Google gives no position for Discover, Google News or generative AI.
+- Google's generative AI figures are already part of its overall ones, so don't add
+  them together.
+- If Google cuts one kind short, refuses it or doesn't answer, the window says which.
+  The others are still imported. If Google refuses the web pages and searches everything here
+  is built on, or stops answering, the import stops and says why. **Import** asks again.
+- If you imported before this was added, press **Import** once with **16 months**. The
+  days you have stay, and the rest is filled in for every day Google still has.
+
+It takes room: a site with 5,000 pages can need about 12 GB for 16 months of each
+property. A small site needs far less.
 
 ### How the figures are used
 
@@ -72,8 +110,8 @@ says which days you have. Google's final figures run two or three days behind.
 - The searches a page is found for, and how often it's seen, are kept with the
   page, ready for internal link suggestions. They don't change a content score.
 
-Pages are matched a few minutes after an import ends, or later if the site's pages
-are being found or read at the time.
+Pages are matched once the web search figures are in and any other imports and page reading
+have had their turn.
 
 Taking a property off the last site that uses it, or deleting that site, deletes
 its figures. Disconnecting Google keeps them.

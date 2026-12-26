@@ -71,6 +71,12 @@ A brief keeps the builder version it was built with until you rebuild it.
   back to go. The import runs in the background, keeps to Google's limits, and
   can be stopped and carried on. A whole-domain property is cut down to what the
   site covers, and a page in two properties is counted once.
+- **Import everything else Search Console has**: devices, the property's own daily
+  totals, search appearance, image, video, news, Discover and Google News, and
+  Google's generative AI figures. Nothing shows them yet, but Google deletes each day
+  after 16 months, so they are kept now. The totals you see stay web search only. If
+  you have already imported, press **Import** once with 16 months to fill them in. It
+  can take many hours and several gigabytes on a big site. See decision 0081.
 - **See what Search Console says about a site**: its last 28 days, and every
   address Google shows that matches none of its pages, with why. A page that gets
   clicks but is missing from the sitemap joins the site's pages. Page profiles gain
