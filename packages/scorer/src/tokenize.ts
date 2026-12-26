@@ -26,7 +26,10 @@ export function stem(word: string): string {
 // Text Format sets out, keeps every run short. MARKS takes the joiners out again.
 const LONG_RUN = /[\p{M}\uFF9E\uFF9F]{30}/gu
 
-const fold = (text: string): string => text.replace(LONG_RUN, '$&\u034F').normalize('NFKD').replace(MARKS, '').replace(APOSTROPHES, '').toLowerCase()
+/** The text with a joiner in every long run of accents, so that normalising it stays quick. */
+export const shortRuns = (text: string): string => text.replace(LONG_RUN, '$&\u034F')
+
+const fold = (text: string): string => shortRuns(text).normalize('NFKD').replace(MARKS, '').replace(APOSTROPHES, '').toLowerCase()
 
 /** Split folded text into tokens. With `at`, also note where each token starts and ends in it. */
 function scan(s: string, at?: number[]): string[] {
