@@ -1,17 +1,26 @@
 """Connecting a WordPress site: finding it, signing in, the faults, who may, and what never
 leaks. Replays the recordings of the #260 spike, with no network. See docs/decisions/0068."""
 
+import asyncio
 import base64
+import contextlib
 import importlib.util
 import io
 import logging
 import re
+import socket
+import ssl
+import threading
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from django.contrib.sessions.models import Session
 from django.utils import timezone
 
@@ -30,6 +39,8 @@ PASSWORD = "abcd EFGH 1234 ijkl MNOP 5678"
 BARE = PASSWORD.replace(" ", "")
 PUBLIC = "93.184.216.34"
 API = "/api/publishing"
+# Kept from before any test stops the network, for the one that talks to itself.
+REAL_REQUEST = httpx.AsyncHTTPTransport.handle_async_request
 
 
 class FakeWeb:
@@ -405,6 +416,95 @@ def test_not_wordpress_a_firewall_and_a_dead_site(owner, web, site):
     assert "blocks WordPress's REST API" in begin(owner, site).json()["detail"]
     web.answers[f"{SITE}/"] = httpx.ConnectError("refused by 10.0.0.1")
     assert begin(owner, site).json()["detail"] == wordpress.NO_HTTPS
+
+
+@pytest.fixture
+def self_signed(tmp_path, monkeypatch):
+    """A real https server on loopback whose certificate nobody vouches for."""
+
+    async def loopback_only(transport, request):
+        assert request.url.host == "127.0.0.1"
+        return await REAL_REQUEST(transport, request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", loopback_only)
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "127.0.0.1")])
+    now = timezone.now()
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(1)
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=1))
+        .sign(key, hashes.SHA256())
+    )
+    pem = tmp_path / "server.pem"
+    pem.write_bytes(
+        cert.public_bytes(serialization.Encoding.PEM)
+        + key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(pem)
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def serve() -> None:
+        while True:
+            try:
+                connection, _ = listener.accept()
+            except OSError:
+                return
+            with contextlib.suppress(OSError), connection:
+                context.wrap_socket(connection, server_side=True).close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    yield f"127.0.0.1:{listener.getsockname()[1]}"
+    # Closing alone leaves the thread waiting.
+    listener.shutdown(socket.SHUT_RDWR)
+    listener.close()
+
+
+def test_an_untrusted_certificate_is_said_to_be_one(owner, site, settings, self_signed):
+    settings.PUBLISH_ALLOW_PRIVATE = True
+    assert begin(owner, site, self_signed).json()["detail"] == requests.BAD_CERTIFICATE
+
+
+def test_a_certificate_is_still_the_reason_if_another_address_is_dead(owner, web, site):
+    """A name with an IPv6 address this server can't reach must not hide what the other said."""
+    web.names["wp.example.test"] = [PUBLIC, "93.184.216.35"]
+    untrusted = httpx.ConnectError("certificate verify failed")
+    untrusted.__cause__ = ssl.SSLCertVerificationError()
+    failures = iter([untrusted, httpx.ConnectError("Network is unreachable")])
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise next(failures)
+
+    web.handle = refuse
+    assert begin(owner, site).json()["detail"] == requests.BAD_CERTIFICATE
+
+
+def test_a_certificate_is_still_the_reason_if_time_runs_out_on_another_address(web):
+    web.names["wp.example.test"] = [PUBLIC, "93.184.216.35"]
+    untrusted = httpx.ConnectError("certificate verify failed")
+    untrusted.__cause__ = ssl.SSLCertVerificationError()
+    tried = []
+
+    async def silent_second(request: httpx.Request) -> httpx.Response:
+        tried.append(request.url.host)
+        if len(tried) == 1:
+            raise untrusted
+        await asyncio.sleep(30)
+        raise AssertionError("not reached")
+
+    web.handle = silent_second
+    with pytest.raises(requests.BadCertificate):
+        requests.send("GET", f"{SITE}/", timeout=0.5)
+    assert len(tried) == 2
 
 
 def test_a_user_who_cant_write_is_refused(owner, wp, site):
