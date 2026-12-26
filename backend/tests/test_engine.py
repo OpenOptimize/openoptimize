@@ -1,4 +1,5 @@
 import json
+import math
 
 import pytest
 
@@ -126,7 +127,7 @@ def test_choose_finds_shared_topic_terms_and_drops_noise():
 def test_choose_is_deterministic():
     a = terms.choose(pages(), URLS, "how to make sourdough starter")
     b = terms.choose(pages(), URLS, "how to make sourdough starter")
-    assert [(c.term, c.raw, c.variants) for c in a] == [(c.term, c.raw, c.variants) for c in b]
+    assert [(c.term, c.tfidf, c.variants) for c in a] == [(c.term, c.tfidf, c.variants) for c in b]
 
 
 def test_keyword_tokens_keep_content_words():
@@ -849,6 +850,65 @@ def test_added_terms_are_kept_without_a_search_and_terms_can_be_left_out(monkeyp
     # Leaving out and bringing back is exact, and the scorer never sees `at`.
     again = build_mod.leave_out(build_mod.leave_out(dict(plain), [names[0], names[3]]), [])
     assert again["terms"] == plain["terms"] and "off" not in again
+
+
+def test_tf_is_averaged_over_every_page_and_idf_over_every_word():
+    # 2 in 100 words, none in 50, 1 in 200: (0.02 + 0 + 0.005) / 3.
+    assert terms.tf([2, 0, 1], [100, 50, 200]) == pytest.approx(0.025 / 3)
+    table, floor = terms._background()
+    flour, water = table["flour"], table["water"]
+    assert terms.idf(["flour"]) == pytest.approx(math.log(1e6 / flour))
+    assert terms.idf(["flour", "water"]) == pytest.approx((math.log(1e6 / flour) + math.log(1e6 / water)) / 2)
+    # A word the list does not have is rarer than any it does.
+    assert terms.idf(["notawordatall"]) == pytest.approx(math.log(1e6 / floor))
+    assert terms.idf(["notawordatall"]) > terms.idf(["flour"]) > terms.idf(["water"])
+
+
+def test_weights_tiers_and_order_follow_tf_idf(monkeypatch):
+    brief = _build_with(monkeypatch, pages())
+    assert brief["terms"] == _build_with(monkeypatch, pages())["terms"]
+    _, words = scorer.count([{"variants": ["starter"]}], [p.blocks for p in pages()])
+    chosen = [t for t in brief["terms"] if t["tier"] != "longtail"]
+    for t in chosen:
+        assert t["tfidf"]["tf"] == pytest.approx(terms.tf(t["uses"], words), abs=1e-6), t
+        assert abs(t["weight"] - (0.5 + 2.5 * t["tfidf"]["share"] ** 0.5)) < 0.06 or t["weight"] == 2.0, t
+    assert max(t["tfidf"]["share"] for t in chosen) == 1.0
+    assert max(t["weight"] for t in chosen) == 3.0
+    # The keyword and its longest part lead the list; everything after them is in order.
+    rest = [t["tfidf"]["share"] for t in chosen if t["weight"] != 2.0]
+    assert rest == sorted(rest, reverse=True)
+
+
+def test_a_term_on_too_few_pages_does_not_weigh_on_the_ones_kept(monkeypatch):
+    plain = _build_with(monkeypatch, pages())
+    made = pages()
+    made[0].blocks.append({"type": "p", "text": "Use a banneton. " * 60})
+    made[1].blocks.append({"type": "p", "text": "Use a banneton."})
+    brief = _build_with(monkeypatch, made)
+    assert "banneton" not in [t["term"] for t in brief["terms"]]
+    assert max(t["tfidf"]["share"] for t in brief["terms"]) == 1.0
+    assert max(t["weight"] for t in brief["terms"]) == 3.0
+    tiers = {t["term"]: t["tier"] for t in brief["terms"]}
+    assert tiers["discard"] == next(t["tier"] for t in plain["terms"] if t["term"] == "discard")
+    # Asked for, it is kept, but two pages are too few for it to set the top.
+    asked = _build_with(monkeypatch, made, add=["banneton"])
+    weights = {t["term"]: t["weight"] for t in asked["terms"] if t["term"] != "banneton"}
+    assert weights == {t["term"]: t["weight"] for t in brief["terms"]}
+
+
+def test_adding_a_common_word_never_moves_the_other_terms_weights(monkeypatch):
+    plain = _build_with(monkeypatch, pages())
+    typed = _build_with(monkeypatch, pages(), add=["the"])
+    the = next(t for t in typed["terms"] if t["term"] == "the")
+    assert the["weight"] >= 2.0 and the["tfidf"]["share"] <= 1.0
+    before = {t["term"]: t["weight"] for t in plain["terms"]}
+    assert {t["term"]: t["weight"] for t in typed["terms"] if t["term"] != "the"} == before
+    # A term the pages already share still sets the top when someone also asks for it.
+    top = max(plain["terms"], key=lambda t: t["tfidf"]["share"])
+    asked = _build_with(monkeypatch, pages(), add=[top["term"]])
+    assert {t["term"]: t["tfidf"]["share"] for t in asked["terms"]} == {
+        t["term"]: t["tfidf"]["share"] for t in plain["terms"]
+    }
 
 
 def test_a_page_outline_is_its_subheadings_in_order_without_the_title():

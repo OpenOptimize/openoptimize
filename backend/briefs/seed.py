@@ -176,6 +176,7 @@ _TERM = {
     "usedBy": int,
     "inHeadings": int,
     "signals": {"prevalence": _NUMBER, "headings": _NUMBER, "specificity": _NUMBER, "relevance": _NUMBER},
+    "tfidf": ({"tf": _NUMBER, "idf": _NUMBER, "share": _NUMBER}, _OPTIONAL),
 }
 _COMPETITOR = {
     "rank": int,

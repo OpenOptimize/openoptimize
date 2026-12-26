@@ -1,6 +1,9 @@
 // The transparent part: why a term or the score is what it is.
 import type { Brief, Result, Term, TermResult } from '@openoptimize/scorer'
+import { Info } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { pct, shortDate } from '@/lib/format'
 import { useSignedIn } from '@/lib/session'
 import { isCustomWeights, splitFromWeights } from '@/lib/weights'
@@ -13,6 +16,47 @@ export const rangeText = (t: Pick<Term, 'min' | 'max'>) => (t.min === t.max ? `$
 const statusText = { missing: 'Not used yet', low: 'Below range', ok: 'In range', over: 'Above range' } as const
 const signalLabel = { prevalence: 'Share of pages that use it', specificity: 'Specific to this topic', headings: 'Used in headings', relevance: 'Close to the keyword' } as const
 const signalOrder = ['prevalence', 'specificity', 'headings', 'relevance'] as const
+
+/** A label with its explanation behind an "i": opens on hover, on a tap and from the keyboard. */
+function Explained({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      {label}
+      <Popover>
+        <PopoverTrigger openOnHover delay={300} render={<button type="button" aria-label={`About ${label}`} className="-m-1 grid size-6 place-items-center rounded-full text-muted-foreground hover:text-foreground" />}><Info className="size-3.5" /></PopoverTrigger>
+        <PopoverContent data-explains side="top" className="w-64 px-2.5 py-1.5 text-[12.5px] font-normal">{children}</PopoverContent>
+      </Popover>
+    </span>
+  )
+}
+
+/** What the weight is made of since builder 0.15.0. Older briefs show the four signals theirs came from. */
+function TfIdf({ term, tfidf, pages }: { term: ScoredTerm; tfidf: NonNullable<Term['tfidf']>; pages: number }) {
+  return (
+    <div className="ev-parts">
+      <div className="ev-part-top mb-0!">
+        <Explained label="Weight">
+          {term.tier === 'longtail'
+            ? 'Only a couple of pages use this phrase, so it has the lowest weight, 0.5.'
+            : "TF × IDF, compared with the brief's strongest term, on a scale from 0.5 to 3.0. Target keywords and terms you add count for at least 2.0."}
+        </Explained>
+        <span className="ev-calc">{term.weight.toFixed(1)}</span>
+      </div>
+      <div className="ev-part-top mb-0!">
+        <Explained label="TF">Term frequency: how often the ranking pages use this term, averaged over every page read.</Explained>
+        <span className="ev-calc">{(tfidf.tf * 1000).toFixed(1)} per 1,000 words</span>
+      </div>
+      <div className="ev-part-top mb-0!">
+        <Explained label="IDF">Inverse document frequency: how rare this term is in everyday English. A higher number is rarer.</Explained>
+        <span className="ev-calc">{tfidf.idf.toFixed(1)}</span>
+      </div>
+      <div className="ev-part-top mb-0!">
+        <Explained label="In headings">Pages that use this term in their title or a subheading. It does not change the weight.</Explained>
+        <span className="ev-calc">{term.inHeadings} of {pages} pages</span>
+      </div>
+    </div>
+  )
+}
 
 export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }) {
   const pages = brief.competitors.filter((c) => !c.excluded)
@@ -43,13 +87,13 @@ export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }
       </ol>
       <p className="ev-note">
         {statusText[term.status]}. {term.tier === 'longtail'
-          ? 'Only a couple of pages use this phrase, so it sits in the long tail at the lowest weight whatever its signals. The range runs up to the page that uses it most, adjusted for page length.'
+          ? 'Only a couple of pages use this phrase, so it sits in the long tail at the lowest weight. The range runs up to the page that uses it most, adjusted for page length.'
           : term.added && term.usedBy === 0
             ? 'You asked for this term and none of the pages use it, so the range is once or twice.'
             : 'The range runs from the lower quartile of the pages that use it to the second highest, adjusted for page length.'}
-        {term.inHeadings > 0 && ` ${term.inHeadings} put it in a heading.`} The first uses count most: you have {pct(term.credit)} of this term's coverage.
+        {!term.tfidf && term.inHeadings > 0 && ` ${term.inHeadings} put it in a heading.`} The first uses count most: you have {pct(term.credit)} of this term's coverage.
       </p>
-      <div className="ev-parts">
+      {term.tfidf ? <TfIdf term={term} tfidf={term.tfidf} pages={pages.length} /> : <div className="ev-parts">
         <div className="ev-part-top"><span>Why it carries weight {term.weight.toFixed(1)}</span></div>
         {signalOrder.map((key) => (
           <div key={key}>
@@ -57,7 +101,7 @@ export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }
             <span className="ev-bar"><i style={{ width: pct(term.signals[key]) }} /></span>
           </div>
         ))}
-      </div>
+      </div>}
       {term.gain > 0 && <p className="ev-note">Getting this term into range is worth {term.gain.toFixed(1)} points.</p>}
     </div>
   )

@@ -135,3 +135,17 @@ it('puts focus on the switch, not on the other twin, when the first of two twin 
   expect(host.querySelector('[data-opens="keyword:gutter guard:gutter-guard"]')).not.toBeNull()
   expect(document.activeElement).toBe(host.querySelector('button[aria-label="Target keywords"]'))
 })
+
+it('closes an open explanation before the term, wherever the focus is', async () => {
+  const { host, show } = await mount()
+  await act(async () => show({ ...brief, terms: brief.terms.map((t) => ({ ...t, tfidf: { tf: 0.004, idf: 11, share: 0.3 } })) }))
+  await press(host.querySelector('[data-opens="term:ladder"]'))
+  const escape = () => act(async () => { back(host)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 50)) })
+  await press(host.querySelector('button[aria-label="About TF"]'))
+  expect(document.querySelector('[data-explains]')).not.toBeNull()
+  await escape()
+  expect(document.querySelector('[data-explains]')).toBeNull()
+  expect(back(host)).not.toBeNull()
+  await escape()
+  expect(back(host)).toBeNull()
+})

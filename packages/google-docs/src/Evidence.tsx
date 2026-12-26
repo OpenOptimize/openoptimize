@@ -21,6 +21,35 @@ const signalLabel = {
 
 const signalOrder = ['prevalence', 'specificity', 'headings', 'relevance'] as const
 
+/** What the weight is made of since builder 0.15.0. Older briefs show the four signals theirs came from. */
+function TfIdf({ term, tfidf, pages }: { term: ScoredTerm; tfidf: NonNullable<ScoredTerm['tfidf']>; pages: number }) {
+  const rows = [
+    {
+      label: 'Weight',
+      value: term.weight.toFixed(1),
+      note: term.tier === 'longtail'
+        ? 'Lowest, as only a couple of pages use it'
+        : 'TF × IDF against the strongest term, 0.5 to 3.0. Keywords and added terms get at least 2.0',
+    },
+    { label: 'TF', value: `${(tfidf.tf * 1000).toFixed(1)} per 1,000 words`, note: 'How often the ranking pages use it, on average' },
+    { label: 'IDF', value: tfidf.idf.toFixed(1), note: 'How rare it is in everyday English. Higher is rarer' },
+    { label: 'In headings', value: `${term.inHeadings} of ${pages} pages`, note: 'Does not change the weight' },
+  ]
+  return (
+    <div className="ev-parts">
+      {rows.map((row) => (
+        <div key={row.label}>
+          <div className="ev-part-top mb-0!">
+            <span>{row.label}</span>
+            <span className="ev-calc">{row.value}</span>
+          </div>
+          <div className="ev-part-note">{row.note}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }) {
   const pages = brief.competitors.filter((c) => !c.excluded)
   const top = Math.max(...term.uses, term.count, 1)
@@ -76,9 +105,9 @@ export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }
       </ol>
       <p className="ev-note">
         {statusText[term.status]}. The first uses count most: you have {pct(term.credit)} of this term’s coverage.
-        {term.inHeadings > 0 && ` ${term.inHeadings} ranking pages put it in a heading.`}
+        {!term.tfidf && term.inHeadings > 0 && ` ${term.inHeadings} ranking pages put it in a heading.`}
       </p>
-      <div className="ev-parts">
+      {term.tfidf ? <TfIdf term={term} tfidf={term.tfidf} pages={pages.length} /> : <div className="ev-parts">
         <div className="ev-part-top">
           <span>Why it carries weight {term.weight.toFixed(1)}</span>
         </div>
@@ -93,7 +122,7 @@ export function TermEvidence({ brief, term }: { brief: Brief; term: ScoredTerm }
             </span>
           </div>
         ))}
-      </div>
+      </div>}
       {term.gain > 0 && <p className="ev-note">Getting this term into range is worth {term.gain.toFixed(1)} points.</p>}
     </div>
   )
