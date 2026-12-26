@@ -703,25 +703,51 @@ def _build(
     main_words = [float(words[i]) for i in main_pages] or [float(w) for w in words]
     typical = quantile(main_words, 0.5)
 
+    # The scorer has the last word on what counts as a use. A term it finds on too few
+    # pages is not kept, and is left out before the rest are weighed and ranked.
+    # A term the person asked for is kept even when no page uses it.
+    # So are the keyword and the longest part of a long one.
+    found_on = [sum(1 for page in counts if page[i] > 0) for i in range(len(chosen))]
+    shared = min(3, len(pages))
+
+    def asked_for(c: terms.Chosen) -> bool:
+        return c.added or c.keyword or c.keyword_part
+
+    kept = [
+        i
+        for i, c in enumerate(chosen)
+        if asked_for(c) or found_on[i] >= (terms.LONG_TAIL_PAGES if c.long_tail else shared)
+    ]
+
+    # Weights follow TF-IDF (docs/decisions/0075), as a share of the highest among the
+    # keyword and the terms the pages share. A term someone typed in that the pages do
+    # not share cannot set the top, so adding one never moves the others' weights.
+    frequency = [terms.tf([page[i] for page in counts], words) for i in range(len(chosen))]
+    tfidf = [f * c.idf for f, c in zip(frequency, chosen, strict=True)]
+    top_tfidf = max(
+        (
+            tfidf[i]
+            for i in kept
+            if chosen[i].keyword or chosen[i].keyword_part or (chosen[i].from_pages and found_on[i] >= shared)
+        ),
+        default=0.0,
+    )
+
+    # Terms merged across spellings gained uses after they were ranked, so the terms
+    # from the pages are put in order again. Asked-for terms stay first, the long tail last.
+    def place(i: int) -> tuple[int, float]:
+        c = chosen[i]
+        if asked_for(c):
+            return (0, 0.0)
+        return (2, 0.0) if c.long_tail else (1, -tfidf[i])
+
     taken: set[str] = set()
     out_terms = []
-    n_terms = sum(1 for c in chosen if not c.long_tail)
-    for t_i, c in enumerate(chosen):
+    n_terms = sum(1 for i in kept if not chosen[i].long_tail)
+    for rank, t_i in enumerate(sorted(kept, key=place)):
+        c = chosen[t_i]
         uses = [counts[d][t_i] for d in range(len(pages))]
         scaled = sorted(u * (typical / w) ** LENGTH_NORM for u, w in zip(uses, words, strict=True) if u > 0)
-        # The scorer has the last word on what counts as a use. If it finds
-        # the term on too few pages, the term is not kept.
-        # A term the person asked for is kept even when no page uses it.
-        # So are the keyword and the longest part of a long one.
-        needed = (
-            0
-            if c.added or c.keyword or c.keyword_part
-            else terms.LONG_TAIL_PAGES
-            if c.long_tail
-            else min(3, len(pages))
-        )
-        if len(scaled) < needed:
-            continue
         # The keyword's range starts at once: few pages repeat it word for word.
         low = 1 if c.keyword else max(1, round(quantile(scaled, 0.25)))
         # The top of the range is the second-highest page, so one heavy user
@@ -729,15 +755,15 @@ def _build(
         # With no page to go by, the range is once or twice.
         top = scaled[-2] if len(scaled) >= 3 else scaled[-1] if scaled else 2
         high = max(low, round(top))
-        rank_share = t_i / max(1, n_terms)
-        used_by = sum(1 for u in uses if u > 0)
+        rank_share = rank / max(1, n_terms)
+        used_by = found_on[t_i]
         in_headings = sum(1 for d in range(len(pages)) if heading_counts[d][t_i] > 0)
-        signals, raw = c.signals, c.raw
+        signals = c.signals
+        share = min(1.0, tfidf[t_i] / top_tfidf) if top_tfidf else 0.0
         if c.counted_later:
             # Use the scorer's counts when candidate evidence is missing or
             # split across spellings, so the reasons match the uses.
             signals = {**signals, "prevalence": used_by / len(pages), "headings": in_headings / len(pages)}
-            raw = sum(terms.SIGNAL_WEIGHTS[k] * v for k, v in signals.items())
         if c.long_tail:
             tier = "longtail"
         elif c.keyword or c.keyword_part:
@@ -750,12 +776,12 @@ def _build(
                 "term": c.term,
                 "variants": c.variants,
                 "tier": tier,
-                # Long-tail terms sit at the lowest weight whatever their signals.
+                # Long-tail terms sit at the lowest weight whatever their TF-IDF.
                 "weight": MIN_WEIGHT
                 if c.long_tail
                 else max(
-                    ADDED_WEIGHT if c.added or c.keyword or c.keyword_part else 0.0,
-                    round(MIN_WEIGHT + 2.5 * raw, 1),
+                    ADDED_WEIGHT if asked_for(c) else 0.0,
+                    round(MIN_WEIGHT + 2.5 * math.sqrt(share), 1),
                 ),
                 "min": low,
                 "max": high,
@@ -763,6 +789,11 @@ def _build(
                 "usedBy": used_by,
                 "inHeadings": in_headings,
                 "signals": {k: round(v, 3) for k, v in signals.items()},
+                "tfidf": {
+                    "tf": round(frequency[t_i], 6),
+                    "idf": round(c.idf, 2),
+                    "share": round(share, 3),
+                },
                 **({"added": True} if c.added else {}),
             }
         )

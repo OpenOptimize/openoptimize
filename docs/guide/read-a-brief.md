@@ -38,7 +38,8 @@ target range, for example `2/4–9`.
 - **Terms** or **To do** switches between every coverage term and what is not yet in
   range. **Keywords** shows the keywords the page targets instead (see below).
 - Hover a term for a one-line hint. Click it for **Why this term**: which
-  pages use it, how often, what makes up its weight and how its range was set.
+  pages use it, how often, what makes up its weight (TF and IDF), how many use
+  it in a heading, and how its range was set.
 
 A term is covered once your draft uses it as often as the bottom of its range.
 Going over the top of the range costs a little, so use the range as a guide
