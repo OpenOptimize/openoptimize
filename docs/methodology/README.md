@@ -656,19 +656,20 @@ never reads it. The app does not show it yet. Why it is built this way:
 | Answer up front | 20 | Fixed rules on the first 100 words |
 | Clear and quotable | 10 | Fixed rules on headings, section length and sentences |
 
-- **Coverage** is the weight of the points covered over the weight of all points. Facts that share at least 60% of the
-  shorter one's main words are one point. A point that answers the question weighs 3, any other 1.
+- **Coverage** is the weight of the points covered over the weight of all points. Two facts are one
+  point when they share at least 60% of the shorter one's main words, at least two of those are not in the keyword (one, for facts that
+  give the amount asked for), and both or neither answer the question. A point that answers the question weighs 3, any other 1.
 - **The model gives no number.** It labels each fact covered, contradicted or missing and names the sentences that
   decide it. The scorer writes the requests, picking the sentences closest to each fact, and reads the replies. The server sends them.
-- **The writer's choice beats the label.**
+- **The writer's choice beats the label**, for the fact it was made on.
 - **A contradiction earns nothing.** It is shown only while the sentence it names is still in the draft.
 - **Pasted facts do not count.** When three or more facts of five words or more stand in the draft word for word, those
-  facts earn nothing, and a fact counts only if a sentence that is not from the list covers it.
+  facts earn nothing, and the model has to point at a sentence of the writer's own, about the fact, for any other to count. The writer can still tick one that was not pasted.
 - **No score** is given for a language other than English, for fewer than 8 points or fewer than 2 that answer the
   question, or before the first check.
 
-A test holds the score to [trial 2's](ai-score-simple-core.md) drafts: thin ones average 29, good ones 77, mostly
-wrong ones 43 and off-topic ones 13, and pasting the list adds at most 6 points.
+A test holds the score to [trial 2's](ai-score-simple-core.md) drafts: thin ones average 29, good ones 78, mostly
+wrong ones 44 and off-topic ones 14, and pasting the list adds at most 6 points.
 
 ## Where OpenOptimize follows the field, and where it differs
 

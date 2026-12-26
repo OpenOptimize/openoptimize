@@ -1,6 +1,6 @@
 // The brief's AI answer facts made ready to score: which say the same thing, and which answer the
 // question (docs/decisions/0074, "Coverage"). Counting only: no model has a say in what a fact is worth.
-import { contentStems, quantities, splitSentences } from './words.ts'
+import { contentStems, fold, quantities, splitSentences } from './words.ts'
 
 /** A fact as the brief keeps it. `samples` names the answers that gave it. */
 export type AiFact = { text: string; samples: string[] }
@@ -42,24 +42,38 @@ export function asks(keyword: string): Asks {
   if (/\bhow often\b/.test(k)) return 'often'
   if (/\bhow long\b/.test(k)) return 'time'
   if (/^when\b|\bbest time\b/.test(k)) return 'when'
-  if (/\b(cost|price|how much (is|are|does|do) .*(cost|charge|pay))\b/.test(k)) return 'money'
+  // Two steps, not one pattern with .* in it: that takes time that grows with the square of the keyword.
+  const howMuch = k.search(/\bhow much (is|are|does|do) /)
+  if (/\b(cost|price)\b/.test(k) || (howMuch >= 0 && /\b(charge|pay)\b/.test(k.slice(howMuch)))) return 'money'
   if (/\bhow (much|many)\b|\bwhat (temperature|size)\b/.test(k)) return 'amount'
   return 'other'
 }
 
-/** A digit, and later in the same clause a unit of time. */
-const holdsTime = (text: string) =>
-  text.split('.').some((part) => {
-    const at = part.search(/\d/)
-    return at >= 0 && /\b(sec|min|hour|day|week|month|year)/.test(part.slice(at))
+const TIME_UNIT = /^(secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|nights?|weeks?|months?|years?|yrs?)$/
+/** How far on a unit can be from its number: "2 to 3 business days". */
+const UNIT_WITHIN = 4
+
+/** A number, in digits or words, and its unit of time a few words on. "Twice a day" says how often, not how long. */
+function holdsTime(line: string): boolean {
+  const words = fold(line).match(/\d+(?:\.\d+)?|[a-z]+|\.(?=\s|$)/g) ?? []
+  return words.some((w, i) => {
+    if (!/^\d/.test(w)) return false
+    for (let k = i + 1; k <= i + UNIT_WITHIN && k < words.length; k++) {
+      const next = words[k]!
+      if (next === '.' || next === 'per' || next === 'a' || next === 'time' || next === 'times') return false
+      // "3 pans in the second drawer" is a place in a row.
+      if (TIME_UNIT.test(next) && (next !== 'second' || k === i + 1)) return true
+    }
+    return false
   })
+}
 
 /** Whether a line holds the kind of answer an amount question asks for. */
 export function holds(kind: Exclude<Asks, 'other'>, line: string): boolean {
   const text = line.toLowerCase()
   switch (kind) {
     case 'time':
-      return holdsTime(text)
+      return holdsTime(line)
     case 'often':
       return OFTEN.test(text) && (OFTEN_ALONE.test(text) || quantities(line).length > 0)
     case 'when':
@@ -108,25 +122,33 @@ const plain = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' '
 export type Pasted = {
   /** Whether a fact's whole wording stands in the draft, with enough others for it to be a pasted list. */
   fact: (text: string) => boolean
-  /** Whether a sentence of the draft is one of those facts, or a piece of one. */
+  /** Whether a sentence of the draft comes from the list: a fact, or mostly words pasted with one. */
   line: (sentence: string) => boolean
   any: boolean
 }
 
 export function pastedIn(text: string, points: AiPoint[]): Pasted {
-  const draft = splitSentences(text).map(plain).join('').replace(/ {2}/g, ' ')
-  const found = points
-    .flatMap((p) => p.facts)
-    .map((f) => ({ f, words: plain(f) }))
-    .filter(({ words }) => words.trim().split(' ').length >= COPIED_WORDS && draft.includes(words))
-  const on = found.length >= COPIED ? found : []
-  const facts = new Set(on.map((x) => x.f))
-  return {
-    fact: (t) => facts.has(t),
-    line: (s) => {
-      const line = plain(s)
-      return line.trim() !== '' && on.some(({ words }) => line.includes(words) || words.includes(line))
-    },
-    any: on.length > 0,
+  const sentences = splitSentences(text)
+  const draft = sentences.map(plain).join('').replace(/ +/g, ' ')
+  const listed = points.flatMap((p) => p.facts).map((f) => ({ f, words: plain(f) }))
+  const found = listed.filter(({ words }) => words.trim().split(' ').length >= COPIED_WORDS && draft.includes(words))
+  if (found.length < COPIED) return { fact: () => false, line: () => false, any: false }
+
+  // Which of the draft's words stand in a pasted fact, so one spread over two sentences is still found.
+  const taken = new Uint8Array(draft.length)
+  for (const { words } of found)
+    for (let at = draft.indexOf(words); at >= 0; at = draft.indexOf(words, at + 1)) taken.fill(1, at, at + words.length - 1)
+  const facts = new Set(found.map((x) => x.f))
+  const whole = new Set(listed.map((x) => x.words))
+  const lines = new Set<string>()
+  let at = 0
+  for (const s of sentences) {
+    const words = plain(s)
+    if (!words.trim()) continue
+    const here = taken.subarray(at, at + words.length - 1).reduce((n, x) => n + x, 0)
+    // A short fact cannot turn the guard on, but once it is on it is still a line of the list.
+    if (whole.has(words) || 2 * here >= words.length || found.some((x) => words.includes(x.words))) lines.add(s)
+    at += words.length - 1
   }
+  return { fact: (t) => facts.has(t), line: (s) => lines.has(s), any: true }
 }

@@ -111,7 +111,7 @@ given the ticks. The editor, API and MCP all show its number. Building it bumps 
   drafts. It matched the judges' order of the drafts as often as 80/20 with the opening checked by rule (78%), and rose at all 40 steps. That shows it does no
   harm, not that it is better.
 - **The opening's 20 points are a choice.** Coverage alone ordered the drafts as well.
-- **Form can earn points on a wrong draft.** With this split, mostly wrong drafts averaged 43 and off-topic ones 13,
+- **Form can earn points on a wrong draft.** With this split, mostly wrong drafts averaged 44 and off-topic ones 14,
   against 38 and 7 for 80/20. That is why the last part stays at 10.
 - Coverage is only as current as the last check, unlike the other two parts, which update as the writer types.
 - The opening and quotable rules use English word lists. Other languages need their own decision before they get a score.

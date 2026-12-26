@@ -37,7 +37,7 @@ const average = (version: string) => all.reduce((n, k) => n + number(score(k, ve
 
 describe('the AI search score on the trial drafts', () => {
   it('sets good drafts apart from thin, wrong and off-topic ones', () => {
-    expect(Object.fromEntries(['thin', 'good', 'wrong', 'offtopic'].map((v) => [v, Math.round(average(v))]))).toEqual({ thin: 29, good: 77, wrong: 43, offtopic: 13 })
+    expect(Object.fromEntries(['thin', 'good', 'wrong', 'offtopic'].map((v) => [v, Math.round(average(v))]))).toEqual({ thin: 29, good: 78, wrong: 44, offtopic: 14 })
   })
   it('rises each time a draft follows the tips', () => {
     for (const k of all) {
