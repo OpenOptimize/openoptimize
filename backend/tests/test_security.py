@@ -323,7 +323,7 @@ def test_a_share_link_reaches_one_brief_and_nothing_else(owner):
     seen = writer.get(f"/api/shared/{link['token']}").json()
     assert set(seen) == {
         "keyword", "country", "status", "target", "can_edit", "can_edit_brief", "label", "weights", "data",
-        "draft", "writer_brief", "max_upload_bytes", "images",
+        "draft", "writer_brief", "max_upload_bytes", "images", "ai_weights", "ai_pages",
     }  # fmt: skip
     for method, path in PRIVATE:
         address = fill(path, brief_id=other["id"])
@@ -652,6 +652,7 @@ def test_route_walk_covers_public_and_automation_apis():
         ("GET", "/api/v1/uploads/{upload_id}"),
         ("PUT", "/api/v1/briefs/{brief_id}/draft"),
         ("POST", "/api/v1/briefs/{brief_id}/score"),
+        ("GET", "/api/v1/briefs/{brief_id}/ai-score"),
         ("PUT", "/api/v1/briefs/{brief_id}/done"),
         ("GET", "/api/v1/connections"),
         ("GET", "/api/v1/briefs/{brief_id}/publications"),
