@@ -1,0 +1,410 @@
+"""The AI search score's check (decisions 0074 and 0076): a small model labels the facts when
+asked, the labels and the writer's own choices are kept on the draft, and the scorer does the rest."""
+
+import json
+import re
+from datetime import timedelta
+
+import pytest
+from django.utils import timezone
+
+from accounts.models import Membership, User, Workspace
+from briefs import aicheck, jobs
+from briefs.models import Brief, Draft, Job, ShareLink
+from engine import ai_check, answers, cache, scorer
+from engine.fetch import Fetched
+from publicapi.models import ApiToken
+from usage import budget
+
+from .helpers import DOC, member_of, remove, send
+from .pages import URLS, pages
+from .test_api import make_ready_brief, offline_builder  # noqa: F401
+from .test_people import member
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+SAMPLES = [f"s{i}" for i in range(12)]
+TEXTS = [
+    "Feed the starter with flour and water.",
+    "Discard half before each feeding.",
+    "Bubbles show the yeast is active.",
+    "Store it in the fridge between bakes.",
+    "Rye speeds up fermentation.",
+    "Hooch on top means it is hungry.",
+    "Glass jars make rising easy to see.",
+    "Pink streaks mean throw it away.",
+]
+FACTS = [
+    {"id": f"fact-{i}", "text": t, "samples": SAMPLES[: 6 if i < 3 else 2], "sources": ["chat_gpt", "gemini"]}
+    for i, t in enumerate(TEXTS)
+]
+FED = "Feed the sourdough starter with flour."
+
+
+class Model:
+    """Stands in for DataForSEO's model: `says` gives a fact's reply, any other is missing."""
+
+    def __init__(self, says=None):
+        self.says = says if says is not None else {TEXTS[0]: "C 1"}
+        self.bodies: list[dict] = []
+        self.fail = lambda body: None
+
+    def __call__(self, source, body, what, timeout=None):
+        assert source == "check"
+        self.bodies.append(body)
+        if error := self.fail(body):
+            raise error
+        sent = "\n".join([*(m["message"] for m in body["message_chain"]), body["user_prompt"]])
+        lines = [
+            f"{letter} {self.says.get(fact, 'M')}"
+            for letter, fact in re.findall(r"^([A-Z]): (.+)$", sent, re.M)
+        ]
+        text = "\n".join(line for line in lines if not line.endswith("SILENT"))
+        return {"result": [{"items": [{"type": "message", "sections": [{"text": text}]}]}]}
+
+
+@pytest.fixture
+def model(monkeypatch):
+    monkeypatch.setenv("DATAFORSEO_LOGIN", "login@example.com")
+    monkeypatch.setenv("DATAFORSEO_PASSWORD", "not-a-real-password")
+    monkeypatch.setattr(answers, "RETRY_AFTER", 0)
+    fake = Model()
+    monkeypatch.setattr(answers, "_post", fake)
+    return fake
+
+
+@pytest.fixture
+def web(monkeypatch):
+    by_url = dict(zip(URLS, pages(), strict=True))
+    monkeypatch.setattr(aicheck, "MIN_WORDS", 5)
+    monkeypatch.setattr(aicheck, "extract", lambda html, url=None: by_url[html])
+    monkeypatch.setattr(aicheck, "fetch", lambda url, **_: Fetched(url, url, "direct", None))
+
+
+@pytest.fixture
+def brief(owner, offline_builder, model, web) -> Brief:  # noqa: F811
+    brief_id = make_ready_brief(owner)
+    made = Brief.objects.get(id=brief_id)
+    made.data = {**made.data, "ai": {"facts": FACTS, "samples": SAMPLES, "cost": 0}}
+    made.save(update_fields=["data"])
+    saved = send(owner, "put", f"/api/briefs/{brief_id}/draft", {"doc": DOC, "revision": 0})
+    assert saved.status_code == 200, saved.content
+    return Brief.objects.get(id=brief_id)
+
+
+def _start(client, brief, revision=1, query=""):
+    return send(client, "post", f"/api/briefs/{brief.id}/draft/check{query}", {"revision": revision})
+
+
+def _check(client, brief, revision=1) -> dict:
+    started = _start(client, brief, revision)
+    assert started.status_code == 202, started.content
+    jobs.run_next()
+    return client.get(f"/api/briefs/{brief.id}/draft/check/{started.json()['id']}").json()
+
+
+def _draft(client, brief) -> dict:
+    return client.get(f"/api/briefs/{brief.id}").json()["draft"]
+
+
+def test_a_check_keeps_the_labels_and_never_touches_the_content_score(owner, brief):
+    before = Draft.objects.get(brief=brief)
+    assert _draft(owner, brief)["ai_check"] is None
+    done = _check(owner, brief)
+    assert (done["status"], done["checked"], done["error"]) == ("done", True, "")
+    kept = _draft(owner, brief)["ai_check"]
+    assert kept["ticks"][TEXTS[0]]["label"] == "covered"
+    assert kept["ticks"][TEXTS[1]] == {"label": "missing", "quotes": []}
+    assert (kept["model"], kept["revision"]) == (ai_check.MODEL, 1)
+    after = Draft.objects.get(brief=brief)
+    assert (after.score, after.revision, after.doc, after.updated) == (
+        before.score,
+        before.revision,
+        before.doc,
+        before.updated,
+    )
+
+
+def test_a_failed_request_is_never_read_as_missing_and_keeps_the_old_labels(owner, brief, model):
+    _check(owner, brief)
+    old = _draft(owner, brief)["ai_check"]
+    changed = json.loads(json.dumps(DOC).replace("with flour", "with rye flour"))
+    send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": changed, "revision": 1})
+    model.fail = lambda body: answers.AnswerError(
+        "DataForSEO request failed: ReadTimeout", maybe_charged=True
+    )
+    failed = _check(owner, brief, revision=2)
+    assert (failed["status"], failed["error"]) == ("failed", jobs.CHECK_FAILED)
+    assert _draft(owner, brief)["ai_check"] == old
+
+
+def test_one_request_of_many_failing_fails_the_check(owner, brief, model):
+    model.fail = lambda body: (
+        answers.AnswerError("refused", maybe_charged=True) if TEXTS[5] in json.dumps(body) else None
+    )
+    with pytest.raises(ai_check.CheckError):
+        aicheck.check(brief, {"doc": DOC}, lambda: None)
+
+
+def test_a_fact_the_model_leaves_out_is_asked_alone_then_is_missing(brief, model):
+    model.says = {TEXTS[1]: "SILENT"}
+    rounds = []
+    found = aicheck.check(brief, {"doc": DOC}, lambda: rounds.append(1))
+    assert found[TEXTS[1]] == {"label": "missing", "quotes": []}
+    assert len(rounds) == ai_check.ROUNDS
+
+
+def test_the_same_text_is_paid_for_once_and_never_kept_in_the_cache(brief, model):
+    aicheck.check(brief, {"doc": DOC}, lambda: None)
+    paid = len(model.bodies)
+    aicheck.check(brief, {"doc": DOC}, lambda: None)
+    assert len(model.bodies) == paid
+    for path in cache.cache_dir().rglob("*"):
+        if path.is_file() and ai_check.KIND in str(path):
+            assert FED not in path.read_bytes().decode("utf-8", "ignore")
+
+
+def test_an_empty_reply_is_a_failure_and_is_not_kept(brief, model, monkeypatch):
+    monkeypatch.setattr(answers, "_post", lambda *a, **k: {"result": [{"items": []}]})
+    with pytest.raises(ai_check.CheckError):
+        aicheck.check(brief, {"doc": DOC}, lambda: None)
+    monkeypatch.setattr(answers, "_post", model)
+    assert aicheck.check(brief, {"doc": DOC}, lambda: None)[TEXTS[0]]["label"] == "covered"
+
+
+def test_the_ranking_pages_are_checked_once_and_again_when_the_facts_change(owner, brief, model):
+    assert aicheck.pages_to_check(brief) == 4
+    _check(owner, brief)
+    brief.refresh_from_db()
+    rows = owner.get(f"/api/briefs/{brief.id}").json()["ai_pages"]
+    assert [r["url"] for r in rows] == URLS[: len(rows)] and len(rows) == 4
+    assert scorer.ai_average(rows)["pages"] == 4
+    assert aicheck.pages_to_check(brief) == 0
+    paid = len(model.bodies)
+    _check(owner, brief)
+    assert len(model.bodies) == paid
+
+    brief.data["ai"]["facts"] = FACTS[1:]
+    brief.save(update_fields=["data"])
+    assert owner.get(f"/api/briefs/{brief.id}").json()["ai_pages"] is None
+
+
+def test_a_page_that_would_cost_money_to_read_is_left_out(owner, brief, monkeypatch):
+    def fetch(url, before_paying, **_):
+        if url == URLS[0]:
+            before_paying()
+        return Fetched(url, url, "direct", None)
+
+    monkeypatch.setattr(aicheck, "fetch", fetch)
+    assert _check(owner, brief)["status"] == "done"
+    assert URLS[0] not in [r["url"] for r in owner.get(f"/api/briefs/{brief.id}").json()["ai_pages"]]
+
+
+def test_trouble_with_the_ranking_pages_never_spoils_the_drafts_check(owner, brief, monkeypatch):
+    def broken(*_, **__):
+        raise RuntimeError("odd page")
+
+    monkeypatch.setattr(aicheck, "check_pages", broken)
+    assert _check(owner, brief)["status"] == "done"
+    assert _draft(owner, brief)["ai_check"] is not None
+    assert owner.get(f"/api/briefs/{brief.id}").json()["ai_pages"] is None
+
+
+def test_too_few_pages_because_checks_failed_are_tried_again_next_time(brief, model):
+    model.fail = lambda body: answers.AnswerError("refused", maybe_charged=True)
+    assert aicheck.check_pages(brief, lambda: None) is None
+    model.fail = lambda body: None
+    assert len(aicheck.check_pages(brief, lambda: None)["pages"]) == 4
+
+
+def test_a_check_is_refused_when_it_could_say_nothing(owner, brief, monkeypatch):
+    assert _start(owner, brief, revision=0).status_code == 409
+
+    def why(**changes) -> str:
+        Brief.objects.filter(id=brief.id).update(**changes)
+        reply = _start(owner, brief)
+        assert reply.status_code == 409, reply.content
+        Brief.objects.filter(id=brief.id).update(language="en", data=brief.data, status=Brief.Status.READY)
+        return reply.json()["detail"]
+
+    assert why(language="de") == aicheck.ENGLISH_ONLY
+    assert why(data={**brief.data, "ai": None}) == aicheck.NO_FACTS
+    assert why(data={**brief.data, "ai": {"facts": FACTS[:4], "samples": SAMPLES}}) == aicheck.FEW_FACTS
+    assert why(status=Brief.Status.BUILDING) == aicheck.NOT_READY
+    Draft.objects.filter(brief=brief).update(words=0)
+    assert why() == aicheck.NO_TEXT
+    monkeypatch.delenv("DATAFORSEO_LOGIN")
+    assert "DataForSEO" in why()
+    assert owner.get(f"/api/briefs/{brief.id}").json()["can_check"] is False
+    assert not Job.objects.filter(kind="check_draft").exists()
+
+
+def test_a_second_press_joins_the_check_already_going(owner, brief):
+    first, second = _start(owner, brief).json(), _start(owner, brief).json()
+    assert first["id"] == second["id"]
+
+
+def test_a_check_goes_through_the_budget(owner, brief, monkeypatch):
+    asked = []
+
+    def guard(workspace, user_id, estimate, over):
+        asked.append((estimate, over))
+
+    monkeypatch.setattr(budget, "guard", guard)
+    _start(owner, brief, query="?over_budget=true")
+    assert asked == [(budget.CHECK_USD * 5, True)]
+
+
+def test_labels_made_on_an_older_draft_never_replace_newer_ones(owner, brief, monkeypatch):
+    newer = {"ticks": {}, "model": "m", "revision": 9, "at": timezone.now().isoformat()}
+    real = aicheck.check
+
+    def overtaken(*args):
+        Draft.objects.filter(brief=brief).update(ai_check=newer)
+        return real(*args)
+
+    monkeypatch.setattr(aicheck, "check", overtaken)
+    _check(owner, brief)
+    assert Draft.objects.get(brief=brief).ai_check == newer
+
+
+def test_someone_who_lost_access_stops_the_check_before_it_is_paid_for(owner, brief, model):
+    alex, _ = member(owner)
+    started = _start(alex, brief)
+    assert started.status_code == 202
+    remove(Membership.objects.get(user__email="alex@example.com"))
+    jobs.run_next()
+    assert Job.objects.get(id=started.json()["id"]).status == Job.Status.FAILED
+    assert model.bodies == []
+
+
+def test_a_guest_can_choose_but_cannot_start_a_paid_check(owner, brief):
+    workspace = Workspace.objects.get()
+    alex, _ = member(owner)
+    Membership.objects.filter(user__email="alex@example.com").update(role=Membership.Role.GUEST)
+    user = User.objects.get(email="alex@example.com")
+    from briefs.models import BriefAccess  # only guests need it
+
+    BriefAccess.objects.create(workspace=workspace, brief=brief, user=user)
+    assert alex.get(f"/api/briefs/{brief.id}").json()["can_check"] is False
+    assert _start(alex, brief).status_code == 403
+
+
+# --- the writer's own say ------------------------------------------------------
+
+
+def _choose(client, path, facts, choice):
+    return send(client, "put", path, {"facts": facts, "choice": choice})
+
+
+def test_a_choice_is_kept_both_ways_survives_a_check_and_can_be_taken_back(owner, brief):
+    path = f"/api/briefs/{brief.id}/draft/facts/choice"
+    assert _choose(owner, path, TEXTS[:2], "missing").json() == {
+        "facts_ticked": [],
+        "facts_missing": TEXTS[:2],
+    }
+    _check(owner, brief)
+    assert _draft(owner, brief)["facts_missing"] == TEXTS[:2]
+    assert _choose(owner, path, TEXTS[1:3], "covered").json() == {
+        "facts_ticked": TEXTS[1:3],
+        "facts_missing": TEXTS[:1],
+    }
+    assert _choose(owner, path, TEXTS[:3], None).json() == {"facts_ticked": [], "facts_missing": []}
+    assert _choose(owner, path, ["Not a fact of this brief."], "covered").status_code >= 400
+    assert _choose(owner, path, TEXTS[:1], "contradicted").status_code == 422
+
+
+def test_a_link_that_can_edit_can_choose_and_one_that_cannot_can_only_look(owner, brief, client):
+    _check(owner, brief)
+    for can_edit, status in ((True, 200), (False, 403)):
+        made = send(owner, "post", f"/api/briefs/{brief.id}/links", {"can_edit": can_edit})
+        assert made.status_code in (200, 201), made.content
+        token = made.json()["token"]
+        seen = client.get(f"/api/shared/{token}").json()
+        assert seen["draft"]["ai_check"]["ticks"] and len(seen["ai_pages"]) == 4
+        assert seen["ai_weights"] == {"coverage": 70, "opening": 20, "quotable": 10}
+        assert (
+            _choose(client, f"/api/shared/{token}/draft/facts/choice", TEXTS[:1], "missing").status_code
+            == status
+        )
+    assert ShareLink.objects.count() == 2
+
+
+def test_a_duplicate_takes_the_choices_and_not_the_labels(owner, brief):
+    _check(owner, brief)
+    _choose(owner, f"/api/briefs/{brief.id}/draft/facts/choice", TEXTS[:1], "missing")
+    copy = send(owner, "post", f"/api/briefs/{brief.id}/duplicate").json()
+    assert (copy["draft"]["facts_missing"], copy["draft"]["ai_check"]) == (TEXTS[:1], None)
+    # The pages are the brief's, already paid for.
+    assert len(copy["ai_pages"]) == 4
+
+
+def test_labels_for_facts_a_rebuild_dropped_are_left_out(owner, brief):
+    _check(owner, brief)
+    brief.refresh_from_db()
+    brief.data["ai"]["facts"] = FACTS[1:]
+    brief.save(update_fields=["data"])
+    assert list(_draft(owner, brief)["ai_check"]["ticks"]) == TEXTS[1:]
+    brief.data["ai"]["facts"] = [{**FACTS[0], "text": "Something new."}]
+    brief.save(update_fields=["data"])
+    assert _draft(owner, brief)["ai_check"] is None
+
+
+# --- the split, and the public API ---------------------------------------------
+
+
+def test_a_changed_split_applies_to_the_score_at_once_with_no_new_check(owner, brief, model):
+    _check(owner, brief)
+    before = aicheck.score_of(brief, Draft.objects.get(brief=brief))
+    paid = len(model.bodies)
+    split = {"coverage": 100, "opening": 0, "quotable": 0}
+    saved = send(owner, "put", "/api/settings", {"ai_score_split": split})
+    assert saved.status_code == 200, saved.content
+    assert saved.json()["ai_score_split"] == split
+    assert saved.json()["score_split"] == {"coverage": 65, "usage": 10, "structure": 25}
+    fresh = Brief.objects.get(id=brief.id)
+    after = aicheck.score_of(fresh, fresh.draft)
+    assert after["score"] == round(100 * before["coverage"]) != before["score"]
+    assert len(model.bodies) == paid
+    bad = {"coverage": 100, "opening": 10, "quotable": 0}
+    assert send(owner, "put", "/api/settings", {"ai_score_split": bad}).status_code == 400
+
+
+def test_the_default_split_is_the_scorers(owner, brief):
+    asked = aicheck._input(brief, {}, {})
+    without = {k: v for k, v in asked.items() if k != "weights"}
+    assert scorer.ai_score(without, {"doc": DOC})["weights"] == brief.workspace.ai_split()
+
+
+def test_the_public_api_reads_the_score_and_never_starts_a_check(owner, brief, client, model):
+    _, secret = ApiToken.issue(brief.workspace, "docs", User.objects.get())
+    path = f"/api/v1/briefs/{brief.id}/ai-score"
+
+    def read() -> dict:
+        reply = client.get(path, headers={"Authorization": f"Bearer {secret}"})
+        assert reply.status_code == 200, reply.content
+        return reply.json()
+
+    first = read()
+    assert (first["score"], first["why"], first["checked_at"]) == (None, "unchecked", None)
+    assert model.bodies == []
+    _check(owner, brief)
+    paid = len(model.bodies)
+    got = read()
+    assert isinstance(got["score"], int) and got["ranking_pages"]["pages"] == 4
+    assert (got["points"][0]["state"], got["points"][0]["by"], got["out_of_date"]) == (
+        "covered",
+        "model",
+        False,
+    )
+    changed = json.loads(json.dumps(DOC).replace("with flour", "with rye flour"))
+    send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": changed, "revision": 1})
+    assert read()["out_of_date"] is True
+    assert len(model.bodies) == paid
+
+
+def test_an_old_finished_check_is_cleared_when_a_new_one_starts(owner, brief):
+    _check(owner, brief)
+    Job.objects.filter(kind="check_draft").update(finished=timezone.now() - timedelta(days=2))
+    started = _start(owner, brief).json()
+    assert [str(j.id) for j in Job.objects.filter(kind="check_draft")] == [started["id"]]

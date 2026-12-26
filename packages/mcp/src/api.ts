@@ -289,6 +289,10 @@ export class OpenOptimizeApi {
     return this.#request('POST', `/briefs/${encodeURIComponent(id)}/score`, input)
   }
 
+  aiScore(id: string): Promise<AiScoreOut> {
+    return this.#request('GET', `/briefs/${encodeURIComponent(id)}/ai-score`)
+  }
+
   getDraft(id: string): Promise<Draft> {
     return this.#request('GET', `/briefs/${encodeURIComponent(id)}/draft`)
   }

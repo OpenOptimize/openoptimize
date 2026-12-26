@@ -4,7 +4,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { OpenOptimizeApi, readConfig } from '../src/api.ts'
 import { createServer } from '../src/server.ts'
-import { BASE, TOKEN, attempt, brief, connection, publication, savedAnswer, savedDraft, scoreOut, stubFetch, summary, type Call } from './fixtures.ts'
+import { BASE, TOKEN, attempt, brief, connection, publication, savedAnswer, aiScoreOut, savedDraft, scoreOut, stubFetch, summary, type Call } from './fixtures.ts'
 
 let client: Client | null = null
 
@@ -54,10 +54,10 @@ describe('readConfig', () => {
 })
 
 describe('the tools', () => {
-  it('lists the eleven tools', async () => {
+  it('lists the twelve tools', async () => {
     await connect([])
     const { tools } = await client!.listTools()
-    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'get_brief', 'get_draft', 'list_briefs', 'list_wordpress_connections', 'save_draft', 'score_draft', 'send_to_wordpress', 'set_done', 'wait_for_brief'])
+    expect(tools.map((t) => t.name).sort()).toEqual(['choose_pages', 'create_brief', 'get_ai_score', 'get_brief', 'get_draft', 'list_briefs', 'list_wordpress_connections', 'save_draft', 'score_draft', 'send_to_wordpress', 'set_done', 'wait_for_brief'])
     const score = tools.find((t) => t.name === 'score_draft')
     expect(Object.keys(score?.inputSchema.properties ?? {})).toEqual(['id', 'markdown', 'doc', 'seo_title', 'description'])
   })
@@ -266,6 +266,21 @@ describe('the tools', () => {
     expect(text(r)).toContain('Keyword in the title: Put dog grooming in the H1.')
     expect(text(r).indexOf('Use slicker brush')).toBeLessThan(text(r).indexOf('Add a subheading'))
     expect(r.structuredContent).toMatchObject({ score: 57 })
+  })
+
+  it('get_ai_score says what is covered, what is not and what disagrees', async () => {
+    const { calls, call } = await connect([{ body: aiScoreOut }])
+    const r = await call('get_ai_score', { id: 'b1' })
+    expect(calls[0]).toMatchObject({ method: 'GET', url: `${BASE}/api/v1/briefs/b1/ai-score` })
+    expectAuth(calls[0]!)
+    for (const line of ['AI search score 62/100', 'ranking pages average 48 (5 pages)', 'saved again after the last check', '"Brush once a year." (AI answers: Brush weekly.)', '- Use a slicker brush. (4 answers) +12.3', 'Sections are short: Split the long section +3.3']) expect(text(r)).toContain(line)
+    expect(text(r)).not.toContain('Trim the nails.')
+    expect(r.structuredContent).toMatchObject({ score: 62 })
+  })
+
+  it('get_ai_score says why there is no score', async () => {
+    const { call } = await connect([{ body: { ...aiScoreOut, score: null, why: 'unchecked', parts: { ...aiScoreOut.parts, coverage: null } } }])
+    expect(text(await call('get_ai_score', { id: 'b1' }))).toContain('No AI search score yet: someone has to press Check in the app')
   })
 
   it('score_draft passes a Tiptap document through as it is', async () => {

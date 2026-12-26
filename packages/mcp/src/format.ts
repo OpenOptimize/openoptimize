@@ -2,7 +2,7 @@
 // The brief's raw `data` is left out on purpose; it is large and the agent
 // needs the targets, not the evidence behind them.
 
-import type { Brief, BriefList, BriefSummary, Connection, DoneOut, PageProperties, Publication, ScoreOut, SendAttempt, Weights } from './api.ts'
+import type { AiScoreOut, Brief, BriefList, BriefSummary, Connection, DoneOut, PageProperties, Publication, ScoreOut, SendAttempt, Weights } from './api.ts'
 
 const TIERS = ['essential', 'important', 'nice', 'longtail']
 

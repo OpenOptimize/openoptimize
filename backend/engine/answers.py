@@ -781,6 +781,10 @@ _FILLER = re.compile(
     r"here are|here's|here is|feel free|if you have any|these steps|this guide|following these)\b",
     re.I,
 )
+# An offer to the reader, or a prompt written for them, wherever it stands in an answer.
+_TO_READER = re.compile(
+    r"\b(?:tell me|let me know|send me|help me)\b|^if you\b.*\bi(?: can| will| could|['’]ll|['’]d)\b", re.I
+)
 # A summing-up opener: the sentence after it is often the answer's main claim.
 _LEAD_IN = re.compile(r"^(in summary|in short|in conclusion|overall|to summarise|to summarize)\s*,?\s*", re.I)
 _EDGE_DASH = re.compile(r"^(?:[\s–—]|-(?![$€£¥]?\d))+")
@@ -1199,7 +1203,7 @@ def _read(text: str) -> list[_Claim]:
     out: list[_Claim] = []
     for line, pieces in lines:
         for s in pieces:
-            if s.endswith(("?", ":")) or _FILLER.match(s) or _LATEX_LEFT.search(s):
+            if s.endswith(("?", ":")) or _FILLER.match(s) or _TO_READER.search(s) or _LATEX_LEFT.search(s):
                 continue
             label = _LABEL.match(s)
             about, unclear = "", False

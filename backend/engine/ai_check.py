@@ -105,6 +105,9 @@ def _buy(body: dict, key: str, what: str) -> _Reply:
                 return _Reply(error=str(e))
         time.sleep(answers.RETRY_AFTER)
     text = _text(task)
+    if not text.strip():
+        # Nothing was said about any fact. Kept, it would stand as the answer for a month.
+        return _Reply()
     try:
         cache.put(KIND, key, text, max_age=KEPT_FOR)
     except OSError as e:
@@ -150,4 +153,6 @@ def labels(
         left = [f for f in left if f not in found]
     if failed := [errors[f] for f in left if f in errors]:
         raise CheckError(failed[0])
+    if facts and not found:
+        raise CheckError("The model labelled no fact at all")
     return {**found, **{f: {"label": "missing", "quotes": []} for f in left}}

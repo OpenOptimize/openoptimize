@@ -7,7 +7,7 @@ import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/proto
 import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { ApiError, type Brief, type OpenOptimizeApi, type PostStatus, type Publication } from './api.ts'
-import { digestBrief, formatBrief, formatBriefList, formatConnections, formatProperties, formatScore, formatSend } from './format.ts'
+import { digestBrief, formatAiScore, formatBrief, formatBriefList, formatConnections, formatProperties, formatScore, formatSend } from './format.ts'
 import { markdownToBlocks } from './markdown.ts'
 
 export const SERVER_NAME = 'openoptimize'
