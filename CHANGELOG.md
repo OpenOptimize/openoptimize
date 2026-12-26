@@ -31,6 +31,9 @@ A brief keeps the builder version it was built with until you rebuild it.
   the top, and each shows its parts as points out of their share, such as "14 of 70". Outline,
   Pages and Readability are small buttons under them. Neither score's number changes. See
   decisions 0079 and 0080.
+- **The writer's brief is a view in the brief panel.** It opens by itself the first time a
+  browser shows the panel, then waits behind a **Writer's brief** button under the scores. A dot
+  on the button says it has changed since they read it. See decision 0087.
 - **Words Google recognises can become terms** (builder 0.17.0). Add a Google key and English
   briefs also use the words Google's Natural Language service finds on at least three ranking
   pages. They get an amount and a weight and count in the score. Only the ranking pages' text is

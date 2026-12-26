@@ -26,7 +26,7 @@ export function EntityList({ brief, entities, open, sort, setSort }: { brief: Br
   return (
     <div className="ev">
       <h2 className="ev-title">
-        <Explained label={`${entities.length} ${entities.length === 1 ? 'entity' : 'entities'}`}>Words Google recognised on 2 or more of the {read} ranking pages, and any of your terms it recognised on one.</Explained>
+        <Explained label={`${entities.length} ${entities.length === 1 ? 'entity' : 'entities'}`}>Words Google's Natural Language API recognised on 2 or more of the {read} ranking pages, and any of your terms it recognised on one.</Explained>
       </h2>
       <table className="ev-table mt-3!">
         <thead>

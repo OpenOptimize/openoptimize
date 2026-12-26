@@ -134,9 +134,12 @@ for (const width of WIDTHS) {
     await page.getByRole('button', { name: 'Hide brief' }).click()
     await expect(page.getByRole('complementary')).toHaveCount(0)
     await expect(leave(page)).toBeVisible()
-    // Escape typed in the writer's brief, an editor in the drawer, closes it too.
+    // Escape typed in the writer's brief, an editor in the drawer, goes back to the scores, then closes it.
     await chip.click()
+    await drawer.locator('[data-opens="writer"]').click()
     await page.getByRole('textbox', { name: 'Writer’s brief' }).click()
+    await page.keyboard.press('Escape')
+    await expect(drawer.locator('[data-opens="writer"]')).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(page.getByRole('complementary')).toHaveCount(0)
     await expect(leave(page)).toBeVisible()
@@ -354,7 +357,7 @@ for (const width of [390, 1366]) {
     await expect(drawer).toBeVisible()
 
     // The caret in the writer's brief, an editor in the drawer.
-    await drawer.locator('[data-opens="score"]').click()
+    await drawer.locator('[data-opens="writer"]').click()
     await expect(back).toBeVisible()
     await drawer.getByRole('textbox', { name: 'Writer’s brief' }).click()
     await page.keyboard.press('Escape')
@@ -447,11 +450,14 @@ test('with a dialog open, the shortcut and Escape are the dialog’s', async ({ 
   await expect(leave(page)).toHaveCount(1)
 })
 
-test('at 390 px outside focus mode, Escape in the writer’s brief closes the drawer', async ({ page }) => {
+test('at 390 px outside focus mode, Escape in the writer’s brief goes back, then closes the drawer', async ({ page }) => {
   await openEditor(page, 390)
   await bar(page).getByRole('button', { name: CHIP }).click()
   const drawer = page.getByRole('complementary', { name: 'Brief' })
+  await drawer.locator('[data-opens="writer"]').click()
   await drawer.getByRole('textbox', { name: 'Writer’s brief' }).click()
+  await page.keyboard.press('Escape')
+  await expect(drawer.locator('[data-opens="writer"]')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
 })

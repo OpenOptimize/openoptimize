@@ -29,7 +29,7 @@ answers has no AI search score, and its card says so.
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.
 
-![The brief panel with the content score of 58 and the AI search score of 46 side by side, Outline, Pages and Readability buttons, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do only switch.](./images/brief-score-panel.webp)
+![The brief panel with the content score of 58 and the AI search score of 57 side by side, Writer's brief, Outline, Pages and Readability buttons, three target keywords with their counts, Do next actions, and the terms on All, NLP and Other tabs with a To do only switch.](./images/brief-score-panel.webp)
 
 ## Target keywords
 

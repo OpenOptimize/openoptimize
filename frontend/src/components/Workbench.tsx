@@ -19,7 +19,8 @@ import { uploadsPending } from '@/lib/image'
 import { WORKSPACE_MOVED } from '@/lib/api'
 import { forgetWriting, keepWriting, keptText, keptWriting } from '@/lib/kept-writing'
 import { useSignedIn } from '@/lib/session'
-import { keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
+import { isBlank, keepBriefTable, moveBriefTable } from '@/lib/writer-brief'
+import { carryRead, readRevision } from '@/lib/brief-read'
 import { useScore } from '@/score/useScore'
 import { BriefPanel, type PagesControl, type TermsControl } from './BriefPanel'
 import { SendButton, SendDialog, SendNote } from './Send'
@@ -29,7 +30,6 @@ import { DoneButton, DoneNote, useDone, type DoneControl } from './Done'
 import { useAiCheck, useFactChoices, type ChooseFacts } from './AiScore'
 import { aiInputOf, choicesOf, outOfDate } from '@/lib/ai-score'
 import { Draft, Toolbar, useDraft, useWriterBriefEditor } from './Editor'
-import { useWriterBriefOpen, WriterBrief } from './WriterBrief'
 import { FindBar } from './FindBar'
 import { MetaFields, SEO_FIELDS_KEY } from './MetaFields'
 import { PropertiesPane } from './PropertiesPane'
@@ -128,8 +128,8 @@ function useSaveBeforeLeaving(savers: { settle: () => Promise<void>; pending: ()
   }, [leaving])
 }
 
-/** The writer's brief as the screen has it: the saved copy, whether this person may change it, and how to save it. */
-export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Save }
+/** The writer's brief as the screen has it: the saved copy, whether this person may change it, how to save it, and the name this browser remembers reading it under. */
+export type WriterBriefControl = WriterBriefState & { canEdit: boolean; save: Save; readAs: string }
 
 const noSave = async () => ({ revision: 0 })
 
@@ -326,7 +326,12 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   const factChoices = useFactChoices(choicesOf(draft.facts_ticked, draft.facts_missing), canEdit ? chooseFacts : undefined, choicesOf)
   const aiCheck = useAiCheck(brief, { check: draft.ai_check ?? null, pages: ai.pages, weights: ai.weights }, canEdit ? ai.checks : undefined, async () => { await autosave.settle(); return autosave.saved() ? autosave.revision() : null })
   const aiInput = useMemo(() => aiInputOf(brief, aiCheck.check, factChoices.choices, aiCheck.weights), [brief, aiCheck.check, factChoices.choices, aiCheck.weights])
-  const writerSave = useAutosave(writerBrief?.revision ?? 0, writerBrief?.save ?? noSave)
+  const writerSave = useAutosave(writerBrief?.revision ?? 0, async (sent: JSONContent, revision: number) => {
+    if (!writerBrief) return noSave()
+    const kept = await writerBrief.save(sent, revision)
+    carryRead(writerBrief.readAs, revision, kept.revision)
+    return kept
+  })
   // The writer's brief as last typed, to keep in the browser if this tab has to stop.
   const writerLatest = useRef<JSONContent | null>(null)
   const writerChanged = useCallback((next: JSONContent) => {
@@ -335,7 +340,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   }, [writerSave.changed])
   const canEditBrief = Boolean(writerBrief?.canEdit)
   const writer = useWriterBriefEditor({ doc: writerBrief?.doc ?? { type: 'doc', content: [{ type: 'paragraph' }] }, editable: canEditBrief, onChange: writerChanged, addresses })
-  const [, setWriterOpen] = useWriterBriefOpen()
+  // Instructions this browser has not shown yet open by themselves, so a writer cannot miss them (decision 0087).
+  const [writerAsked, setWriterAsked] = useState(() => Boolean(writerBrief) && !isBlank(writerBrief!.doc) && readRevision(writerBrief!.readAs) === null)
   // A table headed "Brief" was just pasted into the draft: it stays there until the person says to move it.
   const [briefTable, setBriefTable] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -398,7 +404,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
     const result = await moveBriefTable(editor, writer, writerSave.saveNow)
     setMoving(false)
     if (result?.ok) {
-      setWriterOpen(true)
+      setWriterAsked(true)
+      setScoreFirst(true)
       show(true)
     } else if (result && result.status !== 409) {
       setMoveError(result.status === 413 ? 'The writer’s brief would be too long with this table, so it is still in the draft.' : 'The table could not be moved, so it is still in the draft. Try again.')
@@ -692,6 +699,8 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
           // Escape handled, so its mark does not count here.
           onKeyDown={narrow ? (e) => {
             if (e.key !== 'Escape') return
+            // A box over the view, such as the link's address, closes by itself first.
+            if (document.querySelector('[data-closes-first]')) return
             const view = e.currentTarget.querySelector('[data-view-open]')
             if (view) {
               if (!(e.target instanceof Node && view.contains(e.target))) {
@@ -712,7 +721,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
                 ))}
               </div>
             ) : <span className="font-semibold">Brief</span>}
-            {side === 'brief' && <span className="ml-2 rounded-full border px-2 text-[11.5px] leading-5 text-muted-foreground max-sm:hidden" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>}
+            {side === 'brief' && <span className="ml-1 rounded-full border px-1.5 text-[11.5px] leading-5 whitespace-nowrap text-muted-foreground max-sm:hidden" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>}
             <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>
@@ -721,8 +730,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
                 {wordpress && <WordPressSection state={sendState} manages={wordpress.manages} slug={slug} editable={canEdit && !conflict && !importSaving} onSlug={onSlug} />}
               </PropertiesPane>
             : <>
-          {writerBrief && <WriterBrief editor={writer} canEdit={canEditBrief} saving={saveText[writerSave.state]} />}
-          <BriefPanel brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
+          <BriefPanel writer={writerBrief && { editor: writer, canEdit: canEditBrief, saving: saveText[writerSave.state], revision: writerSave.revision(), readAs: writerBrief.readAs, asked: writerAsked, answered: () => setWriterAsked(false) }} brief={brief} result={result} readiness={scored?.readiness ?? null} target={target} footer={footer} pages={pages} edit={edit} addHeading={canEdit && !conflict ? addHeading : undefined} showTerm={stepTerm} ai={{
             score: scored?.ai ?? null, check: aiCheck.check, pages: aiCheck.pages, weights: aiCheck.weights,
             stale: outOfDate(aiInput, aiCheck.check, autosave.revision(), autosave.state !== 'saved'),
             progress: aiCheck.progress, error: aiCheck.error, run: conflict ? undefined : aiCheck.run,

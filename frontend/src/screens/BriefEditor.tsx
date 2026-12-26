@@ -145,7 +145,7 @@ export function BriefEditor() {
       readImport={blank && changes ? readImport : undefined}
       upload={writes ? upload : undefined}
       addresses={addresses}
-      writerBrief={{ ...brief.writer_brief, canEdit: writes, save: saveWriterBrief }}
+      writerBrief={{ ...brief.writer_brief, canEdit: writes, save: saveWriterBrief, readAs: brief.id }}
       chooseFacts={writes ? chooseFacts : undefined}
       ai={{ weights: brief.ai_weights, pages: brief.ai_pages, checks: brief.can_check ? brief.id : undefined }}
       done={writes ? { set: setDone } : undefined}

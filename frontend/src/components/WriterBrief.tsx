@@ -1,37 +1,6 @@
 import { useEditorState, type Editor as TEditor } from '@tiptap/react'
-import { Bold, ChevronDown, ChevronRight, Italic, List, ListOrdered } from 'lucide-react'
-import { useSyncExternalStore } from 'react'
-import { isBlank } from '@/lib/writer-brief'
+import { Bold, Italic, List, ListOrdered } from 'lucide-react'
 import { Draft, EditLink, ToolButton, type Tool } from './Editor'
-
-// Open or folded away, remembered per browser like the rest of the look.
-const KEY = 'openoptimize.writer-brief'
-const watchers = new Set<() => void>()
-// Where the browser will not store a choice, it is remembered here until the page closes, ahead of
-// anything it stored before.
-let unstored: boolean | null = null
-const readOpen = () => {
-  if (unstored !== null) return unstored
-  try {
-    return localStorage.getItem(KEY) !== 'closed'
-  } catch {
-    return true
-  }
-}
-export function useWriterBriefOpen(): [boolean, (open: boolean) => void] {
-  const open = useSyncExternalStore((tell) => { watchers.add(tell); return () => watchers.delete(tell) }, readOpen)
-  const set = (next: boolean) => {
-    try {
-      localStorage.setItem(KEY, next ? 'open' : 'closed')
-      unstored = null
-    } catch {
-      // Private windows and full storage refuse.
-      unstored = next
-    }
-    for (const tell of watchers) tell()
-  }
-  return [open, set]
-}
 
 function Tools({ editor }: { editor: TEditor }) {
   const at = useEditorState({
@@ -46,37 +15,34 @@ function Tools({ editor }: { editor: TEditor }) {
     { label: 'Numbered list', icon: ListOrdered, on: at.numbers, run: () => go().toggleOrderedList().run() },
   ]
   return (
-    <div className="flex items-center gap-0.5 border-b px-2 py-1" role="toolbar" aria-label="Writer’s brief formatting">
+    <div className="flex items-center gap-0.5 border-b px-3 py-1" role="toolbar" aria-label="Writer’s brief formatting">
       {tools.map((t) => <ToolButton key={t.label} tool={t} />)}
       <EditLink editor={editor} on={at.link} />
     </div>
   )
 }
 
+/** The writer's brief as the panel needs it. `revision` is the copy on screen, `readAs` the name this browser remembers it under. */
+export type WriterBriefPanel = {
+  editor: TEditor | null
+  canEdit: boolean
+  saving: string
+  revision: number
+  readAs: string
+  /** Set to open it without a click: the first time in this browser, or when a pasted table has just moved into it. */
+  asked: boolean
+  answered: () => void
+}
+
 /**
- * Instructions for the writer, beside the draft. Never scored and never exported: it is a
+ * Instructions for the writer, a view in the brief panel. Never scored and never exported: it is a
  * separate document, so nothing has to be stripped from the draft on the way out.
  */
-export function WriterBrief({ editor, canEdit, saving }: { editor: TEditor | null; canEdit: boolean; saving: string }) {
-  const [open, setOpen] = useWriterBriefOpen()
-  // Tracks the content so a view-only reader sees the card only when there is something in it.
-  const blank = useEditorState({ editor, selector: ({ editor: e }) => (e ? isBlank(e.getJSON()) : true) })
-  if (!editor || (!canEdit && blank)) return null
+export function WriterBriefView({ editor, canEdit }: { editor: TEditor; canEdit: boolean }) {
   return (
-    <section aria-label="Writer’s brief" className={`card flex flex-none flex-col overflow-hidden ${open ? 'max-h-[45%]' : ''}`}>
-      <div className="flex h-10 flex-none items-center gap-2 pr-3 pl-1.5">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex h-8 items-center gap-1.5 rounded-lg px-1.5 font-semibold hover:bg-accent">
-          {open ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
-          Writer’s brief
-        </button>
-        <span className="ml-auto min-w-0 truncate text-[12px] text-muted-foreground" role="status">{canEdit ? saving : 'View only'} · not scored</span>
-      </div>
-      {open && (
-        <>
-          {canEdit && <Tools editor={editor} />}
-          <div className="writer-brief min-h-0 flex-1 overflow-y-auto px-4 py-3"><Draft editor={editor} /></div>
-        </>
-      )}
+    <section aria-label="Writer’s brief" className="flex min-h-0 flex-1 flex-col">
+      {canEdit && <Tools editor={editor} />}
+      <div className="writer-brief min-h-0 flex-1 overflow-y-auto px-5 py-4"><Draft editor={editor} /></div>
     </section>
   )
 }

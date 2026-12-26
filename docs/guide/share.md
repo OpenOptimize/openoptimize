@@ -33,19 +33,22 @@ pages or leave terms out; only the brief's owner can.
 
 ## The writer's brief
 
-**Writer's brief**, above the score beside the draft, is where you tell the
+**Writer's brief**, the first button under the scores, is where you tell the
 writer what you want: the audience, the angle, an outline, links to include,
-the tone and the deadline. Write it in your own words; there are no fixed
-fields. It saves by itself, like the draft.
+the tone and the deadline. It fills the brief panel; **Back** returns to the
+scores. Write it in your own words; there are no fixed fields. It saves by
+itself, like the draft.
 
-![The Writer's brief card expanded above the score panel beside the draft, showing formatting controls, writer instructions and a Saved, not scored status.](./images/writers-brief.webp)
+It opens by itself the first time the brief panel is shown in a browser, so a
+writer sees your instructions before the scores. If you change it later, the
+button shows a dot until they open it again.
+
+![The Writer's brief open in the brief panel beside the draft, with a Back button, formatting controls, instructions for the writer and a Saved, not scored status.](./images/writers-brief.webp)
 
 - It is **never scored and never exported**. Copy draft, Markdown, HTML and
   Word carry the draft only.
 - Everyone with a link sees it. It is read only unless the link was made with
   **Can also change the writer's brief**.
-- Choose its heading to fold it away. It stays folded in that browser until
-  you open it again.
 - **Duplicate** copies it to the new brief.
 
 If you paste a draft that starts with a table headed "Brief", a bar above the

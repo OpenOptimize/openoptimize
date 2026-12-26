@@ -202,7 +202,6 @@ test('kept writing can be copied where the browser offers no clipboard API', asy
 })
 
 test('a second stop notice keeps the writer’s brief writing the first one kept', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('openoptimize.writer-brief', 'open'))
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/briefs/${BRIEF_ID}`)
   // The draft's save is still on its way when the notices come.
@@ -211,6 +210,7 @@ test('a second stop notice keeps the writer’s brief writing the first one kept
   await page.keyboard.press('End')
   await page.keyboard.type(' Draft words.')
   await page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith(`/briefs/${BRIEF_ID}/draft`))
+  await page.getByRole('button', { name: /^Writer’s brief:/ }).click()
   await page.getByRole('region', { name: 'Writer’s brief' }).getByRole('textbox').click()
   await page.keyboard.press('End')
   await page.keyboard.type(' Writer kept.')
@@ -222,5 +222,6 @@ test('a second stop notice keeps the writer’s brief writing the first one kept
   await page.reload()
   const offer = page.getByRole('status').filter({ hasText: 'This browser kept writing' })
   await offer.getByRole('button', { name: 'Put it back' }).click({ timeout: 10000 })
+  await page.getByRole('button', { name: /^Writer’s brief:/ }).click()
   await expect(page.getByRole('region', { name: 'Writer’s brief' })).toContainText('Writer kept.')
 })

@@ -1,4 +1,3 @@
-import type { Page } from '@playwright/test'
 import { BRIEF_ID } from './mock-api.ts'
 import { box, DESKTOPS, expect, PHONES, reachable, reachableWhileScrolling, TABLET, test, wheelUntilVisible, within } from './fixtures.ts'
 
@@ -12,8 +11,6 @@ for (const size of DRAWER_SIZES) {
 
     const drawer = page.getByRole('complementary', { name: 'Brief' })
     await expect(drawer).toBeVisible()
-    // The writer's brief is open and long, so the terms start well down.
-    await expect(drawer.getByText('Writer note 30:')).toBeAttached()
     expect(within(await box(drawer), { x: 0, y: 0, ...size })).toBe(true)
 
     const terms = drawer.locator('.brief-terms .tag')
@@ -32,14 +29,8 @@ for (const size of DRAWER_SIZES) {
   })
 }
 
-/** Starts the page with the writer's brief card open or collapsed, as if chosen on an earlier visit. */
-async function writerBrief(page: Page, state: 'open' | 'closed') {
-  await page.addInitScript((value) => localStorage.setItem('openoptimize.writer-brief', value), state)
-}
-
 for (const size of DESKTOPS) {
   test(`on desktop at ${size.width} × ${size.height} the score and filter bar stay put while every term scrolls into view`, async ({ page }) => {
-    await writerBrief(page, 'closed')
     await page.setViewportSize(size)
     await page.goto(`/briefs/${BRIEF_ID}`)
 
@@ -48,7 +39,6 @@ for (const size of DESKTOPS) {
     const filter = panel.getByRole('switch', { name: 'To do only' })
     const list = panel.locator('.brief-terms')
     await expect(score).toBeVisible()
-    await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', 'false')
 
     const scoreBefore = await box(score)
     const filterBefore = await box(filter)
@@ -66,33 +56,5 @@ for (const size of DESKTOPS) {
     expect(await box(filter)).toEqual(filterBefore)
     expect(await reachable(score)).toBe(true)
     expect(await reachable(filter)).toBe(true)
-  })
-
-  // The card opens beside the score; the test after it checks the terms stay reachable under it.
-  test(`on desktop at ${size.width} × ${size.height} a long writer's brief opens beside the score`, async ({ page }) => {
-    await writerBrief(page, 'open')
-    await page.setViewportSize(size)
-    await page.goto(`/briefs/${BRIEF_ID}`)
-    const panel = page.getByRole('complementary', { name: 'Brief' })
-    const score = panel.getByLabel(/^Score \d+ of 100$/)
-    await expect(panel.getByRole('button', { name: 'Writer’s brief' })).toHaveAttribute('aria-expanded', 'true')
-    await expect(score).toBeVisible()
-    expect(await reachable(score)).toBe(true)
-    expect(await reachable(panel.getByText('Writer note 1:'))).toBe(true)
-    await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
-  })
-
-  test(`on desktop at ${size.width} × ${size.height} with a long writer's brief open, the filter bar and terms can be reached`, async ({ page }) => {
-    await writerBrief(page, 'open')
-    await page.setViewportSize(size)
-    await page.goto(`/briefs/${BRIEF_ID}`)
-    const panel = page.getByRole('complementary', { name: 'Brief' })
-    await expect(panel.locator('.brief-terms .tag')).toHaveCount(80)
-    // On a short panel the whole body scrolls, so scroll it before judging.
-    await wheelUntilVisible(page, panel.locator('.brief-panel'), panel.getByRole('switch', { name: 'To do only' }))
-    // Wheel over the term list: it scrolls the list, or the whole panel if that is what scrolls.
-    expect(await reachableWhileScrolling(page, panel.locator('.brief-terms'), panel.locator('.brief-terms .tag'))).toBe(80)
-    // Down among the last terms, the filter bar is still pinned in view.
-    expect(await reachable(panel.getByRole('switch', { name: 'To do only' }))).toBe(true)
   })
 }
