@@ -6,7 +6,12 @@
 ## Context
 
 The "Backend and brief builder" check took 22 to 28 minutes, nearly all of it one
-pytest process (issue #385).
+pytest process (issue #385). The time is spread across 3,461 tests. The 20 that
+take over 5 seconds, most of which undo and redo migrations, are about a tenth of
+it. About half is setting up and cleaning up around each test, mostly emptying the
+tables after tests that use real transactions. Creating the database takes about
+10 seconds, and a Postgres that never waits for the disk was no faster over the
+first 90 seconds.
 
 ## Decision
 
