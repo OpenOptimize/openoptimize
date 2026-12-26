@@ -100,7 +100,10 @@ Those make a fresh database of their own beside yours, named after it with
 `_e2e_` and the checkout on the end, so they never touch your data. The backend
 tests also use a database named after the checkout, so two checkouts can run
 their checks at once; one checkout can only run them once at a time. A backend
-test that takes over two minutes fails with a traceback. The layout
+test that takes over two minutes fails with a traceback. CI shares the backend
+tests between four jobs; `uv run pytest --part=2/4` in `backend/` runs what the
+second one does
+([decision 0076](docs/decisions/0076-backend-tests-in-parts.md)). The layout
 tests run the app in headless Chromium,
 which `npm run setup` downloads (see
 [decision 0045](docs/decisions/0045-browser-layout-tests.md)). On Linux

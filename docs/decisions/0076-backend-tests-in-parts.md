@@ -1,0 +1,35 @@
+# 0076: Backend tests run in four parts in CI
+
+**Status:** accepted (2026-12-26). Changes where CI runs the tests of
+[0062](0062-browser-tests-against-the-backend.md).
+
+## Context
+
+The "Backend and brief builder" check took 22 to 28 minutes, nearly all of it one
+pytest process (issue #385).
+
+## Decision
+
+- **Four CI jobs share the suite, each with its own Postgres.** Each runs
+  `uv run pytest --part=N/4`. The option lives in `backend/tests/parts.py`.
+- **Tests are dealt out one at a time, in order of name.** Tests of one kind sit
+  together and take about as long as each other, so the parts come out even with
+  no file of timings to keep. Every test is in exactly one part, and a new test
+  needs nothing done.
+- **"Backend and brief builder" is now a last job that reads the results.**
+  Branch protection requires that name. It always runs, and passes only when every
+  part and the backend lint, migration and browser checks succeeded. A failed,
+  cancelled or skipped part fails it.
+- **No pytest-xdist.** It would run the parts as worker processes on one machine.
+  Our time limits end a stuck process from inside (`backend/tests/timelimit.py`),
+  and separate jobs keep that, and the lock-order check, exactly as they were.
+
+## Consequences
+
+- To use more or fewer parts, change the `part` list in `ci.yml`. Nothing else
+  names the number.
+- A test must not rely on another having run before it: the two may be in
+  different parts.
+- CI uses about the same machine time in total, plus under a minute of set-up for
+  each extra job.
+- `npm run check` still runs the suite in one go.
