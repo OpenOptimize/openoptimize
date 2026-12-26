@@ -288,7 +288,7 @@ function GoogleLanguage() {
         <span className="tag h-[22px]! px-2! text-[11.5px]!" data-status={ready ? 'ok' : undefined}>{ready ? 'On' : 'Off'}</span>
       </div>
       <p className="mt-1 text-muted-foreground">
-        With a Google key, English briefs also use the words Google recognises on the ranking pages. Your draft is never sent. The key is set on the server, for every workspace.
+        With a Google key, English briefs also use the words Google recognises on the ranking pages. Your draft is never sent for this. The key is set on the server, for every workspace.
       </p>
       <p className="mt-2 text-muted-foreground">
         Adding or removing the key can change a draft's score, but only once its brief is rebuilt.
