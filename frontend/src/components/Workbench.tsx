@@ -340,7 +340,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
   }, [writerSave.changed])
   const canEditBrief = Boolean(writerBrief?.canEdit)
   const writer = useWriterBriefEditor({ doc: writerBrief?.doc ?? { type: 'doc', content: [{ type: 'paragraph' }] }, editable: canEditBrief, onChange: writerChanged, addresses })
-  // Instructions this browser has not shown yet open by themselves, so a writer cannot miss them (decision 0086).
+  // Instructions this browser has not shown yet open by themselves, so a writer cannot miss them (decision 0087).
   const [writerAsked, setWriterAsked] = useState(() => Boolean(writerBrief) && !isBlank(writerBrief!.doc) && readRevision(writerBrief!.readAs) === null)
   // A table headed "Brief" was just pasted into the draft: it stays there until the person says to move it.
   const [briefTable, setBriefTable] = useState(false)
@@ -721,7 +721,7 @@ export function Workbench({ brief, keyword, host, target, draft, canEdit, save, 
                 ))}
               </div>
             ) : <span className="font-semibold">Brief</span>}
-            {side === 'brief' && <span className="ml-2 rounded-full border px-2 text-[11.5px] leading-5 text-muted-foreground max-sm:hidden" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>}
+            {side === 'brief' && <span className="ml-1 rounded-full border px-1.5 text-[11.5px] leading-5 whitespace-nowrap text-muted-foreground max-sm:hidden" title={`Built by builder ${brief.builder}`}>{shortDate(brief.fetchedAt)}</span>}
             <button ref={closer} aria-label="Hide brief" title="Hide brief" onClick={() => (narrow ? closeDrawer() : setPanel(false))} className="ml-auto grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"><PanelRight className="size-[18px]" /></button>
             {actions}
           </div>

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { BRIEF_ID, VIEW_TOKEN } from './mock-api.ts'
 import { expect, expectNoPageOverflow, reachable, test } from './fixtures.ts'
 
-// The writer's brief is a view in the brief panel (decision 0086): it opens by itself the first time,
+// The writer's brief is a view in the brief panel (decision 0087): it opens by itself the first time,
 // then waits behind a button that says when it has changed.
 
 const panel = (page: Page) => page.locator('.brief-panel')
@@ -123,3 +123,33 @@ for (const width of [1366, 390]) {
     await expect(panel(page)).toBeVisible()
   })
 }
+
+test('a term change answered late leaves the writer’s brief open under the person typing', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route(`**/api/briefs/${BRIEF_ID}/terms`, async (route) => { await held; await route.fallback() })
+  await panel(page).locator('[data-opens="term:term-1"]').click()
+  await panel(page).getByRole('button', { name: 'Leave out' }).click()
+  await back(page).click()
+  await button(page).click()
+  await view(page).getByRole('textbox').click()
+  await page.keyboard.type('Before the answer, ')
+  const answered = page.waitForResponse((r) => r.url().endsWith('/terms'))
+  answer()
+  await answered
+  await page.keyboard.type('and after it.')
+  await expect(view(page)).toContainText('Before the answer, and after it.')
+})
+
+test('Escape that cancels a composition stays in the writer’s brief', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto(`/briefs/${BRIEF_ID}`)
+  await button(page).click()
+  const box = view(page).getByRole('textbox')
+  await box.click()
+  await box.evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true })))
+  await page.waitForTimeout(200)
+  await expect(view(page)).toBeVisible()
+})

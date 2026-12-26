@@ -1,4 +1,4 @@
-# 0086: The writer's brief is a view in the brief panel
+# 0087: The writer's brief is a view in the brief panel
 
 **Status:** accepted (2026-12-27). Changes where decision [0030](0030-writers-brief-beside-the-draft.md) shows it.
 
@@ -15,8 +15,9 @@ then miss the instructions altogether.
   button comes first in the row under the scores. Back or Esc returns to the
   scores.
 - **It opens by itself once**, the first time a brief with instructions is shown
-  in a browser. In a phone's drawer that is when the drawer is first opened. It
-  does not take keyboard focus from the page.
+  in a browser. Where the brief panel is hidden, closed in a phone's drawer or
+  showing Properties, that is when the panel is first shown. It does not take
+  keyboard focus from the page.
 - **A dot marks a change.** The browser keeps the revision it last showed. When
   the saved one differs, the button has a dot and says "Changed since you read
   it". Someone's own edits count as read.

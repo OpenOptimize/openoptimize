@@ -39,7 +39,7 @@ the tone and the deadline. It fills the brief panel; **Back** returns to the
 scores. Write it in your own words; there are no fixed fields. It saves by
 itself, like the draft.
 
-It opens by itself the first time someone opens the draft in a browser, so a
+It opens by itself the first time the brief panel is shown in a browser, so a
 writer sees your instructions before the scores. If you change it later, the
 button shows a dot until they open it again.
 

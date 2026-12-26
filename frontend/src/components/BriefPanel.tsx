@@ -71,6 +71,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   // The views opened one from another, the last one showing: the entity list, then a word in it.
   const [stack, setStack] = useState<string[]>([])
   const open = stack.at(-1) ?? null
+  const openNow = useRef(open)
+  openNow.current = open
   const google = useGoogleNote(brief)
   // Keyboard focus follows the panel: opening a view moves it to Back, and going back returns it to
   // what opened the view, found again by its `data-opens` key because the list is drawn anew.
@@ -133,7 +135,10 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     const active = document.activeElement
     if (!active || active === document.body) listSwitch()?.focus()
   })
+  const scored = Boolean(result)
   useEffect(() => {
+    // Gone back before the first score: the row to return to is not there until it comes.
+    if (returnTo.current !== undefined && !panel.current) return
     const key = returnTo.current
     returnTo.current = undefined
     if (key === undefined) {
@@ -145,7 +150,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
     // The opener can be gone (a term just left out), so fall back to Back, or in the list to its tabs.
     const row = panel.current?.querySelector<HTMLElement>(`[data-opens="${CSS.escape(key)}"]`)
     ;(row ?? (open === null ? listSwitch() : backButton.current))?.focus()
-  }, [stack])
+  }, [stack, scored])
   const writerEditor = writer?.editor ?? null
   const writerBlank = useEditorState({ editor: writerEditor, selector: ({ editor: e }) => (e ? isBlank(e.getJSON()) : true) }) ?? true
   // A reader with nothing to read has no button for it.
@@ -191,11 +196,13 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
   const change = async (nextOff: string[], nextAdded: string[]) => {
     if (!edit || busy) return
+    const from = open
     setBusy(true)
     setFailed('')
     try {
       await edit.set(nextOff, nextAdded)
-      setOpen(null)
+      // Closes the view that asked, not one opened while the answer was on its way: someone may be typing in it.
+      if (openNow.current === from) setOpen(null)
       setAdding('')
     } catch (err) {
       setFailed(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
@@ -215,7 +222,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
 
   useEffect(() => {
     // The panel answers an Escape pressed inside it, a step at a time; this one is for a key pressed anywhere else.
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(OVER)) back() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && !document.querySelector(OVER)) back() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
@@ -234,7 +241,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       data-view-open={open ? '' : undefined}
       // Escape inside an open view goes back one step; the drawer around the panel closes only on the next.
       // An explanation opened by hovering is closed first, wherever the focus is.
-      onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.preventDefault(); if (!document.querySelector(OVER)) back() } }}
+      // Escape while composing, in Japanese for one, cancels the composition.
+      onKeyDown={(e) => { if (e.key === 'Escape' && open && !e.nativeEvent.isComposing) { e.preventDefault(); if (!document.querySelector(OVER)) back() } }}
       onClickCapture={(e) => { pressed.current = e.target instanceof HTMLElement ? e.target : null }}
       onClick={() => { pressed.current = null }}
     >
