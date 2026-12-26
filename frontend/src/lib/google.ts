@@ -6,6 +6,9 @@ export type GoogleWords = { error?: string; entities?: unknown[] }
 
 const wordsOf = (brief: Brief): GoogleWords | undefined => (brief as Brief & { google?: GoogleWords }).google
 
+/** Paid for, so the server waits a day before it asks for that page again. */
+const HELD = ["Google's reply could not be used", 'A reply saved from Google could not be read']
+
 export type GoogleNote = { failed: boolean; text: string }
 
 /**
@@ -16,7 +19,7 @@ export function googleNote(brief: Brief, ready: boolean | null): GoogleNote | nu
   const google = wordsOf(brief)
   if (ready === null || brief.locale?.language !== 'en') return null
   if (ready && google?.error) {
-    return { failed: true, text: `This brief was built without Google's language data. ${google.error}. Rebuild to try again. If it works, your draft's score can change.` }
+    return { failed: true, text: `This brief was built without Google's language data. ${google.error}. ${HELD.includes(google.error) ? 'Rebuild after a day to try again.' : 'Rebuild to try again.'} If it works, your draft's score can change.` }
   }
   if (ready && !google) {
     return { failed: false, text: "Google language data was turned on after this brief was built. Rebuilding can add terms, so your draft's score can change." }

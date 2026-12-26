@@ -336,7 +336,7 @@ A word becomes a term when all of these hold:
 
 - Google finds it on at least **three pages**;
 - it is used 22 times per million or less in general English, the same line as
-  for everyday words in step 4. A phrase is as rare as its rarest word;
+  for everyday words in step 4, both as written and in its base form. A phrase is as rare as its rarest word;
 - it is not a place, a competitor's name or a repeat of another term, by the
   rules in step 4. A word Google mostly reads as the name of a place counts as
   a place too;

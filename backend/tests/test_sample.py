@@ -53,6 +53,13 @@ def test_the_sample_builds_a_scored_brief_without_keys_or_network(owner, setting
     assert Brief.objects.count() == 1
 
 
+def test_the_sample_never_asks_google_even_with_a_key(owner, settings, no_network, monkeypatch):
+    settings.DEBUG = True
+    monkeypatch.setenv("GOOGLE_LANGUAGE_API_KEY", "not-a-real-key")
+    call_command("sample")
+    assert "google" not in Brief.objects.get().data
+
+
 def test_sample_with_account_creates_a_sign_in_and_brief_once(settings, tmp_path, client, no_network):
     settings.DEBUG = True
     settings.REPO_DIR = tmp_path

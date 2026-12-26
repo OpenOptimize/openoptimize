@@ -321,9 +321,13 @@ def install(workspace: Workspace, user: User | None = None, *, replace: bool = F
     for address, title, opening, sections in _PAGES:
         cache.put("page", address, {"html": _html(title, opening, sections), "via": "sample", "error": None})
     fresh = Workspace.objects.get(id=workspace.id)
-    # The sample's own answers: it never asks an engine, even with keys set.
+    # The sample's own answers: it never asks an engine or Google, even with keys set.
     data = engine_build.build(
-        KEYWORD, urls=URLS, weights=fresh.score_weights(), given_answers=sample_answers.asked()
+        KEYWORD,
+        urls=URLS,
+        weights=fresh.score_weights(),
+        given_answers=sample_answers.asked(),
+        use_google=False,
     )
     result = scorer.score_doc(data, DOC, SEO_TITLE, DESCRIPTION)
     with transaction.atomic():

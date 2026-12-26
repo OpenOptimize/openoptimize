@@ -255,6 +255,24 @@ def test_a_phrase_google_counts_on_more_pages_than_we_do_costs_no_term():
     assert {w.out for w in words} == {"pages"}
 
 
+def test_a_long_tail_term_google_also_finds_keeps_its_place_and_weight():
+    # Our tagger sees a phrase on two pages; the scorer and Google see it on three.
+    bodies = [*TWO_PAGES[:2], TWO_PAGES[2] + " TERRACOTTA. Terracotta tiles", *TWO_PAGES[3:]]
+    read, sites = pages_from(bodies), [f"https://site{i}.example/p" for i in range(6)]
+    before = terms.choose(read, sites, KEYWORD)
+    after = terms.choose(read, sites, KEYWORD, google=_words(*_named(6, terracotta_tiles=3)))
+    assert [(c.term, c.variants, c.long_tail) for c in after] == [
+        (c.term, c.variants, c.long_tail) for c in before
+    ]
+
+
+def test_a_common_plural_is_common_though_its_singular_is_rare():
+    words = _words(*_named(4, circumstances=3))
+    read = pages_from([b + " In some circumstances wait." for b in BODIES])
+    chosen = terms.choose(read, SITES, KEYWORD, google=words)
+    assert "circumstances" not in {c.term for c in chosen if c.google} and words[0].out == "common"
+
+
 def test_a_word_is_not_a_repeat_of_a_phrase_the_brief_leaves_out():
     # Four pages, so a phrase on two is judged, and then dropped for being on too few.
     bodies = [
@@ -357,12 +375,17 @@ def test_a_failure_part_way_keeps_the_pages_already_paid_for(google, monkeypatch
     assert len(google.sent) == 5
 
 
-def test_a_spoiled_reply_in_the_cache_is_not_paid_for_again(google):
+def test_a_spoiled_reply_in_the_cache_is_not_paid_for_again_for_a_day(google, monkeypatch):
     _build()
     text = nlp.page_text(pages_from(BODIES)[0])
     cache.put(nlp.KIND, nlp.cache_key(text), {"entities": "not a list"})
     assert _build()["google"] == {"error": nlp.SPOILED}
+    # Nor on the next build. A day later it is asked for again.
+    assert _build()["google"] == {"error": nlp.UNUSABLE}
     assert len(google.sent) == len(URLS)
+    monkeypatch.setattr(nlp, "FAILURE_KEPT_FOR", 0)
+    assert _build()["google"]["entities"]
+    assert len(google.sent) == len(URLS) + 1
 
 
 def test_an_unusable_reply_is_paid_for_once_a_day(google, monkeypatch):

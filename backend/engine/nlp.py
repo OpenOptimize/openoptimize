@@ -210,16 +210,23 @@ def _saved(key: str) -> dict | None:
     except OSError:
         raise LanguageError(UNREADABLE) from None
     except (ValueError, KeyError, TypeError):
-        # It was paid for: asking again on every build would pay each time.
-        raise LanguageError(SPOILED) from None
+        raise _spoiled(key) from None
     if spent is not None:
         raise LanguageError(UNUSABLE)
     if found is None:
         return None
     if not usable(found):
-        raise LanguageError(SPOILED)
+        raise _spoiled(key)
     meter.hit(meter.PAGES, providers.get("language").name, "language: a page")
     return found
+
+
+def _spoiled(key: str) -> LanguageError:
+    """Drop a saved reply that cannot be read, and wait a day before paying for it again."""
+    with contextlib.suppress(OSError):
+        cache.put(FAILED, key, True, max_age=FAILURE_KEPT_FOR)
+        cache.remove(KIND, key)
+    return LanguageError(SPOILED)
 
 
 def _buy(text: str, key: str, before_paying: Callable[[], None]) -> dict:

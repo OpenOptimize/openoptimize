@@ -24,7 +24,7 @@ outside model, so the same text could get a different answer next year.
   as our lists of everyday words and places are English.
 - **Version 1 of the service**, because version 2 does not say how central a word is.
 - **A word becomes a term when Google finds it on at least 3 pages**, it is used 22 times per million or less in general
-  English (for a phrase, its rarest word), and it passes the place, competitor-name and repeat filters. Numbers, prices,
+  English, as written and in its base form (for a phrase, its rarest word), and it passes the place, competitor-name and repeat filters. Numbers, prices,
   dates, phone numbers and addresses are ignored.
 - **One repeat filter is looser for these words.** A single word normally needs 30% of its uses outside longer phrases.
   Google has read the word as a thing of its own, so it only has to turn up outside its longer terms on enough pages, as
@@ -32,6 +32,8 @@ outside model, so the same text could get a different answer next year.
 - **Google only adds.** Its words come after the limit of 60 and never set the highest TF-IDF in the brief, so no other
   term is dropped or gets a new weight or range. Tiers are shares of the list, so a longer list can move a term near an
   edge into another tier, and more terms can raise the target for terms in subheadings by one.
+- **A word matched as a term already in the brief is that term.** It is marked, and its weight, spellings and place stay.
+- **The sample brief never asks Google**, even with a key.
 - **An added word is a term like any other**, with spellings, a range, a weight and a tier.
 - **All the pages or none.** If one page fails, the brief is built without Google and says why. A brief made from some of
   the pages would change when the rest arrived. Replies that did come stay cached, so trying again pays only for the
@@ -52,11 +54,11 @@ Builder version `0.17.0`. The scorer is unchanged.
 
 ## Consequences
 
-- With a key, a rebuild moves scores. On 62 saved ranking pages for 7 keywords the typical move was 1 point and the
-  largest 6; 53 pages moved by 3 or less. Counting the change to TF-IDF in [0075](0075-tf-idf-weights.md) as well, the
+- With a key, a rebuild moves scores. On 62 saved ranking pages for 7 keywords the typical move was 1.5 points and
+  the largest 6; 50 pages moved by 3 or less. Counting the change to TF-IDF in [0075](0075-tf-idf-weights.md) as well, the
   typical move was 2 and the largest 9. Settings and the rebuild screens say that adding a key can change a score.
-- 5 to 22 words were added per keyword. Most are useful ("yeast", "blockage", "insecticide"). Some are weak
-  ("circumstances", "premium", "consistency"): they pass every rule. Anyone can leave a term out.
+- 4 to 22 words were added per keyword. Most are useful ("yeast", "blockage", "insecticide"). Some are weak
+  ("patch", "premium", "consistency"): they pass every rule. Anyone can leave a term out.
 - The competitor-name filter still costs some good words, such as "plumber" when a competitor's address contains it.
 - A brief is up to about three and a half times larger with Google's words in it.
 - Two installs with and without a key build different briefs for the same keyword.
