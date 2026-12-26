@@ -368,6 +368,8 @@ set "one drop" against "a few drops". A warning with no sentence should not be s
 
 ## Recommended
 
+**Decided since:** the maintainer chose 70 Coverage, 20 Answer up front and 10 Clear and quotable. See [0074](../decisions/0074-ai-search-score.md).
+
 1. **Check the opening by the fixed rules**, not the model. That was decided by the rule set beforehand.
 2. **The maintainer to decide what earns points.** All three met marks 1 and 2:
 
