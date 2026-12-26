@@ -19,7 +19,7 @@ import logging
 import re
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -100,6 +100,8 @@ class Sending:
     job: Job
     attempt: PublishAttempt
     publication: Publication
+    # SEO fields an update wrote without its answer reaching us, once it is known to have landed.
+    heard_seo: dict = field(default_factory=dict)
 
     @property
     def workspace(self) -> Workspace:
@@ -903,7 +905,7 @@ def _as_left(sending: Sending, client: Client, rest_base: str) -> Post:
         raise
     if post.status == "trash":
         raise Ask(Why.TRASHED, post)
-    untouched = publication.left and posts.as_it_is(post) == publication.left
+    untouched = publication.left and posts.unchanged(post, publication.left, last_sent(publication))
     agreed = untouched or posts.version(post) == answers.get("overwrite")
     ours = not agreed and _by_a_lost_update(sending, client, rest_base, post)
     if not agreed and not ours:
@@ -934,6 +936,8 @@ def _by_a_lost_update(sending: Sending, client: Client, rest_base: str, post: Po
         if attempt.sent["seo"]["plugin"] == SeoPlugin.RANK_MATH:
             # It shows nothing of its fields, so they may have been changed.
             sending.attempt.left_out = sending.attempt.left_out | {"recovered": True}
+        emptied = dict.fromkeys(posts.seo_emptied(attempt.sent), "")
+        sending.heard_seo = emptied | posts.seo_sent(attempt.sent)
         return True
     return False
 
@@ -989,10 +993,16 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
         # A new post in place of another. Left at Published, say, Status would have the next
         # update put it live.
         refiled["settings"] = sending.publication.settings | {"status": sent["status"]}
+    left = posts.as_it_is(post)
+    if post.id == sending.publication.post_id and sending.publication.left:
+        # A plugin switched off now may be switched on again, with its fields as they were.
+        held = sending.publication.left["seo"] | sending.heard_seo
+        gone = posts.out_of_sight(post, held)
+        left["seo"] = {name: words for name, words in gone.items() if words} | left["seo"]
     changed = publications.filter(id=sending.publication.id).update(
         **_as_reported(post),
         **refiled,
-        left=posts.as_it_is(post),
+        left=left,
         filled=sorted(filled),
         asks={},
         sent_revision=sent["revision"],
@@ -1025,12 +1035,13 @@ def _by_rank_math(sent: dict) -> bool:
 
 
 def _as_reported(post: Post) -> dict:
-    return {
+    # A binned post's slug is renamed `…__trashed` by WordPress. It isn't one to keep.
+    slug = {} if post.status == "trash" else {"post_slug": post.slug}
+    return slug | {
         "post_id": post.id,
         "post_link": post.link,
         "post_type": post.type,
         "post_status": post.status,
-        "post_slug": post.slug,
         "post_modified": post.modified,
         "post_date": post.date if post.status == SCHEDULED else None,
     }

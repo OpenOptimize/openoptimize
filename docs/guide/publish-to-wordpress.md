@@ -60,6 +60,7 @@ an owner. To take it back at any time, revoke it in the WordPress profile.
 | --- | --- |
 | OpenOptimize couldn't find WordPress at that address | Enter the home page's address. If WordPress is in a folder, such as `example.com/blog`, include it. |
 | Nothing answered at that address over https | Check the address and that the site is online. If the site has no https, turn it on, usually in the web host's settings. |
+| This site's https certificate isn't trusted or has expired | Ask the web host to fix it. The certificate must be current, from a public authority, made for the address you entered and sent with its full chain. |
 | This site doesn't use https | Turn on https for the site. A password is never sent without it. |
 | This site blocks WordPress's REST API | A security plugin or the web host has turned it off. Ask whoever looks after the site to allow it for signed-in users. |
 | Application passwords are switched off on this site | The same: a security plugin or the host has a setting for them. Turn them on. |
@@ -145,7 +146,8 @@ If someone changed the post in WordPress since your last send, nothing is
 written, and you choose:
 
 - **Overwrite** puts your draft over theirs. WordPress keeps the text that was
-  there among the post's revisions. The dialog says if the site keeps none.
+  there among the post's revisions. The dialog says when WordPress has no old
+  version of the post to go back to.
 - **Send as a new draft** leaves their post alone and makes another beside it.
   From then on, updates go to the new one. Its address may get a number, as the
   first post has the original. **Status** in Properties changes to Draft, so
@@ -226,6 +228,9 @@ docker compose up -d --force-recreate web worker
 It also lets OpenOptimize use an `http://` address, but WordPress itself turns
 application passwords off without https unless it is set up as a `local` site
 (`WP_ENVIRONMENT_TYPE`). The setting applies to every workspace on the install. Turn it on only if you trust every owner and admin.
+
+The setting doesn't change how certificates are checked. A self-signed one, or one
+from a private authority, is still not accepted, even with `SSL_CERT_FILE` set.
 
 Publishing connects straight to the site. It doesn't use an `HTTPS_PROXY` set on
 the server, so the server needs its own way out to the internet.

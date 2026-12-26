@@ -42,6 +42,7 @@ REFUSED = "Google refused the key"
 BUSY = "Google's limit for this key was reached"
 UNREACHABLE = "Google could not be reached"
 UNUSABLE = "Google's reply could not be used"
+DECLINED = "Google did not accept the request"
 SPOILED = "A reply saved from Google could not be read"
 UNREADABLE = "The saved replies could not be reached"
 UNSAVED = "The reply could not be saved, so nothing was asked"
@@ -287,7 +288,7 @@ def _refusal(status: int, reply: providers.Reply) -> str:
     if status >= 500:
         return UNREACHABLE
     # A wrong key is a plain 400, told apart only by the reason inside.
-    return REFUSED if "API_KEY" in str(reply.data) else UNUSABLE
+    return REFUSED if "API_KEY" in str(reply.data) else DECLINED
 
 
 def usable(reply: object) -> bool:

@@ -7,6 +7,7 @@ import pytest
 
 import publishing.send
 from briefs.models import Draft, Job
+from publicapi.shapes import publication_out
 from publishing.models import Publication, PublishAttempt, PublishConnection
 from publishing.posts import TryAgain
 
@@ -260,6 +261,164 @@ def test_a_new_draft_whose_answer_was_lost_is_made_once(owner, wp, connected, br
     assert publication.settings["status"] == "draft"
 
 
+# --- a change of SEO plugin ----------------------------------------------------------------------
+
+OURS = {"title": "Our title", "description": "Our description"}
+NEW_PLUGINS = {
+    "aioseo": lambda post: post.__setitem__("aioseo_meta_data", dict(OURS)),
+    "seopress": lambda post: post.__setitem__(
+        "meta", {"_seopress_titles_title": "Our title", "_seopress_titles_desc": "Our description"}
+    ),
+}
+
+
+@pytest.fixture
+def seo_post(owner, wp, connected, brief) -> dict:
+    """A post sent with Yoast on, with the draft changed since."""
+    write(brief, paragraph("Words."), seo_title="Our title", description="Our description")
+    sent(owner, brief, connected)
+    write(brief, paragraph("New words."), revision=4)
+    return wp.posts[0]
+
+
+def reconnected(connected, plugin: str) -> None:
+    PublishConnection.objects.filter(id=connected.id).update(seo_plugin=plugin)
+
+
+@pytest.mark.parametrize("plugin", ["aioseo", "seopress", "none"])
+@pytest.mark.parametrize("reconnect", [False, True])
+def test_a_change_of_seo_plugin_is_not_an_edit(owner, wp, connected, brief, seo_post, plugin, reconnect):
+    wp.switch_seo(plugin)
+    if reconnect:
+        reconnected(connected, plugin)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "New words." in seo_post["content"]["raw"]
+    write(brief, paragraph("Later."), revision=5)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "Later." in seo_post["content"]["raw"]
+    assert len(wp.posts) == 1
+
+
+@pytest.mark.parametrize("plugin", ["aioseo", "seopress"])
+def test_a_new_plugin_that_copied_the_fields_is_not_an_edit(owner, wp, connected, brief, seo_post, plugin):
+    wp.switch_seo(plugin)
+    NEW_PLUGINS[plugin](seo_post)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
+
+
+# None of these moves the modified time, so only the comparison itself can catch them.
+
+
+@pytest.mark.parametrize("edit", ["text", "new title", "one copy changed", "old plugin still on, emptied"])
+def test_an_edit_beside_a_change_of_seo_plugin_is_still_asked_about(
+    owner, wp, connected, brief, seo_post, edit
+):
+    if edit == "old plugin still on, emptied":
+        seo_post["meta"]["_yoast_wpseo_title"] = ""
+    else:
+        wp.switch_seo("aioseo")
+    if edit == "text":
+        seo_post["content"] = {"raw": "<p>Theirs</p>"}
+    elif edit == "new title":
+        seo_post["aioseo_meta_data"] = {"title": "Their title", "description": None}
+    elif edit == "one copy changed":
+        seo_post["aioseo_meta_data"] = {"title": "Our title", "description": "Their description"}
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "changed" and not wp.calls("POST", WRITES)
+    # And overwriting it is still a choice that works.
+    _, attempt = again(owner, brief, connected, overwrite=asks(owner, brief)["version"])
+    assert (attempt.asked, attempt.error) == ("", "")
+
+
+def test_a_plugin_switched_on_again_is_not_an_edit(owner, wp, connected, brief, seo_post):
+    held = dict(seo_post["meta"])
+    wp.switch_seo("none")
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
+    wp.switch_seo("yoast")
+    seo_post["meta"] = held
+    write(brief, paragraph("Later."), revision=5)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "Later." in seo_post["content"]["raw"]
+
+
+def test_an_edit_made_before_a_plugin_is_switched_on_again_is_asked_about(
+    owner, wp, connected, brief, seo_post
+):
+    wp.switch_seo("none")
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
+    wp.switch_seo("yoast")
+    seo_post["meta"] = {"_yoast_wpseo_title": "Their title", "_yoast_wpseo_metadesc": "Our description"}
+    _, attempt = again(owner, brief, connected)
+    assert attempt.asked == "changed"
+
+
+def test_an_update_lost_across_a_change_of_seo_plugin_is_still_ours(owner, wp, connected, brief, seo_post):
+    lost_then(wp, lambda: wp.switch_seo("aioseo"))
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "New words." in seo_post["content"]["raw"]
+
+
+def test_a_lost_update_is_remembered_as_it_was_sent(owner, wp, connected, brief, seo_post):
+    write(brief, paragraph("Newer."), seo_title="Newer title", revision=5)
+    held: dict = {}
+
+    def switched_off() -> None:
+        held.update(seo_post["meta"])
+        wp.switch_seo("none")
+
+    lost_then(wp, switched_off)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
+    wp.switch_seo("yoast")
+    seo_post["meta"] = held
+    write(brief, paragraph("Later."), revision=6)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "Later." in seo_post["content"]["raw"]
+
+
+def test_a_field_a_lost_update_emptied_is_not_remembered(owner, wp, connected, brief, seo_post):
+    write(brief, paragraph("Newer."), seo_title="", revision=5)
+    held: dict = {}
+
+    def switched_off() -> None:
+        held.update(seo_post["meta"])
+        wp.switch_seo("none")
+
+    lost_then(wp, switched_off)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
+    wp.switch_seo("yoast")
+    seo_post["meta"] = held
+    write(brief, paragraph("Later."), revision=6)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "Later." in seo_post["content"]["raw"]
+
+
+def test_a_lost_update_beside_a_copy_of_the_old_fields_is_still_ours(owner, wp, connected, brief, seo_post):
+    wp.switch_seo("aioseo")
+    NEW_PLUGINS["aioseo"](seo_post)
+    write(brief, paragraph("Newer."), seo_title="Newer title", revision=5)
+    lost_then(wp, lambda: None)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "Newer." in seo_post["content"]["raw"]
+
+
+@pytest.mark.parametrize(("title", "asked"), [("Our title", ""), ("Their title", "changed")])
+def test_leaving_rank_math_for_a_copy_of_what_was_sent(owner, wp, connected, brief, title, asked):
+    wp.seo = "rank_math"
+    reconnected(connected, "rank_math")
+    write(brief, paragraph("Words."), seo_title="Our title", description="Our description")
+    sent(owner, brief, connected)
+    write(brief, paragraph("New words."), revision=4)
+    wp.switch_seo("aioseo")
+    wp.posts[0]["aioseo_meta_data"] = {"title": title, "description": "Our description"}
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == (asked, "")
+
+
 # --- binned, deleted, live --------------------------------------------------------------------------
 
 
@@ -272,6 +431,17 @@ def test_a_binned_post_leads_to_a_new_one(owner, wp, connected, brief, post):
     publication, _ = again(owner, brief, connected, as_new=True)
     assert publication.post_id == wp.posts[1]["id"] and wp.posts[1]["status"] == "pending"
     assert post["status"] == "trash"
+
+
+def test_a_binned_posts_slug_is_not_offered(owner, wp, connected, brief, post):
+    slug = post["slug"]
+    # WordPress renames what it bins.
+    wp.edit(post, status="trash", slug=f"{slug}__trashed")
+    again(owner, brief, connected)
+    assert asks(owner, brief)["why"] == "trashed"
+    assert section(owner, brief)["publications"][0]["post"]["slug"] == ""
+    assert publication_out(Publication.objects.get())["post"]["slug"] == ""
+    assert Publication.objects.get().post_slug == slug
 
 
 def test_a_deleted_post_leads_to_a_new_one(owner, wp, connected, brief, post):
@@ -429,14 +599,19 @@ def test_a_page_taken_down_after_a_lost_update_stays_down(owner, wp, connected, 
 def test_a_status_given_at_the_same_moment_stands(owner, wp, connected, brief, post, status):
     update = wp._update
 
+    slug = post["slug"]
+
     def beaten(post_id, body):
         post["status"] = status
+        if status == "trash":
+            post["slug"] = f"{slug}__trashed"
         return update(post_id, body)
 
     wp._update = beaten
     publication, attempt = again(owner, brief, connected)
     assert post["status"] == publication.post_status == status
     assert attempt.asked == "trashed" if status == "trash" else attempt.left_out == {"raced": True}
+    assert publication.post_slug == slug
 
 
 def test_an_edit_in_the_same_second_is_seen(owner, wp, connected, brief, post):

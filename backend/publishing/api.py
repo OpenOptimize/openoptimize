@@ -97,6 +97,8 @@ class StartOut(Schema):
     site_title: str
     # Send the person here to approve it in WordPress. Null: they paste a password instead.
     authorise_url: str | None
+    # The site has an approval screen, but WordPress won't send a password to this install's address.
+    approval_needs_https: bool
     # Where they make one by hand.
     profile_url: str
 
@@ -188,11 +190,13 @@ def start(request: HttpRequest, payload: StartIn):
         # Before WordPress makes a password nobody will use. Checked again when it is saved.
         raise HttpError(400, connect.PROBLEMS["already"])
     state = connect.remember(request, workspace, site_id, name, found, row.id if row else None)
+    authorise_url = connect.authorise_url(request, found, state)
     return {
         "state": state,
         "address": found.address,
         "site_title": found.title,
-        "authorise_url": connect.authorise_url(request, found, state),
+        "authorise_url": authorise_url,
+        "approval_needs_https": found.authorise is not None and authorise_url is None,
         "profile_url": f"{found.address.rstrip('/')}/wp-admin/profile.php#application-passwords-section",
     }
 
@@ -493,7 +497,8 @@ def _publication(row: Publication) -> dict:
             "link": row.post_link or "",
             "edit_link": f"{address}/wp-admin/post.php?post={row.post_id}&action=edit",
             "status": (status := sending.stands(row)),
-            "slug": row.post_slug or "",
+            # Not one to offer for a post that is no longer there.
+            "slug": "" if status in ("trash", "deleted") else row.post_slug or "",
             "date": times.wall(row.post_date, row.connection.time_zone)
             if row.post_date and status == sending.SCHEDULED
             else None,

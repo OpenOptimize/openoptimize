@@ -33,7 +33,7 @@ outside model, so the same text could get a different answer next year.
   term is dropped or gets a new weight or range. Tiers are shares of the list, so a longer list can move a term near an
   edge into another tier, and more terms can raise the target for terms in subheadings by one.
 - **A word matched as a term already in the brief is that term.** It is marked, and its weight, spellings and place stay.
-- **The sample brief never asks Google**, even with a key.
+- **Adding the sample brief never asks Google**, even with a key. Rebuilding it later does, like any brief.
 - **An added word is a term like any other**, with spellings, a range, a weight and a tier.
 - **All the pages or none.** If one page fails, the brief is built without Google and says why. A brief made from some of
   the pages would change when the rest arrived. Replies that did come stay cached, so trying again pays only for the

@@ -89,9 +89,9 @@ same search once per server.
 - Expired entries are not deleted from storage by the app, because listing
   the whole folder on every write would be slow and costly there. Reads already
   ignore them. A bucket lifecycle rule that deletes objects under
-  `page-import/`, `page-paid/`, `serp-cut-off/`, `ai-failed/` and `google-entities-failed/` after two days
-  keeps the bucket tidy; it is optional. Another can delete `ai-check/` after 30
-  days (decision 0077).
+  `page-import/`, `page-paid/`, `serp-cut-off/`, `ai-failed/` and
+  `google-entities-failed/` after two days keeps the bucket tidy; it is optional.
+  Another can delete `ai-check/` after 30 days (decision 0077).
 - Each wait for a held lock asks the storage at most four times a second.
 - Storage requests time out after a few seconds and are tried twice, so a
   stalled bucket fails like a full disk instead of holding a build. In a page
