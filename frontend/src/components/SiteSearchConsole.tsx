@@ -8,7 +8,7 @@ import { Notice } from '@/components/Head'
 import { SiteSearchFigures } from '@/components/SiteSearchFigures'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api, ApiError } from '@/lib/api'
-import type { GoogleLevel, SearchPart, SearchProperties, SearchProperty, SiteSearchConsole as State } from '@/lib/types'
+import type { GoogleLevel, SearchPart, SearchProperties, SearchProperty, SearchWarning, SiteSearchConsole as State } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
@@ -40,7 +40,7 @@ function progress(p: SearchProperty): string {
   const what = p.stage === 'rest' ? 'everything else' : 'web search'
   if (p.status === 'importing') return p.days_total > 0 ? `Importing ${what}… ${done}` : 'Asking Google which days it has…'
   if (p.status === 'waiting') return `Waiting for Google. It carries on by itself${p.waiting_until ? ` from ${at(p.waiting_until)}` : ''}. ${done}`
-  if (p.status === 'stopped') return 'Stopped. Import again to carry on from here.'
+  if (p.status === 'stopped') return p.daily ? 'Stopped. Import again to carry on now, or the next daily import will.' : 'Stopped. Import again to carry on from here.'
   return ''
 }
 
@@ -101,7 +101,35 @@ function Rest({ property: p }: { property: SearchProperty }) {
   )
 }
 
-function PropertyRow({ property: p }: { property: SearchProperty }) {
+/** Whether the property is imported by itself, with when that next happens. */
+function Daily({ property: p, busy, onSwitch }: { property: SearchProperty; busy: boolean; onSwitch: (on: boolean) => void }) {
+  return (
+    <div className="mt-1.5 text-[12.5px] text-muted-foreground">
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-px size-4 flex-none accent-(--brand)" checked={p.daily} disabled={busy} onChange={(e) => onSwitch(e.target.checked)} aria-label={`Import ${named(p.site_url)} every day`} />
+        <span>
+          <span className="text-foreground">Import every day</span>
+          {p.daily && p.next_due && ` · next ${at(p.next_due)}`}
+          {p.shared > 0 && <span className="block">{p.shared === 1 ? 'Another site uses' : `${number(p.shared)} other sites use`} this property, so this changes it there too.</span>}
+        </span>
+      </label>
+    </div>
+  )
+}
+
+/** What is keeping a site's figures from coming in, for its row in the list of sites. */
+export function SearchWarnings({ warnings }: { warnings: SearchWarning[] }) {
+  return warnings.map((w) => (
+    <div key={w.site_url} className="mt-2 text-[12.5px] wrap-anywhere">
+      <Notice tone="over">
+        <p><strong className="font-semibold">Search Console, {named(w.site_url)}:</strong> {w.message}</p>
+        <p className="mt-0.5">{w.imported_at ? `Last imported on ${on(w.imported_at)}` : 'Never finished an import'}{w.next_due ? ` · next try ${at(w.next_due)}` : w.under_way ? ' · under way' : ' · not imported every day'}</p>
+      </Notice>
+    </div>
+  ))
+}
+
+function PropertyRow({ property: p, busy, onDaily }: { property: SearchProperty; busy: boolean; onDaily: (on: boolean) => void }) {
   const now = progress(p)
   return (
     <div className="px-3 py-2.5">
@@ -118,6 +146,7 @@ function PropertyRow({ property: p }: { property: SearchProperty }) {
         </p>
       )}
       <Rest property={p} />
+      {(p.status !== 'idle' || p.daily) && <Daily property={p} busy={busy} onSwitch={onDaily} />}
     </div>
   )
 }
@@ -281,7 +310,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
               </Notice>
             )}
             {properties.length > 0
-              ? <div className="box divide-y">{properties.map((p) => <PropertyRow key={p.id} property={p} />)}</div>
+              ? <div className="box divide-y">{properties.map((p) => <PropertyRow key={p.id} property={p} busy={busy} onDaily={(on) => void send('daily', { property_id: p.id, on })} />)}</div>
               : data.connected && <div className="box px-3 py-4 text-muted-foreground">No properties chosen yet.</div>}
             {/* While days of web search are coming in the totals would only be part of the story. */}
             {!properties.some((p) => BUSY.has(p.status) && p.stage !== 'rest') && properties.some((p) => p.days > 0) && (
@@ -299,7 +328,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
                   <Square className="size-3.5" /> Stop
                 </button>
               )}
-              {properties.length > 0 && data.connected && !running && (
+              {properties.length > 0 && data.connected && properties.some((p) => !BUSY.has(p.status) || p.by_itself) && (
                 <>
                   <label className="flex items-center gap-2">
                     <span className="text-muted-foreground">Go back</span>
@@ -315,7 +344,7 @@ function SearchConsoleDialog({ site, onClose }: { site: { id: string; name: stri
             </div>
             {properties.length > 0 && data.connected && (
               <p className="text-[12.5px] text-muted-foreground">
-                Only days not imported yet are fetched. You can close this: it carries on. Nothing is imported on a schedule, so come back here for newer days.
+                Only days not imported yet are fetched. You can close this: it carries on. After the first import, new days come in by themselves.
               </p>
             )}
           </>

@@ -50,8 +50,39 @@ in two steps:
 A big site can take many hours, because Google limits how much can be read at once.
 When it asks for a pause, the import waits and carries on by itself.
 
-There is no schedule. Press **Import** again when you want newer days. The window
-says which days you have. Google's final figures run two or three days behind.
+The window says which days you have. Google's final figures run two or three days
+behind.
+
+### Every day from then on
+
+Once you have started a first import, new days come in by themselves, once a day. Each
+time, any missing day is fetched too, as far back as you last chose or further.
+
+- **Import every day** in the window turns it off or on for one property. If
+  several sites use the property, it changes for all of them.
+- **Stop** ends only the import under way. The next day's still runs.
+- It uses the workspace's Google connection, so it carries on when the person who
+  started it leaves. Any owner or admin can turn it off.
+- A daily import waits while anyone's own import or page reading runs. It never
+  holds up a brief.
+- After an upgrade from a version without this, it is on for every property you had
+  already imported.
+
+### When figures stop coming in
+
+The site's row in **Settings → Sites** says so, with the last finished import and
+the next try:
+
+| What it says | What to do |
+| --- | --- |
+| Google isn't connected | [Connect Google](#connect-google) again |
+| Google no longer accepts the connection | Press [Reconnect](#when-it-says-reconnect) |
+| The account can't read this property | Give the account access in Search Console, or connect one that has it |
+| The install has no Google keys, or Google refused them | Whoever runs the install [checks the keys](#add-google-keys-to-your-install) |
+| No import has finished for some days | Press **Import** (**Stop** first if one is under way). If that doesn't start, check the install's worker is running |
+
+Once it's fixed, the next daily import fetches the days that were missed. Google keeps
+16 months, so there's time, but nothing is sent by email: look here now and then.
 
 ### What is counted
 
@@ -88,8 +119,9 @@ imported** in the window to see how many days there are of each.
   them together.
 - If Google cuts one kind short, refuses it or doesn't answer, the window says which.
   The others are still imported. **Import** asks for it again.
-- If you imported before this was added, press **Import** once with **16 months**. The
-  days you have stay, and the rest is filled in for every day Google still has.
+- If you imported before this was added, the daily import fills in the rest for the days
+  you have. The first one can take hours. To go further back, press **Import** with
+  **16 months**.
 
 It takes room: a site with 5,000 pages can need about 7 GB for 16 months of each
 property. A small site needs far less.

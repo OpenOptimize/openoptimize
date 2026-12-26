@@ -29,7 +29,7 @@ from accounts.models import (
     Workspace,
     WorkspaceAccess,
 )
-from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload, empty_doc
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, Schedule, ShareLink, Tag, Upload, empty_doc
 from briefs.uploads import _EXTENSIONS, link_key
 from googledata.models import (
     AppearanceDay,
@@ -96,6 +96,7 @@ IN_ARCHIVE: dict[type[models.Model], str] = {
     SourceQueryDay: "search-source-query-days.json",
     QueryDeviceDay: "search-query-device-days.json",
     AppearanceDay: "search-appearance-days.json",
+    Schedule: "schedules.json",
     Page: "pages.json",
     PageUrl: "page-urls.json",
     SitePage: "site-pages.json",
@@ -485,6 +486,7 @@ def write(workspace: Workspace, out: BinaryIO, now: datetime) -> str:
             (SourceQueryDay, ("property", "address", "query"), ("country",)),
             (QueryDeviceDay, ("property", "address", "query"), ("device",)),
             (AppearanceDay, ("property", "address"), ("appearance",)),
+            (Schedule, (), ("kind",)),
         ):
             listed = _JsonList(archive, path(IN_ARCHIVE[model]), redactor)
             own = {f"{tie}__workspace": workspace for tie in ties}
@@ -582,6 +584,8 @@ search-*.json      What was imported from Search Console. Figures name their add
                    what each is. search-days.json lists the days of web search held whole,
                    and search-parts.json those of every other kind. Never add two files or
                    two sources together: they split the same clicks in different ways.
+schedules.json     What is done again and again by itself, such as importing one of the
+                   search-properties.json every day, and when it is next due.
 publish-connections.json  The websites drafts are sent to, without their passwords.
 publications.json         Each brief's post on each of those websites.
 publish-attempts.json     Every send: who, when, what was sent and what came back.

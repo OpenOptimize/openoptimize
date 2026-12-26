@@ -19,7 +19,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import F, Q
 
 from accounts.models import BriefAssignment, Membership, Organisation, Workspace, WorkspaceAccess
-from briefs.models import Brief, BriefTag, Draft, Folder, Job, ShareLink, Tag, Upload
+from briefs.models import Brief, BriefTag, Draft, Folder, Job, Schedule, ShareLink, Tag, Upload
 from googledata.models import (
     SOURCE_FIGURES,
     ConnectAttempt,
@@ -61,6 +61,7 @@ LOCK_ORDER = (
     # Not the figures: only a job that holds the workspace writes them, and there are millions.
     SiteProperty,
     Property,
+    Schedule,
     Brief,
     ShareLink,
     BriefTag,
@@ -81,6 +82,7 @@ ORDER = (
     ConnectAttempt,
     WorkspaceConnection,
     Job,
+    Schedule,
     ExportPart,
     WorkspaceExport,
     ShareLink,

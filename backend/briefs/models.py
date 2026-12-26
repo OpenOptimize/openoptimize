@@ -341,6 +341,22 @@ class Job(WorkspaceOwned):
         indexes = [models.Index(fields=["status", "run_after"])]
 
 
+class Schedule(WorkspaceOwned):
+    """Something to be done again and again, and when it is next due (docs/decisions/0082)."""
+
+    # The job queued each time, and what it is about: the id of a row of whatever kind it is.
+    kind = models.CharField(max_length=40)
+    subject = models.UUIDField()
+    on = models.BooleanField(default=True)
+    due = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "kind", "subject"], name="schedule_unique")
+        ]
+        indexes = [models.Index(fields=["due"], condition=models.Q(on=True), name="schedule_due")]
+
+
 class SharedRequestCount(models.Model):
     """How many requests one share link, or one address, made in one short window.
 

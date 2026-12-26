@@ -18,7 +18,7 @@ from accounts.api import allowed, refusal
 from accounts.models import Workspace
 from sites.models import Site
 
-from . import connections, joining, pages, properties
+from . import connections, daily, joining, pages, properties
 
 router = Router(auth=django_auth)
 
@@ -78,11 +78,34 @@ class PropertyOut(Schema):
     final_until: date | None
     imported_at: datetime | None
     parts: list[PartOut]
+    # Whether it is imported every day by itself, and when next.
+    daily: bool
+    # Whether what is under way is the daily import, which one started by hand takes over from.
+    by_itself: bool
+    next_due: datetime | None
+    # How many other sites use it, and so share that switch.
+    shared: int
     # What is held of web search: how many days, from when to when, and how many Google cut short.
     days: int
     first: date | None
     last: date | None
     capped: int
+
+
+class DailyIn(Schema):
+    property_id: UUID
+    on: bool
+
+
+class WarningOut(Schema):
+    """What is keeping figures from coming in for one of a site's properties."""
+
+    site_id: UUID
+    site_url: str
+    message: str
+    imported_at: datetime | None
+    next_due: datetime | None
+    under_way: bool
 
 
 class SearchConsoleOut(Schema):
@@ -140,6 +163,8 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
     rows = properties.of_site(workspace, site.id)
     held = properties.stored(workspace, [p.id for p in rows])
     parts = properties.parts(workspace, [p.id for p in rows])
+    switches = daily.switches(workspace, [p.id for p in rows])
+    users = properties.user_counts(workspace, [p.id for p in rows])
     empty = {"n": 0, "first": None, "last": None, "capped": 0}
     return {
         "connected": any(connections.find(level, workspace) for level in connections.LEVELS),
@@ -153,6 +178,10 @@ def _out(workspace: Workspace, site_id: UUID) -> dict:
                 "error": p.error,
                 "stage": p.stage,
                 "parts": parts.get(p.id, []),
+                "daily": (on := (s := switches.get(p.id)) is not None and s.on),
+                "next_due": s.due if on else None,
+                "by_itself": p.by_itself,
+                "shared": users.get(p.id, 1) - 1,
                 "days_total": p.days_total,
                 "days_done": p.days_done,
                 "waiting_until": p.waiting_until,
@@ -214,6 +243,34 @@ def start_import(request: HttpRequest, site_id: UUID, payload: ImportIn):
 @router.post("/sites/{site_id}/search-console/stop", response=SearchConsoleOut)
 def stop_import(request: HttpRequest, site_id: UUID):
     return _change(request, site_id, properties.stop)
+
+
+@router.post("/sites/{site_id}/search-console/daily", response=SearchConsoleOut)
+def set_daily(request: HttpRequest, site_id: UUID, payload: DailyIn):
+    """Import one of the site's properties every day, or no more."""
+    return _change(request, site_id, properties.set_daily, payload.property_id, payload.on)
+
+
+@router.get("/search-console/warnings", response=list[WarningOut])
+def warnings(request: HttpRequest):
+    """What is keeping figures from coming in, for each site it matters to."""
+    workspace = _manage(request)
+    found = properties.in_use(workspace)
+    said = daily.warnings(workspace, found)
+    switches = daily.switches(workspace, list(said))
+    return [
+        {
+            "site_id": site_id,
+            "site_url": p.site_url,
+            "message": said[p.id],
+            "imported_at": p.imported_at,
+            "under_way": p.status in properties.BUSY,
+            "next_due": daily.next_try(p, switches.get(p.id)),
+        }
+        for p in sorted(found, key=lambda p: p.site_url)
+        if p.id in said
+        for site_id in properties.users_of(workspace, [p.id])
+    ]
 
 
 def _site(workspace: Workspace, site_id: UUID) -> Site:

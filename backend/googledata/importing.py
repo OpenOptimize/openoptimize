@@ -14,6 +14,7 @@ the property writes its figures.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import time
 from collections import defaultdict
@@ -22,13 +23,13 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from typing import NoReturn
 
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from accounts import access
 from accounts.access import Action
 from accounts.models import Workspace
-from briefs import jobs
+from briefs import jobs, schedules
 from briefs.models import Job
 from sites import addresses
 
@@ -50,7 +51,9 @@ from .models import (
 )
 from .properties import (
     BUSY,
+    DAILY_JOB,
     IMPORT_JOB,
+    JOIN_JOB,
     MONTHS_MAX,
     REMOVE_JOB,
     Stage,
@@ -81,6 +84,9 @@ GAP_LONG = timedelta(days=30)
 # How near the oldest day Google keeps a day has to be to be looked for again once it is read.
 EDGE = timedelta(days=3)
 BATCH = 2000
+# How long a daily import stands aside for each time, so it never goes round and round when
+# no worker is free for the other job.
+ASIDE = timedelta(minutes=1)
 # Addresses and searches deleted in one transaction, so it never holds the property for long.
 REMOVE_BATCH = 20_000
 # How long before a removal that failed is tried again.
@@ -91,7 +97,10 @@ NOT_CONNECTED = "Google is not connected any more. Connect it again, then import
 WITHDRAWN = "Google no longer accepts the connection. Reconnect it, then import again."
 KEYS = "Google refused this install's keys. Check them against the guide."
 API_OFF = "The Search Console API is not turned on in the install's Google project. The guide says how."
-NO_ACCESS = "The connected Google account can't read this property."
+NO_ACCESS = (
+    "The connected Google account can't read this property. Give it access in Search Console, or "
+    "connect an account that has it."
+)
 REFUSED = "Google didn't accept the request for this property's figures."
 UNREACHABLE = "Google didn't answer. Import again later: it carries on from where it stopped."
 FAILED = "The import stopped before it finished. Import again: it carries on from where it stopped."
@@ -103,6 +112,10 @@ class _HandedOver(Exception):
 
 class _Dropped(Exception):
     """Google let go of the day while it was read."""
+
+
+class _Reconnected(Exception):
+    """Another connection has taken the place of the one this job reads through."""
 
 
 class _Unsure(Exception):
@@ -124,8 +137,24 @@ def _mine(job: Job):
     )
 
 
+def _by_itself(job: Job) -> bool:
+    return "requested_by" not in job.payload
+
+
+def _someone_waits() -> bool:
+    """Whether the thread for long jobs has any that somebody asked for. The queue is every
+    workspace's. Joining figures to pages is quick, and follows a daily import too."""
+    ready = Job.objects.filter(
+        kind__in=jobs.LONG_KINDS, status=Job.Status.QUEUED, run_after__lte=timezone.now()
+    ).exclude(kind__in=(DAILY_JOB, JOIN_JOB))
+    return ready.filter(~Q(kind=IMPORT_JOB) | Q(payload__requested_by__isnull=False)).exists()
+
+
 def _check_person(job: Job) -> None:
-    """The person who asked for the import still manages the workspace."""
+    """The person who asked for the import still manages the workspace. A daily one has nobody to
+    ask about: turning it off or disconnecting Google ends it (docs/decisions/0082)."""
+    if _by_itself(job):
+        return
     workspace = Workspace.objects.select_related("organisation").get(id=job.workspace_id)
     user_id = job.payload.get("requested_by")
     if not user_id or not access.can(user_id, Action.MANAGE, workspace):
@@ -143,6 +172,10 @@ def run(job: Job) -> None:
         _import(job)
     except (_Stopped, _HandedOver):
         return
+    except _Reconnected:
+        # From the start, with the account there is now. Every day finished stays.
+        with contextlib.suppress(_Stopped):
+            _again(job, timezone.now(), status=Status.QUEUED)
     except console.QuotaUsed:
         _pause(job)
     except _Later:
@@ -167,29 +200,50 @@ class _Google:
     """The property's connection. A token lasts an hour, so it is asked for once a job, and
     once more if Google stops taking it."""
 
-    def __init__(self, workspace: Workspace, level: str) -> None:
-        self.workspace, self.level = workspace, level
-        self.sealed = ""
+    def __init__(self, workspace: Workspace, property_id) -> None:
+        self.workspace, self.property_id = workspace, property_id
         self.token = ""
+        row = self.connection()
+        self.sealed, self.grant = row.token_sealed, connections.revision(row)
+
+    def connection(self) -> connections.Connection:
+        """The one the property is read through now, as that can be changed part way."""
+        rows = Property.objects.in_workspace(self.workspace).filter(id=self.property_id)
+        level = rows.values_list("level", flat=True).first()
+        if level is None:
+            raise _Stopped
+        return _check_connected(self.workspace, level)
+
+    def same(self) -> None:
+        """One job reads through one connection, so no day or refusal mixes two accounts."""
+        if self.connection().token_sealed != self.sealed:
+            raise _Reconnected
 
     def check(self) -> None:
         """Disconnected means no more reading, even while an old token still works."""
-        row = _check_connected(self.workspace, self.level)
-        if row.token_sealed != self.sealed:
-            self.token = connections.access_token(row, self.workspace)
-            self.sealed = row.token_sealed
+        self.same()
+        if not self.token:
+            row = self.connection()
+            self._of_this(lambda: setattr(self, "token", connections.access_token(row, self.workspace)))
+
+    def _of_this(self, call):
+        """What the call gives or fails with, if the connection is still the one it was made with."""
+        try:
+            found = call()
+        except google.GoogleError:
+            self.same()
+            raise
+        self.same()
+        return found
 
     def ask(self, call):
-        self.check()
-        try:
-            return call(self.token)
-        except console.TokenRefused:
-            self.sealed = ""
+        for _ in range(2):
             self.check()
-        try:
-            return call(self.token)
-        except console.TokenRefused:
-            raise google.Withdrawn from None
+            try:
+                return self._of_this(lambda: call(self.token))
+            except console.TokenRefused:
+                self.token = ""
+        raise google.Withdrawn
 
 
 def _check_connected(workspace: Workspace, level: str) -> connections.Connection:
@@ -199,13 +253,22 @@ def _check_connected(workspace: Workspace, level: str) -> connections.Connection
     return row
 
 
+def _forget(job: Job) -> None:
+    for what in ("later", "days_later", "refused", "waits"):
+        job.payload.pop(what, None)
+
+
 class _Run:
     """One job's share of an import."""
 
     def __init__(self, job: Job, found: Property, workspace: Workspace) -> None:
         self.job, self.found, self.workspace = job, found, workspace
         self.started = time.monotonic()
-        self.source = _Google(workspace, found.level)
+        self.source = _Google(workspace, found.id)
+        if job.payload.get("grant") != self.source.grant:
+            # What the last account couldn't be given says nothing about this one.
+            _forget(job)
+            job.payload["grant"] = self.source.grant
         self.since = date.fromisoformat(job.payload["since"])
         self.today = google_today()
         # Whether it has got anywhere yet: written something, or found what can't be had.
@@ -221,7 +284,11 @@ class _Run:
         if not _mine(self.job).exists():
             raise _Stopped
         _check_person(self.job)
-        _check_connected(self.workspace, self.found.level)
+        self.source.connection()
+
+    def reading(self) -> None:
+        self.alive()
+        self.source.same()
 
     def days(self, feed: console.Feed = console.WEB, since: date = date.min) -> dict[date, console.Row]:
         """The days with figures, from one request, so a quiet day is never asked for."""
@@ -230,7 +297,7 @@ class _Run:
             return {}
         site_url = self.found.site_url
         found = self.source.ask(
-            lambda token: console.days(token, site_url, first, self.today, self.alive, feed)
+            lambda token: console.days(token, site_url, first, self.today, self.reading, feed)
         )
         self.alive()
         return found
@@ -240,7 +307,7 @@ class _Run:
     ) -> tuple[list[console.Row], bool]:
         site_url = self.found.site_url
         return self.source.ask(
-            lambda token: console.day_rows(token, site_url, day, dimensions, self.alive, feed, appearance)
+            lambda token: console.day_rows(token, site_url, day, dimensions, self.reading, feed, appearance)
         )
 
     def without(self, source: str, kind: str, day: date | None, *, refused: bool) -> None:
@@ -257,7 +324,7 @@ class _Run:
             return False
         site_url = self.found.site_url
         return day not in self.source.ask(
-            lambda token: console.days(token, site_url, day, day, self.alive, feed)
+            lambda token: console.days(token, site_url, day, day, self.reading, feed)
         )
 
     def begin(self, stage: str, left: int) -> None:
@@ -270,11 +337,14 @@ class _Run:
     def share(self) -> None:
         """Hand over once this job has had its time. Never before it has got somewhere, or slow
         answers about which days there are could use up every job's time."""
+        # A daily import gives way at once to what somebody is waiting for.
+        if _by_itself(self.job) and _someone_waits():
+            self.hand_over(ASIDE)
         if self.moved and time.monotonic() - self.started > SLICE_SECONDS:
             self.hand_over()
 
-    def hand_over(self) -> NoReturn:
-        _again(self.job, timezone.now(), status=Status.QUEUED)
+    def hand_over(self, wait: timedelta = timedelta(0)) -> NoReturn:
+        _again(self.job, timezone.now() + wait, status=Status.QUEUED)
         raise _HandedOver
 
 
@@ -286,14 +356,14 @@ def _import(job: Job) -> None:
     _check_person(job)
     _update(job, status=Status.IMPORTING, waiting_until=None)
     share = _Run(job, found, workspace)
+    share.share()
     listed = share.days()
     _write_totals(job, Source.WEB, listed)
     _web(share, listed)
     _rest(share, listed)
-    with jobs.leased(job):
-        now = timezone.now()
-        if not _mine(job).update(status=Status.DONE, run=None, error="", imported_at=now):
-            raise _Stopped
+    # Held as for a write: one connected anew by now may give what the last account was refused.
+    with _holding(job):
+        _mine(job).update(status=Status.DONE, run=None, error="", imported_at=timezone.now())
         jobs.finish(job)
 
 
@@ -414,9 +484,16 @@ def _rest(share: _Run, web: dict[date, console.Row]) -> None:
         raise jobs.JobFailed(UNREACHABLE)
 
 
+def _connected(found: Property) -> datetime:
+    """When the connection the property is read through now was made."""
+    now = Property.objects.in_workspace(found.workspace_id).select_related("workspace").get(id=found.id)
+    return _check_connected(now.workspace, now.level).connected
+
+
 def _resting(found: Property) -> set[tuple[str, str]]:
     """The kinds left alone for now, and the sources, as a kind of nothing."""
     rows = SearchGap.objects.in_workspace(found.workspace_id).filter(property=found, until__gt=timezone.now())
+    rows = rows.filter(asked__gte=_connected(found))
     return set(rows.values_list("source", "kind"))
 
 
@@ -451,6 +528,7 @@ def _try(share: _Run, source: Source, kind: str, ask, day: date | None = None):
     with everything still pauses the import."""
     # A connection's own trouble is never put down to the kind.
     share.source.check()
+    when = timezone.now()
     try:
         return ask()
     except _Dropped:
@@ -460,29 +538,31 @@ def _try(share: _Run, source: Source, kind: str, ask, day: date | None = None):
         share.days()
         share.without(source, kind, day, refused=False)
     except console.BadRequest:
-        _gap(share.job, source, kind, SearchGap.Why.REFUSED)
+        _gap(share.job, source, kind, SearchGap.Why.REFUSED, when)
         share.without(source, kind, day, refused=True)
     except console.NoAccess:
         # The whole property, or only this? It could be read when this job began.
         share.days()
-        _gap(share.job, source, kind, SearchGap.Why.REFUSED)
+        _gap(share.job, source, kind, SearchGap.Why.REFUSED, when)
         share.without(source, kind, day, refused=True)
     except google.Unreachable:
         # Everything, or only this?
         share.days()
-        _gap(share.job, source, kind, SearchGap.Why.NO_ANSWER)
+        _gap(share.job, source, kind, SearchGap.Why.NO_ANSWER, when)
         share.without(source, kind, day, refused=False)
     return None
 
 
-def _gap(job: Job, source: Source, kind: str, why: str) -> None:
+def _gap(job: Job, source: Source, kind: str, why: str, asked: datetime | None = None) -> None:
     """Note that Google gave nothing for this kind, and leave it alone if that keeps happening."""
     with _holding(job) as found:
         own = {"workspace_id": job.workspace_id, "property_id": found.id}
         gap = SearchGap.objects.in_workspace(job.workspace_id).filter(
             property=found, source=source, kind=kind
         ).first() or SearchGap(**own, source=source, kind=kind, times=0)
-        gap.why, gap.times = why, gap.times + 1
+        if gap.asked < _connected(found):
+            gap.times, gap.until = 0, None
+        gap.why, gap.times, gap.asked = why, gap.times + 1, asked or timezone.now()
         if gap.times >= GAP_TIMES or (not kind and why == SearchGap.Why.REFUSED):
             given = SearchPart.objects.in_workspace(job.workspace_id).filter(property=found, source=source)
             given = given.filter(kind=kind) if kind else given
@@ -642,7 +722,8 @@ def _holding(job: Job) -> Iterator[Property]:
             raise _Stopped
         # Once the property is held: they may have been demoted while this waited for it.
         _check_person(job)
-        _check_connected(job.workspace, found.level)
+        if connections.revision(_check_connected(job.workspace, found.level)) != job.payload["grant"]:
+            raise _Reconnected
         yield found
 
 
@@ -741,6 +822,7 @@ def remove(job: Job) -> None:
                     _delete(model, workspace_id, property_id=row.id, day=day)
             elif not any(_delete_some(m, workspace_id, row.id) for m in (SearchQuery, SearchAddress)):
                 _delete(SearchGap, workspace_id, property_id=row.id)
+                schedules.drop(workspace_id, DAILY_JOB, row.id)
                 _delete(Property, workspace_id, id=row.id)
                 jobs.finish(job)
                 return
