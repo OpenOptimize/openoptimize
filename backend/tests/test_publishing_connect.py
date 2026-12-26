@@ -187,7 +187,9 @@ def test_the_approval_screen_is_only_offered_where_wordpress_will_return(
     owner, wp, site, settings, origin, offered
 ):
     settings.CSRF_TRUSTED_ORIGINS = [origin]
-    assert (begin(owner, site).json()["authorise_url"] is not None) is offered
+    found = begin(owner, site).json()
+    assert (found["authorise_url"] is not None) is offered
+    assert found["approval_needs_https"] is not offered
 
 
 def test_a_site_cant_send_people_to_another_sites_approval_screen(owner, wp, site, settings):
@@ -379,7 +381,7 @@ def test_a_site_that_hides_its_api_from_strangers_can_still_be_connected(owner, 
     wp.recorded("faults", "rest-blocked-logged-out-root")
     found = begin(owner, site).json()
     # It can't say it has an approval screen, so the person pastes.
-    assert found["authorise_url"] is None
+    assert found["authorise_url"] is None and not found["approval_needs_https"]
     wp.answers[f"{ROOT}?{FIELDS}"] = open_root
     assert paste(owner, found["state"]).json()["site_title"] == "Spike"
 
