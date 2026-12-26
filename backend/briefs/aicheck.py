@@ -137,14 +137,18 @@ def pages_of(brief: Brief) -> list[dict] | None:
     return kept["pages"]
 
 
+def fact_count(brief: Brief) -> int:
+    return len(facts.facts_of(brief.data))
+
+
 def pages_to_check(brief: Brief) -> int:
     return 0 if pages_of(brief) is not None else min(PAGES, len(_ranking(brief)))
 
 
 def check_pages(brief: Brief, before_send: Callable[[], None], most: int = PAGES) -> dict | None:
     """The first few ranking pages checked as a draft is. One that cannot be read or checked is
-    left out, and no more than `most` are paid for. None when a failed check left too few, so the
-    next check tries again."""
+    left out, and no more than `most` are paid for. None when that left too few for an average, so the
+    next check tries again. `before_send` is also called before each page is read."""
 
     def never_pay() -> None:
         raise _NotPaidFor
@@ -152,9 +156,11 @@ def check_pages(brief: Brief, before_send: Callable[[], None], most: int = PAGES
     done: list[dict] = []
     tried = 0
     failed = False
-    for url in _ranking(brief):
+    # A few spare, for pages that cannot be read. More would keep the writer waiting for little.
+    for url in _ranking(brief)[: 2 * PAGES]:
         if tried == most:
             break
+        before_send()
         try:
             # The build read this page, so it nearly always comes from the cache.
             got = fetch(
@@ -165,7 +171,10 @@ def check_pages(brief: Brief, before_send: Callable[[], None], most: int = PAGES
             page = extract(got.html, url) if got.html else None
         except (_NotPaidFor, OSError, ValueError):
             page = None
-        if page is None or page.words < MIN_WORDS:
+        if page is None:
+            failed = True
+            continue
+        if page.words < MIN_WORDS:
             continue
         text = {"blocks": page.blocks}
         tried += 1

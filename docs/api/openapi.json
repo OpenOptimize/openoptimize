@@ -1437,7 +1437,7 @@
             "type": "string"
           },
           "ticked": {
-            "description": "Whether the writer ticked it as covered in the draft. Not part of the score.",
+            "description": "Whether the writer ticked it as covered in the draft. It counts in the AI search score, not in the content score.",
             "title": "Ticked",
             "type": "boolean"
           }

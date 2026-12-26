@@ -41,7 +41,7 @@ export type TermOut = {
   max: number
 }
 
-// A fact at least two AI answers repeat, and whether the writer ticked it as covered. Not scored.
+// A fact at least two AI answers repeat, and whether the writer ticked it as covered. Counts in the AI search score only.
 export type FactOut = { id: string; text: string; sources: string[]; answers: number; ticked: boolean }
 
 export type Brief = BriefSummary & {

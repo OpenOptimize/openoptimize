@@ -40,7 +40,10 @@ STALE_AFTER = timedelta(minutes=15)
 IMPORT_STALE_AFTER = timedelta(minutes=2)
 # Jobs someone is waiting on in the editor. The worker keeps threads for these alone,
 # so they never wait behind a brief build (decision 0037).
-QUICK_KINDS = ("import_page", "check_draft")
+QUICK_KINDS = ("import_page",)
+# Checks for the AI search score. Someone is waiting on these too, but one that also checks the ranking
+# pages can take minutes when the model is slow, and an import should not wait for that.
+CHECK_KINDS = ("check_draft",)
 # Sends to a website. Threads of their own: a slow site can hold one for minutes, and neither an
 # import nor a brief build should wait for that.
 SEND_KINDS = ("publish",)
@@ -108,7 +111,7 @@ def requeue_stale(kinds: tuple[str, ...] | None = None) -> int:
     now = timezone.now()
     stale = Job.objects.filter(
         Q(locked__lt=now - STALE_AFTER)
-        | Q(kind__in=QUICK_KINDS + SEND_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
+        | Q(kind__in=QUICK_KINDS + CHECK_KINDS + SEND_KINDS, locked__lt=now - IMPORT_STALE_AFTER),
         status=Job.Status.RUNNING,
     )
     if kinds is not None:
@@ -278,7 +281,9 @@ def _fail(job: Job, message: str, *, shown: bool = False, settle: bool = True) -
             job.finished = timezone.now()
             job.progress = ""
             # Only a message written for the person is shown to them.
-            job.result = {"error": job.error} if shown else None
+            # What the job had already saved still stands, so its reader is still told of it.
+            had = {"checked": True} if isinstance(job.result, dict) and job.result.get("checked") else {}
+            job.result = ({**had, "error": job.error} if shown else had) or None
             fields = ("status", "error", "finished", "progress", "result")
             _current(job).update(**{field: getattr(job, field) for field in fields})
             handler = FAILURE_HANDLERS.get(job.kind)
@@ -565,6 +570,7 @@ def enqueue_check(brief: Brief, user: User) -> Job:
         "user_id": str(user.pk),
         "revision": brief.draft.revision,
         "pages": aicheck.pages_to_check(brief),
+        "for": aicheck.made_from(brief),
     }
     with connection.cursor() as cursor:
         # Two presses at once would each find none going.
@@ -581,9 +587,12 @@ def enqueue_check(brief: Brief, user: User) -> Job:
     )
     if going is not None:
         # One still waiting checks the draft as it is now, for whoever pressed last. One that has
-        # started, even since it was looked up, is only for the draft it was asked about.
-        waiting = Job.objects.filter(id=going.id, status=Job.Status.QUEUED).update(payload=asked)
-        if waiting or going.payload["revision"] == asked["revision"]:
+        # started, even since it was looked up, is only for the draft and the facts it was asked about.
+        # An interrupted one put back in the queue may have saved labels, but not for this draft.
+        same = all(going.payload.get(k) == asked[k] for k in ("revision", "for"))
+        kept = {} if same else {"result": None}
+        waiting = Job.objects.filter(id=going.id, status=Job.Status.QUEUED).update(payload=asked, **kept)
+        if waiting or same:
             return going
     _clear_finished(brief.workspace, "check_draft")
     return enqueue(brief.workspace, "check_draft", asked)
@@ -662,6 +671,10 @@ CHECK_MOVED = "The draft changed before the check started, so nothing was checke
 CHECK_REBUILT = "The brief was rebuilt during the check. Check the draft again."
 
 
+class _Rebuilt(Exception):
+    """The brief was rebuilt while its ranking pages were being checked."""
+
+
 def check_draft(job: Job) -> None:
     """Have the small model say which facts the draft covers, then, once per brief, the ranking pages."""
     from usage import record
@@ -672,12 +685,18 @@ def check_draft(job: Job) -> None:
     brief = mine.select_related("draft").first()
     if brief is None:
         return  # deleted while it waited
-    if aicheck.why_not(brief, brief.draft) is not None:
-        raise JobFailed(CHECK_FAILED)  # rebuilt or emptied while it waited
-
-    # Only the text and the pages that were agreed to are sent and paid for.
+    made_from = aicheck.made_from(brief)
     revision = brief.draft.revision
-    if revision != job.payload["revision"]:
+    # An attempt that was cut short had saved the draft's labels. Only the pages are left, whatever the
+    # draft says now, unless the brief they were for has gone.
+    labelled = (job.result or {}).get("checked") is True
+    if labelled:
+        if brief.status != Brief.Status.READY or made_from != job.payload.get("for"):
+            return
+    elif aicheck.why_not(brief, brief.draft) is not None:
+        raise JobFailed(CHECK_FAILED)  # rebuilt or emptied while it waited
+    elif revision != job.payload["revision"]:
+        # Only the text and the pages that were agreed to are sent and paid for.
         raise JobFailed(CHECK_MOVED)
 
     def before_send() -> None:
@@ -694,41 +713,51 @@ def check_draft(job: Job) -> None:
         with leased(job):
             _current(job).update(progress=message, locked=timezone.now())
 
-    made_from = aicheck.made_from(brief)
-    progress("Checking the draft")
-    try:
-        ticks = aicheck.check(brief, {"doc": brief.draft.doc}, before_send)
-    except (ai_check.CheckError, scorer.ScorerError) as e:
-        log.warning("Job %s could not check a draft: %s", job.id, e)
-        raise JobFailed(CHECK_FAILED) from e
-    record.flush()
-    checked = {
-        "ticks": ticks,
-        "model": ai_check.MODEL,
-        "revision": revision,
-        "at": timezone.now().isoformat(),
-    }
-    with leased(job):
-        # The job, the brief, then the draft: the order every write takes (decision 0038).
-        now = mine.select_for_update().first()
-        if now is None:
-            return
-        if aicheck.made_from(now) != made_from:
-            # The labels are for facts the brief no longer has, and so would the pages' be.
-            raise JobFailed(CHECK_REBUILT)
-        drafts = Draft.objects.in_workspace(job.workspace).filter(brief_id=brief.id)
-        draft = drafts.select_for_update().first()
-        if draft is None:
-            return
-        if (draft.ai_check or {}).get("revision", -1) <= revision:
-            # By an update, so the draft's last-changed time stays the writer's.
-            drafts.update(ai_check=checked)
-        # Told apart from the pages below, so the editor can show the draft's result at once.
-        _current(job).update(result={"checked": True})
+    if not labelled:
+        progress("Checking the draft")
+        try:
+            ticks = aicheck.check(brief, {"doc": brief.draft.doc}, before_send)
+        except (ai_check.CheckError, scorer.ScorerError) as e:
+            log.warning("Job %s could not check a draft: %s", job.id, e)
+            raise JobFailed(CHECK_FAILED) from e
+        record.flush()
+        checked = {
+            "ticks": ticks,
+            "model": ai_check.MODEL,
+            "revision": revision,
+            "at": timezone.now().isoformat(),
+        }
+        with leased(job):
+            # The job, the brief, then the draft: the order every write takes (decision 0038).
+            now = mine.select_for_update().first()
+            if now is None:
+                return
+            if aicheck.made_from(now) != made_from:
+                # The labels are for facts the brief no longer has, and so would the pages' be.
+                raise JobFailed(CHECK_REBUILT)
+            drafts = Draft.objects.in_workspace(job.workspace).filter(brief_id=brief.id)
+            draft = drafts.select_for_update().first()
+            if draft is None:
+                return
+            if (draft.ai_check or {}).get("revision", -1) <= revision:
+                # By an update, so the draft's last-changed time stays the writer's.
+                drafts.update(ai_check=checked)
+            # Told apart from the pages below, so the editor can show the draft's result at once.
+            job.result = {"checked": True}
+            _current(job).update(result=job.result)
     if job.payload["pages"] and aicheck.pages_of(brief) is None:
         progress("Checking the ranking pages")
+
+        def before_page() -> None:
+            before_send()
+            now = mine.first()
+            if now is None or aicheck.made_from(now) != made_from:
+                raise _Rebuilt
+
         try:
-            pages = aicheck.check_pages(brief, before_send, job.payload["pages"])
+            pages = aicheck.check_pages(brief, before_page, job.payload["pages"])
+        except _Rebuilt:
+            return  # the average would be for facts or pages the brief no longer has
         except (Gone, LeaseLost, JobFailed):
             raise
         except Exception:

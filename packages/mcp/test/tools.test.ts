@@ -88,7 +88,7 @@ describe('the tools', () => {
   it('get_brief lists the facts AI answers repeat with the writer\'s ticks, never as a score', async () => {
     const { call } = await connect([{ body: brief }, { body: { ...brief, facts: [] } }])
     const r = await call('get_brief', { id: 'b1' })
-    expect(text(r)).toContain('1 of 2 ticked by the writer as covered; a checklist, not part of the score')
+    expect(text(r)).toContain('1 of 2 ticked by the writer as covered; not part of the content score')
     expect(text(r)).toContain('- [x] Brush your dog before bathing. (ChatGPT, AI Overview; 3 answers)')
     expect(text(r)).toContain('- [ ] Use a dog shampoo, not a human one. (Perplexity, Claude; 2 answers)')
     expect(r.structuredContent).toMatchObject({ facts: [{ text: 'Brush your dog before bathing.', ticked: true, answers: 3 }, { ticked: false }] })

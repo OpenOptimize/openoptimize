@@ -1401,7 +1401,7 @@ def check_draft(request: HttpRequest, brief_id: UUID, payload: CheckIn, over_bud
         raise HttpError(503, "The scorer could not run. Try again.") from e
     if why is not None:
         raise HttpError(409, why)
-    estimate = budget.estimate_check(aicheck.pages_to_check(brief))
+    estimate = budget.estimate_check(aicheck.fact_count(brief), aicheck.pages_to_check(brief))
     budget.guard(brief.workspace, request.user.pk, estimate, over_budget)
     with transaction.atomic():
         _still((request.user.pk, Action.CHANGE), brief.workspace, brief.id)

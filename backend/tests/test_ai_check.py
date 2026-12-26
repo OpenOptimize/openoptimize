@@ -237,7 +237,8 @@ def test_no_more_pages_are_paid_for_than_the_budget_was_asked_about(owner, brief
     model.fail = lambda body: answers.AnswerError("refused", maybe_charged=True)
     sent = []
     aicheck.check_pages(brief, lambda: sent.append(1), most=2)
-    assert len(sent) == 2
+    # Once before each page is read, and once before its facts are sent.
+    assert len(sent) == 4
     model.fail = lambda body: None
 
     _start(owner, brief)
@@ -365,6 +366,90 @@ def test_a_rebuild_during_a_check_stops_it_before_the_pages_are_paid_for(owner, 
     assert Draft.objects.get(brief=brief).ai_check is None
 
 
+def test_a_rebuild_while_the_pages_are_checked_stops_paying_for_them(owner, brief, model, monkeypatch):
+    monkeypatch.setattr(ai_check, "REQUESTS_AT_ONCE", 1)
+
+    def rebuilt(body):
+        # The draft's own labels are saved by the time a ranking page is asked about.
+        if Draft.objects.get(brief=brief).ai_check and not sent:
+            sent.append(len(model.bodies))
+            other = {**brief.data, "ai": {"facts": FACTS[1:], "samples": SAMPLES}}
+            Brief.objects.filter(id=brief.id).update(data=other)
+
+    sent = []
+    model.fail = rebuilt
+    done = _check(owner, brief)
+    assert (done["status"], done["checked"]) == ("done", True)
+    assert sent and len(model.bodies) == sent[0]
+    assert Brief.objects.get(id=brief.id).ai_pages is None
+
+
+def test_a_requeued_check_moved_to_a_newer_draft_does_not_pass_for_checked(owner, brief):
+    first = _start(owner, brief).json()
+    Job.objects.filter(id=first["id"]).update(result={"checked": True})
+    assert _start(owner, brief).json()["checked"] is True
+    send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": DOC, "revision": 1})
+    _start(owner, brief, revision=2)
+    status = owner.get(f"/api/briefs/{brief.id}/draft/check/{first['id']}").json()
+    assert (status["status"], status["checked"]) == ("queued", False)
+
+
+def test_an_attempt_cut_short_after_the_labels_goes_on_with_the_pages(owner, brief, model, monkeypatch):
+    real = aicheck.check_pages
+    started = _start(owner, brief).json()
+
+    def lost(*args):
+        raise jobs.LeaseLost
+
+    monkeypatch.setattr(aicheck, "check_pages", lost)
+    jobs.run_next()
+    send(owner, "put", f"/api/briefs/{brief.id}/draft", {"doc": DOC, "revision": 1})
+    Job.objects.filter(id=started["id"]).update(status=Job.Status.QUEUED)
+    monkeypatch.setattr(aicheck, "check_pages", real)
+    monkeypatch.setattr(aicheck, "check", _never_the_draft(aicheck.check))
+    jobs.run_next()
+    status = owner.get(f"/api/briefs/{brief.id}/draft/check/{started['id']}").json()
+    assert (status["status"], status["checked"], status["error"]) == ("done", True, "")
+    assert Brief.objects.get(id=brief.id).ai_pages["pages"]
+    assert _draft(owner, brief)["ai_check"]["revision"] == 1
+
+
+def _never_the_draft(check):
+    def pages_only(brief, text, before_send):
+        assert "doc" not in text, "the draft was checked again"
+        return check(brief, text, before_send)
+
+    return pages_only
+
+
+def test_a_check_that_fails_after_the_labels_still_says_they_are_saved(owner, brief, monkeypatch):
+    def refused(*args):
+        raise jobs.JobFailed(jobs.NO_ACCESS)
+
+    monkeypatch.setattr(aicheck, "check_pages", refused)
+    done = _check(owner, brief)
+    assert (done["status"], done["checked"], done["error"]) == ("failed", True, jobs.NO_ACCESS)
+
+
+def test_a_press_after_a_rebuild_does_not_join_a_check_of_the_old_facts(owner, brief):
+    first = _start(owner, brief).json()
+    Job.objects.filter(id=first["id"]).update(status=Job.Status.RUNNING, result={"checked": True})
+    other = {
+        **brief.data,
+        "ai": {"facts": FACTS[1:] + [{**FACTS[0], "text": "Use filtered water."}], "samples": SAMPLES},
+    }
+    Brief.objects.filter(id=brief.id).update(data=other)
+    second = _start(owner, brief).json()
+    assert second["id"] != first["id"] and second["checked"] is False
+
+
+def test_pages_that_could_not_be_read_are_tried_again_next_time(brief, monkeypatch):
+    monkeypatch.setattr(aicheck, "fetch", lambda url, **_: Fetched(url, None, "none", "timed out"))
+    alive = []
+    assert aicheck.check_pages(brief, lambda: alive.append(1)) is None
+    assert len(alive) == min(2 * aicheck.PAGES, len(aicheck._ranking(brief)))
+
+
 def test_what_the_draft_cost_is_recorded_before_the_pages_are_checked(owner, brief, monkeypatch):
     monkeypatch.setattr(answers, "_post", _charging(answers._post))
     seen = []
@@ -390,7 +475,7 @@ def test_a_check_goes_through_the_budget(owner, brief, monkeypatch):
 
     monkeypatch.setattr(budget, "guard", guard)
     _start(owner, brief, query="?over_budget=true")
-    assert asked == [(budget.CHECK_USD * 5, True)]
+    assert asked == [(budget.CHECK_FACT_USD * len(FACTS) * 5, True)]
 
 
 def test_labels_made_on_an_older_draft_never_replace_newer_ones(owner, brief, monkeypatch):
@@ -544,9 +629,26 @@ def test_the_public_api_reads_the_score_and_never_starts_a_check(owner, brief, c
 def test_an_offer_or_a_prompt_in_an_answer_is_never_a_fact():
     said = answers.claims(
         "Brush your dog every week.\n\nIf you tell me about the house, I can give you a closer estimate.\n\n"
-        "Build a checklist to help me fall asleep faster.\n\nIf you can press the soil, it is ready."
+        "Build a checklist to help me fall asleep faster.\n\n"
+        "If you'd like to share your postcode and the size of the house—I can find local rates.\n\n"
+        "Plan the week -> Help me build a feeding plan for the week.\n\n"
+        "If you can press the soil, it is ready."
     )
     assert said == ["Brush your dog every week.", "If you can press the soil, it is ready."]
+
+
+@pytest.mark.parametrize(
+    "fact",
+    [
+        'End the email with "Let me know if you have any questions" so the reader knows what to do.',
+        "Ask the interviewer “Can you tell me about the team?” to show interest in the job.",
+        'Children learn to say "help me" at around 18 to 24 months of age.',
+        'The song "Tell Me" reached number one in 2007.',
+        "If you have type 2 diabetes, class I will usually be the safer choice of drug.",
+    ],
+)
+def test_a_fact_that_quotes_words_said_to_someone_is_kept(fact):
+    assert answers.claims(fact) == [fact]
 
 
 def test_an_old_finished_check_is_cleared_when_a_new_one_starts(owner, brief):
