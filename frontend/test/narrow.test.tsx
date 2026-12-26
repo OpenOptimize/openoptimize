@@ -86,7 +86,7 @@ describe('narrow-window layout', () => {
       if (path === '/meta') return { builder: '0.6', scorer: '0.6' } as never
       if (path === '/settings') {
         const split = { coverage: 65, usage: 10, structure: 25 }
-        return { can_manage: true, score_split: split, default_score_split: split } as never
+        return { can_manage: true, score_split: split, default_score_split: split, ai_score_split: { coverage: 70, opening: 20, quotable: 10 }, default_ai_score_split: { coverage: 70, opening: 20, quotable: 10 } } as never
       }
       return { items: [], total: 0, page: 1, page_size: 200, counts: { all: 0, building: 0, choosing: 0, ready: 0, failed: 0, done: 0 }, stats: { briefs: 0, at_target: 0, with_writer: 0, average_score: null } } as never
     })
@@ -130,6 +130,7 @@ describe('narrow-window layout', () => {
         path: '/',
         element: (
           <Workbench
+            ai={{ weights: { coverage: 70, opening: 20, quotable: 10 }, pages: null }}
             brief={built}
             keyword="how to clean gutters"
             target={70}

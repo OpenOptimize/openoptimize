@@ -11,10 +11,9 @@ const back = (page: Page) => panel(page).getByRole('button', { name: 'Back', exa
 
 /** Each view: the row that opens it and the heading it opens under. */
 const VIEWS: [string, (page: Page) => Locator, string][] = [
-  ['the score', (p) => panel(p).locator('[data-opens="score"]'), 'How the score adds up'],
-  ['AI search advice', (p) => panel(p).locator('[data-opens="readiness"]'), 'AI search advice'],
+  ['the score', (p) => panel(p).locator('[data-opens="score"]'), 'Content score'],
+  ['the AI search score', (p) => panel(p).locator('[data-opens="ai"]'), 'AI search score'],
   ['Readability', (p) => panel(p).locator('[data-opens="readability"]'), 'Readability'],
-  ['AI answers', (p) => panel(p).locator('[data-opens="facts"]'), 'AI answers'],
   ['Pages', (p) => panel(p).locator('[data-opens="pages"]'), 'Pages'],
   ['Outline', (p) => panel(p).locator('[data-opens="outline"]'), 'Outline'],
   ['a Do next row', (p) => panel(p).locator('[data-opens^="do:"]').first(), ''],

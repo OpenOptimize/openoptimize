@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { aiScore, pointsOf, readReply, requestsFor, score, type AiFact, type AiInput, type AiTick, type Block } from '../src/index.ts'
+import { aiAverage, aiScore, pointsOf, readReply, requestsFor, score, type AiFact, type AiInput, type AiTick, type Block } from '../src/index.ts'
 import { asks, holds } from '../src/ai/points.ts'
 import { openingOf, readForm, readOpening } from '../src/ai/form.ts'
 import { stemmer } from '../src/ai/stemmer.ts'
@@ -83,7 +83,7 @@ describe('Coverage', () => {
   it("puts the writer's word first, both ways", () => {
     const ticks = { [GUTTERS[0]!.text]: tick('covered', SCOOP), [GUTTERS[2]!.text]: tick('contradicted', LADDER) }
     const r = aiScore(input({ ticks, choices: { [GUTTERS[0]!.text]: 'missing', [GUTTERS[2]!.text]: 'covered' } }), draft)
-    expect(r.points.slice(0, 3).map((x) => [x.state, x.by])).toEqual([['missing', 'writer'], ['missing', 'model'], ['covered', 'writer']])
+    expect(r.points.slice(0, 3).map((x) => [x.state, x.by])).toEqual([['missing', 'writer'], ['missing', null], ['covered', 'writer']])
     expect(r.warnings).toEqual([])
   })
   it('lets a choice speak only for its own fact', () => {
@@ -311,5 +311,17 @@ describe('on the server', () => {
     const requests = run({ op: 'ai_requests', facts: GUTTERS.map((f) => f.text), blocks: draft }) as { facts: string[]; shown: string[] }[]
     expect(requests[0]!.shown).toContain(SCOOP)
     expect(run({ op: 'ai_read', replies: [{ reply: 'A C 1', request: requests[0] }] })).toEqual([readReply('A C 1', requests[0]!)])
+  })
+})
+
+describe('the ranking pages\' average', () => {
+  const page = (coverage: number, opening: number, quotable: number) => ({ coverage, opening, quotable })
+  it('says nothing for fewer than three pages', () => {
+    expect(aiAverage([page(1, 1, 1), page(1, 1, 1)])).toBeNull()
+  })
+  it('averages each part, then applies the split', () => {
+    const pages = [page(1, 1, 0), page(0.5, 0, 0), page(0, 0.5, 1.5)]
+    expect(aiAverage(pages)).toEqual({ coverage: 0.5, opening: 0.5, quotable: 0.5, score: 50, pages: 3 })
+    expect(aiAverage([page(1, 0, 0), page(1, 0, 0), page(1, 0, 0)], { coverage: 60, opening: 20, quotable: 20 })!.score).toBe(60)
   })
 })

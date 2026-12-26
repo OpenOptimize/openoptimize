@@ -21,6 +21,14 @@ test('at 1366 × 768 with three target keywords the first terms show without scr
   expect(await reachable(first)).toBe(true)
   expect(await brief.locator('.brief-body').evaluate((el) => el.scrollTop)).toBe(0)
 
+  // The two scores sit side by side, each opening its own view.
+  const content = brief.locator('[data-opens="score"]')
+  const aiScore = brief.locator('[data-opens="ai"]')
+  const [left, right] = [await content.boundingBox(), await aiScore.boundingBox()]
+  expect(Math.abs(left!.y - right!.y)).toBeLessThan(1)
+  expect(Math.abs(left!.width - right!.width)).toBeLessThan(2)
+  expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x)
+
   // The tabs and the switch share a line.
   const tabs = brief.getByRole('group', { name: 'Which terms' })
   const todo = brief.getByRole('switch', { name: 'To do only' })
@@ -38,6 +46,17 @@ for (const width of [...PHONES, 768]) {
     await page.locator('.card.page').getByRole('button', { name: /^Score \d+ of 100\. Open the brief\.$/ }).click()
     const brief = page.getByRole('complementary', { name: 'Brief' })
     await expect(brief).toBeVisible()
+
+    // Both scores fit on one line, with their names and what to do next in full.
+    const content = brief.locator('[data-opens="score"]')
+    const aiScore = brief.locator('[data-opens="ai"]')
+    await expect(aiScore).toHaveAccessibleName('AI search score: Not checked yet')
+    const [left, right] = [await content.boundingBox(), await aiScore.boundingBox()]
+    expect(Math.abs(left!.y - right!.y)).toBeLessThan(1)
+    for (const card of [content, aiScore]) {
+      expect(await reachable(card)).toBe(true)
+      expect(await card.locator('.truncate').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth))).toBe(true)
+    }
 
     // The main keyword first, each with its count, and none of them among the terms.
     const rows = brief.locator('[data-opens^="keyword:"]')

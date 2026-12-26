@@ -508,6 +508,9 @@ the brief lists which answers and engines did. An engine that gave no usable ans
 named beside the facts, and the brief is built without it. The answers themselves are kept
 too, with their citations and whether the engine searched the web.
 
+From builder `0.16.0`, an offer to the reader ("If you tell me about the house, I can give a
+closer estimate") or a prompt written for them ("... to help me fall asleep") is left out too.
+
 From builder `0.13.0`, amounts that are close count as the same: two ranges that share at
 least half of what they cover together, with neither end more than 1.5 times the other's (except
 for temperatures);
@@ -639,7 +642,7 @@ owner or admin can choose a different split (from presets or any whole numbers
 that add up to 100) in **Settings → Scoring**; new and rebuilt briefs store the workspace's
 split at build time, while existing briefs keep the split they were built with
 so scores never shift mid-draft. Briefs built before 0.6.0 keep 70/20/10. When a
-brief's split differs from 65/10/25, the score's Explain panel gives it as one
+brief's split differs from 65/10/25, opening the content score gives it as one
 plain line of numbers, with no label
 ([decision 0038](../decisions/0038-workspace-score-split.md)). Going over a
 range costs half of that term's usage share and nothing else: a warning, not
@@ -654,29 +657,25 @@ Each open item has a **gain**: the points it would add if fixed. Gains across
 all open items sum exactly to the points missing from 100. "Do next" is the
 list sorted by gain.
 
-## AI search advice
+## AI search tips
 
-A second result from the same package, `readiness()`, shown as advice beside
-the score and never part of it. It gives no number. It reads the draft and the
-SEO title and meta description, never the content score, and the content score
-never reads it: scorer `0.5.0` scores every draft exactly as `0.4.0` did.
+A separate result from the same package, `readiness()`, shown under the AI search
+score with no points. It reads the draft and the SEO title and meta description,
+never either score, and neither score reads it.
 
-Five pass or fail checks:
-
-| Check | Passes when |
+| Tip | Passes when |
 | --- | --- |
-| Answers first | The first block after the first H1 (or from the top with no H1; only images skipped) is a paragraph of 10 to 60 words, with no subheading anywhere before it, that does not open by leaning on earlier text ("This", "It", "But" and the like; English only). |
-| Sections | At least 2 H2 sections, each with text under it before the next H2. |
-| Question headings | A quarter of the subheadings (H2 to H6), at least one, are questions: a question mark (?, ？ or ؟) in any language, or a question word first in English. |
 | Lists or tables | At least one list item or table. |
+| Short paragraphs | No paragraph is over 120 words. |
+| Facts, not vague claims | None of a short list of phrases, such as "cutting-edge" or "studies show" (English only). |
+| Question headings | A quarter of the subheadings (H2 to H6), at least one, are questions: a question mark (?, ？ or ؟) in any language, or a question word first in English. |
+| Headings in order | One H1 at most, before any subheading, and an H2 before any H3. |
 | Title and description | Both lengths are in the brief's own ranges, or the general guides when it has none. |
 
 Words are counted as everywhere else in the scorer. Tables and list items are
 counted from the editor document, since the blocks alone cannot always tell
 them apart. No language model, randomness or clock; the browser and the server
-get the same result. Why each check and threshold, and why there is no number:
-[decision 0039](../decisions/0039-ai-search-readiness.md). How well a draft
-covers what AI answers actually say is a separate, later feature (#203 to #207).
+get the same result. Why these tips: [decision 0078](../decisions/0078-ai-score-screen.md).
 
 ## Readability guide
 
@@ -703,8 +702,8 @@ these rules: [decision 0048](../decisions/0048-readability-guide.md).
 ## AI search score
 
 A second score out of 100, in `packages/scorer/src/ai`. It never reads the content score, and the content score
-never reads it. The app does not show it yet. Why it is built this way:
-[decision 0074](../decisions/0074-ai-search-score.md). What each check rests on:
+never reads it. Why it is built this way: [decision 0074](../decisions/0074-ai-search-score.md). How it is shown:
+[decision 0078](../decisions/0078-ai-score-screen.md). What each check rests on:
 [the evidence](ai-score-evidence.md).
 
 | Part | Points | From |
@@ -717,11 +716,15 @@ never reads it. The app does not show it yet. Why it is built this way:
   point when they share at least 60% of the shorter one's main words, at least two of those are not in the keyword (one, for facts that
   give the amount asked for), and both or neither answer the question. A point that answers the question weighs 3, any other 1.
 - **The model gives no number.** It labels each fact covered, contradicted or missing and names the sentences that
-  decide it. The scorer writes the requests, picking the sentences closest to each fact, and reads the replies. The server sends them.
+  decide it. The scorer writes the requests, picking the sentences closest to each fact, and reads the replies. The server
+  sends them when the writer asks, to one tested model ([decision 0077](../decisions/0077-ai-check.md)). A request that fails
+  fails the check: it is never read as missing.
 - **The writer's choice beats the label**, for the fact it was made on.
 - **A contradiction earns nothing.** It is shown only while the sentence it names is still in the draft.
 - **Pasted facts do not count.** When three or more facts of five words or more stand in the draft word for word, those
   facts earn nothing, and the model has to point at a sentence of the writer's own, about the fact, for any other to count. The writer can still tick one that was not pasted.
+- **The ranking pages' average** is the mean of each part over up to five pages, checked as a draft is, then weighted by the
+  workspace's split. Fewer than three pages give no average.
 - **No score** is given for a language other than English, for fewer than 8 points or fewer than 2 that answer the
   question, or before the first check.
 

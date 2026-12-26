@@ -1,6 +1,6 @@
 # 0079: The brief panel: keywords above the terms, and tabs for Google's words
 
-**Status:** accepted (2026-12-26). Replaces the switch in [0057](0057-target-keywords-tab.md).
+**Status:** accepted (2026-12-26). Replaces the switch in [0057](0057-target-keywords-apart-from-terms.md). The head of the panel was changed again by [0080](0080-two-scores-side-by-side.md).
 
 ## Context
 

@@ -19,6 +19,8 @@ the person or API token that started it:
 - **AI answers**: what ChatGPT, Gemini and Google's AI Mode say about the main keyword.
 - **Pages**: a page that a plain request could not read, fetched through the
   paid page service. Reading a page directly costs nothing.
+- **AI search score checks**, listed with AI answers: about 1 US cent each, and about
+  3 more for the first on a brief, which also checks the ranking pages.
 
 With a Google key, the text sent to Google is shown as **units** of 1,000
 characters. Google does not report what a call cost, so it is **not in the
@@ -58,7 +60,7 @@ To remove it, choose **Turn off**.
 
 With a budget set, OpenOptimize checks before anything that costs money
 starts: building or rebuilding a brief, finding its pages, changing its terms
-in a way that rebuilds it, and importing a page into a draft. If what has
+in a way that rebuilds it, importing a page into a draft, and checking a draft's AI search score. If what has
 been spent this month plus the most that work could cost would go over the
 budget, you see the estimate and what is left before anything starts:
 

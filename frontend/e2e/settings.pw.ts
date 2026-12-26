@@ -140,7 +140,7 @@ for (const size of WIDTHS) {
       await page.goto('/how-scores-work')
       await expect(page.getByRole('heading', { level: 1, name: 'How scores work' })).toBeVisible()
       await expect(page.getByText('This workspace uses its own split: 70, 10 and 20.')).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'AI search advice' }).first()).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'AI search score' }).first()).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible()
       await expect(page.getByRole('spinbutton')).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^(More|Less|Increase|Decrease)/ })).toHaveCount(0)
@@ -158,17 +158,17 @@ for (const size of WIDTHS) {
       // A guest cannot read the workspace's settings, so is told no split it may not use.
       api.role = 'guest'
       await page.goto('/how-scores-work')
-      await expect(page.getByText("These are the default shares. Each brief's Explain panel gives the split its score uses.")).toBeVisible()
+      await expect(page.getByText("These are the default shares. Open a brief's content score to see the split it uses.")).toBeVisible()
       await expect(page.getByText(/This workspace uses/)).toHaveCount(0)
     })
 
-    test('the Explain panel gives the split as one plain line and links to How scores work', async ({ page, api }) => {
+    test('the content score gives the split as one plain line and links to How scores work', async ({ page, api }) => {
       api.shapeBrief = (b) => ({ ...b, weights: { coverage: 0.7, usage: 0.1, structure: 0.2 } })
       await page.goto(`/briefs/${BRIEF_ID}`)
       // On a phone or tablet the brief opens from the score in the editor bar.
       const chip = page.locator('.card.page').getByRole('button', { name: /^Score \d+ of 100\. Open the brief\.$/ })
       if (size.width < 1280) await chip.click()
-      await page.locator('button:has-text("Explain")').first().click()
+      await page.locator('.brief-panel [data-opens="score"]').click()
       const line = page.getByText('This brief weights coverage 70, usage 10, structure 20.')
       await expect(line).toBeVisible()
       await expect(page.getByText(/custom weights/i)).toHaveCount(0)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Brief, Readiness, Result } from '@openoptimize/scorer'
-import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { addedIn, pts, termHint, withoutAdded } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -9,17 +9,16 @@ import { useGoogleNote } from '@/lib/google'
 import { outlineOf } from '@/lib/outline'
 import { OutlinePanel, type AddHeading } from './Outline'
 import { PagesPanel } from './Pages'
-import { adviceSummary, ReadinessEvidence } from './Readiness'
+import { AiScoreEvidence, type AiControl } from './AiScore'
+import { aiSummary } from '@/lib/ai-score'
 import { ReadabilityEvidence, readabilitySummary } from './Readability'
-import { FactsEvidence, type FactsControl } from './Facts'
-import { factsOf, tickedSummary } from '@/lib/facts'
 import { Explained, rangeText, ScoreEvidence, TermEvidence, tierLabel, tiers, type ScoredTerm } from './Evidence'
 import { KeywordEvidence, KeywordRows } from './Keywords'
 import { EntityEvidence, EntityList } from './Entities'
 import { keywordTermIds, targetKeywords } from '@/lib/keywords'
 import { entitiesOf, entityOf } from '@/lib/entities'
 
-// A term's ID can be any slug, "readiness" or "pages" included, so an open term is kept apart from the panel's own views.
+// A term's ID can be any slug, "ai" or "pages" included, so an open term is kept apart from the panel's own views.
 const TERM = 'term:'
 // A target keyword and an entity are opened by their place in their list.
 const KEYWORD = 'keyword:'
@@ -42,7 +41,25 @@ export type TermsControl = { added: string[]; set: (off: string[], added: string
 /** Shows a term's uses in the draft and steps through them; `null` stops. Says which use is current. */
 export type ShowTerm = (id: string | null, step: -1 | 0 | 1) => { at: number; of: number }
 
-export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, facts }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; facts?: FactsControl }) {
+/** One score in the panel's head: its name, the number out of 100, one line on where it stands, and a bar. */
+function ScoreCard({ opens, name, score, shown, numberLabel, label, line, good, mark, onOpen }: { opens: string; name: string; score: number | null; shown: ReactNode; numberLabel?: string; label?: string; line: string; good?: boolean; mark?: number; onOpen: () => void }) {
+  return (
+    <button data-opens={opens} onClick={onOpen} aria-label={label} className="min-w-0 rounded-[10px] bg-muted px-3.5 py-3 text-left hover:bg-accent">
+      <span className="flex items-center justify-between gap-1 text-[12.5px] font-medium text-muted-foreground"><span className="truncate">{name}</span><ChevronRight className="size-3.5 flex-none" aria-hidden /></span>
+      <span className="mt-2 flex items-end gap-1.5">
+        <span className="text-[34px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" style={{ fontFamily: 'var(--num-font)' }} aria-label={numberLabel}>{shown}</span>
+        <span className="pb-px text-muted-foreground">of 100</span>
+      </span>
+      <span className="mt-2 block truncate text-[12.5px] text-muted-foreground">{line}</span>
+      <span className="relative mt-2.5 block h-2 rounded-full bg-track">
+        <span className="block h-full rounded-full transition-[width] duration-300" style={{ width: `${score ?? 0}%`, background: good ? 'var(--good)' : 'var(--foreground)' }} />
+        {mark !== undefined && <span className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${mark}% - 1.5px)` }} />}
+      </span>
+    </button>
+  )
+}
+
+export function BriefPanel({ brief, result, readiness, target, footer, pages, edit, addHeading, showTerm, ai }: { brief: Brief; result: Result | null; readiness?: Readiness | null; target: number; footer?: ReactNode; pages?: PagesControl; edit?: TermsControl; addHeading?: AddHeading; showTerm?: ShowTerm; ai?: AiControl }) {
   // The views opened one from another, the last one showing: the entity list, then a word in it.
   const [stack, setStack] = useState<string[]>([])
   const open = stack.at(-1) ?? null
@@ -126,7 +143,6 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
   const [adding, setAdding] = useState('')
   const off = (brief.off ?? []).map((t) => t.term)
   const outline = useMemo(() => outlineOf(brief), [brief])
-  const factList = useMemo(() => factsOf(brief).facts, [brief])
 
   const outlineQuestions = outline.searched.length + outline.asked.length
   const outlineHeadings = outline.pages.reduce((n, p) => n + p.headings.length, 0)
@@ -182,7 +198,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
       To do only<span className="toggle" />
     </button>
   )
-  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'readiness' ? 'AI search advice' : open === 'readability' ? 'Readability' : open === 'facts' ? 'AI answers' : 'How the score adds up'
+  const title = entity ? 'Entity' : keyword ? 'Target keyword' : term ? 'Term' : open === 'entities' ? 'Entities' : open === 'pages' ? 'Pages' : open === 'outline' ? 'Outline' : open === 'ai' ? 'AI search score' : open === 'readability' ? 'Readability' : open === 'facts' ? 'AI answers' : 'Content score'
 
   return (
     <div
@@ -216,9 +232,8 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
               : open === 'entities' ? <EntityList brief={brief} entities={entities} open={(i) => push(entities[i]?.term && terms.some((t) => t.id === entities[i]!.term) ? TERM + entities[i]!.term : ENTITY + i)} />
               : open === 'pages' && pages ? <PagesPanel brief={brief} error={pages.error} rebuild={pages.rebuild} />
               : open === 'outline' ? <OutlinePanel brief={brief} add={addHeading} />
-              : open === 'readiness' && readiness ? <ReadinessEvidence readiness={readiness} />
+              : open === 'ai' && ai ? <AiScoreEvidence brief={brief} control={ai} tips={readiness ?? null} />
               : open === 'readability' && result.reading ? <ReadabilityEvidence brief={brief} reading={result.reading} />
-              : open === 'facts' && facts ? <FactsEvidence brief={brief} control={facts} />
                 : <ScoreEvidence brief={brief} result={result} target={target} />}
             {term && edit && (
               <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -231,26 +246,22 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
         </>
       ) : (
         <div className="brief-body flex min-h-0 flex-1 flex-col overflow-hidden">
-          <button data-opens="score" onClick={() => setOpen('score')} className="m-2 flex-none rounded-[10px] bg-muted px-4 py-3.5 text-left hover:bg-accent">
-            <div className="flex items-end gap-3">
-              <span className="text-[40px] font-bold leading-[0.85] tracking-[-0.04em] tabular-nums" style={{ fontFamily: 'var(--num-font)' }} aria-label={`Score ${result.score} of 100`}>{shown}</span>
-              <span className="pb-0.5 leading-tight text-muted-foreground">of 100<br />{met ? 'Target reached' : `${target - result.score} to reach ${target}`}</span>
-              <span className="mb-0.5 ml-auto rounded-full border px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Explain</span>
-            </div>
-            <div className="relative mt-3.5 h-2 rounded-full bg-track">
-              <div className="h-full rounded-full transition-[width] duration-300" style={{ width: `${result.score}%`, background: met ? 'var(--good)' : 'var(--foreground)' }} />
-              <div className="absolute -top-1 h-4 w-[3px] rounded-full bg-(--brand)" style={{ left: `calc(${target}% - 1.5px)` }} />
-            </div>
-          </button>
+          {/* The two scores side by side, each opening its own working (decision 0080). */}
+          <div className="m-2 grid flex-none gap-2" style={ai?.score ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' } : undefined}>
+            <ScoreCard opens="score" name="Content score" score={result.score} shown={shown} numberLabel={`Score ${result.score} of 100`} line={met ? 'Target reached' : `${target - result.score} to reach ${target}`} good={met} mark={target} onOpen={() => setOpen('score')} />
+            {ai?.score && (() => {
+              const { score } = ai.score
+              const line = ai.progress ?? (ai.stale ? 'Needs a new check' : aiSummary(ai.score, readiness ?? null))
+              return <ScoreCard opens="ai" name="AI search score" score={score} shown={score ?? '–'} label={`AI search score: ${score === null ? '' : `${score} of 100. `}${line}`} line={line} onOpen={() => setOpen('ai')} />
+            })()}
+          </div>
 
           <TooltipProvider delay={300}>
             <nav className="flex flex-none flex-wrap gap-1.5 px-4 pb-1" aria-label="More in this brief">
               {[
                 { key: 'outline', label: 'Outline', summary: `${outlineQuestions} ${outlineQuestions === 1 ? 'question' : 'questions'} · ${outline.kept ? `${outlineHeadings} ${outlineHeadings === 1 ? 'heading' : 'headings'}` : 'rebuild for headings'}` },
                 ...(pages ? [{ key: 'pages', label: 'Pages', summary: pages.error ? 'Last rebuild did not work' : `${read} of ${brief.competitors.length} read`, alert: Boolean(pages.error) }] : []),
-                ...(facts ? [{ key: 'facts', label: 'AI answers', summary: tickedSummary(factList, facts.ticked) }] : []),
                 ...(result.reading ? [{ key: 'readability', label: 'Readability', summary: readabilitySummary(result.reading, brief) }] : []),
-                ...(readiness ? [{ key: 'readiness', label: 'AI search advice', summary: adviceSummary(readiness) }] : []),
               ].map((link: { key: string; label: string; summary: string; alert?: boolean }) => (
                 <Tooltip key={link.key}>
                   <TooltipTrigger className={PILL} data-opens={link.key} aria-label={`${link.label}: ${link.summary}`} onClick={() => setOpen(link.key)}>

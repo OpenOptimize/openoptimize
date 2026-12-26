@@ -132,6 +132,9 @@ page. Google sets the price and any free monthly allowance: see its
 not tell OpenOptimize what a call cost, so it is left out of the totals and the
 budget. A page's text is paid for once and then read from the cache.
 
+Checking a draft's AI search score costs about 1 US cent, and about 3 more the first
+time on a brief. It only runs when someone presses the button.
+
 Every search, page and answer is saved on disk and used again, so building the
 same brief again pays nothing for what was saved. A request that failed and
 can be retried is asked again, and can be charged again.

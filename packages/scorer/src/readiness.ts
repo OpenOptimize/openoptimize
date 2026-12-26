@@ -1,16 +1,15 @@
-// AI search advice: plain rules about how easy a draft is to lift an answer
-// from. Advice only: no number, and never part of the content score. See
-// docs/decisions/0039-ai-search-readiness.md for each rule and why there is no number.
+// The tips shown under the AI search score: plain rules with no points, never part of either score.
+// See docs/decisions/0078-ai-score-screen.md for which tips and why; 0039 is where they started.
 import { chars, guides, SCORER_VERSION } from './score.ts'
 import { countWords } from './tokenize.ts'
 import type { Block, Brief, PageMeta } from './types.ts'
 import { blocksFromDoc, type PMNode } from './tiptap.ts'
 
-export type ReadinessCheckId = 'answer_first' | 'sections' | 'question_headings' | 'lists_or_tables' | 'title_and_description'
+export type ReadinessCheckId = 'lists_or_tables' | 'long_paragraphs' | 'vague_claims' | 'question_headings' | 'heading_order' | 'title_and_description'
 
 export type ReadinessCheck = {
   id: ReadinessCheckId
-  /** Short name, such as "Answers first". */
+  /** Short name, such as "Short paragraphs". */
   name: string
   /** What the check asks for and why, in a sentence or two. The same for every draft. */
   about: string
@@ -26,18 +25,14 @@ export type Readiness = {
   checks: ReadinessCheck[]
 }
 
-/** How long the opening answer may be, in words as the scorer counts them. */
-export const ANSWER_WORDS = { min: 10, max: 60 } as const
-
-/** How many H2 sections a draft needs, each with text under it. */
-export const MIN_SECTIONS = 2
+/** Words in a paragraph before it is worth splitting. A house number: no source gives one (docs/decisions/0078). */
+export const LONG_PARAGRAPH = 120
 
 /** The share of subheadings to phrase as questions. Always at least one. */
 export const QUESTION_SHARE = 0.25
 
-// An opening that starts with one of these leans on text the reader has not
-// seen, so it cannot be quoted on its own. English drafts only.
-const LEANING = new Set(['this', 'that', 'these', 'those', 'it', 'its', 'they', 'their', 'them', 'here', 'above', 'below', 'but', 'and', 'so', 'also', 'however'])
+// Claims with nothing behind them. A short list on purpose: each is vague wherever it is used. English drafts only.
+const VAGUE = /\b(?:cutting[- ]edge|state[- ]of[- ]the[- ]art|world[- ]class|best[- ]in[- ]class|industry[- ]leading|game[- ]chang(?:er|ing)|next[- ]generation|(?:studies|research) (?:shows?|suggests?|says?)|(?:many )?experts (?:say|agree|believe|recommend))\b/giu
 
 // A subheading that starts with one of these is phrased as a question, with or
 // without a question mark. English drafts only; a question mark counts in any language.
@@ -77,54 +72,42 @@ export function listsInDoc(doc: PMNode): number {
   return n
 }
 
-function answerFirst(blocks: Block[], english: boolean): ReadinessCheck {
-  const base = {
-    id: 'answer_first' as const,
-    name: 'Answers first',
-    about: `The opening paragraph answers the question on its own, in ${ANSWER_WORDS.min} to ${ANSWER_WORDS.max} words, before the first subheading. AI answers often quote a page's first clear answer.`,
+function longParagraphs(blocks: Block[]): ReadinessCheck {
+  const long = blocks.filter((b) => b.type === 'p' && countWords(b.text) > LONG_PARAGRAPH)
+  const most = Math.max(0, ...long.map((b) => countWords(b.text)))
+  return {
+    id: 'long_paragraphs',
+    name: 'Short paragraphs',
+    about: `No paragraph over ${LONG_PARAGRAPH} words. Microsoft advises against walls of text, which blur separate ideas together.`,
+    found: long.length ? `${long.length} ${plural(long.length, 'paragraph is', 'paragraphs are')} over ${LONG_PARAGRAPH} words; the longest has ${most}.` : `No paragraph is over ${LONG_PARAGRAPH} words.`,
+    fix: long.length ? `Split the paragraph that starts ${quoted(long[0]!.text)}` : '',
+    pass: !long.length,
   }
-  // The opening is the first block after the first H1 (from the top when there is none), skipping only images:
-  // text above the title is not an opening, and a heading straight after it, a second H1 included, means there is none.
-  // (Blank blocks were dropped before this runs.)
-  const h1 = blocks.findIndex((b) => b.type === 'h1')
-  const at = blocks.findIndex((b, i) => i > h1 && b.type !== 'image')
-  const first = at < 0 ? undefined : blocks[at]
-  if (!first) return { ...base, found: 'There is no opening paragraph yet.', fix: `Open with a ${ANSWER_WORDS.min} to ${ANSWER_WORDS.max} word answer to the question`, pass: false }
-  // Checked first: whatever follows the title, a subheading above it has to move before any opening can pass.
-  if (h1 > 0 && blocks.slice(0, h1).some((b) => b.type === 'h2' || b.type === 'h3')) return { ...base, found: 'A subheading comes before the title.', fix: 'Move the subheading below the title, and put a short answer straight after the title', pass: false }
-  if (first.type === 'h1') return { ...base, found: 'A second H1 comes straight after the title.', fix: 'Put a short answer straight after the title', pass: false }
-  if (isHeading(first)) return { ...base, found: 'The draft opens with a subheading.', fix: 'Put a short answer above your first subheading', pass: false }
-  // Only images lie between the H1 and the opening, so a subheading before the opening sits above the title.
-  if (blocks.slice(0, at).some((b) => b.type === 'h2' || b.type === 'h3')) return { ...base, found: 'A subheading comes before the title.', fix: 'Move the subheading below the title, and put a short answer straight after the title', pass: false }
-  if (first.type !== 'p') return { ...base, found: `The draft opens with a ${first.type === 'li' ? 'list' : first.type === 'quote' ? 'quote' : 'table or code'}, not a paragraph.`, fix: 'Open with a short paragraph that answers the question', pass: false }
-  const words = countWords(first.text)
-  const lead = firstWord(first.text)
-  if (words < ANSWER_WORDS.min) return { ...base, found: `The opening paragraph has ${words} ${plural(words, 'word')}.`, fix: `Grow the opening into a full answer of at least ${ANSWER_WORDS.min} words`, pass: false }
-  if (words > ANSWER_WORDS.max) return { ...base, found: `The opening paragraph has ${words} words.`, fix: `Cut the opening to ${ANSWER_WORDS.max} words or fewer, or split it after the answer`, pass: false }
-  if (english && LEANING.has(lead)) return { ...base, found: `The opening paragraph starts with "${lead}", which leans on text the reader has not seen.`, fix: 'Start the opening with the subject itself, so it reads on its own', pass: false }
-  return { ...base, found: `The opening paragraph has ${words} words and comes before the first subheading.`, fix: '', pass: true }
 }
 
-function sections(blocks: Block[]): ReadinessCheck {
-  const base = {
-    id: 'sections' as const,
-    name: 'Sections',
-    about: `At least ${MIN_SECTIONS} H2 sections, each with text under it. Clear sections let an answer engine lift one part of the page without the rest.`,
+// The editor's H4 to H6 read as H3 (blocksFromDoc), so a jump from H3 to H5 is not seen.
+function headingOrder(blocks: Block[]): ReadinessCheck {
+  const heads = blocks.filter(isHeading)
+  const base = { id: 'heading_order' as const, name: 'Headings in order', about: 'One title at the top, then H2s, with H3s inside them. The order tells a reader, and a search engine, which part belongs to which.' }
+  const wrong = (found: string, fix: string): ReadinessCheck => ({ ...base, found, fix, pass: false })
+  const titles = heads.filter((b) => b.type === 'h1')
+  if (titles.length > 1) return wrong(`The draft has ${titles.length} titles (H1).`, `Make ${quoted(titles[1]!.text)} an H2`)
+  if (titles.length && heads[0]!.type !== 'h1') return wrong(`The subheading ${quoted(heads[0]!.text)} comes before the title.`, 'Move the title to the top')
+  const subs = heads.filter((b) => b.type !== 'h1')
+  if (subs[0]?.type === 'h3') return wrong(`The first subheading, ${quoted(subs[0].text)}, is an H3.`, 'Make it an H2')
+  return { ...base, found: subs.length ? 'The headings are in order.' : 'There are no subheadings to put in order.', fix: '', pass: true }
+}
+
+function vagueClaims(blocks: Block[]): ReadinessCheck {
+  const found = blocks.flatMap((b) => (isText(b) ? [...b.text.matchAll(VAGUE)].map((m) => m[0]) : []))
+  return {
+    id: 'vague_claims',
+    name: 'Facts, not vague claims',
+    about: 'Words such as "cutting-edge" or "studies show" say nothing a reader can check. Microsoft recommends facts instead. English only.',
+    found: found.length ? `The draft says ${quoted(found[0]!)}${found.length > 1 ? ` and ${found.length - 1} more like it` : ''}.` : 'None found.',
+    fix: found.length ? 'Say what it does, by how much, or who found it' : '',
+    pass: !found.length,
   }
-  // A section runs from its H2 to the next H2 or H1. Text under an H3 inside it counts.
-  const found: { title: string; text: boolean }[] = []
-  let current: { title: string; text: boolean } | null = null
-  for (const b of blocks) {
-    if (b.type === 'h2') found.push((current = { title: b.text, text: false }))
-    else if (b.type === 'h1') current = null
-    else if (current && isText(b)) current.text = true
-  }
-  const empty = found.filter((s) => !s.text)
-  const short = MIN_SECTIONS - found.length
-  const has = `The draft has ${found.length} H2 ${plural(found.length, 'section')}${empty.length ? `, ${empty.length} with nothing under ${empty.length === 1 ? 'it' : 'them'}` : ''}.`
-  if (empty.length) return { ...base, found: has, fix: `Write something under ${empty.slice(0, 2).map((s) => quoted(s.title)).join(' and ')}${empty.length > 2 ? ` and ${empty.length - 2} more` : ''}`, pass: false }
-  if (short > 0) return { ...base, found: has, fix: `Add ${short} more H2 ${plural(short, 'section')}, each with text under it`, pass: false }
-  return { ...base, found: `The draft has ${found.length} H2 sections, each with text under it.`, fix: '', pass: true }
 }
 
 // Every subheading: H2 and H3 blocks, which include the editor's H4 to H6 (blocksFromDoc reads them as H3, as the structure checks do).
@@ -185,13 +168,13 @@ function titleAndDescription(brief: Pick<Brief, 'checks'>, meta: PageMeta): Read
   }
 }
 
-/** The advice for an editor document: the same reading the editor, the Scoring screen and the server use, so they cannot drift apart. */
+/** The tips for an editor document: the same reading the editor, the Scoring screen and the server use, so they cannot drift apart. */
 export function readinessFromDoc(brief: Pick<Brief, 'checks'> & { locale?: Brief['locale'] }, doc: PMNode, meta: PageMeta = { title: '', description: '' }): Readiness {
   return readiness(brief, blocksFromDoc(doc), meta, tablesInDoc(doc), listsInDoc(doc))
 }
 
 /**
- * Advice on how easy a draft is to quote in AI search answers. Advice only: it
+ * The tips for a draft. Advice only: it
  * gives no number, nothing here changes `score()`, and nothing from `score()` is
  * read here. `tables` and `lists` are how many tables and non-empty list items
  * the draft has (see `tablesInDoc` and `listsInDoc`): the blocks alone cannot
@@ -201,6 +184,6 @@ export function readiness(brief: Pick<Brief, 'checks'> & { locale?: Brief['local
   // A blank block is no block, as blocksFromDoc already treats it, so blocks passed in directly read the same as a document.
   const blocks = given.filter((b) => b.type === 'image' || b.text.trim() !== '')
   const english = !brief.locale || brief.locale.language.toLowerCase().startsWith('en')
-  const checks = [answerFirst(blocks, english), sections(blocks), questionHeadings(blocks, english), listsOrTables(blocks, tables, lists), titleAndDescription(brief, meta)]
+  const checks = [listsOrTables(blocks, tables, lists), longParagraphs(blocks), ...(english ? [vagueClaims(blocks)] : []), questionHeadings(blocks, english), headingOrder(blocks), titleAndDescription(brief, meta)]
   return { scorer: SCORER_VERSION, checks }
 }

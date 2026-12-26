@@ -120,6 +120,8 @@ it('says which split the workspace uses on How scores work, read-only, with a Ch
     can_manage: true,
     score_split: { coverage: 85, usage: 15, structure: 0 },
     default_score_split: { coverage: 65, usage: 10, structure: 25 },
+    ai_score_split: { coverage: 70, opening: 20, quotable: 10 },
+    default_ai_score_split: { coverage: 70, opening: 20, quotable: 10 },
   }
   const page: BriefPage = {
     items: [{
@@ -299,6 +301,8 @@ const defaults: WorkspaceSettings = {
   can_manage: true,
   score_split: { coverage: 65, usage: 10, structure: 25 },
   default_score_split: { coverage: 65, usage: 10, structure: 25 },
+  ai_score_split: { coverage: 70, opening: 20, quotable: 10 },
+  default_ai_score_split: { coverage: 70, opening: 20, quotable: 10 },
 }
 
 it('offers no Change link to someone who cannot change the split', async () => {
@@ -351,7 +355,7 @@ it('never asks for the workspace split for a guest who opens How scores work, an
     await act(async () => { await Promise.resolve() })
     expect(settings).not.toHaveBeenCalled()
     const text = host.textContent ?? ''
-    expect(text).toContain("These are the default shares. Each brief's Explain panel gives the split its score uses.")
+    expect(text).toContain("These are the default shares. Open a brief's content score to see the split it uses.")
     expect(text).not.toContain('This workspace uses')
     expect(host.querySelector('a[href="/settings/scoring"]')).toBeNull()
   } finally {

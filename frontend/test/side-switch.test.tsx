@@ -29,7 +29,7 @@ const saved = (props: { excerpt?: string; mode?: 'first' | 'none' | 'chosen' }) 
 
 async function open(canEdit: boolean, state: DraftState, narrow = false) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: narrow && query === '(width < 64rem)', media: query, addEventListener() {}, removeEventListener() {} }))
-  const router = createMemoryRouter([{ path: '/', element: <Workbench brief={built} keyword="how to clean gutters" target={70} draft={state} canEdit={canEdit} save={vi.fn()} /> }], { initialEntries: ['/'] })
+  const router = createMemoryRouter([{ path: '/', element: <Workbench ai={{ weights: { coverage: 70, opening: 20, quotable: 10 }, pages: null }} brief={built} keyword="how to clean gutters" target={70} draft={state} canEdit={canEdit} save={vi.fn()} /> }], { initialEntries: ['/'] })
   const host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)

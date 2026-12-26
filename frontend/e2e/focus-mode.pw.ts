@@ -346,7 +346,7 @@ for (const width of [390, 1366]) {
     const back = drawer.getByRole('button', { name: 'Back' })
 
     // Focus resting on nothing in particular.
-    await drawer.getByRole('button', { name: 'Explain' }).first().click()
+    await drawer.locator('[data-opens="score"]').click()
     await expect(back).toBeVisible()
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Escape')
@@ -354,7 +354,7 @@ for (const width of [390, 1366]) {
     await expect(drawer).toBeVisible()
 
     // The caret in the writer's brief, an editor in the drawer.
-    await drawer.getByRole('button', { name: 'Explain' }).first().click()
+    await drawer.locator('[data-opens="score"]').click()
     await expect(back).toBeVisible()
     await drawer.getByRole('textbox', { name: 'Writer’s brief' }).click()
     await page.keyboard.press('Escape')
@@ -362,7 +362,7 @@ for (const width of [390, 1366]) {
     await expect(drawer).toBeVisible()
 
     // Focus on the drawer's own header, outside the panel.
-    await drawer.getByRole('button', { name: 'Explain' }).first().click()
+    await drawer.locator('[data-opens="score"]').click()
     await expect(back).toBeVisible()
     await drawer.getByRole('button', { name: 'Hide brief' }).focus()
     await page.keyboard.press('Escape')

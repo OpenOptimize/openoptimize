@@ -214,9 +214,9 @@ export function TermEvidence({ brief, term, entity }: { brief: Brief; term: Scor
 export function ScoreEvidence({ brief, result, target }: { brief: Brief; result: Result; target: number }) {
   const w = result.weights
   const parts = [
-    { key: 'Coverage', w: w.coverage, v: result.coverage, note: 'Weighted share of brief terms you have covered' },
-    { key: 'Usage', w: w.usage, v: result.usage, note: 'Weighted share of terms inside their target range' },
-    { key: 'Structure', w: w.structure, v: result.structure, note: `${result.checks.filter((c) => c.pass).length} of ${result.checks.length} structure checks passed` },
+    { key: 'Coverage', w: w.coverage, v: result.coverage, note: `${pct(result.coverage)} of the brief's terms covered, by weight.` },
+    { key: 'Usage', w: w.usage, v: result.usage, note: `${pct(result.usage)} of terms used within their target range, by weight.` },
+    { key: 'Structure', w: w.structure, v: result.structure, note: `${result.checks.filter((c) => c.pass).length} of ${result.checks.length} structure checks passed.` },
   ]
   const read = brief.competitors.filter((c) => !c.excluded)
   const skipped = brief.competitors.filter((c) => c.excluded && !c.excluded.startsWith('Not needed'))
@@ -225,7 +225,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
   const split = isCustomWeights(w) ? splitFromWeights(w) : null
   return (
     <div className="ev">
-      <div className="ev-title">Score {result.score} of 100</div>
+      <div className="ev-title">Content score {result.score} of 100</div>
       <div className="ev-sub">Target {target}. {result.score >= target ? 'You are there.' : `${target - result.score} to go.`}</div>
       {/* The numbers only, no label: the split is the workspace's choice, not the writer's to worry about.
           The brief's own split, which can differ from the workspace's today if it changed since the build. */}
@@ -235,7 +235,7 @@ export function ScoreEvidence({ brief, result, target }: { brief: Brief; result:
           <div key={p.key}>
             <div className="ev-part-top">
               <span>{p.key}</span>
-              <span className="ev-calc">{p.w.toFixed(2)} × {pct(p.v)} = {(100 * p.w * p.v).toFixed(1)}</span>
+              <span className="ev-calc">{Number((100 * p.w * p.v).toFixed(1))} of {Number((100 * p.w).toFixed(1))}</span>
             </div>
             <span className="ev-bar"><i style={{ width: pct(p.v) }} /></span>
             <div className="ev-part-note">{p.note}</div>

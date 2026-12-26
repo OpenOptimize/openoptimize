@@ -6,6 +6,7 @@ import { GoogleConnection } from '@/components/GoogleConnection'
 import { Sites } from '@/components/Sites'
 import { WorkspaceData } from '@/components/WorkspaceData'
 import { api, ApiError } from '@/lib/api'
+import type { AiWeights } from '@openoptimize/scorer'
 import type { ScoreSplit, WorkspaceSettings } from '@/lib/types'
 import { useLoad } from '@/lib/useLoad'
 import { useCan, useSignedIn } from '@/lib/session'
@@ -15,7 +16,7 @@ import { People } from './People'
 import { Automation } from './Automation'
 import { Publishing } from './Publishing'
 import { Usage } from './Usage'
-import { DEFAULT_SPLIT, isDefaultSplit, matchingPreset, sameSplit, SCORE_PARTS, SCORE_PRESETS, shortSplit } from '@/lib/weights'
+import { AI_PARTS, DEFAULT_SPLIT, isDefaultSplit, matchingPreset, sameSplit, SCORE_PARTS, SCORE_PRESETS, shortSplit } from '@/lib/weights'
 
 const primary = 'flex h-8 flex-none items-center gap-2 whitespace-nowrap rounded-[10px] bg-primary px-3.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40'
 
@@ -126,9 +127,71 @@ function SitesSection() {
  * Unsaved changes live in Settings, not here, so looking at another section and coming back keeps
  * them, as one long Settings page did. Null means no changes: the saved split shows.
  */
-type Draft = { draft: ScoreSplit | null; setDraft: (s: ScoreSplit | null) => void }
+type Draft = { draft: ScoreSplit | null; setDraft: (s: ScoreSplit | null) => void; aiDraft: AiWeights | null; setAiDraft: (s: AiWeights | null) => void }
 
-function ScoringSection({ draft, setDraft }: Draft) {
+/** The AI search score's split. Unlike the content score's, it applies to every draft at once. */
+function AiSplit({ data, draft, setDraft, onSaved }: { data: WorkspaceSettings; draft: AiWeights | null; setDraft: (s: AiWeights | null) => void; onSaved: (s: WorkspaceSettings) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<{ tone: 'low' | 'over'; text: string } | null>(null)
+  const manage = data.can_manage
+  const split = draft ?? data.ai_score_split
+  const total = AI_PARTS.reduce((n, p) => n + split[p.id], 0)
+  const same = (a: AiWeights, b: AiWeights) => AI_PARTS.every((p) => a[p.id] === b[p.id])
+  const choose = (next: AiWeights) => { setDraft(next); setSaid(null) }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!manage || busy || total !== 100) return
+    setBusy(true)
+    setSaid(null)
+    try {
+      onSaved(await api.put<WorkspaceSettings>('/settings', { ai_score_split: split }))
+      setDraft(null)
+      setSaid({ tone: 'low', text: 'AI search score split saved. Every draft uses it now.' })
+    } catch (err) {
+      setSaid({ tone: 'over', text: err instanceof ApiError ? err.message : 'Something went wrong. Try again.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="mt-10" aria-label="AI search score split" onSubmit={(e) => void submit(e)}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">AI search score split</h2>
+        <span className="tag h-[22px]! px-2! text-[11.5px]!" data-status={total === 100 ? 'ok' : 'over'}>{total === 100 ? 'Adds up to 100' : `Adds up to ${total}, needs 100`}</span>
+      </div>
+      <p className="mt-1 text-muted-foreground">A separate score, with its own 100 points. A change applies to every draft at once, with nothing to rebuild or check again. One that is open now follows when it is reloaded.</p>
+      <div className="mt-4 flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-track">
+        {AI_PARTS.map((p) => <span key={p.id} className="bg-foreground transition-[flex-grow] duration-200" style={{ flexGrow: split[p.id], opacity: p.shade }} />)}
+      </div>
+      <div className="box mt-4 divide-y">
+        {AI_PARTS.map((p) => (
+          <div key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 max-sm:gap-x-3 max-sm:px-3.5">
+            <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-4 max-sm:gap-3">
+              <i className="size-2.5 flex-none rounded-full bg-foreground" style={{ opacity: p.shade }} />
+              <div className="min-w-0 flex-1"><div className="font-medium">{p.name}</div><p className="text-muted-foreground">{p.text}</p></div>
+            </div>
+            <div className="max-sm:ml-[22px]">
+              {manage
+                ? <WeightControl label={p.id === 'coverage' ? 'AI coverage' : p.name} value={split[p.id]} disabled={busy} onChange={(v) => choose({ ...split, [p.id]: v })} />
+                : <span className="font-semibold tabular-nums">{split[p.id]}%</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+      {manage && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button type="submit" className={primary} disabled={busy || total !== 100 || same(split, data.ai_score_split)}>{busy ? 'Saving…' : 'Save AI split'}</button>
+          <button type="button" className="btn" disabled={busy || same(split, data.default_ai_score_split)} onClick={() => choose(data.default_ai_score_split)}>Reset AI split</button>
+        </div>
+      )}
+      {said && <div className="mt-4"><Notice tone={said.tone}>{said.text}</Notice></div>}
+    </form>
+  )
+}
+
+function ScoringSection({ draft, setDraft, aiDraft, setAiDraft }: Draft) {
   const { data, error, loading, set } = useLoad(() => api.get<WorkspaceSettings>('/settings'), [])
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<{ tone: 'low' | 'over'; text: string } | null>(null)
@@ -242,7 +305,7 @@ function ScoringSection({ draft, setDraft }: Draft) {
           </div>
 
           <p className="mt-2.5 text-[12.5px] text-muted-foreground">
-            Writers see the split a brief uses in its score's Explain panel. <Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link> explains the whole recipe.
+            Writers see the split a brief uses when they open its content score. <Link to="/how-scores-work" className="underline underline-offset-2 hover:text-foreground">How scores work</Link> explains the whole recipe.
           </p>
 
           {manage ? (
@@ -272,6 +335,7 @@ function ScoringSection({ draft, setDraft }: Draft) {
           {said && <div className="mt-4"><Notice tone={said.tone}>{said.text}</Notice></div>}
         </form>
       )}
+      {data && <AiSplit data={data} draft={aiDraft} setDraft={setAiDraft} onSaved={set} />}
       <GoogleLanguage />
     </Panel>
   )
@@ -334,6 +398,7 @@ export function Settings() {
   const list = useRef<HTMLElement>(null)
   const navRef = useRef<HTMLElement>(null)
   const [draft, setDraft] = useState<ScoreSplit | null>(null)
+  const [aiDraft, setAiDraft] = useState<AiWeights | null>(null)
   // The phone list's link that has focus, kept when a wider window takes the list away.
   const listFocus = useRef<string | null>(null)
   const was = useRef<string | null | undefined>(null)
@@ -424,7 +489,7 @@ export function Settings() {
           ))}
         </nav>
       )}
-      <div ref={body} className={phone ? 'min-h-0 flex-1' : 'min-w-0 flex-1'}>{BODIES[open.slug]({ draft, setDraft })}</div>
+      <div ref={body} className={phone ? 'min-h-0 flex-1' : 'min-w-0 flex-1'}>{BODIES[open.slug]({ draft, setDraft, aiDraft, setAiDraft })}</div>
     </div>
   )
 }

@@ -322,6 +322,7 @@ OWNER_REFUSED = {
     ("POST", "/api/people/{user_id}/restore"),
     # The job is an import that was never made for this upload.
     ("GET", "/api/briefs/{brief_id}/draft/import/{job_id}"),
+    ("GET", "/api/briefs/{brief_id}/draft/check/{job_id}"),
     # Sending a link by email needs the link itself, which only the request that made it saw.
     ("POST", "/api/invites/{invite_id}/email"),
     ("POST", "/api/people/{user_id}/reset-link/email"),
@@ -352,6 +353,8 @@ CONTROL_STATUS: dict[tuple[str, str], int] = {
     ("GET", "/api/publishing/connections/{connection_id}/terms"): 502,
     ("POST", "/api/publishing/connections/{connection_id}/terms"): 502,
     ("PUT", "/api/briefs/{brief_id}/draft/facts"): 409,  # the fact id is not in this brief
+    ("PUT", "/api/briefs/{brief_id}/draft/facts/choice"): 409,  # nor is this one
+    ("POST", "/api/briefs/{brief_id}/draft/check"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/terms"): 409,  # the brief is not ready
     ("PUT", "/api/briefs/{brief_id}/done"): 409,  # and only a ready brief is marked done
 }

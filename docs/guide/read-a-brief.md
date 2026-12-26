@@ -11,18 +11,25 @@ In a narrow window the brief starts hidden and opens over the draft. Press
 Escape or click the draft to close it. With a term or score explanation open,
 the first Escape goes back to the list and the next closes the brief. The menu on the left shrinks to icons.
 
-## The score
+## The scores
 
-The big number is your draft's score out of 100. The marker on the bar is the
-target. The line beside the number says how far you are from it.
+The panel opens with two scores out of 100, side by side.
 
-Click the score card to see how the score adds up from
-coverage, usage and structure. See [How the score works](score.md).
+The **content score** is the one the brief is built around. The marker on its
+bar is the target, and the line under the number says how far you are from it.
+Click it to see how it adds up from coverage, usage and structure. See
+[How the score works](score.md).
+
+The **AI search score** says how much of what AI answers say is in your draft.
+The line under it says what to do next, such as "Not checked yet" or
+"3 suggestions". Click it to check the draft and see the facts. See
+[AI search score](score.md#ai-search-score). A brief with no facts from AI
+answers shows the content score alone.
 
 To change the target, open the **⋯** menu above the brief and use the target
 buttons. A new brief starts at 80.
 
-![The brief panel showing a score of 55 of 100 against a target of 80, Coverage, Usage and Structure percentages, AI search advice, Readability, What AI answers say, Pages and Outline rows, Do next actions, the Keywords, Terms and To do switch, and term chips grouped by tier.](./images/brief-score-panel.webp)
+![The brief panel showing a score of 22 of 100 against a target of 80, Coverage, Usage and Structure percentages, an AI search score of 73, Readability, Pages and Outline rows, Do next actions, the Keywords, Terms and To do switch, and term chips grouped by tier.](./images/brief-score-panel.webp)
 
 ## Target keywords
 
@@ -112,25 +119,23 @@ opening, subheadings, paragraphs and images, and each says its target and
 where your draft stands, such as "Paragraphs: 18 to 41 (this draft has 12)".
 A check passes or fails. Word count is shown but never scored.
 
-## AI answers
+## What AI answers say
 
 When a brief is built, OpenOptimize asks ChatGPT and Gemini the keyword on
-their own websites, and reads Google's AI Overview and AI Mode. **AI answers**,
-under the score, lists the sentences that at least two of those answers said.
-Each shows which engines said it and how many answers.
+their own websites, and reads Google's AI Overview and AI Mode. Open **AI search
+score**: **What AI answers say** lists the sentences that at least two of those answers said.
+Each shows how many answers said it.
 Answers that give nearly the same amount count too: "$4,500 to $9,000" can be
 backed by an answer that said "$4,500 to $8,500". The one shown is always an
 amount an answer gave.
 
-Tick a fact once your draft covers it. You decide: OpenOptimize does not check
-the draft against the list. The list says how many you have ticked, such as
-"4 of 6 ticked". This is your own checklist. It is not a score and never
-changes the score.
+The list is part of the **AI search score**. Choose **Check the draft** to have
+the facts your draft covers ticked for you, or tick them yourself. See
+[AI search score](./score.md#ai-search-score).
 
-Ticks are saved with the draft. They stay after a reload, are copied when you
-duplicate the brief, and are in a workspace export. A writer with a share link
-that can edit the draft can tick facts too. A view-only link shows the ticks
-but cannot change them.
+Ticks are saved with the draft. They stay after a reload and are in a workspace
+export. A writer with a share link that can edit the draft can change ticks too.
+A view-only link shows them but cannot change them.
 
 ChatGPT often guesses where its reader is, and Gemini could. If your keyword
 names no city or state, a sentence about one that only they gave is left out.

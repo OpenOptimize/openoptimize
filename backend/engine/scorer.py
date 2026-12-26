@@ -97,7 +97,7 @@ def score_doc(brief: dict, doc: dict, title: str = "", description: str = "") ->
 
 
 def readiness_doc(brief: dict, doc: dict, title: str = "", description: str = "") -> dict:
-    """The draft's AI search advice: pass or fail checks with no number, never part of the score."""
+    """The draft's AI search tips: pass or fail checks with no number, never part of the score."""
     return call(
         {
             "op": "readiness",
@@ -106,3 +106,31 @@ def readiness_doc(brief: dict, doc: dict, title: str = "", description: str = ""
             "meta": {"title": title, "description": description},
         }
     )
+
+
+def ai_requests(facts: list[str], text: dict, alone: bool = False) -> list[dict]:
+    """What to ask a small model about a draft (decision 0074). `text` holds its `doc` or `blocks`."""
+    return call({"op": "ai_requests", "facts": facts, "alone": alone, **text})
+
+
+def ai_read(replies: list[tuple[str, dict]]) -> list[list[dict | None]]:
+    """The label each reply gives each of its request's facts, or None where it gives none."""
+    return call(
+        {
+            "op": "ai_read",
+            "replies": [
+                {"reply": reply, "request": {"facts": asked["facts"], "shown": asked["shown"]}}
+                for reply, asked in replies
+            ],
+        }
+    )
+
+
+def ai_score(ai: dict, text: dict) -> dict:
+    """The AI search score, from labels already saved. Separate from the content score."""
+    return call({"op": "ai_score", "ai": ai, **text})
+
+
+def ai_average(pages: list[dict], weights: dict | None = None) -> dict | None:
+    """The ranking pages' average AI search score, or None with too few pages to say."""
+    return call({"op": "ai_average", "pages": pages, "weights": weights})
