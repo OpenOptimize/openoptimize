@@ -219,6 +219,16 @@ def test_the_approval_screen_at_the_persons_own_computer(settings, rf, trusted, 
         assert dict(parse_qs(urlsplit(url).query))["success_url"][0].startswith(f"http://{host}/")
 
 
+def test_the_listed_https_address_of_the_same_name_is_still_signed_in(settings, rf):
+    settings.CSRF_TRUSTED_ORIGINS, settings.ALLOWED_HOSTS = ["https://nas.local"], ["*"]
+    screen = f"{SITE}/wp-admin/authorize-application.php"
+    found = wordpress.Site(root=ROOT, address=f"{SITE}/", authorise=screen)
+    request = rf.post("/", HTTP_HOST="nas.local:8000", HTTP_ORIGIN="http://nas.local:8000")
+    url = connect.authorise_url(request, found, "a-state")
+    back = dict(parse_qs(urlsplit(url).query))["success_url"][0]
+    assert back.startswith("https://nas.local/")
+
+
 def test_a_proxys_rewritten_host_is_not_where_the_person_is(settings, rf):
     settings.CSRF_TRUSTED_ORIGINS, settings.ALLOWED_HOSTS = ["https://briefs.example.com"], ["*"]
     screen = f"{SITE}/wp-admin/authorize-application.php"

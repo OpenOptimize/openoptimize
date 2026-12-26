@@ -63,7 +63,11 @@ function PasswordForm({ found, busy, onSubmit }: { found: FoundWordPress; busy: 
 
 /** Why there is no Approve in WordPress button, and how to get one. */
 function NoApproval() {
-  const { hostname, port } = window.location
+  const { protocol, hostname, port } = window.location
+  if (protocol === 'https:') {
+    // Already https, so the server has another address for this install.
+    return <p className="text-muted-foreground">Approve in WordPress can't be used with the way this install's address is set up, so paste a password here.</p>
+  }
   return (
     <p className="text-muted-foreground">
       {hostname === 'localhost'

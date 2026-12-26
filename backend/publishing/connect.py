@@ -135,9 +135,14 @@ def _origin(request: HttpRequest) -> str:
     # computer, another listed address is no use to come back to. WordPress then takes a loopback
     # address, and nothing else over http. A proxy's rewritten Host won't match the browser's.
     opened = urlsplit(request.headers.get("origin", ""))
-    if opened.netloc == host and (opened.scheme == "http" or opened.hostname in LOOPBACK):
-        return f"{opened.scheme}://{host}"
-    return install_address(request)
+    listed = install_address(request)
+    if opened.netloc != host or (opened.scheme != "http" and opened.hostname not in LOOPBACK):
+        return listed
+    # A cookie isn't tied to a port or a scheme, so the same name over https is still signed in.
+    https = urlsplit(listed)
+    if opened.hostname not in LOOPBACK and https.scheme == "https" and https.hostname == opened.hostname:
+        return listed
+    return f"{opened.scheme}://{host}"
 
 
 def authorise_url(request: HttpRequest, found: wordpress.Site, state: str) -> str | None:
