@@ -53,7 +53,25 @@ class Row:
     keys: tuple[str, ...]
     clicks: int
     impressions: int
-    position: float
+    # None where Google gives none.
+    position: float | None
+
+
+@dataclass(frozen=True)
+class Feed:
+    """Which of Google's sets of figures to ask for."""
+
+    type: str = "web"
+    # Only what generative AI features showed.
+    ai: bool = False
+    # Whether Google gives a position.
+    position: bool = True
+    # Whether Google can count by property and not by page. It is then told to, so it can only
+    # refuse and never count another way.
+    by_property: bool = True
+
+
+WEB = Feed()
 
 
 def _ask(
@@ -123,7 +141,17 @@ def _query(
     dimensions: list[str],
     row: int,
     alive: Callable[[], None],
+    feed: Feed = WEB,
+    appearance: str = "",
 ) -> list[Row]:
+    more: dict = {}
+    if feed.ai:
+        more["scope"] = "generativeAi"
+    if feed.by_property and not appearance and not {"page", "searchAppearance"} & set(dimensions):
+        more["aggregationType"] = "byProperty"
+    if appearance:
+        only = {"dimension": "searchAppearance", "operator": "equals", "expression": appearance}
+        more["dimensionFilterGroups"] = [{"filters": [only]}]
     found = _ask(
         token,
         "POST",
@@ -132,11 +160,12 @@ def _query(
             "startDate": start.isoformat(),
             "endDate": end.isoformat(),
             "dimensions": dimensions,
-            "type": "web",
+            "type": feed.type,
             # Figures Google may still change are never asked for.
             "dataState": "final",
             "rowLimit": PAGE_ROWS,
             "startRow": row,
+            **more,
         },
         alive,
     )
@@ -146,7 +175,7 @@ def _query(
                 tuple(str(k) for k in r["keys"]),
                 int(r["clicks"]),
                 int(r["impressions"]),
-                float(r["position"]),
+                float(r["position"]) if feed.position else None,
             )
             for r in found.get("rows") or []
         ]
@@ -157,27 +186,36 @@ def _query(
     return rows
 
 
-def days(token: str, site_url: str, start: date, end: date, alive: Callable[[], None]) -> list[date]:
-    """The days in the range Google has final figures for. It leaves out a day with none."""
+def days(
+    token: str, site_url: str, start: date, end: date, alive: Callable[[], None], feed: Feed = WEB
+) -> dict[date, Row]:
+    """The days in the range Google has final figures for, oldest first, each with the property's
+    own total. It leaves out a day with none."""
     try:
-        rows = _query(token, site_url, start, end, ["date"], 0, alive)
-        return sorted(date.fromisoformat(r.keys[0]) for r in rows)
+        rows = _query(token, site_url, start, end, ["date"], 0, alive, feed)
+        return dict(sorted(((date.fromisoformat(r.keys[0]), r) for r in rows), key=lambda found: found[0]))
     except ValueError:
         raise Unreachable from None
 
 
 def day_rows(
-    token: str, site_url: str, day: date, dimensions: list[str], alive: Callable[[], None]
+    token: str,
+    site_url: str,
+    day: date,
+    dimensions: list[str],
+    alive: Callable[[], None],
+    feed: Feed = WEB,
+    appearance: str = "",
 ) -> tuple[list[Row], bool]:
     """Every row Google gives for the day, and whether some are missing: it had more than it
-    gives, or its pages never added up.
+    gives, or its pages never added up. With an `appearance`, only what was shown that way.
 
     Rows with equal clicks come in no fixed order, so one can turn up on two pages and push
     another off both. A repeat gives that away, and the day is read again to find the rest."""
     found: dict[tuple[str, ...], Row] = {}
     total = 0
     for _attempt in range(DAY_READS):
-        for start, rows in _pages(token, site_url, day, dimensions, alive):
+        for start, rows in _pages(token, site_url, day, dimensions, alive, feed, appearance):
             for row in rows:
                 found.setdefault(row.keys, row)
             total = start + len(rows)
@@ -187,11 +225,17 @@ def day_rows(
 
 
 def _pages(
-    token: str, site_url: str, day: date, dimensions: list[str], alive: Callable[[], None]
+    token: str,
+    site_url: str,
+    day: date,
+    dimensions: list[str],
+    alive: Callable[[], None],
+    feed: Feed,
+    appearance: str,
 ) -> Iterator[tuple[int, list[Row]]]:
     start = 0
     while True:
-        rows = _query(token, site_url, day, day, dimensions, start, alive)
+        rows = _query(token, site_url, day, day, dimensions, start, alive, feed, appearance)
         alive()
         yield start, rows
         start += len(rows)

@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import Count, DecimalField, F, Max, Q, QuerySet, Sum
+from django.db.models import Count, DecimalField, Exists, F, Max, OuterRef, Q, QuerySet, Sum
 from django.db.models.functions import Cast
 
 from engine.profile import MIN_SEARCH_IMPRESSIONS, Search, top_searches
@@ -210,7 +210,12 @@ def of_pages(workspace, page_ids: list) -> dict:
     page_of = dict(urls.values_list("key", "page_id"))
     ids: dict = defaultdict(list)
     last: dict = {}
-    seen = SearchAddress.objects.in_workspace(workspace).filter(key__in=list(page_of), property_id__in=newest)
+    # An address can be here only for images or Discover, which say nothing about web search.
+    in_web = PageDay.objects.in_workspace(workspace).filter(address_id=OuterRef("id"))
+    in_searches = QueryDay.objects.in_workspace(workspace).filter(address_id=OuterRef("id"))
+    seen = SearchAddress.objects.in_workspace(workspace).filter(
+        Exists(in_web) | Exists(in_searches), key__in=list(page_of), property_id__in=newest
+    )
     for address_id, key, property_id in seen.values_list("id", "key", "property_id"):
         page = page_of[key]
         ids[page].append(address_id)

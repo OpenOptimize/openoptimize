@@ -109,6 +109,12 @@ class Property(WorkspaceOwned):
         STOPPED = "stopped"
         FAILED = "failed"
 
+    class Stage(models.TextChoices):
+        # `PageDay` and `QueryDay`, which everything shown so far is made of.
+        WEB = "web"
+        # What `SearchPart` lists.
+        REST = "rest"
+
     # As Google names it: https://www.example.com/ or sc-domain:example.com.
     site_url = models.CharField(max_length=2000)
     # Which connection reads it.
@@ -120,7 +126,9 @@ class Property(WorkspaceOwned):
     error = models.CharField(max_length=500, blank=True, default="")
     # The import now under way. Stopping clears it, so a job for an older one ends unheard.
     run = models.UUIDField(null=True, blank=True)
-    # Days the import still had to fetch when it last looked, and how many it has since.
+    # What the import is on: web search first, then everything else. Empty before the first one.
+    stage = models.CharField(max_length=4, choices=Stage.choices, blank=True, default="")
+    # Days that stage still had to fetch when it last looked, and how many it has since.
     days_total = models.IntegerField(default=0)
     days_done = models.IntegerField(default=0)
     # Pauses in a row without a day imported between them.
@@ -151,7 +159,8 @@ class SiteProperty(WorkspaceOwned):
 
 
 class SearchDay(WorkspaceOwned):
-    """A day imported whole. A day with no row here was never finished, and has no figures."""
+    """A day whose `PageDay` and `QueryDay` rows were imported whole. A day with no row here was
+    never finished, and has none of them. Everything else has its days in `SearchPart`."""
 
     property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name="+")
     day = models.DateField()
@@ -237,3 +246,217 @@ class QueryDay(Figures):
             models.Index(fields=["property", "day"], name="google_queryday_day"),
             models.Index(fields=["address", "day"], name="google_queryday_address"),
         ]
+
+
+# --- everything else Search Console has (docs/decisions/0081) -----------------------------
+
+
+class Source(models.TextChoices):
+    """A set of figures Google keeps apart. No two are ever added together: `-ai` is a part of
+    the one it is named for, and an address can be shown in several at once."""
+
+    WEB = "web", "Web search"
+    WEB_AI = "web-ai", "Web search, generative AI only"
+    MULTIMODAL = "multimodal", "Multimodal search"
+    MULTIMODAL_AI = "multimodal-ai", "Multimodal search, generative AI only"
+    IMAGE = "image", "Image search"
+    VIDEO = "video", "Video search"
+    NEWS = "news", "News tab"
+    DISCOVER = "discover", "Discover"
+    DISCOVER_AI = "discover-ai", "Discover, generative AI only"
+    GOOGLE_NEWS = "google-news", "Google News"
+
+
+class Kind(models.TextChoices):
+    """One way a source's figures are split. Each is asked for, finished and counted alone."""
+
+    # The property's own total, which comes with the list of days the source has. So its days are
+    # the ones the other kinds could have.
+    TOTAL = "total", "Daily totals"
+    PROPERTY = "property", "Totals by country and device"
+    PAGE = "page", "Pages"
+    # No page named: a search that shows two of the property's pages counts once.
+    OWN_QUERY = "own-query", "Searches of the whole property by country"
+    OWN_QUERY_DEVICE = "own-query-device", "Searches of the whole property by device"
+    QUERY = "query", "Searches by country"
+    QUERY_DEVICE = "query-device", "Searches by device"
+    APPEARANCE = "appearance", "Search appearance"
+
+
+class SearchPart(WorkspaceOwned):
+    """A day of one kind of figures imported whole. No row, no figures. A kind added later has
+    no rows for the days already held, so an import fills in just that."""
+
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name="+")
+    source = models.CharField(max_length=16, choices=Source.choices)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    day = models.DateField()
+    imported = models.DateTimeField()
+    # Google had more rows than it gives out.
+    capped = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["property", "source", "kind", "day"], name="google_searchpart_unique"
+            )
+        ]
+
+
+class SearchGap(WorkspaceOwned):
+    """A kind of figures Google refused, or didn't answer for, and why days of it are missing."""
+
+    class Why(models.TextChoices):
+        REFUSED = "refused"
+        NO_ANSWER = "no-answer"
+
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name="+")
+    source = models.CharField(max_length=16, choices=Source.choices)
+    # Empty when Google wouldn't even say which days the source has.
+    kind = models.CharField(max_length=16, choices=Kind.choices, blank=True, default="")
+    why = models.CharField(max_length=16, choices=Why.choices)
+    # How many times in a row: 0 once it has given a day again.
+    times = models.IntegerField(default=1)
+    # Not asked for again before then, once it has happened too often.
+    until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["property", "source", "kind"], name="google_searchgap_unique")
+        ]
+
+
+class SourceFigures(WorkspaceOwned):
+    """Figures of any source. Read them for one source at a time, through `figures.py`."""
+
+    id = models.BigAutoField(primary_key=True)
+    # As in `Figures`: the first column of an index in each table.
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name="+", db_index=False)
+    day = models.DateField()
+    source = models.CharField(max_length=16, choices=Source.choices)
+    clicks = models.IntegerField()
+    impressions = models.IntegerField()
+    # Empty where Google gives none: Discover, Google News and generative AI. Never 0.
+    position = models.FloatField(null=True)
+
+    class Meta:
+        abstract = True
+
+
+class PropertyTotal(SourceFigures):
+    """The property's own figures for a day, as in Search Console's chart. Google counts a
+    search that shows two of its pages once here, and once for each page elsewhere."""
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["property", "day", "source"], name="google_propertytotal_unique")
+        ]
+
+
+class PropertyDay(SourceFigures):
+    """The same by country and device."""
+
+    country = models.CharField(max_length=3)
+    # Empty where Google doesn't split by device.
+    device = models.CharField(max_length=8, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["property", "day", "source", "country", "device"], name="google_propertyday_unique"
+            )
+        ]
+
+
+class OwnQueryDay(SourceFigures):
+    """The property's own figures for a search, as Search Console's list of queries shows them.
+    `QueryDay` counts it once for each page shown, and reaches Google's limit on rows sooner."""
+
+    query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
+    country = models.CharField(max_length=3)
+
+    class Meta:
+        indexes = [models.Index(fields=["property", "day", "source"], name="google_ownquery_day")]
+
+
+class OwnQueryDeviceDay(SourceFigures):
+    """The same by device, never added to it."""
+
+    query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
+    device = models.CharField(max_length=8)
+
+    class Meta:
+        indexes = [models.Index(fields=["property", "day", "source"], name="google_ownquerydevice_day")]
+
+
+class PageDeviceDay(SourceFigures):
+    """A page's figures by country and device. For web search these are the figures of `PageDay`
+    split further, so only one of the two is ever counted."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+    country = models.CharField(max_length=3)
+    # Empty where Google doesn't split by device.
+    device = models.CharField(max_length=8, blank=True, default="")
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_pagedevice_day"),
+            models.Index(fields=["address", "day", "source"], name="google_pagedevice_address"),
+        ]
+
+
+class SourceQueryDay(SourceFigures):
+    """`QueryDay` for every source but web search."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+    query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
+    country = models.CharField(max_length=3)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_sourcequery_day"),
+            models.Index(fields=["address", "day", "source"], name="google_sourcequery_address"),
+        ]
+
+
+class QueryDeviceDay(SourceFigures):
+    """A page and search by device: the same figures as by country, split the other way, so
+    never added to them."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+    query = models.ForeignKey(SearchQuery, on_delete=models.CASCADE, related_name="+")
+    device = models.CharField(max_length=8)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_querydevice_day"),
+            models.Index(fields=["address", "day", "source"], name="google_querydevice_address"),
+        ]
+
+
+class AppearanceDay(SourceFigures):
+    """A page's figures in one kind of search result, such as a video or a review snippet. A
+    result can be of several kinds at once, so they are never added up."""
+
+    address = models.ForeignKey(SearchAddress, on_delete=models.CASCADE, related_name="+", db_index=False)
+    # As Google names it, such as REVIEW_SNIPPET.
+    appearance = models.CharField(max_length=100)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["property", "day", "source"], name="google_appearance_day"),
+            models.Index(fields=["address", "day", "source"], name="google_appearance_address"),
+        ]
+
+
+# Every table of figures by source.
+SOURCE_FIGURES = (
+    PropertyTotal,
+    PropertyDay,
+    OwnQueryDay,
+    OwnQueryDeviceDay,
+    PageDeviceDay,
+    SourceQueryDay,
+    QueryDeviceDay,
+    AppearanceDay,
+)
