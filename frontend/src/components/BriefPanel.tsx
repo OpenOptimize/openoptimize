@@ -369,7 +369,7 @@ export function BriefPanel({ brief, result, readiness, target, footer, pages, ed
                 </section>
               )
             })}
-            {inTab.length === 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">{tab !== 'nlp' ? 'No terms here.' : entities.some((e) => e.term && keywordIds.has(e.term)) ? 'Google recognised your target keywords and none of the other terms.' : 'Google recognised none of the terms.'}</p>}
+            {inTab.length === 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">{tab !== 'nlp' ? 'No terms here.' : entities.some((e) => e.term && keywordIds.has(e.term)) ? 'Google NLP recognised your target keywords and none of the other terms.' : 'Google NLP recognised none of the terms.'}</p>}
             {edit && (
               <>
                 {brief.off && brief.off.length > 0 && (

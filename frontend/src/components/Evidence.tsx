@@ -1,6 +1,6 @@
 // The transparent part: why a term or the score is what it is.
 import type { Brief, Result, Term, TermResult } from '@openoptimize/scorer'
-import { Info } from 'lucide-react'
+import { ExternalLink, Info } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -85,25 +85,25 @@ export function GoogleNlp({ entity, domains, pages }: { entity: Entity; domains:
       <h3 className="font-semibold">Google NLP</h3>
       <dl className="ev-rows mt-1!">
         <div>
-          <dt><Explained label="Salience">How central Google reads the word as being to a page, from 0 to 100%. This is the average over the pages that were read.</Explained></dt>
+          <dt><Explained label="Salience">How central the word is to a page, from 0 to 100%, as judged by Google's Natural Language API. This is the average over the pages that were read. It is not a Google Search figure.</Explained></dt>
           <dd>
             {saliencePct(entity.average)}
             {domains[top] && <span className="block text-[12px] text-muted-foreground">Highest {saliencePct(entity.salience[top] ?? 0)}, {domains[top]}</span>}
           </dd>
         </div>
         <div>
-          <dt><Explained label="Entity type">Google's own label for what the word is. It can be wrong.</Explained></dt>
+          <dt><Explained label="Entity type">What kind of thing the word is, as labelled by Google's Natural Language API. It can be wrong. It does not come from Google Search.</Explained></dt>
           <dd>{typeName(entity.type)}</dd>
         </div>
         {pages && (
           <div>
-            <dt><Explained label="Pages">Ranking pages where Google recognised this word.</Explained></dt>
+            <dt><Explained label="Pages">Ranking pages where Google's Natural Language API recognised this word.</Explained></dt>
             <dd>{pagesWith(entity)} of {domains.length}</dd>
           </div>
         )}
         <div>
           <dt>Wikipedia</dt>
-          <dd>{entity.wikipedia ? <a className="underline underline-offset-2 [overflow-wrap:anywhere]" href={entity.wikipedia} target="_blank" rel="noreferrer noopener">{wikipediaTitle(entity.wikipedia)}</a> : 'None'}</dd>
+          <dd>{entity.wikipedia ? <a className="underline underline-offset-2 [overflow-wrap:anywhere]" href={entity.wikipedia} target="_blank" rel="noreferrer noopener">{wikipediaTitle(entity.wikipedia)}<ExternalLink className="ml-1 inline size-3 align-[-1px]" aria-hidden /></a> : 'None'}</dd>
         </div>
       </dl>
     </section>
