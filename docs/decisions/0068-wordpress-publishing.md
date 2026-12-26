@@ -140,6 +140,8 @@ edit, and never leaving them with two posts or a lost edit.
   that is switched off, so those are not compared, and are remembered in case it comes back.
   A field that is still there and empty was emptied. One the new plugin shows counts as an
   edit, unless it is a copy of what the old one held.
+  An update whose answer was lost is taken to have written its SEO fields, so if their plugin
+  was already off, the next update after it returns asks, though nobody edited.
 - **Anything else is a question, and nothing is written.** Changed in WordPress, in the bin,
   deleted, or live without that having been agreed. The attempt ends with `asked`, the
   question stays on the publication as `asks`, and the answer comes with the next press.
