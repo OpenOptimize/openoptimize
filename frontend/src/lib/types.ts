@@ -341,7 +341,7 @@ export type SentPost = { title: string; slug: string; status: string; excerpt: s
 
 export type PublishConnections = { connections: PublishConnection[]; problem: string | null }
 /** WordPress found at an address. Without `authorise_url`, a password is pasted instead. */
-export type FoundWordPress = { state: string; address: string; site_title: string; authorise_url: string | null; profile_url: string }
+export type FoundWordPress = { state: string; address: string; site_title: string; authorise_url: string | null; approval_needs_https: boolean; profile_url: string }
 
 /** What paid calls cost, in US dollars, split by kind (decision 0050). */
 export type Cost = {

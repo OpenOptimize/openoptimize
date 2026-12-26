@@ -122,13 +122,27 @@ def forget(request: HttpRequest, state: str) -> None:
 # --- WordPress's own approval screen ----------------------------------------------------------
 
 
+LOOPBACK = ("127.0.0.1", "::1")
+
+
 def _origin(request: HttpRequest) -> str:
     """This install as the person's browser sees it, so they come back still signed in."""
     host = request.get_host()
     for origin in settings.CSRF_TRUSTED_ORIGINS:
         if urlsplit(origin).netloc == host:
             return origin.rstrip("/")
-    return install_address(request)
+    # They are signed in where the browser says it is open, so over http, or on their own
+    # computer, another listed address is no use to come back to. WordPress then takes a loopback
+    # address, and nothing else over http. A proxy's rewritten Host won't match the browser's.
+    opened = urlsplit(request.headers.get("origin", ""))
+    listed = install_address(request)
+    if opened.netloc != host or (opened.scheme != "http" and opened.hostname not in LOOPBACK):
+        return listed
+    # A cookie isn't tied to a port or a scheme, so the same name over https is still signed in.
+    https = urlsplit(listed)
+    if opened.hostname not in LOOPBACK and https.scheme == "https" and https.hostname == opened.hostname:
+        return listed
+    return f"{opened.scheme}://{host}"
 
 
 def authorise_url(request: HttpRequest, found: wordpress.Site, state: str) -> str | None:
@@ -139,7 +153,7 @@ def authorise_url(request: HttpRequest, found: wordpress.Site, state: str) -> st
     if found.authorise is None:
         return None
     back = httpx.URL(_origin(request))
-    if back.scheme != "https" and back.host not in ("127.0.0.1", "::1") and found.root.startswith("https"):
+    if back.scheme != "https" and back.host not in LOOPBACK and found.root.startswith("https"):
         return None
     made = timezone.localtime().strftime("%d %b %Y %H:%M")
     query = urlencode(

@@ -198,7 +198,56 @@ def test_the_approval_screen_is_only_offered_where_wordpress_will_return(
     owner, wp, site, settings, origin, offered
 ):
     settings.CSRF_TRUSTED_ORIGINS = [origin]
-    assert (begin(owner, site).json()["authorise_url"] is not None) is offered
+    found = begin(owner, site).json()
+    assert (found["authorise_url"] is not None) is offered
+    assert found["approval_needs_https"] is not offered
+
+
+@pytest.mark.parametrize(
+    ("trusted", "host", "offered"),
+    [
+        ([], "localhost:8000", False),
+        ([], "127.0.0.1:8000", True),
+        # Listed at another address: 127.0.0.1 is still offered, as the dialog says it will be.
+        (["http://localhost:8000"], "127.0.0.1:8000", True),
+        (["http://nas.local:8000"], "[::1]:8000", True),
+        (["http://nas.local:8000"], "nas.local:8000", False),
+        (["https://briefs.example.com", "http://localhost:8000"], "127.0.0.1:8000", True),
+        # An https install opened some other way: sent to the https address, they would arrive
+        # signed out, with a password already made.
+        (["https://briefs.example.com"], "localhost:8000", False),
+        (["https://briefs.example.com"], "192.168.1.10:8000", False),
+    ],
+)
+def test_the_approval_screen_at_the_persons_own_computer(settings, rf, trusted, host, offered):
+    settings.CSRF_TRUSTED_ORIGINS, settings.ALLOWED_HOSTS = trusted, ["*"]
+    screen = f"{SITE}/wp-admin/authorize-application.php"
+    found = wordpress.Site(root=ROOT, address=f"{SITE}/", authorise=screen)
+    request = rf.post("/", HTTP_HOST=host, HTTP_ORIGIN=f"http://{host}")
+    url = connect.authorise_url(request, found, "a-state")
+    assert (url is not None) is offered
+    if url:
+        assert dict(parse_qs(urlsplit(url).query))["success_url"][0].startswith(f"http://{host}/")
+
+
+def test_the_listed_https_address_of_the_same_name_is_still_signed_in(settings, rf):
+    settings.CSRF_TRUSTED_ORIGINS, settings.ALLOWED_HOSTS = ["https://nas.local"], ["*"]
+    screen = f"{SITE}/wp-admin/authorize-application.php"
+    found = wordpress.Site(root=ROOT, address=f"{SITE}/", authorise=screen)
+    request = rf.post("/", HTTP_HOST="nas.local:8000", HTTP_ORIGIN="http://nas.local:8000")
+    url = connect.authorise_url(request, found, "a-state")
+    back = dict(parse_qs(urlsplit(url).query))["success_url"][0]
+    assert back.startswith("https://nas.local/")
+
+
+def test_a_proxys_rewritten_host_is_not_where_the_person_is(settings, rf):
+    settings.CSRF_TRUSTED_ORIGINS, settings.ALLOWED_HOSTS = ["https://briefs.example.com"], ["*"]
+    screen = f"{SITE}/wp-admin/authorize-application.php"
+    found = wordpress.Site(root=ROOT, address=f"{SITE}/", authorise=screen)
+    request = rf.post("/", HTTP_HOST="127.0.0.1:8000", HTTP_ORIGIN="https://other.example.com")
+    url = connect.authorise_url(request, found, "a-state")
+    back = dict(parse_qs(urlsplit(url).query))["success_url"][0]
+    assert back.startswith("https://briefs.example.com/")
 
 
 def test_a_site_cant_send_people_to_another_sites_approval_screen(owner, wp, site, settings):
@@ -390,7 +439,7 @@ def test_a_site_that_hides_its_api_from_strangers_can_still_be_connected(owner, 
     wp.recorded("faults", "rest-blocked-logged-out-root")
     found = begin(owner, site).json()
     # It can't say it has an approval screen, so the person pastes.
-    assert found["authorise_url"] is None
+    assert found["authorise_url"] is None and not found["approval_needs_https"]
     wp.answers[f"{ROOT}?{FIELDS}"] = open_root
     assert paste(owner, found["state"]).json()["site_title"] == "Spike"
 

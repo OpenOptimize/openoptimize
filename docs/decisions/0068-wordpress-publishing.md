@@ -55,6 +55,10 @@ edit, and never leaving them with two posts or a lost edit.
   `OPENOPTIMIZE_PUBLISH_ALLOW_PRIVATE=1` lifts this for a site inside the network.
   Redirects are followed only while finding the site, each one checked, and never with
   a password.
+- **WordPress is asked to return the password to https, or to `127.0.0.1` or `[::1]`.** A
+  browser open at one of those two is sent back there, listed as a trusted origin or not,
+  as that is where it is signed in. Elsewhere over http the dialog says why it asks for a
+  pasted password.
 - **A typed `http://` is tried as `https://`**, and finding a site and signing in to it each
   have 30 seconds in all, so a slow site can't hold a web worker.
 - **The same host and folder is the same WordPress**, with or without `www.` and however its

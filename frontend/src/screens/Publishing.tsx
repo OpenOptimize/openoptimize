@@ -61,6 +61,22 @@ function PasswordForm({ found, busy, onSubmit }: { found: FoundWordPress; busy: 
   )
 }
 
+/** Why there is no Approve in WordPress button, and how to get one. */
+function NoApproval() {
+  const { protocol, hostname, port } = window.location
+  if (protocol === 'https:') {
+    // Already https, so the server has another address for this install.
+    return <p className="text-muted-foreground">Approve in WordPress can't be used with the way this install's address is set up, so paste a password here.</p>
+  }
+  return (
+    <p className="text-muted-foreground">
+      {hostname === 'localhost'
+        ? <>To approve it in WordPress instead, open OpenOptimize at <span className="wrap-anywhere text-foreground">http://127.0.0.1{port && `:${port}`}</span> and sign in to OpenOptimize there. WordPress won't send a password to <span className="wrap-anywhere">localhost</span> over http.</>
+        : 'Approve in WordPress needs OpenOptimize to be open over https or at 127.0.0.1, so paste a password here.'}
+    </p>
+  )
+}
+
 /** Connect a site, or sign in again to one that is connected. */
 function ConnectDialog({ sites, again, onClose, onDone }: { sites: Site[]; again: PublishConnection | null; onClose: () => void; onDone: () => void }) {
   const [address, setAddress] = useState(again?.address ?? '')
@@ -144,7 +160,12 @@ function ConnectDialog({ sites, again, onClose, onDone }: { sites: Site[]; again
                   <a href={found.authorise_url} className={primary}>Approve in WordPress<ExternalLink className="size-3.5" /></a>
                 </div>
               </div>
-            ) : <PasswordForm found={found} busy={busy} onSubmit={(l, p) => void finish(l, p)} />}
+            ) : (
+              <>
+                {found.approval_needs_https && <NoApproval />}
+                <PasswordForm found={found} busy={busy} onSubmit={(l, p) => void finish(l, p)} />
+              </>
+            )}
           </>
         )}
       </DialogContent>
