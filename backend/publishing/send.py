@@ -936,7 +936,8 @@ def _by_a_lost_update(sending: Sending, client: Client, rest_base: str, post: Po
         if attempt.sent["seo"]["plugin"] == SeoPlugin.RANK_MATH:
             # It shows nothing of its fields, so they may have been changed.
             sending.attempt.left_out = sending.attempt.left_out | {"recovered": True}
-        sending.heard_seo = posts.seo_sent(attempt.sent)
+        emptied = dict.fromkeys(posts.seo_emptied(attempt.sent), "")
+        sending.heard_seo = emptied | posts.seo_sent(attempt.sent)
         return True
     return False
 
@@ -996,7 +997,8 @@ def _record(sending: Sending, post: Post, sent: dict, before: Post | None = None
     if post.id == sending.publication.post_id and sending.publication.left:
         # A plugin switched off now may be switched on again, with its fields as they were.
         held = sending.publication.left["seo"] | sending.heard_seo
-        left["seo"] = posts.out_of_sight(post, held) | left["seo"]
+        gone = posts.out_of_sight(post, held)
+        left["seo"] = {name: words for name, words in gone.items() if words} | left["seo"]
     changed = publications.filter(id=sending.publication.id).update(
         **_as_reported(post),
         **refiled,

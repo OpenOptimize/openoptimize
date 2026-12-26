@@ -551,6 +551,12 @@ def seo_sent(sent: dict) -> dict[str, str]:
     return _seo_held(seo_payload(seo["plugin"], seo["title"], seo["description"]))
 
 
+def seo_emptied(sent: dict) -> set[str]:
+    """The SEO fields a send emptied, by the names a post holds them under."""
+    plugin, cleared = sent["seo"]["plugin"], sent.get("cleared", [])
+    return {_seo_name(plugin, n.removeprefix("seo_")) for n in cleared if n.startswith("seo_")}
+
+
 def out_of_sight(post: Post, seo: dict[str, str]) -> dict[str, str]:
     """Which of these SEO fields WordPress no longer answers with at all, as when their plugin has
     been switched off. One that is there and empty is not among them: someone emptied it."""
@@ -601,8 +607,7 @@ def holds(post: Post, sent: dict, left: dict) -> bool:
     if not sent["slug_kept"] and _same_slug(sent["slug"], now["slug"]):
         wanted["slug"] = now["slug"]
     seo = sent["seo"]
-    emptied = {_seo_name(seo["plugin"], n.removeprefix("seo_")) for n in cleared if n.startswith("seo_")}
-    kept = {name: value for name, value in left["seo"].items() if name not in emptied}
+    kept = {name: value for name, value in left["seo"].items() if name not in seo_emptied(sent)}
     wanted["seo"] = kept | seo_sent(sent)
     # A plugin that took over since may show what was there before this update.
     before = {(_is_title(name), words) for name, words in out_of_sight(post, left["seo"]).items()}

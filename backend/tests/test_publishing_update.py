@@ -378,6 +378,24 @@ def test_a_lost_update_is_remembered_as_it_was_sent(owner, wp, connected, brief,
     assert (attempt.asked, attempt.error) == ("", "") and "Later." in seo_post["content"]["raw"]
 
 
+def test_a_field_a_lost_update_emptied_is_not_remembered(owner, wp, connected, brief, seo_post):
+    write(brief, paragraph("Newer."), seo_title="", revision=5)
+    held: dict = {}
+
+    def switched_off() -> None:
+        held.update(seo_post["meta"])
+        wp.switch_seo("none")
+
+    lost_then(wp, switched_off)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "")
+    wp.switch_seo("yoast")
+    seo_post["meta"] = held
+    write(brief, paragraph("Later."), revision=6)
+    _, attempt = again(owner, brief, connected)
+    assert (attempt.asked, attempt.error) == ("", "") and "Later." in seo_post["content"]["raw"]
+
+
 def test_a_lost_update_beside_a_copy_of_the_old_fields_is_still_ours(owner, wp, connected, brief, seo_post):
     wp.switch_seo("aioseo")
     NEW_PLUGINS["aioseo"](seo_post)
