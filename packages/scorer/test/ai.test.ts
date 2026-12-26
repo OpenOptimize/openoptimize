@@ -50,7 +50,7 @@ describe('points', () => {
   })
   it('tells how long from how often, and a unit from a place in a row', () => {
     const time = (line: string) => holds('time', line)
-    expect(['Boil eggs for ten minutes.', 'Boil eggs for 2 hrs.', 'Allow 2 to 3 business days.', 'Wait half an hour.', 'It takes 6-8 weeks.', 'Allow 2 h to rise.'].map(time)).toEqual([true, true, true, true, true, true])
+    expect(['Boil eggs for ten minutes.', 'Boil eggs for 2 hrs.', 'Allow 2 to 3 business days.', 'Wait half an hour.', 'It takes 6-8 weeks.', 'Allow 2  h to rise.'].map(time)).toEqual([true, true, true, true, true, true])
     expect(['There are 3 pans in the second drawer.', 'Water it twice a day.', 'Use 2 cups. Days go by.', 'It is sold in three countries this year.', 'Sketch it with a 2H pencil.'].map(time)).toEqual([false, false, false, false, false])
   })
   it('reads a very long keyword at once', () => {
@@ -146,6 +146,17 @@ describe('a pasted list', () => {
   it('is still found with a word broken over two lines', () => {
     const list = paste(3).map((b) => ({ ...b, text: b.text.replace('downpipes', 'down-\npipes') }))
     expect(aiScore(input(), list).pasted).toBe(true)
+  })
+  it('finds a short fact broken over two lines, and counts the parts of a hyphenated word', () => {
+    const short = { text: 'Wear thick gloves.', samples: ['s0', 's1'] }
+    const parts = ['Wear thick', 'gloves.']
+    const r = aiScore(input({ facts: [...GUTTERS, short], ticks: { [short.text]: tick('covered', ...parts) } }), [...paste(3), p(parts.join('\n'))])
+    expect(r.points.find((x) => x.facts.includes(short.text))!.state).toBe('copied')
+    const brush = { text: 'Use a long-handled brush.', samples: ['s0', 's1'] }
+    expect(aiScore(input({ facts: [...GUTTERS, brush] }), [...paste(2), p(brush.text)]).pasted).toBe(true)
+  })
+  it.each([['Use a 1.5 mm drill bit.', 'Use a 15 mm drill bit.'], ['Use a teaspoon of salt.', 'Use a teaspoon of saltwater.']])('does not take one thing for another: %s', (fact, mine) => {
+    expect(aiScore(input({ facts: [...GUTTERS, { text: fact, samples: ['s0', 's1'] }] }), [...paste(2), p(mine)]).pasted).toBe(false)
   })
   it("keeps a point when another of the writer's own sentences is edited", () => {
     const [mine, was] = ['Heavy-duty hand protection prevents cuts.', 'Choose a pair with reinforced palms.']
