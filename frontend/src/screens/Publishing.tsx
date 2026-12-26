@@ -232,7 +232,7 @@ function EditDialog({ row, onClose, onDone }: { row: PublishConnection; onClose:
             </select>
             <span id={`${ids}-who`} className={hint}>Live means published, scheduled or private, and changing a post that is. Everyone else who writes can still send drafts.</span>
           </label>
-          <Tick on={tokens} onChange={setTokens} label="API tokens can publish live" about="Off, a token can only send drafts and posts for review." />
+          <Tick on={tokens} onChange={setTokens} label="API tokens can publish live" about="When off, a token can only send drafts and posts for review." />
           <Tick on={excerpt} onChange={setExcerpt} label="Copy the meta description into an empty excerpt" />
           <button disabled={busy} className={`ml-auto ${primary}`}>{busy ? 'Saving…' : 'Save'}</button>
         </form>
@@ -306,7 +306,7 @@ function Connection({ row, onReconnect, onEdit, onRemove }: { row: PublishConnec
       </dl>
       {row.stopped && <Notice tone="over">{STOPPED[row.stopped]}</Notice>}
       {row.is_admin && (
-        <Notice>{row.login} is a WordPress administrator, which can do far more than publishing needs. Reconnect as an Editor to be safer.</Notice>
+        <Notice>{row.login} is a WordPress Administrator, which can do far more than publishing needs. Reconnect as an Editor to be safer.</Notice>
       )}
     </li>
   )

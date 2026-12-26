@@ -54,7 +54,7 @@ function OneTimeLink({ url, expires, what, email, onSending }: { url: string; ex
       {sentTo && <p className="text-[12.5px]" role="status">Emailed to {sentTo}.</p>}
       {failed && <Notice tone="over">{failed}</Notice>}
       <p className="text-[12.5px] text-muted-foreground">{email
-        ? <>Works once, until {until(expires)}. Copy it and send it yourself, or send it by email. You will not see this link again.</>
+        ? <>Works once, until {until(expires)}. You will not see this link again.</>
         : <>Works once, until {until(expires)}. Send it yourself: OpenOptimize does not send email. You will not see this link again.</>}</p>
     </div>
   )
