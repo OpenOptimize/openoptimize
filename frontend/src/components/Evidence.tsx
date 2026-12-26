@@ -178,7 +178,7 @@ export function TermBody({ brief, term, entity, checks }: { brief: Brief; term: 
           <dd>{term.weight.toFixed(1)}</dd>
         </div>
       </dl>
-      <p className="ev-sub mt-2.5!" data-next>{nextStep(term)}</p>
+      <p className="ev-sub mt-2.5!">{nextStep(term)}</p>
       {checks && checks.length > 0 && (
         <>
           <h3 className="ev-h">Checks</h3>

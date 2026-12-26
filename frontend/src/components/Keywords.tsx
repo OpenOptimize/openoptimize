@@ -1,6 +1,7 @@
 import type { Brief, Result } from '@openoptimize/scorer'
 import { termHint } from '@/lib/format'
 import { countryName, type TargetKeyword } from '@/lib/keywords'
+import type { Entity } from '@/lib/entities'
 import { rangeText, TermBody, tierLabel, type ScoredTerm } from './Evidence'
 
 const pagesText = (k: TargetKeyword) => {
@@ -46,7 +47,7 @@ export function KeywordRows({ keywords, terms, open }: { keywords: TargetKeyword
 }
 
 /** One target keyword: what it is, its checks if it is the main one, and its term's numbers. */
-export function KeywordEvidence({ brief, result, keyword: k, terms, canEdit, openTerm }: { brief: Brief; result: Result; keyword: TargetKeyword; terms: ScoredTerm[]; canEdit: boolean; openTerm: (id: string) => void }) {
+export function KeywordEvidence({ brief, result, keyword: k, terms, entity, canEdit, openTerm }: { brief: Brief; result: Result; keyword: TargetKeyword; terms: ScoredTerm[]; entity?: Entity; canEdit: boolean; openTerm: (id: string) => void }) {
   const byId = new Map(terms.map((t) => [t.id, t]))
   const kinds = new Map(brief.checks.map((c) => [c.id, c.kind]))
   const checks = k.main ? result.checks.filter((c) => kinds.get(c.id)?.startsWith('keyword_in_')) : []
@@ -62,7 +63,7 @@ export function KeywordEvidence({ brief, result, keyword: k, terms, canEdit, ope
         {term && <> {tierLabel[term.tier]}.</>}
         {renamed && <> Counted as "{term.term}".</>}
       </p>
-      {term ? <TermBody brief={brief} term={term} checks={checks} /> : (
+      {term ? <TermBody brief={brief} term={term} checks={checks} entity={entity} /> : (
         <>
           <p className="ev-note [overflow-wrap:anywhere]">{noCount(k, canEdit)}{k.main && checks.length > 0 && ' The checks below still apply.'}</p>
           {checks.length > 0 && (
@@ -80,7 +81,7 @@ export function KeywordEvidence({ brief, result, keyword: k, terms, canEdit, ope
           <h3 className="ev-h">Also counted as</h3>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {twins.map((t) => (
-              <button key={t.id} className="tag" data-status={t.status} aria-label={`${t.term}. ${termHint(t)}`} onClick={() => openTerm(t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></button>
+              <button key={t.id} className="tag" data-opens={`term:${t.id}`} data-status={t.status} aria-label={`${t.term}. ${termHint(t)}`} onClick={() => openTerm(t.id)}>{t.term}<b>{t.count}/{rangeText(t)}</b></button>
             ))}
           </div>
         </>

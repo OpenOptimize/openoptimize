@@ -15,7 +15,7 @@ export function withKeywords(b: Brief, ...also: string[]): Brief {
   }
 }
 
-type Made = Omit<Entity, 'average'>
+type Made = Omit<Entity, 'average' | 'id'>
 
 /** A made-up entity as the builder saves it. */
 export const saved = ({ salience, ...e }: Made, n: number): SavedEntity => ({

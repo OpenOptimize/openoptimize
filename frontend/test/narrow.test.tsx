@@ -159,7 +159,7 @@ describe('narrow-window layout', () => {
   })
 
   it('keeps BriefPanel interactive and scopes full-panel scrolling to the narrow drawer', async () => {
-    const result = score(built, [{ kind: 'p', text: 'Feed the sourdough starter with flour and water.' }])
+    const result = score(built, [{ kind: 'p', text: 'Feed the sourdough starter with flour and water. Stir the flour in well.' }])
     const host = await mount(<BriefPanel brief={built} result={result} target={70} />)
     expect(host.querySelector('.brief-panel')).not.toBeNull()
     const termsBefore = host.querySelectorAll('.brief-terms .tag').length
@@ -169,7 +169,11 @@ describe('narrow-window layout', () => {
     const todo = host.querySelector('.brief-filter [role="switch"]') as HTMLButtonElement
     await act(async () => { todo.click() })
     expect(todo.getAttribute('aria-checked')).toBe('true')
-    expect(host.querySelectorAll('.brief-terms .tag').length).toBeLessThanOrEqual(termsBefore)
+    // The draft uses some of the terms and not others, so the list gets shorter without emptying.
+    const stillToDo = host.querySelectorAll('.brief-terms .tag').length
+    expect(stillToDo).toBeGreaterThan(0)
+    expect(stillToDo).toBeLessThan(termsBefore)
+    expect(host.querySelector('.brief-terms .tag[data-status="ok"]')).toBeNull()
     await act(async () => { todo.click() })
     expect(host.querySelectorAll('.brief-terms .tag').length).toBe(termsBefore)
 
